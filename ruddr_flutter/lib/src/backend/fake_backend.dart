@@ -75,6 +75,7 @@ class FakeBackend implements Backend {
     Map<FilesPosition, String> filesHovers = const {},
     Map<FilesPosition, List<ReviewDefinition>> filesDefinitions = const {},
     this._machine = const Machine(),
+    this._disk,
     this.serverRuns,
     Clock? clock,
     List<FoundRepository> found = const [],
@@ -4825,6 +4826,38 @@ class FakeBackend implements Backend {
 
   /// The machine as the server read it last.
   Machine get machine => _machine;
+
+  /// Where the disk goes, as the server measured it last: none until it
+  /// has, as before its first walk.
+  DiskReading? _disk;
+  final _diskChanges = StreamController<DiskReading>.broadcast();
+
+  /// How many times the disk was watched, and how many measures were
+  /// asked.
+  var diskWatches = 0;
+  var diskMeasures = 0;
+
+  @override
+  Stream<DiskReading> watchDisk() => Stream.multi((listener) {
+    diskWatches++;
+    if (_disk case final disk?) listener.add(disk);
+    final changes = _diskChanges.stream.listen(listener.add);
+    listener.onCancel = changes.cancel;
+  });
+
+  /// Counts the ask; the reading comes when the test gives it ([disk]).
+  @override
+  Future<void> measureDisk() async => diskMeasures++;
+
+  /// Where the disk goes, as the server measured it last.
+  DiskReading? get disk => _disk;
+
+  /// Tells each watch of the disk its new reading, as the server does once
+  /// a walk ends.
+  set disk(DiskReading? disk) {
+    _disk = disk;
+    if (disk != null) _diskChanges.add(disk);
+  }
 
   /// Tells each watch of the machine its new reading, as the server does at
   /// each change.

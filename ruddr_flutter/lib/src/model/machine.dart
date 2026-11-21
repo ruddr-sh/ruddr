@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'chat.dart';
+import 'project.dart' show ProjectId;
 
 /// The machine as the server last read it (SPEC §23; shell.md, *RAM as
 /// really used*, *Only the main disk*): Windows' CPU, RAM and C:, WSL's use
@@ -12,14 +13,15 @@ class Machine {
     this.cpu,
     this.ramTotal,
     this.ramUsed,
-    this.windowsRamUsed,
     this.wslHolds,
-    this.wslUses,
     this.diskTotal,
     this.diskFree,
     this.wslDiskHolds,
-    this.wslDiskUses,
     this.remaining = const [],
+    this.host,
+    this.os,
+    this.vm,
+    this.holders,
   });
 
   /// Windows' CPU in use, in percent: busy time, as Process Explorer shows
@@ -33,15 +35,8 @@ class Machine {
   /// doesn't use, in bytes.
   final int? ramUsed;
 
-  /// Windows' own figure, with all of WSL's VM, its cache included, in
-  /// bytes.
-  final int? windowsRamUsed;
-
   /// What WSL's VM holds of Windows' RAM, in bytes.
   final int? wslHolds;
-
-  /// What WSL itself uses, its cache aside, in bytes.
-  final int? wslUses;
 
   /// C:'s size, in bytes.
   final int? diskTotal;
@@ -54,11 +49,185 @@ class Machine {
   /// does.
   final int? wslDiskHolds;
 
-  /// What WSL's disk uses inside, as df reads `/`, in bytes.
-  final int? wslDiskUses;
-
   /// Each vendor's windows, as last read: none for a vendor not read yet.
   final List<UsageWindow> remaining;
+
+  /// The machine's name, as the network knows it (S143; machine.md, *Its
+  /// head*).
+  final String? host;
+
+  /// Its system, by name and version: "Windows 11" where WSL runs inside
+  /// Windows, "Ubuntu 24.04" or "macOS 27"; null for one not read.
+  final String? os;
+
+  /// The VM the server runs in, "WSL" inside Windows; null on a machine of
+  /// its own, which has no bracket and no held group.
+  final String? vm;
+
+  /// Who holds the machine's memory and CPU (S143): each agent, Ruddr's
+  /// parts, the rest, and the VM's cache; null where the system's processes
+  /// can't be read.
+  final List<MachineHolder>? holders;
+}
+
+/// A part's colour on the machine's bars (machine.md, *One bar, four
+/// colours*): your work, Ruddr, other, or held but unused.
+enum MachineGroup { work, ruddr, other, held }
+
+/// What a holder of the machine's memory and CPU is (S143): an agent, the
+/// app, its pages' web views, the server with hc, the rest of the system,
+/// or the VM's cache.
+enum HolderKind { agent, app, pages, server, other, cache }
+
+/// Something that holds the machine's memory and CPU (S143; machine.md,
+/// *Where it's busy and where it's held*). A figure the server couldn't
+/// read is null.
+@immutable
+class MachineHolder {
+  const MachineHolder({
+    required this.group,
+    required this.kind,
+    this.inVm = false,
+    this.chat,
+    this.memory,
+    this.cpu,
+    this.processes,
+  });
+
+  final MachineGroup group;
+  final HolderKind kind;
+
+  /// Whether it's inside the VM, under the bracket of what the VM holds.
+  final bool inVm;
+
+  /// The agent's chat, for an agent.
+  final ChatId? chat;
+
+  /// What its processes hold in RAM, in bytes.
+  final int? memory;
+
+  /// Its busy time, in percent of the whole machine, as the machine's CPU.
+  final double? cpu;
+
+  /// How many processes it has: an agent's with all it started, the app's,
+  /// its pages' web views, or the server's with hc's.
+  final int? processes;
+}
+
+/// Where the disk goes (S144; machine.md, *Where it's kept*), as one walk
+/// measured it, in bytes: each project with everything it holds, Ruddr's
+/// own data, and the rest. A figure the walk couldn't take is null.
+@immutable
+class DiskReading {
+  const DiskReading({
+    required this.at,
+    this.projects = const [],
+    this.ruddr,
+    this.vmOther,
+    this.hostOther,
+    this.vmFree,
+    this.other,
+  });
+
+  /// When the walk that measured it ended.
+  final DateTime at;
+
+  /// Each project, in the order they were made.
+  final List<ProjectDisk> projects;
+
+  /// Ruddr's own data: its database, chats' images, pages and its install.
+  final int? ruddr;
+
+  /// Where the VM runs inside Windows: what the VM uses inside its disk,
+  /// less the projects and Ruddr.
+  final int? vmOther;
+
+  /// Where the VM runs inside Windows: C:'s used space, less the VM's disk
+  /// image.
+  final int? hostOther;
+
+  /// Where the VM runs inside Windows: what its disk image holds beyond what
+  /// it uses inside, free until it's compacted.
+  final int? vmFree;
+
+  /// On a machine of its own: its main disk's used space, less the projects
+  /// and Ruddr.
+  final int? other;
+}
+
+/// What a project holds on the disk (S144), in bytes, each part counted
+/// once. Null for a part the walk couldn't measure.
+@immutable
+class ProjectDisk {
+  const ProjectDisk({
+    required this.project,
+    this.folder,
+    this.worktrees = const [],
+    this.checkouts,
+    this.checkoutCount = 0,
+    this.scratchpads,
+    this.scratchpadFolders = 0,
+    this.claudeSessions,
+    this.codexSessions,
+  });
+
+  final ProjectId project;
+
+  /// Its folder, the main checkout, less its worktrees and checkouts inside
+  /// it.
+  final int? folder;
+
+  /// Its worktrees, wherever they sit.
+  final List<WorktreeDisk> worktrees;
+
+  /// Ruddr's lands and reviews, together, and how many.
+  final int? checkouts;
+  final int checkoutCount;
+
+  /// Its agents' scratchpads, together, and how many.
+  final int? scratchpads;
+  final int scratchpadFolders;
+
+  /// Claude's transcripts and Codex's rollouts for its folders.
+  final int? claudeSessions;
+  final int? codexSessions;
+
+  /// Its worktrees together, of those measured; null with none measured.
+  int? get worktreesSize =>
+      sumOf([for (final worktree in worktrees) worktree.size]);
+
+  /// Its sessions, Claude's and Codex's together; null with neither.
+  int? get sessions => sumOf([claudeSessions, codexSessions]);
+
+  /// All it holds, of what was measured; null with nothing measured.
+  int? get total =>
+      sumOf([folder, worktreesSize, checkouts, scratchpads, sessions]);
+}
+
+/// One of a project's worktrees on the disk (S144).
+@immutable
+class WorktreeDisk {
+  const WorktreeDisk({required this.path, this.branch, this.size});
+
+  /// Its folder, absolute.
+  final String path;
+
+  /// Its branch; null for one detached.
+  final String? branch;
+
+  /// What it holds, less what's inside it of others; null when it couldn't
+  /// be measured.
+  final int? size;
+}
+
+/// The sum of the figures of [parts] that were read, or null when none
+/// was.
+int? sumOf(Iterable<int?> parts) {
+  int? sum;
+  for (final part in parts) {
+    if (part != null) sum = (sum ?? 0) + part;
+  }
+  return sum;
 }
 
 /// Which of a vendor's windows: its five hours, its week, or a model's own

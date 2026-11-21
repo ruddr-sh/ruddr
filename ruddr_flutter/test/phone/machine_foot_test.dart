@@ -121,18 +121,18 @@ void main() {
 
     testWidgets(
       'when you tap its foot, '
-      "then in the sheet each figure's words sit under its bar, from the bar's start.",
+      "then in the sheet each of Remaining's windows' words sit under its bar, from the bar's start.",
       (tester) async {
         await showPhone(tester, backend);
 
         await openMachineSheet(tester);
 
-        final ram = barBeside(tester, 'RAM');
+        final codex = barBeside(tester, 'Codex');
         final words = tester.getRect(
-          inMachinePanel(find.text('44 of 80 GB in use')),
+          inMachinePanel(find.text('resets in 2d 16h')),
         );
-        expect(words.top, greaterThan(ram.bottom));
-        expect(words.left, moreOrLessEquals(ram.left));
+        expect(words.top, greaterThan(codex.bottom));
+        expect(words.left, moreOrLessEquals(codex.left));
       },
     );
 

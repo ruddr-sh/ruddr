@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/phone/machine_foot.dart';
 import 'package:ruddr_flutter/src/shell/machine_panel.dart';
 import 'package:ruddr_flutter/src/shell/status_bar.dart';
+import 'package:ruddr_flutter/src/widgets/chips.dart' show TabMark;
 import 'package:ruddr_flutter/src/widgets/hold_button.dart';
 
 import 'app.dart';
@@ -117,4 +118,30 @@ Future<void> openMachineSheet(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();
+}
+
+/// The name of the tile Machine shows picked, the one its raised ground
+/// lies under, or null with none.
+String? pickedTile(WidgetTester tester) {
+  final mark = tester.getRect(inMachinePanel(find.byType(TabMark)));
+  return [
+    for (final name in ['CPU', 'Memory', 'Disk'])
+      if (mark.contains(tester.getCenter(inMachinePanel(find.text(name)))))
+        name,
+  ].firstOrNull;
+}
+
+/// Taps what [finder] finds in the Machine panel, a tile, a row or a
+/// button, and lets what it opens come to its end.
+Future<void> tapInMachine(WidgetTester tester, Finder finder) async {
+  await tester.tap(inMachinePanel(finder));
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
+
+/// The words the Machine panel reads from [from] up to, not with, [to].
+List<String> machineWordsBetween(WidgetTester tester, String from, String to) {
+  final words = panelWords(tester);
+  return words.sublist(words.indexOf(from), words.indexOf(to));
 }

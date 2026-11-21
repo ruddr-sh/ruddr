@@ -49,11 +49,6 @@ Figure ramOf(Machine machine) => _inUse(
   redOver: 95,
 );
 
-/// Windows' own RAM figure, with all of WSL's VM, of its RAM: plain, as the
-/// panel draws it under the bar's figure.
-Figure windowsRamOf(Machine machine) =>
-    Figure(_percentOf(machine.windowsRamUsed, machine.ramTotal));
-
 /// How full C: is (shell.md, *Only the main disk*): orange from 85%, red
 /// over 90%.
 Figure diskOf(Machine machine) => _inUse(
@@ -64,11 +59,6 @@ Figure diskOf(Machine machine) => _inUse(
   orangeFrom: 85,
   redOver: 90,
 );
-
-/// What WSL's disk image holds of C:'s size (shell.md, *Only the main
-/// disk*): plain, as the panel draws it under C:'s figure.
-Figure wslDiskOf(Machine machine) =>
-    Figure(_percentOf(machine.wslDiskHolds, machine.diskTotal));
 
 /// How much of [window] is left: orange under 50%, red under 20%; none
 /// without the window.
@@ -173,42 +163,217 @@ String vendorTip(Machine machine, AgentKind vendor, DateTime now) {
   return '${vendor.label}: $head${models.join()}';
 }
 
-/// RAM's line in the Machine panel: how much of Windows' RAM is really in
-/// use, in GB; none without both.
-String? ramDetail(Machine machine) =>
-    switch ((machine.ramUsed, machine.ramTotal)) {
-      (final used?, final total?) =>
-        '${gigabytes(used)} of ${gigabytes(total)} GB in use',
-      _ => null,
+/// The Machine panel's tiles (machine.md, *Three tiles*), each showing
+/// below where its figure goes.
+enum MachineTile { cpu, memory, disk }
+
+/// How old the disk's last reading may be as Disk opens before it's
+/// measured again (machine.md, *Where it's kept*), as the server's watch
+/// takes it too.
+const diskStale = Duration(minutes: 10);
+
+/// The share of [tile]'s bar the machine's VM holds, as its own figure
+/// says: what WSL holds of the RAM, or what its disk image holds of C:;
+/// null with no VM, or no such figure.
+double? vmShareOf(Machine machine, MachineTile tile) {
+  if (machine.vm == null) return null;
+  final (part, whole) = switch (tile) {
+    MachineTile.cpu => (null, null),
+    MachineTile.memory => (machine.wslHolds, machine.ramTotal),
+    MachineTile.disk => (machine.wslDiskHolds, machine.diskTotal),
+  };
+  if (part == null || whole == null || whole <= 0) return null;
+  return part / whole;
+}
+
+/// The tile picked last while the app runs (A126): the one whose figure on
+/// the status bar opened Machine, or the one you picked in it; CPU at
+/// first. The phone's foot, one figure for all, opens on it.
+final machineTileProvider = NotifierProvider<MachineTilePick, MachineTile>(
+  MachineTilePick.new,
+);
+
+/// Keeps the tile picked last ([machineTileProvider]).
+class MachineTilePick extends Notifier<MachineTile> {
+  @override
+  MachineTile build() => MachineTile.cpu;
+
+  void pick(MachineTile tile) => state = tile;
+}
+
+/// Where the disk goes, by project (S144), watched while Machine shows,
+/// since its Disk tile's bar draws it whatever tile is picked: the server
+/// measures at once when its last reading is over ten minutes old.
+final diskProvider = StreamProvider.autoDispose<DiskReading>(
+  (ref) => ref.watch(backendProvider).watchDisk(),
+);
+
+/// One part of the machine's stacked bar (machine.md, *One bar, four
+/// colours*): its group, its [share] of the whole, and whether it lies in
+/// what the VM holds, under the bracket, which a bar draws first.
+@immutable
+class BarPart {
+  const BarPart(this.group, this.share, {this.inVm = false});
+
+  final MachineGroup group;
+
+  /// Its share of the whole bar, 0 to 1.
+  final double share;
+
+  final bool inVm;
+
+  @override
+  bool operator ==(Object other) =>
+      other is BarPart &&
+      other.group == group &&
+      other.share == share &&
+      other.inVm == inVm;
+
+  @override
+  int get hashCode => Object.hash(group, share, inVm);
+
+  @override
+  String toString() => 'BarPart($group, $share, inVm: $inVm)';
+}
+
+/// The groups in the order a bar and a list put them.
+const _groups = [
+  MachineGroup.work,
+  MachineGroup.ruddr,
+  MachineGroup.other,
+  MachineGroup.held,
+];
+
+/// CPU's bar: each group's busy time, of the whole machine's; none where
+/// the processes weren't read.
+List<BarPart> cpuParts(Machine machine) {
+  final holders = machine.holders;
+  if (holders == null) return const [];
+  return [
+    for (final group in _groups)
+      if (_sum(holders, group, (holder) => holder.cpu) case final busy?
+          when busy > 0)
+        BarPart(group, busy / 100),
+  ];
+}
+
+/// Memory's bar: what each group holds of the machine's RAM, first what the
+/// VM holds, then the rest; none where the processes weren't read.
+List<BarPart> memoryParts(Machine machine) {
+  final (holders, total) = (machine.holders, machine.ramTotal);
+  if (holders == null || total == null || total <= 0) return const [];
+  return [
+    for (final inVm in [true, false])
+      for (final group in _groups)
+        if (_sum(
+              holders.where((holder) => holder.inVm == inVm),
+              group,
+              (holder) => holder.memory?.toDouble(),
+            )
+            case final held? when held > 0)
+          BarPart(group, held / total, inVm: inVm),
+  ];
+}
+
+/// Disk's bar: the projects, Ruddr's data, the rest, and what the VM's disk
+/// holds free, first inside the VM's disk image, then C:'s rest; on a
+/// machine of its own, its main disk's. None before the first walk.
+List<BarPart> diskParts(Machine machine, DiskReading? disk) {
+  final total = machine.diskTotal;
+  if (disk == null || total == null || total <= 0) return const [];
+  final inVm = machine.vm != null;
+  final parts = [
+    (MachineGroup.work, sumOf([for (final p in disk.projects) p.total]), inVm),
+    (MachineGroup.ruddr, disk.ruddr, inVm),
+    if (inVm) ...[
+      (MachineGroup.other, disk.vmOther, true),
+      (MachineGroup.held, disk.vmFree, true),
+      (MachineGroup.other, disk.hostOther, false),
+    ] else
+      (MachineGroup.other, disk.other, false),
+  ];
+  return [
+    for (final (group, size, inVm) in parts)
+      if (size != null && size > 0) BarPart(group, size / total, inVm: inVm),
+  ];
+}
+
+/// The sum of [figure] over [holders] of [group], or null when none has
+/// one.
+double? _sum(
+  Iterable<MachineHolder> holders,
+  MachineGroup group,
+  double? Function(MachineHolder holder) figure,
+) {
+  double? sum;
+  for (final holder in holders) {
+    if (holder.group != group) continue;
+    if (figure(holder) case final value?) sum = (sum ?? 0) + value;
+  }
+  return sum;
+}
+
+/// Machine's head (machine.md, *Its head*): This PC where a VM runs inside
+/// Windows, This Mac, or the machine's own name; Machine before anything
+/// tells which.
+String machineName(Machine machine) => switch (machine) {
+  Machine(vm: _?) => 'This PC',
+  Machine(:final os?) when os.startsWith('macOS') => 'This Mac',
+  Machine(:final host?) => host,
+  _ => 'Machine',
+};
+
+/// The machine's system beside its name, as Windows 11 · WSL or macOS 27;
+/// none before it's read.
+String? machineSystem(Machine machine) =>
+    switch ([?machine.os, ?machine.vm].join(' · ')) {
+      '' => null,
+      final system => system,
     };
 
-/// Windows' own RAM's line in the Machine panel: what WSL's VM holds of it,
-/// and what WSL itself uses, in GB; none without both.
-String? wslDetail(Machine machine) =>
-    switch ((machine.wslHolds, machine.wslUses)) {
-      (final holds?, final uses?) =>
-        'WSL holds ${gigabytes(holds)} GB, uses ${gigabytes(uses)}',
-      _ => null,
-    };
+/// Where something runs, as a row's fact says it: in the VM, by its name,
+/// or on the machine itself, by its system's name, as Windows or macOS.
+String sideOf(Machine machine, {required bool inVm}) => switch (inVm) {
+  true => machine.vm ?? '',
+  false => machine.os?.split(' ').first ?? '',
+};
 
-/// Disk's line in the Machine panel: how much of C: is free, in GB; none
-/// without both.
-String? diskDetail(Machine machine) =>
-    switch ((machine.diskFree, machine.diskTotal)) {
-      (final free?, final total?) =>
-        '${gigabytes(free)} of ${gigabytes(total)} GB free',
-      _ => null,
-    };
+/// [bytes] as the Machine panel's lists write a size: MB under a GB, GB
+/// with a tenth under 100, whole GB from there, as Windows counts them
+/// (1024³); – without it.
+String sizeLabel(int? bytes) {
+  if (bytes == null) return '–';
+  const mb = 1 << 20, gb = 1 << 30;
+  if (bytes < gb) return '${(bytes / mb).round()} MB';
+  if (bytes < 100 * gb) return '${(bytes / gb).toStringAsFixed(1)} GB';
+  return '${(bytes / gb).round()} GB';
+}
 
-/// WSL's disk's line in the Machine panel, under C:: what its image holds
-/// of C:, and what its disk uses inside, in GB; none without both, and
-/// then no row.
-String? wslDiskDetail(Machine machine) =>
-    switch ((machine.wslDiskHolds, machine.wslDiskUses)) {
-      (final holds?, final uses?) =>
-        'holds ${gigabytes(holds)} GB, uses ${gigabytes(uses)}',
-      _ => null,
-    };
+/// [busy], a share of the machine's CPU in percent, as a whole percent; –
+/// without it.
+String busyLabel(double? busy) => switch (busy) {
+  final busy? => '${busy.round()}%',
+  null => '–',
+};
+
+/// [count] [one]s, or [many] past one, as 23 processes or 1 worktree.
+String countLabel(int count, String one, [String? many]) =>
+    '$count ${count == 1 ? one : many ?? '${one}s'}';
+
+/// What a tile says beside its share: CPU busy, Memory as 42 of 80 GB,
+/// Disk as 105 GB free; none without its figures.
+String? tileFact(Machine machine, MachineTile tile) => switch (tile) {
+  MachineTile.cpu => machine.cpu == null ? null : 'busy',
+  MachineTile.memory => switch ((machine.ramUsed, machine.ramTotal)) {
+    (final used?, final total?) =>
+      '${gigabytes(used)} of ${gigabytes(total)} GB',
+    _ => null,
+  },
+  MachineTile.disk => switch (machine.diskFree) {
+    final free? => '${gigabytes(free)} GB free',
+    null => null,
+  },
+};
 
 /// How long from [now] until [resetsAt], as Orca shows it: 2d 18h, then
 /// 2h 10m, then 45m, in whole minutes, rounded up; none without a reset, or

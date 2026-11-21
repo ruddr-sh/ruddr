@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/machine_panel.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart';
+import 'package:ruddr_flutter/src/shell/stacked_bar.dart';
 import 'package:ruddr_flutter/src/shell/status_bar.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
@@ -245,7 +246,7 @@ void main() {
 
     testWidgets(
       'when you click CPU, '
-      "then This PC reads CPU's 48%, RAM's 55% with 44 of 80 GB in use, Windows' own 67% with what WSL holds and uses, and Disk's C: at 87% with 124 of 930 GB free.",
+      "then its tiles read CPU's 48% busy, Memory's 55% with 44 of 80 GB, and Disk's 87% with 124 GB free.",
       (tester) async {
         await showDesktop(tester, backend);
 
@@ -253,21 +254,17 @@ void main() {
 
         final words = panelWords(tester);
         expect(
-          words.sublist(words.indexOf('THIS PC'), words.indexOf('REMAINING')),
+          words.sublist(words.indexOf('CPU'), words.indexOf("Where it's busy")),
           [
-            'THIS PC',
             'CPU',
             '48%',
-            'RAM',
+            'busy',
+            'Memory',
             '55%',
-            '44 of 80 GB in use',
-            'Windows',
-            '67%',
-            'WSL holds 22 GB, uses 13',
+            '44 of 80 GB',
             'Disk',
-            'C:',
             '87%',
-            '124 of 930 GB free',
+            '124 GB free',
           ],
         );
       },
@@ -304,7 +301,7 @@ void main() {
 
     testWidgets(
       'when you click CPU, '
-      "then Disk's and both weeks' percents are orange, the rest green, and Windows' own plain.",
+      "then Disk's and both weeks' percents are orange, and the rest green.",
       (tester) async {
         await showDesktop(tester, backend);
 
@@ -316,7 +313,6 @@ void main() {
             for (final text in [
               '48%',
               '55%',
-              '67%',
               '87%',
               '39%',
               '71%',
@@ -328,7 +324,6 @@ void main() {
           [
             palette.levelOk,
             palette.levelOk,
-            palette.ink,
             palette.levelWarn,
             palette.levelWarn,
             palette.levelOk,
@@ -341,7 +336,7 @@ void main() {
 
     testWidgets(
       'when you click CPU, '
-      "then each of the panel's bars fills as far as its figure reads, in its percent's colour, and Windows' own plain.",
+      "then each of Remaining's bars fills as far as its window reads, in its percent's colour.",
       (tester) async {
         await showDesktop(tester, backend);
 
@@ -356,10 +351,6 @@ void main() {
               (bar.share, bar.fill),
           ],
           [
-            (48, palette.levelOk),
-            (55, palette.levelOk),
-            (67, null),
-            (87, palette.levelWarn),
             (39, palette.levelWarn),
             (71, palette.levelOk),
             (66, palette.levelOk),
@@ -514,92 +505,6 @@ void main() {
     expect(first, tester.getRect(machinePanel));
   });
 
-  testWidgets(
-    "Given the page's machine with WSL's disk image holding 486 GB of C: and its disk using 346 GB inside, "
-    'when you click CPU, '
-    "then a WSL row under Disk's C: reads the image's 52% of C:, plain, with what it holds and what its disk uses inside.",
-    (tester) async {
-      await showDesktop(
-        tester,
-        FakeBackend(
-          machine: MachinePage.drawnWith(
-            cpu: 48,
-            wslDiskHolds: 486 * MachinePage.gb,
-            wslDiskUses: 346 * MachinePage.gb,
-          ),
-        ),
-      );
-
-      await openMachinePanel(tester, findGlyph(Glyphs.cpu));
-
-      final words = panelWords(tester);
-      expect(words.sublist(words.indexOf('Disk'), words.indexOf('REMAINING')), [
-        'Disk',
-        'C:',
-        '87%',
-        '124 of 930 GB free',
-        'WSL',
-        '52%',
-        'holds 486 GB, uses 346',
-      ]);
-      expect(colourIn(tester, '52%'), paletteOf(tester).ink);
-    },
-  );
-
-  testWidgets(
-    "Given the page's machine with WSL's disk image holding 486 GB of C: and no reading of its disk's use inside, "
-    'when you click CPU, '
-    "then This PC ends with Disk's C:, with no WSL row.",
-    (tester) async {
-      await showDesktop(
-        tester,
-        FakeBackend(
-          machine: MachinePage.drawnWith(
-            cpu: 48,
-            wslDiskHolds: 486 * MachinePage.gb,
-          ),
-        ),
-      );
-
-      await openMachinePanel(tester, findGlyph(Glyphs.cpu));
-
-      final words = panelWords(tester);
-      expect(words.sublist(words.indexOf('Disk'), words.indexOf('REMAINING')), [
-        'Disk',
-        'C:',
-        '87%',
-        '124 of 930 GB free',
-      ]);
-    },
-  );
-
-  testWidgets(
-    "Given the page's machine with WSL's disk using 346 GB inside and its image not found on C:, "
-    'when you click CPU, '
-    "then This PC ends with Disk's C:, with no WSL row.",
-    (tester) async {
-      await showDesktop(
-        tester,
-        FakeBackend(
-          machine: MachinePage.drawnWith(
-            cpu: 48,
-            wslDiskUses: 346 * MachinePage.gb,
-          ),
-        ),
-      );
-
-      await openMachinePanel(tester, findGlyph(Glyphs.cpu));
-
-      final words = panelWords(tester);
-      expect(words.sublist(words.indexOf('Disk'), words.indexOf('REMAINING')), [
-        'Disk',
-        'C:',
-        '87%',
-        '124 of 930 GB free',
-      ]);
-    },
-  );
-
   group('Given no reading yet,', () {
     late FakeBackend backend;
 
@@ -633,13 +538,19 @@ void main() {
 
     testWidgets(
       'when you click CPU, '
-      "then the Machine panel's six figures, This PC's four and each vendor's week, read – on empty bars.",
+      "then the Machine panel's five figures, its three tiles' and each vendor's week, read – on empty bars.",
       (tester) async {
         await showDesktop(tester, backend);
 
         await openMachinePanel(tester, findGlyph(Glyphs.cpu));
 
-        expect(inMachinePanel(find.text('–')), findsNWidgets(6));
+        expect(inMachinePanel(find.text('–')), findsNWidgets(5));
+        expect([
+          for (final bar in tester.widgetList<StackedBar>(
+            inMachinePanel(find.byType(StackedBar)),
+          ))
+            bar.parts,
+        ], everyElement(isEmpty));
         expect(
           [
             for (final bar in tester.widgetList<MachineBar>(
@@ -647,7 +558,7 @@ void main() {
             ))
               bar.share,
           ],
-          [null, null, null, null, null, null],
+          [null, null],
         );
       },
     );

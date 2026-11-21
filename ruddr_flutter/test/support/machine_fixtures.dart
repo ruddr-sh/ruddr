@@ -55,32 +55,249 @@ abstract final class MachinePage {
   /// Claude's five hours, its week and Fable's, then Codex's week.
   static final drawn = drawnWith(cpu: 48);
 
-  /// The machine as drawn, with WSL's disk under C: (A55): its image holding
-  /// 486 GB of C:, 52% of it, while its disk uses 346 GB inside.
-  static final withWslDisk = drawnWith(
-    cpu: 48,
-    wslDiskHolds: 486 * gb,
-    wslDiskUses: 346 * gb,
-  );
-
   /// The machine as drawn, with its CPU at [cpu]% instead, and WSL's disk
-  /// read as [wslDiskHolds], what its image holds of C:, and [wslDiskUses],
-  /// what its disk uses inside, which the drawing doesn't read.
-  static Machine drawnWith({
-    required double cpu,
-    int? wslDiskHolds,
-    int? wslDiskUses,
-  }) => Machine(
+  /// read as [wslDiskHolds], what its image holds of C:, which the drawing
+  /// doesn't read.
+  static Machine drawnWith({required double cpu, int? wslDiskHolds}) => Machine(
     cpu: cpu,
     ramTotal: 80 * gb,
     ramUsed: 44 * gb,
-    windowsRamUsed: gbOf(53.6),
     wslHolds: 22 * gb,
-    wslUses: 13 * gb,
     diskTotal: 930 * gb,
     diskFree: 124 * gb,
     wslDiskHolds: wslDiskHolds,
-    wslDiskUses: wslDiskUses,
     remaining: [claudeFiveHours, claudeWeek, fable, codexWeek],
+  );
+}
+
+/// Design page 24's machines (design/machine/index.html, `#d-cpu` to
+/// `#d-macdisk`): a PC with WSL and a Mac, read when the shell page's
+/// figures were ([MachinePage.readAt]), with who holds their memory and
+/// their CPU, the shell page's chats as their agents, and where their
+/// disks go, by the shell page's projects, measured 14 minutes before.
+abstract final class MachineDrawn {
+  static const gb = MachinePage.gb;
+  static const mb = 1 << 20;
+
+  /// [count] GB, in bytes.
+  static int gbOf(double count) => MachinePage.gbOf(count);
+
+  /// When the disks were last measured: 14 minutes before the figures.
+  static final measuredAt = MachinePage.readAt.subtract(
+    const Duration(minutes: 14),
+  );
+
+  /// An agent of [chat], inside WSL where [inVm].
+  static MachineHolder agent(
+    ChatId chat, {
+    required double memory,
+    required double cpu,
+    required int processes,
+    bool inVm = true,
+  }) => MachineHolder(
+    group: MachineGroup.work,
+    kind: HolderKind.agent,
+    inVm: inVm,
+    chat: chat,
+    memory: gbOf(memory),
+    cpu: cpu,
+    processes: processes,
+  );
+
+  /// This PC, Windows 11 with WSL: CPU at 23%, 42 of 80 GB of RAM really in
+  /// use, with WSL holding 41; C: 89% full with 106 of 1000 GB free, WSL's
+  /// disk image holding 496 GB of it. Six agents in WSL, Retry fix the
+  /// largest, then Ruddr's app and pages on Windows, its server in WSL,
+  /// Windows' apps, the rest of WSL, and WSL's cache.
+  static final pc = Machine(
+    cpu: 23,
+    ramTotal: 80 * gb,
+    ramUsed: 42 * gb,
+    wslHolds: 41 * gb,
+    diskTotal: 1000 * gb,
+    diskFree: 106 * gb,
+    wslDiskHolds: 496 * gb,
+    remaining: MachinePage.drawn.remaining,
+    host: 'desk',
+    os: 'Windows 11',
+    vm: 'WSL',
+    holders: [
+      agent(ChatState.retryFix.id, memory: 6.2, cpu: 6, processes: 41),
+      agent(ChatState.search.id, memory: 3.9, cpu: 5, processes: 23),
+      agent(ChatState.designPages.id, memory: 1.6, cpu: 2, processes: 9),
+      agent(ChatState.observacoes.id, memory: 1.2, cpu: 1, processes: 7),
+      agent(ChatState.contagens.id, memory: 1.3, cpu: .6, processes: 7),
+      agent(ChatState.triage.id, memory: .8, cpu: .4, processes: 5),
+      MachineHolder(
+        group: MachineGroup.ruddr,
+        kind: HolderKind.app,
+        memory: 400 * mb,
+        cpu: 1,
+        processes: 1,
+      ),
+      MachineHolder(
+        group: MachineGroup.ruddr,
+        kind: HolderKind.pages,
+        memory: 500 * mb,
+        cpu: .4,
+        processes: 7,
+      ),
+      MachineHolder(
+        group: MachineGroup.ruddr,
+        kind: HolderKind.server,
+        inVm: true,
+        memory: 440 * mb,
+        cpu: .6,
+        processes: 3,
+      ),
+      MachineHolder(
+        group: MachineGroup.other,
+        kind: HolderKind.other,
+        memory: gbOf(24.5),
+        cpu: 5,
+      ),
+      MachineHolder(
+        group: MachineGroup.other,
+        kind: HolderKind.other,
+        inVm: true,
+        memory: gbOf(1.3),
+        cpu: 1,
+      ),
+      MachineHolder(
+        group: MachineGroup.held,
+        kind: HolderKind.cache,
+        inVm: true,
+        memory: gbOf(24.3),
+      ),
+    ],
+  );
+
+  /// Where the PC's disk goes: herdr's 49.2 GB, its folder, five worktrees,
+  /// its lands and reviews, its scratchpads and its sessions; Serverpod
+  /// upkeep's 23.6, Larch's 14.2, field_notebook's 6.8 and pebble_sync's
+  /// 4.1; Ruddr's 210 MB; Windows' 398 GB and the rest of WSL's 184; and
+  /// 213 GB free in WSL's disk.
+  static final pcDisk = DiskReading(
+    at: measuredAt,
+    projects: [
+      ProjectDisk(project: Projects.larch.id, folder: gbOf(14.2)),
+      ProjectDisk(project: Projects.fieldNotebook.id, folder: gbOf(6.8)),
+      ProjectDisk(
+        project: Projects.herdr.id,
+        folder: gbOf(1.7),
+        worktrees: [
+          WorktreeDisk(
+            path: '/home/you/code/herdr-cloud',
+            branch: 'cloud',
+            size: gbOf(14.8),
+          ),
+          WorktreeDisk(
+            path: '/home/you/code/command-phone',
+            branch: 'phone',
+            size: gbOf(7.3),
+          ),
+          WorktreeDisk(
+            path: '/home/you/code/command-light',
+            branch: 'light',
+            size: gbOf(6.0),
+          ),
+          WorktreeDisk(
+            path: '/home/you/code/herdr-platform',
+            branch: 'platform',
+            size: 900 * mb,
+          ),
+          WorktreeDisk(path: '/home/you/code/s136-wt', size: 260 * mb),
+        ],
+        checkouts: gbOf(1.8),
+        checkoutCount: 7,
+        scratchpads: gbOf(7.7),
+        scratchpadFolders: 3,
+        claudeSessions: gbOf(6.0),
+        codexSessions: gbOf(1.5),
+      ),
+      ProjectDisk(project: Projects.serverpod.id, folder: gbOf(23.6)),
+      ProjectDisk(project: Projects.pebbleSync.id, folder: gbOf(4.1)),
+    ],
+    ruddr: 210 * mb,
+    vmOther: 184 * gb,
+    hostOther: 398 * gb,
+    vmFree: 213 * gb,
+  );
+
+  /// This Mac, macOS 27: CPU at 12%, 22 of 36 GB in use, its disk 57% full
+  /// with 430 of 1000 GB free. Three agents, Ruddr's app, pages and server,
+  /// and the Mac's other apps; no VM, so no cache and no bracket.
+  static final mac = Machine(
+    cpu: 12,
+    ramTotal: 36 * gb,
+    ramUsed: 22 * gb,
+    diskTotal: 1000 * gb,
+    diskFree: 430 * gb,
+    remaining: MachinePage.drawn.remaining,
+    host: 'studio',
+    os: 'macOS 27',
+    holders: [
+      agent(
+        ChatState.retryFix.id,
+        memory: 3.1,
+        cpu: 4,
+        processes: 22,
+        inVm: false,
+      ),
+      agent(
+        ChatState.search.id,
+        memory: 2.2,
+        cpu: 3,
+        processes: 14,
+        inVm: false,
+      ),
+      agent(
+        ChatState.designPages.id,
+        memory: 1.1,
+        cpu: 1,
+        processes: 6,
+        inVm: false,
+      ),
+      MachineHolder(
+        group: MachineGroup.ruddr,
+        kind: HolderKind.app,
+        memory: 500 * mb,
+        cpu: .5,
+        processes: 1,
+      ),
+      MachineHolder(
+        group: MachineGroup.ruddr,
+        kind: HolderKind.pages,
+        memory: 400 * mb,
+        cpu: .2,
+        processes: 5,
+      ),
+      MachineHolder(
+        group: MachineGroup.ruddr,
+        kind: HolderKind.server,
+        memory: 400 * mb,
+        cpu: .3,
+        processes: 3,
+      ),
+      MachineHolder(
+        group: MachineGroup.other,
+        kind: HolderKind.other,
+        memory: gbOf(14.3),
+        cpu: 3,
+      ),
+    ],
+  );
+
+  /// Where the Mac's disk goes: herdr's 18.2 GB, field_notebook's 9.4 and
+  /// Larch's 4.2, Ruddr's 120 MB, and 532 GB of the rest.
+  static final macDisk = DiskReading(
+    at: measuredAt,
+    projects: [
+      ProjectDisk(project: Projects.larch.id, folder: gbOf(4.2)),
+      ProjectDisk(project: Projects.fieldNotebook.id, folder: gbOf(9.4)),
+      ProjectDisk(project: Projects.herdr.id, folder: gbOf(18.2)),
+    ],
+    ruddr: 120 * mb,
+    other: 532 * gb,
   );
 }

@@ -174,7 +174,8 @@ class _HeaderChipState extends State<HeaderChip> {
 /// they fill the row, each as wide, and the raised ground slides from one
 /// to the next as another is chosen (design page 12, a row's mark slides to
 /// the pick; motion.md). [compact], they are design page 8's `.seg`, as
-/// over a timeline's lanes. A [chosen] that isn't among [values] raises
+/// over a timeline's lanes. With [tileOf], they are design page 24's
+/// `.tiles`, as Machine's. A [chosen] that isn't among [values] raises
 /// none.
 class Tabs<T> extends StatelessWidget {
   const Tabs({
@@ -186,6 +187,7 @@ class Tabs<T> extends StatelessWidget {
     this.fill = false,
     this.height = 24,
     this.compact = false,
+    this.tileOf,
   });
 
   final List<T> values;
@@ -205,8 +207,20 @@ class Tabs<T> extends StatelessWidget {
   /// make it cleaner").
   final bool compact;
 
+  /// What each shows in place of its label, as Machine's tiles (design page
+  /// 24's `.tiles`): they fill the row, as tall as what they show, in a
+  /// rounder well with more room, and the raised ground under the chosen
+  /// one, with a line round it, slides to the next one chosen.
+  final Widget Function(T value)? tileOf;
+
   /// The room between them, and around them in their well.
   static const _gap = 2.0;
+
+  /// The room between tiles, and around them in their well, and their
+  /// well's and their own corners.
+  static const _tileGap = 3.0;
+  static const _tilesRadius = 12.0;
+  static const tileRadius = 9.0;
 
   @override
   Widget build(BuildContext context) {
@@ -216,6 +230,50 @@ class Tabs<T> extends StatelessWidget {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [for (final value in values) _compactTab(context, value)],
+      );
+    }
+    if (tileOf case final tileOf?) {
+      return Container(
+        padding: const EdgeInsets.all(_tileGap),
+        decoration: BoxDecoration(
+          color: palette.well,
+          borderRadius: BorderRadius.circular(_tilesRadius),
+        ),
+        child: LayoutBuilder(
+          builder: (context, room) {
+            final width =
+                (room.maxWidth - _tileGap * (values.length - 1)) /
+                values.length;
+            final at = values.indexOf(chosen);
+            return Stack(
+              children: [
+                if (at >= 0)
+                  AnimatedPositioned(
+                    duration: motion.medium,
+                    curve: Motion.curve,
+                    left: at * (width + _tileGap),
+                    top: 0,
+                    bottom: 0,
+                    width: width,
+                    child: const TabMark(tile: true),
+                  ),
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: _tileGap,
+                    children: [
+                      for (final value in values)
+                        SizedBox(
+                          width: width,
+                          child: _choice(value, child: tileOf(value)),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
       );
     }
     return Container(
@@ -317,6 +375,24 @@ class Tabs<T> extends StatelessWidget {
     );
   }
 
+  /// [value]'s tile, [child], chosen by a click or a tap anywhere on it.
+  Widget _choice(T value, {required Widget child}) => TouchTarget(
+    child: Semantics(
+      button: true,
+      selected: value == chosen,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: Unselected(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onChosen(value),
+            child: child,
+          ),
+        ),
+      ),
+    ),
+  );
+
   /// [value]'s tab: its label, and, [raised], the raised ground fading in
   /// under it while it is chosen.
   Widget _tab(BuildContext context, T value, {required bool raised}) {
@@ -383,16 +459,27 @@ class Tabs<T> extends StatelessWidget {
 }
 
 /// The raised ground under a filling row's chosen tab ([Tabs.fill]), which
-/// slides to the next one chosen.
+/// slides to the next one chosen; a [tile]'s rounder, with a line round it
+/// ([Tabs.tileOf]).
 class TabMark extends StatelessWidget {
-  const TabMark({super.key});
+  const TabMark({super.key, this.tile = false});
+
+  final bool tile;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: Palette.of(context).page,
-      borderRadius: BorderRadius.circular(Radii.control),
-      boxShadow: Shadows.raised(Theme.of(context).brightness),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: palette.page,
+        borderRadius: BorderRadius.circular(
+          tile ? Tabs.tileRadius : Radii.control,
+        ),
+        boxShadow: [
+          ...Shadows.raised(Theme.of(context).brightness),
+          if (tile) BoxShadow(color: palette.line, spreadRadius: 1),
+        ],
+      ),
+    );
+  }
 }

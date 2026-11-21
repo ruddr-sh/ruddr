@@ -830,8 +830,17 @@ abstract interface class Backend {
 
   /// The machine and each vendor's remaining (SPEC §23), as the server read
   /// them last, then again at each change: Windows' CPU, RAM and C:, WSL's
-  /// use, and each vendor's windows.
+  /// use, who holds the memory and the CPU, the machine's head, and each
+  /// vendor's windows.
   Stream<Machine> watchMachine();
+
+  /// Where the disk goes, by project (S144): the last reading, first, the
+  /// server measuring at once when there's none or it's over ten minutes
+  /// old, then each new reading.
+  Stream<DiskReading> watchDisk();
+
+  /// Measures the disk now, as ↻ asks: the reading comes on [watchDisk].
+  Future<void> measureDisk();
 
   /// Each call made while the app watches (SPEC §24; calls.md), from
   /// [places], where the app is: it sends one at once, at each change and

@@ -31,6 +31,7 @@ import '../widgets/tip.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/view_swap.dart';
 import 'chat_area.dart' show viewRise;
 import 'chat_avatar.dart';
 import 'chat_threads.dart';
@@ -79,23 +80,8 @@ class ProjectCode extends ConsumerWidget {
         project: project,
       ),
     };
-    final rise = shows == CodeShows.files ? viewRise : -viewRise;
-    return AnimatedSwitcher(
-      duration: Motion.of(context).medium,
-      switchInCurve: Motion.curve,
-      switchOutCurve: Motion.reverseCurve,
-      layoutBuilder: (current, previous) =>
-          Stack(fit: StackFit.expand, children: [...previous, ?current]),
-      transitionBuilder: (child, animation) => FadeTransition(
-        opacity: animation,
-        child: SlideTransition(
-          position: Tween(
-            begin: Offset(0, child.key == view.key ? rise : 0),
-            end: Offset.zero,
-          ).animate(animation),
-          child: child,
-        ),
-      ),
+    return ViewSwap(
+      rise: shows == CodeShows.files ? viewRise : -viewRise,
       child: view,
     );
   }

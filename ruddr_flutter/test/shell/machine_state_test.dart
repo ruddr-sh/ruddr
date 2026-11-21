@@ -79,19 +79,6 @@ void main() {
     ));
   });
 
-  test("Given Windows' own figure at 97 GB of 100, "
-      'when its figure is read, '
-      'then it reads 97%, plain.', () {
-    expect(
-      read(
-        windowsRamOf(
-          const Machine(ramTotal: 100 * gb, windowsRamUsed: 97 * gb),
-        ),
-      ),
-      ('97%', null),
-    );
-  });
-
   test('Given C: of 100 GB with 16 free, '
       "when Disk's figure is read, "
       'then it reads 84%, green.', () {
@@ -166,17 +153,12 @@ void main() {
 
   test('Given no reading of Windows yet, '
       'when its figures are read, '
-      "then CPU, RAM, Windows' own and Disk each read –, with no level.", () {
+      'then CPU, RAM and Disk each read –, with no level.', () {
     const machine = Machine();
 
     expect(
-      [
-        read(cpuOf(machine)),
-        read(ramOf(machine)),
-        read(windowsRamOf(machine)),
-        read(diskOf(machine)),
-      ],
-      [('–', null), ('–', null), ('–', null), ('–', null)],
+      [read(cpuOf(machine)), read(ramOf(machine)), read(diskOf(machine))],
+      [('–', null), ('–', null), ('–', null)],
     );
   });
 

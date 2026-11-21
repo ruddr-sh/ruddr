@@ -516,6 +516,12 @@ abstract interface class ServerApi {
   /// `machine.watch()`: the whole machine now, then at each change.
   Stream<wire.MachineEvent> watchMachine();
 
+  /// `machine.watchDisk()`: the disk's last reading, then each new one.
+  Stream<wire.DiskEvent> watchDisk();
+
+  /// `machine.measureDisk()`.
+  Future<void> measureDisk();
+
   /// `calls.watch(place)`: each call made while the app watches, routed by
   /// where [place] says it is.
   Stream<wire.CallEvent> watchCalls(Stream<wire.AppPlace> place);
@@ -1239,6 +1245,13 @@ class ClientApi implements ServerApi {
   @override
   Stream<wire.MachineEvent> watchMachine() =>
       _watched(() => client.machine.watch());
+
+  @override
+  Stream<wire.DiskEvent> watchDisk() =>
+      _watched(() => client.machine.watchDisk());
+
+  @override
+  Future<void> measureDisk() => client.machine.measureDisk();
 
   @override
   Stream<wire.CallEvent> watchCalls(Stream<wire.AppPlace> place) =>

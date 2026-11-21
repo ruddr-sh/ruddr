@@ -1841,6 +1841,22 @@ final class ServerBackend implements Backend {
         },
       );
 
+  /// After a drop, the server's first event gives its last reading again.
+  /// A kind the server adds later changes nothing.
+  @override
+  Stream<DiskReading> watchDisk() =>
+      reconnecting(_api.watchDisk, wait: wait).expand(
+        (event) => switch (event) {
+          wire.DiskEvent(kind: wire.DiskEventKind.reading, :final disk?) => [
+            diskReadingOf(disk),
+          ],
+          _ => const <DiskReading>[],
+        },
+      );
+
+  @override
+  Future<void> measureDisk() => _api.measureDisk();
+
   /// Each opening of `calls.watch` sends the newest of [places] at once,
   /// since the server routes each call by where the app is, then each place
   /// after it. A call of a kind the app doesn't know, or an event of one,

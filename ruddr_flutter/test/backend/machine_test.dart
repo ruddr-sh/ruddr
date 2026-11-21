@@ -26,7 +26,7 @@ void main() {
 
     test(
       "when a reading comes with Windows' figures and WSL's, "
-      'then the machine has its CPU, its RAM really used and its own, what WSL holds and uses, and C: as read.',
+      'then the machine has its CPU, its RAM and what of it is really used, what WSL holds, and C: as read.',
       () async {
         await api.tellMachine(
           reading(
@@ -46,30 +46,18 @@ void main() {
         final machine = machines.said.single;
 
         expect(machine.cpu, 48.2);
-        expect(
-          (machine.ramTotal, machine.ramUsed, machine.windowsRamUsed),
-          (80 * gb, 44 * gb, 53 * gb),
-        );
-        expect((machine.wslHolds, machine.wslUses), (22 * gb, 13 * gb));
+        expect((machine.ramTotal, machine.ramUsed), (80 * gb, 44 * gb));
+        expect(machine.wslHolds, 22 * gb);
         expect((machine.diskTotal, machine.diskFree), (930 * gb, 124 * gb));
       },
     );
 
-    test(
-      "when a reading comes with WSL's disk image's size on C: and its disk's use inside, "
-      'then the machine has what the image holds of C: and what the disk uses inside, as read.',
-      () async {
-        await api.tellMachine(
-          reading(wire.Machine(wslDiskHolds: 486 * gb, wslDiskUses: 346 * gb)),
-        );
-        final machine = machines.said.single;
+    test("when a reading comes with WSL's disk image's size on C:, "
+        'then the machine has what the image holds of C:, as read.', () async {
+      await api.tellMachine(reading(wire.Machine(wslDiskHolds: 486 * gb)));
 
-        expect(
-          (machine.wslDiskHolds, machine.wslDiskUses),
-          (486 * gb, 346 * gb),
-        );
-      },
-    );
+      expect(machines.said.single.wslDiskHolds, 486 * gb);
+    });
 
     test('when a reading comes before Windows has any figure, '
         'then none of its figures is there, rather than 0.', () async {
@@ -80,13 +68,10 @@ void main() {
         machine.cpu,
         machine.ramTotal,
         machine.ramUsed,
-        machine.windowsRamUsed,
         machine.wslHolds,
-        machine.wslUses,
         machine.diskTotal,
         machine.diskFree,
         machine.wslDiskHolds,
-        machine.wslDiskUses,
       ], everyElement(isNull));
     });
 
@@ -251,5 +236,217 @@ void main() {
         expect([for (final machine in machines.said) machine.cpu], [48, 12]);
       },
     );
+
+    test(
+      'when a reading comes with its name, its system, its VM and who holds it, '
+      "then the machine has them, each holder as the app's own.",
+      () async {
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              host: 'desk',
+              os: 'Windows 11',
+              vm: 'WSL',
+              holders: [
+                wire.MachineHolder(
+                  group: wire.MachineGroup.work,
+                  kind: wire.MachineHolderKind.agent,
+                  inVm: true,
+                  chatId: 1,
+                  memory: 6 * gb,
+                  cpu: 6.5,
+                  processes: 41,
+                ),
+                wire.MachineHolder(
+                  group: wire.MachineGroup.held,
+                  kind: wire.MachineHolderKind.cache,
+                  inVm: true,
+                  memory: 24 * gb,
+                ),
+              ],
+            ),
+          ),
+        );
+        final machine = machines.said.single;
+
+        expect(
+          (machine.host, machine.os, machine.vm),
+          ('desk', 'Windows 11', 'WSL'),
+        );
+        expect(
+          [
+            for (final holder in machine.holders!)
+              (
+                holder.group,
+                holder.kind,
+                holder.inVm,
+                holder.chat,
+                holder.memory,
+                holder.cpu,
+                holder.processes,
+              ),
+          ],
+          [
+            (
+              MachineGroup.work,
+              HolderKind.agent,
+              true,
+              const ChatId(1),
+              6 * gb,
+              6.5,
+              41,
+            ),
+            (
+              MachineGroup.held,
+              HolderKind.cache,
+              true,
+              null,
+              24 * gb,
+              null,
+              null,
+            ),
+          ],
+        );
+      },
+    );
+
+    test(
+      "when a reading comes with a holder of a group the app doesn't know, one of a kind it doesn't know, and an agent with no chat, "
+      'then the machine leaves the three out.',
+      () async {
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              holders: [
+                wire.MachineHolder(
+                  group: wire.MachineGroup.unknown,
+                  kind: wire.MachineHolderKind.other,
+                  inVm: false,
+                ),
+                wire.MachineHolder(
+                  group: wire.MachineGroup.other,
+                  kind: wire.MachineHolderKind.unknown,
+                  inVm: false,
+                ),
+                wire.MachineHolder(
+                  group: wire.MachineGroup.work,
+                  kind: wire.MachineHolderKind.agent,
+                  inVm: true,
+                ),
+              ],
+            ),
+          ),
+        );
+
+        expect(machines.said.single.holders, isEmpty);
+      },
+    );
+
+    test("when a reading comes where the machine's processes weren't read, "
+        'then the machine has no holders, rather than none of them.', () async {
+      await api.tellMachine(reading(wire.Machine()));
+
+      expect(machines.said.single.holders, isNull);
+    });
+  });
+
+  group("Given the disk's stream,", () {
+    late FakeApi api;
+    late Heard<DiskReading> disks;
+
+    setUp(() {
+      api = FakeApi();
+      disks = Heard(backendOver(api).watchDisk());
+    });
+
+    test(
+      'when a reading comes, '
+      "then the disk has each project's parts, its worktrees with their branches, Ruddr's data and the rest, as read.",
+      () async {
+        final at = DateTime.utc(2026, 11, 6, 14, 17);
+        await api.tellDisk(
+          wire.DiskEvent(
+            kind: wire.DiskEventKind.reading,
+            disk: wire.DiskReading(
+              at: at,
+              projects: [
+                wire.ProjectDisk(
+                  projectId: 3,
+                  folder: 2 * gb,
+                  worktrees: [
+                    wire.WorktreeDisk(
+                      path: '/home/you/code/herdr-cloud',
+                      branch: 'cloud',
+                      size: 15 * gb,
+                    ),
+                    wire.WorktreeDisk(path: '/home/you/code/s136-wt'),
+                  ],
+                  checkouts: 1 * gb,
+                  checkoutCount: 7,
+                  scratchpads: 8 * gb,
+                  scratchpadFolders: 3,
+                  claudeSessions: 6 * gb,
+                  codexSessions: 2 * gb,
+                ),
+              ],
+              ruddr: 210 << 20,
+              wslOther: 184 * gb,
+              windowsOther: 398 * gb,
+              wslFree: 213 * gb,
+            ),
+          ),
+        );
+        final disk = disks.said.single;
+        final project = disk.projects.single;
+
+        expect(disk.at, at);
+        expect(
+          (
+            project.project.value,
+            project.folder,
+            project.checkouts,
+            project.checkoutCount,
+            project.scratchpads,
+            project.scratchpadFolders,
+            project.claudeSessions,
+            project.codexSessions,
+          ),
+          (3, 2 * gb, 1 * gb, 7, 8 * gb, 3, 6 * gb, 2 * gb),
+        );
+        expect(
+          [
+            for (final worktree in project.worktrees)
+              (worktree.path, worktree.branch, worktree.size),
+          ],
+          [
+            ('/home/you/code/herdr-cloud', 'cloud', 15 * gb),
+            ('/home/you/code/s136-wt', null, null),
+          ],
+        );
+        expect(
+          (disk.ruddr, disk.vmOther, disk.hostOther, disk.vmFree, disk.other),
+          (210 << 20, 184 * gb, 398 * gb, 213 * gb, null),
+        );
+      },
+    );
+
+    test("when an event of a kind the app doesn't know comes, "
+        'then the disk has no reading from it.', () async {
+      await api.tellDisk(wire.DiskEvent(kind: wire.DiskEventKind.unknown));
+
+      expect(disks.said, isEmpty);
+    });
+  });
+
+  test('Given the machine, '
+      'when the app asks to measure the disk, '
+      'then the server is asked to.', () async {
+    final api = FakeApi();
+
+    await backendOver(api).measureDisk();
+
+    expect(api.calls, [
+      ['measureDisk'],
+    ]);
   });
 }

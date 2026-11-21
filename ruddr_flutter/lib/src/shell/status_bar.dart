@@ -85,7 +85,12 @@ class StatusBar extends HookConsumerWidget {
     );
     // The machine's figures, then past a line Pause all, which ends the
     // bar (shell.md, *The status bar*), the bar's room after it; the
-    // Machine panel stands over the whole end.
+    // Machine panel stands over the whole end, on the tile of the figure
+    // that opened it (machine.md, *Two panels*).
+    void Function() opens(MachineTile tile, VoidCallback toggle) => () {
+      ref.read(machineTileProvider.notifier).pick(tile);
+      toggle();
+    };
     final machineEnd = Popover(
       over: true,
       anchor: (context, toggle) => Row(
@@ -101,19 +106,19 @@ class StatusBar extends HookConsumerWidget {
                 glyph: Glyphs.cpu,
                 figure: cpuOf(machine),
                 tip: cpuTip(machine),
-                onTap: toggle,
+                onTap: opens(MachineTile.cpu, toggle),
               ),
               _MachineItem(
                 glyph: Glyphs.ram,
                 figure: ramOf(machine),
                 tip: ramTip(machine),
-                onTap: toggle,
+                onTap: opens(MachineTile.memory, toggle),
               ),
               _MachineItem(
                 glyph: Glyphs.disk,
                 figure: diskOf(machine),
                 tip: diskTip(machine),
-                onTap: toggle,
+                onTap: opens(MachineTile.disk, toggle),
               ),
             ],
           ),

@@ -32,6 +32,15 @@ Future<void> showSearchWithMachine(WidgetTester tester, Machine machine) async {
   await tester.pump();
 }
 
+/// The shell page's chats at rest, its projects, and design page 24's
+/// [machine] with where its [disk] goes.
+FakeBackend page24Backend(Machine machine, DiskReading disk) => FakeBackend(
+  chats: ChatState.atRest,
+  projects: Projects.all,
+  machine: machine,
+  disk: disk,
+);
+
 /// Starts the app at the phone drawing's size on the page's chats and
 /// [machine], as the page's home draws it.
 Future<void> showHomeWithMachine(WidgetTester tester, Machine machine) async {
@@ -131,36 +140,6 @@ void main() {
   );
 
   testWidgets(
-    "Given the Machine panel open over Search's chat drawing, with WSL's disk under C:, in the light theme, "
-    'when the window is captured, '
-    'then the capture is the size of a desktop drawing.',
-    (tester) async {
-      setSystemBrightness(tester, Brightness.light);
-      await showSearchWithMachine(tester, MachinePage.withWslDisk);
-      await openMachinePanel(tester, findGlyph(Glyphs.cpu));
-
-      final size = await captureWindow(tester, 'machine-panel-wsl-disk.light');
-
-      expect(size, desktopDrawing);
-    },
-  );
-
-  testWidgets(
-    "Given the Machine panel open over Search's chat drawing, with WSL's disk under C:, in the dark theme, "
-    'when the window is captured, '
-    'then the capture is the size of a desktop drawing.',
-    (tester) async {
-      setSystemBrightness(tester, Brightness.dark);
-      await showSearchWithMachine(tester, MachinePage.withWslDisk);
-      await openMachinePanel(tester, findGlyph(Glyphs.cpu));
-
-      final size = await captureWindow(tester, 'machine-panel-wsl-disk.dark');
-
-      expect(size, desktopDrawing);
-    },
-  );
-
-  testWidgets(
     "Given Home with the drawing's chats and the page's machine in the light theme, "
     'when the screen is captured, '
     "then the capture is the size of the phone's drawing.",
@@ -213,36 +192,185 @@ void main() {
   });
 
   testWidgets(
-    "Given the Machine panel's sheet over Home, with WSL's disk under C:, in the light theme, "
-    'when the screen is captured, '
-    "then the capture is the size of the phone's drawing.",
+    "Given This PC's Machine on CPU, as design page 24's #d-cpu draws it, in the light theme, "
+    'when the window is captured, '
+    "then the capture is the size of a desktop drawing.",
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await showHomeWithMachine(tester, MachinePage.withWslDisk);
-      await openMachineSheet(tester);
-
-      final size = await captureWindow(
+      await showDesktop(
         tester,
-        'phone-machine-sheet-wsl-disk.light',
+        page24Backend(MachineDrawn.pc, MachineDrawn.pcDisk),
       );
+      await openMachinePanel(tester, findGlyph(Glyphs.cpu));
+
+      final size = await captureWindow(tester, 'machine-page24-cpu.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given This PC's Machine on Memory, as design page 24's #d-mem draws it, in the light theme, "
+    'when the window is captured, '
+    "then the capture is the size of a desktop drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showDesktop(
+        tester,
+        page24Backend(MachineDrawn.pc, MachineDrawn.pcDisk),
+      );
+      await openMachinePanel(tester, findGlyph(Glyphs.ram));
+
+      final size = await captureWindow(tester, 'machine-page24-mem.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given This PC's Machine on Memory, as design page 24's #d-mem draws it, in the dark theme, "
+    'when the window is captured, '
+    "then the capture is the size of a desktop drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showDesktop(
+        tester,
+        page24Backend(MachineDrawn.pc, MachineDrawn.pcDisk),
+      );
+      await openMachinePanel(tester, findGlyph(Glyphs.ram));
+
+      final size = await captureWindow(tester, 'machine-page24-mem.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given This PC's Machine on Disk, as design page 24's #d-disk draws it, in the light theme, "
+    'when the window is captured, '
+    "then the capture is the size of a desktop drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showDesktop(
+        tester,
+        page24Backend(MachineDrawn.pc, MachineDrawn.pcDisk),
+      );
+      await openMachinePanel(tester, findGlyph(Glyphs.disk));
+
+      final size = await captureWindow(tester, 'machine-page24-disk.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given This PC's Machine on herdr, its worktrees open, as design page 24's #d-proj draws it, in the light theme, "
+    'when the window is captured, '
+    "then the capture is the size of a desktop drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showDesktop(
+        tester,
+        page24Backend(MachineDrawn.pc, MachineDrawn.pcDisk),
+      );
+      await openMachinePanel(tester, findGlyph(Glyphs.disk));
+      await tapInMachine(tester, find.text('herdr'));
+      await tapInMachine(tester, find.text('Worktrees'));
+
+      final size = await captureWindow(tester, 'machine-page24-proj.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given This Mac's Machine on Memory, as design page 24's #d-mac draws it, in the light theme, "
+    'when the window is captured, '
+    "then the capture is the size of a desktop drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showDesktop(
+        tester,
+        page24Backend(MachineDrawn.mac, MachineDrawn.macDisk),
+      );
+      await openMachinePanel(tester, findGlyph(Glyphs.ram));
+
+      final size = await captureWindow(tester, 'machine-page24-mac.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given This Mac's Machine on Disk, as design page 24's #d-macdisk draws it, in the light theme, "
+    'when the window is captured, '
+    "then the capture is the size of a desktop drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showDesktop(
+        tester,
+        page24Backend(MachineDrawn.mac, MachineDrawn.macDisk),
+      );
+      await openMachinePanel(tester, findGlyph(Glyphs.disk));
+
+      final size = await captureWindow(tester, 'machine-page24-macdisk.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given This PC's Machine sheet on Memory, as design page 24's #p-pmem draws it, in the light theme, "
+    'when the window is captured, '
+    "then the capture is the size of a phone drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showPhone(
+        tester,
+        page24Backend(MachineDrawn.pc, MachineDrawn.pcDisk),
+      );
+      await openMachineSheet(tester);
+      await tapInMachine(tester, find.text('Memory'));
+
+      final size = await captureWindow(tester, 'machine-page24-pmem.light');
 
       expect(size, phoneDrawing);
     },
   );
 
   testWidgets(
-    "Given the Machine panel's sheet over Home, with WSL's disk under C:, in the dark theme, "
-    'when the screen is captured, '
-    "then the capture is the size of the phone's drawing.",
+    "Given This PC's Machine sheet on Memory, as design page 24's #p-pmem draws it, in the dark theme, "
+    'when the window is captured, '
+    "then the capture is the size of a phone drawing.",
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await showHomeWithMachine(tester, MachinePage.withWslDisk);
-      await openMachineSheet(tester);
-
-      final size = await captureWindow(
+      await showPhone(
         tester,
-        'phone-machine-sheet-wsl-disk.dark',
+        page24Backend(MachineDrawn.pc, MachineDrawn.pcDisk),
       );
+      await openMachineSheet(tester);
+      await tapInMachine(tester, find.text('Memory'));
+
+      final size = await captureWindow(tester, 'machine-page24-pmem.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given This PC's Machine sheet on Disk, as design page 24's #p-pdisk draws it, in the light theme, "
+    'when the window is captured, '
+    "then the capture is the size of a phone drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showPhone(
+        tester,
+        page24Backend(MachineDrawn.pc, MachineDrawn.pcDisk),
+      );
+      await openMachineSheet(tester);
+      await tapInMachine(tester, find.text('Disk'));
+
+      final size = await captureWindow(tester, 'machine-page24-pdisk.light');
 
       expect(size, phoneDrawing);
     },

@@ -1037,17 +1037,88 @@ Machine machineOf(wire.Machine machine) => Machine(
   cpu: machine.cpu,
   ramTotal: machine.ramTotal,
   ramUsed: machine.ramUsed,
-  windowsRamUsed: machine.windowsRamUsed,
   wslHolds: machine.wslHolds,
-  wslUses: machine.wslUses,
   diskTotal: machine.diskTotal,
   diskFree: machine.diskFree,
   wslDiskHolds: machine.wslDiskHolds,
-  wslDiskUses: machine.wslDiskUses,
   remaining: List.unmodifiable([
     for (final window in machine.remaining ?? const <wire.UsageWindow>[])
       ?usageWindowOf(window),
   ]),
+  host: machine.host,
+  os: machine.os,
+  vm: machine.vm,
+  holders: switch (machine.holders) {
+    final holders? => List.unmodifiable([
+      for (final holder in holders) ?machineHolderOf(holder),
+    ]),
+    null => null,
+  },
+);
+
+/// [holder] as the Machine panel shows it, or null for one of a group or a
+/// kind the app doesn't know, or an agent with no chat (SPEC §12.1).
+MachineHolder? machineHolderOf(wire.MachineHolder holder) {
+  final group = switch (holder.group) {
+    wire.MachineGroup.work => MachineGroup.work,
+    wire.MachineGroup.ruddr => MachineGroup.ruddr,
+    wire.MachineGroup.other => MachineGroup.other,
+    wire.MachineGroup.held => MachineGroup.held,
+    wire.MachineGroup.unknown => null,
+  };
+  final kind = switch (holder.kind) {
+    wire.MachineHolderKind.agent when holder.chatId != null => HolderKind.agent,
+    wire.MachineHolderKind.app => HolderKind.app,
+    wire.MachineHolderKind.pages => HolderKind.pages,
+    wire.MachineHolderKind.server => HolderKind.server,
+    wire.MachineHolderKind.other => HolderKind.other,
+    wire.MachineHolderKind.cache => HolderKind.cache,
+    _ => null,
+  };
+  if (group == null || kind == null) return null;
+  return MachineHolder(
+    group: group,
+    kind: kind,
+    inVm: holder.inVm,
+    chat: switch (holder.chatId) {
+      final id? => ChatId(id),
+      null => null,
+    },
+    memory: holder.memory,
+    cpu: holder.cpu,
+    processes: holder.processes,
+  );
+}
+
+/// [disk] as the Machine panel's Disk shows it (S144).
+DiskReading diskReadingOf(wire.DiskReading disk) => DiskReading(
+  at: disk.at,
+  projects: List.unmodifiable([
+    for (final project in disk.projects)
+      ProjectDisk(
+        project: ProjectId(project.projectId),
+        folder: project.folder,
+        worktrees: List.unmodifiable([
+          for (final worktree in project.worktrees)
+            WorktreeDisk(
+              path: worktree.path,
+              branch: worktree.branch,
+              size: worktree.size,
+            ),
+        ]),
+        checkouts: project.checkouts,
+        checkoutCount: project.checkoutCount,
+        scratchpads: project.scratchpads,
+        scratchpadFolders: project.scratchpadFolders,
+        claudeSessions: project.claudeSessions,
+        codexSessions: project.codexSessions,
+      ),
+  ]),
+  ruddr: disk.ruddr,
+  vmOther: disk.wslOther,
+  hostOther: disk.windowsOther,
+  vmFree: disk.wslFree,
+  other: disk.other,
 );
 
 /// [window] as the window shows it, or null for one it can't: a vendor or a

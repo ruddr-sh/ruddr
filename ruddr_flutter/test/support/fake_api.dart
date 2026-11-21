@@ -1446,6 +1446,25 @@ class FakeApi implements ServerApi {
     return stream.stream;
   }
 
+  /// Each opening of the disk's stream, in order.
+  final disks = <StreamController<wire.DiskEvent>>[];
+
+  @override
+  Stream<wire.DiskEvent> watchDisk() {
+    final stream = StreamController<wire.DiskEvent>();
+    disks.add(stream);
+    return stream.stream;
+  }
+
+  @override
+  Future<void> measureDisk() async => calls.add(['measureDisk']);
+
+  /// Sends [event] on the disk's stream opened last, and lets it arrive.
+  Future<void> tellDisk(wire.DiskEvent event) async {
+    disks.last.add(event);
+    await pumpEventQueue();
+  }
+
   /// The next opening of the machine's stream, as the backend opens it
   /// again after a drop.
   Future<void> get machineOpened => (_machineOpened ??= Completer()).future;
