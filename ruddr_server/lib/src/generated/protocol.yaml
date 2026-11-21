@@ -91,6 +91,8 @@ files:
   - notes:
 machine:
   - watch:
+  - watchDisk:
+  - measureDisk:
 ruddr:
   - identify:
 pages:

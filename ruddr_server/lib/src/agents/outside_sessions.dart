@@ -454,7 +454,11 @@ final class OutsideSessions {
   }
 
   /// Codex's rollouts, `<codexHome>/sessions/<y>/<m>/<d>/rollout-….jsonl`.
-  Stream<File> _rollouts() async* {
+  Stream<File> _rollouts() => rolloutsIn(codexHome);
+
+  /// Codex's rollouts under [codexHome], its home:
+  /// `sessions/<y>/<m>/<d>/rollout-….jsonl`, its links left alone.
+  static Stream<File> rolloutsIn(String codexHome) async* {
     final directory = Directory('$codexHome/sessions');
     if (!await directory.exists()) return;
     await for (final entry in directory.list(
@@ -467,6 +471,24 @@ final class OutsideSessions {
           name.endsWith('.jsonl')) {
         yield entry;
       }
+    }
+  }
+
+  /// The folder [rollout] ran in, as its first line, its `session_meta`,
+  /// names it; null for one that doesn't read as a rollout, or can't be
+  /// read.
+  static Future<String?> rolloutFolder(File rollout) async {
+    try {
+      await for (final line in _head(rollout)) {
+        final json = jsonObject(line);
+        return switch (json?['payload']) {
+          {'cwd': final String cwd} when json?['type'] == 'session_meta' => cwd,
+          _ => null,
+        };
+      }
+      return null;
+    } on FileSystemException {
+      return null;
     }
   }
 

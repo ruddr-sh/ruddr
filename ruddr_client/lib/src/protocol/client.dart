@@ -65,6 +65,7 @@ import 'package:ruddr_client/src/protocol/files/files_matches.dart'
 import 'package:ruddr_client/src/protocol/files/files_names.dart' as _ij728cla;
 import 'package:ruddr_client/src/protocol/files/files_worktree.dart'
     as _im5gchgw;
+import 'package:ruddr_client/src/protocol/machine/disk_event.dart' as _i4my6try;
 import 'package:ruddr_client/src/protocol/machine/machine_event.dart'
     as _i29enhan;
 import 'package:ruddr_client/src/protocol/pages/page.dart' as _i2vynv2w;
@@ -1530,6 +1531,27 @@ class EndpointMachine extends _isc.EndpointRef {
         {},
         {},
       );
+
+  /// Where the disk goes, by project (S144): the last reading, first, with
+  /// a walk at once when there's none or it's over ten minutes old, as
+  /// when Disk opens; then each new reading.
+  _ida.Stream<_i4my6try.DiskEvent> watchDisk() =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_i4my6try.DiskEvent>,
+        _i4my6try.DiskEvent
+      >(
+        'machine',
+        'watchDisk',
+        {},
+        {},
+      );
+
+  /// Measures the disk now, as ↻ asks: the reading comes on [watchDisk].
+  _ida.Future<void> measureDisk() => caller.callServerEndpoint<void>(
+    'machine',
+    'measureDisk',
+    {},
+  );
 }
 
 /// What the server is, by name, for an app that looks for it on this

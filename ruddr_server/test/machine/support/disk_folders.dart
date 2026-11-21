@@ -1,0 +1,98 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/disk_service.dart';
+import 'package:test/test.dart';
+
+import '../../reviews/support/review_repos.dart' show gitIn;
+
+// Scratch folders for the disk's walk (S144): projects, worktrees, Claude's
+// and Codex's folders and Ruddr's data, each made for the test and removed
+// when it ends. No walk here ever reaches a folder of the owner's.
+
+const kib = 1024;
+const mib = 1024 * kib;
+
+/// A scratch folder named after [name], removed when the test or group
+/// that made it ends.
+Future<String> scratchFolder(String name) async {
+  final folder = await Directory.systemTemp.createTemp('$name.');
+  addTearDown(() => folder.delete(recursive: true));
+  return folder.resolveSymbolicLinksSync();
+}
+
+/// A file of [bytes] bytes at [path], its folders made.
+void fileOf(String path, int bytes) {
+  File(path)
+    ..createSync(recursive: true)
+    ..writeAsBytesSync(Uint8List(bytes));
+}
+
+/// A link at [path] to [target].
+void linkOf(String path, String target) => Link(path).createSync(target);
+
+/// A worktree of [main]'s at [path]: on a new [branch], or detached.
+Future<void> worktreeAt(String main, String path, {String? branch}) => gitIn(
+  main,
+  [
+    'worktree',
+    'add',
+    '-q',
+    if (branch != null) ...['-b', branch] else '--detach',
+    path,
+  ],
+);
+
+/// Where Codex keeps its rollout [id] under [codexHome].
+String rolloutPathOf(String codexHome, String id) =>
+    '$codexHome/sessions/2026/11/20/rollout-2026-11-20T10-00-00-$id.jsonl';
+
+/// Codex's rollout [id] under [codexHome], of [bytes] bytes, whose first
+/// line, its `session_meta`, says it ran in [folder]; its path.
+String rolloutAt(
+  String codexHome, {
+  required String id,
+  required String folder,
+  required int bytes,
+}) {
+  final path = rolloutPathOf(codexHome, id);
+  final first =
+      '{"timestamp":"2026-11-20T10:00:00Z","type":"session_meta",'
+      '"payload":{"id":"$id","cwd":"$folder"}}\n';
+  File(path)
+    ..createSync(recursive: true)
+    ..writeAsStringSync('$first${' ' * (bytes - first.length - 1)}\n');
+  return path;
+}
+
+/// What a folder holds as the tests measure it: du's apparent size in
+/// bytes, so a file counts as the bytes written in it.
+final apparentSize = Du(
+  command: ['du', '-sx', '--apparent-size', '-B1'],
+  unit: 1,
+).sizeOf;
+
+/// [bytes] and what the folders and git's own files around them add.
+Matcher about(int bytes) => inInclusiveRange(bytes, bytes + 256 * kib);
+
+/// [event]'s reading as the app reads it off the wire: encoded as the
+/// server's stream sends it, then decoded by the app's client.
+wire.DiskReading onTheWire(DiskEvent event) =>
+    (wire.Protocol().decodeWithType(
+              Protocol().encodeWithTypeForProtocol(event),
+            )
+            as wire.DiskEvent)
+        .disk!;
+
+/// A machine with C: and WSL's disk image as the loop reads them, in
+/// bytes; null for a figure it has none of.
+Machine machineWith({int? diskTotal, int? diskFree, int? wslDiskHolds}) =>
+    Machine(
+      diskTotal: diskTotal,
+      diskFree: diskFree,
+      wslDiskHolds: wslDiskHolds,
+      remaining: [],
+      missing: [],
+    );

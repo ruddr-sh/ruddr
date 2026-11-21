@@ -44,6 +44,7 @@ import 'src/projects/agent_keeps.dart';
 import 'src/projects/project_renames.dart';
 import 'src/projects/project_service.dart';
 import 'src/loopback.dart';
+import 'src/machine/disk_service.dart';
 import 'src/machine/machine_service.dart';
 import 'src/machine/this_machine.dart';
 import 'src/machine/wsl_distro.dart';
@@ -466,6 +467,8 @@ Future<Serverpod> run(List<String> args) async {
   // this machine found (S137), in the decisions' languages, who works where
   // from the chats' work, and its notes on lines are threads (S132). Its
   // files name the WSL distro they live in (S141).
+  // The git Files and the disk's walk list a project's worktrees with.
+  final reviewGit = ReviewGit(git: git);
   RuddrServices.files = FilesService(
     withSession: withSession,
     agents: agents,
@@ -473,7 +476,7 @@ Future<Serverpod> run(List<String> args) async {
     languages: decisions.languages,
     chatWork: transcripts.work,
     wslDistro: wslDistro,
-    git: ReviewGit(git: git),
+    git: reviewGit,
     log: (message) => stderr.writeln('files: $message'),
   );
   RuddrServices.chats = ChatStreams(
@@ -553,17 +556,19 @@ Future<Serverpod> run(List<String> args) async {
     resetOf: (vendor) => usageResetOf(machine.machine.remaining ?? [], vendor),
     log: (message) => stderr.writeln('resume: $message'),
   );
+  // What the agents keep by a folder's path, as they find it themselves.
+  final keeps = AgentKeeps.of(
+    environment,
+    home,
+    log: (message) => stderr.writeln('projects: $message'),
+  );
   // A project's rename (S129): its folder, what its agents keep by its
-  // path as they find it themselves, and its agents with it.
+  // path, and its agents with it.
   RuddrServices.renames = ProjectRenames(
     projects: projects,
     agents: agents,
     pauses: pauses,
-    keeps: AgentKeeps.of(
-      environment,
-      home,
-      log: (message) => stderr.writeln('projects: $message'),
-    ),
+    keeps: keeps,
     // The team's settings name each project's land by its name (S80).
     teamSettings: units.settings.path,
     // Files' notes on lines move with their folder (S132).
@@ -628,6 +633,24 @@ Future<Serverpod> run(List<String> args) async {
   await decisions.start();
   // Before the gateway starts, so its first snapshot's labels count.
   await machine.start();
+  // Where the disk goes, by project (S144): each project's folders, what
+  // its agents keep by them, Ruddr's own data and the rest, measured every
+  // hour in the background, and when Disk opens on an old reading.
+  final disk = RuddrServices.disk = DiskService(
+    projects: () async => [
+      for (final project in await projects.list())
+        (id: project.id, folder: project.folder),
+    ],
+    dataFolder: thisMachine.dataFolder,
+    machine: () => machine.machine,
+    inVm: wslDistro != null,
+    claudeHome: keeps.claudeHome,
+    claudeTemp: keeps.claudeTemp,
+    codexHome: codexHome,
+    git: reviewGit,
+    log: (message) => stderr.writeln('disk: $message'),
+  );
+  disk.start();
   // Before the chats load, whose sessions' words it takes (S98).
   await own.start();
   await agents.start();

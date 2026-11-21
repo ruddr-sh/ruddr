@@ -15,6 +15,7 @@ import 'chats/compactions.dart';
 import 'chats/pauses.dart';
 import 'chats/picks.dart';
 import 'decisions/decision_service.dart';
+import 'machine/disk_service.dart';
 import 'machine/machine_service.dart';
 import 'projects/project_renames.dart';
 import 'projects/project_service.dart';
@@ -262,6 +263,15 @@ abstract final class RuddrServices {
       _machine ?? (throw StateError('the machine is not watched'));
 
   static set machine(MachineService? machine) => _machine = machine;
+
+  static DiskService? _disk;
+
+  /// Where the disk goes, by project (S144). Throws [StateError] before
+  /// `run` set it up.
+  static DiskService get disk =>
+      _disk ?? (throw StateError('the disk is not measured'));
+
+  static set disk(DiskService? disk) => _disk = disk;
 
   static Devices? _devices;
 

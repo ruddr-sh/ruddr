@@ -126,6 +126,9 @@ import 'files/files_matches.dart' as _i6qlacaj;
 import 'files/files_names.dart' as _ihh0h2cs;
 import 'files/files_worktree.dart' as _iqjan5kk;
 import 'files/files_worktree_kind.dart' as _iebu9ehu;
+import 'machine/disk_event.dart' as _i8yxadr1;
+import 'machine/disk_event_kind.dart' as _i06nsdye;
+import 'machine/disk_reading.dart' as _i5ljpgbt;
 import 'machine/machine.dart' as _ihja130y;
 import 'machine/machine_event.dart' as _ii4j2dhl;
 import 'machine/machine_event_kind.dart' as _icbqejlz;
@@ -133,8 +136,10 @@ import 'machine/machine_gap.dart' as _i2lzizib;
 import 'machine/machine_group.dart' as _ifvsg2r5;
 import 'machine/machine_holder.dart' as _ittzhzmj;
 import 'machine/machine_holder_kind.dart' as _i9zybpsg;
+import 'machine/project_disk.dart' as _i6czu3bj;
 import 'machine/usage_window.dart' as _i8oxjd3o;
 import 'machine/usage_window_kind.dart' as _ipmz32v8;
+import 'machine/worktree_disk.dart' as _izod2o0p;
 import 'pages/page.dart' as _ig0e5iww;
 import 'pages/page_entry.dart' as _i9jqdasl;
 import 'pages/page_entry_kind.dart' as _iepgrjnw;
@@ -315,6 +320,9 @@ export 'files/files_matches.dart';
 export 'files/files_names.dart';
 export 'files/files_worktree.dart';
 export 'files/files_worktree_kind.dart';
+export 'machine/disk_event.dart';
+export 'machine/disk_event_kind.dart';
+export 'machine/disk_reading.dart';
 export 'machine/machine.dart';
 export 'machine/machine_event.dart';
 export 'machine/machine_event_kind.dart';
@@ -322,8 +330,10 @@ export 'machine/machine_gap.dart';
 export 'machine/machine_group.dart';
 export 'machine/machine_holder.dart';
 export 'machine/machine_holder_kind.dart';
+export 'machine/project_disk.dart';
 export 'machine/usage_window.dart';
 export 'machine/usage_window_kind.dart';
+export 'machine/worktree_disk.dart';
 export 'pages/page.dart';
 export 'pages/page_entry.dart';
 export 'pages/page_entry_kind.dart';
@@ -519,6 +529,9 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ihh0h2cs.FilesNames>,
           _isc.getType<_iqjan5kk.FilesWorktree>,
           _isc.getType<_iebu9ehu.FilesWorktreeKind>,
+          _isc.getType<_i8yxadr1.DiskEvent>,
+          _isc.getType<_i06nsdye.DiskEventKind>,
+          _isc.getType<_i5ljpgbt.DiskReading>,
           _isc.getType<_ihja130y.Machine>,
           _isc.getType<_ii4j2dhl.MachineEvent>,
           _isc.getType<_icbqejlz.MachineEventKind>,
@@ -526,8 +539,10 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ifvsg2r5.MachineGroup>,
           _isc.getType<_ittzhzmj.MachineHolder>,
           _isc.getType<_i9zybpsg.MachineHolderKind>,
+          _isc.getType<_i6czu3bj.ProjectDisk>,
           _isc.getType<_i8oxjd3o.UsageWindow>,
           _isc.getType<_ipmz32v8.UsageWindowKind>,
+          _isc.getType<_izod2o0p.WorktreeDisk>,
           _isc.getType<_ig0e5iww.Page>,
           _isc.getType<_i9jqdasl.PageEntry>,
           _isc.getType<_iepgrjnw.PageEntryKind>,
@@ -708,6 +723,9 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ihh0h2cs.FilesNames?>,
           _isc.getType<_iqjan5kk.FilesWorktree?>,
           _isc.getType<_iebu9ehu.FilesWorktreeKind?>,
+          _isc.getType<_i8yxadr1.DiskEvent?>,
+          _isc.getType<_i06nsdye.DiskEventKind?>,
+          _isc.getType<_i5ljpgbt.DiskReading?>,
           _isc.getType<_ihja130y.Machine?>,
           _isc.getType<_ii4j2dhl.MachineEvent?>,
           _isc.getType<_icbqejlz.MachineEventKind?>,
@@ -715,8 +733,10 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ifvsg2r5.MachineGroup?>,
           _isc.getType<_ittzhzmj.MachineHolder?>,
           _isc.getType<_i9zybpsg.MachineHolderKind?>,
+          _isc.getType<_i6czu3bj.ProjectDisk?>,
           _isc.getType<_i8oxjd3o.UsageWindow?>,
           _isc.getType<_ipmz32v8.UsageWindowKind?>,
+          _isc.getType<_izod2o0p.WorktreeDisk?>,
           _isc.getType<_ig0e5iww.Page?>,
           _isc.getType<_i9jqdasl.PageEntry?>,
           _isc.getType<_iepgrjnw.PageEntryKind?>,
@@ -841,12 +861,14 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_igzuigd5.ReviewToken>>,
           _isc.getType<List<_ip6ybbfe.FilesMatch>>,
           _isc.getType<List<int>>,
+          _isc.getType<List<_i6czu3bj.ProjectDisk>>,
           _isc.getType<List<_i8oxjd3o.UsageWindow>>,
           _isc.getType<List<_i8oxjd3o.UsageWindow>?>,
           _isc.getType<List<_i2lzizib.MachineGap>>,
           _isc.getType<List<_i2lzizib.MachineGap>?>,
           _isc.getType<List<_ittzhzmj.MachineHolder>>,
           _isc.getType<List<_ittzhzmj.MachineHolder>?>,
+          _isc.getType<List<_izod2o0p.WorktreeDisk>>,
           _isc.getType<List<_ig0e5iww.Page>>,
           _isc.getType<List<_ig0e5iww.Page>?>,
           _isc.getType<List<_i9jqdasl.PageEntry>>,
@@ -991,6 +1013,9 @@ class Protocol extends _isc.SerializationManager
           'FilesNames',
           'FilesWorktree',
           'FilesWorktreeKind',
+          'DiskEvent',
+          'DiskEventKind',
+          'DiskReading',
           'Machine',
           'MachineEvent',
           'MachineEventKind',
@@ -998,8 +1023,10 @@ class Protocol extends _isc.SerializationManager
           'MachineGroup',
           'MachineHolder',
           'MachineHolderKind',
+          'ProjectDisk',
           'UsageWindow',
           'UsageWindowKind',
+          'WorktreeDisk',
           'Page',
           'PageEntry',
           'PageEntryKind',
@@ -1383,6 +1410,15 @@ class Protocol extends _isc.SerializationManager
     if (t == _iebu9ehu.FilesWorktreeKind) {
       return _iebu9ehu.FilesWorktreeKind.fromJson(data) as T;
     }
+    if (t == _i8yxadr1.DiskEvent) {
+      return _i8yxadr1.DiskEvent.fromJson(data) as T;
+    }
+    if (t == _i06nsdye.DiskEventKind) {
+      return _i06nsdye.DiskEventKind.fromJson(data) as T;
+    }
+    if (t == _i5ljpgbt.DiskReading) {
+      return _i5ljpgbt.DiskReading.fromJson(data) as T;
+    }
     if (t == _ihja130y.Machine) {
       return _ihja130y.Machine.fromJson(data) as T;
     }
@@ -1404,11 +1440,17 @@ class Protocol extends _isc.SerializationManager
     if (t == _i9zybpsg.MachineHolderKind) {
       return _i9zybpsg.MachineHolderKind.fromJson(data) as T;
     }
+    if (t == _i6czu3bj.ProjectDisk) {
+      return _i6czu3bj.ProjectDisk.fromJson(data) as T;
+    }
     if (t == _i8oxjd3o.UsageWindow) {
       return _i8oxjd3o.UsageWindow.fromJson(data) as T;
     }
     if (t == _ipmz32v8.UsageWindowKind) {
       return _ipmz32v8.UsageWindowKind.fromJson(data) as T;
+    }
+    if (t == _izod2o0p.WorktreeDisk) {
+      return _izod2o0p.WorktreeDisk.fromJson(data) as T;
     }
     if (t == _ig0e5iww.Page) {
       return _ig0e5iww.Page.fromJson(data) as T;
@@ -1988,6 +2030,16 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _iebu9ehu.FilesWorktreeKind.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_i8yxadr1.DiskEvent?>()) {
+      return (data != null ? _i8yxadr1.DiskEvent.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i06nsdye.DiskEventKind?>()) {
+      return (data != null ? _i06nsdye.DiskEventKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i5ljpgbt.DiskReading?>()) {
+      return (data != null ? _i5ljpgbt.DiskReading.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_ihja130y.Machine?>()) {
       return (data != null ? _ihja130y.Machine.fromJson(data) : null) as T;
     }
@@ -2012,12 +2064,18 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _i9zybpsg.MachineHolderKind.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_i6czu3bj.ProjectDisk?>()) {
+      return (data != null ? _i6czu3bj.ProjectDisk.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_i8oxjd3o.UsageWindow?>()) {
       return (data != null ? _i8oxjd3o.UsageWindow.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_ipmz32v8.UsageWindowKind?>()) {
       return (data != null ? _ipmz32v8.UsageWindowKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _isc.getType<_izod2o0p.WorktreeDisk?>()) {
+      return (data != null ? _izod2o0p.WorktreeDisk.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_ig0e5iww.Page?>()) {
       return (data != null ? _ig0e5iww.Page.fromJson(data) : null) as T;
@@ -2530,6 +2588,12 @@ class Protocol extends _isc.SerializationManager
     if (t == List<int>) {
       return (data as List).map((e) => deserialize<int>(e)).toList() as T;
     }
+    if (t == List<_i6czu3bj.ProjectDisk>) {
+      return (data as List)
+              .map((e) => deserialize<_i6czu3bj.ProjectDisk>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_i8oxjd3o.UsageWindow>) {
       return (data as List)
               .map((e) => deserialize<_i8oxjd3o.UsageWindow>(e))
@@ -2570,6 +2634,12 @@ class Protocol extends _isc.SerializationManager
                     .map((e) => deserialize<_ittzhzmj.MachineHolder>(e))
                     .toList()
               : null)
+          as T;
+    }
+    if (t == List<_izod2o0p.WorktreeDisk>) {
+      return (data as List)
+              .map((e) => deserialize<_izod2o0p.WorktreeDisk>(e))
+              .toList()
           as T;
     }
     if (t == List<_ig0e5iww.Page>) {
@@ -2995,6 +3065,9 @@ class Protocol extends _isc.SerializationManager
       _ihh0h2cs.FilesNames => 'FilesNames',
       _iqjan5kk.FilesWorktree => 'FilesWorktree',
       _iebu9ehu.FilesWorktreeKind => 'FilesWorktreeKind',
+      _i8yxadr1.DiskEvent => 'DiskEvent',
+      _i06nsdye.DiskEventKind => 'DiskEventKind',
+      _i5ljpgbt.DiskReading => 'DiskReading',
       _ihja130y.Machine => 'Machine',
       _ii4j2dhl.MachineEvent => 'MachineEvent',
       _icbqejlz.MachineEventKind => 'MachineEventKind',
@@ -3002,8 +3075,10 @@ class Protocol extends _isc.SerializationManager
       _ifvsg2r5.MachineGroup => 'MachineGroup',
       _ittzhzmj.MachineHolder => 'MachineHolder',
       _i9zybpsg.MachineHolderKind => 'MachineHolderKind',
+      _i6czu3bj.ProjectDisk => 'ProjectDisk',
       _i8oxjd3o.UsageWindow => 'UsageWindow',
       _ipmz32v8.UsageWindowKind => 'UsageWindowKind',
+      _izod2o0p.WorktreeDisk => 'WorktreeDisk',
       _ig0e5iww.Page => 'Page',
       _i9jqdasl.PageEntry => 'PageEntry',
       _iepgrjnw.PageEntryKind => 'PageEntryKind',
@@ -3286,6 +3361,12 @@ class Protocol extends _isc.SerializationManager
         return 'FilesWorktree';
       case _iebu9ehu.FilesWorktreeKind():
         return 'FilesWorktreeKind';
+      case _i8yxadr1.DiskEvent():
+        return 'DiskEvent';
+      case _i06nsdye.DiskEventKind():
+        return 'DiskEventKind';
+      case _i5ljpgbt.DiskReading():
+        return 'DiskReading';
       case _ihja130y.Machine():
         return 'Machine';
       case _ii4j2dhl.MachineEvent():
@@ -3300,10 +3381,14 @@ class Protocol extends _isc.SerializationManager
         return 'MachineHolder';
       case _i9zybpsg.MachineHolderKind():
         return 'MachineHolderKind';
+      case _i6czu3bj.ProjectDisk():
+        return 'ProjectDisk';
       case _i8oxjd3o.UsageWindow():
         return 'UsageWindow';
       case _ipmz32v8.UsageWindowKind():
         return 'UsageWindowKind';
+      case _izod2o0p.WorktreeDisk():
+        return 'WorktreeDisk';
       case _ig0e5iww.Page():
         return 'Page';
       case _i9jqdasl.PageEntry():
@@ -3762,6 +3847,15 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'FilesWorktreeKind') {
       return deserialize<_iebu9ehu.FilesWorktreeKind>(data['data']);
     }
+    if (dataClassName == 'DiskEvent') {
+      return deserialize<_i8yxadr1.DiskEvent>(data['data']);
+    }
+    if (dataClassName == 'DiskEventKind') {
+      return deserialize<_i06nsdye.DiskEventKind>(data['data']);
+    }
+    if (dataClassName == 'DiskReading') {
+      return deserialize<_i5ljpgbt.DiskReading>(data['data']);
+    }
     if (dataClassName == 'Machine') {
       return deserialize<_ihja130y.Machine>(data['data']);
     }
@@ -3783,11 +3877,17 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'MachineHolderKind') {
       return deserialize<_i9zybpsg.MachineHolderKind>(data['data']);
     }
+    if (dataClassName == 'ProjectDisk') {
+      return deserialize<_i6czu3bj.ProjectDisk>(data['data']);
+    }
     if (dataClassName == 'UsageWindow') {
       return deserialize<_i8oxjd3o.UsageWindow>(data['data']);
     }
     if (dataClassName == 'UsageWindowKind') {
       return deserialize<_ipmz32v8.UsageWindowKind>(data['data']);
+    }
+    if (dataClassName == 'WorktreeDisk') {
+      return deserialize<_izod2o0p.WorktreeDisk>(data['data']);
     }
     if (dataClassName == 'Page') {
       return deserialize<_ig0e5iww.Page>(data['data']);

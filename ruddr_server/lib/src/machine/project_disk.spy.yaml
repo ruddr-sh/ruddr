@@ -1,0 +1,29 @@
+### What a project holds on the disk (S144), in bytes, each part counted
+### once: a part inside another, such as a worktree inside the main
+### checkout, counts as its own and not as the other's. Null for a part
+### the walk couldn't measure.
+class: ProjectDisk
+fields:
+  projectId: int
+  ### Its folder, the main checkout, less its worktrees and checkouts
+  ### inside it.
+  folder: int?
+  ### Its worktrees, as `git worktree list` names them, wherever they
+  ### sit: none for a folder in no repository. One whose folder is gone
+  ### is left out.
+  worktrees: List<WorktreeDisk>
+  ### Ruddr's lands and reviews: the checkouts it makes for them in the
+  ### project's `.ruddr/`, together, and how many.
+  checkouts: int?
+  checkoutCount: int
+  ### Its agents' scratchpads: Claude's scratch folder under its temporary
+  ### folder for each of the project's folders, together, and how many
+  ### there are.
+  scratchpads: int?
+  scratchpadFolders: int
+  ### Claude's transcripts for each of the project's folders, under its
+  ### `projects/`.
+  claudeSessions: int?
+  ### Codex's rollouts whose folder, as their first line names it, is one
+  ### of the project's or inside one.
+  codexSessions: int?

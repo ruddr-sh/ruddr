@@ -1,0 +1,7 @@
+### What a disk event tells.
+enum: DiskEventKind
+serialized: byName
+default: unknown
+values:
+  - reading
+  - unknown

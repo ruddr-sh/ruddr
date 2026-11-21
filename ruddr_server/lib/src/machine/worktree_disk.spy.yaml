@@ -1,0 +1,10 @@
+### One of a project's worktrees on the disk (S144).
+class: WorktreeDisk
+fields:
+  ### Its folder, absolute.
+  path: String
+  ### Its branch, such as `cloud`; null for one detached.
+  branch: String?
+  ### What it holds, less any worktree or checkout inside it, in bytes;
+  ### null when it couldn't be measured.
+  size: int?

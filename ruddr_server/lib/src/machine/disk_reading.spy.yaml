@@ -1,0 +1,24 @@
+### Where the disk goes (S144; machine.md, Where it's kept), as one walk
+### measured it, in bytes: each project with everything it holds, Ruddr's
+### own data, and the rest. A figure the walk couldn't take is null.
+class: DiskReading
+fields:
+  ### When the walk that measured it ended.
+  at: DateTime
+  ### Each project, in the order they were made.
+  projects: List<ProjectDisk>
+  ### Ruddr's own data folder: its database, chats' images, pages and
+  ### its install.
+  ruddr: int?
+  ### Where WSL runs inside Windows: what WSL uses inside its disk, less
+  ### the projects and Ruddr; null on a machine of its own.
+  wslOther: int?
+  ### Where WSL runs inside Windows: C:'s used space, less WSL's disk
+  ### image; null on a machine of its own, or without Windows' loop.
+  windowsOther: int?
+  ### Where WSL runs inside Windows: what WSL's disk image holds beyond
+  ### what WSL uses inside it, free until it's compacted.
+  wslFree: int?
+  ### On a machine of its own, a Mac or Linux: its main disk's used
+  ### space, less the projects and Ruddr; null where WSL runs in Windows.
+  other: int?
