@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/page.dart';
+import '../widgets/window_shots.dart';
 import 'decisions_state.dart';
 import 'newest_pages.dart';
 import 'page_web.dart';
@@ -44,22 +45,28 @@ class PageViews {
   final _shown = <PageSurface, (Object?, PageId)>{};
 
   /// The views kept while their chats are away, by their chat and page, in
-  /// the order they were left, with what their panes had of them.
-  final _kept = <(ChatId, PageId), (PageSurface, Object?)>{};
+  /// the order they were left, with what their panes had of them and what
+  /// the window last drew of them (L195).
+  final _kept = <(ChatId, PageId), (PageSurface, Object?, WindowShot?)>{};
 
   /// A view for [page] in [owner]'s panel: the one kept, with what its pane
-  /// had of it as it went, or a new one, with nothing.
-  (PageSurface, Object?) take(Object? owner, PageId page) {
-    final (surface, left) =
+  /// had of it as it went and what the window last drew of it, which is the
+  /// pane's to dispose, or a new one, with nothing.
+  (PageSurface, Object?, WindowShot?) take(Object? owner, PageId page) {
+    final (surface, left, shot) =
         switch (owner) {
           final ChatId chat => _kept.remove((chat, page)),
           _ => null,
         } ??
-        (_ref.read(pageWebProvider).surface(), null);
+        (_ref.read(pageWebProvider).surface(), null, null);
     _shown[surface] = (owner, page);
     _wakeOne(surface);
-    return (surface, left);
+    return (surface, left, shot);
   }
+
+  /// How many bytes the shots of the kept views hold (L195).
+  int get shotBytes =>
+      _kept.values.fold(0, (bytes, kept) => bytes + (kept.$3?.bytes ?? 0));
 
   /// Whether it keeps [chat]'s view of [page] showing [version], as its
   /// pane left it, for the next pane of it to take up with nothing to load
@@ -70,24 +77,40 @@ class PageViews {
   /// The version each kept view shows.
   final _versions = <(ChatId, PageId), int?>{};
 
-  /// [surface] as its pane goes, with what the pane had of it, [left], and
-  /// the [version] it shows: kept while its chat is away, or let go.
-  void release(PageSurface surface, Object? left, {int? version}) {
+  /// [surface] as its pane goes, with what the pane had of it, [left], the
+  /// [version] it shows and what the window last drew of it, [shot]: kept
+  /// while its chat is away, or let go.
+  void release(
+    PageSurface surface,
+    Object? left, {
+    int? version,
+    WindowShot? shot,
+  }) {
     final shown = _shown.remove(surface);
     if (shown case (
       final ChatId chat,
       final page,
     ) when left != null && _keeps(chat, page)) {
       surface.pause();
-      _kept.remove((chat, page))?.$1.dispose();
-      _kept[(chat, page)] = (surface, left);
+      _let(_kept.remove((chat, page)));
+      _kept[(chat, page)] = (surface, left, shot);
       _versions[(chat, page)] = version;
       while (_kept.length > keptPageViews) {
-        _kept.remove(_kept.keys.first)!.$1.dispose();
+        final first = _kept.keys.first;
+        _versions.remove(first);
+        _let(_kept.remove(first));
       }
       return;
     }
     surface.dispose();
+    shot?.dispose();
+  }
+
+  /// Lets a kept view go, with its shot.
+  void _let((PageSurface, Object?, WindowShot?)? kept) {
+    if (kept == null) return;
+    kept.$1.dispose();
+    kept.$3?.dispose();
   }
 
   /// Whether [chat]'s view of [page] is kept while it's away: while the
@@ -103,7 +126,10 @@ class PageViews {
   void _check() {
     for (final key in [..._kept.keys]) {
       final (chat, page) = key;
-      if (!_keeps(chat, page)) _kept.remove(key)!.$1.dispose();
+      if (!_keeps(chat, page)) {
+        _versions.remove(key);
+        _let(_kept.remove(key));
+      }
     }
   }
 
@@ -126,9 +152,8 @@ class PageViews {
   }
 
   void _dispose() {
-    for (final (surface, _) in _kept.values) {
-      surface.dispose();
-    }
+    _kept.values.forEach(_let);
     _kept.clear();
+    _versions.clear();
   }
 }

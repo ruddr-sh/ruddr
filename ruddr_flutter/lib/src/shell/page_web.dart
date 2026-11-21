@@ -339,10 +339,11 @@ abstract class PageSurface {
   Future<void> scrollTo(double y);
 
   /// Completes once the view shows what the page draws now, as after
-  /// [scrollTo]: on WebView2, once its next frame lands, or after a quarter
-  /// of a second when none comes, as for a page that didn't move; at once
-  /// elsewhere, where the view tells no frames (L192).
-  Future<void> drawn();
+  /// [scrollTo], or as a kept view built again paints (L195): on WebView2,
+  /// once its next frame lands, or [within] when none comes, as for a page
+  /// that didn't move; at once elsewhere, where the view tells no frames
+  /// (L192).
+  Future<void> drawn({Duration within = const Duration(milliseconds: 250)});
 
   /// Suspends the page while its chat is away, its view kept: it runs
   /// nothing, and gives back what memory it can (WebView2's TrySuspend), as
@@ -1072,12 +1073,14 @@ class _WebSurface implements PageSurface {
   Future<void> scrollTo(double y) => _call('scrollTo(y)', {'y': y});
 
   @override
-  Future<void> drawn() async {
+  Future<void> drawn({
+    Duration within = const Duration(milliseconds: 250),
+  }) async {
     if (InAppWebViewPlatform.instance is! WindowsInAppWebViewPlatform) return;
     final controller = await _controller;
     await WebViewFrames.of(
       controller.getViewId(),
-    ).first.timeout(const Duration(milliseconds: 250), onTimeout: () {});
+    ).first.timeout(within, onTimeout: () {});
   }
 
   @override

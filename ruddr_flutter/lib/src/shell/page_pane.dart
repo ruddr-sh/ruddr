@@ -54,6 +54,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/window_shots.dart';
 import '../widgets/zoom.dart';
 import 'composer.dart' show BoxLook, BoxSend, MessageBox;
 import 'decision_seen.dart';
@@ -217,6 +218,17 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// first view comes, which may be a version newer than it shows.
   var _kept = false;
 
+  /// What the window drew of the page as the pane before left it, drawn in
+  /// the page's place until its kept view paints again (L195).
+  WindowShot? _shot;
+
+  /// What the window drew of the page as its chat went, for its view to be
+  /// kept with.
+  WindowShot? _leaving;
+
+  /// Where the page's view stands, for what the window drew of it.
+  final _viewPlace = GlobalKey();
+
   /// Whether it has built once, after which a change of what it shows
   /// builds again.
   var _built = false;
@@ -366,6 +378,17 @@ class _PagePaneState extends ConsumerState<PagePane>
         _forgetDeleted(last?.value, view);
       }
     }, fireImmediately: true);
+    // As its chat goes, what the window drew of the page, while it still
+    // stands there, for the next pane of it to show until its view paints
+    // (L195); back before it went, nothing.
+    ref.listenManual(panelOwnerProvider, (was, now) {
+      if (was == widget.owner && now != widget.owner) {
+        _shoot();
+      } else if (now == widget.owner) {
+        _leaving?.dispose();
+        _leaving = null;
+      }
+    });
     // As the side panel's widths move (side_panel.dart's `_useWidth`).
     ref.listenManual(sideWidthsProvider.select((widths) => widths.margin), (
       _,
@@ -447,17 +470,35 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// Takes the page's surface, the one kept as the last pane of it in its
   /// panel left it, or a new one, and hears it.
   void _makeSurface() {
-    final (surface, left) = _views.take(widget.owner, widget.page);
+    final (surface, left, shot) = _views.take(widget.owner, widget.page);
     _surface = surface;
     _heard = _surface.events.listen(_hear);
     _goneHeard = _surface.gone.listen((_) => _reopen());
-    if (left is _Left) _takeUp(left);
+    if (left is _Left) {
+      _takeUp(left, shot);
+    } else {
+      shot?.dispose();
+    }
   }
 
   /// Takes up the page as the pane before left it, its view kept: it shows
   /// that version, where it stood, with its layer, its colours and its
-  /// places, nothing loading, nothing going anywhere.
-  void _takeUp(_Left left) {
+  /// places, nothing loading, nothing going anywhere. What the window drew
+  /// of it then, [shot], stands in its place until the view, built again,
+  /// paints, in the same spot, with nothing moving (L195).
+  void _takeUp(_Left left, WindowShot? shot) {
+    if (shot != null) {
+      _shot = shot;
+      final surface = _surface;
+      unawaited(
+        surface.drawn(within: const Duration(seconds: 1)).whenComplete(() {
+          if (_shot != shot) return;
+          _shot = null;
+          shot.dispose();
+          if (mounted) setState(() {});
+        }),
+      );
+    }
     _kept = true;
     _covered = false;
     _wentFor = widget.goes;
@@ -503,10 +544,26 @@ class _PagePaneState extends ConsumerState<PagePane>
     null => null,
   };
 
+  /// Keeps what the window drew of the page as its chat goes, for its view
+  /// to be kept with: only a version it shows, whole, out from under the
+  /// well, a new note's card not being written.
+  void _shoot() {
+    _leaving?.dispose();
+    _leaving = null;
+    if (_shown == null || _covered || _composing) return;
+    if (_viewPlace.currentContext?.findRenderObject()
+        case final RenderBox box) {
+      _leaving = WindowShots.shoot(box);
+    }
+  }
+
   /// Puts the panel's well in the page's place until it loads where you
   /// were.
   void _cover() {
     if (_covered) return;
+    // What the window drew of a version it no longer shows goes.
+    _shot?.dispose();
+    _shot = null;
     if (_built) {
       setState(() => _covered = true);
     } else {
@@ -524,6 +581,8 @@ class _PagePaneState extends ConsumerState<PagePane>
     unawaited(_goneHeard.cancel());
     _handed = _spotHere();
     _views.release(gone, null);
+    _shot?.dispose();
+    _shot = null;
     _makeSurface();
     setState(() {
       _shown = null;
@@ -544,8 +603,16 @@ class _PagePaneState extends ConsumerState<PagePane>
     _spots.forget(widget.page, _spotNow);
     unawaited(_heard.cancel());
     unawaited(_goneHeard.cancel());
-    // Kept while its chat is away, or let go (L192).
-    _views.release(_surface, _composing ? null : _left(), version: _shown);
+    // Kept while its chat is away, or let go (L192), with what the window
+    // last drew of it (L195).
+    _views.release(
+      _surface,
+      _composing ? null : _left(),
+      version: _shown,
+      shot: _leaving,
+    );
+    _shot?.dispose();
+    _shot = null;
     _focus.dispose();
     _places.dispose();
     _cards.dispose();
@@ -1414,8 +1481,11 @@ class _PagePaneState extends ConsumerState<PagePane>
                           at.height * scale,
                         );
                   // A new view once its renderer went ([_reopen]), under the
-                  // panel's well until it stands where you left it (L192).
+                  // panel's well until it stands where you left it (L192). A
+                  // kept view built again shows what the window drew of it
+                  // until it paints (L195).
                   final surface = Stack(
+                    key: _viewPlace,
                     fit: StackFit.expand,
                     children: [
                       ExcludeSemantics(
@@ -1428,6 +1498,8 @@ class _PagePaneState extends ConsumerState<PagePane>
                           ),
                         ),
                       ),
+                      if (_shot case final shot?)
+                        IgnorePointer(child: WindowShotView(shot: shot)),
                       if (_covered) ColoredBox(color: palette.well),
                     ],
                   );

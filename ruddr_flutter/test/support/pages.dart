@@ -40,9 +40,32 @@ import 'phone.dart';
 /// where the page goes, tells what a test has it tell, and keeps what the
 /// window asked of it.
 class FakePageSurface implements PageSurface {
-  FakePageSurface({this.still, this.loadTakes = Duration.zero});
+  FakePageSurface({
+    this.still,
+    this.loadTakes = Duration.zero,
+    this.paintsLate = false,
+  });
 
   final Uint8List? still;
+
+  /// Whether, woken, it draws nothing until [paint], as WebView2 paints a
+  /// kept view a few frames after it shows again (L195).
+  final bool paintsLate;
+
+  /// Whether it draws nothing, woken, until it paints, and its paint.
+  final _blank = ValueNotifier(false);
+  Completer<void>? _painting;
+
+  /// Whether its view draws the page: not, woken while it [paintsLate],
+  /// until it paints.
+  bool get draws => !_blank.value;
+
+  /// Paints what it draws, woken while it [paintsLate].
+  void paint() {
+    _blank.value = false;
+    _painting?.complete();
+    _painting = null;
+  }
 
   /// How long a load takes before the page is ready, as a real page's does.
   final Duration loadTakes;
@@ -119,15 +142,19 @@ class FakePageSurface implements PageSurface {
       final resized = sizes.isNotEmpty && sizes.last != room.biggest;
       sizes.add(room.biggest);
       if (resized) scheduleMicrotask(tellPlaces);
-      return switch (still) {
-        final still? => Image.memory(
-          still,
-          fit: BoxFit.none,
-          alignment: Alignment.topCenter,
-          semanticLabel: 'The page',
-        ),
-        null => const SizedBox.expand(),
-      };
+      // Woken while it paints late, nothing until it paints (L195).
+      return ValueListenableBuilder(
+        valueListenable: _blank,
+        builder: (context, blank, _) => switch (still) {
+          final still? when !blank => Image.memory(
+            still,
+            fit: BoxFit.none,
+            alignment: Alignment.topCenter,
+            semanticLabel: 'The page',
+          ),
+          _ => const SizedBox.expand(),
+        },
+      );
     },
   );
 
@@ -241,7 +268,11 @@ class FakePageSurface implements PageSurface {
   }
 
   @override
-  Future<void> drawn() async {}
+  Future<void> drawn({
+    Duration within = const Duration(milliseconds: 250),
+  }) async {
+    await _painting?.future.timeout(within, onTimeout: () {});
+  }
 
   @override
   void pause() => paused = true;
@@ -251,6 +282,10 @@ class FakePageSurface implements PageSurface {
     if (!paused) return;
     paused = false;
     resumes++;
+    if (paintsLate) {
+      _blank.value = true;
+      _painting ??= Completer<void>();
+    }
   }
 
   @override
@@ -408,6 +443,10 @@ class FakePageWeb implements PageWeb {
   /// How long each new surface takes over a load.
   Duration loadTakes = Duration.zero;
 
+  /// Whether each new surface, woken, draws nothing until it paints, as
+  /// WebView2 paints a kept view a few frames after it shows again (L195).
+  bool paintsLate = false;
+
   /// The names of the page's states, which each new surface's tabs say.
   final stateNames = <String, String>{
     '#d-card': 'From the card',
@@ -449,12 +488,17 @@ class FakePageWeb implements PageWeb {
 
   @override
   PageSurface surface() {
-    final surface = FakePageSurface(still: still, loadTakes: loadTakes)
-      ..stateNames.addAll(stateNames)
-      ..goneNotes.addAll(goneNotes)
-      ..notePlaces.addAll(notePlaces)
-      ..questionPlaces.addAll(questionPlaces)
-      ..questionsOn.addAll(questionsOn);
+    final surface =
+        FakePageSurface(
+            still: still,
+            loadTakes: loadTakes,
+            paintsLate: paintsLate,
+          )
+          ..stateNames.addAll(stateNames)
+          ..goneNotes.addAll(goneNotes)
+          ..notePlaces.addAll(notePlaces)
+          ..questionPlaces.addAll(questionPlaces)
+          ..questionsOn.addAll(questionsOn);
     surfaces.add(surface);
     return surface;
   }

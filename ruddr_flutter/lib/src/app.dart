@@ -18,6 +18,7 @@ import 'widgets/quiet_scrollbar.dart';
 import 'widgets/system_bars.dart';
 import 'widgets/touch_target.dart';
 import 'widgets/window_focus.dart';
+import 'widgets/window_shots.dart';
 import 'widgets/zoom.dart';
 
 /// The app's name, in its title bar and its runners.
@@ -133,13 +134,17 @@ class AppRoot extends HookConsumerWidget {
             },
             duration: Motion.of(context).short,
             curve: Motion.curve,
-            // The phone zooms its screens itself, under its title bar.
-            child: Zoom(
-              factor: formFactor == FormFactor.desktop && window
-                  ? Shell.zoom
-                  : 1,
-              // Escape, one step at a time, over every screen (A79).
-              child: EscapeKeys(child: child),
+            // A kept page's view, back in its chat, shows what the window
+            // drew of it as it went until it paints (L195).
+            child: WindowShots(
+              // The phone zooms its screens itself, under its title bar.
+              child: Zoom(
+                factor: formFactor == FormFactor.desktop && window
+                    ? Shell.zoom
+                    : 1,
+                // Escape, one step at a time, over every screen (A79).
+                child: EscapeKeys(child: child),
+              ),
             ),
           ),
         ),

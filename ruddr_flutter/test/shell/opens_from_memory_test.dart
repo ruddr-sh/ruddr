@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/newest_pages.dart' show fetchAfter;
+import 'package:ruddr_flutter/src/widgets/window_shots.dart';
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
@@ -142,6 +143,67 @@ void main() {
       );
     },
   );
+
+  group("Given the decisions page in Design pages' panel, 1200 px down, "
+      'its view painting a while after it shows again, as WebView2 does, '
+      'and Search open,', () {
+    late FakeBackend backend;
+    late FakePageWeb web;
+
+    setUp(() {
+      backend = PagesPage.backend();
+      web = FakePageWeb()..paintsLate = true;
+    });
+
+    testWidgets(
+      'when Design pages opens again, and its view paints 100 ms later, '
+      'then each frame draws what the window drew of the page as it went, where the page stands, '
+      'until the view draws it there, 1200 px down.',
+      (tester) async {
+        await startWithPage(tester, backend, web);
+        await openPageIn(tester);
+        web.shown.scrollBy(1200);
+        await letPageSettle(tester);
+        final semantics = tester.ensureSemantics();
+        final place = tester.getRect(find.bySemanticsLabel('The page'));
+        await showChat(tester, ChatState.search.id);
+        await settle(tester);
+        ({String draws, Rect at}) drawn() {
+          final shot = find.byType(WindowShotView);
+          if (shot.evaluate().isNotEmpty) {
+            return (draws: 'what the window drew', at: tester.getRect(shot));
+          }
+          final view = find.bySemanticsLabel('The page');
+          if (!web.shown.draws || view.evaluate().isEmpty) {
+            return (draws: 'nothing', at: Rect.zero);
+          }
+          return (
+            draws: 'its view, ${web.shown.drawnAt} px down',
+            at: tester.getRect(view),
+          );
+        }
+
+        openChat(tester, PagesPage.chat.id);
+        await tester.pump();
+        final frames = [
+          drawn(),
+          ...await eachFrame(tester, const Duration(milliseconds: 100), drawn),
+        ];
+        web.shown.paint();
+        frames.addAll(
+          await eachFrame(tester, const Duration(milliseconds: 300), drawn),
+        );
+        semantics.dispose();
+
+        expect(frames, [
+          for (var frame = 0; frame < 8; frame++)
+            (draws: 'what the window drew', at: place),
+          for (var frame = 0; frame < 19; frame++)
+            (draws: 'its view, 1200.0 px down', at: place),
+        ]);
+      },
+    );
+  });
 
   group('Given Marketing at work on "$nowTheClip", in chat 29\'s shape: its newest page of $keptPageSize items, mostly calls, '
       'saying nothing of where its turn began, two pages and a half back at "$launchPost", '
