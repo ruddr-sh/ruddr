@@ -115,10 +115,12 @@ class DecisionCardView extends ConsumerWidget {
     }
 
     // Its one answer, Done or Approve, answers the check at once, with no
-    // note: one the server refuses, as one settled meanwhile, leaves the
-    // card as the check stands. Once the server takes it, a panel that
-    // shows the check passes on, as its own button does (design page 2's
-    // round 2, p2).
+    // note, and reads as taken in the frame you press it, taking no other
+    // press until the server takes it or refuses it (L197): one the server
+    // refuses, as one settled meanwhile, leaves the card as the check
+    // stands, saying why under its foot. Once the server takes it, a panel
+    // that shows the check passes on, as its own button does (design page
+    // 2's round 2, p2).
     void done() {
       final panel = ref.read(sidePanelProvider.notifier);
       unawaited(
@@ -131,6 +133,13 @@ class DecisionCardView extends ConsumerWidget {
         }),
       );
     }
+
+    final going = ref.watch(
+      answersGoingProvider.select((going) => going.containsKey(id)),
+    );
+    final refusal = ref.watch(
+      decisionFieldProvider(id).select((field) => field.refusal),
+    );
 
     // Whom it waits on, at its foot's start (design page 2's round 2): you,
     // or its agent with your answer or note; its foot cross-fades as that
@@ -175,7 +184,7 @@ class DecisionCardView extends ConsumerWidget {
               label: decision.checkAnswer.word,
               look: ButtonLook.primary,
               small: true,
-              onPressed: done,
+              onPressed: going ? null : done,
             ),
           Button(label: 'Note', small: true, onPressed: note),
         ],
@@ -331,6 +340,24 @@ class DecisionCardView extends ConsumerWidget {
                     : GlideSize(alignment: Alignment.topLeft, child: options),
               ),
               CardFoot(child: foot),
+              // Why its Done didn't go, as its field says it, opening in
+              // as it comes and folding away as you give again (L197).
+              Fold(
+                child: switch (refusal) {
+                  final reason? when check && !settled => Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                    child: Text(
+                      'Not sent: $reason',
+                      style: TextStyle(
+                        fontSize: FontSizes.xs,
+                        height: 1.35,
+                        color: palette.ink3,
+                      ),
+                    ),
+                  ),
+                  _ => null,
+                },
+              ),
             ],
           ),
         ),

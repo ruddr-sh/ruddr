@@ -1060,6 +1060,11 @@ class _QuestionFoot extends HookConsumerWidget {
     }
 
     final agent = ref.watch(agentNameProvider(decision.chat));
+    // Your answer on its way reads as taken, and takes no other tap until
+    // the server takes it or refuses it (L197).
+    final going = ref.watch(
+      answersGoingProvider.select((going) => going.containsKey(id)),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1084,7 +1089,7 @@ class _QuestionFoot extends HookConsumerWidget {
             label: decision.checkAnswer.word,
             look: ButtonLook.primary,
             wide: true,
-            onPressed: () => unawaited(done()),
+            onPressed: going ? null : () => unawaited(done()),
           ),
       ],
     );
@@ -1248,10 +1253,13 @@ class AnswerSheet extends HookConsumerWidget {
     );
     final notifier = ref.read(decisionFieldProvider(id).notifier);
     final focus = useFocusNode();
-    final sending = useState(false);
+    // Your answer on its way reads as taken, and takes no other tap until
+    // the server takes it or refuses it (L197).
+    final going = ref.watch(
+      answersGoingProvider.select((going) => going.containsKey(id)),
+    );
     Future<void> answer() async {
-      if (sending.value) return;
-      sending.value = true;
+      if (ref.read(answersGoingProvider).containsKey(id)) return;
       // The field picks just what it answers, whatever an answer that
       // didn't go left picked.
       final answers = [for (final option in options) option.id];
@@ -1271,14 +1279,11 @@ class AnswerSheet extends HookConsumerWidget {
       if (answer != null) {
         container.read(phoneTicksProvider(id).notifier).clear();
       }
-      if (context.mounted) {
-        sending.value = false;
-        if (answer != null) close();
-      }
+      if (context.mounted && answer != null) close();
       if (answer != null) _passOn(container, navigator, decision, answer);
     }
 
-    final gives = sending.value ? null : () => unawaited(answer());
+    final gives = going ? null : () => unawaited(answer());
     final pick = TextStyle(
       fontSize: 16,
       fontWeight: FontWeight.w600,

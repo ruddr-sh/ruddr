@@ -80,6 +80,9 @@ class DecisionFoot extends HookConsumerWidget {
     // (design page 2's round 2).
     final locked = decision.locked;
     final giving = givingOf(field, decision, view);
+    // Your answer on its way reads as taken, its button as it gave it, and
+    // takes no other press until the server takes it or refuses it (L197).
+    final going = ref.watch(answersGoingProvider.select((going) => going[id]));
     // An answer the server takes passes the panel on to the next one on
     // you where you opened it, while it still shows this one (design page
     // 2's round 2, p2; navigation.md, *Your answer passes on where you
@@ -120,13 +123,13 @@ class DecisionFoot extends HookConsumerWidget {
               _FootButton(
                 label: decision.checkAnswer.word,
                 look: ButtonLook.primary,
-                onPressed: () => give(done: true),
+                onPressed: going != null ? null : () => give(done: true),
               ),
             ],
           ]
         : [
             _FootButton(
-              label: switch (giving) {
+              label: switch (going ?? giving) {
                 DecisionGiving(note: true) || null => 'Send',
                 DecisionGiving(:final options) when options.isEmpty =>
                   'Answer none',
@@ -134,7 +137,7 @@ class DecisionFoot extends HookConsumerWidget {
                   'Answer ${options.join(', ')}',
               },
               look: ButtonLook.primary,
-              onPressed: giving == null ? null : give,
+              onPressed: going != null || giving == null ? null : give,
             ),
           ];
 

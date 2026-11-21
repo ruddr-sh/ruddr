@@ -1407,6 +1407,29 @@ final decisionFieldProvider =
       DecisionFieldNotifier.new,
     );
 
+/// The decisions whose answer is on its way to the server, each with what
+/// it gives: from the frame you press Done or Answer until the server takes
+/// it or refuses it (the owner, 2026-11-21: "Clicking "Done" on a decision
+/// is still not immediate, which invites clicking again"; L197). Their
+/// buttons read as taken meanwhile, and take no other press.
+final answersGoingProvider =
+    NotifierProvider<AnswersGoing, Map<DecisionId, DecisionGiving>>(
+      AnswersGoing.new,
+    );
+
+class AnswersGoing extends Notifier<Map<DecisionId, DecisionGiving>> {
+  @override
+  Map<DecisionId, DecisionGiving> build() => const {};
+
+  void _go(DecisionId id, DecisionGiving giving) =>
+      state = {...state, id: giving};
+
+  void _went(DecisionId id) => state = {
+    for (final MapEntry(:key, :value) in state.entries)
+      if (key != id) key: value,
+  };
+}
+
 class DecisionFieldNotifier extends Notifier<DecisionField> {
   DecisionFieldNotifier(this.id);
 
@@ -1459,30 +1482,33 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     return asked;
   }
 
-  /// Whether an answer to the decision is on its way to the server, which
-  /// takes one at a time: another meanwhile sends nothing, as the server
-  /// would refuse it once it took the first.
-  var _answering = false;
-
   /// Gives [decision] at [view], the version you see, what [givingOf] says
   /// the field holds: it clears at once, and comes back with the server's
   /// reason if it refuses. An answer to a question of a page whose notes go
   /// together waits with them for Send notes ([withPageNotes]). An answer
   /// while another is on its way sends nothing, and leaves the field as it
-  /// is. Answers, once the server takes it, what an answer answered with,
-  /// as `A`, `none` or a check's word, `Done` or `Approve`; null for a
-  /// note, or for what didn't go.
+  /// is. An answer reads as taken from the frame you give it until the
+  /// server takes it or refuses it ([answersGoingProvider]; L197). Answers,
+  /// once the server takes it, what an answer answered with, as `A`,
+  /// `none` or a check's word, `Done` or `Approve`; null for a note, or for
+  /// what didn't go.
   Future<String?> give(
     Decision decision,
     DecisionView view, {
     bool done = false,
   }) async {
     final giving = givingOf(state, decision, view, done: done);
-    if (giving == null || (!giving.note && _answering)) return null;
+    // The server takes one answer at a time: another while one is on its
+    // way sends nothing, as the server would refuse it once it took the
+    // first.
+    if (giving == null ||
+        (!giving.note && ref.read(answersGoingProvider).containsKey(id))) {
+      return null;
+    }
     final given = state;
     state = const DecisionField();
     final backend = ref.read(backendProvider);
-    if (!giving.note) _answering = true;
+    if (!giving.note) _go(giving);
     try {
       await switch (giving) {
         DecisionGiving(note: true) => backend.noteDecision(
@@ -1518,7 +1544,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
         ),
       );
     } finally {
-      if (!giving.note) _answering = false;
+      if (!giving.note) _went();
     }
     return null;
   }
@@ -1526,13 +1552,17 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
   /// Gives [check] its one answer, Done or Approve, at [view], the version
   /// you see, with no note, whatever the field holds, as its card's button
   /// does, unless another answer to it is on its way; on a page whose
-  /// notes go together, it waits with them ([withPageNotes]). Answers its word, as
-  /// `Done`, once the server takes it; null for what didn't go: one the
-  /// server refuses, as one settled meanwhile, leaves the check as it
-  /// stands.
+  /// notes go together, it waits with them ([withPageNotes]). It reads as
+  /// taken from the frame you give it until the server takes it or refuses
+  /// it ([answersGoingProvider]; L197). Answers its word, as `Done`, once
+  /// the server takes it; null for what didn't go: one the server refuses,
+  /// as one settled meanwhile, leaves the check as it stands, and says why
+  /// under its field and on its card.
   Future<String?> done(Decision check, DecisionView view) async {
-    if (_answering) return null;
-    _answering = true;
+    if (ref.read(answersGoingProvider).containsKey(id)) return null;
+    // Why the last didn't go goes, as you give again.
+    if (state.refusal != null) state = state.copyWith();
+    _go(const DecisionGiving.answer([], ''));
     try {
       await ref
           .read(backendProvider)
@@ -1543,9 +1573,13 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
             withNotes: await withPageNotes(check),
           );
       return check.checkAnswer.word;
-    } on Refused {
+    } on Refused catch (refused) {
+      if (ref.mounted) state = state.copyWith(refusal: refused.reason);
       return null;
     } catch (error, stack) {
+      if (ref.mounted) {
+        state = state.copyWith(refusal: "the server didn't take it");
+      }
       FlutterError.reportError(
         FlutterErrorDetails(
           exception: error,
@@ -1556,8 +1590,18 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
       );
       return null;
     } finally {
-      _answering = false;
+      _went();
     }
+  }
+
+  /// Marks your answer, [giving], as on its way to the server.
+  void _go(DecisionGiving giving) =>
+      ref.read(answersGoingProvider.notifier)._go(id, giving);
+
+  /// Marks your answer as no longer on its way: the server took it or
+  /// refused it.
+  void _went() {
+    if (ref.mounted) ref.read(answersGoingProvider.notifier)._went(id);
   }
 
   /// Whether an answer to [decision] waits with its page's notes for Send
