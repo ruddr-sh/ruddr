@@ -935,6 +935,13 @@ abstract final class Glyphs {
     PathMark('M6 4.5h7.5M6 8h7.5M6 11.5h5', stroke: 1.4, cap: StrokeCap.round),
   ]);
 
+  /// `#i-issue`: an issue on GitHub, a ring with its dot, as Post as an
+  /// issue's button and sheet show it (design page 25).
+  static const issue = GlyphData([
+    CircleMark(8, 8, 5.6, stroke: 1.35),
+    CircleMark(8, 8, 1.5),
+  ]);
+
   /// `#i-user`: you, as your notes in a decision's thread are led.
   static const user = GlyphData([
     CircleMark(8, 5.6, 2.8),

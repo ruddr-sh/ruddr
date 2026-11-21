@@ -410,6 +410,28 @@ final class ServerBackend implements Backend {
     _listProjects();
   }
 
+  /// The projects tell its flags seen once the server has (S150).
+  @override
+  Future<void> openFlags(ProjectId project) => _api.openFlags(project.value);
+
+  /// The projects are listed again after it, the note gone from their
+  /// counts; the server's refusal, as [Refused], in its words (S150).
+  @override
+  Future<PostedIssue> postIssue(
+    String note, {
+    required String title,
+    required String body,
+  }) async {
+    final wire.PostedIssue posted;
+    try {
+      posted = await _api.postIssue(note, title, body);
+    } on wire.AgentException catch (error) {
+      throw Refused(error.message);
+    }
+    _listProjects();
+    return PostedIssue(number: posted.number, url: Uri.parse(posted.url));
+  }
+
   @override
   Future<ThreadPage> page(ChatId chat, {String? before}) async =>
       pageOf(await _api.page(chat.value, before: before));

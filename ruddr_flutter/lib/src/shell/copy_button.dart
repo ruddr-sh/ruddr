@@ -39,6 +39,7 @@ class CopyButton extends StatefulWidget {
     this.onHover,
     this.ground,
     this.groundPast = 0,
+    this.large = false,
   }) : glyph = null,
        onPressed = null,
        word = 'Copy';
@@ -59,6 +60,7 @@ class CopyButton extends StatefulWidget {
   }) : text = '',
        ground = null,
        groundPast = 0,
+       large = false,
        word = label;
 
   /// What it copies.
@@ -100,6 +102,11 @@ class CopyButton extends StatefulWidget {
   /// the edge of what it floats over, so that nothing of that shows between
   /// them.
   final double groundPast;
+
+  /// Whether it is `.btn.icon.ghost` at its full size, 28 px with a 16 px
+  /// glyph, as an icon button beside it that isn't small, such as a flag's
+  /// actions at its foot on the phone (A130); `.btn.sm` otherwise.
+  final bool large;
 
   @override
   State<CopyButton> createState() => _CopyButtonState();
@@ -147,20 +154,22 @@ class _CopyButtonState extends State<CopyButton>
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final glyphSize = widget.large ? 16.0 : 14.0;
+    final side = widget.large ? 28.0 : 24.0;
     Widget glyphs(Color? color) => switch (widget.glyph) {
       // An action's own glyph, still.
-      final glyph? => Glyph(glyph, size: 14, color: color),
+      final glyph? => Glyph(glyph, size: glyphSize, color: color),
       // Copy's, its check cross-fading in once it copied.
       null => Stack(
         alignment: Alignment.center,
         children: [
           FadeTransition(
             opacity: _unchecked,
-            child: Glyph(Glyphs.copy, size: 14, color: color),
+            child: Glyph(Glyphs.copy, size: glyphSize, color: color),
           ),
           FadeTransition(
             opacity: _checked,
-            child: Glyph(Glyphs.check, size: 14, color: color),
+            child: Glyph(Glyphs.check, size: glyphSize, color: color),
           ),
         ],
       ),
@@ -205,8 +214,8 @@ class _CopyButtonState extends State<CopyButton>
                   ),
                 )
               : Container(
-                  width: 24,
-                  height: 24,
+                  width: side,
+                  height: side,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: palette.hoverRaised.withValues(

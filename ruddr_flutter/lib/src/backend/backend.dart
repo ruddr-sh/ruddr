@@ -387,8 +387,25 @@ abstract interface class Backend {
   /// ones only once their dot is typed.
   Future<List<String>> completeFolder(String typed);
 
-  /// [project]'s notes, the last updated first.
+  /// [project]'s notes, the last updated first: yours, and the flags its
+  /// chats left ([Note.by]; flags.md), each standing as long as it stands
+  /// in its chat's state.
   Future<List<Note>> notes(ProjectId project);
+
+  /// You opened [project]'s Flags in its Notes (flags.md): its
+  /// [Project.flagsSeenAt] is now, on every device, as the projects tell.
+  Future<void> openFlags(ProjectId project);
+
+  /// Post as an issue (flags.md; github.md, *What Post sends*): a new issue
+  /// of [title] and [body] in [note]'s project's repository on GitHub, as
+  /// you. The note goes, a flag from its chat's state too. Returns the
+  /// issue. One GitHub or the server refuses, as for a project with no
+  /// repository there, is [Refused], in their words, nothing changed.
+  Future<PostedIssue> postIssue(
+    String note, {
+    required String title,
+    required String body,
+  });
 
   /// Saves [note], new or over the one with its id; the last save wins, and
   /// the server's clock dates it. Returns it as saved. A note deleted since

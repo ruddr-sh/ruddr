@@ -14,6 +14,7 @@ import 'src/phone/push.dart';
 import 'src/shell/changes_state.dart';
 import 'src/shell/decisions_state.dart';
 import 'src/shell/live_pages.dart';
+import 'src/shell/flags_fold.dart';
 import 'src/shell/search_engine.dart';
 import 'src/shell/open_chat.dart';
 import 'src/shell/pc_presence.dart';
@@ -78,6 +79,9 @@ Future<void> main(List<String> args) async {
   // Your search engine as this device keeps it, the phone its own (L119).
   final searchEngine = SearchEngineFile.here();
   final engineAtStart = await searchEngine?.read();
+  // The projects whose Flags you left open under their notes (A130).
+  final flagsFold = FlagsFoldFile.here();
+  final flagsOpenAtStart = await flagsFold?.read();
   // What the build brought that this device hadn't shown, for What's new to
   // show as the window does (design page 13).
   final builds = BuildsFile.here();
@@ -119,6 +123,8 @@ Future<void> main(List<String> args) async {
         livePagesAtStartProvider.overrideWithValue(pagesAtStart),
         searchEngineFileProvider.overrideWithValue(searchEngine),
         searchEngineAtStartProvider.overrideWithValue(engineAtStart),
+        flagsFoldFileProvider.overrideWithValue(flagsFold),
+        flagsOpenAtStartProvider.overrideWithValue(flagsOpenAtStart ?? {}),
       ],
       child: const RuddrApp(),
     ),

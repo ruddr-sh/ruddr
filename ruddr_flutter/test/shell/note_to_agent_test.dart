@@ -23,7 +23,7 @@ import 'note_undo_test.dart' show deleteNote, openHerdrsNotes, toastWords, undo;
 import 'notes_test.dart' show noteCard, reportedWhile, textField, titles;
 
 // A note goes to an agent (shell.md, *A note goes to an agent*; L153): Send
-// to an agent, at the right of a note's Copy and Delete, opens the
+// to an agent, between a note's Copy and Delete (design page 25), opens the
 // project's chats, its coordinators and the chats on their own; a click on
 // one sends the note there as your message, with its images, and the note
 // goes as Delete takes it, its toast naming where it went.
@@ -83,7 +83,10 @@ FakeBackend herdrsNotesWith(
 /// The first of herdr's notes.
 final emulator = noteCard('Native fidelity through the emulator');
 
-/// The Send to an agent, then the Delete, of the note [card] finds.
+/// The Copy, the Send to an agent, then the Delete, of the note [card]
+/// finds.
+Finder copyIn(Finder card) =>
+    find.descendant(of: card, matching: find.bySemanticsLabel('Copy'));
 Finder sendIn(Finder card) => find.descendant(
   of: card,
   matching: find.byWidgetPredicate(
@@ -241,31 +244,37 @@ void main() {
     "Given herdr's chats Design pages and its member, Release notes, and Old spike archived, "
     'its three notes open on its Notes,',
     () {
-      testWidgets('when the pointer rests on the first note, '
-          'then Send to an agent shows at the right of Delete, with its tip.', (
-        tester,
-      ) async {
-        await openHerdrsNotes(
-          tester,
-          herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
-        );
-        final mouse = await aMouse(tester);
+      testWidgets(
+        'when the pointer rests on the first note, '
+        'then Send to an agent shows between Copy and Delete, with its tip.',
+        (tester) async {
+          await openHerdrsNotes(
+            tester,
+            herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+          );
+          final mouse = await aMouse(tester);
 
-        await mouse.moveTo(tester.getCenter(emulator));
-        await settle(tester);
+          await mouse.moveTo(tester.getCenter(emulator));
+          await settle(tester);
 
-        expect(
-          find.descendant(
-            of: emulator,
-            matching: find.byTooltip('Send to an agent'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          tester.getRect(sendIn(emulator)).left,
-          greaterThanOrEqualTo(tester.getRect(deleteIn(emulator)).right),
-        );
-      });
+          expect(
+            find.descendant(
+              of: emulator,
+              matching: find.byTooltip('Send to an agent'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            (
+              tester.getRect(sendIn(emulator)).left >=
+                  tester.getRect(copyIn(emulator)).right,
+              tester.getRect(sendIn(emulator)).right <=
+                  tester.getRect(deleteIn(emulator)).left,
+            ),
+            (true, true),
+          );
+        },
+      );
 
       testWidgets(
         'when you click the first note\'s Send to an agent, '

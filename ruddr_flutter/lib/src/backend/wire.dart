@@ -287,6 +287,10 @@ Project projectOfView(wire.ProjectView view) => Project(
     null => paletteOf(view.palette),
   },
   notes: view.notes,
+  // Its repository on GitHub, for Post as an issue, and when you last
+  // opened its flags (S150).
+  gitHub: view.gitHub,
+  flagsSeenAt: view.flagsSeenAt,
   renaming: switch (view.renaming) {
     final renaming? => ProjectRenaming(
       name: renaming.name,
@@ -333,6 +337,11 @@ Note noteOfView(wire.NoteView view) => Note(
     for (final id in view.images ?? const <String>[]) NoteImage.kept(id),
   ],
   updatedAt: view.updatedAt,
+  // The chat that flagged it, and the unit it came from (S150).
+  by: switch (view.by) {
+    final by? => NoteBy(ChatId(by.chatId), unit: by.unit),
+    null => null,
+  },
 );
 
 /// [note] as the server saves it: its time is the server's. Each image it

@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/wire.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 
 import '../support/wire_fixtures.dart';
@@ -187,6 +188,51 @@ void main() {
           text: 'Show the emulator\'s own screen stream instead.',
           updatedAt: DateTime.utc(2026, 11, 6, 10),
         ),
+      );
+    },
+  );
+
+  test(
+    "Given a flag of herdr's as the server sends it, left by chat 7 with L186, "
+    'when the app reads it, '
+    'then it is a note of herdr that chat 7 flagged with L186.',
+    () {
+      final view = wire.NoteView(
+        id: '9a1c2a4e-1b7d-4c39-9a51-0d2e8b7f3c10',
+        projectId: 3,
+        title: 'The fold keeps no state across restarts',
+        text: 'It opens closed after the app starts again.',
+        updatedAt: DateTime.utc(2026, 11, 6, 10),
+        by: wire.NoteAuthor(chatId: 7, name: 'Design pages', unit: 'L186'),
+      );
+
+      final note = noteOfView(view);
+
+      expect(note.by, const NoteBy(ChatId(7), unit: 'L186'));
+    },
+  );
+
+  test(
+    "Given herdr as the server lists it, its repository acme/herdr on GitHub, "
+    'its flags last opened on 6 November, '
+    'when the app reads it, '
+    'then herdr has that repository and that time.',
+    () {
+      final view = wire.ProjectView(
+        id: 3,
+        name: 'herdr',
+        folder: '/home/you/code/herdr',
+        palette: wire.ProjectPalette.teal,
+        notes: 0,
+        gitHub: 'acme/herdr',
+        flagsSeenAt: DateTime.utc(2026, 11, 6, 10),
+      );
+
+      final project = projectOfView(view);
+
+      expect(
+        (project.gitHub, project.flagsSeenAt),
+        ('acme/herdr', DateTime.utc(2026, 11, 6, 10)),
       );
     },
   );

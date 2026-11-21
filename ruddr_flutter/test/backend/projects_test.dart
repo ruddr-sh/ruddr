@@ -434,5 +434,71 @@ void main() {
         expect(listed.single.notes, 0);
       },
     );
+
+    test('when its flags are opened, '
+        'then the server marks them seen for pebble_sync.', () async {
+      await backend.openFlags(const ProjectId(5));
+
+      expect(api.calls, [
+        ['openFlags', 5],
+      ]);
+    });
+
+    test('when its note is posted as an issue, '
+        'then the server posts its title and text.', () async {
+      await backend.postIssue(
+        '0b6f3c1e-8f2a-4d7b-9c55-3e1a2b4c6d70',
+        title: 'Retry window',
+        body: 'Three tries, a minute apart.',
+      );
+
+      expect(api.calls, [
+        [
+          'postIssue',
+          '0b6f3c1e-8f2a-4d7b-9c55-3e1a2b4c6d70',
+          'Retry window',
+          'Three tries, a minute apart.',
+        ],
+      ]);
+    });
+
+    test('when its note is posted as an issue, '
+        'then the app has the issue GitHub made.', () async {
+      final posted = await backend.postIssue(
+        '0b6f3c1e-8f2a-4d7b-9c55-3e1a2b4c6d70',
+        title: 'Retry window',
+        body: 'Three tries, a minute apart.',
+      );
+
+      expect(
+        posted,
+        PostedIssue(
+          number: 12,
+          url: Uri.parse('https://github.com/acme/app/issues/12'),
+        ),
+      );
+    });
+
+    test('when its note is posted as an issue and GitHub refuses it, '
+        "then the app is refused in GitHub's words.", () async {
+      api.postRefusal = 'GitHub refused it: issues are off';
+
+      final posting = backend.postIssue(
+        '0b6f3c1e-8f2a-4d7b-9c55-3e1a2b4c6d70',
+        title: 'Retry window',
+        body: 'Three tries, a minute apart.',
+      );
+
+      await expectLater(
+        posting,
+        throwsA(
+          isA<Refused>().having(
+            (refused) => refused.reason,
+            'reason',
+            'GitHub refused it: issues are off',
+          ),
+        ),
+      );
+    });
   });
 }

@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../model/decision.dart';
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -342,6 +343,91 @@ class ListRowGround extends HookWidget {
                 child: row,
               ),
               child: child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A fold's head (the page's `.ws-h.fold`), the state panel's Done's or
+/// Flags', or Notes' Flags (flags.md): its chevron, turned as it unfolds,
+/// then its title and its count as a list's part heads them
+/// ([ListSection]), how many of them are [news], "· 2 new" in the accent,
+/// when any are, and what stands at its right, as Done's Clear all. A
+/// click folds or unfolds what's under it.
+class FoldHead extends StatelessWidget {
+  const FoldHead({
+    super.key,
+    required this.title,
+    required this.count,
+    required this.open,
+    required this.onTap,
+    this.news = 0,
+    this.action,
+  });
+
+  final String title;
+  final int count;
+  final bool open;
+  final VoidCallback onTap;
+
+  /// How many of what it folds are new.
+  final int news;
+
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    return Semantics(
+      button: true,
+      expanded: open,
+      child: TouchTarget(
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: Unselected(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: Padding(
+                padding: phone
+                    ? const EdgeInsets.fromLTRB(4, 12, 8, 2)
+                    : const EdgeInsets.fromLTRB(4, 12, 10, 4),
+                child: Row(
+                  children: [
+                    AnimatedRotation(
+                      turns: open ? .25 : 0,
+                      duration: motion.short,
+                      curve: Motion.curve,
+                      child: Glyph(
+                        Glyphs.chevronRight,
+                        size: 14,
+                        color: palette.ink4,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ListSection(title, count, padding: EdgeInsets.zero),
+                    if (news > 0) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        '· $news new',
+                        style: TextStyle(
+                          fontSize: FontSizes.xs,
+                          fontWeight: FontWeight.w500,
+                          height: 1.3,
+                          color: palette.accent,
+                        ),
+                      ),
+                    ],
+                    const Spacer(),
+                    ?action,
+                  ],
+                ),
+              ),
             ),
           ),
         ),

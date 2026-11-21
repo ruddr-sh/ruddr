@@ -25,7 +25,7 @@ import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
 import 'composer.dart' show BoxLook, BoxSend, MessageBox;
 import 'decision_card.dart' show openDecisionFromChat;
-import 'list_groups.dart' show ListSection;
+import 'list_groups.dart' show FoldHead;
 import 'message_text.dart';
 import 'news.dart' show ThreadCover;
 import 'open_chat.dart';
@@ -320,7 +320,7 @@ class StatePanel extends HookConsumerWidget {
               for (final block in state.upNext)
                 if (listed(block)) item(block),
               if (done.isNotEmpty)
-                _FoldHead(
+                FoldHead(
                   key: const ValueKey('Done'),
                   title: 'Done',
                   count: done.length,
@@ -349,7 +349,7 @@ class StatePanel extends HookConsumerWidget {
                     opened.value == block.id)
                   item(block),
               if (flags.isNotEmpty)
-                _FoldHead(
+                FoldHead(
                   key: const ValueKey('Flags'),
                   title: 'Flags',
                   count: flags.length,
@@ -468,72 +468,6 @@ class _NewSince extends StatelessWidget {
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-/// A fold's head (the page's `.ws-h.fold`), Done's or Flags': its chevron,
-/// turned as it unfolds, then its title and its count as a list's part
-/// heads them ([ListSection]), and what stands at its right, as Done's
-/// Clear all. A click folds or unfolds what's under it.
-class _FoldHead extends StatelessWidget {
-  const _FoldHead({
-    super.key,
-    required this.title,
-    required this.count,
-    required this.open,
-    required this.onTap,
-    this.action,
-  });
-
-  final String title;
-  final int count;
-  final bool open;
-  final VoidCallback onTap;
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final motion = Motion.of(context);
-    final phone = FormFactor.of(context) == FormFactor.phone;
-    return Semantics(
-      button: true,
-      expanded: open,
-      child: TouchTarget(
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: Unselected(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onTap,
-              child: Padding(
-                padding: phone
-                    ? const EdgeInsets.fromLTRB(4, 12, 8, 2)
-                    : const EdgeInsets.fromLTRB(4, 12, 10, 4),
-                child: Row(
-                  children: [
-                    AnimatedRotation(
-                      turns: open ? .25 : 0,
-                      duration: motion.short,
-                      curve: Motion.curve,
-                      child: Glyph(
-                        Glyphs.chevronRight,
-                        size: 14,
-                        color: palette.ink4,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    ListSection(title, count, padding: EdgeInsets.zero),
-                    const Spacer(),
-                    ?action,
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

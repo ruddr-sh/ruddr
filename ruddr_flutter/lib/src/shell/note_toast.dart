@@ -1,16 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../widgets/toast.dart';
 import 'chat_menu.dart';
+import 'message_text.dart' show launchLinkProvider;
 import 'notes_state.dart';
 
 /// The toast of a note you deleted, or emptied and left (L133), or sent to
 /// an agent (L153): that it was deleted, or the chat it was sent to, its
 /// title or its words' first line, and Undo, which brings it back whole,
-/// where it stood, a message sent staying sent. Where Start fresh's stands, as that one
+/// where it stood, a message sent staying sent. One posted as an issue
+/// (flags.md) names the issue instead, with Open, which opens it on
+/// GitHub. Where Start fresh's stands, as that one
 /// rises in and fades out, after as long; the server forgets the note once
 /// it goes.
 class NoteToastLayer extends ConsumerWidget {
@@ -33,9 +39,10 @@ class NoteToastLayer extends ConsumerWidget {
           child: ToastFrame(
             child: ToastBody(
               head: Text(
-                switch (deleted.sentTo) {
-                  final chat? => 'Sent to $chat',
-                  null => 'Note deleted',
+                switch ((deleted.posted, deleted.sentTo)) {
+                  (final issue?, _) => 'Posted as issue #${issue.number}',
+                  (_, final chat?) => 'Sent to $chat',
+                  _ => 'Note deleted',
                 },
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -51,9 +58,17 @@ class NoteToastLayer extends ConsumerWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: sizes.rowText, color: palette.ink3),
               ),
-              action: 'Undo',
-              onOpen: () =>
-                  ref.read(noteToastProvider.notifier).undo(deleted.note),
+              action: deleted.posted == null ? 'Undo' : 'Open',
+              onOpen: switch (deleted.posted) {
+                final issue? => () => unawaited(
+                  ref.read(launchLinkProvider)(
+                    issue.url,
+                    mode: LaunchMode.externalApplication,
+                  ),
+                ),
+                null =>
+                  () => ref.read(noteToastProvider.notifier).undo(deleted.note),
+              },
             ),
           ),
         ),

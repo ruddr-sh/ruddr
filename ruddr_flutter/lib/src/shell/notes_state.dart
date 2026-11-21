@@ -460,6 +460,26 @@ class NotesNotifier extends Notifier<Notes> {
     );
   }
 
+  /// Post as an issue (flags.md): the note [id] as a new issue of [title]
+  /// and [body] in its project's repository on GitHub, as you. Once GitHub
+  /// has it, the note goes, as the server let it go, and a toast names the
+  /// issue, with Open; there's no Undo. One refused is [Refused], the note
+  /// as it was.
+  Future<void> post(
+    String id, {
+    required String title,
+    required String body,
+  }) async {
+    final note = _noteOf(id);
+    if (note == null) return;
+    final issue = await _backend.postIssue(id, title: title, body: body);
+    if (!ref.mounted) return;
+    _known.remove(id);
+    _saved.remove(id);
+    _takeOut(id, back: null);
+    ref.read(noteToastProvider.notifier).posted(project, id, issue, title);
+  }
+
   /// Takes the note [id] out of the notes, and, when there is something to
   /// bring [back], keeps it until its toast goes, the toast showing, which
   /// names the chat it was [sentTo], if it was; the server forgets one it
@@ -720,13 +740,14 @@ class NotesNotifier extends Notifier<Notes> {
 
 /// The note deleted whose toast shows, while it does (L133): its project,
 /// its id, the line the toast reads, the chat's name it was sent to, if it
-/// was (L153), and how many times one has shown, so that another delete
-/// shows its own.
+/// was (L153), or the issue it was posted as (flags.md), and how many times
+/// one has shown, so that another delete shows its own.
 typedef NoteToastShown = ({
   ProjectId project,
   String note,
   String line,
   String? sentTo,
+  PostedIssue? posted,
   int shown,
 });
 
@@ -756,8 +777,30 @@ class NoteToast extends Notifier<NoteToastShown?> {
       note: note,
       line: _lineOf(lineOf),
       sentTo: sentTo,
+      posted: null,
       shown: ++_shown,
     );
+    _went(before, note);
+  }
+
+  /// Shows the toast of [project]'s note [note] posted as [issue], titled
+  /// [title]: its number, and Open, which opens it on GitHub.
+  void posted(ProjectId project, String note, PostedIssue issue, String title) {
+    final before = state;
+    state = (
+      project: project,
+      note: note,
+      line: title.trim(),
+      sentTo: null,
+      posted: issue,
+      shown: ++_shown,
+    );
+    _went(before, note);
+  }
+
+  /// The toast [before] went for another's, that of note [note]: the server
+  /// forgets its note.
+  void _went(NoteToastShown? before, String note) {
     if (before != null && before.note != note) {
       ref
           .read(notesProvider(before.project).notifier)

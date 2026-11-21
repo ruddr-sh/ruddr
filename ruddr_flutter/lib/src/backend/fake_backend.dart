@@ -2783,9 +2783,93 @@ class FakeBackend implements Backend {
   /// Each note deleted, by its id, in order.
   final deletedNotes = <String>[];
 
+  /// [project]'s notes as the server lists them, the last updated first:
+  /// a flag only while its block, of its id, stands in its chat's state,
+  /// or while that state has no block of its id.
   @override
-  Future<List<Note>> notes(ProjectId project) async =>
-      [...?_notes[project]]..sort((a, b) => _dateOf(b).compareTo(_dateOf(a)));
+  Future<List<Note>> notes(ProjectId project) async => [
+    for (final note in [...?_notes[project]])
+      if (_flagStands(note)) note,
+  ]..sort((a, b) => _dateOf(b).compareTo(_dateOf(a)));
+
+  /// Whether [note] stands: yours always, a flag while its chat's state
+  /// doesn't hold its block dropped.
+  bool _flagStands(Note note) => switch (note.by) {
+    null => true,
+    NoteBy(:final chat) => stateOf(chat).blockOf(note.id)?.droppedAt == null,
+  };
+
+  /// Drops the flag [note]'s block in its chat's state, as the server takes
+  /// a flag out of both places at once (flags.md).
+  void _dropFlagOf(Note note) {
+    final by = note.by;
+    if (by == null) return;
+    final state = stateOf(by.chat);
+    final block = state.blockOf(note.id);
+    if (block == null || block.droppedAt != null) return;
+    tellState(
+      by.chat,
+      state.copyWith(
+        blocks: [
+          for (final each in state.blocks)
+            each.id == note.id ? each.copyWith(droppedAt: _clock.now()) : each,
+        ],
+      ),
+    );
+  }
+
+  /// Each project whose Flags the window opened, in order.
+  final flagsOpened = <ProjectId>[];
+
+  /// Marks [project]'s flags seen now, as the server does, and tells it in
+  /// the projects.
+  @override
+  Future<void> openFlags(ProjectId project) async {
+    flagsOpened.add(project);
+    final at = _clock.now();
+    projects = [
+      for (final each in _projects)
+        each.id == project ? each.withFlagsSeenAt(at) : each,
+    ];
+  }
+
+  /// Each issue Post as an issue asked for, in order: the note, its title
+  /// and its body.
+  final postedIssues = <(String, {String title, String body})>[];
+
+  /// Why GitHub refuses the next issue, in its words; none while it posts.
+  String? issueRefusal;
+
+  /// Posts an issue as the server does: numbered after the repository's
+  /// last, #41 first, the note gone, a flag from its chat's state too. A
+  /// project with no repository on GitHub, or [issueRefusal], refuses it.
+  @override
+  Future<PostedIssue> postIssue(
+    String note, {
+    required String title,
+    required String body,
+  }) async {
+    postedIssues.add((note, title: title, body: body));
+    final posted = _notes.values
+        .expand((notes) => notes)
+        .where((each) => each.id == note)
+        .firstOrNull;
+    if (posted == null) throw const Refused('That note is gone.');
+    final repository = _projects
+        .where((project) => project.id == posted.project)
+        .firstOrNull
+        ?.gitHub;
+    if (repository == null) {
+      throw const Refused('This project has no repository on GitHub.');
+    }
+    if (issueRefusal case final why?) throw Refused(why);
+    final number = 40 + postedIssues.length;
+    await deleteNote(note);
+    return PostedIssue(
+      number: number,
+      url: Uri.parse('https://github.com/$repository/issues/$number'),
+    );
+  }
 
   static DateTime _dateOf(Note note) =>
       note.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
@@ -2863,8 +2947,10 @@ class FakeBackend implements Backend {
     _gone.add(id);
     _noteImages.removeWhere((key, _) => key.$1 == id);
     for (final MapEntry(key: project, value: notes) in _notes.entries) {
-      if (!notes.any((note) => note.id == id)) continue;
+      final gone = notes.where((note) => note.id == id).firstOrNull;
+      if (gone == null) continue;
       notes.removeWhere((note) => note.id == id);
+      _dropFlagOf(gone);
       _count(project);
     }
   }

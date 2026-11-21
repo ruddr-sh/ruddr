@@ -3,6 +3,7 @@ import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
 
+import 'chat.dart';
 import 'thread.dart';
 
 /// A project's id: the server's project row (SPEC §19).
@@ -103,7 +104,8 @@ class ProjectRenaming {
 }
 
 /// A project (SPEC §19): a folder its chats run in, named after it, with its
-/// palette, how many notes it has, and its rename while one runs.
+/// palette, how many notes it has, its rename while one runs, its
+/// repository on GitHub, and when you last opened its flags (A130).
 @immutable
 class Project {
   const Project({
@@ -113,6 +115,8 @@ class Project {
     required this.palette,
     this.notes = 0,
     this.renaming,
+    this.gitHub,
+    this.flagsSeenAt,
   });
 
   final ProjectId id;
@@ -131,25 +135,41 @@ class Project {
   /// Its rename while it runs; null otherwise.
   final ProjectRenaming? renaming;
 
+  /// Its repository on GitHub, as `owner/name`, where Post as an issue
+  /// sends a note (flags.md); null for none.
+  final String? gitHub;
+
+  /// When you last opened its Notes' Flags (flags.md): the flags filed
+  /// after it are new. Null while you never have, when every one is.
+  final DateTime? flagsSeenAt;
+
+  /// Its repository's own name on GitHub, `ruddr` of `owner/ruddr`; null
+  /// for none.
+  String? get gitHubName => switch (gitHub) {
+    final repository? => repository.substring(repository.indexOf('/') + 1),
+    null => null,
+  };
+
   /// It with [notes] notes.
-  Project withNotes(int notes) => Project(
-    id: id,
-    name: name,
-    folder: folder,
-    palette: palette,
-    notes: notes,
-    renaming: renaming,
-  );
+  Project withNotes(int notes) => _with(notes: notes);
 
   /// It drawn in [palette], as a colour tried on it.
-  Project withPalette(ProjectPalette palette) => Project(
-    id: id,
-    name: name,
-    folder: folder,
-    palette: palette,
-    notes: notes,
-    renaming: renaming,
-  );
+  Project withPalette(ProjectPalette palette) => _with(palette: palette);
+
+  /// It with its flags last opened at [at].
+  Project withFlagsSeenAt(DateTime at) => _with(flagsSeenAt: at);
+
+  Project _with({ProjectPalette? palette, int? notes, DateTime? flagsSeenAt}) =>
+      Project(
+        id: id,
+        name: name,
+        folder: folder,
+        palette: palette ?? this.palette,
+        notes: notes ?? this.notes,
+        renaming: renaming,
+        gitHub: gitHub,
+        flagsSeenAt: flagsSeenAt ?? this.flagsSeenAt,
+      );
 
   /// It renamed [name], its folder [folder], as the server keeps it once
   /// it moved, or with its [renaming] while it does.
@@ -164,6 +184,8 @@ class Project {
     palette: palette,
     notes: notes,
     renaming: renaming,
+    gitHub: gitHub,
+    flagsSeenAt: flagsSeenAt,
   );
 
   @override
@@ -174,18 +196,30 @@ class Project {
       other.folder == folder &&
       other.palette == palette &&
       other.notes == notes &&
-      other.renaming == renaming;
+      other.renaming == renaming &&
+      other.gitHub == gitHub &&
+      other.flagsSeenAt == flagsSeenAt;
 
   @override
-  int get hashCode => Object.hash(id, name, folder, palette, notes, renaming);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    folder,
+    palette,
+    notes,
+    renaming,
+    gitHub,
+    flagsSeenAt,
+  );
 
   @override
   String toString() => 'Project(${id.value}, $name)';
 }
 
-/// A note of yours on a project (shell.md, *Notes stay plain*): a title and
-/// some text, with the images the text carries (L114), and when the server
-/// last saved it.
+/// A note on a project (shell.md, *Notes stay plain*): a title and some
+/// text, with the images the text carries (L114), and when the server last
+/// saved it. Yours has no author; one an agent left, a flag (flags.md), is
+/// [by] its chat.
 @immutable
 class Note {
   const Note({
@@ -195,6 +229,7 @@ class Note {
     this.text = '',
     this.images = const [],
     this.updatedAt,
+    this.by,
   });
 
   /// A new note on [project], with an id of its own, as the app makes one.
@@ -203,7 +238,8 @@ class Note {
       title = '',
       text = '',
       images = const [],
-      updatedAt = null;
+      updatedAt = null,
+      by = null;
 
   /// Its id: a UUID v4 the app made, never used again.
   final String id;
@@ -221,6 +257,12 @@ class Note {
   /// When the server last saved it; null until it has.
   final DateTime? updatedAt;
 
+  /// The chat that flagged it, with the unit it came from; null for yours.
+  final NoteBy? by;
+
+  /// Whether it is a flag, a note an agent left.
+  bool get isFlag => by != null;
+
   /// Whether it holds nothing: no title, no text and no image.
   bool get isEmpty =>
       title.trim().isEmpty && text.trim().isEmpty && images.isEmpty;
@@ -237,6 +279,7 @@ class Note {
     text: text ?? this.text,
     images: images ?? this.images,
     updatedAt: updatedAt ?? this.updatedAt,
+    by: by,
   );
 
   @override
@@ -247,14 +290,62 @@ class Note {
       other.title == title &&
       other.text == text &&
       listEquals(other.images, images) &&
-      other.updatedAt == updatedAt;
+      other.updatedAt == updatedAt &&
+      other.by == by;
 
   @override
-  int get hashCode =>
-      Object.hash(id, project, title, text, Object.hashAll(images), updatedAt);
+  int get hashCode => Object.hash(
+    id,
+    project,
+    title,
+    text,
+    Object.hashAll(images),
+    updatedAt,
+    by,
+  );
 
   @override
   String toString() => 'Note($id, $title)';
+}
+
+/// Who left a flag (flags.md): its chat, and the unit it came from, as
+/// `L186`, when it came from one.
+@immutable
+class NoteBy {
+  const NoteBy(this.chat, {this.unit});
+
+  final ChatId chat;
+  final String? unit;
+
+  @override
+  bool operator ==(Object other) =>
+      other is NoteBy && other.chat == chat && other.unit == unit;
+
+  @override
+  int get hashCode => Object.hash(chat, unit);
+
+  @override
+  String toString() => 'NoteBy(${chat.value}, $unit)';
+}
+
+/// An issue Post as an issue made on GitHub (flags.md): its number and its
+/// page.
+@immutable
+class PostedIssue {
+  const PostedIssue({required this.number, required this.url});
+
+  final int number;
+  final Uri url;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PostedIssue && other.number == number && other.url == url;
+
+  @override
+  int get hashCode => Object.hash(number, url);
+
+  @override
+  String toString() => 'PostedIssue(#$number)';
 }
 
 /// An image a note's text carries (L114): one the server keeps, by its

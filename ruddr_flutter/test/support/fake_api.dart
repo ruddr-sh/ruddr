@@ -669,6 +669,33 @@ class FakeApi implements ServerApi {
   @override
   Future<void> deleteNote(String id) async => calls.add(['deleteNote', id]);
 
+  @override
+  Future<void> openFlags(int projectId) async =>
+      calls.add(['openFlags', projectId]);
+
+  /// What [postIssue] answers; GitHub's words to refuse it with, when set.
+  wire.PostedIssue posted = wire.PostedIssue(
+    number: 12,
+    url: 'https://github.com/acme/app/issues/12',
+  );
+  String? postRefusal;
+
+  @override
+  Future<wire.PostedIssue> postIssue(
+    String noteId,
+    String title,
+    String body,
+  ) async {
+    calls.add(['postIssue', noteId, title, body]);
+    if (postRefusal case final words?) {
+      throw wire.AgentException(
+        kind: wire.AgentErrorKind.failed,
+        message: words,
+      );
+    }
+    return posted;
+  }
+
   /// Each opening of the decisions' stream, in order.
   final decisionLists = <StreamController<wire.DecisionEvent>>[];
 

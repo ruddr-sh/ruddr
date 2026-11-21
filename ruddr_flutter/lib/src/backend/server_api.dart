@@ -233,6 +233,12 @@ abstract interface class ServerApi {
   /// `notes.delete(id)`.
   Future<void> deleteNote(String id);
 
+  /// `notes.openFlags(projectId)`.
+  Future<void> openFlags(int projectId);
+
+  /// `notes.postIssue(noteId, title, body)`.
+  Future<wire.PostedIssue> postIssue(String noteId, String title, String body);
+
   /// `decisions.watch()`: every decision's row, then each change.
   Stream<wire.DecisionEvent> watchDecisions();
 
@@ -888,6 +894,16 @@ class ClientApi implements ServerApi {
 
   @override
   Future<void> deleteNote(String id) => client.notes.delete(id);
+
+  @override
+  Future<void> openFlags(int projectId) => client.notes.openFlags(projectId);
+
+  @override
+  Future<wire.PostedIssue> postIssue(
+    String noteId,
+    String title,
+    String body,
+  ) => client.notes.postIssue(noteId, title, body);
 
   @override
   Stream<wire.DecisionEvent> watchDecisions() =>
