@@ -325,7 +325,6 @@ class _ChatView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final draft = this.draft;
     final chats = draft == null
         ? ref.watch(chatsProvider).value ?? const <Chat>[]
@@ -346,106 +345,11 @@ class _ChatView extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           WindowDrag(
-            child: Container(
-              height: header,
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              decoration: BoxDecoration(
-                color: palette.page,
-                border: PixelBorder.of(
-                  context,
-                  bottom: BorderSide(color: palette.line),
-                ),
-              ),
-              child: WindowRow(
-                children: [
-                  if (coordinator != null) ...[
-                    Button(
-                      label: coordinator.name,
-                      glyph: Glyphs.back,
-                      look: ButtonLook.ghost,
-                      small: true,
-                      onPressed: () => ref
-                          .read(openChatIdProvider.notifier)
-                          .open(coordinator.id),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                  // Its agent's, which opens its card (design page 12); a
-                  // new chat's third chip does before its first message.
-                  if (draft == null)
-                    AgentAvatar(chat: chat, ring: palette.page)
-                  else
-                    ChatAvatar(
-                      chat: chat,
-                      size: 24,
-                      dot: false,
-                      ring: palette.page,
-                    ),
-                  const SizedBox(width: 10),
-                  // The doors, then the team, end the row (navigation.md,
-                  // One door per kind), the doors' names folding away
-                  // before the chat's name is cut short.
-                  Expanded(
-                    child: NameAndDoors(
-                      name: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: switch ((draft, coordinator)) {
-                              (final draft?, _) => _NewChatHeader(draft: draft),
-                              (null, final coordinator?) => _MemberName(
-                                name: teamNameOf(chat, coordinator),
-                                member: chat,
-                              ),
-                              (null, null) => _Name(chat: chat),
-                            },
-                          ),
-                          // Its preview's, as the pointer rests on its row
-                          // (design page 6, *A chat on hover*, A).
-                          if (WarmScope.of(context) != null) ...[
-                            const SizedBox(width: 10),
-                            const _PreviewTag(),
-                          ],
-                          // Pause, or Resume once paused, right after the
-                          // name and its folder, apart from what ends the
-                          // row, so that a click for a door, the team or
-                          // the panel never meets it (L68: the owner,
-                          // 2026-11-12).
-                          // An archived chat has none: Reopen is at its foot
-                          // (design page 17, archived).
-                          if (draft == null && !chat.archived)
-                            PauseButton(
-                              chat: chat,
-                              coordinator: coordinator,
-                              gap: 10,
-                            ),
-                        ],
-                      ),
-                      doors: [if (draft == null) ...chatDoorsOf(ref, chat.id)],
-                    ),
-                  ),
-                  if (members.isNotEmpty) ...[
-                    const SizedBox(width: 10),
-                    TeamButton(
-                      members: members,
-                      onTap: () {
-                        ref
-                            .read(openTeamStripProvider.notifier)
-                            .toggle(chat.id);
-                        // The team's strip and the chat's state share the
-                        // place under the header (quiet.md, One under the
-                        // header at a time).
-                        ref.read(openStateProvider.notifier).close();
-                      },
-                    ),
-                  ],
-                  // Its menu, at the row's end (design page 17, menu).
-                  if (draft == null) ...[
-                    const SizedBox(width: 6),
-                    ChatMenuButton(chat: chat.id),
-                  ],
-                ],
-              ),
+            child: _ChatHead(
+              chat: chat,
+              draft: draft,
+              coordinator: coordinator,
+              members: members,
             ),
           ),
           // It slides down from under the header, and back up as it closes
@@ -472,6 +376,362 @@ class _ChatView extends ConsumerWidget {
       chat: draft == null ? chat.id : draft.started,
       child: view,
     );
+  }
+}
+
+/// A chat's head on the desktop, under the window's drag: its agent's
+/// avatar, its name and project, Pause, its doors, its team's faces and ⋯
+/// on one line; or, where one line would cut its name short of the whole
+/// of it, or of its first [_nameRoom] characters for a longer one, in the
+/// phone's two rows (phone.md, *A chat's head, in two rows*; L188): its
+/// name over its project with Pause and ⋯ at the first's end, and its
+/// team's faces and doors in a [DoorsRow] under it. It takes one line
+/// again once the name has [_margin] to spare there, so that a window
+/// dragged across the point never turns it back and forth. The rows
+/// change with no motion, the frame after a layout leaves the name more
+/// room or less: what it reads, the widths of its parts, comes from that
+/// layout. A chat
+/// with neither a team nor a door, and a new chat, keep one line.
+class _ChatHead extends ConsumerStatefulWidget {
+  const _ChatHead({
+    required this.chat,
+    required this.draft,
+    required this.coordinator,
+    required this.members,
+  });
+
+  final Chat chat;
+  final NewChat? draft;
+  final Chat? coordinator;
+  final List<Chat> members;
+
+  /// How many of a long name's characters one line must show.
+  static const _nameRoom = 26;
+
+  /// How much room past what its name needs one line must leave it before
+  /// two rows turn back into one.
+  static const _margin = 12.0;
+
+  /// The name's type, as [_Name] and [_MemberName] draw it.
+  static const _nameStyle = TextStyle(
+    fontSize: FontSizes.l,
+    fontWeight: FontWeight.w600,
+  );
+
+  /// The gap before each door, as [NameAndDoors] puts it on the line.
+  static const _doorGap = 10.0;
+
+  @override
+  ConsumerState<_ChatHead> createState() => _ChatHeadState();
+}
+
+class _ChatHeadState extends ConsumerState<_ChatHead> {
+  /// Whether it stands in two rows.
+  var _two = false;
+
+  /// What of the head's width is not its line's name, Pause and doors on
+  /// one line ([NameAndDoors]), as last laid out in either layout; null
+  /// before its first.
+  double? _beside;
+
+  /// Pause's width, the team's faces', and each door's at its narrowest,
+  /// its icon and count, as last laid out.
+  var _pause = 0.0;
+  var _team = 0.0;
+  final _doors = <Key, double>{};
+
+  /// The head's width, what its name needs whole, and whether it has the
+  /// second row's team or doors, as it last laid out.
+  var _width = 0.0;
+
+  /// What one line leaves its name, Pause and doors ([NameAndDoors]), as
+  /// the head last laid out: on one line, their room itself; in two rows,
+  /// the first row's room for its name, with Pause and the team's faces
+  /// put back onto the line.
+  var _room = 0.0;
+  var _needs = 0.0;
+  var _rows = false;
+
+  /// Whether a frame's end will look again at the rows.
+  var _looking = false;
+
+  /// What [name] needs on its line: all of it, or its first [_nameRoom]
+  /// characters for a longer one.
+  double _needsOf(BuildContext context, String name) {
+    final shown = name.characters.length > _ChatHead._nameRoom
+        ? name.characters.take(_ChatHead._nameRoom).toString()
+        : name;
+    final painter = TextPainter(
+      text: TextSpan(
+        text: shown,
+        style: DefaultTextStyle.of(context).style.merge(_ChatHead._nameStyle),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
+  /// Whether the head stands in two rows at [width]: whether one line
+  /// leaves its name less than it needs, or, in two rows already, less
+  /// than that and the margin.
+  bool _twoAt(double width) {
+    final beside = _beside;
+    if (!_rows || beside == null) return false;
+    final doors = _doors.values.fold<double>(
+      0,
+      (sum, door) => sum + _ChatHead._doorGap + door,
+    );
+    final room = width - beside - doors - _pause;
+    return room < _needs + (_two ? _ChatHead._margin : 0);
+  }
+
+  /// Takes [width] as a part's new width, through [set], and once it moved,
+  /// looks again at the rows as the frame ends: a part that grew or
+  /// shrank can leave the name more room or less.
+  void _measured(double was, double width, void Function(double) set) {
+    if ((was - width).abs() < 0.5) return;
+    set(width);
+    if (_looking) return;
+    _looking = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _looking = false;
+      if (mounted && _twoAt(_width) != _two) setState(() {});
+    });
+  }
+
+  void _besideIs(double beside) =>
+      _measured(_beside ?? -1, beside, (width) => _beside = width);
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final _ChatHead(:chat, :draft, :coordinator, :members) = widget;
+    final paused = draft == null && !chat.archived;
+    if (!paused) _pause = 0;
+    if (members.isEmpty) _team = 0;
+    final doors = [
+      if (draft == null)
+        for (final door in chatDoorsOf(ref, chat.id))
+          _Measure(
+            key: door.key,
+            onLaidOut: (box) => _measured(
+              _doors[door.key!] ?? -1,
+              box.getMinIntrinsicWidth(double.infinity),
+              (width) => _doors[door.key!] = width,
+            ),
+            child: door,
+          ),
+    ];
+    final keys = {for (final door in doors) door.key};
+    _doors.removeWhere((key, _) => !keys.contains(key));
+    _rows = draft == null && (members.isNotEmpty || doors.isNotEmpty);
+    _needs = switch ((draft, coordinator)) {
+      (_?, _) => 0,
+      (null, final coordinator?) => _needsOf(
+        context,
+        teamNameOf(chat, coordinator),
+      ),
+      (null, null) => _needsOf(context, chat.name),
+    };
+
+    Widget nameOf({required bool over}) => switch ((draft, coordinator)) {
+      (final draft?, _) => _NewChatHeader(draft: draft),
+      (null, final coordinator?) => _MemberName(
+        name: teamNameOf(chat, coordinator),
+        member: chat,
+        over: over,
+      ),
+      (null, null) => _Name(chat: chat, over: over),
+    };
+    final lead = [
+      if (coordinator != null) ...[
+        Button(
+          label: coordinator.name,
+          glyph: Glyphs.back,
+          look: ButtonLook.ghost,
+          small: true,
+          onPressed: () =>
+              ref.read(openChatIdProvider.notifier).open(coordinator.id),
+        ),
+        const SizedBox(width: 8),
+      ],
+      // Its agent's, which opens its card (design page 12); a new chat's
+      // third chip does before its first message.
+      if (draft == null)
+        AgentAvatar(chat: chat, ring: palette.page)
+      else
+        ChatAvatar(chat: chat, size: 24, dot: false, ring: palette.page),
+      const SizedBox(width: 10),
+    ];
+    // Its preview's, as the pointer rests on its row (design page 6, *A
+    // chat on hover*, A).
+    final preview = [
+      if (WarmScope.of(context) != null) ...[
+        const SizedBox(width: 10),
+        const _PreviewTag(),
+      ],
+    ];
+    // Pause, or Resume once paused, right after the name and its folder,
+    // apart from what ends the row, so that a click for a door, the team
+    // or the panel never meets it (L68: the owner, 2026-11-12). An archived
+    // chat has none: Reopen is at its foot (design page 17, archived).
+    final pause = paused
+        ? _Measure(
+            onLaidOut: (box) =>
+                _measured(_pause, box.size.width, (width) => _pause = width),
+            child: PauseButton(chat: chat, coordinator: coordinator, gap: 10),
+          )
+        : null;
+    Widget team() => _Measure(
+      onLaidOut: (box) =>
+          _measured(_team, box.size.width, (width) => _team = width),
+      child: TeamButton(
+        members: members,
+        onTap: () {
+          ref.read(openTeamStripProvider.notifier).toggle(chat.id);
+          // The team's strip and the chat's state share the place under
+          // the header (quiet.md, One under the header at a time).
+          ref.read(openStateProvider.notifier).close();
+        },
+      ),
+    );
+    // Its menu, at the row's end (design page 17, menu).
+    final menu = [
+      if (draft == null) ...[
+        const SizedBox(width: 6),
+        ChatMenuButton(chat: chat.id),
+      ],
+    ];
+    final decoration = BoxDecoration(
+      color: palette.page,
+      border: PixelBorder.of(context, bottom: BorderSide(color: palette.line)),
+    );
+    // The doors, then the team, end the row (navigation.md, One door per
+    // kind), the doors' names folding away before the chat's name is cut
+    // short.
+    Widget oneLine() => Container(
+      height: _ChatView.header,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      decoration: decoration,
+      child: WindowRow(
+        children: [
+          ...lead,
+          Expanded(
+            child: _Measure(
+              onLaidOut: (box) {
+                _room = box.size.width;
+              },
+              child: NameAndDoors(
+                name: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(child: nameOf(over: false)),
+                    ...preview,
+                    ?pause,
+                  ],
+                ),
+                doors: doors,
+              ),
+            ),
+          ),
+          if (members.isNotEmpty) ...[const SizedBox(width: 10), team()],
+          ...menu,
+        ],
+      ),
+    );
+    // Its name over its project, Pause and ⋯ at the first row's end, and
+    // its team's faces and doors in the phone's row under it. What one line
+    // would leave its name, Pause and doors is what the name's room is here,
+    // Pause and the team's faces moved back onto the line.
+    Widget twoRows() => DecoratedBox(
+      decoration: decoration,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            height: _ChatView.header,
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: WindowRow(
+              children: [
+                ...lead,
+                Expanded(
+                  child: _Measure(
+                    onLaidOut: (box) {
+                      final team = members.isEmpty
+                          ? 0
+                          : _ChatHead._doorGap + _team;
+                      _room = box.size.width <= 0
+                          ? 0
+                          : box.size.width + _pause - team;
+                    },
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(child: nameOf(over: true)),
+                          ...preview,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                ?pause,
+                ...menu,
+              ],
+            ),
+          ),
+          DoorsRow(
+            sides: 20,
+            gap: _ChatHead._doorGap,
+            glides: false,
+            team: members.isEmpty ? null : team(),
+            doors: doors,
+          ),
+        ],
+      ),
+    );
+    _two = _twoAt(_width);
+    return _Measure(
+      onLaidOut: (box) {
+        _measured(_width, box.size.width, (width) => _width = width);
+        if (_room > 0) _besideIs(_width - _room);
+      },
+      child: _two ? twoRows() : oneLine(),
+    );
+  }
+}
+
+/// Hands [onLaidOut] its box as it lays out, for a parent that reads the
+/// sizes of its parts after they lay out ([_ChatHead]).
+class _Measure extends SingleChildRenderObjectWidget {
+  const _Measure({super.key, required this.onLaidOut, super.child});
+
+  final void Function(RenderBox box) onLaidOut;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMeasure(onLaidOut);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMeasure renderObject) =>
+      renderObject.onLaidOut = onLaidOut;
+}
+
+class _RenderMeasure extends RenderProxyBox {
+  _RenderMeasure(this.onLaidOut);
+
+  void Function(RenderBox box) onLaidOut;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    onLaidOut(this);
   }
 }
 
@@ -782,18 +1042,55 @@ class _PreviewTag extends StatelessWidget {
   }
 }
 
-/// A chat's name, which renames it, and its project muted after it.
+/// A chat's name, which renames it, and its project muted after it, or
+/// under it in the head's two rows ([over]; L188).
 class _Name extends StatelessWidget {
-  const _Name({required this.chat});
+  const _Name({required this.chat, this.over = false});
 
   final Chat chat;
+  final bool over;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    // The name takes the room it needs and the project the rest, so a long
-    // project is cut short before the name is; what follows them comes
-    // right after.
+    return _NameAndUnder(
+      over: over,
+      name: ChatName(
+        chat: chat,
+        style: _ChatHead._nameStyle.copyWith(color: palette.ink),
+        // Muted until its agent titles it.
+        untitled: palette.ink3,
+      ),
+      under: ProjectLink(chat: chat),
+    );
+  }
+}
+
+/// A head's [name] and what names it further, [under]: its project, or a
+/// member's chat's title. On one line, the name takes the room it needs and
+/// [under] the rest, so a long project is cut short before the name is, and
+/// what follows them comes right after; in the head's two rows ([over];
+/// L188), [under] stands under it, as on the phone.
+class _NameAndUnder extends StatelessWidget {
+  const _NameAndUnder({
+    required this.over,
+    required this.name,
+    required this.under,
+  });
+
+  final bool over;
+  final Widget name;
+  final Widget under;
+
+  @override
+  Widget build(BuildContext context) {
+    if (over) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [name, under],
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) => Row(
         mainAxisSize: MainAxisSize.min,
@@ -802,21 +1099,12 @@ class _Name extends StatelessWidget {
         children: [
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: constraints.maxWidth),
-            child: ChatName(
-              chat: chat,
-              style: TextStyle(
-                fontSize: FontSizes.l,
-                fontWeight: FontWeight.w600,
-                color: palette.ink,
-              ),
-              // Muted until its agent titles it.
-              untitled: palette.ink3,
-            ),
+            child: name,
           ),
           Flexible(
             child: Padding(
               padding: const EdgeInsets.only(left: 8),
-              child: ProjectLink(chat: chat),
+              child: under,
             ),
           ),
         ],
@@ -871,53 +1159,38 @@ class ProjectLink extends HookConsumerWidget {
   }
 }
 
-/// A member's name in its team, and its chat's title muted after it, which
-/// renames its chat: the team's name for it stays.
+/// A member's name in its team, and its chat's title muted after it, or
+/// under it in the head's two rows ([over]; L188), which renames its chat:
+/// the team's name for it stays.
 class _MemberName extends StatelessWidget {
-  const _MemberName({required this.name, required this.member});
+  const _MemberName({
+    required this.name,
+    required this.member,
+    this.over = false,
+  });
 
   final String name;
   final Chat member;
+  final bool over;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    // The name takes the room it needs and the title the rest, as a chat's
-    // name and project do.
-    return LayoutBuilder(
-      builder: (context, constraints) => Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: constraints.maxWidth),
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: FontSizes.l,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          Flexible(
-            child: Padding(
-              padding: const EdgeInsets.only(left: 8),
-              // While its project renames, Renaming… after it, as after a
-              // chat's project.
-              child: RenamingAfter(
-                chat: member,
-                style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
-                child: ChatName(
-                  chat: member,
-                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
-                ),
-              ),
-            ),
-          ),
-        ],
+    final under = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
+    return _NameAndUnder(
+      over: over,
+      name: Text(
+        name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: _ChatHead._nameStyle,
+      ),
+      // While its project renames, Renaming… after it, as after a chat's
+      // project.
+      under: RenamingAfter(
+        chat: member,
+        style: under,
+        child: ChatName(chat: member, style: under),
       ),
     );
   }

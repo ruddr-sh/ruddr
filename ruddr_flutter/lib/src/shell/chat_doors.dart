@@ -385,6 +385,49 @@ class _PhoneDoor extends StatelessWidget {
   }
 }
 
+/// A chat's doors in a row of their own, under its head's first row
+/// (phone.md, *A chat's head, in two rows*): its team's faces, [team], at
+/// its start, and its [doors] at its end, [gap] before each, their words
+/// turning into icons where the faces leave them too little room, and
+/// gliding there and back ([NameAndDoors]), [sides] in from its ends. The
+/// phone's head has it below the desktop's width; the desktop's where one
+/// line would cut the chat's name short (L188).
+class DoorsRow extends StatelessWidget {
+  const DoorsRow({
+    super.key,
+    this.team,
+    required this.doors,
+    this.sides = 8,
+    this.gap = 2,
+    this.glides = true,
+  });
+
+  /// How tall it is (page 21's `.doors`).
+  static const height = 44.0;
+
+  final Widget? team;
+  final List<Widget> doors;
+  final double sides;
+  final double gap;
+
+  /// Whether its doors glide between their words and icons, as the
+  /// phone's do as its team grows; the desktop's turn at once, as the
+  /// window's width moves them.
+  final bool glides;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: height,
+    padding: EdgeInsets.fromLTRB(sides, 0, sides, 6),
+    child: NameAndDoors(
+      gap: gap,
+      glides: glides,
+      name: team ?? const SizedBox.shrink(),
+      doors: doors,
+    ),
+  );
+}
+
 /// A header row's [name], and what follows it, then [doors] at its end,
 /// [gap] before each (navigation.md, *One door per kind*): the doors with
 /// their names while [name] stands whole before them, else with their

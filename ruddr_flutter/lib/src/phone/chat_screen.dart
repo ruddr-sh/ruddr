@@ -66,9 +66,6 @@ class ChatScreen extends ConsumerWidget {
   /// The type size of the app bar's first line (`.ab-t b`).
   static const _titleSize = 16.0;
 
-  /// How tall the doors row is (page 21's `.doors`).
-  static const _doorsHeight = 44.0;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
@@ -123,7 +120,7 @@ class ChatScreen extends ConsumerWidget {
     // single line none either.
     final doorsRow =
         !oneLine && draft == null && (members.isNotEmpty || doors.isNotEmpty);
-    final doorsHeight = doorsRow ? _doorsHeight : 0.0;
+    final doorsHeight = doorsRow ? DoorsRow.height : 0.0;
     // On a single line, its title with its doors after it, their words
     // turning into icons before it is cut short, and gliding there and
     // back as the room its team's faces leave them moves; its title stands
@@ -234,18 +231,7 @@ class ChatScreen extends ConsumerWidget {
             // back at once as it turns upright.
             if (!oneLine)
               Fold(
-                child: !doorsRow
-                    ? null
-                    : Container(
-                        height: doorsHeight,
-                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-                        child: NameAndDoors(
-                          gap: 2,
-                          glides: true,
-                          name: team ?? const SizedBox.shrink(),
-                          doors: doors,
-                        ),
-                      ),
+                child: !doorsRow ? null : DoorsRow(team: team, doors: doors),
               ),
             // The chat's state under the app bar, which draws the thread's top
             // border, or that border alone (the quiet page's phone, Chat).
