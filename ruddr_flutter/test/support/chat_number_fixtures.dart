@@ -23,8 +23,36 @@ abstract final class ChatNumbers {
     latestAt: MentionsPage.at(18, 40),
   );
 
-  /// The mentions page's chats, and Payments.
-  static final chats = [...MentionsPage.chats, payments];
+  /// Marketing, herdr's coordinator on the posts: chat 25.
+  static final marketing = Chat(
+    id: const ChatId(25),
+    name: 'Marketing',
+    project: Projects.herdr.name,
+    projectId: Projects.herdr.id,
+    palette: Projects.herdr.palette,
+    folder: Projects.herdr.folder,
+    seed: 'm4k2',
+    role: 'coordinator',
+    latest: 'The posts are drafted.',
+    latestAt: MentionsPage.at(18, 20),
+  );
+
+  /// Landing, herdr's coordinator on the landing page: chat 27.
+  static final landing = Chat(
+    id: const ChatId(27),
+    name: 'Landing',
+    project: Projects.herdr.name,
+    projectId: Projects.herdr.id,
+    palette: Projects.herdr.palette,
+    folder: Projects.herdr.folder,
+    seed: 'l9d5',
+    role: 'coordinator',
+    latest: 'The headlines are in.',
+    latestAt: MentionsPage.at(18, 10),
+  );
+
+  /// The mentions page's chats, Payments, Marketing and Landing.
+  static final chats = [...MentionsPage.chats, payments, marketing, landing];
 
   /// Design pages' agent's word at 19:20, its words [text].
   static AgentMessage says(String text) => AgentMessage(

@@ -169,6 +169,12 @@ class _WrittenMention extends md.InlineSyntax {
 /// ([line]), to `@name`, plain. A number the app lists no chat by stays as
 /// written. `@name (chat N)` is the written mention's, whole, before this
 /// reads its `chat N` ([_WrittenMention]).
+///
+/// A list of them, `chats 16 and 25` (L185), parses to a chip for each,
+/// the word `chats` gone and the words between kept, only while the app
+/// lists every chat in it; else the whole list stays as written. The first
+/// chip keeps `chats 16`, the others their numbers, so that a link's words
+/// read as written again.
 class _ChatByNumber extends md.InlineSyntax {
   _ChatByNumber(this.chats, {this.line = false}) : super(chatNumbers.pattern);
 
@@ -190,22 +196,55 @@ class _ChatByNumber extends md.InlineSyntax {
     final unit = parser.source.codeUnitAt(at);
     if (unit != _lower && unit != _upper) return false;
     final match = pattern.matchAsPrefix(parser.source, at);
-    final number = match == null ? null : int.tryParse(match[1]!);
-    return number != null &&
-        chats.numbered(number) != null &&
+    final numbers = match == null ? null : _numbersIn(match);
+    return numbers != null &&
+        numbers.every((number) => chats.numbered(number) != null) &&
         super.tryMatch(parser, startMatchPos);
   }
 
+  /// The numbers [match] writes: its one chat's, or each of its list's.
+  static List<int>? _numbersIn(Match match) => switch ((match[1], match[2])) {
+    (final one?, _) => [int.parse(one)],
+    (null, final list?) => [
+      for (final number in chatListNumbers.allMatches(list))
+        int.parse(number[0]!),
+    ],
+    (null, null) => null,
+  };
+
   @override
   bool onMatch(md.InlineParser parser, Match match) {
-    final mention = chats.numbered(int.parse(match[1]!))!;
-    parser.addNode(
-      (line
-            ? md.Element.text(_lineTag, '@${mention.name}')
-            : _MentionMark.element(mention))
-        ..attributes[_MentionMark.written] = match[0]!,
-    );
+    final whole = match[0]!;
+    final list = match[2];
+    if (list == null) {
+      parser.addNode(_chip(int.parse(match[1]!), whole));
+      return true;
+    }
+    // `chats `, which the first chip keeps.
+    final lead = whole.substring(0, whole.length - list.length);
+    var from = 0;
+    for (final number in chatListNumbers.allMatches(list)) {
+      if (number.start > from) {
+        parser.addNode(md.Text(list.substring(from, number.start)));
+      }
+      parser.addNode(
+        _chip(
+          int.parse(number[0]!),
+          from == 0 ? '$lead${number[0]}' : number[0]!,
+        ),
+      );
+      from = number.end;
+    }
     return true;
+  }
+
+  /// Chat [number]'s chip, or its `@name` on a line, keeping [written].
+  md.Element _chip(int number, String written) {
+    final mention = chats.numbered(number)!;
+    return (line
+          ? md.Element.text(_lineTag, '@${mention.name}')
+          : _MentionMark.element(mention))
+      ..attributes[_MentionMark.written] = written;
   }
 }
 

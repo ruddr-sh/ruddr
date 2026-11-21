@@ -137,13 +137,20 @@ final chatNamesProvider = Provider<ChatNames>(
 );
 
 /// A chat written by its number, as agents write one: `chat 26` or
-/// `chat:26`, its first letter in either case, its number the group. It
+/// `chat:26`, its first letter in either case, its number the first group;
+/// or a list of them, `chats 16 and 25` or `chats 16, 25, and 27`, with `or`
+/// for `and` too, the list after `chats ` the second group (L185). It
 /// comes after no letter, digit, `_`, `-`, `@` or `/`, and before no letter,
 /// digit or `_`, so that `chat 26's` leaves its 's, and `webchat 2` or
 /// `chat 26th` names none.
 final chatNumbers = RegExp(
-  r'(?<![A-Za-z0-9_@/-])[Cc]hat[ :]([0-9]+)(?![A-Za-z0-9_])',
+  r'(?<![A-Za-z0-9_@/-])[Cc]hat'
+  r'(?:[ :]([0-9]+)|s ([0-9]+(?:, [0-9]+)*,? (?:and|or) [0-9]+))'
+  r'(?![A-Za-z0-9_])',
 );
+
+/// The numbers in a list of chats ([chatNumbers]' second group).
+final chatListNumbers = RegExp('[0-9]+');
 
 /// What the app lists that a mention can name, as a box and a message read
 /// it, for the chat [open] (mentions.md, *Every message draws its mentions
