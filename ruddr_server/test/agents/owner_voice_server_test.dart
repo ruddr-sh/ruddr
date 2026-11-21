@@ -109,6 +109,14 @@ Future<void> main(List<String> args) async {
       () => client.agents.terminal(999999, Stream<int>.empty()).first,
     );
     await call(
+      'agents.resumeInterrupted',
+      () => client.agents.resumeInterrupted(999999),
+    );
+    await call(
+      'agents.resumeAllInterrupted',
+      () => client.agents.resumeAllInterrupted(),
+    );
+    await call(
       'agents.launch with no task',
       () => client.agents.launch(
         LaunchRequest(kind: AgentKind.claude, cwd: '/s71-none'),
@@ -146,6 +154,8 @@ const spoken = [
   'projects.setColor',
   'agents.pick',
   'agents.terminal',
+  'agents.resumeInterrupted',
+  'agents.resumeAllInterrupted',
 ];
 
 /// Only the app speaks for the owner (SPEC §20, Only the app speaks for

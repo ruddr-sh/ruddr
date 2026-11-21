@@ -3,6 +3,7 @@ import 'adapter.dart';
 import 'entry.dart';
 import 'state_calls.dart';
 import 'team_calls.dart';
+import 'turn_failures.dart';
 
 /// Claude Code's transcript lines (SPEC §9.4), as Claude Code 2.1.319 writes
 /// them: one line per message block, ids from the entries' `uuid`.
@@ -39,7 +40,11 @@ final class ClaudeAdapter implements TranscriptAdapter {
     final at = entryTime(json['timestamp']);
     return switch (json['type']) {
       'user' => _user(json, at),
-      'assistant' => _withContext(_assistant(json, at), json, at),
+      'assistant' => _failed(
+        _withContext(_assistant(json, at), json, at),
+        json,
+        at,
+      ),
       'queue-operation' => _queue(json, at),
       'attachment' => _attachment(json, at),
       'frame-link' => _frameLink(json, at),
@@ -310,6 +315,28 @@ final class ClaudeAdapter implements TranscriptAdapter {
   /// [entry], an assistant line's, with the context its usage tells: the
   /// input, cache creation and cache read tokens of its message (SPEC §22),
   /// on the model it names. A line that draws nothing still tells it.
+  /// [entry], the item of Claude's API error line [json], with the failure
+  /// it tells (S146; claudeFailureOf): its words still draw as the
+  /// agent's.
+  static TranscriptEntry _failed(
+    TranscriptEntry entry,
+    Map<String, Object?> json,
+    DateTime at,
+  ) => switch ((entry, claudeFailureOf(json, at))) {
+    (
+      ItemEntry(:final item, :final transient, :final context, :final peer),
+      final failure?,
+    ) =>
+      ItemEntry(
+        item,
+        transient: transient,
+        context: context,
+        peer: peer,
+        failure: failure,
+      ),
+    _ => entry,
+  };
+
   static TranscriptEntry _withContext(
     TranscriptEntry entry,
     Map<String, Object?> json,
@@ -405,8 +432,9 @@ final class ClaudeAdapter implements TranscriptAdapter {
               hcMessageIn(text) != null ||
               peerMessageIn(text) != null ||
               _wholeHandBack.hasMatch(text),
-          // Its enqueue names no origin: only its text tells it.
-          notice: task || hcNoticeIn(text) != null,
+          // Its enqueue names no origin: only its text tells it. The
+          // server's resume is Ruddr's (S146).
+          notice: task || hcNoticeIn(text) != null || isResumeNote(text),
           taskNotice: task,
           // One whose notes carried images holds their placeholders first
           // (S84's probe).

@@ -586,6 +586,35 @@ class Endpoints extends _is.EndpointDispatch {
               ) async => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint)
                   .resumeAll(session),
         ),
+        'resumeInterrupted': _is.MethodConnector(
+          name: 'resumeInterrupted',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint)
+                  .resumeInterrupted(
+                    session,
+                    params['chatId'],
+                  ),
+        ),
+        'resumeAllInterrupted': _is.MethodConnector(
+          name: 'resumeAllInterrupted',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint)
+                  .resumeAllInterrupted(session),
+        ),
         'models': _is.MethodConnector(
           name: 'models',
           params: {},

@@ -204,6 +204,12 @@ fields:
   ### without the role's instructions, which a resumed Codex session takes
   ### only from its next compaction: what comes for its agent waits until
   ### that compaction went in (Relaunches), across a restart too. Null for
-  ### none owed: a Claude's, a fresh start's, or once it went in. Last, as
-  ### a migration adds its column.
+  ### none owed: a Claude's, a fresh start's, or once it went in. Last but
+  ### one, as a migration adds its column.
   compactsForRole: DateTime?, scope=serverOnly
+  ### Its agent's turn that ended short on a cause Ruddr resumes (S146;
+  ### AutoResume): written as it ends, as each resume goes in and as Ruddr
+  ### plans the next, and cleared once a later turn gets through, or the
+  ### chat is paused, archived or ended. A restart takes it up again. Null
+  ### for none. Last, as a migration adds its column.
+  interruption: Interruption?

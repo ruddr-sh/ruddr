@@ -22,6 +22,7 @@ import 'src/calls/call_service.dart';
 import 'src/calls/devices.dart';
 import 'src/calls/fcm_sender.dart';
 import 'src/changes/baked_changes.dart';
+import 'src/chats/auto_resume.dart';
 import 'src/chats/chat_deletes.dart';
 import 'src/chats/chat_images.dart';
 import 'src/chats/chat_list.dart';
@@ -529,6 +530,23 @@ Future<Serverpod> run(List<String> args) async {
     team: team,
     logLine: (message) => stderr.writeln('pause: $message'),
   );
+  // An agent whose turn ended short resumes on its own (S146): a lost
+  // connection, capacity, a usage limit by the reset the Providers panel
+  // reads, or a login, whose check is the decisions' and whose files say
+  // when it works again.
+  final autoResume = RuddrServices.autoResume = AutoResume(
+    agents: agents,
+    list: chatList,
+    compactor: compactor,
+    decisions: decisions,
+    loginFiles: {
+      if (claudeHome case final folder?)
+        AgentKind.claude: '$folder/.credentials.json',
+      if (codexHome case final folder?) AgentKind.codex: '$folder/auth.json',
+    },
+    resetOf: (vendor) => usageResetOf(machine.machine.remaining ?? [], vendor),
+    log: (message) => stderr.writeln('resume: $message'),
+  );
   // A project's rename (S129): its folder, what its agents keep by its
   // path as they find it themselves, and its agents with it.
   RuddrServices.renames = ProjectRenames(
@@ -613,6 +631,8 @@ Future<Serverpod> run(List<String> args) async {
   // After the chats and the decisions, whose changes it follows.
   await calls.start();
   unawaited(pauses.start());
+  // After the chats' rows, whose tails tell each turn that ended short.
+  unawaited(autoResume.start());
   unawaited(relaunches.start());
   unawaited(picks.start());
   unawaited(units.follow());

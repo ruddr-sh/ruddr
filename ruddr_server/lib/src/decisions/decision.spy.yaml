@@ -63,6 +63,10 @@ fields:
   ### (`--from`), as `n3`, copied in as its first note, already given to
   ### its agent; null for none.
   fromNote: String?
+  ### Whether the server opened it itself (S146; AutoResume's login
+  ### check): your answer settles it, and none of its lines reaches its
+  ### chat's agent, which never asked. Null for one an agent opened.
+  byServer: bool?, scope=serverOnly
   # What a row of the Decisions view shows of it (S46), read from its
   # folder each time the row is sent, never kept in its table: null from a
   # server that didn't send them.

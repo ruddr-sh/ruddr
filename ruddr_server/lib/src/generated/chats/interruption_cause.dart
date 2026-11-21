@@ -1,0 +1,57 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:serverpod/serverpod.dart' as _is;
+
+/// Why an agent's turn ended short, as its transcript tells it (S146;
+/// agents.md, Auto resume): each of these Ruddr resumes on its own.
+enum InterruptionCause implements _is.SerializableModel {
+  /// The agent couldn't reach its API, or lost it: Claude's own retries
+  /// gave up (`apiError: connection_failed` and its kin), or Codex's turn
+  /// ended on a connection with no HTTP status.
+  connection,
+
+  /// The provider at capacity: overloaded, a server error, or a throttle
+  /// that names no limit of yours.
+  capacity,
+
+  /// The account's own usage limit, until its reset.
+  usageLimit,
+
+  /// The login the API refused: expired, signed out, or a key it doesn't
+  /// take.
+  login,
+  unknown;
+
+  static InterruptionCause fromJson(String name) {
+    switch (name) {
+      case 'connection':
+        return InterruptionCause.connection;
+      case 'capacity':
+        return InterruptionCause.capacity;
+      case 'usageLimit':
+        return InterruptionCause.usageLimit;
+      case 'login':
+        return InterruptionCause.login;
+      case 'unknown':
+        return InterruptionCause.unknown;
+      default:
+        return InterruptionCause.unknown;
+    }
+  }
+
+  @override
+  String toJson() => name;
+
+  @override
+  String toString() => name;
+}

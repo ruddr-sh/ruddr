@@ -93,15 +93,29 @@ final class TailTurnFinished extends TailEvent {
     required this.at,
     this.duration,
     this.answered = false,
+    this.failed = false,
   });
 
   final DateTime at;
   final Duration? duration;
 
+  /// Whether the turn it ends failed (S146), as Codex's failed turn ends:
+  /// [TailTurnFailed] told why, just before it.
+  final bool failed;
+
   /// Whether the turn answered you (S82; TurnAnswers): it holds a message
   /// of yours with the agent's words after it, its lines from before the
   /// tail started included.
   final bool answered;
+}
+
+/// A turn ended short (S146; agents.md, Auto resume), as [failure] tells
+/// why: Claude's API error line, after its item, or Codex's failed turn's
+/// end, before its [TailTurnFinished].
+final class TailTurnFailed extends TailEvent {
+  const TailTurnFailed(this.failure);
+
+  final TurnFailure failure;
 }
 
 /// The agent named the chat.
@@ -560,6 +574,7 @@ final class ChatTail {
           :final after,
           :final context,
           :final runsNoCommand,
+          :final failure,
         ):
           final step = _routing.take(item, line.offset);
           items.add(_inThread(item, step.threadId));
@@ -571,6 +586,11 @@ final class ChatTail {
           if (runsNoCommand) noCommand.add(item.id);
           if (context != null) reading = context;
           spans(step, line, item.at);
+          // Its words first, then why its turn ended short (S146).
+          if (failure != null) {
+            flush();
+            _tell(TailTurnFailed(failure));
+          }
         case ContextEntry(reading: final read):
           reading = read;
         case CallEnded(:final callId):
@@ -587,14 +607,16 @@ final class ChatTail {
             queuedImages?.left(item, dequeued);
           }
           _tell(TailDequeued(message, pulled: dequeued.pulled));
-        case TurnFinished(:final at, :final duration):
+        case TurnFinished(:final at, :final duration, :final failure):
           flush();
           turnEnded(line);
+          if (failure != null) _tell(TailTurnFailed(failure));
           _tell(
             TailTurnFinished(
               at: at,
               duration: duration,
               answered: _turn.end(),
+              failed: failure != null,
             ),
           );
         case TitleEntry(:final title):

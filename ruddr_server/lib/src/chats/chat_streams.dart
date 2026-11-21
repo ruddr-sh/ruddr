@@ -576,7 +576,9 @@ final class ChatStreams {
                   kind: ChatEventKind.transcriptSwitched,
                 ),
                 // The rail's row tells the context, the window with it; the
-                // queue's moves come as items.
+                // queue's moves come as items; a turn that ended short, its
+                // row's interruption (S146).
+                TailTurnFailed() ||
                 TailTitle() ||
                 TailRunsOn() ||
                 TailWrote() ||

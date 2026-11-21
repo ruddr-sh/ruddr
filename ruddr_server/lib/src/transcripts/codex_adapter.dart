@@ -5,6 +5,7 @@ import 'adapter.dart';
 import 'entry.dart';
 import 'state_calls.dart';
 import 'team_calls.dart';
+import 'turn_failures.dart';
 
 /// Codex's rollout lines (SPEC §9.5), as Codex 0.167 writes them. The chat
 /// comes from the typed items of `event_msg/item_completed`; `response_item`
@@ -61,6 +62,8 @@ final class CodexAdapter implements TranscriptAdapter {
           final int ms => Duration(milliseconds: ms),
           _ => null,
         },
+        // A turn that failed ends so too (S146), why in its error.
+        failure: codexFailureOf(payload['error'], at),
       ),
       ('response_item', 'custom_tool_call' || 'function_call') => _call(
         payload,

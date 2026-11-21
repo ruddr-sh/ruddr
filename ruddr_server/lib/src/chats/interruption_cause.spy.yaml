@@ -1,0 +1,19 @@
+### Why an agent's turn ended short, as its transcript tells it (S146;
+### agents.md, Auto resume): each of these Ruddr resumes on its own.
+enum: InterruptionCause
+serialized: byName
+default: unknown
+values:
+  ### The agent couldn't reach its API, or lost it: Claude's own retries
+  ### gave up (`apiError: connection_failed` and its kin), or Codex's turn
+  ### ended on a connection with no HTTP status.
+  - connection
+  ### The provider at capacity: overloaded, a server error, or a throttle
+  ### that names no limit of yours.
+  - capacity
+  ### The account's own usage limit, until its reset.
+  - usageLimit
+  ### The login the API refused: expired, signed out, or a key it doesn't
+  ### take.
+  - login
+  - unknown

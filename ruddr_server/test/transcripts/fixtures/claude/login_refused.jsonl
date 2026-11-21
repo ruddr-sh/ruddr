@@ -1,0 +1,24 @@
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-11-20T23:47:38.352Z","content":"Reply with one word: hello."}
+{"type":"queue-operation","operation":"dequeue","timestamp":"2026-11-20T23:47:38.355Z"}
+{"isSidechain":false,"promptId":"40fa8eda-3f48-4f4c-a1b8-42bd8d89173a","type":"user","message":{"content":"Reply with one word: hello."},"uuid":"3827e0a6-a05c-4583-a08d-1cf9a56c1417","timestamp":"2026-11-20T23:47:38.587Z"}
+{"isSidechain":false,"attachment":{"type":"environment"},"type":"attachment","uuid":"2414b602-574e-4b51-abd2-ec3c75e5e5d4","timestamp":"2026-11-20T23:47:38.586Z"}
+{"isSidechain":false,"attachment":{"type":"model"},"type":"attachment","uuid":"6aa7055d-2e75-4194-bd90-c37f00e0baf0","timestamp":"2026-11-20T23:47:38.586Z"}
+{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"954a4826-8df1-4473-a98a-2c2c4567cb74","timestamp":"2026-11-20T23:47:38.586Z"}
+{"isSidechain":false,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"0f9c90dc-1d83-470b-be78-6122692294c3","timestamp":"2026-11-20T23:47:38.586Z"}
+{"isSidechain":false,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"88d89202-5cc0-4a65-8119-527ee3a995e7","timestamp":"2026-11-20T23:47:38.586Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"599a5506-5d9b-420c-b8bc-4a18b7851abc","timestamp":"2026-11-20T23:47:38.586Z"}
+{"type":"atis-latch"}
+{"isSidechain":false,"attachment":{"type":"instructions"},"type":"attachment","uuid":"c7e5205a-e8db-483d-97ca-c71d8ff9dc57","timestamp":"2026-11-20T23:47:38.624Z"}
+{"isSidechain":false,"attachment":{"type":"session_context"},"type":"attachment","uuid":"b562f185-47c8-44db-98f1-8d3c3f29a6e2","timestamp":"2026-11-20T23:47:38.624Z"}
+{"isSidechain":false,"attachment":{"type":"date"},"type":"attachment","uuid":"66e6dcf6-f789-4841-8127-fd6249efdce9","timestamp":"2026-11-20T23:47:38.625Z"}
+{"isSidechain":false,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"2fad02eb-d222-4510-9797-a91cb5ff0d5e","timestamp":"2026-11-20T23:47:38.628Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"04d986dd-829b-4c08-97f1-30cbfbc21757","timestamp":"2026-11-20T23:47:38.630Z"}
+{"type":"api-request-shape","timestamp":"2026-11-20T23:47:38.685Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-11-20T23:47:38.685Z"}
+{"type":"last-prompt"}
+{"type":"atis-latch"}
+{"isSidechain":false,"type":"assistant","uuid":"fb3470ad-1c54-40a0-a2bc-80e4d855429e","timestamp":"2026-11-20T23:47:38.923Z","message":{"id":"ce43d2d5-8aa1-4e14-a131-fbf78bdbcaeb","model":"<synthetic>","usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0},"content":[{"type":"text","text":"Invalid API key · Fix external API key"}]},"error":"authentication_failed","isApiErrorMessage":true}
+{"type":"last-prompt"}
+{"type":"cost-state"}

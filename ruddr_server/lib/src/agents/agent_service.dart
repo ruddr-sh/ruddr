@@ -403,6 +403,10 @@ final class AgentService {
   /// they came.
   final _autoCompacts = <int, Future<void>>{};
 
+  /// Each chat's interruption writes (S146), one at a time in the order
+  /// they came.
+  final _interruptions = <int, Future<void>>{};
+
   /// Each chat's draft writes and clears, and its stages, bring backs and
   /// discards (S118), stored one at a time in the order they came (§6).
   final _draftWrites = <int, Future<void>>{};
@@ -799,6 +803,43 @@ final class AgentService {
       tracked.whenComplete(() {
         if (identical(_autoCompacts[chatId], tracked)) {
           _autoCompacts.remove(chatId);
+        }
+      }),
+    );
+    return written;
+  }
+
+  /// Keeps [interruption] as chat [chatId]'s (S146; Chat.interruption),
+  /// null for none, and tells its row: written one at a time in the order
+  /// they came, its column alone, so a restart takes it up again. A chat
+  /// gone meanwhile keeps nothing.
+  Future<void> setInterruption(int chatId, Interruption? interruption) {
+    final previous = _interruptions[chatId] ?? Future<void>.value();
+    final written = previous.then((_) async {
+      final chat = _chats[chatId];
+      if (chat == null) return;
+      await withSession(
+        (db) => Chat.db.updateRow(
+          db,
+          chat.copyWith(interruption: interruption),
+          columns: (t) => [t.interruption],
+        ),
+      );
+      // Only the interruption: any other write may have changed the row
+      // meanwhile.
+      if (_chats[chatId] case final current?) {
+        _chats[chatId] = current.copyWith(interruption: interruption);
+        _announce(_chats[chatId]!);
+      }
+    });
+    final tracked = _interruptions[chatId] = written.then<void>(
+      (_) {},
+      onError: (Object _) {},
+    );
+    unawaited(
+      tracked.whenComplete(() {
+        if (identical(_interruptions[chatId], tracked)) {
+          _interruptions.remove(chatId);
         }
       }),
     );

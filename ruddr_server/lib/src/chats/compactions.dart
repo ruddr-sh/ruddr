@@ -239,15 +239,27 @@ final class Compactor {
   /// isn't marked pausing, after which nothing is typed, and its pick
   /// isn't going in (S85; Picks); and, unless not
   /// [byTurn], its transcript marked a turn's end after anything the server
-  /// typed, as an interrupted turn may not.
-  bool settled(int chatId, {bool byTurn = true, bool held = false}) {
+  /// typed, as an interrupted turn may not. With [failed], what a resume
+  /// waits for (S146; AutoResume), its status may be error too, as a turn
+  /// that failed leaves it, while no Allow? of its waits.
+  bool settled(
+    int chatId, {
+    bool byTurn = true,
+    bool held = false,
+    bool failed = false,
+  }) {
     final agent = agents.agentOf(chatId);
     if (agent == null || !agent.live) return false;
     if (agents.chat(chatId)?.pausing ?? true) return false;
     // Its pick goes in (S85): nothing else does meanwhile.
     if (agents.picking(chatId)) return false;
     final state = agent.status?.state;
-    if (state != AgentState.idle && state != AgentState.done) return false;
+    final rests =
+        state == AgentState.idle ||
+        state == AgentState.done ||
+        (failed && state == AgentState.error);
+    if (!rests) return false;
+    if (failed && agent.pendingApprovals.isNotEmpty) return false;
     if (agents.unansweredIn(agent.id) > 0) return false;
     if (transcripts.queueEmpty(chatId) == false) return false;
     if (!held && agents.waitingCount(chatId) > 0) return false;

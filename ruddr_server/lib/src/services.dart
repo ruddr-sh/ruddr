@@ -7,6 +7,7 @@ import 'approvals/approval_service.dart';
 import 'calls/call_service.dart';
 import 'calls/devices.dart';
 import 'changes/baked_changes.dart';
+import 'chats/auto_resume.dart';
 import 'chats/chat_deletes.dart';
 import 'chats/chat_list.dart';
 import 'chats/chat_streams.dart';
@@ -154,6 +155,16 @@ abstract final class RuddrServices {
       _pauses ?? (throw StateError('pause is not set up'));
 
   static set pauses(Pauses? pauses) => _pauses = pauses;
+
+  static AutoResume? _autoResume;
+
+  /// The agents that resume on their own after a lost connection, capacity,
+  /// a usage limit or a login (S146). Throws [StateError] before `run` set
+  /// it up.
+  static AutoResume get autoResume =>
+      _autoResume ?? (throw StateError('auto resume is not set up'));
+
+  static set autoResume(AutoResume? autoResume) => _autoResume = autoResume;
 
   static ChatDeletes? _deletes;
 

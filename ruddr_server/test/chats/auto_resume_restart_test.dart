@@ -1,0 +1,308 @@
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeNote;
+import 'package:test/test.dart';
+
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/fake_clock.dart';
+import 'support/resume_world.dart';
+
+/// Auto resume across a restart, and yours (S146; agents.md, Auto resume):
+/// a pending try is kept and taken up after the server starts, those whose
+/// time passed meanwhile now, a minute apart by cause; Resume and Resume
+/// all now try at once, a minute apart by cause.
+void main() {
+  withServerpod(
+    'Auto resume across a restart, and yours',
+    (builder, _) {
+      /// [world]'s Claude agent of session [session], whose turn ended on a
+      /// lost connection at 17:00, hc saying error.
+      Future<({String agentId, int chatId, String path})> lostAt1700(
+        ResumeWorld world,
+        String session,
+      ) async {
+        final agent = await world.idleAgent(session);
+        await world.writes(agent.path, [
+          claudeApiError(
+            'e1',
+            'API Error: Connection refused',
+            DateTime.utc(2026, 11, 20, 17),
+            error: 'server_error',
+            apiError: 'connection_failed',
+          ),
+        ]);
+        await world.status(agent.agentId, 'error');
+        await until(() => world.interruptionOf(agent.chatId) != null);
+        return agent;
+      }
+
+      group(
+        'Given a Claude agent whose turn ended on a lost connection at 17:00, its next try at 17:01, and the server stopped at 17:00:30,',
+        () {
+          late ResumeWorld first;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            first = await ResumeWorld.start(
+              builder,
+              clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
+            );
+            agent = await lostAt1700(first, 'restart');
+            first.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 0, 30));
+            await first.close();
+          });
+
+          group(
+            'when it starts again, on the same hc and rows, and the clock comes to 17:01,',
+            () {
+              late ResumeWorld world;
+              late Interruption? told;
+
+              setUpAll(() async {
+                world = await ResumeWorld.start(
+                  builder,
+                  clock: first.clock,
+                  core: first.chats.core,
+                  terminals: first.chats.terminals,
+                );
+                told = world.interruptionOf(agent.chatId);
+                world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1));
+                await until(() => world.typedInto(agent.agentId).isNotEmpty);
+              });
+
+              test(
+                'then as it started, the chat\'s row still told a lost connection, its next try at 17:01.',
+                () {
+                  expect(
+                    [told?.cause, told?.nextTryAt],
+                    [
+                      InterruptionCause.connection,
+                      DateTime.utc(2026, 11, 20, 17, 1),
+                    ],
+                  );
+                },
+              );
+
+              test(
+                'then at 17:01 "Continue where you stopped." goes into its agent.',
+                () {
+                  expect(world.typedInto(agent.agentId), [resumeNote]);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given two Claude agents whose turns ended on Claude at capacity at 17:00, their tries at 17:01 and 17:02, and the server stopped at 17:00:30,',
+        () {
+          late ResumeWorld first;
+          late ({String agentId, int chatId, String path}) one;
+          late ({String agentId, int chatId, String path}) two;
+
+          setUpAll(() async {
+            first = await ResumeWorld.start(
+              builder,
+              clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
+            );
+            for (final session in ['overdue-one', 'overdue-two']) {
+              final agent = await first.idleAgent(session);
+              await first.writes(agent.path, [
+                claudeApiError(
+                  'e1',
+                  'API Error: 529 Overloaded. The API is at capacity',
+                  DateTime.utc(2026, 11, 20, 17),
+                  error: 'server_error',
+                ),
+              ]);
+              await first.status(agent.agentId, 'error');
+              await until(() => first.interruptionOf(agent.chatId) != null);
+              if (session == 'overdue-one') {
+                one = agent;
+              } else {
+                two = agent;
+              }
+            }
+            first.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 0, 30));
+            await first.close();
+          });
+
+          group(
+            'when it starts again at 17:10, on the same hc and rows, and the clock comes to 17:11,',
+            () {
+              late ResumeWorld world;
+              late List<List<String>> at1710;
+              late DateTime? secondNext;
+
+              setUpAll(() async {
+                first.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 10));
+                world = await ResumeWorld.start(
+                  builder,
+                  clock: first.clock,
+                  core: first.chats.core,
+                  terminals: first.chats.terminals,
+                );
+                await until(() => world.typedInto(one.agentId).isNotEmpty);
+                await until(
+                  () =>
+                      world.interruptionOf(two.chatId)?.nextTryAt !=
+                      DateTime.utc(2026, 11, 20, 17, 2),
+                );
+                secondNext = world.interruptionOf(two.chatId)?.nextTryAt;
+                at1710 = [
+                  world.typedInto(one.agentId),
+                  world.typedInto(two.agentId),
+                ];
+                world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 11));
+                await until(() => world.typedInto(two.agentId).isNotEmpty);
+              });
+
+              test(
+                'then at 17:10 the first gets "Continue where you stopped." alone.',
+                () {
+                  expect(at1710, [
+                    [resumeNote],
+                    <String>[],
+                  ]);
+                },
+              );
+
+              test('then the second is tried a minute after it, at 17:11.', () {
+                expect(secondNext, DateTime.utc(2026, 11, 20, 17, 11));
+              });
+
+              test(
+                'then at 17:11 the second gets "Continue where you stopped." too.',
+                () {
+                  expect(world.typedInto(two.agentId), [resumeNote]);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude agent whose turn ended on a lost connection at 17:00, its tries given up after 3 minutes, its try at 17:01 failing at once,',
+        () {
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            world = await ResumeWorld.start(
+              builder,
+              clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
+              giveUpAfter: const Duration(minutes: 3),
+            );
+            agent = await lostAt1700(world, 'resume-yours');
+            world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1));
+            await until(() => world.interruptionOf(agent.chatId)?.attempt == 1);
+            await world.writes(agent.path, [
+              claudeApiError(
+                'e2',
+                'API Error: Connection refused',
+                DateTime.utc(2026, 11, 20, 17, 1),
+                error: 'server_error',
+                apiError: 'connection_failed',
+              ),
+            ]);
+            await until(
+              () =>
+                  world.interruptionOf(agent.chatId)?.lastAt ==
+                  DateTime.utc(2026, 11, 20, 17, 1),
+            );
+            world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 3));
+            await until(
+              () =>
+                  world.interruptionOf(agent.chatId)?.waitsForYouSince ==
+                  DateTime.utc(2026, 11, 20, 17, 3),
+            );
+          });
+
+          group('when you resume it at 17:10,', () {
+            late Interruption? told;
+
+            setUpAll(() async {
+              world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 10));
+              await world.resume.resumeNow(agent.chatId);
+              told = world.interruptionOf(agent.chatId);
+              await until(() => world.typedInto(agent.agentId).length == 2);
+            });
+
+            test(
+              'then its row told its next try at 17:10, its run counted from 17:10, waiting for you no more.',
+              () {
+                expect(
+                  [told?.nextTryAt, told?.since, told?.waitsForYouSince],
+                  [
+                    DateTime.utc(2026, 11, 20, 17, 10),
+                    DateTime.utc(2026, 11, 20, 17, 10),
+                    null,
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then "Continue where you stopped." goes into its agent again.',
+              () {
+                expect(world.typedInto(agent.agentId), [
+                  resumeNote,
+                  resumeNote,
+                ]);
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given two Claude agents whose turns ended on a lost connection at 17:00, their next tries at 17:01 and 17:02,',
+        () {
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) first;
+          late ({String agentId, int chatId, String path}) second;
+
+          setUpAll(() async {
+            world = await ResumeWorld.start(
+              builder,
+              clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
+            );
+            first = await lostAt1700(world, 'all-first');
+            second = await lostAt1700(world, 'all-second');
+          });
+
+          group('when you resume all now, at 17:00:30,', () {
+            late List<int> tried;
+            late List<DateTime?> next;
+
+            setUpAll(() async {
+              world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 0, 30));
+              tried = await world.resume.resumeAll();
+              next = [
+                world.interruptionOf(first.chatId)?.nextTryAt,
+                world.interruptionOf(second.chatId)?.nextTryAt,
+              ];
+            });
+
+            test('then both chats are tried, the first first.', () {
+              expect(tried, [first.chatId, second.chatId]);
+            });
+
+            test(
+              'then their rows told their tries a minute apart, from now: 17:00:30 and 17:01:30.',
+              () {
+                expect(next, [
+                  DateTime.utc(2026, 11, 20, 17, 0, 30),
+                  DateTime.utc(2026, 11, 20, 17, 1, 30),
+                ]);
+              },
+            );
+          });
+        },
+      );
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
+}

@@ -16,6 +16,7 @@ import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agent_kind.dart' as _i36msw6e;
 import '../agents/coming_in.dart' as _i9s76aw9;
 import '../agents/held_dequeue.dart' as _iu7lobw4;
+import '../chats/interruption.dart' as _ihnyul6m;
 import '../chats/staged_message.dart' as _ib7n3y56;
 import '../chats/taken_role.dart' as _ip9uheh9;
 
@@ -72,6 +73,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.leftOutHash,
     this.takesRole,
     this.compactsForRole,
+    this.interruption,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
@@ -132,6 +134,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? leftOutHash,
     _ip9uheh9.TakenRole? takesRole,
     DateTime? compactsForRole,
+    _ihnyul6m.Interruption? interruption,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -250,6 +253,11 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
           ? null
           : _is.DateTimeJsonExtension.fromJson(
               jsonSerialization['compactsForRole'],
+            ),
+      interruption: jsonSerialization['interruption'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_ihnyul6m.Interruption>(
+              jsonSerialization['interruption'],
             ),
     );
   }
@@ -509,9 +517,16 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// without the role's instructions, which a resumed Codex session takes
   /// only from its next compaction: what comes for its agent waits until
   /// that compaction went in (Relaunches), across a restart too. Null for
-  /// none owed: a Claude's, a fresh start's, or once it went in. Last, as
-  /// a migration adds its column.
+  /// none owed: a Claude's, a fresh start's, or once it went in. Last but
+  /// one, as a migration adds its column.
   DateTime? compactsForRole;
+
+  /// Its agent's turn that ended short on a cause Ruddr resumes (S146;
+  /// AutoResume): written as it ends, as each resume goes in and as Ruddr
+  /// plans the next, and cleared once a later turn gets through, or the
+  /// chat is paused, archived or ended. A restart takes it up again. Null
+  /// for none. Last, as a migration adds its column.
+  _ihnyul6m.Interruption? interruption;
 
   @override
   _is.Table<int?> get table => t;
@@ -572,6 +587,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? leftOutHash,
     _ip9uheh9.TakenRole? takesRole = const _UndefinedChat$takesRole(),
     DateTime? compactsForRole = const _is.$UndefinedDateTime(),
+    _ihnyul6m.Interruption? interruption = const _UndefinedChat$interruption(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -629,6 +645,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (leftOutHash != null) 'leftOutHash': leftOutHash,
       if (takesRole != null) 'takesRole': takesRole?.toJson(),
       if (compactsForRole != null) 'compactsForRole': compactsForRole?.toJson(),
+      if (interruption != null) 'interruption': interruption?.toJson(),
     };
   }
 
@@ -673,6 +690,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (staged != null)
         'staged': staged?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (takesRole != null) 'takesRole': takesRole?.toJsonForProtocol(),
+      if (interruption != null)
+        'interruption': interruption?.toJsonForProtocol(),
     };
   }
 
@@ -709,6 +728,11 @@ class _Undefined {}
 class _UndefinedChat$takesRole extends _is.UndefinedSentinel
     implements _ip9uheh9.TakenRole {
   const _UndefinedChat$takesRole();
+}
+
+class _UndefinedChat$interruption extends _is.UndefinedSentinel
+    implements _ihnyul6m.Interruption {
+  const _UndefinedChat$interruption();
 }
 
 class _ChatImpl extends Chat {
@@ -762,6 +786,7 @@ class _ChatImpl extends Chat {
     String? leftOutHash,
     _ip9uheh9.TakenRole? takesRole,
     DateTime? compactsForRole,
+    _ihnyul6m.Interruption? interruption,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -812,6 +837,7 @@ class _ChatImpl extends Chat {
          leftOutHash: leftOutHash,
          takesRole: takesRole,
          compactsForRole: compactsForRole,
+         interruption: interruption,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -871,6 +897,7 @@ class _ChatImpl extends Chat {
     Object? leftOutHash = _Undefined,
     _ip9uheh9.TakenRole? takesRole = const _UndefinedChat$takesRole(),
     DateTime? compactsForRole = const _is.$UndefinedDateTime(),
+    _ihnyul6m.Interruption? interruption = const _UndefinedChat$interruption(),
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -952,6 +979,9 @@ class _ChatImpl extends Chat {
       compactsForRole: compactsForRole is _is.UndefinedSentinel
           ? this.compactsForRole
           : compactsForRole,
+      interruption: interruption is _is.UndefinedSentinel
+          ? this.interruption?.copyWith()
+          : interruption,
     );
   }
 }
@@ -1220,6 +1250,13 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
         table.compactsForRole,
         value,
       );
+
+  _is.ColumnValue<_ihnyul6m.Interruption, _ihnyul6m.Interruption> interruption(
+    _ihnyul6m.Interruption? value,
+  ) => _is.ColumnValue(
+    table.interruption,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -1426,6 +1463,10 @@ class ChatTable extends _is.Table<int?> {
     );
     compactsForRole = _is.ColumnDateTime(
       'compactsForRole',
+      this,
+    );
+    interruption = _is.ColumnSerializable<_ihnyul6m.Interruption>(
+      'interruption',
       this,
     );
   }
@@ -1680,9 +1721,16 @@ class ChatTable extends _is.Table<int?> {
   /// without the role's instructions, which a resumed Codex session takes
   /// only from its next compaction: what comes for its agent waits until
   /// that compaction went in (Relaunches), across a restart too. Null for
-  /// none owed: a Claude's, a fresh start's, or once it went in. Last, as
-  /// a migration adds its column.
+  /// none owed: a Claude's, a fresh start's, or once it went in. Last but
+  /// one, as a migration adds its column.
   late final _is.ColumnDateTime compactsForRole;
+
+  /// Its agent's turn that ended short on a cause Ruddr resumes (S146;
+  /// AutoResume): written as it ends, as each resume goes in and as Ruddr
+  /// plans the next, and cleared once a later turn gets through, or the
+  /// chat is paused, archived or ended. A restart takes it up again. Null
+  /// for none. Last, as a migration adds its column.
+  late final _is.ColumnSerializable<_ihnyul6m.Interruption> interruption;
 
   @override
   List<_is.Column> get columns => [
@@ -1735,6 +1783,7 @@ class ChatTable extends _is.Table<int?> {
     leftOutHash,
     takesRole,
     compactsForRole,
+    interruption,
   ];
 }
 

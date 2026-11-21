@@ -46,6 +46,7 @@ abstract class Decision
     this.pageAt,
     this.pageOn,
     this.fromNote,
+    this.byServer,
     this.question,
     this.recommended,
     this.goesOnTitle,
@@ -83,6 +84,7 @@ abstract class Decision
     String? pageAt,
     String? pageOn,
     String? fromNote,
+    bool? byServer,
     String? question,
     List<_icqj2dl3.TitledOption>? recommended,
     String? goesOnTitle,
@@ -130,6 +132,9 @@ abstract class Decision
       pageAt: jsonSerialization['pageAt'] as String?,
       pageOn: jsonSerialization['pageOn'] as String?,
       fromNote: jsonSerialization['fromNote'] as String?,
+      byServer: jsonSerialization['byServer'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['byServer']),
       question: jsonSerialization['question'] as String?,
       recommended: jsonSerialization['recommended'] == null
           ? null
@@ -253,6 +258,11 @@ abstract class Decision
   /// its agent; null for none.
   String? fromNote;
 
+  /// Whether the server opened it itself (S146; AutoResume's login
+  /// check): your answer settles it, and none of its lines reaches its
+  /// chat's agent, which never asked. Null for one an agent opened.
+  bool? byServer;
+
   /// Its question: its latest version's `#` line.
   String? question;
 
@@ -334,6 +344,7 @@ abstract class Decision
     String? pageAt,
     String? pageOn,
     String? fromNote,
+    bool? byServer,
     String? question,
     List<_icqj2dl3.TitledOption>? recommended =
         const _is.$UndefinedList<_icqj2dl3.TitledOption>(),
@@ -373,6 +384,7 @@ abstract class Decision
       if (pageAt != null) 'pageAt': pageAt,
       if (pageOn != null) 'pageOn': pageOn,
       if (fromNote != null) 'fromNote': fromNote,
+      if (byServer != null) 'byServer': byServer,
       if (question != null) 'question': question,
       if (recommended != null)
         'recommended': recommended?.toJson(valueToJson: (v) => v.toJson()),
@@ -485,6 +497,7 @@ class _DecisionImpl extends Decision {
     String? pageAt,
     String? pageOn,
     String? fromNote,
+    bool? byServer,
     String? question,
     List<_icqj2dl3.TitledOption>? recommended,
     String? goesOnTitle,
@@ -517,6 +530,7 @@ class _DecisionImpl extends Decision {
          pageAt: pageAt,
          pageOn: pageOn,
          fromNote: fromNote,
+         byServer: byServer,
          question: question,
          recommended: recommended,
          goesOnTitle: goesOnTitle,
@@ -555,6 +569,7 @@ class _DecisionImpl extends Decision {
     Object? pageAt = _Undefined,
     Object? pageOn = _Undefined,
     Object? fromNote = _Undefined,
+    Object? byServer = _Undefined,
     Object? question = _Undefined,
     List<_icqj2dl3.TitledOption>? recommended =
         const _is.$UndefinedList<_icqj2dl3.TitledOption>(),
@@ -593,6 +608,7 @@ class _DecisionImpl extends Decision {
       pageAt: pageAt is String? ? pageAt : this.pageAt,
       pageOn: pageOn is String? ? pageOn : this.pageOn,
       fromNote: fromNote is String? ? fromNote : this.fromNote,
+      byServer: byServer is bool? ? byServer : this.byServer,
       question: question is String? ? question : this.question,
       recommended: recommended is _is.UndefinedSentinel
           ? this.recommended?.map((e0) => e0.copyWith()).toList()
@@ -722,6 +738,11 @@ class DecisionUpdateTable extends _is.UpdateTable<DecisionTable> {
     table.fromNote,
     value,
   );
+
+  _is.ColumnValue<bool, bool> byServer(bool? value) => _is.ColumnValue(
+    table.byServer,
+    value,
+  );
 }
 
 class DecisionTable extends _is.Table<int?> {
@@ -806,6 +827,10 @@ class DecisionTable extends _is.Table<int?> {
       'fromNote',
       this,
     );
+    byServer = _is.ColumnBool(
+      'byServer',
+      this,
+    );
   }
 
   late final DecisionUpdateTable updateTable;
@@ -885,6 +910,11 @@ class DecisionTable extends _is.Table<int?> {
   /// its agent; null for none.
   late final _is.ColumnString fromNote;
 
+  /// Whether the server opened it itself (S146; AutoResume's login
+  /// check): your answer settles it, and none of its lines reaches its
+  /// chat's agent, which never asked. Null for one an agent opened.
+  late final _is.ColumnBool byServer;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -906,6 +936,7 @@ class DecisionTable extends _is.Table<int?> {
     pageAt,
     pageOn,
     fromNote,
+    byServer,
   ];
 }
 

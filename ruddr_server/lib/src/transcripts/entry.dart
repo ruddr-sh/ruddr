@@ -1,4 +1,7 @@
 import '../generated/protocol.dart';
+import 'turn_failures.dart';
+
+export 'turn_failures.dart' show TurnFailure;
 
 /// What one transcript line means to the chat (SPEC §9.4, §9.5): at most one
 /// chat item, or a mark the live tail follows.
@@ -22,9 +25,14 @@ final class ItemEntry extends TranscriptEntry {
     this.images,
     this.after,
     this.placed = false,
+    this.failure,
   });
 
   final ChatItem item;
+
+  /// The failure the line tells as it ends its turn short (S146): Claude's
+  /// API error line, which draws its words as the agent's.
+  final TurnFailure? failure;
 
   /// Whether [item]'s line carries no id of its own, as Claude's
   /// frame-link (S105): a reader that knows where the line lies, a page or
@@ -53,6 +61,7 @@ final class ItemEntry extends TranscriptEntry {
     images: images,
     after: after,
     placed: placed,
+    failure: failure,
   );
 
   /// This entry, drawing [after] after its item.
@@ -65,6 +74,7 @@ final class ItemEntry extends TranscriptEntry {
     images: images,
     after: after,
     placed: placed,
+    failure: failure,
   );
 
   /// A call that runs no command of its own, as a Codex `exec` script that
@@ -164,10 +174,14 @@ final class CallEnded extends TranscriptEntry {
 /// The transcript's end-of-turn marker (§9.6): Claude's
 /// `system/turn_duration`, Codex's `event_msg/task_complete`.
 final class TurnFinished extends TranscriptEntry {
-  const TurnFinished({required this.at, this.duration});
+  const TurnFinished({required this.at, this.duration, this.failure});
 
   final DateTime at;
   final Duration? duration;
+
+  /// Why the turn it ends failed, when it did (S146): Codex's
+  /// `task_complete` with an `error`.
+  final TurnFailure? failure;
 }
 
 /// A turn stopped short, with no turn end of its own (S82): Codex's

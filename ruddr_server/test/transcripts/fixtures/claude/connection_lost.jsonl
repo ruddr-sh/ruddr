@@ -1,0 +1,83 @@
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"360f3360-b5f7-4bb8-88da-0408892456bd","timestamp":"2026-11-20T23:26:33.423Z"}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"promptId":"beafb471-b43a-4a3d-bf3e-dc95b2f6d01b","type":"user","message":{"content":"Reply with one word: first."},"uuid":"98e35833-3019-4735-886e-e4accde42358","timestamp":"2026-11-20T23:26:37.539Z","origin":{"kind":"human"}}
+{"isSidechain":false,"attachment":{"type":"environment"},"type":"attachment","uuid":"ec4b0fa5-70c3-41fa-8be6-fe828585b65a","timestamp":"2026-11-20T23:26:37.537Z"}
+{"isSidechain":false,"attachment":{"type":"model"},"type":"attachment","uuid":"092d0bfd-9376-45fd-980a-86f62b6cbee0","timestamp":"2026-11-20T23:26:37.537Z"}
+{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"b5c47d1f-088d-4b64-a44a-964dd0454eb5","timestamp":"2026-11-20T23:26:37.537Z"}
+{"isSidechain":false,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"a3d01108-bbbc-4f76-a076-628a2818a181","timestamp":"2026-11-20T23:26:37.537Z"}
+{"isSidechain":false,"attachment":{"type":"mcp_instructions_delta"},"type":"attachment","uuid":"4fd9c8ec-3f95-449f-a4b8-841d1fd1132c","timestamp":"2026-11-20T23:26:37.537Z"}
+{"isSidechain":false,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"7cc19e5f-a876-4691-b87a-bd05d0329644","timestamp":"2026-11-20T23:26:37.537Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"5afe78e1-a540-4ebd-8e1e-317a6c31366e","timestamp":"2026-11-20T23:26:37.537Z"}
+{"isSidechain":false,"attachment":{"type":"instructions"},"type":"attachment","uuid":"075fc899-a12a-4cc8-8d4b-33fd6330bac6","timestamp":"2026-11-20T23:26:37.620Z"}
+{"isSidechain":false,"attachment":{"type":"session_context"},"type":"attachment","uuid":"cfb6e2b9-8f9f-4885-b19f-be0556971726","timestamp":"2026-11-20T23:26:37.620Z"}
+{"isSidechain":false,"attachment":{"type":"date"},"type":"attachment","uuid":"65547ea2-c34c-4755-bee2-8af293fd7a81","timestamp":"2026-11-20T23:26:37.621Z"}
+{"isSidechain":false,"attachment":{"type":"credential_org"},"type":"attachment","uuid":"c52b4c2d-c067-49b3-a8de-cd0ce55bd968","timestamp":"2026-11-20T23:26:37.626Z"}
+{"isSidechain":false,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"d245925c-c376-496d-8772-8d41ec374758","timestamp":"2026-11-20T23:26:37.628Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"cb267511-0175-47ef-bc0a-7bdaebf5a463","timestamp":"2026-11-20T23:26:37.632Z"}
+{"type":"data-flow-records"}
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-shape","timestamp":"2026-11-20T23:26:38.053Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"tool_addition"},{"type":"tool_addition"},{"type":"tool_addition"}]}}
+{"type":"api-request","timestamp":"2026-11-20T23:26:38.053Z"}
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"ai-title","aiTitle":"One-word reply test"}
+{"type":"data-flow-records"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011ChF3bJJbTcXQnxMbqvSxf","content":[{"type":"text","text":"first"}],"usage":{"input_tokens":2,"cache_creation_input_tokens":25532,"cache_read_input_tokens":27932}},"type":"assistant","uuid":"4bffc59a-490f-4fc4-85be-f0be550ab624","timestamp":"2026-11-20T23:26:39.107Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"17dbeef5-5eb0-4649-9dbe-7c94edf557de","timestamp":"2026-11-20T23:26:39.118Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"98895fc7-4986-4b61-bba7-530ba554c2a8","timestamp":"2026-11-20T23:26:39.146Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-20T23:26:39.148Z","uuid":"f1443008-d252-41d0-8a35-2c78480f924e"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":1654,"timestamp":"2026-11-20T23:26:39.155Z","uuid":"bfd92395-e5c0-4001-a419-4f542a84d00f","isMeta":false}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"One-word reply test"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"promptId":"c55ce903-1642-4a5f-b44f-ff41e47f39c0","type":"user","message":{"content":"Reply with one word: second."},"uuid":"c352980c-1b19-46f9-950d-b0d381c6ac68","timestamp":"2026-11-20T23:26:49.978Z","origin":{"kind":"human"}}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"badf39d3-1ee6-4017-a751-fdbac2d7ab2b","timestamp":"2026-11-20T23:26:49.977Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-11-20T23:26:50.087Z"}
+{"type":"api-request","timestamp":"2026-11-20T23:26:50.570Z"}
+{"type":"api-request","timestamp":"2026-11-20T23:26:51.155Z"}
+{"type":"api-request","timestamp":"2026-11-20T23:26:52.413Z"}
+{"type":"api-request","timestamp":"2026-11-20T23:26:54.882Z"}
+{"type":"api-request","timestamp":"2026-11-20T23:26:59.120Z"}
+{"type":"api-request","timestamp":"2026-11-20T23:27:07.181Z"}
+{"type":"api-request","timestamp":"2026-11-20T23:27:25.301Z"}
+{"type":"api-request","timestamp":"2026-11-20T23:28:02.798Z"}
+{"type":"api-request","timestamp":"2026-11-20T23:28:41.075Z"}
+{"type":"api-request","timestamp":"2026-11-20T23:29:14.494Z"}
+{"type":"api-request","timestamp":"2026-11-20T23:29:51.800Z"}
+{"isSidechain":false,"type":"assistant","uuid":"54ebb7ae-83ff-456c-b4de-a3f45aeff13c","timestamp":"2026-11-20T23:29:51.807Z","message":{"id":"6f744640-48c2-47f1-99fe-17937c0ece20","model":"<synthetic>","usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0},"content":[{"type":"text","text":"API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)"}]},"apiError":"connection_failed","error":"server_error","isApiErrorMessage":true}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"promptId":"2687cbe0-f0c7-4a13-9398-8935d72cce07","type":"user","message":{"content":"<ruddr-resume>\nContinue where you stopped.\n</ruddr-resume>"},"uuid":"ee6bd4b4-8402-466b-959f-66e1eccb6000","timestamp":"2026-11-20T23:36:50.698Z","origin":{"kind":"human"}}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"2f977e4a-a8bd-4cb1-812a-b0595906fa35","timestamp":"2026-11-20T23:36:50.697Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-11-20T23:36:50.930Z"}
+{"type":"data-flow-records"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011ChF4NUHdLVnTXn4K42yRm","content":[{"type":"text","text":"second"}],"usage":{"input_tokens":2,"cache_creation_input_tokens":12363,"cache_read_input_tokens":41192}},"type":"assistant","uuid":"a2b86580-0803-4136-90bb-b09511e0df7c","timestamp":"2026-11-20T23:36:51.925Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"039e421f-aee1-4d34-8dd5-34d380ed8a5f","timestamp":"2026-11-20T23:36:51.964Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-20T23:36:51.966Z","uuid":"5c74a2e8-caba-4c2c-a80f-af464cec8acc"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":1291,"timestamp":"2026-11-20T23:36:51.973Z","uuid":"bd8abcfe-8374-460d-b1cc-152340420b72","isMeta":false}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"One-word reply test"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}

@@ -1,0 +1,208 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:serverpod/serverpod.dart' as _is;
+import '../chats/interruption_cause.dart' as _ip0x67ji;
+
+/// An agent whose turn ended short on a cause Ruddr resumes (S146;
+/// agents.md, Auto resume), from that end until a later turn of its gets
+/// through: kept on its chat (Chat.interruption), so a restart takes it
+/// up again, and told on its row (ChatListRow.interruption), where the
+/// app's working line, its row, the status bar's end and the Pause all
+/// panel read it. Every field is nullable (SPEC §12.1).
+abstract class Interruption
+    implements _is.SerializableModel, _is.ProtocolSerialization {
+  Interruption._({
+    this.cause,
+    this.since,
+    this.lastAt,
+    this.attempt,
+    this.nextTryAt,
+    this.resetsAt,
+    this.waitsForYouSince,
+    this.checkId,
+  });
+
+  factory Interruption({
+    _ip0x67ji.InterruptionCause? cause,
+    DateTime? since,
+    DateTime? lastAt,
+    int? attempt,
+    DateTime? nextTryAt,
+    DateTime? resetsAt,
+    DateTime? waitsForYouSince,
+    int? checkId,
+  }) = _InterruptionImpl;
+
+  factory Interruption.fromJson(Map<String, dynamic> jsonSerialization) {
+    return Interruption(
+      cause: jsonSerialization['cause'] == null
+          ? null
+          : _ip0x67ji.InterruptionCause.fromJson(
+              (jsonSerialization['cause'] as String),
+            ),
+      since: jsonSerialization['since'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['since']),
+      lastAt: jsonSerialization['lastAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['lastAt']),
+      attempt: jsonSerialization['attempt'] as int?,
+      nextTryAt: jsonSerialization['nextTryAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['nextTryAt']),
+      resetsAt: jsonSerialization['resetsAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['resetsAt']),
+      waitsForYouSince: jsonSerialization['waitsForYouSince'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['waitsForYouSince'],
+            ),
+      checkId: jsonSerialization['checkId'] as int?,
+    );
+  }
+
+  /// Why its turn ended.
+  _ip0x67ji.InterruptionCause? cause;
+
+  /// When the first end of this run of them was read: the 6 hours of a
+  /// lost connection or of capacity count from it.
+  DateTime? since;
+
+  /// When the latest was read.
+  DateTime? lastAt;
+
+  /// How many resumes Ruddr typed in since [since]; 0 before the first.
+  int? attempt;
+
+  /// When Ruddr tries next, "Continue where you stopped."; null while it
+  /// waits for your login, or for you.
+  DateTime? nextTryAt;
+
+  /// A usage limit's reset, as the agent named it, else as the Providers
+  /// panel reads its window; null for the other causes, or none known.
+  DateTime? resetsAt;
+
+  /// When it came to wait for you: 6 hours of a lost connection or of
+  /// capacity without getting through. The chat goes to Needs you then,
+  /// with Resume; null before.
+  DateTime? waitsForYouSince;
+
+  /// The login's check this chat opened, "Log Claude in" or "Log Codex
+  /// in", by its decision's row id: the first chat a login stopped opens
+  /// it, and settles it once the login works again.
+  int? checkId;
+
+  /// Returns a shallow copy of this [Interruption]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  Interruption copyWith({
+    _ip0x67ji.InterruptionCause? cause,
+    DateTime? since = const _is.$UndefinedDateTime(),
+    DateTime? lastAt = const _is.$UndefinedDateTime(),
+    int? attempt,
+    DateTime? nextTryAt = const _is.$UndefinedDateTime(),
+    DateTime? resetsAt = const _is.$UndefinedDateTime(),
+    DateTime? waitsForYouSince = const _is.$UndefinedDateTime(),
+    int? checkId,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'Interruption',
+      if (cause != null) 'cause': cause?.toJson(),
+      if (since != null) 'since': since?.toJson(),
+      if (lastAt != null) 'lastAt': lastAt?.toJson(),
+      if (attempt != null) 'attempt': attempt,
+      if (nextTryAt != null) 'nextTryAt': nextTryAt?.toJson(),
+      if (resetsAt != null) 'resetsAt': resetsAt?.toJson(),
+      if (waitsForYouSince != null)
+        'waitsForYouSince': waitsForYouSince?.toJson(),
+      if (checkId != null) 'checkId': checkId,
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'Interruption',
+      if (cause != null) 'cause': cause?.toJson(),
+      if (since != null) 'since': since?.toJson(),
+      if (lastAt != null) 'lastAt': lastAt?.toJson(),
+      if (attempt != null) 'attempt': attempt,
+      if (nextTryAt != null) 'nextTryAt': nextTryAt?.toJson(),
+      if (resetsAt != null) 'resetsAt': resetsAt?.toJson(),
+      if (waitsForYouSince != null)
+        'waitsForYouSince': waitsForYouSince?.toJson(),
+    };
+  }
+
+  @override
+  String toString() {
+    return _is.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _InterruptionImpl extends Interruption {
+  _InterruptionImpl({
+    _ip0x67ji.InterruptionCause? cause,
+    DateTime? since,
+    DateTime? lastAt,
+    int? attempt,
+    DateTime? nextTryAt,
+    DateTime? resetsAt,
+    DateTime? waitsForYouSince,
+    int? checkId,
+  }) : super._(
+         cause: cause,
+         since: since,
+         lastAt: lastAt,
+         attempt: attempt,
+         nextTryAt: nextTryAt,
+         resetsAt: resetsAt,
+         waitsForYouSince: waitsForYouSince,
+         checkId: checkId,
+       );
+
+  /// Returns a shallow copy of this [Interruption]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  @override
+  Interruption copyWith({
+    Object? cause = _Undefined,
+    DateTime? since = const _is.$UndefinedDateTime(),
+    DateTime? lastAt = const _is.$UndefinedDateTime(),
+    Object? attempt = _Undefined,
+    DateTime? nextTryAt = const _is.$UndefinedDateTime(),
+    DateTime? resetsAt = const _is.$UndefinedDateTime(),
+    DateTime? waitsForYouSince = const _is.$UndefinedDateTime(),
+    Object? checkId = _Undefined,
+  }) {
+    return Interruption(
+      cause: cause is _ip0x67ji.InterruptionCause? ? cause : this.cause,
+      since: since is _is.UndefinedSentinel ? this.since : since,
+      lastAt: lastAt is _is.UndefinedSentinel ? this.lastAt : lastAt,
+      attempt: attempt is int? ? attempt : this.attempt,
+      nextTryAt: nextTryAt is _is.UndefinedSentinel
+          ? this.nextTryAt
+          : nextTryAt,
+      resetsAt: resetsAt is _is.UndefinedSentinel ? this.resetsAt : resetsAt,
+      waitsForYouSince: waitsForYouSince is _is.UndefinedSentinel
+          ? this.waitsForYouSince
+          : waitsForYouSince,
+      checkId: checkId is int? ? checkId : this.checkId,
+    );
+  }
+}

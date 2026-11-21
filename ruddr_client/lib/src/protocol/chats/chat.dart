@@ -14,6 +14,7 @@ import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../agents/agent_kind.dart' as _i36msw6e;
 import '../agents/coming_in.dart' as _i9s76aw9;
+import '../chats/interruption.dart' as _ihnyul6m;
 import '../chats/staged_message.dart' as _ib7n3y56;
 import '../chats/taken_role.dart' as _ip9uheh9;
 
@@ -58,6 +59,7 @@ abstract class Chat
     this.archivedAt,
     this.staged,
     this.takesRole,
+    this.interruption,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
@@ -105,6 +107,7 @@ abstract class Chat
     DateTime? archivedAt,
     List<_ib7n3y56.StagedMessage>? staged,
     _ip9uheh9.TakenRole? takesRole,
+    _ihnyul6m.Interruption? interruption,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -190,6 +193,11 @@ abstract class Chat
           ? null
           : _iiuo4gst.Protocol().deserialize<_ip9uheh9.TakenRole>(
               jsonSerialization['takesRole'],
+            ),
+      interruption: jsonSerialization['interruption'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_ihnyul6m.Interruption>(
+              jsonSerialization['interruption'],
             ),
     );
   }
@@ -379,6 +387,13 @@ abstract class Chat
   /// column.
   _ip9uheh9.TakenRole? takesRole;
 
+  /// Its agent's turn that ended short on a cause Ruddr resumes (S146;
+  /// AutoResume): written as it ends, as each resume goes in and as Ruddr
+  /// plans the next, and cleared once a later turn gets through, or the
+  /// chat is paused, archived or ended. A restart takes it up again. Null
+  /// for none. Last, as a migration adds its column.
+  _ihnyul6m.Interruption? interruption;
+
   /// Returns a shallow copy of this [Chat]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -420,6 +435,7 @@ abstract class Chat
     List<_ib7n3y56.StagedMessage>? staged =
         const _isc.$UndefinedList<_ib7n3y56.StagedMessage>(),
     _ip9uheh9.TakenRole? takesRole = const _UndefinedChat$takesRole(),
+    _ihnyul6m.Interruption? interruption = const _UndefinedChat$interruption(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -462,6 +478,7 @@ abstract class Chat
       if (staged != null)
         'staged': staged?.toJson(valueToJson: (v) => v.toJson()),
       if (takesRole != null) 'takesRole': takesRole?.toJson(),
+      if (interruption != null) 'interruption': interruption?.toJson(),
     };
   }
 
@@ -506,6 +523,8 @@ abstract class Chat
       if (staged != null)
         'staged': staged?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (takesRole != null) 'takesRole': takesRole?.toJsonForProtocol(),
+      if (interruption != null)
+        'interruption': interruption?.toJsonForProtocol(),
     };
   }
 
@@ -520,6 +539,11 @@ class _Undefined {}
 class _UndefinedChat$takesRole extends _isc.UndefinedSentinel
     implements _ip9uheh9.TakenRole {
   const _UndefinedChat$takesRole();
+}
+
+class _UndefinedChat$interruption extends _isc.UndefinedSentinel
+    implements _ihnyul6m.Interruption {
+  const _UndefinedChat$interruption();
 }
 
 class _ChatImpl extends Chat {
@@ -560,6 +584,7 @@ class _ChatImpl extends Chat {
     DateTime? archivedAt,
     List<_ib7n3y56.StagedMessage>? staged,
     _ip9uheh9.TakenRole? takesRole,
+    _ihnyul6m.Interruption? interruption,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -597,6 +622,7 @@ class _ChatImpl extends Chat {
          archivedAt: archivedAt,
          staged: staged,
          takesRole: takesRole,
+         interruption: interruption,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -641,6 +667,7 @@ class _ChatImpl extends Chat {
     List<_ib7n3y56.StagedMessage>? staged =
         const _isc.$UndefinedList<_ib7n3y56.StagedMessage>(),
     _ip9uheh9.TakenRole? takesRole = const _UndefinedChat$takesRole(),
+    _ihnyul6m.Interruption? interruption = const _UndefinedChat$interruption(),
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -689,6 +716,9 @@ class _ChatImpl extends Chat {
       takesRole: takesRole is _isc.UndefinedSentinel
           ? this.takesRole?.copyWith()
           : takesRole,
+      interruption: interruption is _isc.UndefinedSentinel
+          ? this.interruption?.copyWith()
+          : interruption,
     );
   }
 }

@@ -372,6 +372,7 @@ final class ChatList {
         runsOn: agents.runsOnOf(chatId),
         pick: agents.pickOf(chatId),
         archivedAt: chat.archivedAt,
+        interruption: chat.interruption,
       ),
     );
     // A row with an agent hears of its stop from the fleet.
@@ -381,8 +382,13 @@ final class ChatList {
           ? named
           : named.copyWith(stopped: _stopWithoutAgent(chat)),
     );
-    // Its stop's news, told once this change is: never within it.
-    if (row.agentId == null) scheduleMicrotask(() => _agentNews(chatId, row));
+    // Its stop's news, told once this change is: never within it; an
+    // interruption's too, once it comes to wait for you (S146).
+    if (row.agentId == null ||
+        row.interruption?.waitsForYouSince !=
+            chat.interruption?.waitsForYouSince) {
+      scheduleMicrotask(() => _agentNews(chatId, row));
+    }
     // Detached (S67): it leaves its coordinator's team.
     if (row.coordinatorChatId != chat.coordinatorChatId) {
       _setMembers(row.coordinatorChatId);
@@ -528,7 +534,21 @@ final class ChatList {
   /// exit its program made itself other than code 0, by its end. An end
   /// hc reports `killed` is someone's stop, and a clean end none: null, as
   /// for an agent that runs.
+  ///
+  /// An interruption Ruddr resumes (S146; [ChatListRow.interruption])
+  /// needs you only once it waits for you, past its 6 hours: one stop, by
+  /// its run's start, from then. Until then, and while a login's check
+  /// stands for it, its agent's error is none.
   ({String item, DateTime? at})? stopNeedingYou(ChatListRow row) {
+    if (row.interruption case final interruption?) {
+      return switch (interruption.waitsForYouSince) {
+        final since? => (
+          item: 'interrupted:${interruption.since?.millisecondsSinceEpoch}',
+          at: since,
+        ),
+        null => null,
+      };
+    }
     final agentId = row.agentId;
     final status = row.status;
     final terminal = agentId == null ? null : agents.gateway.terminals[agentId];
@@ -722,8 +742,9 @@ final class ChatList {
       case TailRunsOn(:final model, :final effort):
         agents.runsOnRead(chatId, model: model, effort: effort);
       // The queue's moves come as items; the threads keep their lines
-      // (S94; ThreadService).
-      case TailDequeued() || TailThreadSpan():
+      // (S94; ThreadService); a turn that ended short is AutoResume's
+      // (S146), which writes its chat's interruption.
+      case TailDequeued() || TailThreadSpan() || TailTurnFailed():
     }
   }
 
@@ -1101,6 +1122,7 @@ final class ChatList {
     pick: agents.pickOf(chat.id!),
     newsThread: _newsThreads[chat.id],
     archivedAt: chat.archivedAt,
+    interruption: chat.interruption,
   );
 
   /// Forgets [chatIds], deleted (S101; agents.md, Delete): each row goes,

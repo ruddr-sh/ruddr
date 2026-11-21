@@ -97,6 +97,8 @@ import 'chats/chat_list_event.dart' as _i7aowtra;
 import 'chats/chat_list_event_kind.dart' as _isty8tfh;
 import 'chats/chat_list_row.dart' as _id8excqf;
 import 'chats/compaction.dart' as _iyntk669;
+import 'chats/interruption.dart' as _iqz4l3vb;
+import 'chats/interruption_cause.dart' as _i5jtqp51;
 import 'chats/staged_message.dart' as _iqgrgmcy;
 import 'chats/taken_role.dart' as _igyhimbz;
 import 'decisions/check_answer.dart' as _ijr8bnqw;
@@ -282,6 +284,8 @@ export 'chats/chat_list_event.dart';
 export 'chats/chat_list_event_kind.dart';
 export 'chats/chat_list_row.dart';
 export 'chats/compaction.dart';
+export 'chats/interruption.dart';
+export 'chats/interruption_cause.dart';
 export 'chats/staged_message.dart';
 export 'chats/taken_role.dart';
 export 'decisions/check_answer.dart';
@@ -482,6 +486,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_isty8tfh.ChatListEventKind>,
           _isc.getType<_id8excqf.ChatListRow>,
           _isc.getType<_iyntk669.Compaction>,
+          _isc.getType<_iqz4l3vb.Interruption>,
+          _isc.getType<_i5jtqp51.InterruptionCause>,
           _isc.getType<_iqgrgmcy.StagedMessage>,
           _isc.getType<_igyhimbz.TakenRole>,
           _isc.getType<_ijr8bnqw.CheckAnswer>,
@@ -667,6 +673,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_isty8tfh.ChatListEventKind?>,
           _isc.getType<_id8excqf.ChatListRow?>,
           _isc.getType<_iyntk669.Compaction?>,
+          _isc.getType<_iqz4l3vb.Interruption?>,
+          _isc.getType<_i5jtqp51.InterruptionCause?>,
           _isc.getType<_iqgrgmcy.StagedMessage?>,
           _isc.getType<_igyhimbz.TakenRole?>,
           _isc.getType<_ijr8bnqw.CheckAnswer?>,
@@ -946,6 +954,8 @@ class Protocol extends _isc.SerializationManager
           'ChatListEventKind',
           'ChatListRow',
           'Compaction',
+          'Interruption',
+          'InterruptionCause',
           'StagedMessage',
           'TakenRole',
           'CheckAnswer',
@@ -1275,6 +1285,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _iyntk669.Compaction) {
       return _iyntk669.Compaction.fromJson(data) as T;
+    }
+    if (t == _iqz4l3vb.Interruption) {
+      return _iqz4l3vb.Interruption.fromJson(data) as T;
+    }
+    if (t == _i5jtqp51.InterruptionCause) {
+      return _i5jtqp51.InterruptionCause.fromJson(data) as T;
     }
     if (t == _iqgrgmcy.StagedMessage) {
       return _iqgrgmcy.StagedMessage.fromJson(data) as T;
@@ -1850,6 +1866,13 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_iyntk669.Compaction?>()) {
       return (data != null ? _iyntk669.Compaction.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iqz4l3vb.Interruption?>()) {
+      return (data != null ? _iqz4l3vb.Interruption.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i5jtqp51.InterruptionCause?>()) {
+      return (data != null ? _i5jtqp51.InterruptionCause.fromJson(data) : null)
+          as T;
     }
     if (t == _isc.getType<_iqgrgmcy.StagedMessage?>()) {
       return (data != null ? _iqgrgmcy.StagedMessage.fromJson(data) : null)
@@ -2921,6 +2944,8 @@ class Protocol extends _isc.SerializationManager
       _isty8tfh.ChatListEventKind => 'ChatListEventKind',
       _id8excqf.ChatListRow => 'ChatListRow',
       _iyntk669.Compaction => 'Compaction',
+      _iqz4l3vb.Interruption => 'Interruption',
+      _i5jtqp51.InterruptionCause => 'InterruptionCause',
       _iqgrgmcy.StagedMessage => 'StagedMessage',
       _igyhimbz.TakenRole => 'TakenRole',
       _ijr8bnqw.CheckAnswer => 'CheckAnswer',
@@ -3179,6 +3204,10 @@ class Protocol extends _isc.SerializationManager
         return 'ChatListRow';
       case _iyntk669.Compaction():
         return 'Compaction';
+      case _iqz4l3vb.Interruption():
+        return 'Interruption';
+      case _i5jtqp51.InterruptionCause():
+        return 'InterruptionCause';
       case _iqgrgmcy.StagedMessage():
         return 'StagedMessage';
       case _igyhimbz.TakenRole():
@@ -3617,6 +3646,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'Compaction') {
       return deserialize<_iyntk669.Compaction>(data['data']);
+    }
+    if (dataClassName == 'Interruption') {
+      return deserialize<_iqz4l3vb.Interruption>(data['data']);
+    }
+    if (dataClassName == 'InterruptionCause') {
+      return deserialize<_i5jtqp51.InterruptionCause>(data['data']);
     }
     if (dataClassName == 'StagedMessage') {
       return deserialize<_iqgrgmcy.StagedMessage>(data['data']);

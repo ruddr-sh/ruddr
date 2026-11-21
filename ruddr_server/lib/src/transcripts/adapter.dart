@@ -283,6 +283,20 @@ bool isSkillsNote(String text) => _skillsNote.hasMatch(text);
 /// information line, never your bubble.
 const skillsLine = "Ruddr's skills, taught at its relaunch";
 
+/// What the server's resume asks of an agent whose turn ended short
+/// (S146; agents.md, Auto resume), and the line it reads as in its chat:
+/// Ruddr's information line, never your bubble.
+const resumeLine = 'Continue where you stopped.';
+
+/// The server's resume (S146; AutoResume): [resumeLine], typed in as one
+/// message between `<ruddr-resume>` and `</ruddr-resume>`, each on a line
+/// of its own, so it reads as Ruddr's, never yours. Both agents go on with
+/// the turn it stopped (S146's probe).
+const resumeNote = '<ruddr-resume>\n$resumeLine\n</ruddr-resume>';
+
+/// Whether [text] is the server's resume ([resumeNote]), whole.
+bool isResumeNote(String text) => text.trim() == resumeNote;
+
 /// The quiet skill's end of a turn the owner didn't start (quiet.md, The
 /// lone `·`): an agent's message whose whole text, trimmed, is `·`
 /// (U+00B7) alone. It is no chat item, so it draws no line or bubble and
@@ -382,7 +396,8 @@ ChatItem? joinedItem({
 /// inside hc's wrapper; hc's own notice, an information line
 /// ([ChatItemKind.notice]) with the text inside; the server's typed
 /// skills ([skillsNote]), an information line saying so ([skillsLine]);
-/// else yours, as written.
+/// the server's resume ([resumeNote]), Ruddr's information line of what
+/// it asked ([resumeLine]); else yours, as written.
 ChatItem messageItem({
   required String id,
   required DateTime at,
@@ -394,6 +409,14 @@ ChatItem messageItem({
       kind: ChatItemKind.notice,
       at: at,
       text: skillsLine,
+    );
+  }
+  if (isResumeNote(text)) {
+    return chatItem(
+      id: id,
+      kind: ChatItemKind.notice,
+      at: at,
+      text: resumeLine,
     );
   }
   if (hcNoticeIn(text) case final notice?) {

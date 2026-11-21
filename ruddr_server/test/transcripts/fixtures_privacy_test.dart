@@ -32,8 +32,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are thirty-four of them.', () {
-      expect(fixtures.length, 34);
+        'then there are thirty-eight of them.', () {
+      expect(fixtures.length, 38);
     });
 
     test(
@@ -164,6 +164,11 @@ void main() {
           'origin.from',
           'origin.verifiedPeerPid',
           'origin.body',
+          // Why a turn ended short (S146).
+          'isApiErrorMessage',
+          'error',
+          'apiError',
+          'apiErrorParams.rate_limit_info.resetsAt',
         };
         const codex = {
           'timestamp',
@@ -203,6 +208,8 @@ void main() {
           'payload.goal.tokensUsed',
           'payload.goal.timeUsedSeconds',
           'payload.turn_attribution.turn_trigger',
+          // Why a turn ended short (S146).
+          'payload.error.codex_error_info.*',
         };
         Iterable<String> fields(Object? value, String path) sync* {
           switch (value) {

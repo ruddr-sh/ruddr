@@ -79,6 +79,16 @@ const claudeDrawn = {
   'origin.body',
 };
 
+/// The fields that tell why Claude's turn ended short (S146;
+/// claudeFailureOf), on its API error line: that it is one, the error's
+/// kind and typed cause, and a usage limit's reset.
+const claudeFailures = {
+  'isApiErrorMessage',
+  'error',
+  'apiError',
+  'apiErrorParams.rate_limit_info.resetsAt',
+};
+
 /// The fields the Claude adapter reads to skip a line.
 const claudeClassified = {
   'type',
@@ -173,6 +183,11 @@ const codexGoals = {
   'payload.turn_attribution.turn_trigger',
 };
 
+/// The fields that tell why Codex's turn ended short (S146;
+/// codexFailureOf), on its `task_complete`: the error's kind, never its
+/// message, which names the request.
+const codexFailures = {'payload.error.codex_error_info.*'};
+
 /// The fields the Codex adapter reads to skip a line.
 const codexClassified = {
   'timestamp',
@@ -221,9 +236,19 @@ String sanitizeLine(AgentKind kind, String line) {
     project(
       json,
       switch ((codex, drawn)) {
-        (true, true) => {...codexDrawn, ...codexCommands, ...codexGoals},
+        (true, true) => {
+          ...codexDrawn,
+          ...codexCommands,
+          ...codexGoals,
+          ...codexFailures,
+        },
         (true, false) => {...codexClassified, ...codexCommands, ...codexGoals},
-        (false, true) => {...claudeDrawn, ...claudeTasks, ...goal},
+        (false, true) => {
+          ...claudeDrawn,
+          ...claudeTasks,
+          ...goal,
+          ...claudeFailures,
+        },
         (false, false) => {...claudeClassified, ...claudeTasks, ...goal},
       },
     ),

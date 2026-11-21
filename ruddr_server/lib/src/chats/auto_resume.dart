@@ -1,0 +1,813 @@
+import 'dart:async';
+import 'dart:io';
+
+import '../agents/agent_service.dart';
+import '../decisions/decision_service.dart';
+import '../generated/protocol.dart';
+import '../transcripts/adapter.dart' show resumeNote;
+import '../transcripts/chat_tail.dart';
+import '../transcripts/turn_failures.dart';
+import 'chat_list.dart';
+import 'compactions.dart';
+
+/// Makes a timer that calls [callback] once [after] has passed: the
+/// clock's own, or a test's.
+typedef TimerOf = Timer Function(Duration after, void Function() callback);
+
+/// Resumes the agents whose turn ended short (S146; agents.md, Auto
+/// resume), as their transcripts tell why (TurnFailure): a lost
+/// connection, the provider at capacity, a usage limit, or the login. Each
+/// such chat keeps its interruption on its row (Chat.interruption), so a
+/// restart takes it up again; its rail's row tells it.
+///
+/// - **A resume** types [resumeNote], "Continue where you stopped.", into
+///   the agent's own input, as Ruddr's, in its session as it runs, so its
+///   model and effort stay. It goes only while the agent's turn has ended
+///   and nothing waits: idle, done or in error, no Allow? pending, hc's
+///   answers all in, its own queue empty, nothing held for it, no pick or
+///   `/compact` going in.
+/// - **A lost connection or capacity** is tried again [tries] after each
+///   failed try, 1, 2, 5, 10 and 15 minutes, then every 15 minutes, until
+///   [giveUpAfter], 6 hours, from the first of the run. Then it waits for
+///   you: the chat goes to Needs you with Resume (ChatList.stopNeedingYou).
+/// - **A usage limit** is tried at its reset, [afterReset] past it: the
+///   reset the agent named, else the one the Providers panel reads
+///   ([resetOf]); with none known, as capacity is.
+/// - **The login:** the first chat it stops opens the server's check, "Log
+///   Claude in" or "Log Codex in", in its own chat or, for a member, in
+///   its coordinator's. Every chat it stopped is tried once a later turn
+///   of any agent of that vendor gets through, its login's file changes
+///   ([loginFiles]), or you answer the check, no sooner than its backoff
+///   since its last try; the check settles itself then, and once no chat
+///   waits on it.
+/// - **Spacing:** chats of one cause are tried [apart], a minute, from each
+///   other.
+/// - **Never:** a chat you paused or archived, or that Pause all holds: its
+///   interruption goes, and so does one whose session started fresh or
+///   whose agent ended. A chat relaunching or resuming waits for it.
+/// - **Getting through:** a later turn that ends unfailed clears it.
+///
+/// [resumeNow] and [resumeAll] are yours, Resume and Resume all now.
+final class AutoResume {
+  AutoResume({
+    required this.agents,
+    required this.list,
+    required this.compactor,
+    this.decisions,
+    this.loginFiles = const {},
+    this.resetOf,
+    this.tries = defaultTries,
+    this.apart = const Duration(minutes: 1),
+    this.giveUpAfter = const Duration(hours: 6),
+    this.afterReset = const Duration(minutes: 1),
+    this.loginEvery = const Duration(seconds: 30),
+    DateTime Function()? now,
+    TimerOf? timer,
+    void Function(String message)? log,
+  }) : _now = now ?? DateTime.now,
+       _timer = timer ?? Timer.new,
+       _log = log ?? ((_) {});
+
+  final AgentService agents;
+  final ChatList list;
+
+  /// Whether an agent's turn has ended and nothing waits, as a resume
+  /// waits for it.
+  final Compactor compactor;
+
+  /// Where the login's check opens and settles; none without it.
+  final DecisionService? decisions;
+
+  /// Each vendor's login file, whose change says its login may work again:
+  /// Claude's `.credentials.json`, Codex's `auth.json`.
+  final Map<AgentKind, String> loginFiles;
+
+  /// The reset of a vendor's usage limit as the Providers panel reads it
+  /// (usageResetOf); none without it.
+  final DateTime? Function(AgentKind vendor)? resetOf;
+
+  /// The waits after each failed try of a lost connection or capacity, the
+  /// last repeated.
+  final List<Duration> tries;
+
+  /// How far apart chats of one cause are tried.
+  final Duration apart;
+
+  /// How long a lost connection or capacity is tried before it waits for
+  /// you.
+  final Duration giveUpAfter;
+
+  /// How long after a usage limit's reset its chats are tried.
+  final Duration afterReset;
+
+  /// How often a login file is looked at while a login stops a chat.
+  final Duration loginEvery;
+
+  final DateTime Function() _now;
+  final TimerOf _timer;
+  final void Function(String message) _log;
+
+  static const defaultTries = [
+    Duration(minutes: 1),
+    Duration(minutes: 2),
+    Duration(minutes: 5),
+    Duration(minutes: 10),
+    Duration(minutes: 15),
+  ];
+
+  /// Each chat's timer: its next try, or its give-up.
+  final _timers = <int, Timer>{};
+
+  /// The chats whose try is due, until their agent is ready for it.
+  final _due = <int>{};
+
+  /// The chats a resume is going into now.
+  final _typing = <int>{};
+
+  /// The tries under way, which [close] waits for.
+  final _trying = <Future<void>>{};
+
+  /// When a resume of each cause last went in: the next of its cause goes
+  /// a minute after it, whatever its time said.
+  final _sentAt = <InterruptionCause?, DateTime>{};
+
+  /// Each vendor's login file as it was when a login last stopped a chat:
+  /// its change says the login may work again.
+  final _loginSeen = <AgentKind, DateTime?>{};
+  Timer? _loginTimer;
+
+  final _subscriptions = <StreamSubscription<Object?>>[];
+  var _closed = false;
+
+  /// What changes interruptions, one at a time in the order it came: no
+  /// two chats a login stops open two checks.
+  var _serial = Future<void>.value();
+
+  Future<T> _inTurn<T>(Future<T> Function() change) {
+    final done = _serial.then((_) => change());
+    _serial = done.then<void>(
+      (_) {},
+      onError: (Object error) {
+        _log('auto resume: $error');
+      },
+    );
+    return done;
+  }
+
+  /// Takes up what was kept: each chat's interruption, its check and its
+  /// timer; a try that was going in when the server stopped is tried
+  /// again now. Then follows the transcripts, the chats and the fleet.
+  Future<void> start() async {
+    if (!agents.isLoaded) await agents.loaded;
+    _subscriptions
+      ..add(list.tailEvents.listen((told) => _onTail(told.chatId, told.event)))
+      ..add(agents.chatChanges.listen(_onChat))
+      ..add(list.changes.listen((event) => _readyMaybe(event.row?.chatId)))
+      ..add(
+        agents.watchFleet().listen((event) {
+          _readyMaybe(event.agent?.chatId);
+          if (event.kind == FleetEventKind.snapshot) _readyMaybe(null);
+        }),
+      )
+      ..add(
+        agents.lanesAnswered.listen(
+          (agentId) => _readyMaybe(agents.agents[agentId]?.chatId),
+        ),
+      );
+    if (decisions?.serverChecksAnswered case final answered?) {
+      _subscriptions.add(answered.listen(_checkAnswered));
+    }
+    await _inTurn(_takeUp);
+    _watchLogins();
+  }
+
+  /// Takes up each chat's interruption as a start finds it kept, the
+  /// earliest try first: one that was going in when the server stopped is
+  /// tried again now, and one whose time passed meanwhile comes now too,
+  /// those of one cause a minute apart as each goes in ([_goesIn]).
+  Future<void> _takeUp() async {
+    final now = _now().toUtc();
+    final kept = [
+      for (final chat in agents.chats.values)
+        if (chat.interruption != null) chat,
+    ]..sort((a, b) => _tryOf(a).compareTo(_tryOf(b)));
+    for (final chat in kept) {
+      final chatId = chat.id!;
+      final interruption = chat.interruption!;
+      if (_dropsIt(chat)) {
+        await _clear(chatId);
+        continue;
+      }
+      final going =
+          interruption.nextTryAt == null &&
+          interruption.waitsForYouSince == null &&
+          interruption.cause != InterruptionCause.login;
+      if (going) {
+        await _keep(
+          chatId,
+          interruption.copyWith(
+            nextTryAt: _slot(interruption.cause, chatId, now),
+          ),
+        );
+      } else {
+        _arm(chatId);
+      }
+    }
+  }
+
+  /// [chat]'s next try as a start orders them; one with none last.
+  static DateTime _tryOf(Chat chat) =>
+      chat.interruption?.nextTryAt ?? DateTime.utc(9999);
+
+  /// Stops following the chats and their times; waits for the tries under
+  /// way and what they change.
+  Future<void> close() async {
+    _closed = true;
+    for (final subscription in _subscriptions) {
+      await subscription.cancel();
+    }
+    for (final timer in _timers.values) {
+      timer.cancel();
+    }
+    _timers.clear();
+    _loginTimer?.cancel();
+    await Future.wait([..._trying]);
+    await _serial;
+  }
+
+  /// Keeps [trying] among the tries under way until it's done.
+  void _track(Future<void> trying) {
+    _trying.add(trying);
+    unawaited(trying.whenComplete(() => _trying.remove(trying)));
+  }
+
+  /// Resume (agents.md, Auto resume): tries chat [chatId]'s agent now, a
+  /// minute after another of its cause, past its 6 hours too, which then
+  /// count again from now.
+  ///
+  /// Throws [AgentException]: `notFound` for a chat that isn't this
+  /// server's; `invalid` for one with no interruption.
+  Future<void> resumeNow(int chatId) async {
+    if (!agents.isLoaded) await agents.loaded;
+    final chat = agents.chat(chatId);
+    if (chat == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    final interruption = chat.interruption;
+    if (interruption == null) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'chat $chatId has no interruption to resume',
+      );
+    }
+    await _inTurn(() => _tryNow(chatId, interruption));
+  }
+
+  /// Resume all now (agents.md, One place for all of them): tries every
+  /// interrupted chat now, those of one cause a minute apart, those past
+  /// their 6 hours too. Returns their ids, in the order they're tried.
+  Future<List<int>> resumeAll() async {
+    if (!agents.isLoaded) await agents.loaded;
+    final interrupted = [
+      for (final chat in agents.chats.values)
+        if (chat.interruption != null) chat,
+    ]..sort((a, b) => a.id!.compareTo(b.id!));
+    await _inTurn(() async {
+      for (final chat in interrupted) {
+        if (agents.chat(chat.id!)?.interruption case final interruption?) {
+          await _tryNow(chat.id!, interruption);
+        }
+      }
+    });
+    return [for (final chat in interrupted) chat.id!];
+  }
+
+  Future<void> _tryNow(int chatId, Interruption interruption) async {
+    final now = _now().toUtc();
+    final waited = interruption.waitsForYouSince != null;
+    await _keep(
+      chatId,
+      interruption.copyWith(
+        since: waited ? now : interruption.since,
+        attempt: waited ? 0 : interruption.attempt,
+        waitsForYouSince: null,
+        nextTryAt: _slot(interruption.cause, chatId, now),
+      ),
+    );
+  }
+
+  void _onTail(int chatId, TailEvent event) {
+    if (_closed) return;
+    switch (event) {
+      case TailTurnFailed(:final failure):
+        unawaited(_inTurn(() => _failed(chatId, failure)));
+      case TailTurnFinished(failed: false):
+        unawaited(_inTurn(() => _through(chatId)));
+      default:
+    }
+  }
+
+  /// Chat [chatId]'s turn ended short as [failure] tells.
+  Future<void> _failed(int chatId, TurnFailure failure) async {
+    final chat = agents.chat(chatId);
+    if (chat == null) return;
+    final before = chat.interruption;
+    final cause = failure.cause;
+    // A failure Ruddr doesn't resume waits for you, as before.
+    if (cause == null) {
+      if (before != null) await _clear(chatId);
+      return;
+    }
+    if (_dropsIt(chat)) return;
+    final at = failure.at.toUtc();
+    if (before?.waitsForYouSince != null) {
+      await _keep(chatId, before!.copyWith(lastAt: at));
+      return;
+    }
+    var next = Interruption(
+      cause: cause,
+      since: before?.since ?? at,
+      lastAt: at,
+      attempt: before?.attempt ?? 0,
+      checkId: cause == InterruptionCause.login ? before?.checkId : null,
+    );
+    switch (cause) {
+      case InterruptionCause.login:
+        _loginSeen[chat.agentKind] = _loginFileAt(chat.agentKind);
+        next = next.copyWith(checkId: await _checkFor(chat, before));
+      case InterruptionCause.usageLimit:
+        final reset = failure.resetsAt ?? resetOf?.call(chat.agentKind);
+        next = next.copyWith(
+          resetsAt: reset,
+          nextTryAt: _slot(
+            cause,
+            chatId,
+            reset != null && reset.isAfter(at)
+                ? reset.add(afterReset)
+                : at.add(tries.last),
+          ),
+        );
+      default:
+        next = next.copyWith(
+          nextTryAt: _slot(cause, chatId, at.add(_wait(next.attempt ?? 0))),
+        );
+    }
+    await _keep(chatId, next);
+    // Stopped on another cause now: its login's check goes to a chat that
+    // still waits on it.
+    if (before?.checkId case final checkId? when next.checkId == null) {
+      await _handOn(chat.agentKind, checkId);
+    }
+    _watchLogins();
+  }
+
+  /// Chat [chatId]'s turn ended unfailed: its interruption goes, and a
+  /// login that stopped its vendor's chats works again.
+  Future<void> _through(int chatId) async {
+    final chat = agents.chat(chatId);
+    if (chat == null) return;
+    if (chat.interruption != null) await _clear(chatId);
+    await _loginWorks(chat.agentKind);
+  }
+
+  /// [vendor]'s login works again, as far as Ruddr can tell: each chat it
+  /// stopped is tried, a minute apart, no sooner than its backoff since
+  /// its last try; its check settles.
+  Future<void> _loginWorks(AgentKind vendor) async {
+    final stopped = _loginStopped(vendor);
+    if (stopped.isEmpty) return;
+    final now = _now().toUtc();
+    for (final chat in stopped) {
+      final interruption = chat.interruption!;
+      final wait = (interruption.lastAt ?? now).add(
+        _wait(interruption.attempt ?? 0),
+      );
+      await _keep(
+        chat.id!,
+        interruption.copyWith(
+          checkId: null,
+          nextTryAt: _slot(
+            InterruptionCause.login,
+            chat.id!,
+            wait.isAfter(now) ? wait : now,
+          ),
+        ),
+      );
+    }
+    await _settleChecks(stopped);
+  }
+
+  /// The chats [vendor]'s login stopped that wait on it.
+  List<Chat> _loginStopped(AgentKind vendor) => [
+    for (final chat in agents.chats.values)
+      if (chat.agentKind == vendor &&
+          chat.interruption?.cause == InterruptionCause.login &&
+          chat.interruption?.nextTryAt == null)
+        chat,
+  ]..sort((a, b) => a.id!.compareTo(b.id!));
+
+  /// You answered the server's check [decisionId]: when it's a login's,
+  /// you say the login works again.
+  void _checkAnswered(int decisionId) {
+    for (final chat in agents.chats.values) {
+      if (chat.interruption?.checkId == decisionId) {
+        unawaited(_inTurn(() => _loginWorks(chat.agentKind)));
+        return;
+      }
+    }
+  }
+
+  /// The login's check that stands for [chat]'s stop: the one another
+  /// chat of its vendor holds open, else one it opens now, in its own
+  /// chat or its coordinator's.
+  Future<int?> _checkFor(Chat chat, Interruption? before) async {
+    if (before?.checkId case final id?) return id;
+    final held = agents.chats.values.any(
+      (other) =>
+          other.agentKind == chat.agentKind &&
+          other.interruption?.checkId != null,
+    );
+    if (held) return null;
+    final decisions = this.decisions;
+    if (decisions == null) return null;
+    final name = chat.agentKind == AgentKind.codex ? 'Codex' : 'Claude';
+    final run = chat.agentKind == AgentKind.codex
+        ? 'Run `codex login` in a terminal'
+        : 'Run `claude` in a terminal and type `/login`';
+    try {
+      return await decisions.openServerCheck(
+        chat.coordinatorChatId ?? chat.id!,
+        topic: 'login',
+        markdown:
+            '# Log $name in\n'
+            '$name\'s login stopped its agents, and Ruddr can\'t log in for '
+            'you. $run. Once it works again, each agent it stopped goes on '
+            'where it stopped, and this check settles itself.\n',
+      );
+    } on Object catch (error) {
+      _log('could not open the check for $name\'s login: $error');
+      return null;
+    }
+  }
+
+  /// Settles the checks [chats] held, and forgets them on their chats.
+  Future<void> _settleChecks(Iterable<Chat> chats) async {
+    for (final chat in chats) {
+      final id = chat.interruption?.checkId;
+      if (id == null) continue;
+      try {
+        await decisions?.settleServerCheck(id);
+      } on Object catch (error) {
+        _log('could not settle the login\'s check $id: $error');
+      }
+    }
+  }
+
+  /// A chat that changed: paused, archived, held by Pause all, started
+  /// fresh, or gone drops its interruption; any other may be ready now.
+  void _onChat(Chat chat) {
+    if (_closed || chat.interruption == null) return;
+    if (_dropsIt(chat)) {
+      unawaited(
+        _inTurn(() async {
+          if (agents.chat(chat.id!) case final now? when _dropsIt(now)) {
+            if (now.interruption != null) await _clear(chat.id!);
+          }
+        }),
+      );
+    } else {
+      _readyMaybe(chat.id);
+    }
+  }
+
+  /// Whether [chat]'s interruption goes as it is: you paused or archived
+  /// it, Pause all holds it, its session starts fresh, or it was deleted.
+  /// A relaunch's pause isn't yours: it waits for its agent.
+  static bool _dropsIt(Chat chat) =>
+      ((chat.pausing || chat.pausedAt != null) && !chat.relaunching) ||
+      chat.inPauseAll ||
+      chat.archivedAt != null ||
+      chat.freshing ||
+      chat.deletedAt != null;
+
+  /// Whether chat [chatId]'s agent takes a resume now: live, its turn
+  /// ended, and nothing waits.
+  bool _ready(int chatId) {
+    final chat = agents.chat(chatId);
+    if (chat == null) return false;
+    if (chat.relaunching || chat.resuming || chat.comingIn != null) {
+      return false;
+    }
+    return compactor.settled(chatId, byTurn: false, failed: true);
+  }
+
+  /// Tries each due chat whose agent is ready now: [chatId]'s, or every
+  /// one for null.
+  void _readyMaybe(int? chatId) {
+    if (_closed) return;
+    for (final due in [..._due]) {
+      if (chatId == null || due == chatId) _track(_tryDue(due));
+    }
+  }
+
+  /// Chat [chatId]'s try came: typed in once its agent is ready; past the
+  /// 6 hours of a lost connection or capacity, it waits for you instead.
+  Future<void> _tryDue(int chatId) async {
+    final chat = agents.chat(chatId);
+    final interruption = chat?.interruption;
+    final due = interruption?.nextTryAt;
+    if (chat == null || interruption == null || due == null) {
+      _due.remove(chatId);
+      return;
+    }
+    final now = _now().toUtc();
+    if (_givesUp(interruption, now)) {
+      _due.remove(chatId);
+      await _inTurn(() async {
+        final current = agents.chat(chatId)?.interruption;
+        if (current == null || current.nextTryAt == null) return;
+        await _keep(
+          chatId,
+          current.copyWith(nextTryAt: null, waitsForYouSince: now),
+        );
+      });
+      return;
+    }
+    if (due.isAfter(now)) {
+      _due.remove(chatId);
+      _arm(chatId);
+      return;
+    }
+    _due.add(chatId);
+    // A turn since its stop, yours or one that got through, decides
+    // instead: its end clears it, or its failure times the next try.
+    final row = list.rowOf(chatId);
+    final last = interruption.lastAt;
+    bool since(DateTime? at) => at != null && last != null && at.isAfter(last);
+    if (row != null && since(row.lastTurnEndedAt)) {
+      _due.remove(chatId);
+      await _inTurn(() => _through(chatId));
+      return;
+    }
+    if (row != null && since(row.latestMessageAt)) return;
+    final agent = agents.agentOf(chatId);
+    if ((agent == null || !agent.live) && !chat.relaunching && !chat.resuming) {
+      // Its agent ended: there's nothing left to resume.
+      _due.remove(chatId);
+      await _clear(chatId);
+      return;
+    }
+    if (!_takesItNow(chatId) || !_typing.add(chatId)) return;
+    _due.remove(chatId);
+    ({Interruption before, Interruption going})? tried;
+    try {
+      tried = await _inTurn(() => _goesIn(chatId));
+      if (tried == null) return;
+      if (!await agents.typeFor(chatId, resumeNote)) {
+        await _notTyped(chatId, tried);
+      }
+    } on Object catch (error) {
+      _log('chat $chatId\'s resume didn\'t go in: $error');
+      if (tried != null) await _notTyped(chatId, tried);
+    } finally {
+      _typing.remove(chatId);
+    }
+  }
+
+  /// Chat [chatId]'s try, due now, goes in: counted before it's typed, so
+  /// what its turn tells meanwhile, a failure or its end, comes after it.
+  /// Its chat and its agent are looked at again as its turn comes, and once
+  /// it's counted, right before it's typed: a chat you archived, paused or
+  /// Pause all holds by then, or one started fresh or deleted, gets none,
+  /// and its interruption goes ([_dropsIt]); an agent that works, waits on
+  /// an Allow? or takes no typing then is tried once it's ready, the count
+  /// taken back. None either when another of its cause went in less than a
+  /// minute ago: it's timed a minute after that one. Returns its
+  /// interruption before, and as it goes in.
+  Future<({Interruption before, Interruption going})?> _goesIn(
+    int chatId,
+  ) async {
+    final current = agents.chat(chatId)?.interruption;
+    final next = current?.nextTryAt;
+    final now = _now().toUtc();
+    if (current == null || next == null || next.isAfter(now)) return null;
+    if (await _droppedNow(chatId)) return null;
+    if (!_takesItNow(chatId)) {
+      _due.add(chatId);
+      return null;
+    }
+    final cause = current.cause;
+    if (_sentAt[cause] case final last? when now.isBefore(last.add(apart))) {
+      await _keep(
+        chatId,
+        current.copyWith(nextTryAt: _slot(cause, chatId, last.add(apart))),
+      );
+      return null;
+    }
+    final going = current.copyWith(
+      nextTryAt: null,
+      attempt: (current.attempt ?? 0) + 1,
+    );
+    await _keep(chatId, going);
+    final tried = (before: current, going: going);
+    // What came while it was written: from here to its typing, nothing
+    // else is awaited.
+    if (await _droppedNow(chatId)) return null;
+    if (!_takesItNow(chatId)) {
+      await _takeBack(chatId, tried);
+      return null;
+    }
+    _sentAt[cause] = now;
+    return tried;
+  }
+
+  /// Whether chat [chatId] drops its interruption now ([_dropsIt]): its
+  /// interruption goes, in the turn that asks.
+  Future<bool> _droppedNow(int chatId) async {
+    final chat = agents.chat(chatId);
+    if (chat == null || !_dropsIt(chat)) return false;
+    await _clear(chatId);
+    return true;
+  }
+
+  /// Whether chat [chatId]'s agent takes its resume now: ready, and hc's
+  /// lane takes typing.
+  bool _takesItNow(int chatId) => _ready(chatId) && agents.takesTyping(chatId);
+
+  /// Chat [chatId]'s try didn't go in: unless what came meanwhile changed
+  /// it, its interruption is as it was, tried again once something changes.
+  Future<void> _notTyped(
+    int chatId,
+    ({Interruption before, Interruption going}) tried,
+  ) => _inTurn(() => _takeBack(chatId, tried));
+
+  Future<void> _takeBack(
+    int chatId,
+    ({Interruption before, Interruption going}) tried,
+  ) async {
+    final now = agents.chat(chatId)?.interruption;
+    if (now == null || !_same(now, tried.going)) return;
+    await agents.setInterruption(chatId, tried.before);
+    _due.add(chatId);
+  }
+
+  /// Whether [a] and [b] tell the same: a chat's change copies its
+  /// interruption, so neither is the other's object.
+  static bool _same(Interruption a, Interruption b) =>
+      a.cause == b.cause &&
+      a.since == b.since &&
+      a.lastAt == b.lastAt &&
+      a.attempt == b.attempt &&
+      a.nextTryAt == b.nextTryAt &&
+      a.resetsAt == b.resetsAt &&
+      a.waitsForYouSince == b.waitsForYouSince &&
+      a.checkId == b.checkId;
+
+  /// Whether [interruption], a lost connection's or capacity's, has had its
+  /// 6 hours by [now].
+  bool _givesUp(Interruption interruption, DateTime now) =>
+      (interruption.cause == InterruptionCause.connection ||
+          interruption.cause == InterruptionCause.capacity) &&
+      !now.isBefore((interruption.since ?? now).add(giveUpAfter));
+
+  /// The wait after a failed try once [attempt] tries went in.
+  Duration _wait(int attempt) => tries[attempt.clamp(0, tries.length - 1)];
+
+  /// The first time at or after [due] that is [apart] from every other
+  /// chat's next try of [cause], chat [chatId]'s aside; a lost
+  /// connection's or capacity's no later than its give-up, which then
+  /// comes at its time.
+  DateTime _slot(InterruptionCause? cause, int chatId, DateTime due) {
+    final taken = [
+      for (final chat in agents.chats.values)
+        if (chat.id != chatId &&
+            chat.interruption?.cause == cause &&
+            chat.interruption?.nextTryAt != null)
+          chat.interruption!.nextTryAt!,
+    ]..sort();
+    var at = due;
+    for (final other in taken) {
+      if (other.difference(at).abs() < apart) at = other.add(apart);
+    }
+    return at;
+  }
+
+  /// Keeps [interruption] as chat [chatId]'s, and times what comes next.
+  Future<void> _keep(int chatId, Interruption interruption) async {
+    await agents.setInterruption(chatId, interruption);
+    _arm(chatId);
+  }
+
+  /// Clears chat [chatId]'s interruption, and settles its login's check
+  /// once no chat waits on it.
+  Future<void> _clear(int chatId) async {
+    _timers.remove(chatId)?.cancel();
+    _due.remove(chatId);
+    final chat = agents.chat(chatId);
+    final checkId = chat?.interruption?.checkId;
+    await agents.setInterruption(chatId, null);
+    if (chat == null || checkId == null) return;
+    await _handOn(chat.agentKind, checkId);
+  }
+
+  /// Gives [vendor]'s login check [checkId] to another chat its login
+  /// stopped, which holds it from now; with none, it settles.
+  Future<void> _handOn(AgentKind vendor, int checkId) async {
+    final waiting = _loginStopped(vendor);
+    if (waiting.isEmpty) {
+      try {
+        await decisions?.settleServerCheck(checkId);
+      } on Object catch (error) {
+        _log('could not settle the login\'s check $checkId: $error');
+      }
+    } else {
+      await _keep(
+        waiting.first.id!,
+        waiting.first.interruption!.copyWith(checkId: checkId),
+      );
+    }
+  }
+
+  /// Times chat [chatId]'s next try, or its give-up when that comes first.
+  void _arm(int chatId) {
+    _timers.remove(chatId)?.cancel();
+    final interruption = agents.chat(chatId)?.interruption;
+    final next = interruption?.nextTryAt;
+    if (_closed || interruption == null || next == null) return;
+    var at = next;
+    if (interruption.cause == InterruptionCause.connection ||
+        interruption.cause == InterruptionCause.capacity) {
+      final giveUp = (interruption.since ?? next).add(giveUpAfter);
+      if (giveUp.isBefore(at)) at = giveUp;
+    }
+    final after = at.difference(_now().toUtc());
+    _timers[chatId] = _timer(after.isNegative ? Duration.zero : after, () {
+      _timers.remove(chatId);
+      _track(_tryDue(chatId));
+    });
+  }
+
+  /// Looks at each vendor's login file while a login stops its chats.
+  void _watchLogins() {
+    final waiting = {
+      for (final chat in agents.chats.values)
+        if (chat.interruption?.cause == InterruptionCause.login &&
+            chat.interruption?.nextTryAt == null)
+          chat.agentKind,
+    };
+    if (waiting.isEmpty || _closed) {
+      _loginTimer?.cancel();
+      _loginTimer = null;
+      return;
+    }
+    for (final vendor in waiting) {
+      _loginSeen.putIfAbsent(vendor, () => _loginFileAt(vendor));
+    }
+    _loginTimer ??= _timer(loginEvery, () {
+      _loginTimer = null;
+      unawaited(_lookAtLogins(waiting));
+    });
+  }
+
+  Future<void> _lookAtLogins(Set<AgentKind> vendors) async {
+    for (final vendor in vendors) {
+      final at = _loginFileAt(vendor);
+      if (at != null && at != _loginSeen[vendor]) {
+        _loginSeen[vendor] = at;
+        await _inTurn(() => _loginWorks(vendor));
+      }
+    }
+    _watchLogins();
+  }
+
+  /// When [vendor]'s login file was last written; null for none.
+  DateTime? _loginFileAt(AgentKind vendor) {
+    final path = loginFiles[vendor];
+    if (path == null) return null;
+    try {
+      final file = File(path);
+      return file.existsSync() ? file.lastModifiedSync() : null;
+    } on FileSystemException {
+      return null;
+    }
+  }
+}
+
+/// [vendor]'s usage limit's reset as the Providers panel reads [windows]
+/// (S145): the latest reset among its windows at 100%; null for none.
+DateTime? usageResetOf(List<UsageWindow> windows, AgentKind vendor) {
+  DateTime? latest;
+  for (final window in windows) {
+    final reset = window.resetsAt;
+    if (window.vendor != vendor ||
+        (window.usedPercent ?? 0) < 100 ||
+        reset == null) {
+      continue;
+    }
+    if (latest == null || reset.isAfter(latest)) latest = reset;
+  }
+  return latest;
+}

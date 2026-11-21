@@ -18,6 +18,7 @@ import '../agents/agent_stop.dart' as _idkavrtn;
 import '../agents/approval_request.dart' as _icl7p5qt;
 import '../agents/coming_in.dart' as _i9s76aw9;
 import '../agents/runs_on.dart' as _iqoq7scq;
+import '../chats/interruption.dart' as _ihnyul6m;
 import '../team/team_member.dart' as _i293g6mk;
 import '../threads/chat_thread.dart' as _i9mwe651;
 
@@ -71,6 +72,7 @@ abstract class ChatListRow
     this.comingIn,
     this.archivedAt,
     this.hasArtifacts,
+    this.interruption,
   });
 
   factory ChatListRow({
@@ -119,6 +121,7 @@ abstract class ChatListRow
     _i9s76aw9.ComingIn? comingIn,
     DateTime? archivedAt,
     bool? hasArtifacts,
+    _ihnyul6m.Interruption? interruption,
   }) = _ChatListRowImpl;
 
   factory ChatListRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -265,6 +268,11 @@ abstract class ChatListRow
       hasArtifacts: jsonSerialization['hasArtifacts'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['hasArtifacts']),
+      interruption: jsonSerialization['interruption'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_ihnyul6m.Interruption>(
+              jsonSerialization['interruption'],
+            ),
     );
   }
 
@@ -456,6 +464,15 @@ abstract class ChatListRow
   /// started, and from a server before it.
   bool? hasArtifacts;
 
+  /// Its agent's turn that ended short and Ruddr resumes (S146;
+  /// Chat.interruption): why, since when, how many tries, the next try,
+  /// a usage limit's reset, and since when it waits for you, past the 6
+  /// hours. The interrupted chats' rows, by cause, are the fleet's view
+  /// the status bar's end and the Pause all panel show. While Ruddr
+  /// resumes it, its agent's error is no stop that needs you; once it
+  /// waits for you, it is one. Null for none, and from a server before it.
+  _ihnyul6m.Interruption? interruption;
+
   /// Returns a shallow copy of this [ChatListRow]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -506,6 +523,8 @@ abstract class ChatListRow
     _i9s76aw9.ComingIn? comingIn,
     DateTime? archivedAt = const _isc.$UndefinedDateTime(),
     bool? hasArtifacts,
+    _ihnyul6m.Interruption? interruption =
+        const _UndefinedChatListRow$interruption(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -559,6 +578,7 @@ abstract class ChatListRow
       if (comingIn != null) 'comingIn': comingIn?.toJson(),
       if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
       if (hasArtifacts != null) 'hasArtifacts': hasArtifacts,
+      if (interruption != null) 'interruption': interruption?.toJson(),
     };
   }
 
@@ -614,6 +634,8 @@ abstract class ChatListRow
       if (comingIn != null) 'comingIn': comingIn?.toJson(),
       if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
       if (hasArtifacts != null) 'hasArtifacts': hasArtifacts,
+      if (interruption != null)
+        'interruption': interruption?.toJsonForProtocol(),
     };
   }
 
@@ -638,6 +660,11 @@ class _UndefinedChatListRow$runsOn extends _isc.UndefinedSentinel
 class _UndefinedChatListRow$newsThread extends _isc.UndefinedSentinel
     implements _i9mwe651.ChatThread {
   const _UndefinedChatListRow$newsThread();
+}
+
+class _UndefinedChatListRow$interruption extends _isc.UndefinedSentinel
+    implements _ihnyul6m.Interruption {
+  const _UndefinedChatListRow$interruption();
 }
 
 class _ChatListRowImpl extends ChatListRow {
@@ -687,6 +714,7 @@ class _ChatListRowImpl extends ChatListRow {
     _i9s76aw9.ComingIn? comingIn,
     DateTime? archivedAt,
     bool? hasArtifacts,
+    _ihnyul6m.Interruption? interruption,
   }) : super._(
          chatId: chatId,
          name: name,
@@ -733,6 +761,7 @@ class _ChatListRowImpl extends ChatListRow {
          comingIn: comingIn,
          archivedAt: archivedAt,
          hasArtifacts: hasArtifacts,
+         interruption: interruption,
        );
 
   /// Returns a shallow copy of this [ChatListRow]
@@ -786,6 +815,8 @@ class _ChatListRowImpl extends ChatListRow {
     Object? comingIn = _Undefined,
     DateTime? archivedAt = const _isc.$UndefinedDateTime(),
     Object? hasArtifacts = _Undefined,
+    _ihnyul6m.Interruption? interruption =
+        const _UndefinedChatListRow$interruption(),
   }) {
     return ChatListRow(
       chatId: chatId ?? this.chatId,
@@ -871,6 +902,9 @@ class _ChatListRowImpl extends ChatListRow {
           ? this.archivedAt
           : archivedAt,
       hasArtifacts: hasArtifacts is bool? ? hasArtifacts : this.hasArtifacts,
+      interruption: interruption is _isc.UndefinedSentinel
+          ? this.interruption?.copyWith()
+          : interruption,
     );
   }
 }

@@ -1,0 +1,31 @@
+### An agent whose turn ended short on a cause Ruddr resumes (S146;
+### agents.md, Auto resume), from that end until a later turn of its gets
+### through: kept on its chat (Chat.interruption), so a restart takes it
+### up again, and told on its row (ChatListRow.interruption), where the
+### app's working line, its row, the status bar's end and the Pause all
+### panel read it. Every field is nullable (SPEC §12.1).
+class: Interruption
+fields:
+  ### Why its turn ended.
+  cause: InterruptionCause?
+  ### When the first end of this run of them was read: the 6 hours of a
+  ### lost connection or of capacity count from it.
+  since: DateTime?
+  ### When the latest was read.
+  lastAt: DateTime?
+  ### How many resumes Ruddr typed in since [since]; 0 before the first.
+  attempt: int?
+  ### When Ruddr tries next, "Continue where you stopped."; null while it
+  ### waits for your login, or for you.
+  nextTryAt: DateTime?
+  ### A usage limit's reset, as the agent named it, else as the Providers
+  ### panel reads its window; null for the other causes, or none known.
+  resetsAt: DateTime?
+  ### When it came to wait for you: 6 hours of a lost connection or of
+  ### capacity without getting through. The chat goes to Needs you then,
+  ### with Resume; null before.
+  waitsForYouSince: DateTime?
+  ### The login's check this chat opened, "Log Claude in" or "Log Codex
+  ### in", by its decision's row id: the first chat a login stopped opens
+  ### it, and settles it once the login works again.
+  checkId: int?, scope=serverOnly

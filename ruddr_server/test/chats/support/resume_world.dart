@@ -1,0 +1,243 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
+import 'package:ruddr_server/src/chats/auto_resume.dart';
+import 'package:ruddr_server/src/chats/compactions.dart';
+import 'package:ruddr_server/src/decisions/decision_service.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:test/test.dart';
+
+import '../../agents/support/fake_terminals.dart';
+import '../../decisions/support/decision_world.dart';
+import '../../hc/support/fake_core.dart';
+import '../../hc/support/waits.dart';
+import '../../integration/test_tools/serverpod_test_tools.dart';
+import 'chat_world.dart';
+import 'fake_clock.dart';
+import 'held_sessions.dart';
+
+/// The chats' services on a fake core with AutoResume (S146), as `run`
+/// wires it, on [clock]: the agents, their transcripts, the rail's rows,
+/// and with [checks] the decisions, where a login's check opens. Stopped
+/// after the test or group that started it.
+final class ResumeWorld {
+  ResumeWorld._(
+    this.chats,
+    this.clock,
+    this.resume,
+    this.decisionWorld,
+    this.logLines,
+  );
+
+  /// Starts the services, on a new fake core, or on [core] and its
+  /// [terminals] as another server left them, a restart's; [loginFiles]
+  /// are each vendor's login file, and [resetOf] what the Providers panel
+  /// reads of a vendor's reset; a lost connection or capacity waits for you
+  /// after [giveUpAfter]. With `checks`, the decisions' sessions are
+  /// [decisionSessions] when given, and a watch call is held for [hold].
+  static Future<ResumeWorld> start(
+    TestSessionBuilder sessionBuilder, {
+    required FakeClock clock,
+    bool checks = false,
+    Map<AgentKind, String> loginFiles = const {},
+    DateTime? Function(AgentKind vendor)? resetOf,
+    Duration giveUpAfter = const Duration(hours: 6),
+    FakeHcCore? core,
+    FakeTerminals? terminals,
+    WithSession? decisionSessions,
+    Duration? hold,
+  }) async {
+    final logLines = <String>[];
+    final ChatWorld chats;
+    DecisionWorld? decisions;
+    if (checks) {
+      decisions = await DecisionWorld.start(
+        sessionBuilder,
+        typesNotes: true,
+        decisionSessions: decisionSessions,
+        hold: hold,
+      );
+      chats = decisions.chats;
+    } else {
+      chats = await ChatWorld.start(
+        sessionBuilder,
+        core: core,
+        terminals: terminals,
+      );
+    }
+    final resume = AutoResume(
+      agents: chats.agents,
+      list: chats.list,
+      compactor: Compactor(
+        agents: chats.agents,
+        transcripts: chats.transcripts,
+        list: chats.list,
+        log: CompactionLog(withSession: chats.withSession),
+      ),
+      decisions: decisions?.decisions,
+      loginFiles: loginFiles,
+      resetOf: resetOf,
+      giveUpAfter: giveUpAfter,
+      now: clock.now,
+      timer: clock.timer,
+      log: logLines.add,
+    );
+    await resume.start();
+    addTearDown(resume.close);
+    return ResumeWorld._(chats, clock, resume, decisions, logLines);
+  }
+
+  final ChatWorld chats;
+
+  /// What AutoResume logged.
+  final List<String> logLines;
+  final FakeClock clock;
+  final AutoResume resume;
+
+  /// The decisions' world, with [ResumeWorld.start]'s `checks`.
+  final DecisionWorld? decisionWorld;
+
+  /// The decisions, where a login's check opens, with `checks`.
+  DecisionService? get decisions => decisionWorld?.decisions;
+
+  /// Stops this server's services, as a server that stops; its rows, the
+  /// core and its terminals remain.
+  Future<void> close() async {
+    await resume.close();
+    await chats.close();
+  }
+
+  /// A [kind] agent launched in [cwd], else a scratch folder, its session
+  /// [session] with an empty transcript the server follows, and idle: its
+  /// id, its chat and its transcript's path.
+  Future<({String agentId, int chatId, String path})> idleAgent(
+    String session, {
+    AgentKind kind = AgentKind.claude,
+    String? cwd,
+  }) async {
+    final agent = await chats.launch(kind: kind, cwd: cwd);
+    final path = await chats.recordFor(agent, const [], session: session);
+    await status(agent.id, 'idle');
+    return (agentId: agent.id, chatId: agent.chatId, path: path);
+  }
+
+  /// Sets [agentId]'s status to [state], as hc tells it, and waits for the
+  /// fleet to show it.
+  Future<void> status(String agentId, String state) async {
+    chats.terminals.status(agentId, state);
+    await until(
+      () => chats.agents.agents[agentId]?.status?.state.name == state,
+    );
+  }
+
+  /// Adds [lines] to the transcript at [path], as its agent writes them.
+  Future<void> writes(String path, List<String> lines) => File(
+    path,
+  ).writeAsString(lines.map((line) => '$line\n').join(), mode: FileMode.append);
+
+  /// What the server typed into [agentId], in order.
+  List<String> typedInto(String agentId) => [
+    for (final (method, params) in chats.core.calls)
+      if (method == 'terminal.send' && params['terminal'] == agentId)
+        params['text']! as String,
+  ];
+
+  /// A Claude agent of [session], whose turn ended on a lost connection at
+  /// 17:00, hc saying error, whose try comes at 17:01 while another
+  /// agent's refused login has its check held opening, [sessions] holding
+  /// the decisions' writes: its id, its chat and its transcript's path.
+  /// With `checks`, on `decisionSessions: sessions.call`, the clock at
+  /// 17:00.
+  Future<({String agentId, int chatId, String path})> dueBehindLogin(
+    HeldSessions sessions,
+    String session,
+  ) async {
+    final agent = await idleAgent(session);
+    final login = await idleAgent('$session-login');
+    await writes(agent.path, [
+      claudeApiError(
+        'e1',
+        'API Error: Connection refused',
+        DateTime.utc(2026, 11, 20, 17),
+        error: 'server_error',
+        apiError: 'connection_failed',
+      ),
+    ]);
+    await status(agent.agentId, 'error');
+    await until(() => interruptionOf(agent.chatId) != null);
+    sessions.hold();
+    await writes(login.path, [
+      claudeApiError(
+        'auth',
+        'Invalid API key · Fix external API key',
+        DateTime.utc(2026, 11, 20, 17),
+        error: 'authentication_failed',
+      ),
+    ]);
+    await sessions.held;
+    clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1));
+    return agent;
+  }
+
+  /// Chat [chatId]'s interruption, as its row tells it.
+  Interruption? interruptionOf(int chatId) =>
+      chats.list.rowOf(chatId)?.interruption;
+}
+
+/// Claude's API error line, as Claude Code 2.1.330 ends a turn whose request
+/// failed, once its own retries gave up (claude/connection_lost.jsonl's
+/// line 66, S146's probe): [text] its words, [error] the error's kind,
+/// [apiError] its typed cause, and a usage limit's [resetsAt], in seconds
+/// as Claude's rate limits give it.
+String claudeApiError(
+  String id,
+  String text,
+  DateTime at, {
+  required String error,
+  String? apiError,
+  DateTime? resetsAt,
+}) => jsonEncode({
+  'isSidechain': false,
+  'type': 'assistant',
+  'uuid': id,
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'id': 'msg_$id',
+    'model': '<synthetic>',
+    'usage': {
+      'input_tokens': 0,
+      'cache_creation_input_tokens': 0,
+      'cache_read_input_tokens': 0,
+    },
+    'content': [
+      {'type': 'text', 'text': text},
+    ],
+  },
+  'isApiErrorMessage': true,
+  'error': error,
+  'apiError': ?apiError,
+  if (resetsAt != null)
+    'apiErrorParams': {
+      'rate_limit_info': {'resetsAt': resetsAt.millisecondsSinceEpoch ~/ 1000},
+    },
+});
+
+/// Codex's turn ending on [info], its `codex_error_info`, as Codex 0.169
+/// ends a turn that failed (codex/login_refused.jsonl, S146's probe).
+String codexFailedEnd(DateTime at, Object info) => jsonEncode({
+  'timestamp': at.toUtc().toIso8601String(),
+  'type': 'event_msg',
+  'payload': {
+    'type': 'task_complete',
+    'error': {'codex_error_info': info},
+    'duration_ms': 20000,
+  },
+});
+
+/// Codex's turn ending as it got through.
+String codexTurnEnd(DateTime at) => jsonEncode({
+  'timestamp': at.toUtc().toIso8601String(),
+  'type': 'event_msg',
+  'payload': {'type': 'task_complete', 'duration_ms': 2000},
+});

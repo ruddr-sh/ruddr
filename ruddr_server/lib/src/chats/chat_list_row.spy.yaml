@@ -145,3 +145,11 @@ fields:
   ### listing reads no record. Null until the server has read it since it
   ### started, and from a server before it.
   hasArtifacts: bool?
+  ### Its agent's turn that ended short and Ruddr resumes (S146;
+  ### Chat.interruption): why, since when, how many tries, the next try,
+  ### a usage limit's reset, and since when it waits for you, past the 6
+  ### hours. The interrupted chats' rows, by cause, are the fleet's view
+  ### the status bar's end and the Pause all panel show. While Ruddr
+  ### resumes it, its agent's error is no stop that needs you; once it
+  ### waits for you, it is one. Null for none, and from a server before it.
+  interruption: Interruption?

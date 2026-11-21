@@ -228,6 +228,15 @@ final class DecisionService {
   /// Each chat as its notes' typing ends, hc's answer kept.
   final _typingEnded = StreamController<int>.broadcast(sync: true);
 
+  /// The checks the server opened itself (S146; AutoResume), by their
+  /// rows' ids, as their rows say ([Decision.byServer]), across restarts
+  /// too: your answer settles each, and none of their notes or answers is
+  /// typed into their chat's agent, which never asked.
+  final _serverChecks = <int>{};
+
+  /// Each of the server's own checks as your answer settles it.
+  final _serverChecksAnswered = StreamController<int>.broadcast();
+
   /// The pages (S52), whose writes go with the decisions', and whose notes
   /// reach the agents with them.
   late final pages = PageService._(this);
@@ -320,6 +329,12 @@ final class DecisionService {
       // page's notes go together (S81).
       await pages._start(pageRows);
       _rows.clear();
+      _serverChecks
+        ..clear()
+        ..addAll([
+          for (final row in rows)
+            if (row.byServer == true) row.id!,
+        ]);
       for (final row in rows) {
         final thread = await _threadOf(row);
         _rows[row.id!] = await _summed(
@@ -382,6 +397,7 @@ final class DecisionService {
     await _chatLines.close();
     await _typingEnded.close();
     await _watchCalled.close();
+    await _serverChecksAnswered.close();
   }
 
   /// Opens a decision in [topic] of the caller's project, its version 1
@@ -500,6 +516,76 @@ final class DecisionService {
     });
     final line = '${_idOf(row)} · ${_openedState(row)}';
     return kind == DecisionKind.check ? line : '$line · v${row.latestVersion}';
+  }
+
+  /// Opens the server's own check in chat [chatId] (S146; AutoResume), in
+  /// [topic] of its project, [markdown] its v1: one that waits for you in
+  /// Needs you, answered Done, as `ruddr decision open --check --waits`
+  /// opens one for its agent. Your answer settles it ([serverChecksAnswered]),
+  /// and none of its lines is typed into the chat's agent. Returns its
+  /// row's id.
+  ///
+  /// Throws [AgentException]: `notFound` for a chat that isn't this
+  /// server's; `invalid` for one of no project, or Markdown
+  /// decisionBlocks refuses.
+  Future<int> openServerCheck(
+    int chatId, {
+    required String topic,
+    required String markdown,
+  }) async {
+    final chat = agents?.chat(chatId);
+    if (chat == null) throw _notFound('no chat $chatId');
+    final projectId = chat.projectId;
+    if (projectId == null) throw _invalid('chat $chatId belongs to no project');
+    if (!_topic.hasMatch(topic)) throw _invalid('topic "$topic"');
+    decisionBlocks(markdown, DecisionKind.check, answer: _wordOf(null));
+    final row = await _write(
+      () => _open(
+        Decision(
+          projectId: projectId,
+          topic: topic,
+          code: '',
+          chatId: chatId,
+          state: DecisionState.waiting,
+          kind: DecisionKind.check,
+          checkAnswer: CheckAnswer.done,
+          latestVersion: 1,
+          folder: '',
+          openedAt: _now().toUtc(),
+          byServer: true,
+        ),
+        markdown,
+        const [],
+      ),
+    );
+    _serverChecks.add(row.id!);
+    return row.id!;
+  }
+
+  /// Settles the server's own check [decisionId] (S146): Done, while it's
+  /// open; nothing for one settled, withdrawn or gone.
+  Future<void> settleServerCheck(int decisionId) => _write(() async {
+    await _read.future;
+    final row = _rows[decisionId];
+    if (row == null ||
+        (row.state != DecisionState.waiting &&
+            row.state != DecisionState.notBlocking)) {
+      return;
+    }
+    await _settleOwn(row);
+  });
+
+  /// Each of the server's own checks, by its row's id, as your answer
+  /// settles it (S146).
+  Stream<int> get serverChecksAnswered => _serverChecksAnswered.stream;
+
+  /// [row], the server's own check, settled: Done.
+  Future<void> _settleOwn(Decision row) async {
+    await _addToThread(row, {'kind': 'settle', 'options': <String>[]});
+    await _update(
+      row.copyWith(state: DecisionState.settled, goesOnWith: null),
+      (t) => [t.state, t.goesOnWith],
+    );
   }
 
   /// The word a check of [kind] opened with [word], `--answer`, says its
@@ -1219,7 +1305,9 @@ final class DecisionService {
   /// to be sent with its page's notes (S81).
   bool _owes(int chatId) =>
       _rows.values.any((row) {
-        if (row.chatId != chatId) return false;
+        if (row.chatId != chatId || _serverChecks.contains(row.id)) {
+          return false;
+        }
         final last = _lastNoted[row.id] ?? 0;
         final sendable =
             last > row.sentUpTo && pages._isQuestionWithNotesTogether(row)
@@ -1753,6 +1841,13 @@ final class DecisionService {
         _noteCame(row.chatId);
       }
     }
+    // The server's own check (S146): your answer settles it, and reaches
+    // no agent.
+    if (_serverChecks.contains(row.id)) {
+      await _settleOwn(_rows[row.id]!);
+      if (!_serverChecksAnswered.isClosed) _serverChecksAnswered.add(row.id!);
+      return added;
+    }
     await _told(_rows[row.id]!);
     return added;
   });
@@ -2029,7 +2124,7 @@ final class DecisionService {
     ];
     final upTo = <int, int>{};
     for (final row in _rows.values.toList()) {
-      if (row.chatId != chatId) continue;
+      if (row.chatId != chatId || _serverChecks.contains(row.id)) continue;
       var last = row.watchedUpTo;
       final thread = await _threadOf(row);
       final gone = _deletedIn(thread);

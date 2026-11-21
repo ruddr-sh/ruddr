@@ -21,6 +21,8 @@ agents:
   - startTeam:
   - pauseAll:
   - resumeAll:
+  - resumeInterrupted:
+  - resumeAllInterrupted:
   - models:
   - pick:
   - sendToChat:

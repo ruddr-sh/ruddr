@@ -410,6 +410,30 @@ class EndpointAgents extends _isc.EndpointRef {
     {},
   );
 
+  /// Resume (S146; agents.md, Auto resume): tries chat [chatId]'s
+  /// interrupted agent now, "Continue where you stopped.", a minute after
+  /// another of its cause; one past its 6 hours too, which count again
+  /// from now. Answers once its row says when. Your voice: an agent's
+  /// process is refused (§20, Only the app speaks for you); a chat with no
+  /// interruption is refused as invalid.
+  _ida.Future<void> resumeInterrupted(int chatId) =>
+      caller.callServerEndpoint<void>(
+        'agents',
+        'resumeInterrupted',
+        {'chatId': chatId},
+      );
+
+  /// Resume all now (S146; agents.md, One place for all of them): tries
+  /// every interrupted agent now, those of one cause a minute apart, those
+  /// past their 6 hours too. Answers their chats, in the order they're
+  /// tried, once their rows say when. Your voice, as [resumeInterrupted].
+  _ida.Future<List<int>> resumeAllInterrupted() =>
+      caller.callServerEndpoint<List<int>>(
+        'agents',
+        'resumeAllInterrupted',
+        {},
+      );
+
   /// Each agent's models and efforts, for a chat's card (S85; picker.md,
   /// The lists): the server's settings' (config/models.yaml), each model
   /// by its name, then any model a role's file names that none of them is;
