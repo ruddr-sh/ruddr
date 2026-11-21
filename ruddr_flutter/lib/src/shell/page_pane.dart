@@ -1130,15 +1130,14 @@ class _PagePaneState extends ConsumerState<PagePane>
     // picked thread's is, so you see what you note as you write (L55).
     if (_sheeted &&
         click.rect.bottom >
-            click.viewport.height *
-                (1 - _sheetShareIn(context, click.viewport.height))) {
+            click.viewport.height * (1 - _sheetShareIn(context, _pageRoom))) {
       unawaited(
         _quietly(
           _surface.go(
             null,
             path: click.path,
             text: click.text,
-            covered: _sheetShareIn(context, click.viewport.height),
+            covered: _sheetShareIn(context, _pageRoom),
           ),
           'while taking a page to a note',
         ),
@@ -1507,15 +1506,12 @@ class _PagePaneState extends ConsumerState<PagePane>
                     color: palette.well,
                     child: Listener(
                       onPointerDown: _pageDown,
-                      // On the phone, the page is laid out at the screen's own
-                      // width and drawn at its own pixels, as the phone's
-                      // browser does, under none of the app's zoom.
-                      child: phone
-                          ? Zoom(
-                              factor: 1 / Zoom.factorOf(context),
-                              child: surface,
-                            )
-                          : surface,
+                      // The page is laid out at the screen's own width and
+                      // drawn at its own pixels, as a browser shows it at
+                      // 100%, under none of the app's zoom: the phone's
+                      // (L56) and the desktop's (pages.md, *A page at
+                      // 100%*; L189).
+                      child: Unzoomed(child: surface),
                     ),
                   );
                   // In the sheet, what it holds: a new note, as it's written,

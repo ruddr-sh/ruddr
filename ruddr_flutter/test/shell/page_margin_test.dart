@@ -73,9 +73,16 @@ FakeBackend unreadBackend({
   questions: [PagesPage.p9],
 );
 
-/// Where [rect] in the page's window is in the app's.
-Rect onScreen(WidgetTester tester, Rect rect) =>
-    rect.shift(tester.getTopLeft(thePage));
+/// Where [rect] in the page's window is in the app's, as the window draws
+/// the page: at the screen's own pixels on a desktop's window, under none
+/// of its zoom (L189).
+Rect onScreen(WidgetTester tester, Rect rect) {
+  final page = tester.renderObject<RenderBox>(thePage);
+  return Rect.fromPoints(
+    page.localToGlobal(rect.topLeft),
+    page.localToGlobal(rect.bottomRight),
+  );
+}
 
 /// The light line from the focused card, as it paints now: where it ends,
 /// on the page, and how much of its ink shows, 1 for all of it; null while
@@ -89,7 +96,9 @@ Rect onScreen(WidgetTester tester, Rect rect) =>
       if (method != #drawCircle) return false;
       final paint = arguments[2] as Paint;
       painted = (
-        end: tester.getTopLeft(line) + (arguments[0] as Offset),
+        end: tester
+            .renderObject<RenderBox>(line)
+            .localToGlobal(arguments[0] as Offset),
         shown: paint.color.a / ink.a,
       );
       return true;

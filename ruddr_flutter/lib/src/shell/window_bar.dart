@@ -79,8 +79,7 @@ class WindowButtons extends StatelessWidget {
         WindowCorner._maybeOf(context)?.open ?? kAlwaysCompleteAnimation;
     // Undoing the desktop's zoom, what's under it is drawn in the window's
     // own pixels.
-    return Zoom(
-      factor: 1 / Zoom.factorOf(context),
+    return Unzoomed(
       child: SizedBox.fromSize(
         size: size,
         child: AnimatedBuilder(

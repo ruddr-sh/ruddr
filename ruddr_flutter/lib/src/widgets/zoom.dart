@@ -44,6 +44,19 @@ class Zoom extends StatelessWidget {
   }
 }
 
+/// [child] drawn at the window's own size, every [Zoom] over it undone: laid
+/// out in as many points as the window's pixels a point give it, and drawn
+/// at the screen's pixels, as a browser draws a page at 100% (L56, L189).
+class Unzoomed extends StatelessWidget {
+  const Unzoomed({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Zoom(factor: 1 / Zoom.factorOf(context), child: child);
+}
+
 /// How many times its size everything under it is drawn, by every [Zoom].
 class _ZoomScope extends InheritedWidget {
   const _ZoomScope({required this.factor, required super.child});

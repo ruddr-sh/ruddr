@@ -134,10 +134,19 @@ class FakePageSurface implements PageSurface {
   /// Each size the page was laid out at, in turn.
   final sizes = <Size>[];
 
+  /// Where each press on the page landed, in its own pixels, as its window
+  /// reads the pointer.
+  final presses = <Offset>[];
+
   /// As a page's window does, a new size has it tell where its elements
   /// are.
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (event) => presses.add(event.localPosition),
+    child: _drawn(),
+  );
+
+  Widget _drawn() => LayoutBuilder(
     builder: (context, room) {
       final resized = sizes.isNotEmpty && sizes.last != room.biggest;
       sizes.add(room.biggest);

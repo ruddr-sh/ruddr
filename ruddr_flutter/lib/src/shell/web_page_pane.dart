@@ -25,6 +25,7 @@ import '../widgets/popover.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/zoom.dart';
 import 'chat_links.dart';
 import 'chat_pages.dart' show ListedRow;
 import 'decisions_state.dart';
@@ -150,12 +151,15 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
                             container: true,
                             label: 'The web page',
                             // Each page's own view, as it was left; a new
-                            // one once its renderer went (A93).
-                            child: KeyedSubtree(
-                              key: ObjectKey(surface),
-                              child:
-                                  surface?.build(context) ??
-                                  const SizedBox.expand(),
+                            // one once its renderer went (A93). At 100%,
+                            // as an agent's page is (L189).
+                            child: Unzoomed(
+                              child: KeyedSubtree(
+                                key: ObjectKey(surface),
+                                child:
+                                    surface?.build(context) ??
+                                    const SizedBox.expand(),
+                              ),
                             ),
                           ),
                         ),

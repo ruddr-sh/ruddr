@@ -19,7 +19,7 @@ import '../support/pages.dart';
 import '../support/side_lines.dart';
 import '../support/selection.dart' show paragraphOf;
 import 'page_docked_test.dart' show n4Docked;
-import 'page_margin_test.dart' show twoNotesBackend, webWith;
+import 'page_margin_test.dart' show onScreen, twoNotesBackend, webWith;
 
 // A page beside its margin (the owner, 2026-11-12: "Scroll on the margin
 // panel that holds threads should work too. Put the scrollbar to the right
@@ -246,10 +246,10 @@ void main() {
       await tester.sendEventToBinding(pad.panZoomEnd());
       await tester.pump();
 
-      // The page's pixels a point of the window's, under its zoom.
-      final scale = tester.getSize(thePage).width / web.shown.sizes.last.width;
+      // How far down the window a pixel of the page's own is drawn.
+      final pixel = onScreen(tester, const Rect.fromLTWH(0, 0, 1, 1)).height;
       final scrolled = web.shown.scrolledDown.single;
-      expect(scrolled.by, moreOrLessEquals(30 / Shell.zoom / scale));
+      expect(scrolled.by, moreOrLessEquals(30 / pixel));
       expect(scrolled.glides, isFalse);
     });
   });
@@ -316,7 +316,16 @@ void main() {
       await letPageSettle(tester);
 
       final bar = tester.widget<QuietScrollbar>(marginBar).controller;
-      expect(bar.position.pixels, moreOrLessEquals(web.shown.y));
+      // As far as the window draws the page's scroll, in the bar's points.
+      final scrolled = onScreen(tester, Rect.fromLTWH(0, 0, 1, web.shown.y));
+      final barBox = tester.renderObject<RenderBox>(marginBar);
+      expect(
+        bar.position.pixels,
+        moreOrLessEquals(
+          barBox.globalToLocal(scrolled.bottomLeft).dy -
+              barBox.globalToLocal(scrolled.topLeft).dy,
+        ),
+      );
       expect(bar.position.maxScrollExtent, greaterThan(bar.position.pixels));
     });
 
