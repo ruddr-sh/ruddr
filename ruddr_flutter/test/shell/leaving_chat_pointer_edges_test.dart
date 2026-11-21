@@ -14,9 +14,10 @@ import '../support/phone.dart';
 import 'chat_keyboard_races_test.dart' as races;
 import 'leaving_chat_clicks_test.dart' as clicks;
 import 'screen_lifecycle_test.dart' as screens;
+import '../support/terminal.dart';
 
-/// Opens [chat]'s screen in the phone's frame.
-Future<void> showPhoneScreen(
+/// Opens [chat]'s screen in the phone's frame, and takes its keys.
+Future<void> showPhoneScreenWithKeys(
   WidgetTester tester,
   FakeBackend backend, {
   required ChatId chat,
@@ -31,6 +32,7 @@ Future<void> showPhoneScreen(
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();
+  await takeTheKeys(tester);
 }
 
 /// A point in Send's enlarged touch area, outside its drawn disc.
@@ -40,12 +42,12 @@ Offset besideSend(WidgetTester tester) {
 }
 
 void main() {
-  testWidgets('Given ls typed in a phone screen, '
+  testWidgets('Given ls typed in a phone screen, its keys taken, '
       'when Send is pressed beside its disc and the screen closes before release, '
       'then no key reaches the agent.', (tester) async {
     final backend = FakeBackend(chats: [FailedState.blocked])
       ..screens[ChatState.retryFix.id] = FailedState.screen;
-    await showPhoneScreen(tester, backend, chat: ChatState.retryFix.id);
+    await showPhoneScreenWithKeys(tester, backend, chat: ChatState.retryFix.id);
     await tester.enterText(screens.typingField, 'ls');
     await tester.pump();
     final store = ProviderScope.containerOf(
@@ -62,12 +64,12 @@ void main() {
     expect(backend.pressed, isEmpty);
   });
 
-  testWidgets('Given ls typed in a phone screen, '
+  testWidgets('Given ls typed in a phone screen, its keys taken, '
       'when Send is tapped beside its disc while the screen stays open, '
       'then ls and Enter reach the agent.', (tester) async {
     final backend = FakeBackend(chats: [FailedState.blocked])
       ..screens[ChatState.retryFix.id] = FailedState.screen;
-    await showPhoneScreen(tester, backend, chat: ChatState.retryFix.id);
+    await showPhoneScreenWithKeys(tester, backend, chat: ChatState.retryFix.id);
     await tester.enterText(screens.typingField, 'ls');
     await tester.pump();
 
@@ -102,12 +104,12 @@ void main() {
     expect(store.read(newChatProvider)!.kind, AgentKind.claude);
   });
 
-  testWidgets('Given ls typed in a phone screen, '
+  testWidgets('Given ls typed in a phone screen, its keys taken, '
       'when Send is pressed beside its disc and released as the screen fades away, '
       'then no key reaches the agent.', (tester) async {
     final backend = FakeBackend(chats: [FailedState.blocked])
       ..screens[ChatState.retryFix.id] = FailedState.screen;
-    await showPhoneScreen(tester, backend, chat: ChatState.retryFix.id);
+    await showPhoneScreenWithKeys(tester, backend, chat: ChatState.retryFix.id);
     await tester.enterText(screens.typingField, 'ls');
     await tester.pump();
     final store = ProviderScope.containerOf(
@@ -125,12 +127,12 @@ void main() {
     expect(backend.pressed, isEmpty);
   });
 
-  testWidgets('Given ls typed in a phone screen, '
+  testWidgets('Given ls typed in a phone screen, its keys taken, '
       'when its screen closes and Send is tapped beside its disc before the next frame, '
       'then no key reaches the agent.', (tester) async {
     final backend = FakeBackend(chats: [FailedState.blocked])
       ..screens[ChatState.retryFix.id] = FailedState.screen;
-    await showPhoneScreen(tester, backend, chat: ChatState.retryFix.id);
+    await showPhoneScreenWithKeys(tester, backend, chat: ChatState.retryFix.id);
     await tester.enterText(screens.typingField, 'ls');
     await tester.pump();
     final point = besideSend(tester);

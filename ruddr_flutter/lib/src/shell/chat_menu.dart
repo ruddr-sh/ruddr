@@ -27,6 +27,7 @@ import '../widgets/tip.dart';
 import 'call_toast.dart';
 import 'chat_list.dart';
 import 'chat_threads.dart' show newThreadAskProvider;
+import 'live_terminal.dart' show hasLiveTerminal;
 import 'decisions_state.dart' show panelOwnerProvider, sidePanelProvider;
 import 'open_chat.dart';
 import 'pause.dart';
@@ -148,6 +149,14 @@ class ChatActions {
   /// hold no change of its own yet, says why in the menu's toast, in the
   /// server's words.
   void review(ChatId chat) => _openReview(chat);
+
+  /// Terminal (A124; shell.md, *The agent's live terminal*): shows
+  /// [chat], then its agent's live terminal in its thread's place, as Open
+  /// screen on an Allow?'s card does, on both devices.
+  void terminal(ChatId chat) {
+    _ref.read(openChatIdProvider.notifier).open(chat);
+    _ref.read(openScreenProvider.notifier).open(chat);
+  }
 
   /// Review on a unit's card in the state strip (A117; review.md, *Round
   /// 3*, a team's work): opens coordinator [chat]'s team's review, given
@@ -321,8 +330,9 @@ Chat? _chatIn(List<Chat>? chats, ChatId chat) =>
 /// thread (threads.md, L162), New page, Rename, Role…, which opens its
 /// menu ([onRole]; A119), Save as a template… for a coordinator with
 /// members, which asks in its sheet ([onSaveAsTemplate]), Start fresh,
-/// Review its work (A116), Pause or Resume as its header's
-/// Pause offers them, then under a line Archive, and Delete… in red, which
+/// Review its work (A116), Terminal while its agent has one (A124), Pause
+/// or Resume as its header's Pause offers them, then under a line Archive,
+/// and Delete… in red, which
 /// asks in Delete's sheet first ([onDelete]). An archived chat's holds
 /// Reopen and Delete… (the Overview's `.arm`). Each item closes it. On the
 /// phone's sheet the chat's name and its project title it (design page 21,
@@ -461,6 +471,14 @@ class ChatMenuPanel extends ConsumerWidget {
         label: 'Review its work',
         onTap: then(() => actions.review(chat.id)),
       ),
+      // Its agent's live terminal, while it has one (A124).
+      if (hasLiveTerminal(chat))
+        MenuItem(
+          glyph: Glyphs.terminal,
+          label: 'Terminal',
+          keys: Keys.terminal,
+          onTap: then(() => actions.terminal(chat.id)),
+        ),
       ?pause,
     ];
     final archive = MenuItem(

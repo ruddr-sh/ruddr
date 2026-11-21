@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
@@ -18,19 +16,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
-
-class PendingScreens extends FakeBackend {
-  PendingScreens({super.chats});
-
-  final reads = <Completer<ScreenText>>[];
-
-  @override
-  Future<ScreenText> screen(ChatId chat) {
-    final read = Completer<ScreenText>();
-    reads.add(read);
-    return read.future;
-  }
-}
+import '../support/terminal.dart';
 
 Finder onScreen(Finder finder) =>
     find.descendant(of: find.byType(EmergencyScreen), matching: finder);
@@ -38,11 +24,14 @@ Finder onScreen(Finder finder) =>
 Finder row(String label) =>
     find.ancestor(of: find.text(label), matching: find.byType(ChatRow));
 
-Finder terminalText(String text) => onScreen(
-  find.byWidgetPredicate(
-    (widget) => widget is RichText && widget.text.toPlainText() == text,
-  ),
-);
+/// The agent's screen pushed over its chat.
+Finder get emergency => find.byType(EmergencyScreen);
+
+/// Takes the keys of the agent's screen and lets them come in.
+Future<void> takeKeys(WidgetTester tester) async {
+  await tester.tap(onScreen(find.text('Take the keys')));
+  await settle(tester);
+}
 
 void main() {
   testWidgets('Given reduced motion and an emergency screen over its chat, '
@@ -99,41 +88,43 @@ void main() {
     );
   });
 
-  testWidgets('Given an unsent terminal line under a Ctrl+C question, '
-      'when Cancel is pressed and then Esc is tapped, '
-      'then the line is retained and Esc works without sending Ctrl+C.', (
-    tester,
-  ) async {
-    setPhoneDrawingSize(tester);
-    final backend = FakeBackend(chats: [FailedState.blocked])
-      ..screens[ChatState.retryFix.id] = FailedState.screen;
-    await pumpApp(tester, backend: backend);
-    await tester.tap(row('Retry fix · pebble_sync'));
-    await settle(tester);
-    await tester.tap(find.text('Open screen'));
-    await settle(tester);
-    await tester.enterText(onScreen(find.byType(EditableText)), 'keep this');
-    await tester.tap(onScreen(find.text('Ctrl+C')));
-    await settle(tester);
+  testWidgets(
+    'Given an unsent terminal line under a Ctrl+C question, its keys taken, '
+    'when Cancel is pressed and then Esc is tapped, '
+    'then the line is retained and Esc works without sending Ctrl+C.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      final backend = FakeBackend(chats: [FailedState.blocked])
+        ..screens[ChatState.retryFix.id] = FailedState.screen;
+      await pumpApp(tester, backend: backend);
+      await tester.tap(row('Retry fix · pebble_sync'));
+      await settle(tester);
+      await tester.tap(find.text('Open screen'));
+      await settle(tester);
+      await takeKeys(tester);
+      await tester.enterText(onScreen(find.byType(EditableText)), 'keep this');
+      await tester.tap(onScreen(find.text('Ctrl+C')));
+      await settle(tester);
 
-    await tester.tap(onScreen(find.text('Cancel')));
-    await settle(tester);
-    await tester.tap(onScreen(find.text('Esc')));
-    await tester.pump();
+      await tester.tap(onScreen(find.text('Cancel')));
+      await settle(tester);
+      await tester.tap(onScreen(find.text('Esc')));
+      await tester.pump();
 
-    expect(
-      tester
-          .widget<EditableText>(onScreen(find.byType(EditableText)))
-          .controller
-          .text,
-      'keep this',
-    );
-    expect(backend.pressed, [(ChatState.retryFix.id, 'esc')]);
-  });
+      expect(
+        tester
+            .widget<EditableText>(onScreen(find.byType(EditableText)))
+            .controller
+            .text,
+        'keep this',
+      );
+      expect(backend.pressed, [(ChatState.retryFix.id, 'esc')]);
+    },
+  );
 
   testWidgets('Given an agent screen containing eighty lines, '
-      'when its text is dragged upwards, '
-      'then the text scrolls vertically without sending a key.', (
+      'when its terminal is dragged downwards, '
+      'then it scrolls back through its earlier lines without sending a key.', (
     tester,
   ) async {
     setPhoneDrawingSize(tester);
@@ -147,27 +138,22 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Open screen'));
     await settle(tester);
-    final words = terminalText(text);
-    final before = tester.getTopLeft(words);
-    final viewport = onScreen(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is SingleChildScrollView &&
-            widget.scrollDirection == Axis.vertical,
-      ),
-    );
+    final before = terminalCell(tester, emergency, line: 0, column: 0).dy;
 
-    await tester.drag(viewport, const Offset(0, -200));
+    await tester.drag(terminalIn(emergency), const Offset(0, 200));
     await settle(tester);
 
-    expect(tester.getTopLeft(words).dy, lessThan(before.dy));
+    expect(
+      terminalCell(tester, emergency, line: 0, column: 0).dy,
+      greaterThan(before),
+    );
     expect(backend.pressed, isEmpty);
   });
 
   testWidgets(
-    'Given an emergency screen with its controls below the text, '
+    'Given an emergency screen, its keys taken, with its controls below its terminal, '
     'when a keyboard takes 300 logical pixels, '
-    'then only the text gives up height and the field rises with the keyboard.',
+    'then only the terminal gives up height and the field rises with the keyboard.',
     (tester) async {
       setPhoneDrawingSize(tester);
       final backend = FakeBackend(chats: [FailedState.blocked])
@@ -177,21 +163,15 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Open screen'));
       await settle(tester);
-      final viewport = onScreen(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is SingleChildScrollView &&
-              widget.scrollDirection == Axis.vertical,
-        ),
-      );
-      final before = tester.getRect(viewport);
+      await takeKeys(tester);
+      final before = terminalShows(tester, emergency);
       final send = onScreen(find.byType(SendButton));
       final sendBefore = tester.getRect(send);
 
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await tester.pump();
 
-      final after = tester.getRect(viewport);
+      final after = terminalShows(tester, emergency);
       expect(after.topLeft, before.topLeft);
       expect(after.height, moreOrLessEquals(before.height - 300));
       expect(tester.getRect(send).size, sendBefore.size);
@@ -202,52 +182,50 @@ void main() {
     },
   );
 
-  testWidgets('Given an emergency screen in a window 360 logical pixels tall, '
-      'when a keyboard leaves it just the room it needs at the least, '
-      'then its app bar and where you type both show whole.', (tester) async {
-    setWindowSize(tester, const Size(412, 360));
-    final backend = FakeBackend(chats: [FailedState.blocked])
-      ..screens[ChatState.retryFix.id] = FailedState.screen;
-    await pumpApp(tester, backend: backend);
-    await tester.tap(row('Retry fix · pebble_sync'));
-    await settle(tester);
-    await tester.tap(find.text('Open screen'));
-    await settle(tester);
-    final bar = onScreen(find.byType(PhoneAppBar));
-    final typing = onScreen(find.byType(EditableText));
-    final beforeBar = tester.getRect(bar);
-    final beforeTyping = tester.getSize(typing);
-    final terminal = onScreen(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is SingleChildScrollView &&
-            widget.scrollDirection == Axis.vertical,
-      ),
-    );
-    final terminalHeight = tester.getSize(terminal).height;
+  testWidgets(
+    'Given an emergency screen, its keys taken, in a window 360 logical pixels tall, '
+    'when a keyboard leaves it just the room it needs at the least, '
+    'then its app bar and where you type both show whole.',
+    (tester) async {
+      setWindowSize(tester, const Size(412, 360));
+      final backend = FakeBackend(chats: [FailedState.blocked])
+        ..screens[ChatState.retryFix.id] = FailedState.screen;
+      await pumpApp(tester, backend: backend);
+      await tester.tap(row('Retry fix · pebble_sync'));
+      await settle(tester);
+      await tester.tap(find.text('Open screen'));
+      await settle(tester);
+      await takeKeys(tester);
+      final bar = onScreen(find.byType(PhoneAppBar));
+      final typing = onScreen(find.byType(EditableText));
+      final beforeBar = tester.getRect(bar);
+      final beforeTyping = tester.getSize(typing);
+      final terminalHeight = terminalShows(tester, emergency).height;
 
-    // The keyboard takes exactly the room that the terminal can give up.
-    tester.view.viewInsets = FakeViewPadding(bottom: terminalHeight);
-    await tester.pump();
+      // The keyboard takes exactly the room that the terminal can give up.
+      tester.view.viewInsets = FakeViewPadding(bottom: terminalHeight);
+      await tester.pump();
 
-    expect(tester.takeException(), isNull);
-    expect(tester.getRect(bar), beforeBar);
-    expect(tester.getSize(typing), beforeTyping);
-    expect(
-      tester.getRect(typing).bottom,
-      lessThanOrEqualTo(
-        tester.view.physicalSize.height - tester.view.viewInsets.bottom,
-      ),
-    );
-  });
+      expect(tester.takeException(), isNull);
+      expect(tester.getRect(bar), beforeBar);
+      expect(tester.getSize(typing), beforeTyping);
+      expect(
+        tester.getRect(typing).bottom,
+        lessThanOrEqualTo(
+          tester.view.physicalSize.height - tester.view.viewInsets.bottom,
+        ),
+      );
+    },
+  );
 
-  testWidgets('Given an emergency screen with its first read still pending, '
-      'when it is closed before that read finishes, '
-      'then the late read neither rebuilds the screen nor starts more reads.', (
+  testWidgets('Given an emergency screen over its chat, '
+      'when it is closed and its agent prints on its terminal after, '
+      'then nothing breaks, and its terminal is watched no more.', (
     tester,
   ) async {
     setPhoneDrawingSize(tester);
-    final backend = PendingScreens(chats: [FailedState.blocked]);
+    final backend = FakeBackend(chats: [FailedState.blocked])
+      ..screens[ChatState.retryFix.id] = FailedState.screen;
     await pumpApp(tester, backend: backend);
     await tester.tap(row('Retry fix · pebble_sync'));
     await settle(tester);
@@ -256,18 +234,17 @@ void main() {
 
     await tester.tap(onScreen(findGlyph(Glyphs.back)));
     await settle(tester);
-    backend.reads.single.complete(
-      ScreenText(text: 'The task is complete.', readAt: FailedState.drawnAt),
-    );
-    await tester.pump(const Duration(seconds: 3));
+    backend.printOnTerminal(ChatState.retryFix.id, '\r\nThe task is complete.');
+    await tester.pump();
+    await tester.pump();
 
     expect(tester.takeException(), isNull);
     expect(find.byType(EmergencyScreen), findsNothing);
-    expect(backend.reads, hasLength(1));
+    expect(backend.watchingTerminal[ChatState.retryFix.id], 0);
   });
 
   testWidgets(
-    'Given unsent terminal text belonging to Retry fix, '
+    'Given unsent terminal text belonging to Retry fix, typed once its keys were taken, '
     'when another chat screen is visited before returning, '
     'then Retry fix retains its text without sharing it with the other chat.',
     (tester) async {
@@ -288,6 +265,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Open screen'));
       await settle(tester);
+      await takeKeys(tester);
       await tester.enterText(
         onScreen(find.byType(EditableText)),
         'first draft',
@@ -301,6 +279,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Open screen'));
       await settle(tester);
+      await takeKeys(tester);
       final otherText = tester
           .widget<EditableText>(onScreen(find.byType(EditableText)))
           .controller
@@ -317,6 +296,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Open screen'));
       await settle(tester);
+      await takeKeys(tester);
 
       expect(otherText, isEmpty);
       expect(

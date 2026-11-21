@@ -19,19 +19,26 @@ Duration backoff(int attempt) {
 /// what the server sends a new watcher, such as its snapshot or `resync`.
 ///
 /// The server's own errors, such as a chat it doesn't have, end the stream:
-/// opening it again would bring them again. With [dropped], each drop, and
+/// opening it again would bring them again. One [transient] names, as hc's
+/// connection gone, passes, and is a drop. With [dropped], each drop, and
 /// each opening that fails after it, says so with its event, ahead of the
-/// wait.
+/// wait. An event [last] says is the last, as a terminal's end, ends the
+/// stream after it: there's nothing to open again.
 Stream<T> reconnecting<T>(
   Stream<T> Function() open, {
   Duration Function(int attempt) wait = backoff,
   T Function()? dropped,
+  bool Function(T event)? last,
+  bool Function(wire.AgentException error)? transient,
 }) => Stream.multi((listener) {
   StreamSubscription<T>? current;
   Timer? waiting;
   var attempt = 0;
   var over = false;
   late final void Function() connect;
+
+  bool ends(Object error) =>
+      error is wire.AgentException && !(transient?.call(error) ?? false);
 
   void again() {
     if (over) return;
@@ -51,18 +58,17 @@ Stream<T> reconnecting<T>(
     final Stream<T> stream;
     try {
       stream = open();
-    } on wire.AgentException catch (error, stack) {
-      return end(error, stack);
-    } catch (_) {
-      return again();
+    } catch (error, stack) {
+      return ends(error) ? end(error, stack) : again();
     }
     current = stream.listen(
       (event) {
         attempt = 0;
         listener.add(event);
+        if (last?.call(event) ?? false) end();
       },
       onError: (Object error, StackTrace stack) {
-        if (error is wire.AgentException) end(error, stack);
+        if (ends(error)) end(error, stack);
       },
       onDone: () {
         if (!over) again();

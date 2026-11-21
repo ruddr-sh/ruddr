@@ -75,8 +75,8 @@ abstract interface class ServerApi {
   /// `approvals.answer(approvalId, allow)`.
   Future<wire.ApprovalAnswer> answer(String approvalId, {required bool allow});
 
-  /// `agents.screen(agentId)`.
-  Future<wire.ScreenView> screen(String agentId);
+  /// `agents.terminal(chatId, drawn)` (S142).
+  Stream<wire.TerminalEvent> terminal(int chatId, Stream<int> drawn);
 
   /// `agents.keys(agentId, key)`.
   Future<void> keys(String agentId, String key);
@@ -702,8 +702,8 @@ class ClientApi implements ServerApi {
   }) => client.approvals.answer(approvalId, allow);
 
   @override
-  Future<wire.ScreenView> screen(String agentId) =>
-      client.agents.screen(agentId);
+  Stream<wire.TerminalEvent> terminal(int chatId, Stream<int> drawn) =>
+      _watched(() => client.agents.terminal(chatId, drawn));
 
   @override
   Future<void> keys(String agentId, String key) =>

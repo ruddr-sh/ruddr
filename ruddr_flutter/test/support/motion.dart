@@ -168,6 +168,17 @@ Future<int> framesAskedOver(WidgetTester tester, Duration time) async {
   return asked;
 }
 
+/// How opaque what [finder] finds is drawn, through every fade and every
+/// opacity around it.
+double drawnOpacityOf(WidgetTester tester, Finder finder) {
+  var opacity = opacityOf(tester, finder);
+  tester.element(finder).visitAncestorElements((ancestor) {
+    if (ancestor.widget case Opacity(opacity: final value)) opacity *= value;
+    return true;
+  });
+  return opacity;
+}
+
 /// How opaque what [finder] finds is drawn, through every fade around it.
 double opacityOf(WidgetTester tester, Finder finder) {
   final element = tester.element(finder);

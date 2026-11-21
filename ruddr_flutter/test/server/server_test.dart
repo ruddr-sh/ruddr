@@ -3,12 +3,14 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/server_api.dart';
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/live_terminal.dart';
 import 'package:ruddr_flutter/src/model/role.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -159,24 +161,34 @@ void main() {
   test(
     'Given the server on a free port over a scratch core with a fake Claude, '
     'when you send a message to a chat\'s agent, '
-    'then its screen shows the agent got it.',
+    'then its live terminal prints that the agent got it.',
     () async {
       final chat = await startReady(
         await folderFor('send'),
         'Hello.',
         seed: 'as56',
       );
+      final drawn = StreamController<int>();
+      addTearDown(drawn.close);
+      final printed = StringBuffer();
+      final got = Completer<void>();
+      var bytesDrawn = 0;
+      final watch = backend.terminal(chat, drawn.stream).listen((event) {
+        if (event case TerminalOutput(:final bytes)) {
+          printed.write(utf8.decode(bytes, allowMalformed: true));
+          drawn.add(bytesDrawn += bytes.length);
+          if ('$printed'.contains('got: Both widths, please.') &&
+              !got.isCompleted) {
+            got.complete();
+          }
+        }
+      });
+      addTearDown(watch.cancel);
 
       await backend.send(chat, 'Both widths, please.');
+      await got.future.timeout(patience, onTimeout: () {});
 
-      final deadline = DateTime.now().add(patience);
-      var screen = '';
-      while (DateTime.now().isBefore(deadline) &&
-          !screen.contains('got: Both widths, please.')) {
-        screen = (await backend.screen(chat)).text;
-        await Future<void>.delayed(const Duration(milliseconds: 200));
-      }
-      expect(screen, contains('got: Both widths, please.'));
+      expect('$printed', contains('got: Both widths, please.'));
     },
   );
 

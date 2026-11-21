@@ -259,67 +259,74 @@ void main() {
         );
       });
 
-      group('and Retry fix\'s agent\'s screen open over its chat,', () {
-        testWidgets(
-          'when the keyboard comes up 200 px tall, '
-          'then where you type to the agent stands on it, with the room under it that it had over the gesture bar.',
-          (tester) async {
-            setSideways(tester);
-            final backend = FakeBackend(
-              chats: FailedState.atRest(FailedState.blocked),
-              threads: {ChatState.retryFix.id: FailedState.thread},
-            )..screens[ChatState.retryFix.id] = FailedState.screen;
-            await pumpApp(tester, backend: backend);
-            openChat(tester, ChatState.retryFix.id);
-            await settle(tester);
-            await tester.tap(find.text('Open screen'));
-            await settle(tester);
-            final row = find.byType(ScreenTypeRow);
-            final room = restingFoot - tester.getRect(row).bottom;
+      group(
+        'and Retry fix\'s agent\'s screen open over its chat, its keys taken,',
+        () {
+          testWidgets(
+            'when the keyboard comes up 200 px tall, '
+            'then where you type to the agent stands on it, with the room under it that it had over the gesture bar.',
+            (tester) async {
+              setSideways(tester);
+              final backend = FakeBackend(
+                chats: FailedState.atRest(FailedState.blocked),
+                threads: {ChatState.retryFix.id: FailedState.thread},
+              )..screens[ChatState.retryFix.id] = FailedState.screen;
+              await pumpApp(tester, backend: backend);
+              openChat(tester, ChatState.retryFix.id);
+              await settle(tester);
+              await tester.tap(find.text('Open screen'));
+              await settle(tester);
+              await tester.tap(find.text('Take the keys'));
+              await settle(tester);
+              final row = find.byType(ScreenTypeRow);
+              final room = restingFoot - tester.getRect(row).bottom;
 
-            setKeyboard(tester, 200);
-            await tester.pump();
+              setKeyboard(tester, 200);
+              await tester.pump();
 
-            expect(
-              sideways.height - 200 - tester.getRect(row).bottom,
-              moreOrLessEquals(room),
-            );
-          },
-        );
+              expect(
+                sideways.height - 200 - tester.getRect(row).bottom,
+                moreOrLessEquals(room),
+              );
+            },
+          );
 
-        testWidgets(
-          'and the keyboard up 200 px tall, '
-          'when you tap Ctrl+C, '
-          'then its question, in the place where you type, lies above the keyboard.',
-          (tester) async {
-            setSideways(tester);
-            final backend = FakeBackend(
-              chats: FailedState.atRest(FailedState.blocked),
-              threads: {ChatState.retryFix.id: FailedState.thread},
-            )..screens[ChatState.retryFix.id] = FailedState.screen;
-            await pumpApp(tester, backend: backend);
-            openChat(tester, ChatState.retryFix.id);
-            await settle(tester);
-            await tester.tap(find.text('Open screen'));
-            await settle(tester);
-            setKeyboard(tester, 200);
-            await tester.pump();
+          testWidgets(
+            'and the keyboard up 200 px tall, '
+            'when you tap Ctrl+C, '
+            'then its question, in the place where you type, lies above the keyboard.',
+            (tester) async {
+              setSideways(tester);
+              final backend = FakeBackend(
+                chats: FailedState.atRest(FailedState.blocked),
+                threads: {ChatState.retryFix.id: FailedState.thread},
+              )..screens[ChatState.retryFix.id] = FailedState.screen;
+              await pumpApp(tester, backend: backend);
+              openChat(tester, ChatState.retryFix.id);
+              await settle(tester);
+              await tester.tap(find.text('Open screen'));
+              await settle(tester);
+              await tester.tap(find.text('Take the keys'));
+              await settle(tester);
+              setKeyboard(tester, 200);
+              await tester.pump();
 
-            await tester.tap(
-              find.descendant(
-                of: find.byType(EmergencyScreen),
-                matching: find.text('Ctrl+C'),
-              ),
-            );
-            await settle(tester);
+              await tester.tap(
+                find.descendant(
+                  of: find.byType(EmergencyScreen),
+                  matching: find.text('Ctrl+C'),
+                ),
+              );
+              await settle(tester);
 
-            expect(
-              tester.getRect(find.byType(AskCtrlC)).bottom,
-              lessThanOrEqualTo(sideways.height - 200),
-            );
-          },
-        );
-      });
+              expect(
+                tester.getRect(find.byType(AskCtrlC)).bottom,
+                lessThanOrEqualTo(sideways.height - 200),
+              );
+            },
+          );
+        },
+      );
     },
   );
 

@@ -305,9 +305,7 @@ void main() {
       await deliver(tester);
 
       expect(
-        inScreenView(
-          'Retry fix · pebble_sync · working · screen text from 1 s ago',
-        ),
+        inScreenView('Retry fix · pebble_sync · working'),
         findsOneWidget,
       );
     },

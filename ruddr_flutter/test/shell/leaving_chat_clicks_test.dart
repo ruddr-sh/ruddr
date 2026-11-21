@@ -134,13 +134,13 @@ void main() {
     expect(backend.sent, isEmpty);
   });
 
-  testWidgets('Given ls typed in Retry fix\'s screen, '
+  testWidgets('Given ls typed in Retry fix\'s screen, its keys taken, '
       'when you go back to the chat and click the screen\'s Send before the next frame, '
       'then nothing goes to its agent.', (tester) async {
     final backend = FakeBackend(chats: [FailedState.blocked])
       ..screens[ChatState.retryFix.id] = FailedState.screen;
     await pumpApp(tester, backend: backend);
-    await screens.showScreen(tester, ChatState.retryFix.id);
+    await screens.showScreenWithKeys(tester, ChatState.retryFix.id);
     await tester.enterText(screens.typingField, 'ls');
     await tester.pump();
 

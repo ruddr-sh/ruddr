@@ -17,8 +17,8 @@ Finder onScreen(Finder finder) =>
 Finder get typeField => onScreen(find.byType(EditableText));
 
 /// Pushes Retry fix's chat and then its agent's screen, from Open screen on
-/// its card, types [line] where you type, with the keyboard up, and taps
-/// Ctrl+C, whose question asks in that place.
+/// its card, takes its keys, types [line] where you type, with the keyboard
+/// up, and taps Ctrl+C, whose question asks in that place.
 Future<void> askOverLine(
   WidgetTester tester,
   FakeBackend backend, {
@@ -35,6 +35,8 @@ Future<void> askOverLine(
   await settle(tester);
   await tester.tap(find.text('Open screen'));
   await settle(tester);
+  await tester.tap(onScreen(find.text('Take the keys')));
+  await settle(tester);
   await tester.showKeyboard(typeField);
   await tester.enterText(typeField, line);
   await tester.tap(onScreen(find.text('Ctrl+C')));
@@ -43,7 +45,7 @@ Future<void> askOverLine(
 
 void main() {
   group(
-    'Given y typed where you type, and Ctrl+C\'s question asking over it,',
+    'Given the keys taken, y typed where you type, and Ctrl+C\'s question asking over it,',
     () {
       testWidgets('when you press the keyboard\'s action key, '
           'then nothing goes to the agent while the question asks.', (

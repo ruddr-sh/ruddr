@@ -3,26 +3,30 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/chat.dart';
+import '../shell/live_terminal.dart';
 import '../shell/screen_view.dart';
-import '../shell/time.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
+import '../widgets/fold.dart';
 import '../widgets/least_height.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
-import '../widgets/wheel_glide.dart';
 import 'app_bar.dart';
 
-/// A stopped agent's screen pushed over its chat (the shell page's phone,
-/// Emergency), from Open screen on its card: the same text as the desktop's
-/// screen view, read every second while it shows, unwrapped so the agent's
-/// layout holds; then the keys a phone's keyboard lacks, one press per tap;
-/// then where you type to the agent, which goes in with Enter. Ctrl+C asks
-/// first, in place of where you type, and the other keys, the keyboard's
-/// included, wait for your answer. It stands on the keyboard when one is up,
-/// and over one that leaves little room it gives way from the top, as the
-/// desktop's screen view does: the screen's text first, then its app bar,
-/// keeping the keys and where you type whole above the keyboard.
+/// An agent's screen pushed over its chat (the shell page's phone,
+/// Emergency; shell.md, *The agent's live terminal*), from Open screen on
+/// its card or Terminal in its menu: the same live terminal as the
+/// desktop's screen view ([TerminalScreen]), unwrapped so the agent's
+/// layout holds. It opens watching only, with Take the keys at its foot;
+/// once you take them, the keys a phone's keyboard lacks open in over where
+/// you type to the agent, one press per tap, and what you type goes in with
+/// Enter. Ctrl+C asks first, in place of where you type, and the other
+/// keys, the keyboard's included, wait for your answer. It stands on the
+/// keyboard when one is up, and over one that leaves little room it gives
+/// way from the top, as the desktop's screen view does: the terminal
+/// first, then its app bar, keeping the keys and where you type whole above
+/// the keyboard.
 class EmergencyScreen extends HookConsumerWidget {
   const EmergencyScreen({super.key, required this.chat});
 
@@ -54,15 +58,10 @@ class EmergencyScreen extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final read = useScreenText(ref, chat.id);
+    final taken = ref.watch(screenKeysTakenProvider);
     final typing = useScreenTyping(ref, chat.id);
     final keys = ref.read(screenKeysProvider(chat.id).notifier);
     final asking = useState(false);
-    // How long ago the text shown was read moves on while reads fail.
-    final now = useTime(
-      ref.watch(clockProvider),
-      (now) => read == null ? null : agoLabelChanges(read.readAt, now),
-    );
 
     void press(String key) {
       if (key == 'ctrl+c') {
@@ -101,12 +100,7 @@ class EmergencyScreen extends HookConsumerWidget {
                   ),
                 ),
                 Text(
-                  [
-                    chat.name,
-                    chat.project,
-                    ?chat.wordShown,
-                    if (read != null) agoLabel(read.readAt, now),
-                  ].join(' · '),
+                  [chat.name, chat.project, ?chat.wordShown].join(' · '),
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,
@@ -125,55 +119,83 @@ class EmergencyScreen extends HookConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(child: _ScreenText(text: read?.text ?? '')),
+                  Expanded(child: _Terminal(chat: chat.id)),
                   const SizedBox(height: _gap),
-                  // The keys wait while Ctrl+C asks.
-                  StateFade(
-                    on: asking.value,
-                    builder: (context, t, grid) => Opacity(
-                      opacity: 1 - (1 - _waiting) * t,
-                      child: IgnorePointer(ignoring: asking.value, child: grid),
-                    ),
-                    child: _Keys(onKey: press, enabled: !asking.value),
+                  // Taking the keys opens them in over where you type, as
+                  // the terminal gives them room.
+                  Fold(
+                    child: taken
+                        ? Padding(
+                            padding: const EdgeInsets.only(bottom: _gap),
+                            // The keys wait while Ctrl+C asks.
+                            child: StateFade(
+                              on: asking.value,
+                              builder: (context, t, grid) => Opacity(
+                                opacity: 1 - (1 - _waiting) * t,
+                                child: IgnorePointer(
+                                  ignoring: asking.value,
+                                  child: grid,
+                                ),
+                              ),
+                              child: _Keys(
+                                onKey: press,
+                                enabled: !asking.value,
+                              ),
+                            ),
+                          )
+                        : null,
                   ),
-                  const SizedBox(height: _gap),
-                  // Ctrl+C's question takes the place where you type, which
-                  // keeps what you typed under it, and the keyboard, which
-                  // types nothing and sends nothing until you answer.
                   SizedBox(
                     height: _typeHeight,
-                    child: StateFade(
-                      on: asking.value,
-                      builder: (context, t, _) => Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Offstage(
-                            offstage: t == 1,
-                            child: Opacity(
-                              opacity: 1 - t,
-                              child: IgnorePointer(
-                                ignoring: asking.value,
-                                child: ScreenTypeRow(
-                                  controller: typing,
-                                  onSend: keys.type,
-                                  height: _typeHeight,
-                                  waiting: asking.value,
+                    child: KeysTakenFade(
+                      taken: taken,
+                      watching: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Button(
+                          label: 'Take the keys',
+                          tall: true,
+                          onPressed: ref
+                              .read(screenKeysTakenProvider.notifier)
+                              .take,
+                        ),
+                      ),
+                      // Ctrl+C's question takes the place where you type,
+                      // which keeps what you typed under it, and the
+                      // keyboard, which types nothing and sends nothing
+                      // until you answer.
+                      typing: StateFade(
+                        on: asking.value,
+                        builder: (context, t, _) => Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Offstage(
+                              offstage: t == 1,
+                              child: Opacity(
+                                opacity: 1 - t,
+                                child: IgnorePointer(
+                                  ignoring: asking.value,
+                                  child: ScreenTypeRow(
+                                    controller: typing,
+                                    onSend: keys.type,
+                                    height: _typeHeight,
+                                    waiting: asking.value,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          if (asking.value || t > 0)
-                            Opacity(
-                              opacity: t,
-                              child: IgnorePointer(
-                                ignoring: !asking.value,
-                                child: AskCtrlC(
-                                  onAnswer: answered,
-                                  height: _typeHeight,
+                            if (asking.value || t > 0)
+                              Opacity(
+                                opacity: t,
+                                child: IgnorePointer(
+                                  ignoring: !asking.value,
+                                  child: AskCtrlC(
+                                    onAnswer: answered,
+                                    height: _typeHeight,
+                                  ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -190,14 +212,14 @@ class EmergencyScreen extends HookConsumerWidget {
   }
 }
 
-/// The agent's screen as text on the terminal's ground (app.css's `.screen`,
-/// 11 px on the phone): its lines never wrap, so the agent's layout holds,
-/// and it scrolls both ways. It takes no taps: the keys and where you type
-/// are the phone's.
-class _ScreenText extends StatelessWidget {
-  const _ScreenText({required this.text});
+/// The agent's live terminal on its ground (app.css's `.screen`, 11 px on
+/// the phone; [TerminalScreen]): its lines never wrap, so the agent's
+/// layout holds, and it scrolls both ways. It takes no taps: the keys and
+/// where you type are the phone's.
+class _Terminal extends StatelessWidget {
+  const _Terminal({required this.chat});
 
-  final String text;
+  final ChatId chat;
 
   @override
   Widget build(BuildContext context) {
@@ -208,22 +230,10 @@ class _ScreenText extends StatelessWidget {
         color: palette.screenBg,
         borderRadius: BorderRadius.circular(Radii.card),
       ),
-      child: GlideScrollView(
-        // Not the screen's own scroll, which the chat under it holds.
+      child: TerminalScreen(
+        chat: chat,
+        fontSize: 11,
         padding: const EdgeInsets.all(12),
-        child: GlideScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Text.rich(
-            screenSpan(text, palette),
-            softWrap: false,
-            style: TextStyle(
-              fontFamily: Fonts.mono,
-              fontSize: 11,
-              height: 1.45,
-              color: palette.screenInk,
-            ),
-          ),
-        ),
       ),
     );
   }

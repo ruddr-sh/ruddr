@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/live_terminal.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -310,14 +314,221 @@ void main() {
       expect(api.calls, isEmpty);
     });
 
-    test('when its screen is read, '
-        'then it is t8\'s, with when it was read.', () async {
-      final screen = await backend.screen(ChatState.search.id);
+    test(
+      'when its terminal is watched and the server sends its size and its output, '
+      "then Search's chat's terminal comes, its size and its output each as the app's own.",
+      () async {
+        final heard = <TerminalEvent>[];
+        final watch = backend
+            .terminal(ChatState.search.id, const Stream.empty())
+            .listen(heard.add);
+        addTearDown(watch.cancel);
+        await pumpEventQueue();
+        api.terminalWatches.single.events
+          ..add(
+            wire.TerminalEvent(
+              kind: wire.TerminalEventKind.size,
+              cols: 120,
+              rows: 40,
+            ),
+          )
+          ..add(
+            wire.TerminalEvent(
+              kind: wire.TerminalEventKind.output,
+              bytes: ByteData.sublistView(utf8.encode('⏺ Pushed.')),
+            ),
+          );
+        await pumpEventQueue();
 
-      expect(
-        (screen.text, screen.readAt),
-        ('⏺ Pushed.', DateTime.utc(2026, 11, 6, 15, 28, 1)),
+        expect(api.calls, [
+          ['terminal', 2],
+        ]);
+        expect(heard, [
+          const TerminalSized(cols: 120, rows: 40),
+          TerminalOutput(utf8.encode('⏺ Pushed.')),
+        ]);
+      },
+    );
+
+    test(
+      "when its terminal is watched and hc's connection goes, its program running on, "
+      'then it is watched again, the drop told and no error.',
+      () async {
+        final heard = <TerminalEvent>[];
+        final errors = <Object>[];
+        final watch = backend
+            .terminal(ChatState.search.id, const Stream.empty())
+            .listen(heard.add, onError: errors.add);
+        addTearDown(watch.cancel);
+        await pumpEventQueue();
+        api.terminalWatches.single.events.addError(
+          wire.AgentException(
+            kind: wire.AgentErrorKind.unavailable,
+            message: 'hc connection lost',
+          ),
+        );
+        await api.terminalWatches.single.events.close();
+        await pumpEventQueue();
+
+        expect(api.terminalWatches, hasLength(2));
+        expect(heard, [const TerminalDropped()]);
+        expect(errors, isEmpty);
+      },
+    );
+
+    test(
+      'when its terminal is watched and the server sends a kind the app doesn\'t know and a size missing its rows, '
+      'then the app leaves both out.',
+      () async {
+        final heard = <TerminalEvent>[];
+        final watch = backend
+            .terminal(ChatState.search.id, const Stream.empty())
+            .listen(heard.add);
+        addTearDown(watch.cancel);
+        await pumpEventQueue();
+        api.terminalWatches.single.events
+          ..add(wire.TerminalEvent(kind: wire.TerminalEventKind.unknown))
+          ..add(
+            wire.TerminalEvent(kind: wire.TerminalEventKind.size, cols: 120),
+          )
+          ..add(
+            wire.TerminalEvent(
+              kind: wire.TerminalEventKind.output,
+              bytes: ByteData.sublistView(utf8.encode('⏺ Pushed.')),
+            ),
+          );
+        await pumpEventQueue();
+
+        expect(heard, [TerminalOutput(utf8.encode('⏺ Pushed.'))]);
+      },
+    );
+
+    group(
+      'when its terminal is watched and its program ends, the server sending its end and closing its watch,',
+      () {
+        late List<TerminalEvent> heard;
+        late bool closed;
+
+        setUp(() async {
+          heard = [];
+          closed = false;
+          final watch = backend
+              .terminal(ChatState.search.id, const Stream.empty())
+              .listen(heard.add, onDone: () => closed = true);
+          addTearDown(watch.cancel);
+          await pumpEventQueue();
+          api.terminalWatches.single.events.add(
+            wire.TerminalEvent(
+              kind: wire.TerminalEventKind.ended,
+              reason: 'exited',
+              exitCode: 0,
+            ),
+          );
+          await api.terminalWatches.single.events.close();
+          await pumpEventQueue();
+        });
+
+        test('then the watch gets its end, and closes.', () {
+          expect(heard, [const TerminalEnded()]);
+          expect(closed, isTrue);
+        });
+
+        test('then the terminal is watched no more.', () {
+          expect(api.terminalWatches, hasLength(1));
+        });
+      },
+    );
+
+    group("when its terminal is watched and the server's connection drops,", () {
+      late List<TerminalEvent> heard;
+      late StreamController<int> drawn;
+
+      setUp(() async {
+        heard = [];
+        drawn = StreamController<int>();
+        final watch = backend
+            .terminal(ChatState.search.id, drawn.stream)
+            .listen(heard.add);
+        addTearDown(watch.cancel);
+        await pumpEventQueue();
+        api.terminalWatches.single.events.add(
+          wire.TerminalEvent(
+            kind: wire.TerminalEventKind.size,
+            cols: 120,
+            rows: 40,
+          ),
+        );
+        drawn.add(512);
+        await pumpEventQueue();
+        api.terminalWatches.single.events.addError(
+          const wire.WebSocketClosedException(),
+        );
+        await api.terminalWatches.single.events.close();
+        await pumpEventQueue();
+        api.terminalWatches.last.events.add(
+          wire.TerminalEvent(
+            kind: wire.TerminalEventKind.size,
+            cols: 100,
+            rows: 30,
+          ),
+        );
+        drawn.add(64);
+        await pumpEventQueue();
+      });
+
+      test(
+        "then it is watched again, the drop told between the two watches' events.",
+        () {
+          expect(api.terminalWatches, hasLength(2));
+          expect(heard, [
+            const TerminalSized(cols: 120, rows: 40),
+            const TerminalDropped(),
+            const TerminalSized(cols: 100, rows: 30),
+          ]);
+        },
       );
+
+      test(
+        'then each count of what was drawn goes to the watch open when it was told.',
+        () {
+          expect(api.terminalWatches.first.drawn, [512]);
+          expect(api.terminalWatches.last.drawn, [64]);
+        },
+      );
+    });
+
+    test('when the server refuses its terminal, '
+        'then the watch fails with the server\'s words.', () async {
+      api.terminalRefusal = wire.AgentException(
+        kind: wire.AgentErrorKind.stopped,
+        message: 'chat 2 has no live agent',
+      );
+
+      final watch = backend
+          .terminal(ChatState.search.id, const Stream.empty())
+          .toList();
+
+      await expectLater(
+        watch,
+        throwsA(
+          isA<Refused>().having(
+            (refusal) => refusal.reason,
+            'reason',
+            'chat 2 has no live agent',
+          ),
+        ),
+      );
+    });
+
+    test('when the app tells how much of its terminal it drew, '
+        'then the server hears each count, in order.', () async {
+      final watch = backend
+          .terminal(ChatState.search.id, Stream.fromIterable([512, 2048]))
+          .listen((_) {});
+      addTearDown(watch.cancel);
+      await pumpEventQueue();
+
+      expect(api.terminalWatches.single.drawn, [512, 2048]);
     });
 
     test('when you allow its Allow?, '

@@ -1,6 +1,3 @@
-import 'copy_button.dart';
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -11,21 +8,19 @@ import '../model/chat.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/escape_order.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
-import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
 import 'composer.dart';
+import 'copy_button.dart';
 import 'input_while_shown.dart';
+import 'live_terminal.dart';
 import 'open_chat.dart';
-import 'time.dart';
 import 'window_bar.dart';
-
-/// How often the screen view reads the agent's screen while it is open.
-const screenReadEvery = Duration(seconds: 1);
 
 /// What each chat's screen sends its agent, and what you type there until
 /// you send it, which stays while you're away. Keys go out one at a time, in
@@ -102,62 +97,25 @@ class ScreenKeys extends Notifier<String> {
   }
 }
 
-/// Each chat's agent's screen as the server read it last, whichever view
-/// asked, while a view shows it. The view that takes its place as the window
-/// crosses the phone's width, from one frame to the other, shows it from its
-/// first frame, until its own read comes: nothing blinks.
-final lastScreenTextProvider = NotifierProvider.autoDispose
-    .family<LastScreenText, ScreenText?, ChatId>((_) => LastScreenText());
+/// Whether you took the keys of the screen open now (shell.md, *The
+/// agent's live terminal*): it opens watching only, so no key of yours
+/// reaches its agent, and Take the keys at its foot lets you type, until it
+/// closes; opened again, it watches again. Both devices' views read it, so
+/// the one that takes the other's place as the window crosses the phone's
+/// width keeps it.
+final screenKeysTakenProvider = NotifierProvider<ScreenKeysTaken, bool>(
+  ScreenKeysTaken.new,
+);
 
-class LastScreenText extends Notifier<ScreenText?> {
+class ScreenKeysTaken extends Notifier<bool> {
   @override
-  ScreenText? build() => null;
-
-  /// Keeps [screen], unless the server read the one kept after it, as when
-  /// a view that is leaving gets its read back late.
-  void keep(ScreenText screen) {
-    if (state case final kept? when screen.readAt.isBefore(kept.readAt)) {
-      return;
-    }
-    state = screen;
+  bool build() {
+    ref.watch(openScreenProvider);
+    return false;
   }
-}
 
-/// [chat]'s agent's screen as text, read now and every second after while
-/// the widget that asks for it shows, starting from the text read last
-/// while another view showed it ([lastScreenTextProvider]). Reads can come
-/// back out of turn, and only one newer than the text shown takes its
-/// place; one that fails leaves the text read last.
-ScreenText? useScreenText(WidgetRef ref, ChatId chat) {
-  final backend = ref.watch(backendProvider);
-  final last = lastScreenTextProvider(chat);
-  ref.listen(last, (_, _) {});
-  final screen = useState<ScreenText?>(ref.read(last));
-  useEffect(() {
-    var live = true;
-    var asked = 0;
-    var shown = 0;
-    Future<void> read() async {
-      final turn = ++asked;
-      try {
-        final read = await backend.screen(chat);
-        if (!live || turn < shown) return;
-        shown = turn;
-        screen.value = read;
-        ref.read(last.notifier).keep(read);
-      } catch (_) {
-        // The next read tries again; the text read last stays.
-      }
-    }
-
-    unawaited(read());
-    final every = Timer.periodic(screenReadEvery, (_) => read());
-    return () {
-      live = false;
-      every.cancel();
-    };
-  }, [backend, chat]);
-  return screen.value;
+  /// Takes the keys: what you type goes to the agent.
+  void take() => state = true;
 }
 
 /// What you type to [chat]'s agent until you send it, which stays the
@@ -183,11 +141,14 @@ TextEditingController useScreenTyping(WidgetRef ref, ChatId chat) {
   return typing;
 }
 
-/// The agent's screen in place of its chat (the shell page, emergency): its
-/// text from hc, read every second while it shows, for whatever its card
-/// can't answer. Click into it and your keyboard goes to the agent, one key
-/// per press; Ctrl+C asks first. Typed text goes in with Enter. Both go out
-/// in turn ([screenKeysProvider]).
+/// The agent's screen in place of its chat (the shell page, emergency;
+/// shell.md, *The agent's live terminal*): its live terminal, streamed as it
+/// changes ([TerminalScreen]), for whatever its card can't answer. It opens
+/// watching only; Take the keys at its foot puts your keyboard in it, and
+/// then a click into it does again, one key per press, Ctrl+C asking first,
+/// with where you type beside it, whose text goes in with Enter. Both go
+/// out in turn ([screenKeysProvider]). Esc goes back to the chat, unless the
+/// terminal has your keys, which passes it on to the agent.
 class ScreenView extends HookConsumerWidget {
   const ScreenView({super.key, required this.known, required this.chat});
 
@@ -205,9 +166,10 @@ class ScreenView extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final read = useScreenText(ref, chat.id);
+    final taken = ref.watch(screenKeysTakenProvider);
     final asking = useState(false);
-    final focus = useFocusNode(debugLabel: 'Screen');
+    // Watching, the terminal takes no focus, so no key reaches its agent.
+    final focus = useFocusNode(debugLabel: 'Screen', canRequestFocus: taken);
     final keys = ref.read(screenKeysProvider(chat.id).notifier);
     final typing = useScreenTyping(ref, chat.id);
 
@@ -217,12 +179,26 @@ class ScreenView extends HookConsumerWidget {
       focus.requestFocus();
     }
 
-    final word = chat.wordShown;
-    // How long ago the text shown was read moves on while reads fail.
-    final now = useTime(
-      ref.watch(clockProvider),
-      (now) => read == null ? null : agoLabelChanges(read.readAt, now),
+    // Taking the keys puts them in the terminal at once.
+    void take() {
+      ref.read(screenKeysTakenProvider.notifier).take();
+      focus
+        ..canRequestFocus = true
+        ..requestFocus();
+    }
+
+    // Esc goes back to the chat while it shows, as ‹ Chat does: what has
+    // the focus takes it first, the terminal with your keys sending it on.
+    useEffect(
+      () => EscapeOrder.join(() {
+        if (!chatAreaShows(ref, known, screen: true)) return false;
+        ref.read(openScreenProvider.notifier).close();
+        return true;
+      }),
+      [known],
     );
+
+    final word = chat.wordShown;
     // No key or click reaches its agent once it leaves: back to its chat, to
     // another chat or a new one, each of which closes the screen, as its chat
     // goes from the list, or as its chat's view takes its new chat's key.
@@ -264,13 +240,7 @@ class ScreenView extends HookConsumerWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      [
-                        chat.name,
-                        chat.project,
-                        ?word,
-                        if (read != null)
-                          'screen text from ${agoLabel(read.readAt, now)}',
-                      ].join(' · '),
+                      [chat.name, chat.project, ?word].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -306,7 +276,7 @@ class ScreenView extends HookConsumerWidget {
                 children: [
                   Expanded(
                     child: _Screen(
-                      text: read?.text ?? '',
+                      chat: chat.id,
                       focus: focus,
                       onKey: (key) {
                         if (key == 'ctrl+c') {
@@ -320,42 +290,54 @@ class ScreenView extends HookConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  // Ctrl+C's question takes the place where you type, which
-                  // keeps what you typed under it.
+                  // Take the keys gives way to where you type, in its place.
                   SizedBox(
                     height: 28,
-                    child: StateFade(
-                      on: asking.value,
-                      builder: (context, t, _) => Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Offstage(
-                            offstage: t == 1,
-                            child: Opacity(
-                              opacity: 1 - t,
-                              child: IgnorePointer(
-                                ignoring: asking.value,
-                                child: ScreenTypeRow(
-                                  controller: typing,
-                                  onSend: keys.type,
-                                  height: 28,
-                                  maxWidth: 440,
+                    child: KeysTakenFade(
+                      taken: taken,
+                      watching: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Button(
+                          label: 'Take the keys',
+                          small: true,
+                          onPressed: take,
+                        ),
+                      ),
+                      // Ctrl+C's question takes the place where you type,
+                      // which keeps what you typed under it.
+                      typing: StateFade(
+                        on: asking.value,
+                        builder: (context, t, _) => Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Offstage(
+                              offstage: t == 1,
+                              child: Opacity(
+                                opacity: 1 - t,
+                                child: IgnorePointer(
+                                  ignoring: asking.value,
+                                  child: ScreenTypeRow(
+                                    controller: typing,
+                                    onSend: keys.type,
+                                    height: 28,
+                                    maxWidth: 440,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          if (asking.value || t > 0)
-                            Opacity(
-                              opacity: t,
-                              child: IgnorePointer(
-                                ignoring: !asking.value,
-                                child: AskCtrlC(
-                                  onAnswer: askedCtrlC,
-                                  height: 28,
+                            if (asking.value || t > 0)
+                              Opacity(
+                                opacity: t,
+                                child: IgnorePointer(
+                                  ignoring: !asking.value,
+                                  child: AskCtrlC(
+                                    onAnswer: askedCtrlC,
+                                    height: 28,
+                                  ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -409,19 +391,56 @@ String? keyOf(KeyEvent event, {required bool shifted, required bool ctrl}) {
   return null;
 }
 
-/// The screen's text on the terminal's ground (app.css's `.screen`). It
-/// takes the focus when clicked, and then each key goes to the agent; its
-/// lines never wrap, and it scrolls both ways.
+/// What [taken] shows at the foot of the agent's screen: [watching] while
+/// it watches only, as it opens, and once you take the keys, [typing] in
+/// its place, the one fading out as the other fades in.
+class KeysTakenFade extends StatelessWidget {
+  const KeysTakenFade({
+    super.key,
+    required this.taken,
+    required this.watching,
+    required this.typing,
+  });
+
+  final bool taken;
+  final Widget watching;
+  final Widget typing;
+
+  @override
+  Widget build(BuildContext context) => StateFade(
+    on: taken,
+    builder: (context, t, _) => Stack(
+      fit: StackFit.expand,
+      children: [
+        if (!taken || t < 1)
+          Opacity(
+            opacity: 1 - t,
+            child: IgnorePointer(ignoring: taken, child: watching),
+          ),
+        if (taken || t > 0)
+          Opacity(
+            opacity: t,
+            child: IgnorePointer(ignoring: !taken, child: typing),
+          ),
+      ],
+    ),
+  );
+}
+
+/// The agent's live terminal on its ground (app.css's `.screen`;
+/// [TerminalScreen]). Once you take the keys it takes the focus when
+/// clicked, and then each key goes to the agent; its lines never wrap, and
+/// it scrolls both ways.
 class _Screen extends HookWidget {
   const _Screen({
-    required this.text,
+    required this.chat,
     required this.focus,
     required this.onKey,
     required this.asking,
     required this.onAnswer,
   });
 
-  final String text;
+  final ChatId chat;
   final FocusNode focus;
   final void Function(String key) onKey;
 
@@ -433,8 +452,6 @@ class _Screen extends HookWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final focused = useListenable(focus).hasFocus;
-    final across = useWheelGlideController();
-    final down = useWheelGlideController();
     return Focus(
       focusNode: focus,
       onKeyEvent: (node, event) {
@@ -476,23 +493,11 @@ class _Screen extends HookWidget {
               color: palette.screenBg,
               borderRadius: BorderRadius.circular(Radii.card),
             ),
-            child: GlideScrollView(
-              controller: down,
+            child: TerminalScreen(
+              chat: chat,
+              fontSize: 12.5,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: GlideScrollView(
-                controller: across,
-                scrollDirection: Axis.horizontal,
-                child: Text.rich(
-                  screenSpan(text, palette),
-                  softWrap: false,
-                  style: TextStyle(
-                    fontFamily: Fonts.mono,
-                    fontSize: 12.5,
-                    height: 1.45,
-                    color: palette.screenInk,
-                  ),
-                ),
-              ),
+              focus: focus,
             ),
           ),
         ),

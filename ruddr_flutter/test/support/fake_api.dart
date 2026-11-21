@@ -220,13 +220,25 @@ class FakeApi implements ServerApi {
     );
   }
 
+  /// Each watch of a chat's terminal, in order ([terminal]): what the test
+  /// sends on it as the server, and how much of its output it was told was
+  /// drawn, each count in order. One the server refused isn't among them.
+  final terminalWatches =
+      <({StreamController<wire.TerminalEvent> events, List<int> drawn})>[];
+
+  /// What fails each watch of a terminal in place of its events, as the
+  /// server's refusal; none while null.
+  Object? terminalRefusal;
+
   @override
-  Future<wire.ScreenView> screen(String agentId) async {
-    calls.add(['screen', agentId]);
-    return wire.ScreenView(
-      text: '⏺ Pushed.',
-      readAt: DateTime.utc(2026, 11, 6, 15, 28, 1),
-    );
+  Stream<wire.TerminalEvent> terminal(int chatId, Stream<int> drawn) {
+    calls.add(['terminal', chatId]);
+    if (terminalRefusal case final refusal?) return Stream.error(refusal);
+    final events = StreamController<wire.TerminalEvent>();
+    final told = <int>[];
+    drawn.listen(told.add);
+    terminalWatches.add((events: events, drawn: told));
+    return events.stream;
   }
 
   @override

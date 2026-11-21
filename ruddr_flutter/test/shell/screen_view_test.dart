@@ -11,22 +11,14 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/system.dart' show setReducedMotion;
 import '../support/keys.dart';
+import '../support/terminal.dart';
 import '../support/threads.dart' show restOn;
 
 /// Finds [text] in the screen view.
 Finder inScreenView(String text) =>
     find.descendant(of: find.byType(ScreenView), matching: find.text(text));
-
-/// The agent's screen as the screen view shows it.
-Finder get screenText => find.descendant(
-  of: find.byType(ScreenView),
-  matching: find.byWidgetPredicate(
-    (widget) =>
-        widget is RichText &&
-        widget.text.toPlainText().startsWith('⏺ The retry fix'),
-  ),
-);
 
 /// The field where you type to the agent.
 Finder get typeField => find.descendant(
@@ -50,11 +42,10 @@ Future<void> openScreen(WidgetTester tester) async {
   await tester.pump();
 }
 
-/// Clicks into the screen, so that keys go to the agent.
-Future<void> clickIntoScreen(WidgetTester tester) async {
-  await tester.tap(screenText);
-  await tester.pump();
-}
+/// Clicks into the screen's terminal, so that keys go to the agent once
+/// you took them.
+Future<void> clickIntoScreen(WidgetTester tester) =>
+    clickIntoTerminal(tester, find.byType(ScreenView));
 
 /// Presses Ctrl+C.
 Future<void> pressCtrlC(WidgetTester tester) async {
@@ -67,7 +58,7 @@ Future<void> pressCtrlC(WidgetTester tester) async {
 void main() {
   testWidgets('Given Retry fix\'s screen open, '
       'when it shows, '
-      'then it holds the agent\'s screen as text.', (tester) async {
+      'then its live terminal holds the agent\'s screen.', (tester) async {
     final backend = FakeBackend(
       chats: FailedState.atRest(FailedState.blocked),
       threads: {ChatState.retryFix.id: FailedState.thread},
@@ -84,45 +75,14 @@ void main() {
 
     await openScreen(tester);
 
-    expect(
-      tester.widget<RichText>(screenText).text.toPlainText(),
-      FailedState.screen,
-    );
+    expect(terminalText(tester, find.byType(ScreenView)), FailedState.screen);
   });
 
-  testWidgets(
-    'Given Retry fix\'s screen open, '
-    'when it shows, '
-    'then its header names the chat, its project, the agent\'s word, and when its screen was read.',
-    (tester) async {
-      final backend = FakeBackend(
-        chats: FailedState.atRest(FailedState.blocked),
-        threads: {ChatState.retryFix.id: FailedState.thread},
-      )..screens[ChatState.retryFix.id] = FailedState.screen;
-      final start = clock.now();
-      await pumpApp(
-        tester,
-        backend: backend,
-        clock: Clock(
-          () => FailedState.drawnAt.add(clock.now().difference(start)),
-        ),
-      );
-      await showChat(tester, ChatState.retryFix.id);
-
-      await openScreen(tester);
-
-      expect(
-        inScreenView(
-          'Retry fix · pebble_sync · blocked · screen text from 1 s ago',
-        ),
-        findsOneWidget,
-      );
-    },
-  );
-
   testWidgets('Given Retry fix\'s screen open, '
-      'when the agent\'s screen changes, '
-      'then within a second it shows the new text.', (tester) async {
+      'when it shows, '
+      'then its header names the chat, its project and the agent\'s word.', (
+    tester,
+  ) async {
     final backend = FakeBackend(
       chats: FailedState.atRest(FailedState.blocked),
       threads: {ChatState.retryFix.id: FailedState.thread},
@@ -136,24 +96,15 @@ void main() {
       ),
     );
     await showChat(tester, ChatState.retryFix.id);
+
     await openScreen(tester);
 
-    backend.screens[ChatState.retryFix.id] = '⏺ The retry fix is pushed.';
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump();
-
-    expect(
-      find.descendant(
-        of: find.byType(ScreenView),
-        matching: find.text('⏺ The retry fix is pushed.', findRichText: true),
-      ),
-      findsOneWidget,
-    );
+    expect(inScreenView('Retry fix · pebble_sync · blocked'), findsOneWidget);
   });
 
   testWidgets('Given Retry fix\'s screen open, '
       'when you go back to the chat, '
-      'then its screen is read no more.', (tester) async {
+      'then its terminal is watched no more.', (tester) async {
     final backend = FakeBackend(
       chats: FailedState.atRest(FailedState.blocked),
       threads: {ChatState.retryFix.id: FailedState.thread},
@@ -172,10 +123,9 @@ void main() {
     await tester.tap(inScreenView('Chat'));
     await tester.pump();
     await tester.pump(motionLimit);
-    final reads = backend.screenReads;
-    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
 
-    expect(backend.screenReads, reads);
+    expect(backend.watchingTerminal[ChatState.retryFix.id], 0);
   });
 
   testWidgets('Given Retry fix\'s screen open, '
@@ -205,8 +155,171 @@ void main() {
     expect(find.byType(ThreadView), findsOneWidget);
   });
 
+  testWidgets(
+    'Given Retry fix\'s screen open, '
+    'when it shows, '
+    'then it watches only: Take the keys stands at its foot, and where you type is not there yet.',
+    (tester) async {
+      final backend = FakeBackend(
+        chats: FailedState.atRest(FailedState.blocked),
+        threads: {ChatState.retryFix.id: FailedState.thread},
+      )..screens[ChatState.retryFix.id] = FailedState.screen;
+      final start = clock.now();
+      await pumpApp(
+        tester,
+        backend: backend,
+        clock: Clock(
+          () => FailedState.drawnAt.add(clock.now().difference(start)),
+        ),
+      );
+      await showChat(tester, ChatState.retryFix.id);
+      await openScreen(tester);
+      expect(inScreenView('Take the keys'), findsOneWidget);
+      expect(typeField, findsNothing);
+    },
+  );
+
   testWidgets('Given Retry fix\'s screen open, '
-      'when you click into the screen and press Esc, '
+      'when you click into the screen and press the down arrow before taking the keys, '
+      'then nothing goes to the agent.', (tester) async {
+    final backend = FakeBackend(
+      chats: FailedState.atRest(FailedState.blocked),
+      threads: {ChatState.retryFix.id: FailedState.thread},
+    )..screens[ChatState.retryFix.id] = FailedState.screen;
+    final start = clock.now();
+    await pumpApp(
+      tester,
+      backend: backend,
+      clock: Clock(
+        () => FailedState.drawnAt.add(clock.now().difference(start)),
+      ),
+    );
+    await showChat(tester, ChatState.retryFix.id);
+    await openScreen(tester);
+    await clickIntoScreen(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+
+    expect(backend.pressed, isEmpty);
+  });
+
+  testWidgets('Given Retry fix\'s screen open, '
+      'when you press Esc before taking the keys, '
+      'then the chat shows again.', (tester) async {
+    final backend = FakeBackend(
+      chats: FailedState.atRest(FailedState.blocked),
+      threads: {ChatState.retryFix.id: FailedState.thread},
+    )..screens[ChatState.retryFix.id] = FailedState.screen;
+    final start = clock.now();
+    await pumpApp(
+      tester,
+      backend: backend,
+      clock: Clock(
+        () => FailedState.drawnAt.add(clock.now().difference(start)),
+      ),
+    );
+    await showChat(tester, ChatState.retryFix.id);
+    await openScreen(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
+
+    expect(find.byType(ScreenView), findsNothing);
+    expect(find.byType(ThreadView), findsOneWidget);
+  });
+
+  testWidgets('Given Retry fix\'s screen open, '
+      'when you take the keys, '
+      'then where you type starts fading in in place of Take the keys.', (
+    tester,
+  ) async {
+    final backend = FakeBackend(
+      chats: FailedState.atRest(FailedState.blocked),
+      threads: {ChatState.retryFix.id: FailedState.thread},
+    )..screens[ChatState.retryFix.id] = FailedState.screen;
+    final start = clock.now();
+    await pumpApp(
+      tester,
+      backend: backend,
+      clock: Clock(
+        () => FailedState.drawnAt.add(clock.now().difference(start)),
+      ),
+    );
+    await showChat(tester, ChatState.retryFix.id);
+    await openScreen(tester);
+    await tester.tap(inScreenView('Take the keys'));
+    await tester.pump();
+    await tester.pump(midMotion);
+
+    expect(drawnOpacityOf(tester, typeField), inExclusiveRange(0, 1));
+    expect(
+      drawnOpacityOf(tester, inScreenView('Take the keys')),
+      inExclusiveRange(0, 1),
+    );
+  });
+
+  testWidgets(
+    'Given Retry fix\'s screen open, '
+    'when you take the keys, '
+    'then within motion.md\'s limit where you type is in place, and Take the keys is gone.',
+    (tester) async {
+      final backend = FakeBackend(
+        chats: FailedState.atRest(FailedState.blocked),
+        threads: {ChatState.retryFix.id: FailedState.thread},
+      )..screens[ChatState.retryFix.id] = FailedState.screen;
+      final start = clock.now();
+      await pumpApp(
+        tester,
+        backend: backend,
+        clock: Clock(
+          () => FailedState.drawnAt.add(clock.now().difference(start)),
+        ),
+      );
+      await showChat(tester, ChatState.retryFix.id);
+      await openScreen(tester);
+      await tester.tap(inScreenView('Take the keys'));
+      await tester.pump();
+      final moved = await settle(tester);
+
+      expect(moved, lessThanOrEqualTo(motionLimit));
+      expect(drawnOpacityOf(tester, typeField), 1);
+      expect(inScreenView('Take the keys'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Given reduced motion and Retry fix\'s screen open, '
+    'when you take the keys, '
+    'then one frame puts where you type in place of Take the keys, and nothing moves.',
+    (tester) async {
+      setReducedMotion(tester);
+      final backend = FakeBackend(
+        chats: FailedState.atRest(FailedState.blocked),
+        threads: {ChatState.retryFix.id: FailedState.thread},
+      )..screens[ChatState.retryFix.id] = FailedState.screen;
+      final start = clock.now();
+      await pumpApp(
+        tester,
+        backend: backend,
+        clock: Clock(
+          () => FailedState.drawnAt.add(clock.now().difference(start)),
+        ),
+      );
+      await showChat(tester, ChatState.retryFix.id);
+      await openScreen(tester);
+
+      await tester.tap(inScreenView('Take the keys'));
+      await tester.pump();
+
+      expect(drawnOpacityOf(tester, typeField), 1);
+      expect(inScreenView('Take the keys'), findsNothing);
+      expect(tester.hasRunningAnimations, isFalse);
+    },
+  );
+
+  testWidgets('Given Retry fix\'s screen open, '
+      'when you take the keys and press Esc, '
       'then Esc goes to the agent.', (tester) async {
     final backend = FakeBackend(
       chats: FailedState.atRest(FailedState.blocked),
@@ -223,7 +336,7 @@ void main() {
     await showChat(tester, ChatState.retryFix.id);
     await openScreen(tester);
 
-    await clickIntoScreen(tester);
+    await takeTheKeys(tester);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
 
@@ -231,7 +344,7 @@ void main() {
   });
 
   testWidgets('Given Retry fix\'s screen open, '
-      'when you click into the screen and press the down arrow and 2, '
+      'when you take the keys, click into the screen and press the down arrow and 2, '
       'then each goes to the agent, in order.', (tester) async {
     final backend = FakeBackend(
       chats: FailedState.atRest(FailedState.blocked),
@@ -248,6 +361,7 @@ void main() {
     await showChat(tester, ChatState.retryFix.id);
     await openScreen(tester);
 
+    await takeTheKeys(tester);
     await clickIntoScreen(tester);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
@@ -260,7 +374,7 @@ void main() {
   });
 
   testWidgets('Given Retry fix\'s screen open, '
-      'when you press Esc without clicking into the screen, '
+      'when you press Esc before taking the keys, '
       'then nothing goes to the agent.', (tester) async {
     final backend = FakeBackend(
       chats: FailedState.atRest(FailedState.blocked),
@@ -284,7 +398,7 @@ void main() {
   });
 
   testWidgets('Given Retry fix\'s screen open, '
-      'when you click into the screen and press Ctrl+C, '
+      'when you take the keys and press Ctrl+C, '
       'then it asks first, and nothing goes yet.', (tester) async {
     final backend = FakeBackend(
       chats: FailedState.atRest(FailedState.blocked),
@@ -301,7 +415,7 @@ void main() {
     await showChat(tester, ChatState.retryFix.id);
     await openScreen(tester);
 
-    await clickIntoScreen(tester);
+    await takeTheKeys(tester);
     await pressCtrlC(tester);
 
     expect(inScreenView('Send Ctrl+C to the agent?'), findsOneWidget);
@@ -325,7 +439,7 @@ void main() {
     );
     await showChat(tester, ChatState.retryFix.id);
     await openScreen(tester);
-    await clickIntoScreen(tester);
+    await takeTheKeys(tester);
     await pressCtrlC(tester);
     await tester.pump(motionLimit);
 
@@ -352,7 +466,7 @@ void main() {
     );
     await showChat(tester, ChatState.retryFix.id);
     await openScreen(tester);
-    await clickIntoScreen(tester);
+    await takeTheKeys(tester);
     await pressCtrlC(tester);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -380,6 +494,7 @@ void main() {
       );
       await showChat(tester, ChatState.retryFix.id);
       await openScreen(tester);
+      await takeTheKeys(tester);
       await tester.enterText(typeField, 'no');
       await clickIntoScreen(tester);
       await pressCtrlC(tester);
@@ -396,7 +511,7 @@ void main() {
   );
 
   testWidgets('Given Retry fix\'s screen open, '
-      'when you type yes and press Enter, '
+      'when you take the keys, type yes and press Enter, '
       'then y, e, s and Enter go to the agent, in order.', (tester) async {
     final backend = FakeBackend(
       chats: FailedState.atRest(FailedState.blocked),
@@ -413,6 +528,7 @@ void main() {
     await showChat(tester, ChatState.retryFix.id);
     await openScreen(tester);
 
+    await takeTheKeys(tester);
     await tester.enterText(typeField, 'yes');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
@@ -426,7 +542,7 @@ void main() {
   });
 
   testWidgets('Given Retry fix\'s screen open, '
-      'when you type a character the terminal can\'t press, '
+      'when you take the keys and type a character the terminal can\'t press, '
       'then the field leaves it out.', (tester) async {
     final backend = FakeBackend(
       chats: FailedState.atRest(FailedState.blocked),
@@ -443,6 +559,7 @@ void main() {
     await showChat(tester, ChatState.retryFix.id);
     await openScreen(tester);
 
+    await takeTheKeys(tester);
     await tester.enterText(typeField, 'yes!');
     await tester.pump();
 

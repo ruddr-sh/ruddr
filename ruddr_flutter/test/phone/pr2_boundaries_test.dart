@@ -104,7 +104,7 @@ void main() {
     expect(after, folder);
   });
 
-  testWidgets('Given the phone screen view in a short window, '
+  testWidgets('Given the phone screen view in a short window, its keys taken, '
       'when a keyboard leaves only 160 logical pixels for it, '
       'then its controls do not overflow under the keyboard.', (tester) async {
     setWindowSize(tester, const Size(412, 360));
@@ -116,6 +116,8 @@ void main() {
     await tester.tap(find.widgetWithText(ChatRow, 'Retry fix · pebble_sync'));
     await emergency.pumpThrough(tester);
     await tester.tap(find.text('Open screen'));
+    await emergency.pumpThrough(tester);
+    await tester.tap(emergency.onScreen(find.text('Take the keys')));
     await emergency.pumpThrough(tester);
 
     tester.view.viewInsets = const FakeViewPadding(bottom: 200);

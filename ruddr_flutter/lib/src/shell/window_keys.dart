@@ -6,14 +6,16 @@ import '../model/chat.dart';
 import '../theme/form_factor.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/primary_key.dart';
+import '../backend/backend.dart' show chatsProvider;
 import 'chat_doors.dart';
-import 'chat_menu.dart' show renameAskProvider;
+import 'chat_menu.dart' show chatActionsProvider, renameAskProvider;
 import 'chat_threads.dart' show threadRenameAskProvider;
 import 'project_rename.dart' show projectRenameAskProvider;
 import 'rail_state.dart' show ProjectPage, openPageProvider;
 import 'decisions_state.dart';
 import 'find_field.dart';
 import 'live_pages.dart';
+import 'live_terminal.dart' show hasLiveTerminal;
 import 'new_chat.dart';
 import 'page_web.dart';
 import 'quick_note.dart';
@@ -75,6 +77,14 @@ abstract final class Keys {
   /// definition (review.md; A102).
   static const markAndGo = SingleActivator(LogicalKeyboardKey.space);
   static const definition = SingleActivator(LogicalKeyboardKey.f12);
+
+  /// The agent's live terminal, from the chat (A124), as Terminal in its
+  /// menu opens it: Ctrl+` on every desktop, ⌘` being macOS's own for the
+  /// app's next window.
+  static const terminal = SingleActivator(
+    LogicalKeyboardKey.backquote,
+    control: true,
+  );
 }
 
 /// The live page that shows in the panel, whose keys work wherever the
@@ -141,6 +151,21 @@ void renameWhatsOpen(WidgetRef ref) {
   }
 }
 
+/// Opens the live terminal of the chat the window shows, as Terminal in its
+/// menu does (A124); nothing while it shows none, or its agent has no
+/// terminal.
+void openTerminalHere(WidgetRef ref) {
+  if (ref.read(panelOwnerProvider) case final ChatId id) {
+    final chat = ref
+        .read(chatsProvider)
+        .value
+        ?.where((each) => each.id == id)
+        .firstOrNull;
+    if (chat == null || !hasLiveTerminal(chat)) return;
+    ref.read(chatActionsProvider).terminal(id);
+  }
+}
+
 /// Goes through the door to [kind] in the chat the window shows, as a click
 /// on it does, your place kept ([SidePanelNotifier.door]); nothing while
 /// the chat has no such door yet, or the window shows no chat.
@@ -159,8 +184,9 @@ bool windowKeysWork(BuildContext context, WidgetRef ref) =>
     !ref.read(onPhoneProvider) || FormFactor.of(context) == FormFactor.desktop;
 
 /// The window's keys on the desktop, wherever the focus is under [child]:
-/// a new chat, Find, Rename, the three doors and a new page, and a live
-/// page's while one shows in the panel ([liveBindings]). What has the focus
+/// a new chat, Find, Rename, the three doors, a new page and the agent's
+/// live terminal, and a live page's while one shows in the panel
+/// ([liveBindings]). What has the focus
 /// takes a key first, and a field takes none of these as a character. The
 /// focus a field gives up, as a click away from it does, stays under it, in
 /// a scope of its own, for a key to be heard wherever you clicked. The note
@@ -183,6 +209,7 @@ class WindowKeys extends ConsumerWidget {
         Keys.decisions: () => windowKey(ref, SiteKey.decisions),
         Keys.threads: () => windowKey(ref, SiteKey.threads),
         Keys.newPage: () => windowKey(ref, SiteKey.newPage),
+        Keys.terminal: () => openTerminalHere(ref),
         if (live != null) ...liveBindings(ref, live),
       },
       child: FocusScope(autofocus: true, child: child),

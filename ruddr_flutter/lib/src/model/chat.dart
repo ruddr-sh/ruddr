@@ -265,17 +265,6 @@ class StagedMessage {
   int get hashCode => Object.hash(id, text, at);
 }
 
-/// An agent's terminal as text, as the screen view shows it (SPEC §12.3).
-@immutable
-class ScreenText {
-  const ScreenText({required this.text, required this.readAt});
-
-  final String text;
-
-  /// When the server read it.
-  final DateTime readAt;
-}
-
 /// An agent's context: the tokens it holds, against the window it is
 /// measured by (SPEC §22), Claude's auto-compact window or Codex's model
 /// window, when there is one: Claude's settings may set none for its model.

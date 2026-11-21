@@ -290,7 +290,7 @@ void main() {
   );
 
   testWidgets(
-    'Given Retry fix\'s agent\'s screen open on a phone 360 px tall turned sideways, '
+    'Given Retry fix\'s agent\'s screen open on a phone 360 px tall turned sideways, its keys taken, '
     'when a 220 px keyboard comes up, '
     'then nothing overflows, and where you type to the agent stays whole above the keyboard.',
     (tester) async {
@@ -303,6 +303,8 @@ void main() {
       openChat(tester, ChatState.retryFix.id);
       await settle(tester);
       await tester.tap(find.text('Open screen'));
+      await settle(tester);
+      await tester.tap(find.text('Take the keys'));
       await settle(tester);
       final rowBefore = tester.getRect(find.byType(ScreenTypeRow));
 

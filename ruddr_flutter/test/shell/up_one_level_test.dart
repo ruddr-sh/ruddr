@@ -38,7 +38,7 @@ import '../support/state_strip.dart';
 import '../support/system.dart';
 import 'page_margin_test.dart' show p9Card;
 import 'page_pane_test.dart' show pageWords, ruleClicked;
-import 'screen_keys_test.dart' show clickIntoScreen, showScreen;
+import 'screen_keys_test.dart' show clickIntoScreen, showScreenWithKeys;
 
 // Escape goes up one level (navigation.md, *‹ goes up one level*; design
 // page 14, v9's steps 3 and 5; A79): a decision to where it was opened, the
@@ -706,7 +706,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Retry fix's screen with the keyboard's focus, and its pages listed in the panel, "
+    "Given Retry fix's screen with its keys taken and the keyboard's focus, and its pages listed in the panel, "
     'when Escape is pressed, '
     'then Esc goes to its agent, and the panel stays.',
     (tester) async {
@@ -714,7 +714,7 @@ void main() {
         ..screens[ChatState.retryFix.id] = FailedState.screen;
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: backend);
-      await showScreen(tester, ChatState.retryFix.id);
+      await showScreenWithKeys(tester, ChatState.retryFix.id);
       ProviderScope.containerOf(
         tester.element(find.byType(RuddrApp)),
       ).read(sidePanelProvider.notifier).listPages(ChatState.retryFix.id);

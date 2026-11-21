@@ -14,6 +14,7 @@ import '../model/files.dart';
 import '../model/found.dart';
 import '../model/chat_map.dart';
 import '../model/links.dart';
+import '../model/live_terminal.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
 import '../model/project.dart';
@@ -74,9 +75,20 @@ abstract interface class Backend {
   /// agent took it or it expired (SPEC §10).
   Future<void> answer(ChatId chat, Approval approval, {required bool allow});
 
-  /// [chat]'s agent's screen as text, and when it was read, for the screen
-  /// view, which asks every second while it is open (SPEC §12.3).
-  Future<ScreenText> screen(ChatId chat);
+  /// [chat]'s agent's live terminal, watched, for the screen view (S142;
+  /// shell.md, *The agent's live terminal*): its size, then its output from
+  /// the screen it shows now on, a new size before the output drawn at it,
+  /// and its end when its program ends, the last. It only watches: what you
+  /// type goes by [keys], and the agent's terminal is never resized.
+  ///
+  /// [drawn] tells how many bytes of its output have been drawn, in all, as
+  /// they are: past a mebibyte sent and not drawn, the server sends no more
+  /// until they are, and then paints the screen afresh. A drop of the
+  /// server's connection is watched again, as the other streams are, a
+  /// [TerminalDropped] telling it, after which the count starts again from
+  /// 0. Its end ends it; a refusal, as for a chat with no live agent, ends
+  /// it as [Refused]; cancelling it lets hc's viewer go.
+  Stream<TerminalEvent> terminal(ChatId chat, Stream<int> drawn);
 
   /// Presses one [key] in [chat]'s agent's terminal: a character [canPress]
   /// takes, or `enter`, `esc`, `tab`, `shift+tab`, `backspace`, `up`,

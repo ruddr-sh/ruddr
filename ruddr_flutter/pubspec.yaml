@@ -61,6 +61,11 @@ dependencies:
   # swatch's colour area and hue slider, pure Dart. Pinned, as it draws
   # what you pick.
   flutter_colorpicker: 1.1.0
+  # The agent's live terminal (shell.md, *The agent's live terminal*;
+  # A124): hc's attach drawn by xterm's own emulator and view, colours,
+  # cursor and scrollback, pure Dart, MIT. Pinned, as it draws the agent's
+  # screen.
+  xterm: 4.0.0
 
 dependency_overrides:
   # The Windows part as the app forks it (L45; its FORK.md): the page drawn

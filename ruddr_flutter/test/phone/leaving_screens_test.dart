@@ -132,11 +132,42 @@ void main() {
     );
   });
 
-  group('Given Retry fix\'s agent\'s screen open on the phone,', () {
-    testWidgets(
-      'when its screen closes and Esc is tapped before the next frame, '
-      'then no key reaches its agent.',
-      (tester) async {
+  group(
+    'Given Retry fix\'s agent\'s screen open on the phone, its keys taken,',
+    () {
+      testWidgets(
+        'when its screen closes and Esc is tapped before the next frame, '
+        'then no key reaches its agent.',
+        (tester) async {
+          setPhoneDrawingSize(tester);
+          final backend = FakeBackend(
+            chats: [FailedState.blocked],
+            threads: {ChatState.retryFix.id: FailedState.thread},
+          )..screens[ChatState.retryFix.id] = FailedState.screen;
+          await pumpApp(tester, backend: backend);
+          await tester.tap(
+            find.widgetWithText(ChatRow, 'Retry fix · pebble_sync'),
+          );
+          await emergency.pumpThrough(tester);
+          await tester.tap(find.text('Open screen'));
+          await emergency.pumpThrough(tester);
+          await tester.tap(emergency.onScreen(find.text('Take the keys')));
+          await emergency.pumpThrough(tester);
+
+          storeOf(tester).read(openScreenProvider.notifier).close();
+          await tester.tap(
+            emergency.onScreen(find.text('Esc')),
+            warnIfMissed: false,
+          );
+          await emergency.pumpThrough(tester);
+
+          expect(backend.pressed, isEmpty);
+        },
+      );
+
+      testWidgets('and ls typed where you type, '
+          'when Retry fix leaves the list and the keyboard\'s action key is pressed before the next frame, '
+          'then no key reaches its agent.', (tester) async {
         setPhoneDrawingSize(tester);
         final backend = FakeBackend(
           chats: [FailedState.blocked],
@@ -149,47 +180,23 @@ void main() {
         await emergency.pumpThrough(tester);
         await tester.tap(find.text('Open screen'));
         await emergency.pumpThrough(tester);
+        await tester.tap(emergency.onScreen(find.text('Take the keys')));
+        await emergency.pumpThrough(tester);
+        await tester.enterText(emergency.typeField, 'ls');
+        await tester.pump();
 
-        storeOf(tester).read(openScreenProvider.notifier).close();
-        await tester.tap(
-          emergency.onScreen(find.text('Esc')),
-          warnIfMissed: false,
-        );
+        backend.chats = [];
+        await tester.idle();
+        await tester.testTextInput.receiveAction(TextInputAction.done);
         await emergency.pumpThrough(tester);
 
         expect(backend.pressed, isEmpty);
-      },
-    );
-
-    testWidgets('and ls typed where you type, '
-        'when Retry fix leaves the list and the keyboard\'s action key is pressed before the next frame, '
-        'then no key reaches its agent.', (tester) async {
-      setPhoneDrawingSize(tester);
-      final backend = FakeBackend(
-        chats: [FailedState.blocked],
-        threads: {ChatState.retryFix.id: FailedState.thread},
-      )..screens[ChatState.retryFix.id] = FailedState.screen;
-      await pumpApp(tester, backend: backend);
-      await tester.tap(
-        find.widgetWithText(ChatRow, 'Retry fix · pebble_sync'),
-      );
-      await emergency.pumpThrough(tester);
-      await tester.tap(find.text('Open screen'));
-      await emergency.pumpThrough(tester);
-      await tester.enterText(emergency.typeField, 'ls');
-      await tester.pump();
-
-      backend.chats = [];
-      await tester.idle();
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await emergency.pumpThrough(tester);
-
-      expect(backend.pressed, isEmpty);
-    });
-  });
+      });
+    },
+  );
 
   testWidgets(
-    'Given Retry fix started from a new chat on the phone, with its agent\'s screen open, '
+    'Given Retry fix started from a new chat on the phone, with its agent\'s screen open and its keys taken, '
     'when you tap Esc, '
     'then its agent gets Esc.',
     (tester) async {
@@ -207,6 +214,8 @@ void main() {
       );
       await emergency.pumpThrough(tester);
       await tester.tap(find.text('Open screen'));
+      await emergency.pumpThrough(tester);
+      await tester.tap(emergency.onScreen(find.text('Take the keys')));
       await emergency.pumpThrough(tester);
 
       await tester.tap(emergency.onScreen(find.text('Esc')));

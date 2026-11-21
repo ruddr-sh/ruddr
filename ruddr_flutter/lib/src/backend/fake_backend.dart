@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show Color;
@@ -15,6 +16,7 @@ import '../model/decision.dart';
 import '../model/files.dart';
 import '../model/found.dart';
 import '../model/links.dart';
+import '../model/live_terminal.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
 import '../model/project.dart';
@@ -285,11 +287,31 @@ class FakeBackend implements Backend {
   /// The keys pressed, in order, as [keys] took them.
   final pressed = <(ChatId, String)>[];
 
-  /// What each chat's agent's screen shows, which [screen] reads.
+  /// What each chat's agent's screen shows, as text: what its terminal
+  /// paints first as a view watches it ([terminal]), each line from the
+  /// start of the next.
   final screens = <ChatId, String>{};
 
-  /// How many times a screen was read.
-  var screenReads = 0;
+  /// Each chat's terminal's size, in cells, as [terminal] tells it first:
+  /// 100 by 30 where none is set.
+  final terminalSizes = <ChatId, (int, int)>{};
+
+  /// How many times a chat's terminal was watched, each view's attach and
+  /// each attach again counted.
+  var terminalWatches = 0;
+
+  /// How many watches of each chat's terminal are open now.
+  final watchingTerminal = <ChatId, int>{};
+
+  /// How many bytes of each chat's terminal's output its watchers said
+  /// they drew, as the latest of them told it.
+  final terminalDrawn = <ChatId, int>{};
+
+  /// What fails each watch of a terminal as it opens, as the server
+  /// refuses a chat with no live agent; none while null.
+  Object? terminalRefusal;
+
+  final _terminalNews = StreamController<(ChatId, TerminalEvent)>.broadcast();
 
   /// Numbers the items this backend makes up.
   var _made = 0;
@@ -1242,12 +1264,86 @@ class FakeBackend implements Backend {
     ];
   }
 
-  /// Reads what [screens] holds for [chat], as read now.
+  /// Watches [chat]'s terminal as the server's backend does: its size, then
+  /// its screen, as [screens] holds it, then what [printOnTerminal] prints
+  /// on it, a size from [resizeTerminal], and its end from [endTerminal],
+  /// after which it closes. [dropTerminal] drops it and watches it again,
+  /// at once: its drop, then its size and screen anew. What [drawn] tells
+  /// lands in [terminalDrawn]. [terminalRefusal] fails it as it opens.
   @override
-  Future<ScreenText> screen(ChatId chat) async {
-    screenReads++;
-    return ScreenText(text: screens[chat] ?? '', readAt: _clock.now());
+  Stream<TerminalEvent> terminal(ChatId chat, Stream<int> drawn) =>
+      Stream.multi((listener) {
+        terminalWatches++;
+        if (terminalRefusal case final refusal?) {
+          listener
+            ..addError(refusal)
+            ..closeSync();
+          return;
+        }
+        watchingTerminal.update(chat, (open) => open + 1, ifAbsent: () => 1);
+        void paint() {
+          final (cols, rows) = terminalSizes[chat] ?? (100, 30);
+          listener.add(TerminalSized(cols: cols, rows: rows));
+          if (screens[chat] case final screen? when screen.isNotEmpty) {
+            listener.add(
+              TerminalOutput(utf8.encode(screen.replaceAll('\n', '\r\n'))),
+            );
+          }
+        }
+
+        paint();
+        final told = drawn.listen((count) => terminalDrawn[chat] = count);
+        late final StreamSubscription<void> news;
+        var open = true;
+        Future<void> close() async {
+          if (!open) return;
+          open = false;
+          watchingTerminal.update(chat, (open) => open - 1);
+          await told.cancel();
+          await news.cancel();
+        }
+
+        news = _terminalNews.stream.where((news) => news.$1 == chat).listen((
+          news,
+        ) {
+          switch (news.$2) {
+            case final TerminalEnded end:
+              listener
+                ..add(end)
+                ..closeSync();
+              unawaited(close());
+            case final TerminalDropped dropped:
+              terminalWatches++;
+              listener.add(dropped);
+              paint();
+            case final event:
+              listener.add(event);
+          }
+        });
+        listener.onCancel = close;
+      });
+
+  /// Prints [text] on [chat]'s terminal, to each view that watches it, as
+  /// its program prints it: escapes, colours and all.
+  void printOnTerminal(ChatId chat, String text) =>
+      _terminalNews.add((chat, TerminalOutput(utf8.encode(text))));
+
+  /// Resizes [chat]'s terminal to [cols] by [rows], as each view that
+  /// watches it hears, and as the next one does first.
+  void resizeTerminal(ChatId chat, int cols, int rows) {
+    terminalSizes[chat] = (cols, rows);
+    _terminalNews.add((chat, TerminalSized(cols: cols, rows: rows)));
   }
+
+  /// Ends [chat]'s terminal's program: each watch hears its end, and
+  /// closes.
+  void endTerminal(ChatId chat) =>
+      _terminalNews.add((chat, const TerminalEnded()));
+
+  /// Drops each watch of [chat]'s terminal, as when the server's connection
+  /// goes, and watches it again, as the server's backend does.
+  void dropTerminal(ChatId chat) =>
+      _terminalNews.add((chat, const TerminalDropped()));
 
   /// Presses [key] as the server does: one the terminal can't take fails,
   /// and a press leaves no line (shell.md, *Information lines pass by*).

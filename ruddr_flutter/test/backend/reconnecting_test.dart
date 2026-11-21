@@ -215,6 +215,78 @@ void main() {
     });
   });
 
+  group("Given a stream that reconnects, hc's absence a passing error,", () {
+    late Openings openings;
+    late List<Object> errors;
+    late StreamSubscription<int> listening;
+
+    setUp(() async {
+      openings = Openings();
+      errors = [];
+      listening = reconnecting(
+        openings.open,
+        wait: openings.wait,
+        transient: (error) => error.kind == wire.AgentErrorKind.unavailable,
+      ).listen((_) {}, onError: errors.add);
+      await pumpEventQueue();
+    });
+
+    tearDown(() => listening.cancel());
+
+    test(
+      "when the server says hc's connection went, "
+      'then it opens the stream again, and the listener hears no error.',
+      () async {
+        openings.opened.last.addError(
+          wire.AgentException(
+            kind: wire.AgentErrorKind.unavailable,
+            message: 'hc connection lost',
+          ),
+        );
+        await openings.opened.last.close();
+        await pumpEventQueue();
+
+        expect(openings.opened, hasLength(2));
+        expect(errors, isEmpty);
+      },
+    );
+  });
+
+  group('Given a stream that reconnects, 0 its last event,', () {
+    late Openings openings;
+    late List<int> heard;
+    late bool closed;
+    late StreamSubscription<int> listening;
+
+    setUp(() async {
+      openings = Openings();
+      heard = [];
+      closed = false;
+      listening = reconnecting(
+        openings.open,
+        wait: openings.wait,
+        last: (event) => event == 0,
+      ).listen(heard.add, onDone: () => closed = true);
+      await pumpEventQueue();
+    });
+
+    tearDown(() => listening.cancel());
+
+    test(
+      'when 0 comes and the server closes the stream, '
+      'then the listener hears 0, the stream ends, and it opens no more.',
+      () async {
+        openings.opened.last.add(0);
+        await openings.opened.last.close();
+        await pumpEventQueue();
+
+        expect(heard, [0]);
+        expect(closed, isTrue);
+        expect(openings.opened, hasLength(1));
+      },
+    );
+  });
+
   // testWidgets fails a test that leaves a timer pending once it ends.
   testWidgets('Given a stream that waits an hour to open again, '
       'when its listener cancels, '

@@ -13,6 +13,7 @@ import '../model/decision.dart';
 import '../model/files.dart';
 import '../model/found.dart';
 import '../model/links.dart';
+import '../model/live_terminal.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
 import '../model/project.dart';
@@ -634,11 +635,48 @@ final class ServerBackend implements Backend {
     await _api.answer(approval.id, allow: allow);
   }
 
+  /// The server's `agents.terminal`, opened again after each drop as the
+  /// app's other streams are ([reconnecting]), and after hc's connection
+  /// went, while its program runs on (SPEC §7.5), a [TerminalDropped]
+  /// telling each, until its program's end: an event of a kind the app
+  /// doesn't know, or one missing what its kind tells, is left out (SPEC
+  /// §12.1). What [drawn] tells goes to the watch open, whose count starts
+  /// from 0. The server's refusal ends it, as [Refused], in its words.
   @override
-  Future<ScreenText> screen(ChatId chat) async {
-    final view = await _api.screen(_agentOf(chat));
-    return ScreenText(text: view.text, readAt: view.readAt);
-  }
+  Stream<TerminalEvent> terminal(ChatId chat, Stream<int> drawn) =>
+      Stream.multi((listener) {
+        StreamController<int>? telling;
+        final told = drawn.listen((count) => telling?.add(count));
+        final events =
+            reconnecting(
+              () {
+                unawaited(telling?.close());
+                final opening = telling = StreamController<int>();
+                return _api
+                    .terminal(chat.value, opening.stream)
+                    .expand((event) => [?terminalEventOf(event)]);
+              },
+              wait: wait,
+              dropped: TerminalDropped.new,
+              last: (event) => event is TerminalEnded,
+              transient: (error) =>
+                  error.kind == wire.AgentErrorKind.unavailable,
+            ).listen(
+              listener.add,
+              onError: (Object error, StackTrace stack) => listener.addError(
+                error is wire.AgentException ? Refused(error.message) : error,
+                stack,
+              ),
+              onDone: listener.close,
+            );
+        listener.onCancel = () async {
+          await told.cancel();
+          await events.cancel();
+          // A watch the server refused never read it, and its close would
+          // wait for a reader.
+          unawaited(telling?.close());
+        };
+      });
 
   @override
   Future<void> keys(ChatId chat, String key) async {

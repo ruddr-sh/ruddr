@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/terminal.dart';
 import '../support/system.dart';
 
 Finder inThread(String text) =>
@@ -52,8 +53,7 @@ void main() {
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump();
-      await tester.tap(find.text(FailedState.screen, findRichText: true));
-      await tester.pump();
+      await takeTheKeys(tester);
 
       await ctrlC(tester);
       await tester.pump(midMotion);
@@ -192,8 +192,7 @@ void main() {
     await tester.tap(inThread('Open screen'));
     await tester.pump();
     await tester.pump();
-    await tester.tap(find.text(FailedState.screen, findRichText: true));
-    await tester.pump();
+    await takeTheKeys(tester);
 
     await ctrlC(tester);
 
@@ -214,8 +213,7 @@ void main() {
     await tester.tap(inThread('Open screen'));
     await tester.pump();
     await tester.pump();
-    await tester.tap(find.text(FailedState.screen, findRichText: true));
-    await tester.pump();
+    await takeTheKeys(tester);
     await ctrlC(tester);
 
     await tester.tap(find.text('Cancel'));

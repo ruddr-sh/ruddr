@@ -12,6 +12,7 @@ import '../model/decision.dart';
 import '../model/files.dart';
 import '../model/found.dart';
 import '../model/highlight.dart';
+import '../model/live_terminal.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
 import '../model/project.dart';
@@ -1739,3 +1740,19 @@ wire.AppPlace appPlaceOf(AppPlace place) => wire.AppPlace(
   front: place.front,
   chatId: place.chat?.value,
 );
+
+/// [event], the live terminal's envelope (S142), as the app's own: null for
+/// a kind the app doesn't know, or one missing what its kind tells.
+TerminalEvent? terminalEventOf(wire.TerminalEvent event) => switch (event) {
+  wire.TerminalEvent(
+    kind: wire.TerminalEventKind.size,
+    :final cols?,
+    :final rows?,
+  ) =>
+    TerminalSized(cols: cols, rows: rows),
+  wire.TerminalEvent(kind: wire.TerminalEventKind.output, :final bytes?) =>
+    TerminalOutput(Uint8List.sublistView(bytes)),
+  wire.TerminalEvent(kind: wire.TerminalEventKind.ended) =>
+    const TerminalEnded(),
+  _ => null,
+};

@@ -1,6 +1,9 @@
-import 'package:clock/clock.dart';
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/live_terminal.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -58,19 +61,70 @@ void main() {
     expect(chats.single.stop, isNull);
   });
 
-  test('Given Retry fix\'s agent\'s screen, '
-      'when it is read, '
-      'then it has the screen\'s text, read now.', () async {
-    final backend = FakeBackend(
-      chats: [FailedState.blocked],
-      clock: Clock.fixed(FailedState.drawnAt),
-    )..screens[ChatState.retryFix.id] = FailedState.screen;
+  test(
+    "Given Retry fix's agent's screen, "
+    'when its terminal is watched, '
+    'then its size comes first and the screen painted after it, each line from the start of the next.',
+    () async {
+      final backend = FakeBackend(chats: [FailedState.blocked])
+        ..screens[ChatState.retryFix.id] = FailedState.screen;
 
-    final screen = await backend.screen(ChatState.retryFix.id);
+      final first = await backend
+          .terminal(ChatState.retryFix.id, const Stream.empty())
+          .take(2)
+          .toList();
 
-    expect(screen.text, FailedState.screen);
-    expect(screen.readAt, FailedState.drawnAt);
+      expect(first, [
+        const TerminalSized(cols: 100, rows: 30),
+        TerminalOutput(
+          utf8.encode(FailedState.screen.replaceAll('\n', '\r\n')),
+        ),
+      ]);
+    },
+  );
+
+  test("Given Retry fix's agent's terminal watched, "
+      'when its program ends, '
+      'then the watch hears its end, last.', () async {
+    final backend = FakeBackend(chats: [FailedState.blocked])
+      ..screens[ChatState.retryFix.id] = FailedState.screen;
+    final heard = <TerminalEvent>[];
+    final done = Completer<void>();
+    backend
+        .terminal(ChatState.retryFix.id, const Stream.empty())
+        .listen(heard.add, onDone: done.complete);
+    await pumpEventQueue();
+
+    backend.endTerminal(ChatState.retryFix.id);
+    await done.future;
+
+    expect(heard.last, const TerminalEnded());
   });
+
+  test(
+    "Given Retry fix's agent's terminal watched, "
+    'when its watch drops, '
+    "then the watch hears the drop and its size and screen anew after it, as the server's backend watches it again.",
+    () async {
+      final backend = FakeBackend(chats: [FailedState.blocked])
+        ..screens[ChatState.retryFix.id] = 'ready';
+      final heard = <TerminalEvent>[];
+      final watch = backend
+          .terminal(ChatState.retryFix.id, const Stream.empty())
+          .listen(heard.add);
+      addTearDown(watch.cancel);
+      await pumpEventQueue();
+
+      backend.dropTerminal(ChatState.retryFix.id);
+      await pumpEventQueue();
+
+      expect(heard.skip(2), [
+        const TerminalDropped(),
+        const TerminalSized(cols: 100, rows: 30),
+        TerminalOutput(utf8.encode('ready')),
+      ]);
+    },
+  );
 
   test('Given Retry fix\'s agent, '
       'when Esc is pressed in it, '
