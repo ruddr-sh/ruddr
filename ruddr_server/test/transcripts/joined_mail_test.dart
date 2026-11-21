@@ -1,5 +1,6 @@
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart' show typedNote;
 import 'package:test/test.dart';
 
 import '../chats/support/chat_world.dart';
@@ -217,6 +218,26 @@ void main() {
             ], id: 'noted');
 
             expect(from(chat.items, 'noted').map(drawn), [
+              (ChatItemKind.userText, null, 'Look'),
+            ]);
+          },
+        );
+
+        test(
+          'when Claude takes your "Look" with the server\'s typed note after it as one message, '
+          'the note\'s question quoting `<ruddr-watch>`, `</ruddr-watch>` and hc\'s `</hc>`, '
+          'then the stream shows your "Look" alone.',
+          () async {
+            final quoting = typedNote([
+              'unit S79 question from server-implementer · ruddr unit answer S79',
+              'Does `<ruddr-watch>` end at `</ruddr-watch>`, as `</hc>` does?',
+            ]);
+
+            await chat.write([
+              claudePrompt('quoting', 'Look$quoting', second(1)),
+            ], id: 'quoting');
+
+            expect(from(chat.items, 'quoting').map(drawn), [
               (ChatItemKind.userText, null, 'Look'),
             ]);
           },

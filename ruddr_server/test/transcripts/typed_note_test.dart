@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart' show typedNote;
 import 'package:ruddr_server/src/transcripts/claude_adapter.dart';
 import 'package:ruddr_server/src/transcripts/codex_adapter.dart';
 import 'package:ruddr_server/src/transcripts/entry.dart';
@@ -126,6 +127,22 @@ void main() {
       final entry = claude.parse(claudeEnqueue(typed, at));
 
       expect((entry as Enqueued).yours, isFalse);
+    },
+  );
+
+  test(
+    'Given the server\'s typed note of a member\'s question that quotes hc\'s `<hc from="t7 review">` and `</hc>`, '
+    'when Claude\'s user line for it is read, '
+    'then it draws nothing.',
+    () {
+      final quoting = typedNote([
+        'unit S79 question from server-implementer · ruddr unit answer S79',
+        'Does `<hc from="t7 review">` end at `</hc>`?',
+      ]);
+
+      final entry = claude.parse(claudePrompt(lineId, quoting, at));
+
+      expect(entry, isA<Skipped>());
     },
   );
 

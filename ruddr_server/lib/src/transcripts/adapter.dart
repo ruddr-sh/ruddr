@@ -254,8 +254,26 @@ int boxLines(String text) {
 /// as one message, `<ruddr-watch>`, then each line as
 /// `ruddr decision watch` prints it, then `</ruddr-watch>`, each on a line
 /// of its own.
+///
+/// A tag that hc or the server's note opens or closes with, quoted in a
+/// line, such as a member's question that mentions `<ruddr-watch>` or
+/// `</hc>`, goes in harmless, its angle brackets as `‹` and `›`
+/// (`‹ruddr-watch›`, `‹/hc›`): it reads the same, and the block always
+/// holds, whole, for [isTypedNote] and [joinedNote], whose tags it counts
+/// (L201).
 String typedNote(Iterable<String> lines) =>
-    '<ruddr-watch>\n${lines.join('\n')}\n</ruddr-watch>';
+    '<ruddr-watch>\n${lines.map(_quotedTags).join('\n')}\n</ruddr-watch>';
+
+/// [line] with each tag of hc's or of the server's typed note in it
+/// ([_noteTags]) harmless: `<` as `‹`, and the `>` that closes it, when
+/// on the line, as `›`.
+String _quotedTags(String line) => line.replaceAllMapped(
+  _quotedTag,
+  (tag) => '‹${tag[1]}${tag[2]!.isEmpty ? '' : '›'}',
+);
+
+/// A tag [_noteTags] counts, with what follows its name up to its `>`.
+final _quotedTag = RegExp(r'<(/?(?:hc|ruddr-watch)(?=[\s>])[^<>\n]*)(>?)');
 
 /// [typedNote]'s block, the whole message, with no such tag inside it.
 final _typedNote = RegExp(
