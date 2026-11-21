@@ -3,9 +3,11 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-/// tool/install_service.sh and tool/remove_service.sh, run on copies in a
-/// scratch folder with spaces and a percent sign in its name, with fakes for
-/// `dart build cli` and `systemctl`: nothing reaches the owner's systemd
+/// tool/build_bundle.sh, tool/install.sh and tool/uninstall.sh (S138), and
+/// tool/install_service.sh and tool/remove_service.sh, the developer's way
+/// through them, run on copies in a scratch folder with spaces and a percent
+/// sign in its name, with fakes for `dart build cli`, `systemctl` and
+/// `loginctl`: nothing reaches the owner's systemd, data folder or login
 /// (AGENTS.md).
 void main() {
   late Directory root;
@@ -44,16 +46,20 @@ void main() {
         });
 
         test(
-          'then it built the server and the agents\' CLI from the checkout into the service\'s folder.',
+          'then it built the server and the agents\' CLI from the checkout into a bundle in its build/.',
           () {
             expect(scripts.dartCalls(), [
               '${scripts.source} | build cli --target bin/main.dart --output '
-                  '${scripts.serviceDir}/build.new',
+                  '${scripts.source}/build/bundle.part',
               '${scripts.client} | compile exe bin/ruddr.dart -o '
-                  '${scripts.serviceDir}/build.new/ruddr',
+                  '${scripts.source}/build/bundle.part/ruddr',
             ]);
           },
         );
+
+        test('then the bundle it built is gone, installed.', () {
+          expect(Directory('${scripts.source}/build').listSync(), isEmpty);
+        });
 
         test(
           'then the agents\' CLI is on PATH as ~/.local/bin/ruddr, the one file it put there.',
@@ -68,11 +74,10 @@ void main() {
 
         test('then it wrote the unit, its paths escaped for systemd.', () {
           expect(scripts.unit.readAsStringSync(), '''
-# Written by ruddr_server/tool/install_service.sh; tool/remove_service.sh
-# removes it.
+# Written by Ruddr's install.sh; the uninstall.sh beside its database removes
+# it.
 [Unit]
 Description=The app's server, on 127.0.0.1
-Documentation=file://${scripts.source.replaceAll('%', '%%25').replaceAll(' ', '%%20')}/README.md
 
 [Service]
 Type=simple
@@ -100,7 +105,17 @@ WantedBy=default.target
         );
 
         test(
-          'then the service\'s folder holds the server, its production config and model lists, the migrations and the hooks, and nothing half made.',
+          'then it turned lingering on for you, so the service runs with no session open.',
+          () {
+            expect(scripts.loginctlCalls(), [
+              'show-user $_user --property=Linger --value',
+              'enable-linger $_user',
+            ]);
+          },
+        );
+
+        test(
+          'then the service\'s folder holds the server, its production config and model lists, the migrations, the hooks and its uninstall.sh, and nothing half made.',
           () {
             expect(scripts.serviceFiles(), [
               'bundle/bin/main',
@@ -111,6 +126,7 @@ WantedBy=default.target
               'hooks/on-permission.sh',
               'migrations/20261107054943678/migration.sql',
               'migrations/migration_registry.txt',
+              'uninstall.sh',
             ]);
           },
         );
@@ -179,6 +195,7 @@ WantedBy=default.target
               'hooks/on-permission.sh',
               'migrations/20261107054943678/migration.sql',
               'migrations/migration_registry.txt',
+              'uninstall.sh',
             ]);
           },
         );
@@ -463,13 +480,17 @@ WantedBy=default.target
           removed = await scripts.run('remove_service.sh');
         });
 
-        test('then the database and the roles are left in its folder.', () {
-          expect(removed.exitCode, 0, reason: '${removed.stderr}');
-          expect(scripts.serviceFiles(), [
-            'roles/coordinator.md',
-            'ruddr.db',
-          ]);
-        });
+        test(
+          'then the database, the roles and the record of what they were shipped as are left in its folder.',
+          () {
+            expect(removed.exitCode, 0, reason: '${removed.stderr}');
+            expect(scripts.serviceFiles(), [
+              'roles.shipped',
+              'roles/coordinator.md',
+              'ruddr.db',
+            ]);
+          },
+        );
       });
     },
   );
@@ -484,7 +505,7 @@ WantedBy=default.target
       setUpAll(() async {
         scripts = await _Scripts.create(root, 'partial-role');
         scripts.shipRole('reviewer', role);
-        await scripts.failRoleCopyOnce();
+        await scripts.failRoleCopyOnce(name: 'reviewer');
         first = await scripts.run('install_service.sh');
       });
 
@@ -579,19 +600,22 @@ WantedBy=default.target
         expect(installed.exitCode, 1);
         expect(
           installed.stderr,
-          'install_service.sh: the service\'s folder, ${scripts.serviceDir}, '
+          'install.sh: the service\'s folder, ${scripts.serviceDir}, '
           'holds a double quote ("), which systemd refuses in the path of the '
           'program it runs; nothing changed. Set XDG_DATA_HOME to a folder '
           'without one.\n',
         );
       });
 
-      test('then nothing was built, written or started.', () {
-        expect(scripts.dartCalls(), isEmpty);
-        expect(scripts.systemctlCalls(), isEmpty);
-        expect(Directory(scripts.serviceDir).existsSync(), isFalse);
-        expect(scripts.unit.existsSync(), isFalse);
-      });
+      test(
+        'then nothing was written, built or started, as it\'s refused before the build.',
+        () {
+          expect(scripts.systemctlCalls(), isEmpty);
+          expect(scripts.dartCalls(), isEmpty);
+          expect(Directory(scripts.serviceDir).existsSync(), isFalse);
+          expect(scripts.unit.existsSync(), isFalse);
+        },
+      );
     });
   });
 
@@ -617,19 +641,22 @@ WantedBy=default.target
         expect(installed.exitCode, 1);
         expect(
           installed.stderr,
-          'install_service.sh: the service\'s folder, ${scripts.serviceDir}, '
+          'install.sh: the service\'s folder, ${scripts.serviceDir}, '
           'holds a single quote (\'), which systemd refuses in the path of the '
           'program it runs; nothing changed. Set XDG_DATA_HOME to a folder '
           'without one.\n',
         );
       });
 
-      test('then nothing was built, written or started.', () {
-        expect(scripts.dartCalls(), isEmpty);
-        expect(scripts.systemctlCalls(), isEmpty);
-        expect(Directory(scripts.serviceDir).existsSync(), isFalse);
-        expect(scripts.unit.existsSync(), isFalse);
-      });
+      test(
+        'then nothing was written, built or started, as it\'s refused before the build.',
+        () {
+          expect(scripts.systemctlCalls(), isEmpty);
+          expect(scripts.dartCalls(), isEmpty);
+          expect(Directory(scripts.serviceDir).existsSync(), isFalse);
+          expect(scripts.unit.existsSync(), isFalse);
+        },
+      );
     });
   });
 
@@ -655,19 +682,22 @@ WantedBy=default.target
         expect(installed.exitCode, 1);
         expect(
           installed.stderr,
-          'install_service.sh: the service\'s folder, ${scripts.serviceDir}, '
+          'install.sh: the service\'s folder, ${scripts.serviceDir}, '
           'holds a backslash (\\), which systemd refuses in the path of the '
           'program it runs; nothing changed. Set XDG_DATA_HOME to a folder '
           'without one.\n',
         );
       });
 
-      test('then nothing was built, written or started.', () {
-        expect(scripts.dartCalls(), isEmpty);
-        expect(scripts.systemctlCalls(), isEmpty);
-        expect(Directory(scripts.serviceDir).existsSync(), isFalse);
-        expect(scripts.unit.existsSync(), isFalse);
-      });
+      test(
+        'then nothing was written, built or started, as it\'s refused before the build.',
+        () {
+          expect(scripts.systemctlCalls(), isEmpty);
+          expect(scripts.dartCalls(), isEmpty);
+          expect(Directory(scripts.serviceDir).existsSync(), isFalse);
+          expect(scripts.unit.existsSync(), isFalse);
+        },
+      );
     });
   });
 
@@ -693,19 +723,22 @@ WantedBy=default.target
         expect(installed.exitCode, 1);
         expect(
           installed.stderr,
-          'install_service.sh: the service\'s folder, ${scripts.serviceDir}, '
+          'install.sh: the service\'s folder, ${scripts.serviceDir}, '
           'holds a control character, which systemd refuses in the path of the '
           'program it runs; nothing changed. Set XDG_DATA_HOME to a folder '
           'without one.\n',
         );
       });
 
-      test('then nothing was built, written or started.', () {
-        expect(scripts.dartCalls(), isEmpty);
-        expect(scripts.systemctlCalls(), isEmpty);
-        expect(Directory(scripts.serviceDir).existsSync(), isFalse);
-        expect(scripts.unit.existsSync(), isFalse);
-      });
+      test(
+        'then nothing was written, built or started, as it\'s refused before the build.',
+        () {
+          expect(scripts.systemctlCalls(), isEmpty);
+          expect(scripts.dartCalls(), isEmpty);
+          expect(Directory(scripts.serviceDir).existsSync(), isFalse);
+          expect(scripts.unit.existsSync(), isFalse);
+        },
+      );
     });
   });
 
@@ -869,7 +902,8 @@ WantedBy=default.target
             () {
               expect(
                 installed.stderr,
-                'install_service.sh: copying hooks/ failed; '
+                'build_bundle.sh: copying hooks/ failed; no bundle was made.\n'
+                'install_service.sh: building the bundle failed; '
                 'the service is as it was.\n',
               );
             },
@@ -917,7 +951,7 @@ WantedBy=default.target
           expect(installed.exitCode, 1);
           expect(
             installed.stderr,
-            'install_service.sh: swapping the new server in failed; '
+            'install.sh: swapping the new server in failed; '
             'the service is as it was.\n',
           );
         });
@@ -940,6 +974,403 @@ WantedBy=default.target
             '--user stop ruddr-server.service',
             '--user restart ruddr-server.service',
           ]);
+        });
+      });
+    },
+  );
+
+  group(
+    'Given a machine where the service was never installed, and a bundle whose hooks\' swap will fail,',
+    () {
+      late _Scripts scripts;
+      late String bundle;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'first-failed-swap');
+        bundle = '${scripts.root}/bundle';
+        await scripts.buildBundle(bundle);
+        scripts.clearCalls();
+        await scripts.failHookSwap();
+      });
+
+      group('when the bundle is installed,', () {
+        late ProcessResult installed;
+        late List<String> files;
+
+        setUpAll(() async {
+          installed = await scripts.runAt(
+            '${scripts.source}/tool/install.sh',
+            arguments: [bundle],
+          );
+          files = scripts.serviceFiles();
+        });
+
+        test('then it fails, saying the service is as it was.', () {
+          expect(
+            (installed.exitCode, installed.stderr),
+            (
+              1,
+              'install.sh: swapping the new server in failed; '
+                  'the service is as it was.\n',
+            ),
+          );
+        });
+
+        test(
+          'then the service\'s folder holds nothing, and there\'s no unit.',
+          () {
+            expect(files, isEmpty);
+            expect(scripts.unit.existsSync(), isFalse);
+          },
+        );
+
+        test('then it started nothing.', () {
+          expect(scripts.systemctlCalls(), isEmpty);
+        });
+      });
+    },
+  );
+
+  group(
+    'Given an installed service, its server "old binary" and its CLI "old cli", and a newer server, "new binary", with its CLI "new cli", that systemd fails to start, once, with status 31,',
+    () {
+      late _Scripts scripts;
+      late Map<String, String> published;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'failed-start');
+        await File('${scripts.root}/build-version').writeAsString('old binary');
+        await File('${scripts.root}/cli-version').writeAsString('old cli');
+        await scripts.run('install_service.sh');
+        published = scripts.publishedContents();
+        scripts.clearCalls();
+        await File('${scripts.root}/build-version').writeAsString('new binary');
+        await File('${scripts.root}/cli-version').writeAsString('new cli');
+        await scripts.failRestartOnce(31);
+      });
+
+      group('when the service is installed again,', () {
+        late ProcessResult installed;
+        late Map<String, String> after;
+        late List<String> files;
+        late String cli;
+
+        setUpAll(() async {
+          installed = await scripts.run('install_service.sh');
+          after = scripts.publishedContents();
+          files = scripts.serviceFiles();
+          cli = File('${scripts.binHome}/ruddr').readAsStringSync();
+        });
+
+        test(
+          'then it fails with systemd\'s status, saying the service is as it was.',
+          () {
+            expect(
+              (installed.exitCode, installed.stderr),
+              (
+                31,
+                'install.sh: starting the new server failed; '
+                    'the service is as it was.\n',
+              ),
+            );
+          },
+        );
+
+        test('then the old server, config, migrations and hooks are back.', () {
+          expect(after, published);
+        });
+
+        test('then nothing it staged or swapped out is left.', () {
+          expect(
+            files.where(
+              (file) => file.contains('.new/') || file.contains('.old/'),
+            ),
+            isEmpty,
+          );
+        });
+
+        test('then the agents\' CLI is still the old one.', () {
+          expect(cli, 'old cli');
+        });
+
+        test(
+          'then it reloaded the old unit and started the old server again.',
+          () {
+            expect(scripts.systemctlCalls(), [
+              '--user stop ruddr-server.service',
+              '--user daemon-reload',
+              '--user enable ruddr-server.service',
+              '--user restart ruddr-server.service',
+              '--user daemon-reload',
+              '--user restart ruddr-server.service',
+            ]);
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given an installed service whose unit\'s copy into build.old/ will fail after writing part of it,',
+    () {
+      late _Scripts scripts;
+      late String unit;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'partial-unit-copy');
+        await scripts.run('install_service.sh');
+        unit = scripts.unit.readAsStringSync();
+        await _Scripts._script('${scripts.root}/bin/cp', r'''
+#!/bin/sh
+case "$3" in
+  */build.old/ruddr-server.service*)
+    printf '%s' 'part of a unit' > "$3"
+    exit 24
+    ;;
+esac
+exec /usr/bin/cp "$@"
+''');
+      });
+
+      group('when the service is installed again,', () {
+        late ProcessResult installed;
+        late String after;
+
+        setUpAll(() async {
+          installed = await scripts.run('install_service.sh');
+          after = scripts.unit.readAsStringSync();
+        });
+
+        test('then it fails, saying the service is as it was.', () {
+          expect(
+            (installed.exitCode, installed.stderr),
+            (
+              1,
+              'install.sh: swapping the new server in failed; '
+                  'the service is as it was.\n',
+            ),
+          );
+        });
+
+        test('then its unit is whole, as it was.', () {
+          expect(after, unit);
+        });
+      });
+    },
+  );
+
+  group(
+    'Given an installed service and an update whose hooks\' swap will fail, and whose putting back of the old config will fail too,',
+    () {
+      late _Scripts scripts;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'failed-put-back');
+        await scripts.run('install_service.sh');
+        scripts.clearCalls();
+        await _Scripts._script('${scripts.root}/bin/mv', r'''
+#!/bin/sh
+case "$1" in
+  */build.new/hooks) exit 25 ;;
+  */build.old/config) exit 26 ;;
+esac
+exec /usr/bin/mv "$@"
+''');
+      });
+
+      group('when the service is installed again,', () {
+        late ProcessResult installed;
+        late List<String> setAside;
+
+        setUpAll(() async {
+          installed = await scripts.run('install_service.sh');
+          setAside = _Scripts.filesIn('${scripts.serviceDir}/build.old');
+        });
+
+        test(
+          'then it fails, saying the service is stopped with the old config in build.old/.',
+          () {
+            expect(
+              (installed.exitCode, installed.stderr),
+              (
+                1,
+                'install.sh: swapping the new server in failed, and putting '
+                    'back what ran failed: the service is stopped, and what '
+                    'it can\'t put back is in ${scripts.serviceDir}/build.old. '
+                    'Run the install again to put it back.\n',
+              ),
+            );
+            expect(setAside, ['config/models.yaml', 'config/production.yaml']);
+          },
+        );
+
+        test('then it starts nothing once it has stopped the service.', () {
+          expect(scripts.systemctlCalls(), [
+            '--user stop ruddr-server.service',
+          ]);
+        });
+      });
+    },
+  );
+
+  group(
+    'Given a machine where the service was never installed, and a server that systemd fails to start, once, with status 31,',
+    () {
+      late _Scripts scripts;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'first-failed-start');
+        await scripts.failRestartOnce(31);
+      });
+
+      group('when the service is installed,', () {
+        late ProcessResult installed;
+        late List<String> files;
+
+        setUpAll(() async {
+          installed = await scripts.run('install_service.sh');
+          files = scripts.serviceFiles();
+        });
+
+        test(
+          'then it fails with systemd\'s status, saying the service is as it was.',
+          () {
+            expect(
+              (installed.exitCode, installed.stderr),
+              (
+                31,
+                'install.sh: starting the new server failed; '
+                    'the service is as it was.\n',
+              ),
+            );
+          },
+        );
+
+        test(
+          'then the service\'s folder holds nothing, and there\'s no unit or CLI.',
+          () {
+            expect(files, isEmpty);
+            expect(scripts.unit.existsSync(), isFalse);
+            expect(scripts.binFiles(), isEmpty);
+          },
+        );
+
+        test(
+          'then it disabled the unit it had enabled, and reloaded systemd.',
+          () {
+            expect(scripts.systemctlCalls(), [
+              '--user daemon-reload',
+              '--user enable ruddr-server.service',
+              '--user restart ruddr-server.service',
+              '--user disable ruddr-server.service',
+              '--user daemon-reload',
+            ]);
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given an installed service, its server "old binary", and an update to "new binary" killed once it moved the new server in,',
+    () {
+      late _Scripts scripts;
+      late Map<String, String> published;
+      late ProcessResult interrupted;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'interrupted-server');
+        await File('${scripts.root}/build-version').writeAsString('old binary');
+        await scripts.run('install_service.sh');
+        published = scripts.publishedContents();
+        await File('${scripts.root}/build-version').writeAsString('new binary');
+        await scripts.killInstallAfterMove(from: '/ruddr/build.new/bundle');
+        interrupted = await scripts.run('install_service.sh');
+        await File('${scripts.root}/bin/mv').delete();
+        scripts.clearCalls();
+      });
+
+      group('when the next install is of a bundle that isn\'t there,', () {
+        late ProcessResult installed;
+        late Map<String, String> after;
+
+        setUpAll(() async {
+          installed = await scripts.install('${scripts.root}/no bundle');
+          after = scripts.publishedContents();
+        });
+
+        test(
+          'then it fails after the interruption, as there\'s no bundle.',
+          () {
+            expect(interrupted.exitCode, isNot(0));
+            expect(installed.exitCode, 1);
+          },
+        );
+
+        test('then the old server, config, migrations and hooks are back.', () {
+          expect(after, published);
+        });
+
+        test(
+          'then it started the old server again, which the cut install had stopped.',
+          () {
+            expect(scripts.systemctlCalls(), [
+              '--user daemon-reload',
+              '--user restart ruddr-server.service',
+            ]);
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given an installed service, and a reinstall killed once it set the installed hooks aside,',
+    () {
+      late _Scripts scripts;
+      late ProcessResult interrupted;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'interrupted-hooks');
+        await scripts.run('install_service.sh');
+        await scripts.killInstallAfterMove(
+          from: '/ruddr/hooks',
+          to: '/ruddr/build.old/hooks',
+        );
+        interrupted = await scripts.run('install_service.sh');
+        await File('${scripts.root}/bin/mv').delete();
+      });
+
+      group('when the next install\'s build fails,', () {
+        late ProcessResult installed;
+        late bool hooksThere;
+
+        setUpAll(() async {
+          await File('${scripts.root}/fail-build').writeAsString('fail');
+          installed = await scripts.run('install_service.sh');
+          hooksThere = File(
+            '${scripts.serviceDir}/hooks/on-permission.sh',
+          ).existsSync();
+        });
+
+        test(
+          'then it fails after the interruption, saying the build failed.',
+          () {
+            expect(interrupted.exitCode, isNot(0));
+            expect(
+              (installed.exitCode, installed.stderr),
+              (
+                1,
+                'build_bundle.sh: the build failed; no bundle was made.\n'
+                    'install_service.sh: building the bundle failed; '
+                    'the service is as it was.\n',
+              ),
+            );
+          },
+        );
+
+        test('then the running agents still reach their hooks.', () {
+          expect(hooksThere, isTrue);
         });
       });
     },
@@ -986,7 +1417,9 @@ WantedBy=default.target
           () {
             expect(
               installed.stderr,
-              'install_service.sh: the build failed; the service is as it was.\n',
+              'build_bundle.sh: the build failed; no bundle was made.\n'
+              'install_service.sh: building the bundle failed; '
+              'the service is as it was.\n',
             );
           },
         );
@@ -1095,7 +1528,8 @@ WantedBy=default.target
         expect(installed.exitCode, 1);
         expect(
           installed.stderr,
-          'install_service.sh: building ruddr failed; '
+          'build_bundle.sh: building ruddr failed; no bundle was made.\n'
+          'install_service.sh: building the bundle failed; '
           'the service is as it was.\n',
         );
       });
@@ -1137,8 +1571,10 @@ WantedBy=default.target
         expect(installed.exitCode, 1);
         expect(
           installed.stderr,
-          'install_service.sh: there\'s no ruddr_client beside '
-          'ruddr_server to build ruddr from; the service is as it was.\n',
+          'build_bundle.sh: there\'s no ruddr_client beside '
+          'ruddr_server to build ruddr from; no bundle was made.\n'
+          'install_service.sh: building the bundle failed; '
+          'the service is as it was.\n',
         );
       });
 
@@ -1183,7 +1619,7 @@ WantedBy=default.target
               (installed.exitCode, installed.stderr),
               (
                 0,
-                'install_service.sh: putting ruddr in ${scripts.binHome} '
+                'install.sh: putting ruddr in ${scripts.binHome} '
                     'failed; the server runs, but its agents can\'t call it. '
                     'Run the install again.\n',
               ),
@@ -1212,476 +1648,269 @@ WantedBy=default.target
   );
 
   group(
-    'Given command-server, the service from before the rename, installed with its database, write-ahead log, roles and hooks,',
+    'Given a checkout that ships a coordinator role and a team.yaml,',
     () {
       late _Scripts scripts;
 
       setUpAll(() async {
-        scripts = await _Scripts.create(root, 'switch');
-        scripts.installBeforeTheRename();
+        scripts = await _Scripts.create(root, 'bundle folder');
+        scripts.shipRole('coordinator', 'the checkout\'s coordinator');
+        scripts.shipTeam('stall: 15m\n');
       });
 
-      group('when the service is installed,', () {
-        late ProcessResult installed;
+      group('when its bundle is built into a folder,', () {
+        late ProcessResult built;
+        late String folder;
 
         setUpAll(() async {
-          installed = await scripts.run('install_service.sh');
+          folder = '${scripts.root}/release';
+          built = await scripts.buildBundle(folder);
         });
 
         test('then the script succeeds.', () {
-          expect((installed.exitCode, installed.stderr), (0, ''));
+          expect((built.exitCode, built.stderr), (0, ''));
         });
 
         test(
-          'then it stopped command-server before the swap and removed it before starting ruddr-server.',
+          'then the folder holds the server, the agents\' CLI, its config, migrations, hooks, roles and team.yaml, and install.sh and uninstall.sh.',
+          () {
+            expect(_Scripts.filesIn(folder), [
+              'bundle/bin/main',
+              'bundle/lib/libsqlite3.so',
+              'config/models.yaml',
+              'config/production.yaml',
+              'hooks/claude-settings.json',
+              'hooks/on-permission.sh',
+              'install.sh',
+              'migrations/20261107054943678/migration.sql',
+              'migrations/migration_registry.txt',
+              'roles/coordinator.md',
+              'ruddr',
+              'team.yaml',
+              'uninstall.sh',
+            ]);
+          },
+        );
+
+        test('then nothing half made is left beside it.', () {
+          expect(Directory('$folder.part').existsSync(), isFalse);
+        });
+      });
+    },
+  );
+
+  group('Given a checkout, and a shell in a folder outside it,', () {
+    late _Scripts scripts;
+    late String outside;
+
+    setUpAll(() async {
+      scripts = await _Scripts.create(root, 'relative-bundle');
+      outside = '${scripts.root}/outside';
+      await Directory(outside).create();
+    });
+
+    group(
+      'when the bundle is built into release, a path from that folder,',
+      () {
+        late ProcessResult built;
+
+        setUpAll(() async {
+          built = await scripts.runAt(
+            '${scripts.source}/tool/build_bundle.sh',
+            arguments: ['release'],
+            workingDirectory: outside,
+          );
+        });
+
+        test('then that folder\'s release holds the bundle.', () {
+          expect(built.exitCode, 0, reason: '${built.stderr}');
+          expect(
+            [
+              for (final path in ['bundle/bin/main', 'ruddr', 'install.sh'])
+                File('$outside/release/$path').existsSync(),
+            ],
+            [true, true, true],
+          );
+        });
+
+        test('then nothing half made is left there or in the checkout.', () {
+          expect(
+            [
+              [for (final entity in Directory(outside).listSync()) entity.path],
+              Directory('${scripts.source}/release.part').existsSync(),
+            ],
+            [
+              ['$outside/release'],
+              false,
+            ],
+          );
+        });
+      },
+    );
+  });
+
+  group(
+    'Given a bundle archive built from a checkout that ships a coordinator role,',
+    () {
+      late _Scripts scripts;
+      late String archive;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'bundle archive');
+        scripts.shipRole('coordinator', 'the checkout\'s coordinator');
+        archive = '${scripts.root}/ruddr.tar.gz';
+        await scripts.buildBundle(archive);
+        scripts.clearCalls();
+      });
+
+      group('when install.sh installs it, from a shell with no Dart,', () {
+        late ProcessResult installed;
+
+        setUpAll(() async {
+          installed = await scripts.install(archive);
+        });
+
+        test('then the script succeeds, running no Dart.', () {
+          expect((installed.exitCode, installed.stderr), (0, ''));
+          expect(scripts.dartCalls(), isEmpty);
+        });
+
+        test(
+          'then the service\'s folder holds the bundle\'s server, config, migrations, hooks and role, its uninstall.sh and the record of the role as shipped, and nothing it unpacked.',
+          () {
+            expect(scripts.serviceFiles(), [
+              'bundle/bin/main',
+              'bundle/lib/libsqlite3.so',
+              'config/models.yaml',
+              'config/production.yaml',
+              'hooks/claude-settings.json',
+              'hooks/on-permission.sh',
+              'migrations/20261107054943678/migration.sql',
+              'migrations/migration_registry.txt',
+              'roles.shipped',
+              'roles/coordinator.md',
+              'uninstall.sh',
+            ]);
+          },
+        );
+
+        test(
+          'then its unit names no RUDDR_DART, as the server finds a Dart by itself.',
+          () {
+            expect(
+              scripts.unit.readAsStringSync(),
+              isNot(contains('RUDDR_DART')),
+            );
+          },
+        );
+
+        test('then the agents\' CLI is on PATH as ~/.local/bin/ruddr.', () {
+          expect(scripts.binFiles(), ['ruddr']);
+        });
+
+        test(
+          'then it reloaded systemd, enabled the unit and restarted it.',
           () {
             expect(scripts.systemctlCalls(), [
-              '--user stop command-server.service',
-              '--user disable command-server.service',
               '--user daemon-reload',
               '--user enable ruddr-server.service',
               '--user restart ruddr-server.service',
             ]);
           },
         );
+      });
+    },
+  );
 
-        test('then command-server\'s unit is gone.', () {
-          expect(scripts.formerUnit.existsSync(), isFalse);
+  group(
+    'Given a service installed from a bundle that ships coordinator 1 and reviewer 1, your coordinator edited since, and a newer bundle that ships coordinator 2 and reviewer 2,',
+    () {
+      late _Scripts scripts;
+      late String newer;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'role update');
+        scripts.shipRole('coordinator', 'coordinator 1');
+        scripts.shipRole('reviewer', 'reviewer 1');
+        await scripts.buildBundle('${scripts.root}/first');
+        await scripts.install('${scripts.root}/first');
+        File(
+          '${scripts.serviceDir}/roles/coordinator.md',
+        ).writeAsStringSync('your coordinator');
+        scripts.shipRole('coordinator', 'coordinator 2');
+        scripts.shipRole('reviewer', 'reviewer 2');
+        newer = '${scripts.root}/newer';
+        await scripts.buildBundle(newer);
+      });
+
+      group('when the newer bundle is installed,', () {
+        late ProcessResult installed;
+
+        setUpAll(() async {
+          installed = await scripts.install(newer);
         });
 
-        test(
-          'then its database, with its write-ahead log and index, is the service\'s, as ruddr.db.',
-          () {
-            expect(
-              {
-                for (final name in ['ruddr.db', 'ruddr.db-wal', 'ruddr.db-shm'])
-                  name: File('${scripts.serviceDir}/$name').readAsStringSync(),
-              },
-              {
-                'ruddr.db': 'chats',
-                'ruddr.db-wal': 'log',
-                'ruddr.db-shm': 'index',
-              },
-            );
-          },
-        );
-
-        test('then its roles are the service\'s.', () {
+        test('then your coordinator stays as you edited it.', () {
+          expect(installed.exitCode, 0, reason: '${installed.stderr}');
           expect(
             File(
               '${scripts.serviceDir}/roles/coordinator.md',
             ).readAsStringSync(),
-            'a role',
+            'your coordinator',
           );
         });
 
         test(
-          'then its folder holds only its hooks\' path, a link to the service\'s hooks, for the agents it launched.',
+          'then the reviewer, which you hadn\'t edited, is reviewer 2.',
           () {
             expect(
-              Link('${scripts.formerDir}/hooks').targetSync(),
-              '${scripts.serviceDir}/hooks',
+              File(
+                '${scripts.serviceDir}/roles/reviewer.md',
+              ).readAsStringSync(),
+              'reviewer 2',
             );
-            expect(scripts.formerContents(), {
-              'hooks/claude-settings.json': '{"hooks": {}}\n',
-              'hooks/on-permission.sh': '#!/bin/sh\nexit 0\n',
-            });
           },
         );
-
-        test('then it says the database moved.', () {
-          expect(
-            installed.stdout,
-            endsWith(
-              'ruddr-server runs; its database is ${scripts.serviceDir}/ruddr.db\n'
-              'It is ${scripts.formerDir}/command.db, from before the rename, moved here.\n',
-            ),
-          );
-        });
       });
     },
   );
 
   group(
-    'Given command-server, from before the rename, installed, and an install whose swap will fail at the hooks,',
-    () {
-      late _Scripts scripts;
-      late Map<String, String> before;
-
-      setUpAll(() async {
-        scripts = await _Scripts.create(root, 'failed-switch');
-        scripts.installBeforeTheRename();
-        before = scripts.formerContents();
-        await scripts.failHookSwap();
-      });
-
-      group('when the service is installed,', () {
-        late ProcessResult installed;
-
-        setUpAll(() async {
-          installed = await scripts.run('install_service.sh');
-        });
-
-        test('then it fails, saying the service is as it was.', () {
-          expect(installed.exitCode, 1);
-          expect(
-            installed.stderr,
-            'install_service.sh: swapping the new server in failed; '
-            'the service is as it was.\n',
-          );
-        });
-
-        test(
-          'then command-server\'s database, roles, hooks and build are back in its folder.',
-          () {
-            expect(scripts.formerContents(), before);
-            expect(
-              FileSystemEntity.isLinkSync('${scripts.formerDir}/hooks'),
-              isFalse,
-            );
-          },
-        );
-
-        test('then it stopped command-server and started it again.', () {
-          expect(scripts.systemctlCalls(), [
-            '--user stop command-server.service',
-            '--user restart command-server.service',
-          ]);
-        });
-
-        test('then command-server\'s unit stays.', () {
-          expect(scripts.formerUnit.existsSync(), isTrue);
-        });
-      });
-    },
-  );
-
-  group(
-    'Given command-server, from before the rename, installed, and an install whose swap will fail as it puts the link to the new hooks in command-server\'s folder,',
-    () {
-      late _Scripts scripts;
-      late Map<String, String> before;
-
-      setUpAll(() async {
-        scripts = await _Scripts.create(root, 'failed-link');
-        scripts.installBeforeTheRename();
-        before = scripts.formerContents();
-        await scripts.failHooksLink();
-      });
-
-      group('when the service is installed,', () {
-        late ProcessResult installed;
-
-        setUpAll(() async {
-          installed = await scripts.run('install_service.sh');
-        });
-
-        test('then it fails, saying the service is as it was.', () {
-          expect(installed.exitCode, 1);
-          expect(
-            installed.stderr,
-            'install_service.sh: swapping the new server in failed; '
-            'the service is as it was.\n',
-          );
-        });
-
-        test(
-          'then command-server\'s database, roles, hooks and build are back in its folder, its hooks a folder again.',
-          () {
-            expect(scripts.formerContents(), before);
-            expect(
-              FileSystemEntity.isLinkSync('${scripts.formerDir}/hooks'),
-              isFalse,
-            );
-          },
-        );
-
-        test('then it stopped command-server and started it again.', () {
-          expect(scripts.systemctlCalls(), [
-            '--user stop command-server.service',
-            '--user restart command-server.service',
-          ]);
-        });
-      });
-    },
-  );
-
-  group(
-    'Given the service installed over command-server, and a command.db the folder from before the rename got back,',
+    'Given a service installed from a bundle that ships coordinator 1 and reviewer 1, then an install of coordinator 2 and reviewer 2 whose copy of the reviewer failed, and a bundle that ships coordinator 3 and reviewer 3,',
     () {
       late _Scripts scripts;
 
       setUpAll(() async {
-        scripts = await _Scripts.create(root, 'switched');
-        scripts.installBeforeTheRename();
+        scripts = await _Scripts.create(root, 'roles-half-updated');
+        scripts.shipRole('coordinator', 'coordinator 1');
+        scripts.shipRole('reviewer', 'reviewer 1');
         await scripts.run('install_service.sh');
-        File('${scripts.formerDir}/command.db').writeAsStringSync('older');
-      });
-
-      group('when the service is installed again,', () {
-        late ProcessResult installed;
-
-        setUpAll(() async {
-          installed = await scripts.run('install_service.sh');
-        });
-
-        test('then each database stays where it is.', () {
-          expect(
-            [
-              File('${scripts.serviceDir}/ruddr.db').readAsStringSync(),
-              File('${scripts.formerDir}/command.db').readAsStringSync(),
-            ],
-            ['chats', 'older'],
-          );
-        });
-
-        test('then it says the database from before the rename stays.', () {
-          expect(
-            installed.stdout,
-            endsWith(
-              '${scripts.formerDir}/command.db, from before the rename, '
-              'stays there: this service already had its own.\n',
-            ),
-          );
-        });
-      });
-    },
-  );
-
-  group(
-    'Given the service installed over command-server, from before the rename,',
-    () {
-      late _Scripts scripts;
-
-      setUpAll(() async {
-        scripts = await _Scripts.create(root, 'switched-removal');
-        scripts.installBeforeTheRename();
+        scripts.shipRole('coordinator', 'coordinator 2');
+        scripts.shipRole('reviewer', 'reviewer 2');
+        await scripts.failRoleCopyOnce(name: 'reviewer');
         await scripts.run('install_service.sh');
-        scripts.clearCalls();
+        await File('${scripts.root}/bin/cp').delete();
+        scripts.shipRole('coordinator', 'coordinator 3');
+        scripts.shipRole('reviewer', 'reviewer 3');
       });
 
-      group('when the service is removed,', () {
-        late ProcessResult removed;
-
-        setUpAll(() async {
-          removed = await scripts.run('remove_service.sh');
-        });
-
-        test(
-          'then only the database and roles are left in the service\'s folder.',
-          () {
-            expect(removed.exitCode, 0, reason: '${removed.stderr}');
-            expect(scripts.serviceFiles(), [
-              'roles/coordinator.md',
-              'ruddr.db',
-              'ruddr.db-shm',
-              'ruddr.db-wal',
-            ]);
-          },
-        );
-
-        test(
-          'then the folder from before the rename is left empty, its hooks\' link gone.',
-          () {
-            expect(Directory(scripts.formerDir).listSync(), isEmpty);
-          },
-        );
-      });
-    },
-  );
-
-  group(
-    'Given command-server, from before the rename, installed where ruddr-server never was,',
-    () {
-      late _Scripts scripts;
-
-      setUpAll(() async {
-        scripts = await _Scripts.create(root, 'former-removal');
-        scripts.installBeforeTheRename();
-      });
-
-      group('when the service is removed,', () {
-        late ProcessResult removed;
-
-        setUpAll(() async {
-          removed = await scripts.run('remove_service.sh');
-        });
-
-        test(
-          'then it stopped and disabled command-server and reloaded systemd.',
-          () {
-            expect(scripts.systemctlCalls(), [
-              '--user disable --now command-server.service',
-              '--user daemon-reload',
-            ]);
-          },
-        );
-
-        test('then only its database and roles are left in its folder.', () {
-          expect(scripts.formerContents().keys, [
-            'command.db',
-            'command.db-shm',
-            'command.db-wal',
-            'roles/coordinator.md',
-          ]);
-        });
-
-        test('then it says where that database stays.', () {
-          expect(
-            removed.stdout,
-            'ruddr-server is removed\n'
-            'The database from before the rename stays at '
-            '${scripts.formerDir}/command.db\n',
-          );
-        });
-      });
-    },
-  );
-
-  group(
-    'Given the former service and an install interrupted while linking its agents\' hooks,',
-    () {
-      late _Scripts scripts;
-      late int interrupted;
-
-      setUpAll(() async {
-        scripts = await _Scripts.create(root, 'interrupted-former-hooks');
-        scripts.installBeforeTheRename();
-        await _Scripts._script('${scripts.root}/bin/mv', r'''
-#!/bin/sh
-/usr/bin/mv "$@" || exit $?
-case "$2" in
-  */command/hooks.old) kill -TERM "$PPID" ;;
-esac
-''');
-        interrupted = (await scripts.run('install_service.sh')).exitCode;
-        await File('${scripts.root}/bin/mv').delete();
-      });
-
-      group('when the installation is retried,', () {
+      group('when that bundle is installed,', () {
         late ProcessResult installed;
-        late bool formerHookExists;
+        late List<String> roles;
 
         setUpAll(() async {
           installed = await scripts.run('install_service.sh');
-          formerHookExists = File(
-            '${scripts.formerDir}/hooks/on-permission.sh',
-          ).existsSync();
-        });
-
-        test('then the retry succeeds after the interruption.', () {
-          expect(interrupted, isNot(0));
-          expect(installed.exitCode, 0, reason: '${installed.stderr}');
-        });
-
-        test('then the old agents still reach their hook.', () {
-          expect(formerHookExists, isTrue);
-        });
-      });
-    },
-  );
-
-  group(
-    'Given the former service and an install interrupted as it made the link to the new hooks, before it set the old ones aside,',
-    () {
-      late _Scripts scripts;
-      late int interrupted;
-
-      setUpAll(() async {
-        scripts = await _Scripts.create(root, 'interrupted-former-link');
-        scripts.installBeforeTheRename();
-        await _Scripts._script('${scripts.root}/bin/ln', r'''
-#!/bin/sh
-/usr/bin/ln "$@" || exit $?
-case "$3" in
-  */command/hooks.new) kill -TERM "$PPID" ;;
-esac
-''');
-        interrupted = (await scripts.run('install_service.sh')).exitCode;
-        await File('${scripts.root}/bin/ln').delete();
-      });
-
-      group('when the installation is retried,', () {
-        late ProcessResult installed;
-
-        setUpAll(() async {
-          installed = await scripts.run('install_service.sh');
-        });
-
-        test('then the retry succeeds after the interruption.', () {
-          expect(interrupted, isNot(0));
-          expect(installed.exitCode, 0, reason: '${installed.stderr}');
-        });
-
-        test(
-          'then the former folder\'s hooks are a link to the service\'s, and nothing else is left there.',
-          () {
-            expect(
-              Link('${scripts.formerDir}/hooks').targetSync(),
-              '${scripts.serviceDir}/hooks',
-            );
-            expect(scripts.formerContents(), {
-              'hooks/claude-settings.json': '{"hooks": {}}\n',
-              'hooks/on-permission.sh': '#!/bin/sh\nexit 0\n',
-            });
-          },
-        );
-      });
-    },
-  );
-
-  group(
-    'Given the service installed over the former one, and a reinstall interrupted after it set the installed hooks aside,',
-    () {
-      late _Scripts scripts;
-      late int interrupted;
-
-      setUpAll(() async {
-        scripts = await _Scripts.create(root, 'interrupted-hooks-swap');
-        scripts.installBeforeTheRename();
-        await scripts.run('install_service.sh');
-        await _Scripts._script('${scripts.root}/bin/mv', r'''
-#!/bin/sh
-/usr/bin/mv "$@" || exit $?
-case "$2" in
-  */ruddr/build.old/hooks) kill -TERM "$PPID" ;;
-esac
-''');
-        interrupted = (await scripts.run('install_service.sh')).exitCode;
-        await File('${scripts.root}/bin/mv').delete();
-      });
-
-      group('when the next install\'s build fails,', () {
-        late ProcessResult installed;
-        late List<bool> hooksThere;
-
-        setUpAll(() async {
-          await File('${scripts.root}/fail-build').writeAsString('fail');
-          installed = await scripts.run('install_service.sh');
-          hooksThere = [
-            File('${scripts.formerDir}/hooks/on-permission.sh').existsSync(),
-            File('${scripts.serviceDir}/hooks/on-permission.sh').existsSync(),
+          roles = [
+            for (final name in ['coordinator', 'reviewer'])
+              File('${scripts.serviceDir}/roles/$name.md').readAsStringSync(),
           ];
         });
 
         test(
-          'then it fails after the interruption, saying the build failed.',
+          'then both are coordinator 3 and reviewer 3, as you edited neither.',
           () {
-            expect(interrupted, isNot(0));
-            expect(
-              (installed.exitCode, installed.stderr),
-              (
-                1,
-                'install_service.sh: the build failed; the service is as it was.\n',
-              ),
-            );
-          },
-        );
-
-        test(
-          'then the old agents and the service\'s own still reach their hooks.',
-          () {
-            expect(hooksThere, [true, true]);
+            expect(installed.exitCode, 0, reason: '${installed.stderr}');
+            expect(roles, ['coordinator 3', 'reviewer 3']);
           },
         );
       });
@@ -1689,208 +1918,378 @@ esac
   );
 
   group(
-    'Given the former service and an install interrupted after it moved the first of the database\'s files,',
+    'Given a service installed from a bundle that ships coordinator 1, then an install of coordinator 2 whose writing of roles.shipped failed, and a bundle that ships coordinator 3,',
     () {
       late _Scripts scripts;
-      late int interrupted;
+      late ProcessResult failed;
+      late String afterFailed;
 
       setUpAll(() async {
-        scripts = await _Scripts.create(root, 'interrupted-database');
-        scripts.installBeforeTheRename();
+        scripts = await _Scripts.create(root, 'roles-record-failed');
+        scripts.shipRole('coordinator', 'coordinator 1');
+        await scripts.run('install_service.sh');
+        scripts.shipRole('coordinator', 'coordinator 2');
         await _Scripts._script('${scripts.root}/bin/mv', r'''
 #!/bin/sh
-/usr/bin/mv "$@" || exit $?
 case "$2" in
-  */ruddr/ruddr.db*) kill -TERM "$PPID" ;;
+  */roles.shipped.new) exit 28 ;;
 esac
+exec /usr/bin/mv "$@"
 ''');
-        interrupted = (await scripts.run('install_service.sh')).exitCode;
+        failed = await scripts.run('install_service.sh');
+        afterFailed = File(
+          '${scripts.serviceDir}/roles/coordinator.md',
+        ).readAsStringSync();
         await File('${scripts.root}/bin/mv').delete();
+        scripts.shipRole('coordinator', 'coordinator 3');
       });
 
-      group('when the installation is retried,', () {
+      group('when that bundle is installed,', () {
         late ProcessResult installed;
+        late String coordinator;
 
         setUpAll(() async {
           installed = await scripts.run('install_service.sh');
-        });
-
-        test('then the retry succeeds after the interruption.', () {
-          expect(interrupted, isNot(0));
-          expect(installed.exitCode, 0, reason: '${installed.stderr}');
+          coordinator = File(
+            '${scripts.serviceDir}/roles/coordinator.md',
+          ).readAsStringSync();
         });
 
         test(
-          'then the service\'s database is the former one, with its write-ahead log and index.',
+          'then the install of coordinator 2 before it had said its roles failed, and left coordinator 1, as its record came first.',
           () {
             expect(
-              {
-                for (final name in ['ruddr.db', 'ruddr.db-wal', 'ruddr.db-shm'])
-                  name: File('${scripts.serviceDir}/$name').existsSync()
-                      ? File('${scripts.serviceDir}/$name').readAsStringSync()
-                      : null,
-              },
-              {
-                'ruddr.db': 'chats',
-                'ruddr.db-wal': 'log',
-                'ruddr.db-shm': 'index',
-              },
+              (failed.exitCode, failed.stderr, afterFailed),
+              (
+                0,
+                'install.sh: copying the roles into '
+                    '${scripts.serviceDir}/roles failed; the server runs '
+                    'without the missing ones. Run the install again to '
+                    'copy them.\n',
+                'coordinator 1',
+              ),
             );
           },
         );
 
-        test('then none of the database is left in the former folder.', () {
+        test(
+          'then the coordinator is coordinator 3, as you never edited it.',
+          () {
+            expect(installed.exitCode, 0, reason: '${installed.stderr}');
+            expect(coordinator, 'coordinator 3');
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a service installed from a bundle that ships coordinator 1, then an install of coordinator 2 killed once it moved coordinator 2 in, and a bundle that ships coordinator 3,',
+    () {
+      late _Scripts scripts;
+      late ProcessResult cut;
+      late String afterCut;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'roles-cut-short');
+        scripts.shipRole('coordinator', 'coordinator 1');
+        await scripts.run('install_service.sh');
+        scripts.shipRole('coordinator', 'coordinator 2');
+        await scripts.killInstallAfterMove(
+          from: '/roles/.coordinator.md.part',
+          to: '/roles/coordinator.md',
+        );
+        cut = await scripts.run('install_service.sh');
+        afterCut = File(
+          '${scripts.serviceDir}/roles/coordinator.md',
+        ).readAsStringSync();
+        await File('${scripts.root}/bin/mv').delete();
+        scripts.shipRole('coordinator', 'coordinator 3');
+      });
+
+      group('when that bundle is installed,', () {
+        late ProcessResult installed;
+        late String coordinator;
+
+        setUpAll(() async {
+          installed = await scripts.run('install_service.sh');
+          coordinator = File(
+            '${scripts.serviceDir}/roles/coordinator.md',
+          ).readAsStringSync();
+        });
+
+        test(
+          'then the install of coordinator 2 before it had been cut short, with coordinator 2 in place.',
+          () {
+            expect(cut.exitCode, isNot(0));
+            expect(afterCut, 'coordinator 2');
+          },
+        );
+
+        test(
+          'then the coordinator is coordinator 3, as you never edited it.',
+          () {
+            expect(installed.exitCode, 0, reason: '${installed.stderr}');
+            expect(coordinator, 'coordinator 3');
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a service installed from a bundle that ships coordinator 1, then an install of coordinator 2 during which you write "your coordinator" over it just after the install reads coordinator 2 for its record, and a bundle that ships coordinator 3,',
+    () {
+      late _Scripts scripts;
+      late ProcessResult edited;
+      late String afterEdit;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'roles-edited-meanwhile');
+        scripts.shipRole('coordinator', 'coordinator 1');
+        await scripts.run('install_service.sh');
+        scripts.shipRole('coordinator', 'coordinator 2');
+        // Your write comes once the install has hashed coordinator 2 where
+        // it's installed, as its record reads it.
+        await _Scripts._script('${scripts.root}/bin/sha256sum', r'''
+#!/bin/sh
+value=$(cat)
+printf '%s' "$value" | /usr/bin/sha256sum
+role=$SERVICE_DIR/roles/coordinator.md
+if [ "$value" = 'coordinator 2' ] && [ "$(cat "$role")" = 'coordinator 2' ] &&
+  [ ! -e "$LOGS/edited" ]; then
+  printf '%s' 'your coordinator' > "$role.yours"
+  /usr/bin/mv "$role.yours" "$role"
+  : > "$LOGS/edited"
+fi
+''');
+        edited = await scripts.run('install_service.sh');
+        afterEdit = File(
+          '${scripts.serviceDir}/roles/coordinator.md',
+        ).readAsStringSync();
+        await File('${scripts.root}/bin/sha256sum').delete();
+        scripts.shipRole('coordinator', 'coordinator 3');
+      });
+
+      group('when that bundle is installed,', () {
+        late ProcessResult installed;
+        late String coordinator;
+
+        setUpAll(() async {
+          installed = await scripts.run('install_service.sh');
+          coordinator = File(
+            '${scripts.serviceDir}/roles/coordinator.md',
+          ).readAsStringSync();
+        });
+
+        test(
+          'then the install of coordinator 2 before it had ended with your write in place.',
+          () {
+            expect(edited.exitCode, 0, reason: '${edited.stderr}');
+            expect(afterEdit, 'your coordinator');
+          },
+        );
+
+        test('then your coordinator stays as you wrote it.', () {
+          expect(installed.exitCode, 0, reason: '${installed.stderr}');
+          expect(coordinator, 'your coordinator');
+        });
+      });
+    },
+  );
+
+  group(
+    'Given a service whose coordinator role you wrote before roles.shipped recorded any, and a bundle that ships coordinator 2,',
+    () {
+      late _Scripts scripts;
+      late String bundle;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'role before record');
+        File('${scripts.serviceDir}/roles/coordinator.md')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('your coordinator');
+        scripts.shipRole('coordinator', 'coordinator 2');
+        bundle = '${scripts.root}/bundle';
+        await scripts.buildBundle(bundle);
+      });
+
+      test(
+        'when the bundle is installed, '
+        'then your coordinator stays as it was, as nothing says it was shipped so.',
+        () async {
+          final installed = await scripts.install(bundle);
+
+          expect(installed.exitCode, 0, reason: '${installed.stderr}');
           expect(
-            [
-              for (final path in scripts.formerContents().keys)
-                if (path.startsWith('command.db')) path,
-            ],
-            isEmpty,
+            File(
+              '${scripts.serviceDir}/roles/coordinator.md',
+            ).readAsStringSync(),
+            'your coordinator',
           );
-        });
-      });
+        },
+      );
     },
   );
 
   group(
-    'Given the former service and an install interrupted after it moved the first of the database\'s files, and a build that will fail,',
+    'Given a service whose coordinator role from before roles.shipped is coordinator 1, as a bundle ships it, that bundle, and a newer one that ships coordinator 2,',
     () {
       late _Scripts scripts;
-      late int interrupted;
+      late String first;
+      late String newer;
 
       setUpAll(() async {
-        scripts = await _Scripts.create(
-          root,
-          'interrupted-database-failed-build',
-        );
-        scripts.installBeforeTheRename();
-        await _Scripts._script('${scripts.root}/bin/mv', r'''
-#!/bin/sh
-/usr/bin/mv "$@" || exit $?
-case "$2" in
-  */ruddr/ruddr.db*) kill -TERM "$PPID" ;;
-esac
-''');
-        interrupted = (await scripts.run('install_service.sh')).exitCode;
-        await File('${scripts.root}/bin/mv').delete();
-        await File('${scripts.root}/fail-build').writeAsString('fail');
+        scripts = await _Scripts.create(root, 'role recorded');
+        File('${scripts.serviceDir}/roles/coordinator.md')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('coordinator 1');
+        scripts.shipRole('coordinator', 'coordinator 1');
+        first = '${scripts.root}/first';
+        await scripts.buildBundle(first);
+        scripts.shipRole('coordinator', 'coordinator 2');
+        newer = '${scripts.root}/newer';
+        await scripts.buildBundle(newer);
       });
 
-      group('when the installation is retried,', () {
-        late ProcessResult installed;
+      group(
+        'when the first bundle is installed, and the newer one after it,',
+        () {
+          late List<ProcessResult> installed;
 
-        setUpAll(() async {
-          installed = await scripts.run('install_service.sh');
-        });
+          setUpAll(() async {
+            installed = [
+              await scripts.install(first),
+              await scripts.install(newer),
+            ];
+          });
 
-        test(
-          'then it fails after the interruption, saying the build failed.',
-          () {
-            expect(interrupted, isNot(0));
-            expect(
-              (installed.exitCode, installed.stderr),
-              (
-                1,
-                'install_service.sh: the build failed; the service is as it was.\n',
-              ),
-            );
-          },
-        );
-
-        test(
-          'then the former folder holds the whole database again, and the service none of it.',
-          () {
-            expect(
-              [
-                for (final name in [
-                  'command/command.db',
-                  'command/command.db-wal',
-                  'command/command.db-shm',
-                  'ruddr/ruddr.db',
-                  'ruddr/ruddr.db-wal',
-                  'ruddr/ruddr.db-shm',
-                ])
-                  File(
-                        '${scripts.root}/${scripts.dataFolder}/$name',
-                      ).existsSync()
-                      ? File(
-                          '${scripts.root}/${scripts.dataFolder}/$name',
-                        ).readAsStringSync()
-                      : null,
-              ],
-              ['chats', 'log', 'index', null, null, null],
-            );
-          },
-        );
-      });
+          test(
+            'then the coordinator is coordinator 2, as the first recorded it as shipped.',
+            () {
+              expect(
+                [for (final run in installed) run.exitCode],
+                [0, 0],
+                reason: installed.map((run) => run.stderr).join(),
+              );
+              expect(
+                File(
+                  '${scripts.serviceDir}/roles/coordinator.md',
+                ).readAsStringSync(),
+                'coordinator 2',
+              );
+            },
+          );
+        },
+      );
     },
   );
 
   group(
-    'Given the former service and an install whose swap fails at the hooks and is interrupted as it moves the database back, after the first of its files,',
+    'Given a service installed from a bundle that is gone since, and a database its server made,',
     () {
       late _Scripts scripts;
-      late int interrupted;
 
       setUpAll(() async {
-        scripts = await _Scripts.create(root, 'interrupted-rollback');
-        scripts.installBeforeTheRename();
-        await _Scripts._script('${scripts.root}/bin/mv', r'''
-#!/bin/sh
-case "$*" in
-  *'/build.new/hooks '*) exit 25 ;;
-esac
-/usr/bin/mv "$@" || exit $?
-case "$2" in
-  */command/command.db*) kill -TERM "$PPID" ;;
-esac
-''');
-        interrupted = (await scripts.run('install_service.sh')).exitCode;
-        await File('${scripts.root}/bin/mv').delete();
+        scripts = await _Scripts.create(root, 'bundle gone');
+        final bundle = '${scripts.root}/bundle';
+        await scripts.buildBundle(bundle);
+        await scripts.install(bundle);
+        await Directory(bundle).delete(recursive: true);
+        File('${scripts.serviceDir}/ruddr.db').writeAsStringSync('chats');
+        scripts.clearCalls();
       });
 
-      group('when the installation is retried,', () {
-        late ProcessResult installed;
+      group('when the uninstall.sh beside the database is run,', () {
+        late ProcessResult removed;
 
         setUpAll(() async {
-          installed = await scripts.run('install_service.sh');
+          removed = await scripts.runAt('${scripts.serviceDir}/uninstall.sh');
         });
 
-        test('then the retry succeeds after the interruption.', () {
-          expect(interrupted, isNot(0));
-          expect(installed.exitCode, 0, reason: '${installed.stderr}');
+        test('then it stopped and disabled the unit and reloaded systemd.', () {
+          expect(removed.exitCode, 0, reason: '${removed.stderr}');
+          expect(scripts.systemctlCalls(), [
+            '--user disable --now ruddr-server.service',
+            '--user daemon-reload',
+          ]);
         });
 
         test(
-          'then the service\'s database is the former one, with its write-ahead log and index.',
+          'then only the database is left in the service\'s folder, the uninstall.sh gone too.',
           () {
-            expect(
-              {
-                for (final name in ['ruddr.db', 'ruddr.db-wal', 'ruddr.db-shm'])
-                  name: File('${scripts.serviceDir}/$name').existsSync()
-                      ? File('${scripts.serviceDir}/$name').readAsStringSync()
-                      : null,
-              },
-              {
-                'ruddr.db': 'chats',
-                'ruddr.db-wal': 'log',
-                'ruddr.db-shm': 'index',
-              },
-            );
+            expect(scripts.serviceFiles(), ['ruddr.db']);
           },
         );
+
+        test('then the agents\' CLI is gone from ~/.local/bin.', () {
+          expect(scripts.binFiles(), isEmpty);
+        });
       });
     },
   );
+
+  group('Given lingering already on for you,', () {
+    late _Scripts scripts;
+
+    setUpAll(() async {
+      scripts = await _Scripts.create(root, 'lingering');
+      await File('${scripts.root}/linger').writeAsString('yes');
+    });
+
+    test(
+      'when the service is installed, '
+      'then it only asks whether lingering is on.',
+      () async {
+        final installed = await scripts.run('install_service.sh');
+
+        expect(installed.exitCode, 0, reason: '${installed.stderr}');
+        expect(scripts.loginctlCalls(), [
+          'show-user $_user --property=Linger --value',
+        ]);
+      },
+    );
+  });
+
+  group('Given lingering that can\'t be turned on for you,', () {
+    late _Scripts scripts;
+
+    setUpAll(() async {
+      scripts = await _Scripts.create(root, 'no lingering');
+      await File('${scripts.root}/fail-linger').writeAsString('fail');
+    });
+
+    test(
+      'when the service is installed, '
+      'then it succeeds, saying the service runs only while you\'re logged in, and how to keep it running.',
+      () async {
+        final installed = await scripts.run('install_service.sh');
+
+        expect(
+          (installed.exitCode, installed.stderr),
+          (
+            0,
+            'install.sh: turning lingering on for $_user failed, so '
+                'ruddr-server runs only while you\'re logged in. Run loginctl '
+                'enable-linger $_user to keep it running.\n',
+          ),
+        );
+      },
+    );
+  });
 }
+
+/// Who runs the tests, as the install asks `loginctl` of: `id -un`.
+final String _user = (Process.runSync('id', ['-un']).stdout as String).trim();
 
 final String? _systemdAnalyze = [
   '/usr/bin/systemd-analyze',
   '/bin/systemd-analyze',
 ].where((path) => File(path).existsSync()).firstOrNull;
 
-/// A copy of the scripts in a checkout of their own, with fake `dart` and
-/// `systemctl` commands that log their calls, and scratch XDG folders.
+/// A copy of the scripts in a checkout of their own, with fake `dart`,
+/// `systemctl` and `loginctl` commands that log their calls, and scratch
+/// XDG folders.
 final class _Scripts {
   _Scripts._(this.root, this.source, this.dataFolder);
 
@@ -1915,7 +2314,13 @@ final class _Scripts {
     ]) {
       await Directory(folder).create(recursive: true);
     }
-    for (final script in ['install_service.sh', 'remove_service.sh']) {
+    for (final script in [
+      'build_bundle.sh',
+      'install.sh',
+      'uninstall.sh',
+      'install_service.sh',
+      'remove_service.sh',
+    ]) {
       await File('tool/$script').copy('$source/tool/$script');
       await Process.run('chmod', ['755', '$source/tool/$script']);
     }
@@ -1976,6 +2381,19 @@ if [ -e "$LOGS/fail-build" ]; then exit 23; fi
 #!/bin/sh
 printf '%s\n' "$*" >> "$LOGS/systemctl.log"
 ''');
+    // Lingering is off until it's turned on, which fails while fail-linger
+    // is there.
+    await _script('$root/bin/loginctl', r'''
+#!/bin/sh
+printf '%s\n' "$*" >> "$LOGS/loginctl.log"
+case "$1" in
+  show-user) if [ -e "$LOGS/linger" ]; then echo yes; else echo no; fi ;;
+  enable-linger)
+    if [ -e "$LOGS/fail-linger" ]; then exit 1; fi
+    : > "$LOGS/linger"
+    ;;
+esac
+''');
     return scripts;
   }
 
@@ -2016,66 +2434,55 @@ printf '%s\n' "$*" >> "$LOGS/systemctl.log"
 
   File get unit => File('$root/config home/systemd/user/ruddr-server.service');
 
-  /// The folder of the service from before the rename to Ruddr.
-  String get formerDir => '$root/$dataFolder/command';
-
-  File get formerUnit =>
-      File('$root/config home/systemd/user/command-server.service');
-
-  /// What the installer from before the rename left: command-server's unit,
-  /// and its folder with its build, hooks and roles, and its database as a
-  /// running server leaves it, with its write-ahead log and index.
-  void installBeforeTheRename() {
-    for (final (path, text) in [
-      ('bundle/bin/main', 'former server'),
-      ('config/production.yaml', 'former config'),
-      ('migrations/migration_registry.txt', 'former migrations'),
-      ('hooks/on-permission.sh', 'former hook'),
-      ('roles/coordinator.md', 'a role'),
-      ('command.db', 'chats'),
-      ('command.db-wal', 'log'),
-      ('command.db-shm', 'index'),
-    ]) {
-      File('$formerDir/$path')
-        ..createSync(recursive: true)
-        ..writeAsStringSync(text);
-    }
-    formerUnit
-      ..createSync(recursive: true)
-      ..writeAsStringSync('[Unit]\n');
-  }
-
-  /// Every file under the former service's folder, through links, relative
-  /// to it, sorted, with its contents.
-  Map<String, String> formerContents() => {
-    for (final entity in Directory(
-      formerDir,
-    ).listSync(recursive: true)..sort((a, b) => a.path.compareTo(b.path)))
-      if (entity is File)
-        entity.path.substring(formerDir.length + 1): entity.readAsStringSync(),
-  };
-
   /// Runs [script] from the checkout, as the owner would, in a clean
   /// environment, with XDG_DATA_HOME naming [dataFolder] unless
   /// [withDataHome] is false.
   Future<ProcessResult> run(String script, {bool withDataHome = true}) =>
-      Process.run(
-        '$source/tool/$script',
-        [],
-        environment: {
-          'HOME': '$root/home',
-          'PATH': '$root/bin:/usr/bin:/bin',
-          if (withDataHome) 'XDG_DATA_HOME': '$root/$dataFolder',
-          'XDG_CONFIG_HOME': '$root/config home',
-          'DART': '$root/bin/dart',
-          // What the fake runs a script with, as `dart run` (S90's bake).
-          'REAL_DART': Platform.resolvedExecutable,
-          'SYSTEMCTL': '$root/bin/systemctl',
-          'LOGS': root,
-          'SERVICE_DIR': serviceDir,
-        },
-        includeParentEnvironment: false,
-      );
+      runAt('$source/tool/$script', withDataHome: withDataHome);
+
+  /// Builds the checkout's bundle into [out], a folder or a `.tar.gz`, with
+  /// the checkout's tool/build_bundle.sh.
+  Future<ProcessResult> buildBundle(String out) =>
+      runAt('$source/tool/build_bundle.sh', arguments: [out]);
+
+  /// Installs the bundle at [bundle], a folder or a `.tar.gz`, with the
+  /// checkout's tool/install.sh, from a shell with no Dart, as on a machine
+  /// that has only the bundle.
+  Future<ProcessResult> install(String bundle) => runAt(
+    '$source/tool/install.sh',
+    arguments: [bundle],
+    withDart: false,
+  );
+
+  /// Runs [executable] with [arguments] in a clean environment, with
+  /// XDG_DATA_HOME naming [dataFolder] unless [withDataHome] is false, and
+  /// the fake Dart and the fake commands on PATH unless [withDart] is false,
+  /// when only the fakes for systemd and logins are named.
+  Future<ProcessResult> runAt(
+    String executable, {
+    List<String> arguments = const [],
+    bool withDataHome = true,
+    bool withDart = true,
+    String? workingDirectory,
+  }) => Process.run(
+    executable,
+    arguments,
+    workingDirectory: workingDirectory,
+    environment: {
+      'HOME': '$root/home',
+      'PATH': withDart ? '$root/bin:/usr/bin:/bin' : '/usr/bin:/bin',
+      if (withDataHome) 'XDG_DATA_HOME': '$root/$dataFolder',
+      'XDG_CONFIG_HOME': '$root/config home',
+      if (withDart) 'DART': '$root/bin/dart',
+      // What the fake runs a script with, as `dart run` (S90's bake).
+      if (withDart) 'REAL_DART': Platform.resolvedExecutable,
+      'SYSTEMCTL': '$root/bin/systemctl',
+      'LOGINCTL': '$root/bin/loginctl',
+      'LOGS': root,
+      'SERVICE_DIR': serviceDir,
+    },
+    includeParentEnvironment: false,
+  );
 
   /// The checkout's root, where ruddr_server and ruddr_client are.
   String get checkout => '$root/check out %1';
@@ -2133,17 +2540,22 @@ printf '%s\n' "$*" >> "$LOGS/systemctl.log"
 
   List<String> systemctlCalls() => _lines('$root/systemctl.log');
 
+  List<String> loginctlCalls() => _lines('$root/loginctl.log');
+
   void clearCalls() {
-    for (final log in ['dart.log', 'systemctl.log']) {
+    for (final log in ['dart.log', 'systemctl.log', 'loginctl.log']) {
       final file = File('$root/$log');
       if (file.existsSync()) file.deleteSync();
     }
   }
 
   /// Every file under the service's folder, relative to it, sorted.
-  List<String> serviceFiles() => [
-    for (final entity in Directory(serviceDir).listSync(recursive: true))
-      if (entity is File) entity.path.substring(serviceDir.length + 1),
+  List<String> serviceFiles() => filesIn(serviceDir);
+
+  /// Every file under [folder], relative to it, sorted.
+  static List<String> filesIn(String folder) => [
+    for (final entity in Directory(folder).listSync(recursive: true))
+      if (entity is File) entity.path.substring(folder.length + 1),
   ]..sort();
 
   /// What `systemd-analyze --user verify` says about the unit, offline: a
@@ -2198,21 +2610,45 @@ esac
 ''');
   }
 
+  /// Makes systemd's restart fail once, with [status], as a server that
+  /// can't start makes it.
+  Future<void> failRestartOnce(int status) async {
+    await File('$root/fail-restart').writeAsString('$status');
+    await _script('$root/bin/systemctl', r'''
+#!/bin/sh
+printf '%s\n' "$*" >> "$LOGS/systemctl.log"
+case "$*" in
+  *restart*)
+    if [ -e "$LOGS/fail-restart" ]; then
+      status=$(cat "$LOGS/fail-restart")
+      rm "$LOGS/fail-restart"
+      exit "$status"
+    fi
+    ;;
+esac
+''');
+  }
+
+  /// Makes `mv` kill the install that runs it, as a machine going down
+  /// would cut it, once it has moved a path ending in [from] to one ending
+  /// in [to].
+  Future<void> killInstallAfterMove({
+    required String from,
+    String to = '',
+  }) => _script(
+    '$root/bin/mv',
+    '#!/bin/sh\n'
+        '/usr/bin/mv "\$@" || exit \$?\n'
+        'case "\$*" in\n'
+        '  *"$from "*"$to") kill -KILL "\$PPID" ;;\n'
+        'esac\n',
+  );
+
   /// Makes `mv` fail when it moves the staged hooks in.
   Future<void> failHookSwap() => _script('$root/bin/mv', r'''
 #!/bin/sh
 case "$*" in
   *'/build.new/hooks '*) exit 25 ;;
-esac
-exec /usr/bin/mv "$@"
-''');
-
-  /// Makes `mv` fail when it puts the link to the new hooks in the folder
-  /// from before the rename, once that folder's hooks moved aside.
-  Future<void> failHooksLink() => _script('$root/bin/mv', r'''
-#!/bin/sh
-case "$*" in
-  *'/hooks.new '*) exit 26 ;;
 esac
 exec /usr/bin/mv "$@"
 ''');
@@ -2234,13 +2670,16 @@ esac
 exec /usr/bin/cp "$@"
 ''');
 
-  Future<void> failRoleCopyOnce() async {
-    await File('$root/fail-role-copy').writeAsString('fail');
+  /// Makes the next copy of the role [name] into the service fail, once,
+  /// after writing part of it.
+  Future<void> failRoleCopyOnce({required String name}) async {
+    await File('$root/fail-role-copy').writeAsString('$name.md');
     await _script('$root/bin/cp', r'''
 #!/bin/sh
 case "$2" in
   */roles/*.md)
-    if [ -e "$LOGS/fail-role-copy" ]; then
+    if [ -e "$LOGS/fail-role-copy" ] &&
+      [ "${2##*/}" = "$(cat "$LOGS/fail-role-copy")" ]; then
       printf '%s' 'partial role' > "$3"
       rm "$LOGS/fail-role-copy"
       exit 24

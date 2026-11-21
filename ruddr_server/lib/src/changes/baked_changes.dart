@@ -5,8 +5,8 @@ import '../generated/protocol.dart';
 
 /// The server's build and its changes, as its install baked them (S90; the
 /// changelog, design/changelog/index.html): [path], `config/changes.json`
-/// in the server's folder, which `tool/install_service.sh` writes from the
-/// checkout's git at the commit it installs:
+/// in the server's folder, which `tool/build_bundle.sh` bakes from the
+/// checkout's git at the commit it builds, and `tool/install.sh` installs:
 ///
 /// ```json
 /// {"build": "<commit>", "changes": [

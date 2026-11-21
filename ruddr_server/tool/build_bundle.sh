@@ -1,0 +1,116 @@
+#!/bin/sh
+# Builds Ruddr's bundle for Linux and WSL from this checkout (S138): what
+# tool/install.sh installs, with no Dart or checkout where it's installed.
+#
+#   ruddr_server/tool/build_bundle.sh <folder>
+#   ruddr_server/tool/build_bundle.sh <file>.tar.gz
+#
+# A bundle holds:
+#   bundle/      the server, compiled by `dart build cli`
+#   ruddr        the agents' CLI (SPEC §20), compiled
+#   config/      production.yaml; models.yaml, the models a chat's card lists;
+#                and changes.json, the build and its changes, baked from the
+#                checkout's git (S90)
+#   migrations/  the database's
+#   hooks/       the agents' hooks
+#   roles/       the roles Ruddr ships (SPEC §19)
+#   team.yaml    the team's workflow (S79), when the checkout has one
+#   install.sh and uninstall.sh
+# An archive holds the same in a folder named ruddr. It's built beside where
+# it goes, as <folder>.part, and moved into place whole, so a failed build
+# leaves nothing.
+#
+# DART names another command to run, for tests.
+set -eu
+
+source_dir=$(cd "$(dirname "$0")/.." && pwd)
+client_dir=$(dirname "$source_dir")/ruddr_client
+dart=${DART:-dart}
+cli=ruddr
+
+if [ $# -ne 1 ] || [ -z "$1" ]; then
+  echo "usage: build_bundle.sh <folder> | <file>.tar.gz" >&2
+  exit 2
+fi
+# Where it goes, from the folder it's run in: the build runs in others.
+case $1 in
+  /*) out=$1 ;;
+  *) out=$(pwd)/$1 ;;
+esac
+case $out in
+  *.tar.gz) work_root=${out%.tar.gz}.part; work=$work_root/ruddr ;;
+  *) work_root=$out.part; work=$work_root ;;
+esac
+
+# Gives up: drops what was built, leaves the rest.
+fail() {
+  rm -rf "$work_root" "$out.new"
+  printf 'build_bundle.sh: %s; no bundle was made.\n' "$1" >&2
+  exit 1
+}
+
+if [ -e "$out" ] || [ -L "$out" ]; then
+  printf 'build_bundle.sh: %s is there already; nothing changed.\n' "$out" >&2
+  exit 1
+fi
+[ -d "$client_dir" ] ||
+  fail "there's no ruddr_client beside ruddr_server to build $cli from"
+rm -rf "$work_root" "$out.new"
+mkdir -p "$(dirname "$work")" || fail "making $work_root failed"
+
+printf '%s\n' "Building the server into $work"
+(cd "$source_dir" && "$dart" build cli --target bin/main.dart \
+  --output "$work") || fail "the build failed"
+[ -x "$work/bundle/bin/main" ] || fail "the build made no bundle/bin/main"
+mkdir "$work/config" "$work/migrations" "$work/hooks" "$work/roles" ||
+  fail "the build already held config/, migrations/, hooks/ or roles/"
+cp -p "$source_dir/config/production.yaml" "$work/config/" ||
+  fail "copying config/production.yaml failed"
+cp -p "$source_dir/config/models.yaml" "$work/config/" ||
+  fail "copying config/models.yaml failed"
+# The server's build and its changes (S90), baked from the checkout's own git
+# at the commit it builds, into config/changes.json: the commit, and the
+# entries of changelog.d that landed with the server or the client, as
+# tool/changelog.dart bake --for server gives them. Nothing is fetched. A
+# checkout that isn't a repository of its own bakes none: its server answers
+# with no build and no changes.
+repo_dir=$(dirname "$source_dir")
+if build=$(GIT_CEILING_DIRECTORIES=$(dirname "$repo_dir") \
+  git -C "$repo_dir" rev-parse --verify --quiet HEAD 2>/dev/null); then
+  printf '%s\n' "Baking the server's changes at $build"
+  (cd "$repo_dir" && "$dart" run tool/changelog.dart bake --for server \
+    --out "$work/changes.part") || fail "baking the server's changes failed"
+  {
+    printf '{"build": "%s", "changes": ' "$build" &&
+      cat "$work/changes.part" && printf '}\n'
+  } > "$work/config/changes.json" || fail "writing config/changes.json failed"
+  rm -f "$work/changes.part"
+fi
+cp -Rp "$source_dir/migrations/." "$work/migrations/" ||
+  fail "copying migrations/ failed"
+cp -Rp "$source_dir/hooks/." "$work/hooks/" || fail "copying hooks/ failed"
+if [ -d "$source_dir/roles" ]; then
+  cp -Rp "$source_dir/roles/." "$work/roles/" || fail "copying roles/ failed"
+fi
+if [ -e "$source_dir/team.yaml" ]; then
+  cp -p "$source_dir/team.yaml" "$work/team.yaml" ||
+    fail "copying team.yaml failed"
+fi
+for script in install.sh uninstall.sh; do
+  cp -p "$source_dir/tool/$script" "$work/$script" ||
+    fail "copying $script failed"
+done
+printf '%s\n' "Building the agents' CLI, $cli, into $work"
+(cd "$client_dir" && "$dart" compile exe "bin/$cli.dart" -o "$work/$cli") ||
+  fail "building $cli failed"
+[ -x "$work/$cli" ] || fail "the build made no $cli"
+
+case $out in
+  *.tar.gz)
+    tar -czf "$out.new" -C "$work_root" ruddr || fail "archiving it failed"
+    mv "$out.new" "$out" || fail "moving the archive to $out failed"
+    rm -rf "$work_root"
+    ;;
+  *) mv "$work_root" "$out" || fail "moving the bundle to $out failed" ;;
+esac
+printf '%s\n' "The bundle is $out"

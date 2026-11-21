@@ -15,7 +15,7 @@ apiServer:
 # SQLite (D7): auth and pointers only, never transcript content (SPEC §6).
 # The path is in the server's data folder, XDG's on Linux and Application
 # Support on macOS (S137), which the service runs from, so its database
-# outlives reinstalls (tool/install_service.sh).
+# outlives reinstalls (tool/install.sh).
 database:
   filePath: ruddr.db
 

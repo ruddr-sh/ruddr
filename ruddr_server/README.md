@@ -76,41 +76,68 @@ A variable still wins over it: `SERVERPOD_API_SERVER_PORT` for the port,
 `ruddr-server.service` is a systemd user unit (SPEC §16): the server built
 for production (`--mode production`, `config/production.yaml`), on
 127.0.0.1 at the first free port from 8740, its migrations applied at each
-start, restarted when it
-fails, and started with your session. It gets the environment systemd gives
-it, never a shell's (§9.1), and reconnects to hc's core with backoff, so the
-two start in any order.
+start, restarted when it fails, and kept running with no session of yours
+open, as the install turns lingering on (`loginctl enable-linger`). It gets
+the environment systemd gives it, never a shell's (§9.1), and reconnects to
+hc's core with backoff, so the two start in any order.
+
+Ruddr installs from its bundle (S138), which needs no Dart or checkout where
+it goes:
 
 ```sh
-tool/install_service.sh   # build, write the unit, enable and (re)start it
-tool/remove_service.sh    # stop, disable and remove it; the database stays
+tool/build_bundle.sh <folder>          # or <file>.tar.gz
+<folder>/install.sh                    # or install.sh <folder> | <file>.tar.gz
+~/.local/share/ruddr/uninstall.sh      # stop and remove it; your data stays
 ```
 
-Only you run these, or the coordinator with your OK; agents never do. Run
-`install_service.sh` again after an update. It builds the server and copies
-its files into `build.new/` beside the running service first, and stops the
-service only to swap the new set in, then starts it: a failed build or copy
-leaves the service as it was, and says so. systemd can't run a program whose
-path holds a quote, a backslash or a control character, so the script
-refuses such a folder before changing anything.
+A bundle holds the server compiled (`bundle/`), the agents' CLI (`ruddr`),
+`config/` (`production.yaml`, `models.yaml`, and `changes.json`, its build
+and changes baked from the checkout's git), `migrations/`, `hooks/`, the
+roles Ruddr ships (`roles/`), `team.yaml`, and `install.sh` and
+`uninstall.sh`. An archive holds the same in a folder named `ruddr`.
+`build_bundle.sh` builds it beside where it goes and moves it there whole.
+
+From a checkout, the developer's way does both:
+
+```sh
+tool/install_service.sh   # build a bundle into build/bundle and install it
+tool/remove_service.sh    # the installed uninstall.sh
+```
+
+Only you run these, or the coordinator with your OK; agents never do. Run an
+install again with a newer bundle to update in place: the agents running keep
+running, and the server reconnects to them (SPEC §8.6). An install copies the
+bundle's files into `build.new/` beside the running service first, and stops
+the service only to swap the new set in, then starts it. What it replaced
+waits in `build.old/` until the new server has started: a failed copy, swap
+or start leaves the service as it was, the old server running again, and
+says so. When what ran can't all be put back, it starts nothing and says so,
+and the next install puts back the rest. An install cut short is taken up by the next one, or by
+`install_service.sh` before it builds, which first puts the whole old set
+back and starts it. systemd can't run a program whose path holds a
+quote, a backslash or a control character, so `install.sh` refuses such a
+folder before changing anything.
 
 The service runs from its own folder, `$XDG_DATA_HOME/ruddr` (by default
 `~/.local/share/ruddr`), the one the server finds as its data folder; when
 the install's shell sets `XDG_DATA_HOME`, which systemd doesn't, the unit
-names it. In that folder are the built server in `bundle/`, copies of
-`config/production.yaml` and `config/models.yaml`, `migrations/` and
-`hooks/`, and the database,
-`ruddr.db`, and the roles, `roles/`, which reinstalls and removal keep: an
-install copies a role from the checkout only when the service has none of
-that name, whole or not at all. The team's workflow, `team.yaml`, goes the
-same way, and the units' briefs and queues in `units/` stay with the
-database. The install also builds the agents' CLI,
-`ruddr`, from `ruddr_client` beside this folder, and puts it on PATH as
+names it, and `RUDDR_DART` too, which `install_service.sh` sets to the Dart
+it built with. In that folder are the server in `bundle/`, `config/`,
+`migrations/` and `hooks/`, the `uninstall.sh`, and what is yours, which
+reinstalls and removal keep: the database, `ruddr.db`, the roles, `roles/`,
+the team's workflow, `team.yaml`, the units' briefs and queues in `units/`,
+and `settings.yaml`. An install copies in a role the bundle ships that the
+folder hasn't, and updates one you haven't edited since it was shipped:
+`roles.shipped` records each one's hash as shipped. One you have edited
+stays as it is, and so does one from before that record, unless it is the
+bundle's. Each goes in whole or not at all, and the record takes in an
+update before the role changes, so a role that fails to copy, or an install
+cut short, is left for the next install to update. `team.yaml` is copied in only
+when the folder has none. The install puts the agents' CLI on PATH as
 `~/.local/bin/ruddr`, the one file it writes there, whole or not at all: a
 failed move there leaves the server running and says so, and removal takes
-it out. Its log is the journal:
-`journalctl --user -u ruddr-server`. `systemctl --user status
-ruddr-server` shows how it runs.
+it out. Its log is the journal: `journalctl --user -u ruddr-server`.
+`systemctl --user status ruddr-server` shows how it runs.
 
 ## From before the rename
 
@@ -119,21 +146,13 @@ from `$XDG_DATA_HOME/command` with its database, `command.db`; the server
 labelled its terminals `app=command` and `command.*`, and its agents carried
 `COMMAND_AGENT` and `COMMAND_HOOKS`. What that left keeps working:
 
-- The first `tool/install_service.sh` after the rename stops
-  `command-server` with the service, moves `command.db`, with its `-wal` and
-  `-shm`, into `$XDG_DATA_HOME/ruddr` as `ruddr.db`, and its `roles/`, and
-  makes the former folder's `hooks/` a link to the new `hooks/`, which the
-  agents running then reach through it. Then it removes `command-server`'s
-  unit and build, so the two never run together on 8740. A failure before
-  that puts everything back and starts what was running. An install cut
-  short, killed or with the machine down, is taken up by the next one, which
-  first puts back what it set aside: the service's parts, the former
-  folder's hooks, and the database's log and index while `command.db`
-  itself, which moves last, hasn't. So both folders' hooks are there for
-  their agents, and the database is whole in one folder, whatever that next
-  install does. When the new folder already has a `ruddr.db`, the former
-  database stays where it is.
-  `tool/remove_service.sh` removes either unit.
+- The first `tool/install_service.sh` after the rename stopped
+  `command-server`, moved `command.db`, with its `-wal` and `-shm`, into
+  `$XDG_DATA_HOME/ruddr` as `ruddr.db`, and its `roles/`, made the former
+  folder's `hooks/` a link to the new `hooks/`, for the agents running then,
+  and removed `command-server`'s unit and build. Installs from a bundle
+  (S138) no longer carry that move: the one install that needed it made it
+  on 2026-11-08, and the link stays where it put it.
 - Serverpod records a database's migrations under the server package's name:
   the live one's are under `command`. At each start, before Serverpod
   migrates, the server renames that record `ruddr` if it has no `ruddr` one
@@ -204,10 +223,11 @@ test's server can never answer for it. A restart asks for the same port
 again and checks the server got it.
 
 `dart test -P service` runs the tests tagged `service`: the install script
-built for real into scratch folders with a fake `systemctl`, and the unit's
-command run as systemd would start it, on a free port. The scripts' own tests
-use fakes for `dart` and `systemctl` and check the unit with an offline
-`systemd-analyze verify`; nothing reaches your systemd.
+built for real into scratch folders with fakes for `systemctl` and
+`loginctl`, and the unit's command run as systemd would start it, on a free
+port. The scripts' own tests use fakes for `dart`, `systemctl` and
+`loginctl` and check the unit with an offline `systemd-analyze verify`;
+nothing reaches your systemd or your login.
 
 `dart test -P hc` also runs the tests tagged `hc`, which start a scratch hc
 core of their own (the package's `ScratchCore`,

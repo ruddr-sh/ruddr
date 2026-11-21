@@ -10,7 +10,8 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 
 /// The real `tool/install_service.sh` from this checkout, building the
-/// server for production into scratch XDG folders with a fake `systemctl`,
+/// server's bundle for production and installing it into scratch XDG folders
+/// with fakes for `systemctl` and `loginctl`,
 /// then the unit's command run as systemd would: `dart test -P service`.
 /// It never reaches the owner's systemd, folders or port 8740 (AGENTS.md).
 void main() {
@@ -27,6 +28,10 @@ void main() {
       final systemctl = File('${bin.path}/systemctl');
       await systemctl.writeAsString('#!/bin/sh\nexit 0\n');
       await Process.run('chmod', ['755', systemctl.path]);
+      // Lingering, as the install asks, is on already: it turns none on.
+      final loginctl = File('${bin.path}/loginctl');
+      await loginctl.writeAsString('#!/bin/sh\necho yes\n');
+      await Process.run('chmod', ['755', loginctl.path]);
       final installed = await Process.run(
         'tool/install_service.sh',
         [],
@@ -41,6 +46,7 @@ void main() {
           'XDG_DATA_HOME': '${root.path}/data',
           'XDG_CONFIG_HOME': '${root.path}/config',
           'SYSTEMCTL': systemctl.path,
+          'LOGINCTL': loginctl.path,
           'DART': Platform.resolvedExecutable,
         },
         includeParentEnvironment: false,

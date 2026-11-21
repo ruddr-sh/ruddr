@@ -141,8 +141,8 @@ Future<Serverpod> run(List<String> args) async {
   RuddrServices.ownerVoice = OwnerVoice(
     log: (message) => stderr.writeln('owner: $message'),
   );
-  // Its build and its changes, as its install baked them beside its config
-  // (S90; tool/install_service.sh): none for a checkout's development run.
+  // Its build and its changes, as its bundle baked them beside its config
+  // (S90; tool/build_bundle.sh): none for a checkout's development run.
   RuddrServices.changes = BakedChanges(
     path: '${pod.serverDirectory.path}/config/changes.json',
     log: (message) => stderr.writeln('changes: $message'),
@@ -196,7 +196,7 @@ Future<Serverpod> run(List<String> args) async {
     log: (message) => stderr.writeln('settings: $message'),
   );
   // What a chat's card lists to pick (S85): beside the server's config,
-  // the checkout's or the service's (tool/install_service.sh); and what
+  // the checkout's or the service's (tool/install.sh); and what
   // each agent runs on when nothing names it (S98).
   final own = OwnDefaults(
     claude: claudeSettings,
