@@ -199,7 +199,8 @@ abstract class ChatEvent
   int? contextWindow;
 
   /// resync and context: when the agent's last turn ended, and until when
-  /// Claude's cache is warm, an hour after it; null for Codex's.
+  /// Claude's cache is warm, an hour after its latest request; null for
+  /// Codex's.
   DateTime? lastTurnEndedAt;
 
   DateTime? cacheWarmUntil;

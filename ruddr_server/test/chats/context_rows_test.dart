@@ -64,13 +64,13 @@ void main() {
           );
 
           test(
-            'then it tells the last turn\'s end, and the cache warm until an hour after it.',
+            'then it tells the last turn\'s end, and the cache warm until an hour after its last reply, its latest request.',
             () {
               expect(
                 (row.lastTurnEndedAt, row.cacheWarmUntil),
                 (
                   DateTime.utc(2026, 11, 8, 7, 24, 42, 120),
-                  DateTime.utc(2026, 11, 8, 8, 24, 42, 120),
+                  DateTime.utc(2026, 11, 8, 8, 24, 42, 89),
                 ),
               );
             },
@@ -132,9 +132,9 @@ void main() {
             );
 
             test(
-              'then its row tells the new turn\'s end, and the cache warm until an hour after it.',
+              'then its row tells the cache warm until an hour after that reply, its latest request.',
               () {
-                expect(row.cacheWarmUntil, DateTime.utc(2026, 11, 8, 8, 30, 2));
+                expect(row.cacheWarmUntil, DateTime.utc(2026, 11, 8, 8, 30));
               },
             );
           },
@@ -287,13 +287,13 @@ void main() {
           });
 
           test(
-            'then it tells its last turn\'s end, and the cache warm until an hour after it.',
+            'then it tells its last turn\'s end, and the cache warm until an hour after the compaction, its latest request.',
             () {
               expect(
                 (row.lastTurnEndedAt, row.cacheWarmUntil),
                 (
                   DateTime.utc(2026, 11, 8, 7, 0, 11),
-                  DateTime.utc(2026, 11, 8, 8, 0, 11),
+                  DateTime.utc(2026, 11, 8, 8, 10),
                 ),
               );
             },
@@ -323,7 +323,7 @@ void main() {
 
         test(
           'when its initial stream event is read, '
-          'then its resync tells the context, the window, the last turn\'s end and the cache\'s.',
+          'then its resync tells the context, the window, the last turn\'s end and the cache\'s, an hour after its last reply.',
           () {
             final resync = events.first;
             expect(
@@ -339,7 +339,7 @@ void main() {
                 45718,
                 200000,
                 DateTime.utc(2026, 11, 8, 7, 24, 42, 120),
-                DateTime.utc(2026, 11, 8, 8, 24, 42, 120),
+                DateTime.utc(2026, 11, 8, 8, 24, 42, 89),
               ),
             );
           },
@@ -367,7 +367,7 @@ void main() {
           });
 
           test(
-            'then one context event tells its reading, with the window and the last turn\'s end as they were.',
+            'then one context event tells its reading, with the window and the last turn\'s end as they were, and the cache warm until an hour after it.',
             () {
               expect(
                 [
@@ -384,7 +384,7 @@ void main() {
                     61000,
                     200000,
                     DateTime.utc(2026, 11, 8, 7, 24, 42, 120),
-                    DateTime.utc(2026, 11, 8, 8, 24, 42, 120),
+                    DateTime.utc(2026, 11, 8, 8, 30),
                   ),
                 ],
               );

@@ -334,20 +334,35 @@ final class Compactor {
       list.setCompactsAt(chatId, null);
       return;
     }
-    if (timed != null && timed.from == from) return;
-    timed?.timer.cancel();
-    // An overdue one, as after a restart, fires at once.
-    _timers[chatId] = (
-      timer: Timer(from.add(idleAfter).difference(_now()), () {
-        _timers.remove(chatId);
-        // Its stretch had its turn first: the row's change arms nothing.
-        _idle(chatId, from);
-        list.setCompactsAt(chatId, null);
-      }),
-      from: from,
+    if (timed == null || timed.from != from) {
+      timed?.timer.cancel();
+      // An overdue one, as after a restart, fires at once.
+      _timers[chatId] = (
+        timer: Timer(from.add(idleAfter).difference(_now()), () {
+          _timers.remove(chatId);
+          // Its stretch had its turn first: the row's change arms nothing.
+          _idle(chatId, from);
+          list.setCompactsAt(chatId, null);
+        }),
+        from: from,
+      );
+    }
+    // The row tells when, as the rule will (§22), while its agent rests:
+    // a turn under way drops the rule's attempt, and its end times it
+    // again (S152).
+    list.setCompactsAt(
+      chatId,
+      _rests(chatId, from) ? from.add(idleAfter) : null,
     );
-    // The row tells when, as the rule will (§22).
-    list.setCompactsAt(chatId, from.add(idleAfter));
+  }
+
+  /// Whether chat [chatId]'s agent rests since its turn's end [from]
+  /// (S152): its status is idle or done, and its transcripts told no line
+  /// after that end, as a turn that starts again does.
+  bool _rests(int chatId, DateTime from) {
+    final state = agents.agentOf(chatId)?.status?.state;
+    return (state == AgentState.idle || state == AgentState.done) &&
+        !list.wroteAfter(chatId, from);
   }
 
   /// The idle rule's turn for chat [chatId], idle since [from]: each

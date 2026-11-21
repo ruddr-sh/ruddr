@@ -18,6 +18,10 @@ final class TranscriptSummary {
   /// When the newest transcript was last written.
   DateTime? latestLineAt;
 
+  /// When the newest item was written, whatever it draws (S152): a turn
+  /// under way, after the newest turn's end.
+  DateTime? latestItemAt;
+
   /// The call still running at the end, if its turn has not finished.
   ChatItem? runningCall;
 
@@ -123,6 +127,7 @@ Future<TranscriptSummary> summarize(
           case CallEnded(:final callId):
             ended.add(callId);
           case ItemEntry(:final item, :final context, :final runsNoCommand):
+            summary.latestItemAt ??= item.at;
             if (item.kind == ChatItemKind.compaction && !summary.contextRead) {
               summary.contextTokens = item.contextAfter;
               summary.contextAt = item.at;

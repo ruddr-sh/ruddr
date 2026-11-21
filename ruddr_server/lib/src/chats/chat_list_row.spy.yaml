@@ -47,15 +47,15 @@ fields:
   contextTokens: int?
   contextWindow: int?
   ### When the agent's last turn ended, and until when Claude's cache is
-  ### warm; null for Codex's.
+  ### warm, an hour after its latest request; null for Codex's.
   lastTurnEndedAt: DateTime?
   cacheWarmUntil: DateTime?
   ### Whether the idle rule compacts its agent (Chat.autoCompact, or the
   ### agent's default).
   autoCompact: bool?
   ### When the idle rule will send its agent `/compact` (SPEC §22): null
-  ### whenever it won't, as below its threshold, with the rule off, or once
-  ### it ran in this idle stretch.
+  ### whenever it won't, as below its threshold, with the rule off, once
+  ### it ran in this idle stretch, or while its agent works.
   compactsAt: DateTime?
   ### Its project (Chat.projectId): the Overview's tree is its project's
   ### rows, coordinators with their members under them (SPEC §19).

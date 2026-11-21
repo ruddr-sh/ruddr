@@ -1,3 +1,4 @@
+import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -217,6 +218,239 @@ void main() {
           test('then its row tells no time: the rule ran in this stretch.', () {
             expect(compactsAt, isNull);
           });
+        });
+      },
+    );
+
+    group(
+      'Given an idle Claude chat at 160000 tokens whose turn ended 10 minutes ago, its row telling the rule\'s time, and the 50-minute rule,',
+      () {
+        const idleAfter = Duration(minutes: 50);
+        late CompactionWorld world;
+        late AgentView agent;
+        late String path;
+
+        setUpAll(() async {
+          world = await CompactionWorld.start(builder, idleAfter: idleAfter);
+          (agent, path) = await idleAt(
+            world,
+            tokens: 160000,
+            end: DateTime.now().toUtc().subtract(const Duration(minutes: 10)),
+          );
+        });
+
+        group(
+          'when its turn starts again, its status working, your prompt coming 2 minutes ago and its reply at 161000 tokens a minute ago,',
+          () {
+            late DateTime reply;
+            late ChatListRow row;
+
+            setUpAll(() async {
+              final now = DateTime.now().toUtc();
+              reply = now.subtract(const Duration(minutes: 1));
+              await world.status(agent.id, 'working');
+              await appendLines(path, [
+                claudePrompt(
+                  'again',
+                  'Go on.',
+                  now.subtract(const Duration(minutes: 2)),
+                ),
+                claudeReply('working', 'Going on.', reply, tokens: 161000),
+              ]);
+              await until(
+                () => world.rowOf(agent.chatId).contextTokens == 161000,
+              );
+              row = world.rowOf(agent.chatId);
+            });
+
+            test(
+              'then its row keeps its cache warm until an hour after that reply, its latest request.',
+              () {
+                expect(row.cacheWarmUntil, reply.add(ChatList.cacheLife));
+              },
+            );
+
+            test(
+              'then its row tells no time for the rule: a turn is under way.',
+              () {
+                expect(row.compactsAt, isNull);
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given an idle Claude chat at 160000 tokens whose turn ended 10 minutes ago, its row telling the rule\'s time, and the 50-minute rule,',
+      () {
+        const idleAfter = Duration(minutes: 50);
+        late CompactionWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          world = await CompactionWorld.start(builder, idleAfter: idleAfter);
+          (agent, _) = await idleAt(
+            world,
+            tokens: 160000,
+            end: DateTime.now().toUtc().subtract(const Duration(minutes: 10)),
+          );
+        });
+
+        test(
+          'when its status turns working, before its transcript tells a line, '
+          'then its row tells no time for the rule.',
+          () async {
+            await world.status(agent.id, 'working');
+
+            expect(world.rowOf(agent.chatId).compactsAt, isNull);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given an idle Claude chat at 160000 tokens whose turn ended 10 minutes ago, its row telling the rule\'s time, and the 50-minute rule,',
+      () {
+        const idleAfter = Duration(minutes: 50);
+        late CompactionWorld world;
+        late AgentView agent;
+        late String path;
+
+        setUpAll(() async {
+          world = await CompactionWorld.start(builder, idleAfter: idleAfter);
+          (agent, path) = await idleAt(
+            world,
+            tokens: 160000,
+            end: DateTime.now().toUtc().subtract(const Duration(minutes: 10)),
+          );
+        });
+
+        test(
+          'when your prompt comes after that end, while its status still tells it idle, '
+          'then its row tells no time for the rule.',
+          () async {
+            final prompt = DateTime.now().toUtc();
+            await appendLines(path, [claudePrompt('again', 'Go on.', prompt)]);
+            await until(
+              () => world.rowOf(agent.chatId).latestMessageAt == prompt,
+            );
+
+            expect(
+              (
+                world.agents.agentOf(agent.chatId)?.status?.state,
+                world.rowOf(agent.chatId).compactsAt,
+              ),
+              (AgentState.idle, null),
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Claude chat at 160000 tokens working again since its turn ended 10 minutes ago, its status working and your prompt 2 minutes ago, and the 50-minute rule,',
+      () {
+        const idleAfter = Duration(minutes: 50);
+        late CompactionWorld world;
+        late AgentView agent;
+        late String path;
+
+        setUpAll(() async {
+          world = await CompactionWorld.start(builder, idleAfter: idleAfter);
+          (agent, path) = await idleAt(
+            world,
+            tokens: 160000,
+            end: DateTime.now().toUtc().subtract(const Duration(minutes: 10)),
+          );
+          await world.status(agent.id, 'working');
+          final prompt = DateTime.now().toUtc().subtract(
+            const Duration(minutes: 2),
+          );
+          await appendLines(path, [claudePrompt('again', 'Go on.', prompt)]);
+          await until(
+            () => world.rowOf(agent.chatId).latestMessageAt == prompt,
+          );
+        });
+
+        group('when its turn ends now and its status turns idle,', () {
+          late DateTime next;
+          late DateTime? compactsAt;
+
+          setUpAll(() async {
+            next = DateTime.now().toUtc();
+            await appendLines(path, [
+              claudeReply('done', 'Done.', next, tokens: 162000),
+              claudeTurnEnd('done-end', next),
+            ]);
+            await until(
+              () => world.rowOf(agent.chatId).lastTurnEndedAt == next,
+            );
+            await world.status(agent.id, 'idle');
+            compactsAt = world.rowOf(agent.chatId).compactsAt;
+          });
+
+          test('then its row tells the rule\'s time from that end.', () {
+            expect(compactsAt, next.add(idleAfter));
+          });
+        });
+      },
+    );
+
+    group(
+      'Given an idle Claude chat at 160000 tokens whose turn ended 10 minutes ago, your prompt after it a minute ago while its status still tells it idle, and the 50-minute rule,',
+      () {
+        const idleAfter = Duration(minutes: 50);
+        late CompactionWorld before;
+        late AgentView agent;
+        late DateTime prompt;
+
+        setUpAll(() async {
+          before = await CompactionWorld.start(builder, idleAfter: idleAfter);
+          final String path;
+          (agent, path) = await idleAt(
+            before,
+            tokens: 160000,
+            end: DateTime.now().toUtc().subtract(const Duration(minutes: 10)),
+          );
+          prompt = DateTime.now().toUtc().subtract(const Duration(minutes: 1));
+          await appendLines(path, [claudePrompt('again', 'Go on.', prompt)]);
+          await until(
+            () => before.rowOf(agent.chatId).latestMessageAt == prompt,
+          );
+          await before.close();
+        });
+
+        group('when the server starts again on the same terminals,', () {
+          late CompactionWorld after;
+
+          setUpAll(() async {
+            after = await CompactionWorld.start(
+              builder,
+              idleAfter: idleAfter,
+              core: before.core,
+              terminals: before.terminals,
+            );
+            await after.list.summarized;
+            await until(
+              () =>
+                  after.agents.agentOf(agent.chatId)?.status?.state ==
+                  AgentState.idle,
+            );
+          });
+
+          test(
+            'then its row tells your prompt and still no time for the rule.',
+            () {
+              expect(
+                (
+                  after.rowOf(agent.chatId).latestMessageAt,
+                  after.rowOf(agent.chatId).compactsAt,
+                ),
+                (prompt, null),
+              );
+            },
+          );
         });
       },
     );

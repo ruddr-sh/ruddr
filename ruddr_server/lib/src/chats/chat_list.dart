@@ -52,7 +52,7 @@ final class ChatList {
   /// carry; none without it.
   final MemberAsks? asks;
 
-  /// How long Claude's cache stays warm after a turn's end (§22).
+  /// How long Claude's cache stays warm after a request (§22).
   static const cacheLife = Duration(hours: 1);
 
   final void Function(String message) _log;
@@ -627,11 +627,13 @@ final class ChatList {
         // What Up pulled back from Claude's queue brings no line (L103).
         if (pulledIds.isNotEmpty) agents.queueLeft(chatId, ids: pulledIds);
         var next = row;
+        final context = _context[chatId] ??= _Context();
         for (final item in items) {
+          context.wrote(item.at);
           switch (item.kind) {
             case ChatItemKind.compaction:
               // What it left, which a later reading tells again (§22).
-              (_context[chatId] ??= _Context()).take(
+              context.take(
                 tokens: item.contextAfter,
                 at: item.at,
               );
@@ -727,21 +729,29 @@ final class ChatList {
 
   /// [row] with [chatId]'s context as its transcripts told it (§22): the
   /// window Claude's settings give its model, or Codex's own; Claude's
-  /// cache warm for an hour after the turn's end; and whether the idle
-  /// rule compacts it.
+  /// cache warm for an hour after its latest request, as its newest
+  /// reading tells it, a working agent's too (S152), or after its turn's
+  /// end when none was read; and whether the idle rule compacts it.
   ChatListRow _withContext(int chatId, ChatListRow row) {
     final chat = agents.chat(chatId);
     final context = _context[chatId];
     final claude = row.agentKind == AgentKind.claude;
     final ended = context?.lastTurnEndedAt;
+    final request = context?.at ?? ended;
     return row.copyWith(
       contextTokens: context?.tokens,
       contextWindow: claude ? windows?.of(context?.model) : context?.window,
       lastTurnEndedAt: ended,
-      cacheWarmUntil: claude && ended != null ? ended.add(cacheLife) : null,
+      cacheWarmUntil: claude && request != null ? request.add(cacheLife) : null,
       autoCompact: chat?.autoCompact ?? claude,
     );
   }
+
+  /// Whether [chatId]'s transcripts told a line written after [at], an
+  /// item or a reading of its context: a turn under way, after a turn's
+  /// end at [at] (S152; Compactor).
+  bool wroteAfter(int chatId, DateTime at) =>
+      _context[chatId]?.lineAt?.isAfter(at) ?? false;
 
   /// Shows the newest call running in [chatId], or none: one in its turn,
   /// or a command its agent left running in the background (S58).
@@ -861,6 +871,8 @@ final class ChatList {
         );
       }
       if (summary.lastTurnEndedAt case final at?) context.ended(at);
+      // A turn under way, as the tail tells only the lines after (S152).
+      if (summary.latestItemAt case final at?) context.wrote(at);
       _update(
         chat.id!,
         _withContext(chat.id!, row).copyWith(
@@ -1155,12 +1167,17 @@ final class _Context {
   int? window;
   DateTime? lastTurnEndedAt;
 
+  /// When the newest line its transcripts told was written: an item's or
+  /// a reading's (S152).
+  DateTime? lineAt;
+
   void take({
     required int? tokens,
     required DateTime? at,
     String? model,
     int? window,
   }) {
+    if (at != null) wrote(at);
     final known = this.at;
     if (known != null && at != null && at.isBefore(known)) return;
     this.tokens = tokens;
@@ -1172,5 +1189,10 @@ final class _Context {
   void ended(DateTime at) {
     final known = lastTurnEndedAt;
     if (known == null || at.isAfter(known)) lastTurnEndedAt = at;
+  }
+
+  void wrote(DateTime at) {
+    final known = lineAt;
+    if (known == null || at.isAfter(known)) lineAt = at;
   }
 }

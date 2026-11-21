@@ -335,7 +335,7 @@ abstract class ChatListRow
   int? contextWindow;
 
   /// When the agent's last turn ended, and until when Claude's cache is
-  /// warm; null for Codex's.
+  /// warm, an hour after its latest request; null for Codex's.
   DateTime? lastTurnEndedAt;
 
   DateTime? cacheWarmUntil;
@@ -345,8 +345,8 @@ abstract class ChatListRow
   bool? autoCompact;
 
   /// When the idle rule will send its agent `/compact` (SPEC §22): null
-  /// whenever it won't, as below its threshold, with the rule off, or once
-  /// it ran in this idle stretch.
+  /// whenever it won't, as below its threshold, with the rule off, once
+  /// it ran in this idle stretch, or while its agent works.
   DateTime? compactsAt;
 
   /// Its project (Chat.projectId): the Overview's tree is its project's
