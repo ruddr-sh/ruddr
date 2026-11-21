@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:ruddr_client/local_server.dart';
 import 'package:test/test.dart';
 
+import 'support/fake_servers.dart';
+
 /// Where the server on this machine keeps its data and the port it serves
 /// on (S137): its data folder by each system's rule, and its address, as
 /// the agents' CLI reaches it. Each folder is a scratch one; the owner's
@@ -95,6 +97,35 @@ void main() {
     );
 
     test(
+      'when Ruddr\'s local server is found, '
+      'then it is localhost at 8741.',
+      () async {
+        final found = await findLocalServer(
+          {'HOME': '/home/me', 'XDG_DATA_HOME': dataHome},
+          macOS: false,
+          ports: await freePorts(3),
+        );
+
+        expect(found, Uri.parse('http://localhost:8741/'));
+      },
+    );
+
+    test(
+      'when Ruddr\'s local server is found without reading the folder, as on Windows, '
+      'then there is none, as nothing answers on the ports.',
+      () async {
+        final found = await findLocalServer(
+          {'HOME': '/home/me', 'XDG_DATA_HOME': dataHome},
+          readsFolder: false,
+          macOS: false,
+          ports: await freePorts(3),
+        );
+
+        expect(found, isNull);
+      },
+    );
+
+    test(
       'when the server\'s address is asked with RUDDR_SERVER naming http://127.0.0.1:9100, '
       'then it is RUDDR_SERVER\'s, ending in a slash.',
       () {
@@ -153,6 +184,85 @@ void main() {
           }, macOS: false);
 
           expect(address, 'http://localhost:8740/');
+        },
+      );
+    },
+  );
+
+  group(
+    'Given three scratch ports and no data folder, a server on the first that answers every call with its own name, weather, Ruddr\'s on the second, and nothing on the third,',
+    () {
+      late List<int> ports;
+
+      setUp(() async {
+        ports = await freePorts(3);
+        await otherServer(ports[0], name: 'weather');
+        await fakeRuddr(ports[1]);
+      });
+
+      test(
+        'when Ruddr\'s local server is found, '
+        'then it is localhost at the second.',
+        () async {
+          final found = await findLocalServer(
+            const {},
+            macOS: false,
+            ports: ports,
+          );
+
+          expect(found, Uri.parse('http://localhost:${ports[1]}/'));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given three scratch ports and no data folder, Ruddr\'s server on the first, answering only once the second has, Ruddr\'s on the second, and nothing on the third,',
+    () {
+      late List<int> ports;
+
+      setUp(() async {
+        ports = await freePorts(3);
+        final second = await fakeRuddr(ports[1]);
+        await fakeRuddr(ports[0], answersAfter: second.identified);
+      });
+
+      test(
+        'when Ruddr\'s local server is found, '
+        'then it is localhost at the first, as the ports go in their order.',
+        () async {
+          final found = await findLocalServer(
+            const {},
+            macOS: false,
+            ports: ports,
+          );
+
+          expect(found, Uri.parse('http://localhost:${ports[0]}/'));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given three scratch ports with nothing on them, and no data folder,',
+    () {
+      late List<int> ports;
+
+      setUp(() async {
+        ports = await freePorts(3);
+      });
+
+      test(
+        'when Ruddr\'s local server is found, '
+        'then there is none.',
+        () async {
+          final found = await findLocalServer(
+            const {},
+            macOS: false,
+            ports: ports,
+          );
+
+          expect(found, isNull);
         },
       );
     },

@@ -37,8 +37,10 @@ other part asks that:
   (`../ruddr_client/lib/local_server.dart`). A development run's is the
   folder it runs from.
 - **The port:** the first free one from 8740 to 8742. It writes the one it
-  serves on in its data folder's `port`, where the agents' CLI finds it
-  when no `RUDDR_SERVER` names one.
+  serves on in its data folder's `port`, where the agents' CLI and the
+  desktop app find it when no `RUDDR_SERVER` names one. An app that can't
+  read the folder, as Windows' can't read WSL's, asks the three ports, and
+  takes the one whose `ruddr.identify` answers `ruddr`.
 - **Your login shell:** your own, as the system has it (`getent passwd` on
   Linux, `dscl` on macOS), else `SHELL`.
 - **Each tool:** hc, claude, codex, git, gh, orca, Chromium (or Chrome) and

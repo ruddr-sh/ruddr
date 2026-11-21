@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+
+import 'server_address.dart';
 
 /// The server's endpoints the app calls (SPEC §12.3), as one interface, so
 /// that a test can stand in for the server.
@@ -511,18 +514,105 @@ abstract interface class ServerApi {
 
 /// The server's endpoints through its generated client.
 class ClientApi implements ServerApi {
-  ClientApi(this.client);
+  ClientApi(wire.Client client) : _client = client, _local = null;
 
   /// The client of the server at [uri], such as `http://localhost:8740/`.
-  ClientApi.at(Uri uri) : client = wire.Client(uri.toString());
+  ClientApi.at(Uri uri) : this(wire.Client(uri.toString()));
 
-  final wire.Client client;
+  /// The client of Ruddr's server on this machine (A121), where [local]
+  /// last found it. Each of its streams that ends or fails, as when the
+  /// server it went to is gone, has [local] look for it again, and the
+  /// calls and streams after the look go where it found it.
+  ClientApi.local(LocalServer local)
+    : _local = local,
+      _client = wire.Client('${local.address}');
+
+  final LocalServer? _local;
+  wire.Client _client;
+
+  /// The client its calls go through: for this machine's server, the one
+  /// where it was last found, the one before closed once it moved.
+  wire.Client get client {
+    final local = _local;
+    if (local != null && _client.host != '${local.address}') {
+      final before = _client;
+      _client = wire.Client('${local.address}');
+      before.close();
+    }
+    return _client;
+  }
+
+  /// The stream [open] opens, with this machine's server looked for again
+  /// once it ends or fails, as when the server it was opened on is gone
+  /// (A121), its end coming once the look has; and before it opens while
+  /// the server isn't [LocalServer.trusted], after a stream was lost and
+  /// none has read from it since, so that a stream opened again after its
+  /// wait goes where the server is by then, not where it was lost (SPEC
+  /// §12.4). The server's own refusal, a [wire.AgentException], says the
+  /// server is there, and starts no look. As it is for a server the build
+  /// names.
+  Stream<T> _watched<T>(Stream<T> Function() open) {
+    final local = _local;
+    if (local == null) return open();
+    return Stream.multi((listener) {
+      StreamSubscription<T>? subscription;
+      var cancelled = false;
+
+      void start() {
+        if (cancelled) return;
+        final Stream<T> stream;
+        try {
+          stream = open();
+        } catch (error, stack) {
+          listener
+            ..addError(error, stack)
+            ..close();
+          return;
+        }
+        subscription = stream.listen(
+          (event) {
+            local.heard();
+            listener.add(event);
+          },
+          onError: (Object error, StackTrace stack) {
+            if (error is! wire.AgentException) {
+              local
+                ..lost()
+                ..lookAgain().ignore();
+            }
+            listener.addError(error, stack);
+          },
+          onDone: () async {
+            local.lost();
+            await local.lookAgain();
+            unawaited(listener.close());
+          },
+        );
+        if (listener.isPaused) subscription!.pause();
+      }
+
+      listener
+        ..onPause = (() => subscription?.pause())
+        ..onResume = (() => subscription?.resume())
+        ..onCancel = () {
+          cancelled = true;
+          return subscription?.cancel();
+        };
+      if (local.trusted) {
+        start();
+      } else {
+        local.lookAgain().then((_) => start());
+      }
+    });
+  }
 
   @override
-  Stream<wire.ChatListEvent> watchList() => client.chats.watchList();
+  Stream<wire.ChatListEvent> watchList() =>
+      _watched(() => client.chats.watchList());
 
   @override
-  Stream<wire.ChatEvent> watchChat(int chatId) => client.chat.watch(chatId);
+  Stream<wire.ChatEvent> watchChat(int chatId) =>
+      _watched(() => client.chat.watch(chatId));
 
   @override
   Future<wire.ChatPage> page(int chatId, {String? before}) =>
@@ -728,7 +818,8 @@ class ClientApi implements ServerApi {
       client.projects.artifacts(projectId);
 
   @override
-  Stream<wire.ProjectEvent> watchProjects() => client.projects.watch();
+  Stream<wire.ProjectEvent> watchProjects() =>
+      _watched(() => client.projects.watch());
 
   @override
   Future<wire.ProjectView> makeProject(
@@ -773,13 +864,14 @@ class ClientApi implements ServerApi {
   Future<void> deleteNote(String id) => client.notes.delete(id);
 
   @override
-  Stream<wire.DecisionEvent> watchDecisions() => client.decisions.watch();
+  Stream<wire.DecisionEvent> watchDecisions() =>
+      _watched(() => client.decisions.watch());
 
   @override
   Stream<wire.DecisionViewEvent> watchDecision(
     int decisionId, {
     int? version,
-  }) => client.decisions.get(decisionId, version);
+  }) => _watched(() => client.decisions.get(decisionId, version));
 
   @override
   Future<List<wire.DecisionMatch>> searchDecisions(
@@ -832,11 +924,11 @@ class ClientApi implements ServerApi {
   Future<void> seenChat(int chatId) => client.chats.seen(chatId);
 
   @override
-  Stream<wire.PageEvent> watchPages() => client.pages.watch();
+  Stream<wire.PageEvent> watchPages() => _watched(() => client.pages.watch());
 
   @override
   Stream<wire.PageViewEvent> watchPage(int pageId, {int? version}) =>
-      client.pages.get(pageId, version);
+      _watched(() => client.pages.get(pageId, version));
 
   @override
   Future<ByteData> pageFile(int pageId, int version, String path) =>
@@ -895,11 +987,11 @@ class ClientApi implements ServerApi {
 
   @override
   Stream<wire.ReviewEvent> watchReview(int pageId) =>
-      client.reviews.get(pageId);
+      _watched(() => client.reviews.get(pageId));
 
   @override
   Stream<wire.WorkEvent> watchWork(int projectId) =>
-      client.reviews.work(projectId);
+      _watched(() => client.reviews.work(projectId));
 
   @override
   Future<void> markReview(int pageId, List<String> changes, bool marked) =>
@@ -1021,7 +1113,8 @@ class ClientApi implements ServerApi {
       client.files.notes(projectId, worktree);
 
   @override
-  Stream<wire.StateEvent> watchState(int chatId) => client.state.watch(chatId);
+  Stream<wire.StateEvent> watchState(int chatId) =>
+      _watched(() => client.state.watch(chatId));
 
   @override
   Future<void> seenState(int chatId, DateTime at, {required bool opened}) =>
@@ -1043,7 +1136,7 @@ class ClientApi implements ServerApi {
 
   @override
   Stream<wire.ThreadEvent> watchThreads(int chatId) =>
-      client.threads.watch(chatId);
+      _watched(() => client.threads.watch(chatId));
 
   @override
   Future<wire.ChatPage> threadPage(int threadId, String? before) =>
@@ -1084,11 +1177,12 @@ class ClientApi implements ServerApi {
       client.threads.retitle(threadId, title);
 
   @override
-  Stream<wire.MachineEvent> watchMachine() => client.machine.watch();
+  Stream<wire.MachineEvent> watchMachine() =>
+      _watched(() => client.machine.watch());
 
   @override
   Stream<wire.CallEvent> watchCalls(Stream<wire.AppPlace> place) =>
-      client.calls.watch(place);
+      _watched(() => client.calls.watch(place));
 
   @override
   Future<wire.CallView?> readCall(

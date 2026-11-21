@@ -1,0 +1,347 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/reconnecting.dart';
+import 'package:ruddr_flutter/src/backend/server_address.dart';
+import 'package:ruddr_flutter/src/backend/server_api.dart';
+
+import '../support/local_servers.dart';
+
+/// A desktop build that names no server finds this machine's (A121): at the
+/// port the server wrote in its data folder, else on the first of its ports
+/// that answers as Ruddr's, else at the first, where it waits for it as
+/// before; and again each time a stream to it is lost. Each folder is a
+/// scratch one and each port a scratch one: the owner's are never asked.
+void main() {
+  setUpAll(reachLoopback);
+
+  group(
+    'Given a scratch XDG_DATA_HOME whose ruddr/port holds 8741, and three scratch ports with nothing on them,',
+    () {
+      late Map<String, String> environment;
+      late List<int> ports;
+
+      setUp(() async {
+        final dataHome = await Directory.systemTemp.createTemp('data.');
+        addTearDown(() => dataHome.delete(recursive: true));
+        await Directory('${dataHome.path}/ruddr').create();
+        await File('${dataHome.path}/ruddr/port').writeAsString('8741\n');
+        environment = {'HOME': '/home/me', 'XDG_DATA_HOME': dataHome.path};
+        ports = await freePorts(3);
+      });
+
+      test('when a Linux build that names no server looks for this machine\'s, '
+          'then it finds localhost at 8741.', () async {
+        final local = await localServerFor(
+          defined: '',
+          platform: TargetPlatform.linux,
+          environment: environment,
+          ports: ports,
+        );
+
+        expect(local?.address, Uri.parse('http://localhost:8741/'));
+      });
+
+      test(
+        'when a Linux build that names http://127.0.0.1:9100/ looks for this machine\'s, '
+        'then it finds none, as it goes to the server it names.',
+        () async {
+          final local = await localServerFor(
+            defined: 'http://127.0.0.1:9100/',
+            platform: TargetPlatform.linux,
+            environment: environment,
+            ports: ports,
+          );
+
+          expect(local, isNull);
+        },
+      );
+
+      test(
+        'when an Android debug build that names no server looks for this machine\'s, '
+        'then it finds none, as Android keeps its own rules.',
+        () async {
+          final local = await localServerFor(
+            defined: '',
+            platform: TargetPlatform.android,
+            environment: environment,
+            ports: ports,
+          );
+
+          expect(local, isNull);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a scratch XDG_DATA_HOME whose ruddr/port holds 8741, and three scratch ports, a server that answers every call with its own name, weather, on the first, Ruddr\'s on the second, and nothing on the third,',
+    () {
+      late Map<String, String> environment;
+      late List<int> ports;
+
+      setUp(() async {
+        final dataHome = await Directory.systemTemp.createTemp('data.');
+        addTearDown(() => dataHome.delete(recursive: true));
+        await Directory('${dataHome.path}/ruddr').create();
+        await File('${dataHome.path}/ruddr/port').writeAsString('8741\n');
+        environment = {'HOME': '/home/me', 'XDG_DATA_HOME': dataHome.path};
+        ports = await freePorts(3);
+        await otherServer(ports[0], name: 'weather');
+        await fakeRuddr(ports[1]);
+      });
+
+      test(
+        'when a Windows build that names no server looks for this machine\'s, '
+        'then it finds localhost at the second, as Windows reads no data folder.',
+        () async {
+          final local = await localServerFor(
+            defined: '',
+            platform: TargetPlatform.windows,
+            environment: environment,
+            ports: ports,
+          );
+
+          expect(local?.address, Uri.parse('http://localhost:${ports[1]}/'));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given no data folder, and three scratch ports with nothing on them,',
+    () {
+      late List<int> ports;
+
+      setUp(() async {
+        ports = await freePorts(3);
+      });
+
+      test(
+        'when a Linux build that names no server looks for this machine\'s, '
+        'then it waits for it at localhost on the first, as before.',
+        () async {
+          final local = await localServerFor(
+            defined: '',
+            platform: TargetPlatform.linux,
+            environment: const {},
+            ports: ports,
+          );
+
+          expect(local?.address, Uri.parse('http://localhost:${ports[0]}/'));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the app\'s client of this machine\'s server, found nowhere at its start on three scratch ports, so waiting for it on the first,',
+    () {
+      late List<int> ports;
+      late ClientApi api;
+
+      setUp(() async {
+        ports = await freePorts(3);
+        final local = await localServerFor(
+          defined: '',
+          platform: TargetPlatform.linux,
+          environment: const {},
+          ports: ports,
+        );
+        api = ClientApi.local(local!);
+        addTearDown(() => api.client.close());
+      });
+
+      test(
+        'when Ruddr\'s server comes up on the second, and the app opens its machine stream, '
+        'then the stream reads there.',
+        () async {
+          await fakeRuddr(ports[1]);
+          final events = await api.watchMachine().take(1).toList();
+
+          expect(
+            [for (final event in events) event.kind],
+            [wire.MachineEventKind.reading],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the app\'s client of this machine\'s server, found on the first of three scratch ports, its machine stream reading there,',
+    () {
+      late List<int> ports;
+      late ClientApi api;
+      late Future<void> Function() stopFirst;
+      late Completer<void> lost;
+
+      setUp(() async {
+        ports = await freePorts(3);
+        stopFirst = await fakeRuddr(ports[0], build: 'the first');
+        final local = await localServerFor(
+          defined: '',
+          platform: TargetPlatform.linux,
+          environment: const {},
+          ports: ports,
+        );
+        api = ClientApi.local(local!);
+        addTearDown(() => api.client.close());
+        final read = Completer<void>();
+        lost = Completer<void>();
+        final subscription = api.watchMachine().listen(
+          (_) => read.isCompleted ? null : read.complete(),
+          onError: (Object _) {},
+          onDone: lost.complete,
+        );
+        addTearDown(subscription.cancel);
+        await read.future;
+      });
+
+      test(
+        'when Ruddr\'s server comes up on the second, and the first goes away, losing the stream, '
+        'then the next call goes to the second.',
+        () async {
+          await fakeRuddr(ports[1], build: 'the second');
+          await stopFirst();
+          await lost.future;
+          final changes = await api.changes();
+
+          expect(changes.build, 'the second');
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the app\'s machine stream, reconnecting as the app\'s does to this machine\'s server, found on the first of three scratch ports as Windows finds it, its shorter waits cut short, that server gone since, and the stream waiting its longest to open again,',
+    () {
+      late List<int> ports;
+      late StreamController<String> happenings;
+
+      setUp(() async {
+        ports = await freePorts(3);
+        final stopFirst = await fakeRuddr(ports[0]);
+        final local = await localServerFor(
+          defined: '',
+          platform: TargetPlatform.windows,
+          environment: const {},
+          ports: ports,
+        );
+        final api = ClientApi.local(local!);
+        addTearDown(() => api.client.close());
+        happenings = StreamController<String>.broadcast(sync: true);
+        final longest = Completer<void>();
+        final subscription = reconnecting(
+          api.watchMachine,
+          wait: (attempt) {
+            happenings.add('a wait');
+            final wait = backoff(attempt);
+            if (wait < backoff(attempt + 1)) return Duration.zero;
+            if (!longest.isCompleted) longest.complete();
+            return wait;
+          },
+        ).listen((_) => happenings.add('a reading'));
+        addTearDown(subscription.cancel);
+        await happenings.stream.firstWhere((what) => what == 'a reading');
+        await stopFirst();
+        await longest.future;
+      });
+
+      test(
+        'when Ruddr\'s server comes up on the second, '
+        'then the stream\'s next is a reading there, with no wait more.',
+        () async {
+          final next = happenings.stream.first;
+          await fakeRuddr(ports[1]);
+          final what = await next;
+
+          expect(what, 'a reading');
+        },
+      );
+
+      test(
+        'when Ruddr\'s server comes back on the first, '
+        'then the stream\'s next is a reading there, with no wait more.',
+        () async {
+          final next = happenings.stream.first;
+          await fakeRuddr(ports[0]);
+          final what = await next;
+
+          expect(what, 'a reading');
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the app\'s machine stream on Linux, reconnecting as the app\'s does to this machine\'s server, found on the first of three scratch ports as the port its scratch XDG_DATA_HOME\'s ruddr/port names, its shorter waits cut short, that server gone since with its port left in the file, and the stream waiting its longest to open again,',
+    () {
+      late List<int> ports;
+      late File portFile;
+      late StreamController<String> happenings;
+
+      setUp(() async {
+        ports = await freePorts(3);
+        final dataHome = await Directory.systemTemp.createTemp('data.');
+        addTearDown(() => dataHome.delete(recursive: true));
+        await Directory('${dataHome.path}/ruddr').create();
+        portFile = File('${dataHome.path}/ruddr/port');
+        await portFile.writeAsString('${ports[0]}\n');
+        final stopFirst = await fakeRuddr(ports[0]);
+        final local = await localServerFor(
+          defined: '',
+          platform: TargetPlatform.linux,
+          environment: {'HOME': '/home/me', 'XDG_DATA_HOME': dataHome.path},
+          ports: ports,
+        );
+        final api = ClientApi.local(local!);
+        addTearDown(() => api.client.close());
+        happenings = StreamController<String>.broadcast(sync: true);
+        final longest = Completer<void>();
+        final subscription = reconnecting(
+          api.watchMachine,
+          wait: (attempt) {
+            happenings.add('a wait');
+            final wait = backoff(attempt);
+            if (wait < backoff(attempt + 1)) return Duration.zero;
+            if (!longest.isCompleted) longest.complete();
+            return wait;
+          },
+        ).listen((_) => happenings.add('a reading'));
+        addTearDown(subscription.cancel);
+        await happenings.stream.firstWhere((what) => what == 'a reading');
+        await stopFirst();
+        await longest.future;
+      });
+
+      test(
+        'when Ruddr\'s server comes up on the second, and writes the second in the file, '
+        'then the stream\'s next is a reading there, with no wait more.',
+        () async {
+          final next = happenings.stream.first;
+          await fakeRuddr(ports[1]);
+          await portFile.writeAsString('${ports[1]}\n');
+          final what = await next;
+
+          expect(what, 'a reading');
+        },
+      );
+
+      test(
+        'when Ruddr\'s server comes back on the first, '
+        'then the stream\'s next is a reading there, with no wait more.',
+        () async {
+          final next = happenings.stream.first;
+          await fakeRuddr(ports[0]);
+          final what = await next;
+
+          expect(what, 'a reading');
+        },
+      );
+    },
+  );
+}

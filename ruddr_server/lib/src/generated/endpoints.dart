@@ -45,6 +45,7 @@ import '../chats/chats_endpoint.dart' as _itdgmvvj;
 import '../decisions/decisions_endpoint.dart' as _inug42qn;
 import '../files/files_endpoint.dart' as _idx8vriz;
 import '../machine/machine_endpoint.dart' as _ir192hjv;
+import '../machine/ruddr_endpoint.dart' as _io2crpkn;
 import '../pages/pages_endpoint.dart' as _i9w6z8f8;
 import '../projects/notes_endpoint.dart' as _ihmy47b3;
 import '../projects/projects_endpoint.dart' as _ip2j6v1h;
@@ -117,6 +118,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'machine',
+          null,
+        ),
+      'ruddr': _io2crpkn.RuddrEndpoint()
+        ..initialize(
+          server,
+          'ruddr',
           null,
         ),
       'pages': _i9w6z8f8.PagesEndpoint()
@@ -2313,6 +2320,22 @@ class Endpoints extends _is.EndpointDispatch {
               ) => (endpoints['machine'] as _ir192hjv.MachineEndpoint).watch(
                 session,
               ),
+        ),
+      },
+    );
+    connectors['ruddr'] = _is.EndpointConnector(
+      name: 'ruddr',
+      endpoint: endpoints['ruddr']!,
+      methodConnectors: {
+        'identify': _is.MethodConnector(
+          name: 'identify',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['ruddr'] as _io2crpkn.RuddrEndpoint)
+                  .identify(session),
         ),
       },
     );

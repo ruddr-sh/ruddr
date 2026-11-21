@@ -7,10 +7,15 @@ transition moves as `docs/features/motion.md` says.
 
 ## Server
 
-The app talks to the server a build names, else to this machine's,
-`http://localhost:8740/`, which Windows reaches through WSL's localhost
-(SPEC §14). The phone names the server on the tailnet, over plain HTTP for
-now (SPEC §13, D10):
+The app talks to the server a build names, else to this machine's, which
+Windows reaches through WSL's localhost (SPEC §14). A desktop build finds
+it as it starts (`lib/src/backend/server_address.dart`): at the port the
+server wrote in its data folder on Linux and macOS, else on the first of
+8740, 8741 and 8742 that answers as Ruddr's (`ruddr.identify`), else at
+8740, where it waits for it. Each stream to it that is lost looks again, so
+a server that comes up later on another of its ports is reached with no
+restart. The phone names the server on the tailnet, over plain HTTP for now
+(SPEC §13, D10):
 
 ```sh
 flutter build apk --dart-define=RUDDR_SERVER=http://<host>.ts.net:8740/

@@ -1,11 +1,13 @@
 /// Where Ruddr's server on this machine keeps its data and the port it
 /// serves on (S137; platform.md, What every machine needs): the one rule the
 /// server writes them by, and its agents' CLI and the app's local connection
-/// read them by. Apart from the client's main library, as it reads
-/// `dart:io`.
+/// read them by; and how the app finds the server where it can't read them
+/// (A121). Apart from the client's main library, as it reads `dart:io`.
 library;
 
 import 'dart:io';
+
+import 'ruddr_client.dart';
 
 /// The ports the server takes the first free one of: the API's, the
 /// insights' and the web's (SPEC §14), on 127.0.0.1 alone. Serverpod's
@@ -55,4 +57,50 @@ String localServerAddress(Map<String, String> environment, {bool? macOS}) {
   final folder = installedDataFolder(environment, macOS: macOS);
   final port = (folder == null ? null : portIn(folder)) ?? serverPorts.first;
   return 'http://localhost:$port/';
+}
+
+/// How long [findLocalServer] waits for each port to answer: a refused one
+/// answers at once, and Ruddr's within a few milliseconds.
+const findWithin = Duration(seconds: 2);
+
+/// Whether the server at [address] answers as Ruddr's within [within]: its
+/// `ruddr.identify` names it `ruddr` (A121). One that answers otherwise,
+/// fails or doesn't answer in time is another, or none.
+Future<bool> answersAsRuddr(Uri address, {Duration within = findWithin}) async {
+  final client = Client('$address', connectionTimeout: within);
+  try {
+    return await client.ruddr.identify().timeout(within) == 'ruddr';
+  } catch (_) {
+    return false;
+  } finally {
+    client.close();
+  }
+}
+
+/// Ruddr's server on this machine, for an app that names none (A121):
+/// localhost at the port the server wrote in its data folder
+/// ([installedDataFolder]), when [readsFolder] and it wrote one there; else
+/// at the first of [ports], in their order, that answers as Ruddr's
+/// ([answersAsRuddr]), all of them asked at once; null when none does.
+Future<Uri?> findLocalServer(
+  Map<String, String> environment, {
+  bool readsFolder = true,
+  bool? macOS,
+  List<int> ports = serverPorts,
+  Duration within = findWithin,
+}) async {
+  Uri at(int port) => Uri.parse('http://localhost:$port/');
+  if (readsFolder) {
+    final folder = installedDataFolder(environment, macOS: macOS);
+    if (folder != null) {
+      if (portIn(folder) case final port?) return at(port);
+    }
+  }
+  final answers = [
+    for (final port in ports) answersAsRuddr(at(port), within: within),
+  ];
+  for (final (index, answer) in answers.indexed) {
+    if (await answer) return at(ports[index]);
+  }
+  return null;
 }

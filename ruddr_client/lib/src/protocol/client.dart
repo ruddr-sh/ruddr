@@ -1476,6 +1476,25 @@ class EndpointMachine extends _isc.EndpointRef {
       );
 }
 
+/// What the server is, by name, for an app that looks for it on this
+/// machine's ports (A121): the server that names itself `ruddr` is Ruddr's,
+/// and another one on a port of them is never taken for it. It takes no
+/// token and reads nothing, as `changes.list` takes none.
+/// {@category Endpoint}
+class EndpointRuddr extends _isc.EndpointRef {
+  EndpointRuddr(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'ruddr';
+
+  /// The server's name, `ruddr`, as the app's `answersAsRuddr` reads it.
+  _ida.Future<String> identify() => caller.callServerEndpoint<String>(
+    'ruddr',
+    'identify',
+    {},
+  );
+}
+
 /// The pages (SPEC §25; decisions.md, A page in the app): the agents' CLI
 /// opens and publishes them and answers and resolves your notes, each call
 /// carrying the calling agent's token, from its RUDDR_TOKEN, and acting in
@@ -3236,6 +3255,7 @@ class Client extends _isc.ServerpodClientShared {
     decisions = EndpointDecisions(this);
     files = EndpointFiles(this);
     machine = EndpointMachine(this);
+    ruddr = EndpointRuddr(this);
     pages = EndpointPages(this);
     notes = EndpointNotes(this);
     projects = EndpointProjects(this);
@@ -3267,6 +3287,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointMachine machine;
 
+  late final EndpointRuddr ruddr;
+
   late final EndpointPages pages;
 
   late final EndpointNotes notes;
@@ -3297,6 +3319,7 @@ class Client extends _isc.ServerpodClientShared {
     'decisions': decisions,
     'files': files,
     'machine': machine,
+    'ruddr': ruddr,
     'pages': pages,
     'notes': notes,
     'projects': projects,

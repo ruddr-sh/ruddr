@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'src/app.dart';
 import 'src/backend/backend.dart';
 import 'src/backend/server_address.dart';
+import 'src/backend/server_api.dart';
 import 'src/backend/server_backend.dart';
 import 'src/phone/push.dart';
 import 'src/shell/changes_state.dart';
@@ -33,6 +34,12 @@ Future<void> main(List<String> args) async {
     defined: definedServer,
     platform: defaultTargetPlatform,
     debug: kDebugMode,
+  );
+  // A desktop build that names none finds this machine's (A121).
+  final local = await localServerFor(
+    defined: definedServer,
+    platform: defaultTargetPlatform,
+    environment: Platform.environment,
   );
   final desktop = switch (defaultTargetPlatform) {
     TargetPlatform.windows ||
@@ -84,7 +91,11 @@ Future<void> main(List<String> args) async {
   runApp(
     ProviderScope(
       overrides: [
-        backendProvider.overrideWithValue(ServerBackend.at(server)),
+        backendProvider.overrideWithValue(
+          ServerBackend(
+            local == null ? ClientApi.at(server) : ClientApi.local(local),
+          ),
+        ),
         windowFrameProvider.overrideWithValue(frame),
         pcPresenceProvider.overrideWithValue(
           windows ? WindowsPresence() : null,

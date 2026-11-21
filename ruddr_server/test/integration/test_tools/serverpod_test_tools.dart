@@ -273,6 +273,8 @@ class TestEndpoints {
 
   late final _MachineEndpoint machine;
 
+  late final _RuddrEndpoint ruddr;
+
   late final _PagesEndpoint pages;
 
   late final _NotesEndpoint notes;
@@ -336,6 +338,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     machine = _MachineEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    ruddr = _RuddrEndpoint(
       endpoints,
       serializationManager,
     );
@@ -3279,6 +3285,45 @@ class _MachineEndpoint {
       _localTestStreamManager.outputStreamController,
     );
     return _localTestStreamManager.outputStreamController.stream;
+  }
+}
+
+class _RuddrEndpoint {
+  _RuddrEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<String> identify(_ist.TestSessionBuilder sessionBuilder) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'ruddr',
+            method: 'identify',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'ruddr',
+          methodName: 'identify',
+          parameters: _ist.testObjectToJson({}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
   }
 }
 

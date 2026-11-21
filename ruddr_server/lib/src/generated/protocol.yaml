@@ -88,6 +88,8 @@ files:
   - notes:
 machine:
   - watch:
+ruddr:
+  - identify:
 pages:
   - open:
   - publish:

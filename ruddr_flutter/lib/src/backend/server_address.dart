@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:ruddr_client/local_server.dart';
 
 /// A DNS name under ts.net, such as `pc.tailnet.ts.net`, as [Uri.host] gives
 /// it, in lowercase: labels of letters, digits and hyphens, so never an IP
@@ -11,7 +12,8 @@ final _tailnetName = RegExp(r'^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+ts\.net$');
 /// another machine on the tailnet (A123). Without one, a debug build on
 /// Android talks to 10.0.2.2, the emulator's way to Windows' localhost, and
 /// every build but an Android one to this machine's server, which Windows
-/// reaches through WSL's localhost and a Mac on its own (SPEC §14).
+/// reaches through WSL's localhost and a Mac on its own (SPEC §14): at 8740
+/// until [localServerFor] finds it on another of its ports (A121).
 ///
 /// Away from Android, the address is the build's as it names it, plain
 /// http to a `*.ts.net` host included: dart:io's sockets aren't held to
@@ -29,7 +31,9 @@ Uri serverAddress({
   required bool debug,
 }) {
   if (platform != TargetPlatform.android) {
-    return Uri.parse(defined.isEmpty ? 'http://localhost:8740/' : defined);
+    return Uri.parse(
+      defined.isEmpty ? 'http://localhost:${serverPorts.first}/' : defined,
+    );
   }
   if (defined.isEmpty) {
     if (debug) return Uri.parse('http://10.0.2.2:8740/');
@@ -52,4 +56,102 @@ Uri serverAddress({
     );
   }
   return address;
+}
+
+/// Ruddr's server on this machine for a desktop build that names none
+/// (A121), found as the app starts, before its window opens
+/// ([findLocalServer]): at the port the server wrote in its data folder on
+/// Linux and macOS, else at the first of [ports] that answers as Ruddr's,
+/// all of them asked at once within [within]. Windows reads no data folder,
+/// as its server is WSL's. Null for a build that names its server, which
+/// the app goes to as [serverAddress] says, and for Android's.
+Future<LocalServer?> localServerFor({
+  required String defined,
+  required TargetPlatform platform,
+  required Map<String, String> environment,
+  List<int> ports = serverPorts,
+  Duration within = findWithin,
+}) async {
+  if (defined.isNotEmpty) return null;
+  final macOS = platform == TargetPlatform.macOS;
+  final windows = platform == TargetPlatform.windows;
+  if (!macOS && !windows && platform != TargetPlatform.linux) return null;
+  return LocalServer.start(
+    find: () => findLocalServer(
+      environment,
+      readsFolder: !windows,
+      macOS: macOS,
+      ports: ports,
+      within: within,
+    ),
+    fallback: Uri.parse('http://localhost:${ports.first}/'),
+  );
+}
+
+/// Ruddr's server on this machine, for a desktop build that names none
+/// (A121): where [find] last found it, else [fallback], the app's at 8740,
+/// where the app waits for it as it did before it looked. Each stream to it
+/// that is lost looks for it again ([lookAgain]), so a server that comes up
+/// later on another of its ports is reached with no restart.
+final class LocalServer {
+  LocalServer({required this.find, required this.fallback})
+    : _address = fallback;
+
+  /// Finds it once, as the app starts, before its window opens.
+  static Future<LocalServer> start({
+    required Future<Uri?> Function() find,
+    required Uri fallback,
+  }) async {
+    final server = LocalServer(find: find, fallback: fallback);
+    await server.lookAgain();
+    server._trusted = server._found;
+    return server;
+  }
+
+  /// Where it is now, or null when nothing answers as Ruddr's.
+  final Future<Uri?> Function() find;
+
+  /// Where the app waits for it until it's found.
+  final Uri fallback;
+
+  Uri _address;
+  Future<Uri>? _looking;
+  bool _found = false;
+  bool _trusted = false;
+
+  /// Where it was last found, else [fallback].
+  Uri get address => _address;
+
+  /// Whether a stream may open at [address] without a look first: once the
+  /// look as the app started found it, or a stream read from it since; not
+  /// once a stream to it was lost, until one reads from it again. A later
+  /// look alone never trusts it, as the port the server wrote in its data
+  /// folder stays there while it's down.
+  bool get trusted => _trusted;
+
+  /// A stream read from it at [address].
+  void heard() => _trusted = true;
+
+  /// A stream to it was lost, as when the server is gone.
+  void lost() => _trusted = false;
+
+  /// Looks for it again, one look at a time, a call while one runs sharing
+  /// it: where it is then, or where it was last found while nothing
+  /// answers.
+  Future<Uri> lookAgain() {
+    if (_looking case final looking?) return looking;
+    final looking = _look();
+    _looking = looking;
+    looking.whenComplete(() => _looking = null).ignore();
+    return looking;
+  }
+
+  Future<Uri> _look() async {
+    Uri? found;
+    try {
+      found = await find();
+    } catch (_) {}
+    _found = found != null;
+    return _address = found ?? _address;
+  }
 }
