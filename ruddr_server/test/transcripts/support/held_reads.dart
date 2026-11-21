@@ -78,6 +78,112 @@ final class HeldReads {
   }
 }
 
+/// The looks at the transcript at [path] that what [run] starts makes at
+/// when it was written and how long it is (S151), as a world started in it
+/// makes its rail's tails': once [hold] is called, each read of when it was
+/// written waits until [release], and [looked] tells the first look of
+/// either, `statSync` among them, which can't wait. Its other reads go on.
+final class HeldWrittenAt {
+  HeldWrittenAt(this.path);
+
+  final String path;
+  final _looked = Completer<void>();
+  final _released = Completer<void>();
+  var _holding = false;
+
+  /// Done once a look at it came after [hold].
+  Future<void> get looked => _looked.future;
+
+  /// Holds its reads of when it was written from now on.
+  void hold() => _holding = true;
+
+  /// Lets every read go, those waiting and those after.
+  void release() {
+    if (!_released.isCompleted) _released.complete();
+  }
+
+  /// Runs [body], each file at [path] that it, or what it starts, makes
+  /// looked at as [hold] says.
+  T run<T>(T Function() body) {
+    final outside = Zone.current;
+    return IOOverrides.runZoned(
+      body,
+      createFile: (name) {
+        final file = outside.run(() => File(name));
+        return name == path ? _WrittenAtFile(file, this) : file;
+      },
+    );
+  }
+
+  void _look() {
+    if (_holding && !_looked.isCompleted) _looked.complete();
+  }
+
+  Future<void> _writtenAt() async {
+    _look();
+    if (_holding) await _released.future;
+  }
+}
+
+/// [file], whose reads of when it was written wait as [held] says, and
+/// whose looks at it [held] hears.
+final class _WrittenAtFile implements File {
+  _WrittenAtFile(this.file, this.held);
+
+  final File file;
+  final HeldWrittenAt held;
+
+  @override
+  String get path => file.path;
+
+  @override
+  Future<bool> exists() => file.exists();
+
+  @override
+  bool existsSync() => file.existsSync();
+
+  @override
+  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) =>
+      file.open(mode: mode);
+
+  @override
+  Future<int> length() => file.length();
+
+  @override
+  Future<DateTime> lastModified() async {
+    await held._writtenAt();
+    return file.lastModified();
+  }
+
+  @override
+  DateTime lastModifiedSync() {
+    held._look();
+    return file.lastModifiedSync();
+  }
+
+  @override
+  Future<FileStat> stat() async {
+    held._look();
+    return file.stat();
+  }
+
+  @override
+  FileStat statSync() {
+    held._look();
+    return file.statSync();
+  }
+
+  @override
+  Stream<FileSystemEvent> watch({
+    int events = FileSystemEvent.all,
+    bool recursive = false,
+  }) => file.watch(events: events, recursive: recursive);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError('${invocation.memberName}');
+}
+
 /// [file], whose handles' reads that find bytes wait for [beforeRead].
 final class _HeldFile implements File {
   _HeldFile(this.file, this.watching, this.beforeRead);

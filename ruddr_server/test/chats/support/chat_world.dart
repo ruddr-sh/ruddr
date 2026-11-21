@@ -63,7 +63,7 @@ final class ChatWorld {
       now: now,
       pace: warmingPace,
     );
-    transcripts.keepsNewest = warming.isActive;
+    transcripts.keepsNewest = warming.isKept;
   }
 
   /// Starts the services on a new fake core; [home] is the server's home,
@@ -109,6 +109,7 @@ final class ChatWorld {
     OutsideSessions? outside,
     ChatImages? images,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
+    int turnPages = 20,
     ChatLinkReader? links,
     ChatWorkReader? work,
     MapKeeper? maps,
@@ -170,6 +171,7 @@ final class ChatWorld {
       work: work,
       maps: maps,
       pager: pager,
+      turnPages: turnPages,
     );
     final world = ChatWorld._(
       hc,
@@ -222,7 +224,7 @@ final class ChatWorld {
       now: _now,
       pace: _warmingPace,
     );
-    transcripts.keepsNewest = warming.isActive;
+    transcripts.keepsNewest = warming.isKept;
   }
 
   /// The members' asks (S55), which the rail's rows carry the forwards of.

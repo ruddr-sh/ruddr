@@ -79,6 +79,7 @@ final class TranscriptService {
     ChatWorkReader? work,
     MapKeeper? maps,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
+    this.turnPages = 20,
     void Function(String message)? log,
   }) : _pager = pager ?? ((adapter) => TranscriptPager(adapter: adapter)),
        _log = log ?? ((_) {}),
@@ -124,6 +125,11 @@ final class TranscriptService {
 
   final TranscriptPager Function(TranscriptAdapter adapter) _pager;
   final void Function(String message) _log;
+
+  /// How many pages older than its newest a kept chat's turn holds at most
+  /// (S151): a longer turn keeps its newest, and its newest page may go out
+  /// with no lead.
+  final int turnPages;
 
   /// What each transcript told of its chat's artifacts and links (S103),
   /// kept where it says; in memory alone without one given.
@@ -171,6 +177,7 @@ final class TranscriptService {
   /// Stops following hc and ends the live tails.
   Future<void> close() async {
     await _changes?.cancel();
+    await _stale.close();
     await Future.wait(_pending.values);
     for (final tail in _tails.values.expand((tails) => tails).toList()) {
       await tail.close();
@@ -309,22 +316,27 @@ final class TranscriptService {
   /// The page of [chatId]'s history ending at the cursor [before], or its
   /// newest page (§9.2).
   ///
-  /// An active chat's newest page is kept once built (S140; [keepsNewest]),
-  /// with its cursor, and grows with the lines its rail's tail reads
-  /// ([follow]'s `feedsNewest`), never read again from its transcript but
-  /// when the tail hasn't told a line it has yet, as the page is asked, or
-  /// it grew a page more; its recorded lines are taken anew each time. A
-  /// page with [before] is read as it always was.
+  /// A kept chat's current turn is kept once built (S140, S151;
+  /// [keepsNewest]): its newest page, with its cursor, and the pages older
+  /// than it until each page's lead is told, each with its lead and cursor
+  /// ([turnPages] at most). Its newest page grows with the lines its rail's
+  /// tail reads ([follow]'s `feedsNewest`), never read again from its
+  /// transcript but when the tail hasn't told a line it has yet, as the
+  /// page is asked, or it grew a page more; with no live tail, its pages
+  /// are read again once its transcript's end moved. Its recorded lines
+  /// are taken anew each time. Any other page is read as it always was.
   ///
   /// Throws [FormatException] for a cursor this server did not make.
   Future<ChatPage> page(int chatId, {String? before}) async {
     final chat = chatOf(chatId);
     if (chat == null) return ChatPage(items: [], before: null);
+    _letGoInactive();
     if (before == null) {
-      _letGoInactive();
       if (await _keptNewest(chat, chatId) case final kept?) {
         return _served(chat, chatId, kept);
       }
+    } else if (await _keptOlder(chatId, before) case final kept?) {
+      return kept;
     }
     return (await _read(chat, chatId, before: before)).page;
   }
@@ -406,42 +418,74 @@ final class TranscriptService {
       read: page.items,
       lead: page.before == null ? null : lead.lead,
       from: from,
+      until: until,
       minItems: pager.minItems,
     );
   }
 
-  /// Whether chat `chatId`'s newest page is kept once built (S140): an
-  /// active chat's, as ChatWarming tells them. None is kept without it.
+  /// Whether chat `chatId`'s current turn is kept once built (S140,
+  /// S151): every chat's but an archived one's, as ChatWarming tells them.
+  /// None is kept without it.
   bool Function(int chatId)? keepsNewest;
 
-  /// Each active chat's newest page, as kept (S140).
+  /// Each kept chat's current turn, as kept (S140, S151).
   final _keptPages = <int, _NewestPage>{};
 
-  /// Each chat's newest page being built, to be kept once it is: its first,
-  /// or one to take the place of a kept one grown too long.
+  /// Each chat's current turn being built, to be kept once it is: its
+  /// first, or one to take the place of a kept one grown too long.
   final _buildingPages = <int, _NewestPage>{};
 
   /// The tail whose lines each chat's kept newest page takes: its rail's,
   /// one for each live chat ([follow]'s `feedsNewest`).
   final _feeding = <int, ChatTail>{};
 
-  /// Whether chat [chatId]'s newest page is kept: an active chat's, never
-  /// one archived ([keepsNewest]), whose rail follows its live agent's
-  /// transcript.
-  bool _keeps(int chatId) =>
-      (keepsNewest?.call(chatId) ?? false) && _feeding.containsKey(chatId);
+  /// The kept chats whose kept turn was let go, or may hold less than its
+  /// transcript, while they're still kept (S151): a new rail's tail took
+  /// over, its transcript switched, or its agent ended with lines its tail
+  /// hadn't read. ChatWarming reads each again in the background.
+  Stream<int> get keptStale => _stale.stream;
+  final _stale = StreamController<int>.broadcast();
 
-  /// Lets go of the kept newest pages of the chats that are no longer
-  /// active, or ended, or were archived.
+  /// What each kept chat's turn holds now (S151), by chat: its pages, the
+  /// newest among them, and their items.
+  Map<int, ({int pages, int items})> get keptTurns => {
+    for (final MapEntry(key: chatId, value: kept) in _keptPages.entries)
+      chatId: (
+        pages: 1 + kept.older.length,
+        items:
+            kept.items.length +
+            kept.older.fold(0, (sum, page) => sum + page.read.length),
+      ),
+  };
+
+  /// Whether chat [chatId]'s current turn is kept: never an archived
+  /// chat's ([keepsNewest]).
+  bool _keeps(int chatId) => keepsNewest?.call(chatId) ?? false;
+
+  /// Lets go of the kept turns of the chats no longer kept: archived, or
+  /// gone (S151), at once rather than at the next page asked.
+  void letGoUnkept() => _letGoInactive();
+
+  /// Lets go of the kept turns of the chats no longer kept.
   void _letGoInactive() {
     for (final chatId in {..._keptPages.keys, ..._buildingPages.keys}) {
       if (!_keeps(chatId)) _letGoNewest(chatId);
     }
   }
 
-  void _letGoNewest(int chatId) {
+  /// Lets go of chat [chatId]'s kept turn, and the one being built; with
+  /// [readAgain], its turn is read again in the background while the chat
+  /// is kept ([keptStale]), whether one was kept or not: a chat made after
+  /// the start's warming, or whose transcript came after it, is kept so.
+  void _letGoNewest(int chatId, {bool readAgain = false}) {
     _keptPages.remove(chatId)?.gone = true;
     _buildingPages.remove(chatId)?.gone = true;
+    if (readAgain) _readAgain(chatId);
+  }
+
+  /// Tells ChatWarming to read chat [chatId]'s turn again, while it's kept.
+  void _readAgain(int chatId) {
+    if (_keeps(chatId) && !_stale.isClosed) _stale.add(chatId);
   }
 
   /// Chat [chatId]'s newest page as kept, built first when none is, and
@@ -451,53 +495,84 @@ final class TranscriptService {
   /// yet as the page is asked: a page read now holds it, read as the
   /// adapter reads it with the lines before it (a call's output takes its
   /// call away, a compaction tells the context before it), and the kept
-  /// one takes it once the tail tells it.
+  /// one takes it once the tail tells it. With no live tail (S151), one
+  /// whose transcript's end moved is built again, from the end.
   Future<_NewestPage?> _keptNewest(Chat chat, int chatId) async {
+    if (!_keeps(chatId)) return null;
     final tail = _feeding[chatId];
-    final path = tail?.path;
-    if (!_keeps(chatId) || tail == null || path == null) return null;
+    final path = tail?.path ?? (await transcriptsOf(chatId)).lastOrNull?.path;
+    if (path == null) return null;
     // What its tail read as the page is asked, and where its transcript's
     // lines end then: the app's stream starts no later.
-    final told = tail.readTo;
+    final told = tail?.readTo ?? 0;
     final end = await _lineEndOf(path);
     for (var built = false; ; built = true) {
       final rows = await transcriptsOf(chatId);
       final kept = _keptPages[chatId];
       if (kept != null) {
-        if (!_holdsFor(kept, chatId, rows, tail) || await _shrank(kept)) {
+        if (!_holdsFor(kept, chatId, rows, tail) || await _changed(kept)) {
           _letGoNewest(chatId);
         } else if (kept.items.length <= kept.most) {
-          return !kept.gone && max(kept.holdsTo, told) >= end ? kept : null;
+          if (!kept.gone && max(kept.holdsTo, told) >= end) return kept;
+          // A tail brings what it hasn't told; with none, the lines past
+          // what it holds are read again from the transcript's end.
+          if (tail != null) return null;
+          _letGoNewest(chatId);
         }
       }
       if (built || !_keeps(chatId)) return null;
-      final next = _buildingPages[chatId] ?? _buildNewest(chat, chatId, tail);
+      final next =
+          _buildingPages[chatId] ?? _buildNewest(chat, chatId, tail, path);
       if (!await next.built) return null;
     }
   }
 
-  /// Whether [kept]'s transcript ends before the lines it holds: it was
-  /// written anew.
-  Future<bool> _shrank(_NewestPage kept) async {
+  /// Whether [kept]'s transcripts changed under what it holds: its newest
+  /// ends before the lines it holds, written anew, or an older one it read
+  /// from is gone, or has another size or was written since (S151).
+  Future<bool> _changed(_NewestPage kept) async {
     final holds = kept.holdsTo;
-    return await _lineEndOf(kept.path) < holds;
+    if (await _lineEndOf(kept.path) < holds) return true;
+    for (final MapEntry(key: path, value: was) in kept.touched.entries) {
+      final now = await File(path).stat();
+      if (now.type == FileSystemEntityType.notFound ||
+          now.size != was.size ||
+          now.modified != was.modified) {
+        return true;
+      }
+    }
+    return false;
   }
 
-  /// Starts building chat [chatId]'s newest page to keep, read as [page]
-  /// reads it fresh, to where [tail] read to once it's ready: what it told
-  /// before is in the read, and what it tells after waits for it, to be
-  /// taken once it's built. It's kept then.
-  _NewestPage _buildNewest(Chat chat, int chatId, ChatTail tail) {
-    final kept = _buildingPages[chatId] = _NewestPage(tail.path ?? '');
+  /// Starts building chat [chatId]'s current turn to keep, its newest
+  /// transcript at [path]: its newest page read as [page] reads it fresh,
+  /// to where [tail] read to once it's ready, else to the transcript's last
+  /// whole line; then the pages older than it until each page's lead is
+  /// told ([_turnBefore]). What the tail told before is in the read, and
+  /// what it tells after waits for it, to be taken once it's built. It's
+  /// kept then.
+  _NewestPage _buildNewest(
+    Chat chat,
+    int chatId,
+    ChatTail? tail,
+    String path,
+  ) {
+    final kept = _buildingPages[chatId] = _NewestPage(path);
     kept.built = () async {
       try {
-        await tail.ready;
-        final to = tail.readTo;
-        if (kept.gone || tail.path != kept.path) return false;
+        if (tail != null) await tail.ready;
+        final to = tail?.readTo ?? await _lineEndOf(path);
+        if (kept.gone || (tail != null && tail.path != kept.path)) {
+          return false;
+        }
         final rows = await transcriptsOf(chatId);
         if (rows.isEmpty || rows.last.path != kept.path) return false;
         final read = await _read(chat, chatId, newestTo: to, rows: rows);
         if (kept.gone) return false;
+        final turn = await _turnBefore(chat, chatId, read, rows);
+        // Nothing is awaited from here to its keeping: one let go, as an
+        // archived chat's or a switched transcript's, is never kept.
+        if (kept.gone || !_keeps(chatId)) return false;
         kept.fill(
           read,
           to: to,
@@ -506,6 +581,12 @@ final class TranscriptService {
           // What it was read with and a page more, as a page read whole
           // windows holds more than a page's items.
           most: read.read.length + read.minItems,
+          lead: turn.lead,
+          older: turn.pages,
+          touched: _touchedOf(
+            rows,
+            turn.pages.isEmpty ? read.page.before : turn.pages.last.before,
+          ),
         );
         _keptPages[chatId]?.gone = true;
         _keptPages[chatId] = kept;
@@ -522,18 +603,138 @@ final class TranscriptService {
     return kept;
   }
 
+  /// The pages older than [newest], chat [chatId]'s newest page read from
+  /// its transcripts [rows], that its kept turn holds (S151): read back a
+  /// page at a time, as [page] reads each by its cursor, until each page's
+  /// lead is told, by its own read or by the pages older than it, or the
+  /// chat's start, or [turnPages] of them. With the newest page's lead as
+  /// they tell it, null while untold, and for one that starts the chat,
+  /// whose lead its items tell.
+  Future<({List<_OlderPage> pages, ChatPageLead? lead})> _turnBefore(
+    Chat chat,
+    int chatId,
+    _ReadPage newest,
+    List<ChatTranscript> rows,
+  ) async {
+    final pages = <_OlderPage>[];
+    var before = newest.page.before;
+    if (before == null) return (pages: pages, lead: null);
+    // Each page's lead, the newest's first, and a reader for each untold.
+    final leads = <ChatPageLead?>[newest.lead];
+    final readers = <int, LeadReader>{
+      if (newest.lead == null)
+        0: LeadReader(newest.page.items, createdAt: chat.createdAt),
+    };
+    while (readers.isNotEmpty && before != null && pages.length < turnPages) {
+      final read = await _read(chat, chatId, before: before, rows: rows);
+      // Each untold lead takes the older page's items, newest first.
+      for (final index in [...readers.keys]) {
+        final reader = readers[index]!;
+        for (final item in read.page.items.reversed) {
+          if (reader.take(item) case final lead?) {
+            leads[index] = lead;
+            readers.remove(index);
+            break;
+          }
+        }
+      }
+      pages.add(
+        _OlderPage(
+          cursor: before,
+          read: List.of(read.read),
+          lead: read.page.lead,
+          before: read.page.before,
+          from: read.from,
+          until: read.until,
+        ),
+      );
+      leads.add(read.page.lead);
+      if (read.page.lead == null) {
+        readers[pages.length] = LeadReader(
+          read.page.items,
+          createdAt: chat.createdAt,
+        );
+      }
+      before = read.page.before;
+    }
+    // Read to the chat's start: nothing before tells otherwise.
+    if (before == null) {
+      for (final MapEntry(key: index, value: reader) in readers.entries) {
+        leads[index] = reader.atStart();
+      }
+    }
+    for (final (index, page) in pages.indexed) {
+      page.lead = leads[index + 1];
+    }
+    return (pages: pages, lead: leads.first);
+  }
+
+  /// The transcripts of [rows] other than the newest that a kept turn read
+  /// from, whose oldest page's cursor is [before]: each with its size and
+  /// when it was written, as it stands now. Read with no wait, so nothing
+  /// runs between a build's last look and its keeping.
+  Map<String, ({int size, DateTime modified})> _touchedOf(
+    List<ChatTranscript> rows,
+    String? before,
+  ) {
+    var from = 0;
+    if (before != null) {
+      final stopped = _decode(before, rows).path.first;
+      from = max(0, rows.indexWhere((row) => row.id == stopped.id));
+    }
+    return {
+      for (final row in rows.sublist(from, max(from, rows.length - 1)))
+        if (File(row.path).statSync() case final stat
+            when stat.type != FileSystemEntityType.notFound)
+          row.path: (size: stat.size, modified: stat.modified),
+    };
+  }
+
+  /// The older page of chat [chatId]'s kept turn that [cursor] asks for,
+  /// with its recorded lines now; null for none. One whose transcripts
+  /// changed under it is let go, and read again in the background.
+  Future<ChatPage?> _keptOlder(int chatId, String cursor) async {
+    final kept = _keptPages[chatId];
+    final older = kept?.olderAt(cursor);
+    if (kept == null || older == null || kept.gone) return null;
+    final rows = await transcriptsOf(chatId);
+    if (!_holdsFor(kept, chatId, rows, _feeding[chatId]) ||
+        await _changed(kept)) {
+      if (identical(_keptPages[chatId], kept)) {
+        _letGoNewest(chatId, readAgain: true);
+      }
+      return null;
+    }
+    final lines = await recordedLines?.call(chatId) ?? <ChatItem>[];
+    final (from, until) = (older.from, older.until);
+    final recorded = _byTime([
+      for (final line in lines)
+        if ((from == null || !line.at.isBefore(from)) &&
+            (until == null || line.at.isBefore(until)))
+          line,
+    ]);
+    return ChatPage(
+      items: recorded.isEmpty
+          ? List.of(older.read)
+          : _merged(older.read, recorded),
+      lead: older.lead,
+      before: older.before,
+    );
+  }
+
   /// Whether [kept] is still chat [chatId]'s newest page, its transcripts
-  /// [rows] now and its rail's [tail] where it is: the same transcripts in
+  /// [rows] now and its rail's [tail], when it has one, where it is: the
+  /// same transcripts in
   /// the same order, the newest the tail's, and the same threads' spans
   /// left out of what it read.
   bool _holdsFor(
     _NewestPage kept,
     int chatId,
     List<ChatTranscript> rows,
-    ChatTail tail,
+    ChatTail? tail,
   ) =>
       !kept.gone &&
-      tail.path == kept.path &&
+      (tail == null || tail.path == kept.path) &&
       rows.isNotEmpty &&
       rows.last.path == kept.path &&
       _sameOrder(rows, kept.order) &&
@@ -587,7 +788,7 @@ final class TranscriptService {
   void _newestHeard(int chatId, ChatTail tail, TailEvent event) {
     switch (event) {
       case TailSwitched():
-        _letGoNewest(chatId);
+        _letGoNewest(chatId, readAgain: true);
       case TailItems(:final items, :final removedIds):
         for (final kept in [?_keptPages[chatId], ?_buildingPages[chatId]]) {
           kept.take(items, removedIds, to: tail.readTo);
@@ -599,7 +800,7 @@ final class TranscriptService {
           return;
         }
         if (chatOf(chatId) case final chat? when _keeps(chatId)) {
-          _buildNewest(chat, chatId, tail);
+          _buildNewest(chat, chatId, tail, kept.path);
         } else {
           _letGoNewest(chatId);
         }
@@ -1454,17 +1655,19 @@ final class TranscriptService {
         _tails[chatId]?.remove(tail);
         final tails = _resends[chatId]?..remove(resends);
         if (tails != null && tails.isEmpty) _resends.remove(chatId);
-        // An ended chat's newest page goes with its rail's tail.
+        // An ended chat keeps its turn (S151): what its tail hadn't read
+        // yet is read again in the background.
         if (identical(_feeding[chatId], tail)) {
           _feeding.remove(chatId);
-          _letGoNewest(chatId);
+          _readAgain(chatId);
         }
       },
     );
     if (feedsNewest) {
-      // The rail's tail before it took the place of another's.
-      if (_feeding[chatId] case final before? when !identical(before, tail)) {
-        _letGoNewest(chatId);
+      // A turn kept with no tail, or another's, may miss what came before
+      // this one started: it's read again with this one, in the background.
+      if (!identical(_feeding[chatId], tail)) {
+        _letGoNewest(chatId, readAgain: true);
       }
       _feeding[chatId] = tail;
     }
@@ -2146,13 +2349,40 @@ typedef _ReadPage = ({
   List<ChatItem> read,
   ChatPageLead? lead,
   DateTime? from,
+  DateTime? until,
   int minItems,
 });
 
-/// A chat's newest page as kept (S140): the items its transcripts gave,
-/// oldest first, with those its rail's tail told since put in place or
-/// after them, its recorded lines left to each read; its lead and cursor
-/// as it was built; and how far into its newest transcript it holds.
+/// A page of a kept chat's turn older than its newest (S151): the cursor
+/// that asks for it, the newer page's; the items its transcripts gave,
+/// before its recorded lines joined them; its lead and its own cursor;
+/// and the times its recorded lines lie between.
+final class _OlderPage {
+  _OlderPage({
+    required this.cursor,
+    required this.read,
+    required this.lead,
+    required this.before,
+    required this.from,
+    required this.until,
+  });
+
+  final String cursor;
+
+  /// Its items, with what the tail told of them since put in place
+  /// ([_NewestPage.take]).
+  final List<ChatItem> read;
+  ChatPageLead? lead;
+  final String? before;
+  final DateTime? from;
+  final DateTime? until;
+}
+
+/// A chat's current turn as kept (S140, S151): its newest page, the items
+/// its transcripts gave, oldest first, with those its rail's tail told
+/// since put in place or after them, its recorded lines left to each read;
+/// its lead and cursor as it was built; how far into its newest transcript
+/// it holds; and its pages older than it, newest first.
 final class _NewestPage {
   _NewestPage(this.path);
 
@@ -2189,23 +2419,44 @@ final class _NewestPage {
   /// was built with, and a page's more.
   var most = 0;
 
+  /// Its pages older than its newest, newest first (S151).
+  var older = const <_OlderPage>[];
+
+  /// The transcripts other than the newest it read from, each with its
+  /// size and when it was written, as it was built.
+  var touched = const <String, ({int size, DateTime modified})>{};
+
+  /// Its older page that [cursor] asks for; null for none.
+  _OlderPage? olderAt(String cursor) {
+    for (final page in older) {
+      if (page.cursor == cursor) return page;
+    }
+    return null;
+  }
+
   /// What the tail told while it's built, taken once it is.
   List<({List<ChatItem> items, List<String> removed, int to})>? _waiting = [];
 
-  /// Takes [read], as read to [to] in [path]; then what the tail told
-  /// meanwhile past it: what it told up to there is in [read].
+  /// Takes [read], as read to [to] in [path], with its [lead] as its
+  /// [older] pages tell it, and the [touched] transcripts; then what the
+  /// tail told meanwhile past it: what it told up to there is in [read].
   void fill(
     _ReadPage read, {
     required int to,
     required List<String> order,
     required String leftOut,
     required int most,
+    required ChatPageLead? lead,
+    required List<_OlderPage> older,
+    required Map<String, ({int size, DateTime modified})> touched,
   }) {
     items
       ..clear()
       ..addAll(read.read);
     _index();
-    lead = read.lead;
+    this.lead = lead;
+    this.older = older;
+    this.touched = touched;
     cursor = read.page.before;
     from = read.from;
     builtTo = holdsTo = to;
@@ -2220,10 +2471,12 @@ final class _NewestPage {
   }
 
   /// Takes [told], items as the stream sends them, and drops those
-  /// [removed]: each it holds is put in its place, each new one after the
-  /// rest. Never one only a live tail brings (`live:`, a message queued),
-  /// nor one of the chat's threads', which its pages leave out. It then
-  /// holds the lines up to [to].
+  /// [removed], in its newest page and its older ones alike, as pages read
+  /// now have them (S151): each it holds is put in its place, each new one
+  /// after the newest page's rest, and a call whose result came is no
+  /// longer running. Never one only a live tail brings (`live:`, a message
+  /// queued), nor one of the chat's threads', which its pages leave out. It
+  /// then holds the lines up to [to].
   void take(List<ChatItem> told, List<String> removed, {required int to}) {
     if (_waiting case final waiting?) {
       waiting.add((items: told, removed: removed, to: to));
@@ -2235,9 +2488,12 @@ final class _NewestPage {
       }
       if (_at[item.id] case final index?) {
         items[index] = item;
-      } else {
+      } else if (!_putOlder(item)) {
         _at[item.id] = items.length;
         items.add(item);
+      }
+      if (item.kind == ChatItemKind.toolResult && item.toolCallId != null) {
+        _ended(item.toolCallId!);
       }
     }
     if (removed.isNotEmpty) {
@@ -2246,8 +2502,38 @@ final class _NewestPage {
         items.removeWhere((item) => gone.contains(item.id));
         _index();
       }
+      for (final page in older) {
+        page.read.removeWhere((item) => gone.contains(item.id));
+      }
     }
     if (to > holdsTo) holdsTo = to;
+  }
+
+  /// Puts [item] in its place in the older page that holds it; false for
+  /// none.
+  bool _putOlder(ChatItem item) {
+    for (final page in older) {
+      final index = page.read.indexWhere((each) => each.id == item.id);
+      if (index >= 0) {
+        page.read[index] = item;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Call [callId], whose result came, as a page read now draws it: no
+  /// longer running, in whichever of its pages holds it.
+  void _ended(String callId) {
+    for (final list in [items, for (final page in older) page.read]) {
+      for (final (index, item) in list.indexed) {
+        if (item.kind == ChatItemKind.toolCall &&
+            item.running &&
+            item.toolCallId == callId) {
+          list[index] = item.copyWith(running: false);
+        }
+      }
+    }
   }
 
   void _index() {

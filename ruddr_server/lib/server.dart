@@ -435,16 +435,16 @@ Future<Serverpod> run(List<String> args) async {
     asks: asks,
     log: (message) => stderr.writeln('chats: $message'),
   );
-  // The active chats (S140): each keeps its newest page, and as the
-  // server starts, has its newest page and its map built in the
-  // background.
+  // Every chat but an archived one keeps its current turn (S151), and
+  // the active ones their maps (S140): as the server starts, each is
+  // built in the background.
   final warming = ChatWarming(
     list: chatList,
     transcripts: transcripts,
     decisions: decisions,
     log: (message) => stderr.writeln('chats: $message'),
   );
-  transcripts.keepsNewest = warming.isActive;
+  transcripts.keepsNewest = warming.isKept;
   // Beside the decisions; the rows' tails tell their lines.
   final threads = RuddrServices.threads = ThreadService(
     directory: pod.serverDirectory.path,
