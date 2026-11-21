@@ -1,0 +1,10 @@
+### What Files' tree stream sends of a worktree (S148): each of its
+### folders and files, as the server keeps them, whole, first and again
+### after each change to them.
+class: FilesTreeEvent
+fields:
+  kind: FilesTreeEventKind
+  ### Every folder and file of the worktree, those git tracks and those it
+  ### doesn't ignore, each by its path from its top, its folders first,
+  ### each by its path, case aside; for [FilesTreeEventKind.tree].
+  entries: List<FilesEntry>?

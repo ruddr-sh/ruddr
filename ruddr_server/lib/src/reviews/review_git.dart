@@ -270,6 +270,73 @@ final class ReviewGit {
   Future<bool> ignores(String folder, String path) async =>
       (await _run(folder, ['check-ignore', '-q', '--', path])).exitCode == 0;
 
+  /// The folders of [top]'s working tree that hold no file git tracks and
+  /// that it doesn't ignore (S148): empty ones, and ones holding only files
+  /// it ignores or doesn't track, those git lists whole as untracked, each
+  /// by its path from [top], the outermost of those nested. A repository
+  /// or worktree in a folder of it is left out, as git leaves it.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<List<String>> untrackedFoldersOf(String top) async {
+    final listed = await _out(top, [
+      'ls-files',
+      '-z',
+      '--others',
+      '--exclude-standard',
+      '--directory',
+    ]);
+    return [
+      for (final path in listed.split('\x00'))
+        if (path.length > 1 &&
+            path.endsWith('/') &&
+            FileSystemEntity.typeSync('$top/$path.git') ==
+                FileSystemEntityType.notFound)
+          path.substring(0, path.length - 1),
+    ];
+  }
+
+  /// Which of [paths], each in [folder]'s working tree, it ignores, as
+  /// [ignores] says of one, all asked at once (S148), given to git on its
+  /// stdin.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<Set<String>> ignoredOf(String folder, List<String> paths) async {
+    if (paths.isEmpty) return const {};
+    final process = await Process.start(
+      git,
+      [
+        '-C',
+        folder,
+        '-c',
+        'core.quotePath=false',
+        'check-ignore',
+        '--stdin',
+        '-z',
+      ],
+      environment: {
+        ...?environment,
+        'GIT_TERMINAL_PROMPT': '0',
+        'GIT_OPTIONAL_LOCKS': '0',
+      },
+    );
+    final out = process.stdout.transform(_text.decoder).join();
+    final said = process.stderr.transform(_text.decoder).join();
+    process.stdin.add(_text.encode('${paths.join('\x00')}\x00'));
+    await process.stdin.close();
+    final code = await process.exitCode;
+    // 1 when it ignores none of them.
+    if (code > 1) {
+      final words = (await said).trim();
+      throw ReviewGitException(
+        'git check-ignore: ${words.isEmpty ? 'exit $code' : words}',
+      );
+    }
+    return {
+      for (final path in (await out).split('\x00'))
+        if (path.isNotEmpty) path,
+    };
+  }
+
   /// Whether [top], a working tree's top, is in a folder the working tree
   /// around it ignores (S130), as a worktree made under `scratch/` with
   /// `scratch/` in its repository's `.gitignore` is: a review leaves it

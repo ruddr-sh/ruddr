@@ -81,8 +81,10 @@ decisions:
   - seen:
 files:
   - worktrees:
+  - watchFilesTree:
   - tree:
   - file:
+  - tokens:
   - hover:
   - definition:
   - findByName:

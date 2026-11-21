@@ -66,6 +66,8 @@ import 'package:ruddr_server/src/generated/files/files_file.dart' as _ilz0yt1h;
 import 'package:ruddr_server/src/generated/files/files_matches.dart'
     as _iuu1zl65;
 import 'package:ruddr_server/src/generated/files/files_names.dart' as _iiyy9j30;
+import 'package:ruddr_server/src/generated/files/files_tree_event.dart'
+    as _i8oll2mf;
 import 'package:ruddr_server/src/generated/files/files_worktree.dart'
     as _ibbbyx05;
 import 'package:ruddr_server/src/generated/machine/disk_event.dart'
@@ -97,6 +99,8 @@ import 'package:ruddr_server/src/generated/reviews/review_place.dart'
     as _ii08vbso;
 import 'package:ruddr_server/src/generated/reviews/review_side.dart'
     as _ikbun945;
+import 'package:ruddr_server/src/generated/reviews/review_token.dart'
+    as _ikrgcnie;
 import 'package:ruddr_server/src/generated/reviews/work_event.dart'
     as _i3i4obnl;
 import 'package:ruddr_server/src/generated/roles/agent_role.dart' as _inchexlm;
@@ -3029,6 +3033,43 @@ class _FilesEndpoint {
     });
   }
 
+  _ida.Stream<_i8oll2mf.FilesTreeEvent> watchFilesTree(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String worktree,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_i8oll2mf.FilesTreeEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'files',
+              method: 'watchFilesTree',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'files',
+              methodName: 'watchFilesTree',
+              arguments: {
+                'projectId': projectId,
+                'worktree': worktree,
+              },
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
   _ida.Future<List<_i56rni1b.FilesEntry>> tree(
     _ist.TestSessionBuilder sessionBuilder,
     int projectId,
@@ -3096,6 +3137,45 @@ class _FilesEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_ilz0yt1h.FilesFile>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_ikrgcnie.ReviewToken>> tokens(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String worktree,
+    String path,
+    String hash,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'tokens',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'tokens',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'worktree': worktree,
+            'path': path,
+            'hash': hash,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_ikrgcnie.ReviewToken>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

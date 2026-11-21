@@ -267,46 +267,56 @@ void main() {
           },
         );
 
-        group('when the app reads lib/sled.sled,', () {
-          late FilesFile file;
+        group(
+          'when the app reads lib/sled.sled and asks its tokens by its hash,',
+          () {
+            late FilesFile file;
+            late List<ReviewToken> tokens;
 
-          setUpAll(() async {
-            file = await world.files.file(projectId, app, 'lib/sled.sled');
-          });
-
-          test(
-            'then it\'s sled, its text the file\'s, with its full path for Open in VS Code.',
-            () {
-              expect(
-                [file.language, file.text, file.full],
-                ['sled', sled, '$app/lib/sled.sled'],
+            setUpAll(() async {
+              file = await world.files.file(projectId, app, 'lib/sled.sled');
+              tokens = await world.files.tokens(
+                projectId,
+                app,
+                'lib/sled.sled',
+                file.hash!,
               );
-            },
-          );
+            });
 
-          test(
-            'then its tokens are its server\'s, every line\'s, as the app\'s highlight kinds: line 5\'s keyword "return", then the number 1.',
-            () {
-              expect(
-                [
-                  {for (final token in file.tokens) token.line},
+            test(
+              'then it\'s sled, its text the file\'s, with its full path for Open in VS Code.',
+              () {
+                expect(
+                  [file.language, file.text, file.full],
+                  ['sled', sled, '$app/lib/sled.sled'],
+                );
+              },
+            );
+
+            test(
+              'then its tokens are its server\'s, every line\'s, as the app\'s highlight kinds: line 5\'s keyword "return", then the number 1.',
+              () {
+                expect(
                   [
-                    for (final token in file.tokens)
-                      if (token.line == 5)
-                        (token.start, token.length, token.kind),
+                    {for (final token in tokens) token.line},
+                    [
+                      for (final token in tokens)
+                        if (token.line == 5)
+                          (token.start, token.length, token.kind),
+                    ],
                   ],
-                ],
-                [
-                  {1, 2, 4, 5},
                   [
-                    (2, 6, ReviewTokenKind.keyword),
-                    (9, 1, ReviewTokenKind.number),
+                    {1, 2, 4, 5},
+                    [
+                      (2, 6, ReviewTokenKind.keyword),
+                      (9, 1, ReviewTokenKind.number),
+                    ],
                   ],
-                ],
-              );
-            },
-          );
-        });
+                );
+              },
+            );
+          },
+        );
 
         test(
           'when you hover "slow" on line 2 of lib/sled.sled, '
@@ -350,7 +360,7 @@ void main() {
     );
 
     group(
-      'Given app, its lib/sled.sled read once, which started its sled server for app, the fake one,',
+      'Given app, its lib/sled.sled read once with its tokens, which started its sled server for app, the fake one,',
       () {
         late Directory scratch;
         late FilesWorld world;
@@ -373,7 +383,13 @@ void main() {
             files: {'lib/sled.sled': sled},
           );
           final projectId = world.projectOf(await world.chatIn(app));
-          await world.files.file(projectId, app, 'lib/sled.sled');
+          final read = await world.files.file(projectId, app, 'lib/sled.sled');
+          await world.files.tokens(
+            projectId,
+            app,
+            'lib/sled.sled',
+            read.hash!,
+          );
         });
 
         group('when Files is quiet for app a while,', () {
@@ -398,7 +414,7 @@ void main() {
     );
 
     group(
-      'Given app, its lib/sled.sled read once, which started its sled server for app, the fake one, its quiet timer running, '
+      'Given app, its lib/sled.sled read once with its tokens, which started its sled server for app, the fake one, its quiet timer running, '
       'and lib/held.sled, whose tokens that server holds, its text holding HOLD, until the gate is there,',
       () {
         late Directory scratch;
@@ -431,17 +447,33 @@ void main() {
             },
           );
           projectId = world.projectOf(await world.chatIn(app));
-          await world.files.file(projectId, app, 'lib/sled.sled');
+          final read = await world.files.file(projectId, app, 'lib/sled.sled');
+          await world.files.tokens(
+            projectId,
+            app,
+            'lib/sled.sled',
+            read.hash!,
+          );
         });
 
         group(
-          'when the app reads lib/held.sled, and every quiet timer running fires as its tokens wait, then the gate opens,',
+          'when the app reads lib/held.sled and asks its tokens, every quiet timer running fires as they wait, and the gate opens,',
           () {
-            late FilesFile file;
+            late List<ReviewToken> tokens;
             late List<Duration> running;
 
             setUpAll(() async {
-              final reading = world.files.file(projectId, app, 'lib/held.sled');
+              final read = await world.files.file(
+                projectId,
+                app,
+                'lib/held.sled',
+              );
+              final reading = world.files.tokens(
+                projectId,
+                app,
+                'lib/held.sled',
+                read.hash!,
+              );
               await until(
                 () => serverLines(
                   log,
@@ -449,7 +481,7 @@ void main() {
               );
               world.timers.fireAll();
               await File(gate).writeAsString('');
-              file = await reading;
+              tokens = await reading;
               running = world.timers.running;
             });
 
@@ -458,7 +490,7 @@ void main() {
               () {
                 expect(
                   [
-                    file.tokens.isNotEmpty,
+                    tokens.isNotEmpty,
                     serverLines(
                       log,
                     ).any((line) => line.startsWith('shutdown ')),

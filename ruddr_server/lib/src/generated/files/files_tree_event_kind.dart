@@ -1,0 +1,39 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:serverpod/serverpod.dart' as _is;
+
+/// What a [FilesTreeEvent] tells (S148).
+enum FilesTreeEventKind implements _is.SerializableModel {
+  /// A kind this app doesn't know yet.
+  unknown,
+
+  /// The worktree's whole tree, as it stands now.
+  tree;
+
+  static FilesTreeEventKind fromJson(String name) {
+    switch (name) {
+      case 'unknown':
+        return FilesTreeEventKind.unknown;
+      case 'tree':
+        return FilesTreeEventKind.tree;
+      default:
+        return FilesTreeEventKind.unknown;
+    }
+  }
+
+  @override
+  String toJson() => name;
+
+  @override
+  String toString() => name;
+}

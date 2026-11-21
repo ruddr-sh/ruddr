@@ -31,6 +31,8 @@ import 'package:ruddr_server/src/generated/projects/project_view.dart'
     as _i5opgst2;
 import 'package:ruddr_server/src/generated/reviews/review_place.dart'
     as _ii08vbso;
+import 'package:ruddr_server/src/generated/reviews/review_token.dart'
+    as _ikrgcnie;
 import 'package:ruddr_server/src/generated/roles/agent_role.dart' as _inchexlm;
 import 'package:ruddr_server/src/generated/roles/team_template.dart'
     as _izi3j5yl;
@@ -127,6 +129,8 @@ import 'files/files_file.dart' as _i6xq80ku;
 import 'files/files_match.dart' as _ip6ybbfe;
 import 'files/files_matches.dart' as _i6qlacaj;
 import 'files/files_names.dart' as _ihh0h2cs;
+import 'files/files_tree_event.dart' as _ifv2531e;
+import 'files/files_tree_event_kind.dart' as _imzs5doi;
 import 'files/files_worktree.dart' as _iqjan5kk;
 import 'files/files_worktree_kind.dart' as _iebu9ehu;
 import 'machine/disk_event.dart' as _i8yxadr1;
@@ -330,6 +334,8 @@ export 'files/files_file.dart';
 export 'files/files_match.dart';
 export 'files/files_matches.dart';
 export 'files/files_names.dart';
+export 'files/files_tree_event.dart';
+export 'files/files_tree_event_kind.dart';
 export 'files/files_worktree.dart';
 export 'files/files_worktree_kind.dart';
 export 'machine/disk_event.dart';
@@ -547,6 +553,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ip6ybbfe.FilesMatch>,
           _is.getType<_i6qlacaj.FilesMatches>,
           _is.getType<_ihh0h2cs.FilesNames>,
+          _is.getType<_ifv2531e.FilesTreeEvent>,
+          _is.getType<_imzs5doi.FilesTreeEventKind>,
           _is.getType<_iqjan5kk.FilesWorktree>,
           _is.getType<_iebu9ehu.FilesWorktreeKind>,
           _is.getType<_i8yxadr1.DiskEvent>,
@@ -750,6 +758,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ip6ybbfe.FilesMatch?>,
           _is.getType<_i6qlacaj.FilesMatches?>,
           _is.getType<_ihh0h2cs.FilesNames?>,
+          _is.getType<_ifv2531e.FilesTreeEvent?>,
+          _is.getType<_imzs5doi.FilesTreeEventKind?>,
           _is.getType<_iqjan5kk.FilesWorktree?>,
           _is.getType<_iebu9ehu.FilesWorktreeKind?>,
           _is.getType<_i8yxadr1.DiskEvent?>,
@@ -903,6 +913,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_iir6lv4h.DecisionEntry>?>,
           _is.getType<List<_igzuigd5.ReviewToken>>,
           _is.getType<List<_ip6ybbfe.FilesMatch>>,
+          _is.getType<List<_i281yib3.FilesEntry>>,
+          _is.getType<List<_i281yib3.FilesEntry>?>,
           _is.getType<List<_i6czu3bj.ProjectDisk>>,
           _is.getType<List<_i8oxjd3o.UsageWindow>>,
           _is.getType<List<_i8oxjd3o.UsageWindow>?>,
@@ -957,6 +969,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i5ci4m4n.DecisionMatch>>,
           _is.getType<List<_ibbbyx05.FilesWorktree>>,
           _is.getType<List<_i56rni1b.FilesEntry>>,
+          _is.getType<List<_ikrgcnie.ReviewToken>>,
           _is.getType<List<_ii08vbso.ReviewPlace>>,
           _is.getType<List<_i0g739lz.NoteView>>,
           _is.getType<List<_i5opgst2.ProjectView>>,
@@ -1056,6 +1069,8 @@ class Protocol extends _is.DatabaseSerializationManager
           'FilesMatch',
           'FilesMatches',
           'FilesNames',
+          'FilesTreeEvent',
+          'FilesTreeEventKind',
           'FilesWorktree',
           'FilesWorktreeKind',
           'DiskEvent',
@@ -4405,6 +4420,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ihh0h2cs.FilesNames) {
       return _ihh0h2cs.FilesNames.fromJson(data) as T;
     }
+    if (t == _ifv2531e.FilesTreeEvent) {
+      return _ifv2531e.FilesTreeEvent.fromJson(data) as T;
+    }
+    if (t == _imzs5doi.FilesTreeEventKind) {
+      return _imzs5doi.FilesTreeEventKind.fromJson(data) as T;
+    }
     if (t == _iqjan5kk.FilesWorktree) {
       return _iqjan5kk.FilesWorktree.fromJson(data) as T;
     }
@@ -5051,6 +5072,14 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_ihh0h2cs.FilesNames?>()) {
       return (data != null ? _ihh0h2cs.FilesNames.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_ifv2531e.FilesTreeEvent?>()) {
+      return (data != null ? _ifv2531e.FilesTreeEvent.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_imzs5doi.FilesTreeEventKind?>()) {
+      return (data != null ? _imzs5doi.FilesTreeEventKind.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_iqjan5kk.FilesWorktree?>()) {
       return (data != null ? _iqjan5kk.FilesWorktree.fromJson(data) : null)
           as T;
@@ -5682,6 +5711,20 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i281yib3.FilesEntry>) {
+      return (data as List)
+              .map((e) => deserialize<_i281yib3.FilesEntry>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i281yib3.FilesEntry>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i281yib3.FilesEntry>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_i6czu3bj.ProjectDisk>) {
       return (data as List)
               .map((e) => deserialize<_i6czu3bj.ProjectDisk>(e))
@@ -6026,6 +6069,12 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_ikrgcnie.ReviewToken>) {
+      return (data as List)
+              .map((e) => deserialize<_ikrgcnie.ReviewToken>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_ii08vbso.ReviewPlace>) {
       return (data as List)
               .map((e) => deserialize<_ii08vbso.ReviewPlace>(e))
@@ -6182,6 +6231,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _ip6ybbfe.FilesMatch => 'FilesMatch',
       _i6qlacaj.FilesMatches => 'FilesMatches',
       _ihh0h2cs.FilesNames => 'FilesNames',
+      _ifv2531e.FilesTreeEvent => 'FilesTreeEvent',
+      _imzs5doi.FilesTreeEventKind => 'FilesTreeEventKind',
       _iqjan5kk.FilesWorktree => 'FilesWorktree',
       _iebu9ehu.FilesWorktreeKind => 'FilesWorktreeKind',
       _i8yxadr1.DiskEvent => 'DiskEvent',
@@ -6486,6 +6537,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'FilesMatches';
       case _ihh0h2cs.FilesNames():
         return 'FilesNames';
+      case _ifv2531e.FilesTreeEvent():
+        return 'FilesTreeEvent';
+      case _imzs5doi.FilesTreeEventKind():
+        return 'FilesTreeEventKind';
       case _iqjan5kk.FilesWorktree():
         return 'FilesWorktree';
       case _iebu9ehu.FilesWorktreeKind():
@@ -6992,6 +7047,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'FilesNames') {
       return deserialize<_ihh0h2cs.FilesNames>(data['data']);
+    }
+    if (dataClassName == 'FilesTreeEvent') {
+      return deserialize<_ifv2531e.FilesTreeEvent>(data['data']);
+    }
+    if (dataClassName == 'FilesTreeEventKind') {
+      return deserialize<_imzs5doi.FilesTreeEventKind>(data['data']);
     }
     if (dataClassName == 'FilesWorktree') {
       return deserialize<_iqjan5kk.FilesWorktree>(data['data']);

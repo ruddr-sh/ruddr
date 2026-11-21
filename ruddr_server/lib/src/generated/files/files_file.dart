@@ -15,8 +15,8 @@ import 'package:serverpod/serverpod.dart' as _is;
 import '../reviews/review_token.dart' as _i1rmwhk5;
 
 /// A file of a worktree as Files reads it (S132; review.md, Round 3,
-/// Files): its text as it stands there, its language, and its tokens from
-/// that language's server, as a review's lines have them.
+/// Files): its text as it stands there, its hash and its language; its
+/// tokens come from their own call since S148 (`files.tokens`).
 abstract class FilesFile
     implements _is.SerializableModel, _is.ProtocolSerialization {
   FilesFile._({
@@ -26,6 +26,7 @@ abstract class FilesFile
     this.wslDistro,
     required this.size,
     this.text,
+    this.hash,
     this.language,
     required this.tokens,
   });
@@ -37,6 +38,7 @@ abstract class FilesFile
     String? wslDistro,
     required int size,
     String? text,
+    String? hash,
     String? language,
     required List<_i1rmwhk5.ReviewToken> tokens,
   }) = _FilesFileImpl;
@@ -49,6 +51,7 @@ abstract class FilesFile
       wslDistro: jsonSerialization['wslDistro'] as String?,
       size: jsonSerialization['size'] as int,
       text: jsonSerialization['text'] as String?,
+      hash: jsonSerialization['hash'] as String?,
       language: jsonSerialization['language'] as String?,
       tokens: _i9eg9cwp.Protocol().deserialize<List<_i1rmwhk5.ReviewToken>>(
         jsonSerialization['tokens'],
@@ -77,11 +80,15 @@ abstract class FilesFile
   /// first 8000 bytes as git tells them, or one over 4 MB.
   String? text;
 
+  /// Its text's hash, which `files.tokens` asks its tokens by: the SHA-256
+  /// of its bytes, in hex; null for no text.
+  String? hash;
+
   /// Its language's id, as LSP names it, as `dart`; null for none.
   String? language;
 
-  /// Its tokens, by their lines' numbers from 1, as [ReviewCode]'s: none
-  /// for a file of no language, or one its server can't read.
+  /// None since S148: `files.tokens` gives them, by [hash]. Kept for the
+  /// apps that read it until they ask that call.
   List<_i1rmwhk5.ReviewToken> tokens;
 
   /// Returns a shallow copy of this [FilesFile]
@@ -94,6 +101,7 @@ abstract class FilesFile
     String? wslDistro,
     int? size,
     String? text,
+    String? hash,
     String? language,
     List<_i1rmwhk5.ReviewToken>? tokens,
   });
@@ -107,6 +115,7 @@ abstract class FilesFile
       if (wslDistro != null) 'wslDistro': wslDistro,
       'size': size,
       if (text != null) 'text': text,
+      if (hash != null) 'hash': hash,
       if (language != null) 'language': language,
       'tokens': tokens.toJson(valueToJson: (v) => v.toJson()),
     };
@@ -122,6 +131,7 @@ abstract class FilesFile
       if (wslDistro != null) 'wslDistro': wslDistro,
       'size': size,
       if (text != null) 'text': text,
+      if (hash != null) 'hash': hash,
       if (language != null) 'language': language,
       'tokens': tokens.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
@@ -143,6 +153,7 @@ class _FilesFileImpl extends FilesFile {
     String? wslDistro,
     required int size,
     String? text,
+    String? hash,
     String? language,
     required List<_i1rmwhk5.ReviewToken> tokens,
   }) : super._(
@@ -152,6 +163,7 @@ class _FilesFileImpl extends FilesFile {
          wslDistro: wslDistro,
          size: size,
          text: text,
+         hash: hash,
          language: language,
          tokens: tokens,
        );
@@ -167,6 +179,7 @@ class _FilesFileImpl extends FilesFile {
     Object? wslDistro = _Undefined,
     int? size,
     Object? text = _Undefined,
+    Object? hash = _Undefined,
     Object? language = _Undefined,
     List<_i1rmwhk5.ReviewToken>? tokens,
   }) {
@@ -177,6 +190,7 @@ class _FilesFileImpl extends FilesFile {
       wslDistro: wslDistro is String? ? wslDistro : this.wslDistro,
       size: size ?? this.size,
       text: text is String? ? text : this.text,
+      hash: hash is String? ? hash : this.hash,
       language: language is String? ? language : this.language,
       tokens: tokens ?? this.tokens.map((e0) => e0.copyWith()).toList(),
     );

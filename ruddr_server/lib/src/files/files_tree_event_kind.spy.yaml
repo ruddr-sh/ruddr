@@ -1,0 +1,9 @@
+### What a [FilesTreeEvent] tells (S148).
+enum: FilesTreeEventKind
+serialized: byName
+default: unknown
+values:
+  ### A kind this app doesn't know yet.
+  - unknown
+  ### The worktree's whole tree, as it stands now.
+  - tree

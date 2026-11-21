@@ -2117,6 +2117,42 @@ class Endpoints extends _is.EndpointDispatch {
                 params['path'],
               ),
         ),
+        'tokens': _is.MethodConnector(
+          name: 'tokens',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'hash': _is.ParameterDescription(
+              name: 'hash',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['files'] as _idx8vriz.FilesEndpoint).tokens(
+                session,
+                params['projectId'],
+                params['worktree'],
+                params['path'],
+                params['hash'],
+              ),
+        ),
         'hover': _is.MethodConnector(
           name: 'hover',
           params: {
@@ -2329,6 +2365,34 @@ class Endpoints extends _is.EndpointDispatch {
                 chatId: params['chatId'],
                 images: params['images'],
               ),
+        ),
+        'watchFilesTree': _is.MethodStreamConnector(
+          name: 'watchFilesTree',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['files'] as _idx8vriz.FilesEndpoint)
+                  .watchFilesTree(
+                    session,
+                    params['projectId'],
+                    params['worktree'],
+                  ),
         ),
         'notes': _is.MethodStreamConnector(
           name: 'notes',

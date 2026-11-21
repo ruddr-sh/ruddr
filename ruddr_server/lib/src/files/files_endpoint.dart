@@ -15,6 +15,18 @@ class FilesEndpoint extends Endpoint {
   Future<List<FilesWorktree>> worktrees(Session session, int projectId) =>
       RuddrServices.files.worktrees(projectId);
 
+  /// The whole tree of [worktree] (S148): every folder and file of it,
+  /// those git tracks and those it doesn't ignore, as the server keeps
+  /// them, first whole, then whole again after each change, as a file
+  /// comes or goes.
+  Stream<FilesTreeEvent> watchFilesTree(
+    Session session,
+    int projectId,
+    String worktree,
+  ) async* {
+    yield* await RuddrServices.files.watchTree(projectId, worktree);
+  }
+
   /// What [folder] of [worktree] holds, empty for its top: its folders,
   /// then its files, those git tracks and those it doesn't ignore.
   Future<List<FilesEntry>> tree(
@@ -24,14 +36,25 @@ class FilesEndpoint extends Endpoint {
     String folder,
   ) => RuddrServices.files.tree(projectId, worktree, folder);
 
-  /// The file at [path] of [worktree] as it stands: its text, its language
-  /// and its tokens, from its language's server.
+  /// The file at [path] of [worktree] as it stands, at once: its text, its
+  /// hash and its language; [tokens] gives its tokens (S148).
   Future<FilesFile> file(
     Session session,
     int projectId,
     String worktree,
     String path,
   ) => RuddrServices.files.file(projectId, worktree, path);
+
+  /// The tokens of the file at [path] of [worktree] whose text has [hash]
+  /// ([FilesFile.hash]), from its language's server, once it has them
+  /// (S148); none for a hash that's no longer its text's.
+  Future<List<ReviewToken>> tokens(
+    Session session,
+    int projectId,
+    String worktree,
+    String path,
+    String hash,
+  ) => RuddrServices.files.tokens(projectId, worktree, path, hash);
 
   /// What the language server says of what's at [start] of line [line],
   /// from 1, of the file at [path] of [worktree], as Markdown; null for

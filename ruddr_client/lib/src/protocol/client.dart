@@ -63,6 +63,8 @@ import 'package:ruddr_client/src/protocol/files/files_file.dart' as _iakffwdm;
 import 'package:ruddr_client/src/protocol/files/files_matches.dart'
     as _iidd6hwu;
 import 'package:ruddr_client/src/protocol/files/files_names.dart' as _ij728cla;
+import 'package:ruddr_client/src/protocol/files/files_tree_event.dart'
+    as _isnb59py;
 import 'package:ruddr_client/src/protocol/files/files_worktree.dart'
     as _im5gchgw;
 import 'package:ruddr_client/src/protocol/machine/disk_event.dart' as _i4my6try;
@@ -92,6 +94,8 @@ import 'package:ruddr_client/src/protocol/reviews/review_place.dart'
     as _icxckvz5;
 import 'package:ruddr_client/src/protocol/reviews/review_side.dart'
     as _i959two0;
+import 'package:ruddr_client/src/protocol/reviews/review_token.dart'
+    as _ixlkkxto;
 import 'package:ruddr_client/src/protocol/reviews/work_event.dart' as _ir1gyqf1;
 import 'package:ruddr_client/src/protocol/roles/agent_role.dart' as _ikkvequ9;
 import 'package:ruddr_client/src/protocol/roles/role_template.dart'
@@ -1355,6 +1359,27 @@ class EndpointFiles extends _isc.EndpointRef {
         {'projectId': projectId},
       );
 
+  /// The whole tree of [worktree] (S148): every folder and file of it,
+  /// those git tracks and those it doesn't ignore, as the server keeps
+  /// them, first whole, then whole again after each change, as a file
+  /// comes or goes.
+  _ida.Stream<_isnb59py.FilesTreeEvent> watchFilesTree(
+    int projectId,
+    String worktree,
+  ) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_isnb59py.FilesTreeEvent>,
+        _isnb59py.FilesTreeEvent
+      >(
+        'files',
+        'watchFilesTree',
+        {
+          'projectId': projectId,
+          'worktree': worktree,
+        },
+        {},
+      );
+
   /// What [folder] of [worktree] holds, empty for its top: its folders,
   /// then its files, those git tracks and those it doesn't ignore.
   _ida.Future<List<_imsva0j7.FilesEntry>> tree(
@@ -1371,8 +1396,8 @@ class EndpointFiles extends _isc.EndpointRef {
     },
   );
 
-  /// The file at [path] of [worktree] as it stands: its text, its language
-  /// and its tokens, from its language's server.
+  /// The file at [path] of [worktree] as it stands, at once: its text, its
+  /// hash and its language; [tokens] gives its tokens (S148).
   _ida.Future<_iakffwdm.FilesFile> file(
     int projectId,
     String worktree,
@@ -1384,6 +1409,25 @@ class EndpointFiles extends _isc.EndpointRef {
       'projectId': projectId,
       'worktree': worktree,
       'path': path,
+    },
+  );
+
+  /// The tokens of the file at [path] of [worktree] whose text has [hash]
+  /// ([FilesFile.hash]), from its language's server, once it has them
+  /// (S148); none for a hash that's no longer its text's.
+  _ida.Future<List<_ixlkkxto.ReviewToken>> tokens(
+    int projectId,
+    String worktree,
+    String path,
+    String hash,
+  ) => caller.callServerEndpoint<List<_ixlkkxto.ReviewToken>>(
+    'files',
+    'tokens',
+    {
+      'projectId': projectId,
+      'worktree': worktree,
+      'path': path,
+      'hash': hash,
     },
   );
 

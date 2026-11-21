@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/files/files_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/languages/language_server.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/reviews/review_git.dart';
@@ -44,10 +45,12 @@ final class FilesWorld {
   final logLines = <String>[];
 
   /// Starts the services on a new fake core, a file read in [languages],
-  /// on a server in WSL's distro [wslDistro], or outside WSL without one.
+  /// its servers made by [serve] when given, on a server in WSL's distro
+  /// [wslDistro], or outside WSL without one.
   static Future<FilesWorld> start(
     TestSessionBuilder sessionBuilder, {
     Languages languages = Languages.none,
+    LanguageServer Function(Language language, List<String> folders)? serve,
     String? wslDistro,
   }) async {
     final projects = ProjectService(
@@ -86,6 +89,7 @@ final class FilesWorld {
       agents: chats.agents,
       threads: threads!,
       languages: languages,
+      serve: serve,
       chatWork: chats.transcripts.work,
       wslDistro: wslDistro,
       git: ReviewGit(environment: scratchGit),
@@ -115,4 +119,98 @@ final class FilesWorld {
     for (final (terminal, text, _) in sends(chats.core))
       if (terminal == chat.agent.id) text! as String,
   ];
+}
+
+/// Files' language servers ([FilesWorld.start]'s `serve`), each the real
+/// one over LSP, with what Files gives each written down in [given], in
+/// order, by its call and its document's URI: `reading`, `keep` and
+/// `close`, and `tokens`, `symbols`, `definition` and `hover`, those
+/// asked in a reading as those asked outside one.
+final class NotedServers {
+  final given = <({String call, String uri})>[];
+
+  /// A server of [language] serving [folders], as Files makes its own.
+  LanguageServer serve(Language language, List<String> folders) => _NotedServer(
+    LspLanguageServer(
+      language,
+      root: folders.first,
+      folders: folders.sublist(1),
+    ),
+    given,
+  );
+}
+
+final class _NotedServer implements LanguageServer {
+  _NotedServer(this._server, this._given);
+
+  final LanguageServer _server;
+  final List<({String call, String uri})> _given;
+
+  void _noted(String call, String uri) => _given.add((call: call, uri: uri));
+
+  @override
+  int? get pid => _server.pid;
+
+  @override
+  List<String> get opened => _server.opened;
+
+  @override
+  bool holds(String uri, String text) => _server.holds(uri, text);
+
+  @override
+  Future<void> open(String uri, String text) {
+    _noted('open', uri);
+    return _server.open(uri, text);
+  }
+
+  @override
+  Future<T?> reading<T>(
+    String uri,
+    String text,
+    Future<T> Function() read, {
+    Future<String?> Function()? leaving,
+    bool Function()? current,
+  }) {
+    _noted('reading', uri);
+    return _server.reading(uri, text, read, leaving: leaving, current: current);
+  }
+
+  @override
+  Future<void> keep(String uri, Future<String?> Function() text) {
+    _noted('keep', uri);
+    return _server.keep(uri, text);
+  }
+
+  @override
+  Future<void> close(String uri) {
+    _noted('close', uri);
+    return _server.close(uri);
+  }
+
+  @override
+  Future<List<CodeToken>> tokensOf(String uri) {
+    _noted('tokens', uri);
+    return _server.tokensOf(uri);
+  }
+
+  @override
+  Future<List<CodeSymbol>> symbolsOf(String uri) {
+    _noted('symbols', uri);
+    return _server.symbolsOf(uri);
+  }
+
+  @override
+  Future<List<CodePlace>> definitionAt(String uri, CodePosition position) {
+    _noted('definition', uri);
+    return _server.definitionAt(uri, position);
+  }
+
+  @override
+  Future<String?> hoverAt(String uri, CodePosition position) {
+    _noted('hover', uri);
+    return _server.hoverAt(uri, position);
+  }
+
+  @override
+  Future<void> stop() => _server.stop();
 }

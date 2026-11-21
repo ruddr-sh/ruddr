@@ -1,6 +1,6 @@
 ### A file of a worktree as Files reads it (S132; review.md, Round 3,
-### Files): its text as it stands there, its language, and its tokens from
-### that language's server, as a review's lines have them.
+### Files): its text as it stands there, its hash and its language; its
+### tokens come from their own call since S148 (`files.tokens`).
 class: FilesFile
 fields:
   ### Its worktree, by its full path, and its path from there.
@@ -18,8 +18,11 @@ fields:
   ### Its text; null for a binary file, one holding a NUL byte in its
   ### first 8000 bytes as git tells them, or one over 4 MB.
   text: String?
+  ### Its text's hash, which `files.tokens` asks its tokens by: the SHA-256
+  ### of its bytes, in hex; null for no text.
+  hash: String?
   ### Its language's id, as LSP names it, as `dart`; null for none.
   language: String?
-  ### Its tokens, by their lines' numbers from 1, as [ReviewCode]'s: none
-  ### for a file of no language, or one its server can't read.
+  ### None since S148: `files.tokens` gives them, by [hash]. Kept for the
+  ### apps that read it until they ask that call.
   tokens: List<ReviewToken>

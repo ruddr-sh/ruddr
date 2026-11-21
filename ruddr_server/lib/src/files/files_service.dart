@@ -3,8 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
+
 import '../agents/agent_service.dart';
 import '../decisions/code_lines.dart' show linesIn;
+import '../decisions/ref_follow.dart';
 import '../generated/protocol.dart';
 import '../languages/language_server.dart';
 import '../languages/languages.dart';
@@ -30,6 +33,16 @@ import '../transcripts/chat_work.dart';
 /// project's repository's worktrees, and a file by its path from there,
 /// never outside it, through `..` or a link out, nor one git ignores.
 /// Errors are [AgentException]s.
+///
+/// At an editor's speed (S148): a file asked of stays open in its server,
+/// the [mostOpen] latest of each worktree, and is given its file's text
+/// as that changes, so a definition or a hover is asked at once, with no
+/// wait for an analysis; a file's text comes with its hash, its tokens
+/// read meanwhile and kept by it ([tokens]); and each worktree's files
+/// are kept from its first call, listed again as its folders change, and
+/// sent whole to who watches its tree ([watchTree]). Each project's
+/// worktrees are kept as last listed, listed again for one they don't
+/// hold.
 final class FilesService {
   FilesService({
     required this.withSession,
@@ -83,6 +96,27 @@ final class FilesService {
   /// path: its quiet starts once none has.
   final _busy = <String, int>{};
 
+  /// Each worktree's files as kept (S148), by its full path.
+  final _kept = <String, _KeptTree>{};
+
+  /// Each project's repository's worktrees as last listed, by its id.
+  final _listedBy =
+      <int, List<({String path, String? branch, String? head})>>{};
+
+  /// Whether each worktree is in a folder the working tree around it
+  /// ignores, by its full path, as first found.
+  final _ignoredAt = <String, bool>{};
+
+  /// The documents open in each worktree's servers, by its full path: each
+  /// by its path from there, the least recently asked first, with its
+  /// server.
+  final _open = <String, Map<String, LanguageServer>>{};
+
+  /// The tokens asked of each file, by its worktree and path, the least
+  /// recently asked first: its text's hash, and its tokens.
+  final _tokens =
+      <(String, String), ({String hash, Future<List<ReviewToken>> tokens})>{};
+
   var _closed = false;
 
   /// The most files [findByName] gives, the most lines [findWords] gives,
@@ -94,6 +128,19 @@ final class FilesService {
   /// The most bytes of a file read with its text.
   static const mostBytes = 4 * 1024 * 1024;
 
+  /// The most documents a worktree keeps open in its servers, and the most
+  /// files whose tokens are kept.
+  static const mostOpen = 20;
+  static const mostTokens = 100;
+
+  /// How long a worktree's folders' changes settle before its files are
+  /// listed again.
+  static const settling = Duration(milliseconds: 100);
+
+  /// How often a kept tree whose index can't be watched lists its files
+  /// again.
+  static const indexEvery = Duration(seconds: 10);
+
   /// Project [projectId]'s repository's worktrees, its main one first,
   /// each with its branch and who works there; none for a project in no
   /// repository.
@@ -103,7 +150,7 @@ final class FilesService {
   Future<List<FilesWorktree>> worktrees(int projectId) async {
     final project = await _projectOf(projectId);
     if (project.gitDir == null) return const [];
-    final listed = await _listed(project);
+    final listed = _listedBy[projectId] = await _listed(project);
     final paths = [for (final each in listed) each.path];
     final work = await _workIn(projectId, paths);
     final main = paths.first;
@@ -152,7 +199,7 @@ final class FilesService {
     final prefix = at.isEmpty ? '' : '$at/';
     final folders = <String>{};
     final files = <String>[];
-    for (final path in await _filesOf(top)) {
+    for (final path in (await _keptOf(top)).files) {
       if (!path.startsWith(prefix)) continue;
       final rest = path.substring(prefix.length);
       final cut = rest.indexOf('/');
@@ -174,9 +221,9 @@ final class FilesService {
   }
 
   /// The file at [path] of [worktree] as it stands there: its text, its
-  /// language, and its tokens from that language's server, started for it
-  /// when none runs; no text for a binary file or one over [mostBytes],
-  /// and no tokens for one of no language, or one its server can't read.
+  /// hash and its language, at once, its tokens read meanwhile from that
+  /// language's server, started for it when none runs, for [tokens] to
+  /// give (S148); no text for a binary file or one over [mostBytes].
   ///
   /// Throws [AgentException]: `notFound` for no such project; `invalid`
   /// for a worktree not its repository's, or a path that's no file of it
@@ -185,21 +232,10 @@ final class FilesService {
     final top = await _worktreeOf(projectId, worktree);
     final local = _local(path);
     final read = await _read(top, local);
-    final text = read.text;
+    final (:text, :hash, size: _) = read;
     final language = text == null ? null : languages.of(local);
-    var tokens = const <ReviewToken>[];
-    if (text != null && language != null) {
-      try {
-        final read = await _asking(
-          top,
-          local,
-          text,
-          (server, uri) => server.tokensOf(uri),
-        );
-        if (read != null) tokens = reviewTokensOf(read);
-      } on LspException catch (error) {
-        _log('$top: no tokens in $local: ${error.message}');
-      }
+    if (text != null && hash != null && language != null) {
+      unawaited(_tokensOf(top, local, text, hash));
     }
     return FilesFile(
       worktree: top,
@@ -208,9 +244,82 @@ final class FilesService {
       wslDistro: wslDistro,
       size: read.size,
       text: text,
+      hash: hash,
       language: language?.id,
-      tokens: tokens,
+      tokens: const [],
     );
+  }
+
+  /// The tokens of the file at [path] of [worktree] whose text has [hash]
+  /// ([FilesFile.hash]), from its language's server, by their lines'
+  /// numbers from 1, once it has them (S148): those [file] began to read,
+  /// or read now. None for a hash that's no longer its text's, as asked or
+  /// once they came, a file of no language, or one its server can't read.
+  ///
+  /// Throws [AgentException] as [file] does.
+  Future<List<ReviewToken>> tokens(
+    int projectId,
+    String worktree,
+    String path,
+    String hash,
+  ) async {
+    final top = await _worktreeOf(projectId, worktree);
+    final local = _local(path);
+    final read = await _read(top, local);
+    final text = read.text;
+    if (text == null || read.hash != hash || languages.of(local) == null) {
+      return const [];
+    }
+    final tokens = await _tokensOf(top, local, text, hash);
+    if (tokens.isEmpty) return tokens;
+    // The file may have changed, or gone, while its server read them.
+    try {
+      if ((await _read(top, local)).hash == hash) return tokens;
+    } on AgentException {
+      // Gone: none.
+    }
+    return const [];
+  }
+
+  /// The whole tree of [worktree] (S148): each of its folders and files,
+  /// those git tracks and those it doesn't ignore, by its path from its
+  /// top, first as it's kept, then again after each change to it, as a
+  /// file comes or goes.
+  ///
+  /// Throws [AgentException] as [tree] does, the stream too when git can't
+  /// list them.
+  Future<Stream<FilesTreeEvent>> watchTree(
+    int projectId,
+    String worktree,
+  ) async {
+    final top = await _worktreeOf(projectId, worktree);
+    final kept = _keepTree(top);
+    StreamSubscription<List<FilesEntry>>? changes;
+    late final StreamController<FilesTreeEvent> out;
+    FilesTreeEvent event(List<FilesEntry> entries) =>
+        FilesTreeEvent(kind: FilesTreeEventKind.tree, entries: entries);
+    out = StreamController<FilesTreeEvent>(
+      onListen: () async {
+        kept.watchers++;
+        try {
+          await kept.ready;
+        } on AgentException catch (error) {
+          out.addError(error);
+          return;
+        }
+        if (out.isClosed) return;
+        out.add(event(kept.entries));
+        changes = kept.changes.stream.listen((entries) {
+          if (!out.isClosed) out.add(event(entries));
+        });
+      },
+      onCancel: () async {
+        kept.watchers--;
+        await changes?.cancel();
+        if (kept.watchers == 0 && !_busy.containsKey(top)) _forgetQuiet(top);
+      },
+    );
+    return out.stream;
   }
 
   /// What the language server of the file at [path] of [worktree] says of
@@ -296,7 +405,7 @@ final class FilesService {
     final asked = words.trim().toLowerCase();
     if (asked.isEmpty) throw _invalid('Find looks for some words');
     final found = <(int, String)>[];
-    for (final path in await _filesOf(top)) {
+    for (final path in (await _keptOf(top)).files) {
       final name = _nameOf(path).toLowerCase();
       final rank = name == asked
           ? 0
@@ -425,23 +534,33 @@ final class FilesService {
   Future<Stream<ThreadEvent>> notes(int projectId, String worktree) async =>
       threads.watchAt(await _worktreeOf(projectId, worktree));
 
-  /// Stops every worktree's servers, as the server stops.
+  /// Stops every worktree's servers, and its folders' watches, as the
+  /// server stops.
   Future<void> close() async {
     _closed = true;
     for (final timer in _quiets.values) {
       timer.cancel();
     }
     _quiets.clear();
+    final kept = [..._kept.values];
+    _kept.clear();
+    for (final tree in kept) {
+      await tree.close();
+    }
+    _open.clear();
     await _servers.close();
   }
 
   /// What [ask] asks of [text], the file at [path] of worktree [top], in
   /// its language's server for that worktree, started for it when none
-  /// runs: the document holds [text] while it asks, and is closed after,
-  /// so the server reads the file from the worktree again. The worktree's
-  /// quiet stops as it starts, so no server stops under a call, and
-  /// starts again once none is under way. Null for a file of no
-  /// language, or once [close]d.
+  /// runs. The document stays open after, holding [text], one of the
+  /// worktree's [mostOpen] latest, and takes its file's text as that
+  /// changes ([_keepTree]): one its server holds with this text now is
+  /// asked at once, outside its turns, with no wait for its analysis nor
+  /// for a reading before (S148); any other in its turn, once the text
+  /// went in. The worktree's quiet stops as it starts, so no server stops
+  /// under a call, and starts again once none is under way. Null for a
+  /// file of no language, or once [close]d.
   ///
   /// Throws [LspException] when its server can't read it or answer.
   Future<T?> _asking<T>(
@@ -457,36 +576,112 @@ final class FilesService {
       final server = await _servers.of(number, path, root: top);
       if (server == null) return null;
       final uri = Uri.file('$top/$path').toString();
-      return await server.reading(
-        uri,
-        text,
-        () => ask(server, uri),
-        leaving: () async => null,
-      );
+      final open = _open[top] ??= {};
+      open.remove(path);
+      open[path] = server;
+      while (open.length > mostOpen) {
+        final MapEntry(key: oldest, value: its) = open.entries.first;
+        open.remove(oldest);
+        unawaited(its.close(Uri.file('$top/$oldest').toString()));
+      }
+      // As its server holds it, not as it was last asked: a reading of
+      // this text may still wait for its turn behind one of an older.
+      if (server.holds(uri, text)) return await ask(server, uri);
+      return await server.reading(uri, text, () => ask(server, uri));
     } finally {
       final left = _busy[top]! - 1;
       if (left > 0) {
         _busy[top] = left;
       } else {
         _busy.remove(top);
-        _quietFrom(top, number);
+        _quietFrom(top);
       }
     }
   }
 
-  /// Starts worktree [top]'s quiet again: its servers stop once nothing
-  /// was asked of them for [quiet].
-  void _quietFrom(String top, int number) {
+  /// Starts worktree [top]'s quiet again: once nothing was asked of it
+  /// for [quiet], its servers stop, its documents closed with them, and
+  /// its kept files are let go of while no one watches its tree.
+  void _quietFrom(String top) {
     _quiets.remove(top)?.cancel();
     if (_closed) return;
     _quiets[top] = _timer(quiet, () {
       _quiets.remove(top);
-      unawaited(
-        _servers.stop(number).catchError((Object error) {
-          _log('$top: its servers didn\'t stop: $error');
-        }),
-      );
+      _open.remove(top);
+      if (_numbers[top] case final number?) {
+        unawaited(
+          _servers.stop(number).catchError((Object error) {
+            _log('$top: its servers didn\'t stop: $error');
+          }),
+        );
+      }
+      if ((_kept[top]?.watchers ?? 0) == 0) _forgetQuiet(top);
     });
+  }
+
+  /// Lets go of worktree [top]'s kept files and its folders' watches, once
+  /// no call has its servers, no quiet waits and no one watches its tree.
+  void _forgetQuiet(String top) {
+    if (_quiets.containsKey(top) || _busy.containsKey(top)) return;
+    final kept = _kept[top];
+    if (kept == null || kept.watchers > 0) return;
+    _kept.remove(top);
+    unawaited(kept.close());
+  }
+
+  /// The tokens of [text], the file at [path] of worktree [top] whose hash
+  /// is [hash]: those kept for it, else read now from its language's
+  /// server, kept while they're its text's (S148). None when its server
+  /// can't read it, which is asked again next time. A file whose tokens
+  /// are kept is opened again in its server when it's no longer open
+  /// there, as after its worktree's quiet, so it stays open while it's
+  /// shown.
+  Future<List<ReviewToken>> _tokensOf(
+    String top,
+    String path,
+    String text,
+    String hash,
+  ) {
+    final key = (top, path);
+    final had = _tokens.remove(key);
+    if (had != null && had.hash == hash) {
+      _tokens[key] = had;
+      final uri = Uri.file('$top/$path').toString();
+      if (_open[top]?[path]?.holds(uri, text) != true) {
+        unawaited(_reopen(top, path, text));
+      }
+      return had.tokens;
+    }
+    final read = () async {
+      try {
+        final read = await _asking(
+          top,
+          path,
+          text,
+          (server, uri) => server.tokensOf(uri),
+        );
+        return read == null ? const <ReviewToken>[] : reviewTokensOf(read);
+      } on LspException catch (error) {
+        _log('$top: no tokens in $path: ${error.message}');
+        if (_tokens[key]?.hash == hash) _tokens.remove(key);
+        return const <ReviewToken>[];
+      }
+    }();
+    _tokens[key] = (hash: hash, tokens: read);
+    while (_tokens.length > mostTokens) {
+      _tokens.remove(_tokens.keys.first);
+    }
+    return read;
+  }
+
+  /// Opens [text], the file at [path] of worktree [top], in its language's
+  /// server again, asking nothing of it.
+  Future<void> _reopen(String top, String path, String text) async {
+    try {
+      await _asking(top, path, text, (_, _) async {});
+    } on LspException catch (error) {
+      _log('$top: $path not opened again: ${error.message}');
+    }
   }
 
   /// [place] as the app shows it: one in [top] by its path from there,
@@ -524,11 +719,16 @@ final class FilesService {
   }
 
   /// The file at [path] of worktree [top] as it stands: its size, and its
-  /// text, none for a binary file or one over [mostBytes].
+  /// text and its hash, none for a binary file or one over [mostBytes].
+  /// One its kept files hold is one git doesn't ignore; git is asked of
+  /// another.
   ///
   /// Throws [AgentException] `invalid` for no file of [top]'s there, one
   /// whose link leads out of it, or one git ignores.
-  Future<({int size, String? text})> _read(String top, String path) async {
+  Future<({int size, String? text, String? hash})> _read(
+    String top,
+    String path,
+  ) async {
     final String real;
     final String root;
     try {
@@ -540,17 +740,24 @@ final class FilesService {
     if (!real.startsWith('$root/') || !await FileSystemEntity.isFile(real)) {
       throw _invalid('$path is no file of $top');
     }
-    if (await _git.ignores(top, path)) {
+    final kept = _keepTree(top);
+    if (!kept.holds(path) && await _git.ignores(top, path)) {
       throw _invalid(
         '$path is a file git ignores in $top: Files reads those it doesn\'t',
       );
     }
     final file = File(real);
     final size = await file.length();
-    if (size > mostBytes) return (size: size, text: null);
+    if (size > mostBytes) return (size: size, text: null, hash: null);
     final bytes = await file.readAsBytes();
-    if (bytes.take(8000).contains(0)) return (size: size, text: null);
-    return (size: size, text: utf8.decode(bytes, allowMalformed: true));
+    if (bytes.take(8000).contains(0)) {
+      return (size: size, text: null, hash: null);
+    }
+    return (
+      size: size,
+      text: utf8.decode(bytes, allowMalformed: true),
+      hash: sha256.convert(bytes).toString(),
+    );
   }
 
   /// Project [projectId]'s row.
@@ -591,11 +798,24 @@ final class FilesService {
   /// Throws [AgentException]: `notFound` for no such project; `invalid`
   /// for a worktree not its repository's.
   Future<String> _worktreeOf(int projectId, String worktree) async {
+    final top = await _listedOf(projectId, worktree);
+    // Asked of now: its quiet starts again, unless a call has its servers.
+    if (!_busy.containsKey(top)) _quietFrom(top);
+    return top;
+  }
+
+  /// [worktree] as project [projectId]'s repository lists it, as
+  /// [_worktreeOf] says.
+  Future<String> _listedOf(int projectId, String worktree) async {
     final project = await _projectOf(projectId);
     if (project.gitDir == null) {
       throw _invalid('project $projectId\'s folder is in no repository');
     }
-    final listed = await _listed(project);
+    // As last listed (S148), else listed again.
+    for (final each in _listedBy[projectId] ?? const []) {
+      if (each.path == worktree) return each.path;
+    }
+    final listed = _listedBy[projectId] = await _listed(project);
     for (final each in listed) {
       if (each.path == worktree) return each.path;
     }
@@ -623,11 +843,83 @@ final class FilesService {
   /// ignores, as a member's check under an ignored folder is (S130's
   /// rule).
   Future<bool> _ignoredAround(String top) async {
+    if (_ignoredAt[top] case final ignored?) return ignored;
     try {
-      return await _git.inIgnored(top);
+      return _ignoredAt[top] = await _git.inIgnored(top);
     } on ReviewGitException {
       return false;
     }
+  }
+
+  /// Worktree [top]'s kept files, once listed.
+  ///
+  /// Throws [AgentException] `invalid` when git can't list them.
+  Future<_KeptTree> _keptOf(String top) async {
+    final kept = _keepTree(top);
+    await kept.ready;
+    return kept;
+  }
+
+  /// Worktree [top]'s kept files (S148), listed at its first need: each
+  /// folder they're in watched, and each other folder in those that git
+  /// doesn't ignore, there or made later, so a file that comes or goes, or
+  /// a changed `.gitignore`, has them listed again once its folder settled
+  /// for [settling], and sent to who watches its tree when they changed;
+  /// its index followed too, so do a file git starts or stops tracking. A
+  /// change to a file open in its servers gives them its text.
+  _KeptTree _keepTree(String top) {
+    if (_kept[top] case final kept?) return kept;
+    late final _KeptTree kept;
+    kept = _kept[top] = _KeptTree(
+      top,
+      list: () => _filesOf(top),
+      ignored: (folders) async {
+        try {
+          return await _git.ignoredOf(top, folders);
+        } on ReviewGitException catch (error) {
+          _log('$top: not asked what git ignores: $error');
+          return folders.toSet();
+        }
+      },
+      untracked: () => _git.untrackedFoldersOf(top),
+      index: () => _git.indexOf(top),
+      changed: (path) => _fileChanged(top, path),
+      log: _log,
+    );
+    // One whose listing failed is listed again at the next need.
+    kept.ready.catchError((Object _) {
+      if (identical(_kept[top], kept)) _kept.remove(top);
+    });
+    return kept;
+  }
+
+  /// Gives the servers holding the file at [path] of worktree [top] open
+  /// its text as it stands now, or closes it there when it's gone or holds
+  /// none.
+  void _fileChanged(String top, String path) {
+    final server = _open[top]?[path];
+    if (server == null) return;
+    final uri = Uri.file('$top/$path').toString();
+    void closed() {
+      if (identical(_open[top]?[path], server)) _open[top]!.remove(path);
+    }
+
+    unawaited(
+      server
+          .keep(uri, () async {
+            try {
+              final text = (await _read(top, path)).text;
+              if (text == null) closed();
+              return text;
+            } on AgentException {
+              closed();
+              return null;
+            }
+          })
+          .catchError((Object error) {
+            _log('$top: $path not kept current: $error');
+          }),
+    );
   }
 
   /// Who works in each of [paths], project [projectId]'s worktrees, by its
@@ -728,4 +1020,340 @@ final class FilesService {
 
   static AgentException _notFound(String message) =>
       AgentException(kind: AgentErrorKind.notFound, message: message);
+}
+
+/// A worktree's files as Files keeps them (S148): those git tracks and
+/// those it doesn't ignore, as [list] lists them, and its whole tree;
+/// listed again once a folder they're in, watched, settled after a file
+/// came or went there, or once its index, at [index], moved, as a file git
+/// starts or stops tracking moves it. A folder that holds none of them is
+/// watched too, so what comes into it is seen: one there at its listing
+/// that git lists whole as [untracked], as an empty one, and one made
+/// later in a watched one, unless [ignored] says git ignores it.
+/// [changed] hears each file whose text changed. Who watches its tree
+/// hears [changes].
+final class _KeptTree {
+  _KeptTree(
+    this.top, {
+    required this.list,
+    required this.ignored,
+    required this.untracked,
+    required this.index,
+    required this.changed,
+    required this.log,
+  }) {
+    ready = _list().then(
+      (_) {},
+      onError: (Object error) {
+        _closed = true;
+        throw error;
+      },
+    );
+    // One nothing waits for fails no one.
+    ready.ignore();
+    unawaited(
+      ready.then((_) async {
+        await _watchUntracked();
+        await _followIndex();
+      }, onError: (Object _) {}),
+    );
+  }
+
+  final String top;
+  final Future<List<String>> Function() list;
+
+  /// Which of the folders given, each by its path from [top], git ignores.
+  final Future<Set<String>> Function(List<String> folders) ignored;
+
+  /// The folders that hold none of the files git tracks and that it
+  /// doesn't ignore, each by its path from [top].
+  final Future<List<String>> Function() untracked;
+
+  /// Its index's full path.
+  final Future<String> Function() index;
+  final void Function(String path) changed;
+  final void Function(String message) log;
+
+  /// Done once its files were first listed.
+  late final Future<void> ready;
+
+  /// Its files, as git lists them, and the same as a set.
+  var files = const <String>[];
+  var _held = const <String>{};
+
+  /// The folders its files are in.
+  var _folders = const <String>{};
+
+  /// Its whole tree: its folders, then its files, each by its path, case
+  /// aside.
+  var entries = const <FilesEntry>[];
+
+  /// Each whole tree after a change to it.
+  final changes = StreamController<List<FilesEntry>>.broadcast();
+
+  /// How many watch its tree now.
+  var watchers = 0;
+
+  /// The watch of each folder, by its path from [top], '' for its top.
+  final _watches = <String, StreamSubscription<FileSystemEvent>>{};
+
+  /// The folders that hold none of its files and that git doesn't ignore,
+  /// there at its listing or made since, watched all the same.
+  final _made = <String>{};
+
+  /// The folders git was found to ignore, not asked of again until a
+  /// `.gitignore` changes.
+  final _ignored = <String>{};
+
+  /// The follow of its index, once it started.
+  RefFollow? _index;
+
+  Timer? _settling;
+  Future<void>? _listing;
+  var _again = false;
+  var _closed = false;
+
+  /// Whether [path] is one of its files.
+  bool holds(String path) => _held.contains(path);
+
+  /// Lists its files again, once the listing under way ended when one is,
+  /// and watches the folders they're in.
+  Future<void> _list() async {
+    if (_listing != null) {
+      _again = true;
+      return;
+    }
+    final listing = _listing = () async {
+      do {
+        _again = false;
+        final listed = await list();
+        if (_closed) return;
+        final folders = <String>{};
+        for (final path in listed) {
+          for (
+            var cut = path.indexOf('/');
+            cut > 0;
+            cut = path.indexOf('/', cut + 1)
+          ) {
+            folders.add(path.substring(0, cut));
+          }
+        }
+        final before = entries;
+        files = listed;
+        _held = listed.toSet();
+        _folders = folders;
+        entries = [
+          for (final folder in folders.toList()..sort(_byPath))
+            FilesEntry(name: _nameOf(folder), path: folder, folder: true),
+          for (final path in [...listed]..sort(_byPath))
+            FilesEntry(name: _nameOf(path), path: path, folder: false),
+        ];
+        _made.removeWhere(
+          (folder) =>
+              folders.contains(folder) ||
+              !Directory('$top/$folder').existsSync(),
+        );
+        _watchOnly({'', ...folders, ..._made});
+        if (!_same(before, entries) && !changes.isClosed) changes.add(entries);
+      } while (_again && !_closed);
+    }();
+    try {
+      await listing;
+    } finally {
+      _listing = null;
+    }
+  }
+
+  /// Watches [folders], each by its path from [top], and no other.
+  void _watchOnly(Set<String> folders) {
+    for (final folder in [..._watches.keys]) {
+      if (!folders.contains(folder)) {
+        unawaited(_watches.remove(folder)!.cancel());
+      }
+    }
+    for (final folder in folders) {
+      if (!_watches.containsKey(folder)) _watch(folder);
+    }
+  }
+
+  /// Watches [folder].
+  void _watch(String folder) {
+    final full = folder.isEmpty ? top : '$top/$folder';
+    final Stream<FileSystemEvent> events;
+    try {
+      events = Directory(full).watch();
+    } on FileSystemException catch (error) {
+      log('$top: $folder not watched: ${error.message}');
+      return;
+    }
+    _watches[folder] = events.listen(
+      (event) => _heard(folder, event),
+      onError: (Object error) => log('$top: $folder not watched: $error'),
+      onDone: () => _watches.remove(folder),
+    );
+  }
+
+  /// What a watched [folder] tells: a file whose text changed, a file or a
+  /// folder that came or went, a folder made in it.
+  void _heard(String folder, FileSystemEvent event) {
+    final name = _nameOf(event.path);
+    if (name == '.git') return;
+    final path = folder.isEmpty ? name : '$folder/$name';
+    if (name == '.gitignore') _ignored.clear();
+    if (event is FileSystemModifyEvent) {
+      if (!event.isDirectory && event.contentChanged) {
+        if (_held.contains(path)) changed(path);
+        if (name != '.gitignore') return;
+      } else {
+        return;
+      }
+    }
+    if (event case FileSystemMoveEvent(
+      destination: final to?,
+    ) when to.startsWith('$top/')) {
+      final moved = to.substring(top.length + 1);
+      if (_held.contains(moved)) changed(moved);
+    }
+    if (event is FileSystemCreateEvent && event.isDirectory) {
+      unawaited(_watchMade([path]));
+    }
+    if (_held.contains(path)) changed(path);
+    _settle();
+  }
+
+  /// Watches the folders there at its listing that hold none of its files,
+  /// as git lists them ([untracked]).
+  Future<void> _watchUntracked() async {
+    final List<String> folders;
+    try {
+      folders = await untracked();
+    } on Object catch (error) {
+      log('$top: its folders holding none of its files not watched: $error');
+      return;
+    }
+    await _watchMade(folders, asked: true);
+  }
+
+  /// Watches the folders in [folder], one made since its listing, that
+  /// hold none of its files ([_watchMade]).
+  Future<void> _watchIn(String folder) async {
+    final full = folder.isEmpty ? top : '$top/$folder';
+    final found = <String>[];
+    try {
+      await for (final entry in Directory(full).list(followLinks: false)) {
+        if (entry is! Directory) continue;
+        final name = _nameOf(entry.path);
+        final path = folder.isEmpty ? name : '$folder/$name';
+        if (name != '.git' && !_folders.contains(path)) found.add(path);
+      }
+    } on FileSystemException {
+      // It went meanwhile.
+      return;
+    }
+    await _watchMade(found);
+  }
+
+  /// Watches [folders], each holding none of its files, but those git
+  /// ignores, unless it was [asked] of them already, so what comes into
+  /// them is seen, each with the folders in it; then lists its files again
+  /// when it watched any, for what came into them before. A repository or
+  /// worktree in one of its folders is left out, as git leaves it.
+  Future<void> _watchMade(List<String> folders, {bool asked = false}) async {
+    bool fresh(String folder) =>
+        !_closed &&
+        !_watches.containsKey(folder) &&
+        !_folders.contains(folder) &&
+        !_ignored.contains(folder);
+    final fresher = [...folders.where(fresh)];
+    if (fresher.isEmpty) return;
+    final ignored = asked ? const <String>{} : await this.ignored(fresher);
+    _ignored.addAll(ignored);
+    var watched = false;
+    for (final folder in fresher) {
+      if (ignored.contains(folder) ||
+          !fresh(folder) ||
+          FileSystemEntity.typeSync('$top/$folder/.git') !=
+              FileSystemEntityType.notFound) {
+        continue;
+      }
+      _made.add(folder);
+      _watch(folder);
+      unawaited(_watchIn(folder));
+      watched = true;
+    }
+    if (watched) _settle();
+  }
+
+  /// Follows its index, so a file git starts or stops tracking, as by
+  /// `git add -f` or `git rm --cached`, has its files listed again, and
+  /// once as the follow starts, for one since its first listing.
+  Future<void> _followIndex() async {
+    final String at;
+    try {
+      at = await index();
+    } on Object catch (error) {
+      log('$top: its index not followed: $error');
+      return;
+    }
+    if (_closed) return;
+    final follow = await RefFollow.file(
+      path: at,
+      every: FilesService.indexEvery,
+      moved: _settle,
+      failed: (error) => log('$top: its index not followed: $error'),
+    );
+    if (_closed) {
+      await follow.stop();
+    } else {
+      _index = follow;
+    }
+  }
+
+  /// Lists its files again once its folders settled for
+  /// [FilesService.settling].
+  void _settle() {
+    if (_closed) return;
+    _settling?.cancel();
+    _settling = Timer(FilesService.settling, () {
+      _settling = null;
+      unawaited(
+        ready
+            .then((_) => _list())
+            .catchError(
+              (Object error) => log('$top: not listed again: $error'),
+            ),
+      );
+    });
+  }
+
+  /// Stops its watches and the follow of its index.
+  Future<void> close() async {
+    _closed = true;
+    _settling?.cancel();
+    await _index?.stop();
+    final watches = [..._watches.values];
+    _watches.clear();
+    for (final watch in watches) {
+      await watch.cancel();
+    }
+    await changes.close();
+  }
+
+  static String _nameOf(String path) =>
+      path.substring(path.lastIndexOf('/') + 1);
+
+  static int _byPath(String a, String b) {
+    final aside = a.toLowerCase().compareTo(b.toLowerCase());
+    return aside != 0 ? aside : a.compareTo(b);
+  }
+
+  static bool _same(List<FilesEntry> a, List<FilesEntry> b) {
+    if (a.length != b.length) return false;
+    for (var at = 0; at < a.length; at++) {
+      if (a[at].path != b[at].path || a[at].folder != b[at].folder) {
+        return false;
+      }
+    }
+    return true;
+  }
 }

@@ -16,7 +16,8 @@
 // write with a log notification before it. With `--log`, it writes a line
 // to that file for each start, document opened or changed, shutdown and
 // exit: `start <pid> <root>`, `open <pid> <uri> <version>`,
-// `shutdown <pid>`, `exit <pid>`. With `--deaf-to-shutdown`, it never
+// `shutdown <pid>`, `exit <pid>`; with `--log-closes`, each document
+// closed too, `close <pid> <uri>`. With `--deaf-to-shutdown`, it never
 // answers `shutdown`, and ends only at `exit` or a signal. With
 // `--analyzes <ms>`, it analyzes each document it opens in the background,
 // as Dart's server does one of a project new to it: its work's begin
@@ -39,6 +40,7 @@ import 'dart:typed_data';
 
 late final String? _log;
 late final bool _deafToShutdown;
+late final bool _logCloses;
 late final int? _analyzes;
 late final String? _analysisGate;
 late final ({String text, String gate})? _tokensHeld;
@@ -57,6 +59,7 @@ Future<void> main(List<String> args) async {
   final at = args.indexOf('--log');
   _log = at >= 0 && at + 1 < args.length ? args[at + 1] : null;
   _deafToShutdown = args.contains('--deaf-to-shutdown');
+  _logCloses = args.contains('--log-closes');
   final analyzes = args.indexOf('--analyzes');
   _analyzes = analyzes >= 0 ? int.parse(args[analyzes + 1]) : null;
   final gate = args.indexOf('--analysis-gate');
@@ -198,6 +201,7 @@ Future<void> _handle(Map<String, Object?> message) async {
     case 'textDocument/didClose':
       final document = params!['textDocument'] as Map<String, Object?>;
       _documents.remove(document['uri']);
+      if (_logCloses) _logged('close $pid ${document['uri']}');
     case 'textDocument/semanticTokens/full':
       final text = _textOf(params!);
       final data = _analyzed(params) ? _tokensOf(text) : <int>[];

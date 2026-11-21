@@ -70,6 +70,13 @@ abstract interface class LanguageServer {
   /// The URIs of the documents open in it.
   List<String> get opened;
 
+  /// Whether the document at [uri] is open in it holding [text] now, as
+  /// its last open, reading or keep gave it, not one still waiting for its
+  /// turn: what's asked of it now is of that text. One stopped holds none,
+  /// and neither does one whose process ended on its own or hasn't
+  /// started: its next open starts one, which opens what it keeps.
+  bool holds(String uri, String text);
+
   /// Opens the document at [uri] holding [text], or gives an open one
   /// [text] in its place; a server is started for it when none runs. It
   /// waits for the document's readings before it ([reading]).
@@ -175,6 +182,10 @@ final class LspLanguageServer implements LanguageServer {
 
   @override
   List<String> get opened => [..._documents.keys];
+
+  @override
+  bool holds(String uri, String text) =>
+      !_stopped && !(_client?.ended ?? true) && _documents[uri]?.text == text;
 
   @override
   Future<T?> reading<T>(
