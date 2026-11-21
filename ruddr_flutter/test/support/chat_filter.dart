@@ -2,18 +2,24 @@ import 'dart:io' show File;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/chat_filter.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/rail_choices.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:ruddr_flutter/src/widgets/toggle_switch.dart';
 
+import 'app.dart';
+import 'captures.dart' show setDesktopDrawingSize;
 import 'decision_panel.dart' show wordsIn;
+import 'fixtures.dart';
 import 'motion.dart';
+import 'phone.dart' show setPhoneDrawingSize;
 import 'threads.dart' show iconNamed;
 
-// The list's filter and its groups (design page 1, *Filter and group*), as
-// their tests open them and read them.
+// The list's filter and its groups (design page 1, *Filter and group*), and
+// the rail's other choices this device keeps, as their tests start the app
+// on them, open them and read them.
 
 /// The filter's button, in the rail's header or the phone's app bar.
 Finder get filterButton => iconNamed(ChatFilter.label);
@@ -113,4 +119,48 @@ class KeptRailChoices extends RailChoicesFile {
     final kept? => RailChoicesFile.decode(kept),
     null => const RailChoices(),
   };
+}
+
+/// The shell page's chats, at rest, in their five projects, an Allow? from
+/// Retry fix's agent waiting in Needs you.
+FakeBackend shellChats() =>
+    FakeBackend(chats: ChatState.atRest, projects: Projects.all);
+
+/// Starts the app on [backend] in a desktop window the size of the shell
+/// page's, its rail's choices as [kept] keeps them on this device.
+Future<void> showDesktopKept(
+  WidgetTester tester,
+  FakeBackend backend,
+  KeptRailChoices kept,
+) async {
+  setDesktopDrawingSize(tester);
+  await pumpApp(
+    tester,
+    backend: backend,
+    frame: FakeFrame(),
+    overrides: [
+      railChoicesFileProvider.overrideWithValue(kept),
+      railChoicesAtStartProvider.overrideWithValue(kept.now),
+    ],
+  );
+  await deliver(tester);
+}
+
+/// Starts the app on [backend] at the phone drawing's size, its Home's
+/// choices as [kept] keeps them on this device.
+Future<void> showPhoneKept(
+  WidgetTester tester,
+  FakeBackend backend,
+  KeptRailChoices kept,
+) async {
+  setPhoneDrawingSize(tester);
+  await pumpApp(
+    tester,
+    backend: backend,
+    overrides: [
+      railChoicesFileProvider.overrideWithValue(kept),
+      railChoicesAtStartProvider.overrideWithValue(kept.now),
+    ],
+  );
+  await deliver(tester);
 }

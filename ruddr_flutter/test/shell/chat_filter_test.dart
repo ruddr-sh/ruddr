@@ -8,37 +8,10 @@ import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/rail_choices.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 
-import '../support/app.dart';
-import '../support/captures.dart' show setDesktopDrawingSize;
 import '../support/chat_filter.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
-
-/// Starts the app on [backend] in a desktop window the size of the shell
-/// page's, its rail's choices as [kept] keeps them on this device.
-Future<void> showDesktopKept(
-  WidgetTester tester,
-  FakeBackend backend,
-  KeptRailChoices kept,
-) async {
-  setDesktopDrawingSize(tester);
-  await pumpApp(
-    tester,
-    backend: backend,
-    frame: FakeFrame(),
-    overrides: [
-      railChoicesFileProvider.overrideWithValue(kept),
-      railChoicesAtStartProvider.overrideWithValue(kept.now),
-    ],
-  );
-  await deliver(tester);
-}
-
-/// The shell page's chats, at rest, in their five projects, an Allow? from
-/// Retry fix's agent waiting in Needs you.
-FakeBackend shellChats() =>
-    FakeBackend(chats: ChatState.atRest, projects: Projects.all);
 
 void main() {
   group(
@@ -325,6 +298,19 @@ void main() {
         );
       },
     );
+
+    test("when you unfold the projects at the rail's foot, "
+        'then the next window reads them unfolded.', () async {
+      final container = ProviderContainer(
+        overrides: [railChoicesFileProvider.overrideWithValue(file)],
+      );
+      addTearDown(container.dispose);
+
+      container.read(railChoicesProvider.notifier).fold();
+      await container.read(railChoicesProvider.notifier).kept();
+
+      expect(await file.read(), const RailChoices(folded: false));
+    });
 
     test('when nothing was kept yet, '
         'then the next window reads every project shown, ungrouped.', () async {

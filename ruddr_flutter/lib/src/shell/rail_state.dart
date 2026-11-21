@@ -156,19 +156,3 @@ final openPageProvider = Provider<(Project, ProjectPage)?>((ref) {
   if (ref.watch(newChatProvider) != null) return null;
   return (project, page);
 });
-
-/// Whether the list of projects at the rail's foot is folded to the open
-/// project (shell.md, *The project list folds*). It starts folded, and stays
-/// as you leave it while the window lasts: the app keeps nothing on the
-/// device, so each launch starts folded again.
-final projectsFoldedProvider = NotifierProvider<ProjectsFolded, bool>(
-  ProjectsFolded.new,
-);
-
-class ProjectsFolded extends Notifier<bool> {
-  @override
-  bool build() => true;
-
-  /// Unfolds the list, or folds it again.
-  void toggle() => state = !state;
-}

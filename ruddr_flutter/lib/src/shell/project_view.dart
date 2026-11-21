@@ -732,21 +732,7 @@ class TreeRow extends HookConsumerWidget {
             Expanded(child: step),
             if (columns.context) ...[
               const SizedBox(width: 10),
-              SizedBox(
-                width: 44,
-                child: Text(
-                  switch (chat.context) {
-                    final held? => tokensLabel(held.tokens),
-                    null => '',
-                  },
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(
-                    fontFamily: Fonts.mono,
-                    fontSize: 11.5,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
+              SizedBox(width: 44, child: ContextFigure(chat.context)),
             ],
             if (columns.cache) ...[
               const SizedBox(width: 10),

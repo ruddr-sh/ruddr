@@ -9,20 +9,30 @@ import '../model/chat.dart';
 import '../model/project.dart';
 import 'window_place.dart';
 
-// How you left the rail's list on this device (shell.md, *Chats can still
-// group*; design page 1, *Filter and group*): the projects its filter
-// hides, and whether it groups by project, kept between starts as the
-// Flags' folds are.
+// How you left the rail's lists on this device (shell.md, *Chats can still
+// group* and *The project list folds*; design page 1, *Filter and group*):
+// the projects its filter hides, whether it groups by project, and whether
+// the projects at its foot are folded, kept between starts as the Flags'
+// folds are.
 
-/// How the list of chats shows in Chats: every project's but those you
-/// unticked in its filter, [hidden], and split by project while [grouped].
-/// A project the filter never saw shows, as a new one does.
+/// How the rail's lists show: in Chats, every project's chats but those
+/// you unticked in its filter, [hidden], split by project while [grouped];
+/// at its foot, the projects folded to the open one while [folded]. A
+/// project the filter never saw shows, as a new one does.
 @immutable
 class RailChoices {
-  const RailChoices({this.hidden = const {}, this.grouped = false});
+  const RailChoices({
+    this.hidden = const {},
+    this.grouped = false,
+    this.folded = true,
+  });
 
   final Set<ProjectId> hidden;
   final bool grouped;
+
+  /// Whether the projects at the rail's foot are folded to the open one, as
+  /// they first are.
+  final bool folded;
 
   /// Whether the list shows [chat]: one in no project yet always does.
   bool shows(Chat chat) => switch (chat.projectId) {
@@ -30,22 +40,27 @@ class RailChoices {
     null => true,
   };
 
-  RailChoices copyWith({Set<ProjectId>? hidden, bool? grouped}) => RailChoices(
-    hidden: Set.unmodifiable(hidden ?? this.hidden),
-    grouped: grouped ?? this.grouped,
-  );
+  RailChoices copyWith({Set<ProjectId>? hidden, bool? grouped, bool? folded}) =>
+      RailChoices(
+        hidden: Set.unmodifiable(hidden ?? this.hidden),
+        grouped: grouped ?? this.grouped,
+        folded: folded ?? this.folded,
+      );
 
   @override
   bool operator ==(Object other) =>
       other is RailChoices &&
       other.grouped == grouped &&
+      other.folded == folded &&
       setEquals(other.hidden, hidden);
 
   @override
-  int get hashCode => Object.hash(grouped, Object.hashAllUnordered(hidden));
+  int get hashCode =>
+      Object.hash(grouped, folded, Object.hashAllUnordered(hidden));
 
   @override
-  String toString() => 'RailChoices(hidden: $hidden, grouped: $grouped)';
+  String toString() =>
+      'RailChoices(hidden: $hidden, grouped: $grouped, folded: $folded)';
 }
 
 /// The chats the rail's list holds, and the phone's Home's, of [chats]: in
@@ -104,6 +119,7 @@ class RailChoicesFile {
                 if (id case final int id) ProjectId(id),
           },
           grouped: choices['grouped'] == true,
+          folded: choices['folded'] != false,
         );
       }
     } on FormatException {
@@ -115,6 +131,7 @@ class RailChoicesFile {
   static String encode(RailChoices choices) => jsonEncode({
     'hidden': [for (final id in choices.hidden) id.value]..sort(),
     'grouped': choices.grouped,
+    'folded': choices.folded,
   });
 }
 
@@ -128,7 +145,7 @@ final railChoicesAtStartProvider = Provider<RailChoices>(
   (ref) => const RailChoices(),
 );
 
-/// How the list of chats shows in Chats, kept for the next window.
+/// How the rail's lists show, kept for the next window.
 final railChoicesProvider = NotifierProvider<RailChoicesNotifier, RailChoices>(
   RailChoicesNotifier.new,
 );
@@ -149,6 +166,9 @@ class RailChoicesNotifier extends Notifier<RailChoices> {
 
   /// Groups the list by project, or stops.
   void group(bool grouped) => _keep(state.copyWith(grouped: grouped));
+
+  /// Unfolds the projects at the rail's foot, or folds them again.
+  void fold() => _keep(state.copyWith(folded: !state.folded));
 
   void _keep(RailChoices choices) {
     state = choices;

@@ -32,6 +32,30 @@ import 'time.dart';
 String tokensLabel(int tokens) =>
     tokens < 1000 ? '$tokens' : '${tokens ~/ 1000}k';
 
+/// An agent's context as a row says it after its step, the Overview's
+/// and the team strip's (design page 1's `.ctxv`): its tokens as the donut
+/// says them, at the row's end in figures that line up; nothing while the
+/// server doesn't know it.
+class ContextFigure extends StatelessWidget {
+  const ContextFigure(this.agentContext, {super.key});
+
+  final AgentContext? agentContext;
+
+  @override
+  Widget build(BuildContext context) => switch (agentContext) {
+    final held? => Text(
+      tokensLabel(held.tokens),
+      textAlign: TextAlign.right,
+      style: const TextStyle(
+        fontFamily: Fonts.mono,
+        fontSize: 11.5,
+        fontFeatures: [FontFeature.tabularFigures()],
+      ),
+    ),
+    null => const SizedBox.shrink(),
+  };
+}
+
 /// Why a compaction with [cause] ran, as its marker says it.
 String compactionLabel(CompactionCause? cause) => switch (cause) {
   CompactionCause.idle =>

@@ -22,6 +22,7 @@ import '../widgets/whole_pixels.dart';
 import '../widgets/tip.dart';
 import 'attention.dart';
 import 'chat_avatar.dart';
+import 'context_donut.dart' show ContextFigure;
 import 'message_text.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
@@ -604,11 +605,12 @@ class _RenderWidest extends RenderProxyBox {
 /// the server says them, else its agent, with a ring before them while a
 /// pick waits (design page 12, `.mdlv`), hc's word for it, and the
 /// command it runs and for how long, or else what it says it is doing, or
-/// why it stopped. One whose chat ended is faded, and
-/// one just started has no word yet. While one of its units waits on you
+/// why it stopped, and its context at the row's end, as the Overview's
+/// rows say it (design page 1's `.ctxv`). One whose chat ended is faded,
+/// and one just started has no word yet. While one of its units waits on you
 /// ([waits]), its word says so, in an Allow?'s look, and its step says what,
 /// unless it stopped, waits on an Allow?, ended or is paused. Its units'
-/// dots ([queue]) end it. Tapping it opens its chat in place.
+/// dots ([queue]) come before its context. Tapping it opens its chat in place.
 class StripRow extends HookConsumerWidget {
   const StripRow({
     super.key,
@@ -784,6 +786,7 @@ class StripRow extends HookConsumerWidget {
                       ),
                       step,
                       ?queue,
+                      ContextFigure(member.context),
                     ],
                   ),
                 ),
@@ -800,9 +803,10 @@ class StripRow extends HookConsumerWidget {
 /// runs on and hc's word for it, as wide as the page has them and 10 px
 /// apart, then the step in the rest of the row, and after it, [trailing]
 /// wide when it's more than nothing, its units, in the columns of a strip
-/// that carries them (design page 8's `.strip.q .strip-row`). In a row too
+/// that carries them (design page 8's `.strip.q .strip-row`), and last
+/// the member's context (design page 1's `.ctxv`). In a row too
 /// narrow for all of them, as on a narrow phone, the step gives way first,
-/// and then the columns, each as much as its width.
+/// then the context, and then the columns, each as much as its width.
 class _StripColumns extends MultiChildRenderObjectWidget {
   const _StripColumns({required super.children, this.trailing = 0});
 
@@ -833,6 +837,10 @@ class _RenderColumns extends RenderBox
   static const _queued = [136.0, 96.0, 104.0];
   List<double> get _widths => _trailing > 0 ? _queued : _plain;
 
+  /// The context's column, the last, as the pages have it: page 1's
+  /// `.strip-row`, and page 8's in a strip that carries its units.
+  double get _context => _trailing > 0 ? 40.0 : 48.0;
+
   /// The room between each two columns.
   static const _gap = 10.0;
 
@@ -847,7 +855,11 @@ class _RenderColumns extends RenderBox
 
   /// The widths of the columns other than the step's, as the page has
   /// them, and how far they reach together.
-  List<double> get _others => [..._widths, if (_trailing > 0) _trailing];
+  List<double> get _others => [
+    ..._widths,
+    if (_trailing > 0) _trailing,
+    _context,
+  ];
   double get _fixed => _others.reduce((sum, width) => sum + width);
 
   @override
@@ -867,18 +879,35 @@ class _RenderColumns extends RenderBox
       (_step?.getMaxIntrinsicWidth(double.infinity) ?? 0);
 
   /// Each column's width in [room], in their order. Without room for the
-  /// step, its gap goes with it, and the rest share what there is.
+  /// step, its gap goes with it, and the rest share what there is. Without
+  /// room for the rest at their widths, the context goes next, with its
+  /// gap, so the names stay whole (L203), and the others share what's
+  /// left, up to their widths.
   List<double> _widthsIn(double room) {
     final others = _others;
     final width = room.isFinite ? room : _natural;
     final step = width - _fixed - _gap * others.length;
     final trailing = others.skip(_widths.length);
     if (step >= 0) return [..._widths, step, ...trailing];
-    final share = math.max(0.0, width - _gap * (others.length - 1)) / _fixed;
+    final share = (width - _gap * (others.length - 1)) / _fixed;
+    if (share >= 1) {
+      return [
+        for (final each in _widths) each * share,
+        0,
+        for (final each in trailing) each * share,
+      ];
+    }
+    final named = others.take(others.length - 1);
+    final left = math.min(
+      1.0,
+      math.max(0.0, width - _gap * (named.length - 1)) /
+          named.reduce((sum, each) => sum + each),
+    );
     return [
-      for (final each in _widths) each * share,
+      for (final each in _widths) each * left,
       0,
-      for (final each in trailing) each * share,
+      for (final each in trailing.take(trailing.length - 1)) each * left,
+      0,
     ];
   }
 
@@ -939,9 +968,9 @@ class _RenderColumns extends RenderBox
   }
 
   /// The room between the columns that have some: the step's gap goes
-  /// with it.
+  /// with it, and the context's with it.
   double _gapsIn(List<double> widths) =>
-      _gap * (_others.length - (widths[_widths.length] > 0 ? 0 : 1));
+      _gap * math.max(0, widths.where((width) => width > 0).length - 1);
 
   @override
   void performLayout() {

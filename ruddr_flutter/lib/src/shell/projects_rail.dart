@@ -25,6 +25,7 @@ import 'new_project.dart';
 import 'project_work.dart' show workWaitingProvider;
 import 'project_menu.dart';
 import 'project_rename.dart' show RenamingWords, projectRenamingProvider;
+import 'rail_choices.dart';
 import 'rail_state.dart';
 
 // The rail's Projects view (the shell page, project), around its one list
@@ -283,7 +284,8 @@ class ProjectViewRow extends HookWidget {
 /// were made, which never changes, each with its colour, and a dot when one
 /// of its agents needs you (the shell page, project, note 4), then New
 /// project, which opens its sheet (design page 17's round 2). It folds to
-/// the open project, and a tap on that row brings back the rest, and folds
+/// the open project, and stays as each device left it between starts
+/// ([RailChoices.folded]); a tap on that row brings back the rest, and folds
 /// them away again: those that leave fold away in place, and those that
 /// come open in at their place, while the open one glides to its own.
 /// Folded, the open row counts the folded projects that need you, beside
@@ -299,7 +301,7 @@ class ProjectList extends ConsumerWidget {
     final phone = FormFactor.of(context) == FormFactor.phone;
     final projects = ref.watch(projectsProvider).value ?? const <Project>[];
     final open = ref.watch(openProjectProvider);
-    final folded = ref.watch(projectsFoldedProvider);
+    final folded = ref.watch(railChoicesProvider.select((c) => c.folded));
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     final decisions = ref.watch(decisionsProvider).value ?? const <Decision>[];
     final needing = {
@@ -330,7 +332,7 @@ class ProjectList extends ConsumerWidget {
                     needsYou: needing.contains(project.id),
                     foldedNeeding: project.id == open?.id && folded ? count : 0,
                     onTap: project.id == open?.id
-                        ? ref.read(projectsFoldedProvider.notifier).toggle
+                        ? ref.read(railChoicesProvider.notifier).fold
                         : () => ref
                               .read(railProvider.notifier)
                               .openProject(project.id, overview: !phone),

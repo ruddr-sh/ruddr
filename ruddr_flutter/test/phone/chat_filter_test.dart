@@ -1,36 +1,8 @@
 import 'package:flutter/widgets.dart' show SizedBox;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/shell/rail_choices.dart';
 
-import '../support/app.dart';
 import '../support/chat_filter.dart';
-import '../support/fixtures.dart';
-import '../support/phone.dart';
-
-/// Starts the app on [backend] at the phone drawing's size, its Home's
-/// choices as [kept] keeps them on this device.
-Future<void> showPhoneKept(
-  WidgetTester tester,
-  FakeBackend backend,
-  KeptRailChoices kept,
-) async {
-  setPhoneDrawingSize(tester);
-  await pumpApp(
-    tester,
-    backend: backend,
-    overrides: [
-      railChoicesFileProvider.overrideWithValue(kept),
-      railChoicesAtStartProvider.overrideWithValue(kept.now),
-    ],
-  );
-  await deliver(tester);
-}
-
-/// The shell page's chats, at rest, in their five projects, an Allow? from
-/// Retry fix's agent waiting in Needs you.
-FakeBackend shellChats() =>
-    FakeBackend(chats: ChatState.atRest, projects: Projects.all);
 
 void main() {
   group(
