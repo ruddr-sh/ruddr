@@ -61,9 +61,18 @@ class PageViews {
     return (surface, left);
   }
 
-  /// [surface] as its pane goes, with what the pane had of it, [left]:
-  /// kept while its chat is away, or let go.
-  void release(PageSurface surface, Object? left) {
+  /// Whether it keeps [chat]'s view of [page] showing [version], as its
+  /// pane left it, for the next pane of it to take up with nothing to load
+  /// (L194).
+  bool holds(ChatId chat, PageId page, {required int? version}) =>
+      _kept.containsKey((chat, page)) && _versions[(chat, page)] == version;
+
+  /// The version each kept view shows.
+  final _versions = <(ChatId, PageId), int?>{};
+
+  /// [surface] as its pane goes, with what the pane had of it, [left], and
+  /// the [version] it shows: kept while its chat is away, or let go.
+  void release(PageSurface surface, Object? left, {int? version}) {
     final shown = _shown.remove(surface);
     if (shown case (
       final ChatId chat,
@@ -72,6 +81,7 @@ class PageViews {
       surface.pause();
       _kept.remove((chat, page))?.$1.dispose();
       _kept[(chat, page)] = (surface, left);
+      _versions[(chat, page)] = version;
       while (_kept.length > keptPageViews) {
         _kept.remove(_kept.keys.first)!.$1.dispose();
       }

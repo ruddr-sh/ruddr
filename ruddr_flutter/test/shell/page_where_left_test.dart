@@ -115,7 +115,8 @@ void main() {
   );
 
   group(
-    "Given the decisions page, which loads in 300 ms, in Cadernos' panel, 1200 px down, Cadernos quiet since 12:10, and Search open,",
+    "Given the decisions page, which loads in 300 ms, in Cadernos' panel, 1200 px down, "
+    'then in the panels of Search, Observações and Contagens, whose views the window keeps in place of its, and Triage open,',
     () {
       late FakePageWeb web;
 
@@ -129,7 +130,16 @@ void main() {
         await openPageIn(tester);
         web.shown.scrollBy(1200);
         await letPageSettle(tester);
-        await showChat(tester, ChatState.search.id);
+        for (final chat in [
+          ChatState.search,
+          ChatState.observacoes,
+          ChatState.contagens,
+        ]) {
+          await showChat(tester, chat.id);
+          await openPageIn(tester);
+        }
+        await showChat(tester, ChatState.triage.id);
+        await letPageSettle(tester);
       }
 
       testWidgets(
@@ -140,7 +150,8 @@ void main() {
 
           final frames = await comeBack(tester, web, ChatState.cadernos.id);
 
-          expect(web.surfaces, hasLength(2));
+          expect(web.surfaces.first.disposed, isTrue);
+          expect(web.surfaces, hasLength(5));
           expect(frames.nonNulls, isNotEmpty);
           expect(frames.nonNulls, everyElement(1200));
         },

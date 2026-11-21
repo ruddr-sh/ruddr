@@ -14,7 +14,6 @@ import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/pages_state.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/shell/state_strip.dart';
-import 'package:ruddr_flutter/src/shell/thread_state.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/shell/warm_chat.dart';
 import 'package:ruddr_flutter/src/widgets/pending_dim.dart';
@@ -140,21 +139,47 @@ void main() {
         web = FakePageWeb();
       });
 
-      testWidgets("when the pointer rests on Design pages' row, "
-          "then Design pages' thread is drawn.", (tester) async {
+      testWidgets(
+        "when the pointer rests on Design pages' row, Ctrl not held, "
+        'then none of Design pages is built out of sight, its thread or its page.',
+        (tester) async {
+          final mouse = await searchOverDesignPages(tester, backend, web);
+
+          await mouse.moveTo(tester.getCenter(rowOf(_designPages)));
+          await tester.pump(warmRest);
+          await settle(tester);
+
+          expect(
+            (
+              thread: threadOf(_designPages).evaluate().length,
+              panel: panelOf(_designPages).evaluate().length,
+            ),
+            (thread: 0, panel: 0),
+          );
+        },
+      );
+
+      testWidgets("when Design pages' row is pressed, Ctrl not held, "
+          'then none of Design pages is built in the next frame.', (
+        tester,
+      ) async {
         final mouse = await searchOverDesignPages(tester, backend, web);
+        addTearDown(mouse.cancel);
 
-        await restOn(tester, mouse, _designPages);
+        await mouse.moveTo(tester.getCenter(rowOf(_designPages)));
+        await mouse.down(tester.getCenter(rowOf(_designPages)));
+        await tester.pump();
 
-        expect(threadOf(_designPages), findsOneWidget);
+        expect(threadOf(_designPages), findsNothing);
       });
 
       testWidgets(
-        "when the pointer rests on Design pages' row, "
+        "when Ctrl is held and the pointer rests on Design pages' row, "
         'then its decisions page shows in the web view it was left in, awake, loading nothing anew.',
         (tester) async {
           final mouse = await searchOverDesignPages(tester, backend, web);
 
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
           await restOn(tester, mouse, _designPages);
 
           expect(
@@ -169,11 +194,12 @@ void main() {
       );
 
       testWidgets(
-        "when the pointer passes over Design pages' row on its way to Observações's, resting there, "
+        "when Ctrl is held and the pointer passes over Design pages' row on its way to Observações's, resting there, "
         "then Observações alone is warm, its thread drawn and Design pages' not.",
         (tester) async {
           final mouse = await searchOverDesignPages(tester, backend, web);
 
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
           await mouse.moveTo(tester.getCenter(rowOf(_designPages)));
           await tester.pump(warmRest ~/ 2);
           await restOn(tester, mouse, _observacoes);
@@ -188,11 +214,12 @@ void main() {
         },
       );
 
-      testWidgets("when Design pages' row is pressed, "
+      testWidgets("when Ctrl is held and Design pages' row is pressed, "
           'then its thread is drawn in the next frame.', (tester) async {
         final mouse = await searchOverDesignPages(tester, backend, web);
         addTearDown(mouse.cancel);
 
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
         await mouse.moveTo(tester.getCenter(rowOf(_designPages)));
         await mouse.down(tester.getCenter(rowOf(_designPages)));
         await tester.pump();
@@ -201,48 +228,14 @@ void main() {
       });
 
       testWidgets(
-        "when the pointer rests on Design pages' row and then on Observações's, "
-        "then Observações alone is warm, its thread drawn and Design pages' not.",
-        (tester) async {
-          final mouse = await searchOverDesignPages(tester, backend, web);
-
-          await restOn(tester, mouse, _designPages);
-          await restOn(tester, mouse, _observacoes);
-
-          expect(
-            (
-              designPages: threadOf(_designPages).evaluate().length,
-              observacoes: threadOf(_observacoes).evaluate().length,
-            ),
-            (designPages: 0, observacoes: 1),
-          );
-        },
-      );
-
-      testWidgets(
-        "when the pointer rests on Design pages' row and then leaves it, "
-        "then its thread's reads are let go.",
-        (tester) async {
-          final mouse = await searchOverDesignPages(tester, backend, web);
-
-          await restOn(tester, mouse, _designPages);
-          await mouse.moveTo(tester.getCenter(find.byType(ChatArea)));
-          await settle(tester);
-
-          expect(
-            appIn(tester).read(threadProvider(_designPages).exists),
-            isFalse,
-          );
-        },
-      );
-
-      testWidgets(
-        "when the pointer rests on Design pages' row and then leaves it, "
+        "when Ctrl is held and the pointer rests on Design pages' row, and Ctrl is let go and the pointer leaves the row, "
         "then its page's web view is kept as it was left, suspended.",
         (tester) async {
           final mouse = await searchOverDesignPages(tester, backend, web);
 
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
           await restOn(tester, mouse, _designPages);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
           await mouse.moveTo(tester.getCenter(find.byType(ChatArea)));
           await settle(tester);
 
@@ -339,17 +332,21 @@ void main() {
         },
       );
 
-      testWidgets("when the pointer rests on Design pages' row, "
-          'then nothing tells where its page stands.', (tester) async {
-        final mouse = await searchOverDesignPages(tester, backend, web);
+      testWidgets(
+        "when Ctrl is held and the pointer rests on Design pages' row, "
+        'then nothing tells where its page stands.',
+        (tester) async {
+          final mouse = await searchOverDesignPages(tester, backend, web);
 
-        await restOn(tester, mouse, _designPages);
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await restOn(tester, mouse, _designPages);
 
-        expect(
-          appIn(tester).read(pageSpotsProvider).here(PagesPage.id),
-          isNull,
-        );
-      });
+          expect(
+            appIn(tester).read(pageSpotsProvider).here(PagesPage.id),
+            isNull,
+          );
+        },
+      );
 
       testWidgets(
         "when Ctrl is held and the pointer rests on Design pages' row until its preview shows, "
@@ -563,34 +560,16 @@ void main() {
       );
 
       testWidgets(
-        "when the pointer rests on Design pages' row, Ctrl not held, "
-        "then its thread is drawn out of sight, Search's view staying whole.",
-        (tester) async {
-          final mouse = await searchOverDesignPages(tester, backend, web);
-
-          await restOn(tester, mouse, _designPages);
-          await settle(tester);
-
-          expect(
-            (
-              warm: threadOf(_designPages).evaluate().length,
-              preview: find.text('Preview').evaluate().length,
-              search: opacityOf(tester, threadOf(_search)),
-            ),
-            (warm: 1, preview: 0, search: 1.0),
-          );
-        },
-      );
-
-      testWidgets(
         "when the pointer rests on Design pages' row and Ctrl is then pressed, "
         "then its preview stands whole in Search's place.",
         (tester) async {
           final mouse = await searchOverDesignPages(tester, backend, web);
-          await restOn(tester, mouse, _designPages);
+          await mouse.moveTo(tester.getCenter(rowOf(_designPages)));
+          await tester.pump(warmRest);
           await settle(tester);
 
           await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await pumpUntil(tester, find.text('Preview'));
           await settle(tester);
 
           expect(

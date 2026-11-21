@@ -35,6 +35,7 @@ import 'mentions.dart';
 import 'new_chat.dart';
 import 'news.dart';
 import 'page_pane.dart';
+import 'page_views.dart';
 import 'pages_state.dart';
 import 'review_pane.dart';
 import 'project_decisions.dart';
@@ -173,8 +174,24 @@ class WindowBody extends HookConsumerWidget {
     // panel already in place: nothing fades or slides (A65).
     final warmth = ref.watch(warmChatProvider);
     final fromPreview = warmth.kept && warmth.opened?.owner == owner;
+    // A chat's panel whose page the window kept as it was left, at its
+    // latest version, shows it as it stood in its first frame, in place of
+    // the one left: nothing fades (L194). One a newer version came to while
+    // away fades in as it loads where you were.
+    final keptPage = switch ((owner, panel.pageShown)) {
+      (final ChatId chat, final page?) when switched && showing =>
+        ref
+            .read(pageViewsProvider)
+            .holds(
+              chat,
+              page,
+              version: ref.read(agentPageProvider(page))?.latestVersion,
+            ),
+      _ => false,
+    };
+    final atOnce = fromPreview || keptPage;
     if (switched) {
-      left.value = !fromPreview && last.value.open && !opening.isDismissed
+      left.value = !atOnce && last.value.open && !opening.isDismissed
           ? (owner: lastOwner.value, panel: last.value)
           : null;
       lastOwner.value = owner;
@@ -204,7 +221,7 @@ class WindowBody extends HookConsumerWidget {
       if (!switched) return null;
       opening.value = showing ? 1 : 0;
       expanding.value = showing && grows ? 1 : 0;
-      if (fromPreview) {
+      if (atOnce) {
         switching.value = 1;
       } else if (left.value != null || showing) {
         unawaited(switching.forward(from: 0));

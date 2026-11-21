@@ -545,7 +545,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     unawaited(_heard.cancel());
     unawaited(_goneHeard.cancel());
     // Kept while its chat is away, or let go (L192).
-    _views.release(_surface, _composing ? null : _left());
+    _views.release(_surface, _composing ? null : _left(), version: _shown);
     _focus.dispose();
     _places.dispose();
     _cards.dispose();

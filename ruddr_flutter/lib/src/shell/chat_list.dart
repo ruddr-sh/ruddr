@@ -216,9 +216,9 @@ Color rowRing(BuildContext context, {required bool ground}) {
 /// Tapping it opens the chat.
 ///
 /// On the desktop, resting the pointer on it for [warmRest], or pressing
-/// it, warms its chat out of sight, and leaving it lets the chat go
-/// (chat/p1, B; A65), which shows as its preview only while Ctrl is held,
-/// held as the pointer goes on (L141). While a chat's preview shows in
+/// it, with Ctrl held, warms its chat out of sight, and leaving it lets the
+/// chat go (chat/p1, B; A65), which shows as its preview, held as the
+/// pointer goes on (L141); Ctrl not held, it warms none (L194). While a chat's preview shows in
 /// place of yours, the other rows dim, but its and yours (chat/p2, A). A
 /// right-click opens its menu under the pointer ([ChatMenu]), and on the
 /// phone a long press, its sheet. An archived chat's says when it was

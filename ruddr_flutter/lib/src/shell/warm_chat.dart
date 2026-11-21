@@ -15,9 +15,10 @@ import '../widgets/primary_key.dart';
 /// B; A65).
 const warmRest = Duration(milliseconds: 100);
 
-/// A chat warmed out of sight as the pointer rests on its row (chat/p1, B;
-/// A65): its view, its thread read and drawn, and its panel, its page
-/// loaded, built at the places and sizes they open at. Each is known by a
+/// A chat warmed out of sight as the pointer rests on its row with Ctrl
+/// held, for its preview (chat/p1, B; A65; L141, L194): its view, its
+/// thread read and drawn, and its panel, its page loaded, built at the
+/// places and sizes they open at. Each is known by a
 /// key of its own, by which both move into the chat area and the side panel
 /// as the chat opens, as they stood. Each rest warms one anew.
 final class Warm {
@@ -113,7 +114,8 @@ class WarmChat extends Notifier<Warmth> {
 
   /// Shows the warm chat while Ctrl is held, and brings yours back as it's
   /// let go, the preview it held with it; the key goes on to what has the
-  /// focus.
+  /// focus. Pressed while the pointer rests on a row, it warms that row's
+  /// chat.
   bool _key(KeyEvent event) {
     final peeking = primaryHeld();
     if (peeking != state.peeking) {
@@ -125,16 +127,27 @@ class WarmChat extends Notifier<Warmth> {
         kept: state.kept,
         peeking: peeking,
       );
+      if (peeking && state.warm == null) {
+        if (_resting case final chat?) rest(chat);
+      }
     }
     return false;
   }
 
+  /// The chat whose row the pointer rests on, warm or not.
+  ChatId? _resting;
+
   /// Warms [chat], in place of the one that warms, as the pointer rests on
-  /// its row, or presses it; not the chat the chat area shows, which comes
-  /// back in place of a preview held. With Ctrl held, the preview on screen
-  /// stays until [chat]'s stands still, and the one held shows again at
-  /// once.
+  /// its row, or presses it, while Ctrl is held: its preview's (L141). Ctrl
+  /// not held, it warms none: every chat in the list opens at once from
+  /// what the window kept of it (L194), and building one out of sight
+  /// would take a frame of the pointer's way across the list. Not the chat
+  /// the chat area shows, which comes back in place of a preview held. With
+  /// Ctrl held, the preview on screen stays until [chat]'s stands still,
+  /// and the one held shows again at once.
   void rest(ChatId chat) {
+    _resting = chat;
+    if (!state.peeking) return;
     final Object? owner = chat;
     if (state.warm?.chat == chat) return;
     if (ref.read(panelOwnerProvider) == owner) {
@@ -159,6 +172,7 @@ class WarmChat extends Notifier<Warmth> {
   /// and its page's web view; with Ctrl held, its preview, once on screen,
   /// stays, held.
   void leave(ChatId chat) {
+    if (_resting == chat) _resting = null;
     if (state.warm?.chat != chat) return;
     if (!state.peeking) return drop();
     state = state._warming(null, held: _shown());
@@ -170,6 +184,7 @@ class WarmChat extends Notifier<Warmth> {
   /// shows may change.
   void rowGone(ChatId chat) => scheduleMicrotask(() {
     if (!ref.mounted) return;
+    if (_resting == chat) _resting = null;
     if (state.held?.chat == chat) state = state._holding(null);
     if (state.warm?.chat == chat) {
       state = state._warming(null, held: state.held);

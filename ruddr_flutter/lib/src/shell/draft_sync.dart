@@ -142,6 +142,27 @@ class DraftSync {
     });
   }
 
+  /// [chat] opens again, its thread kept with its stream, which says
+  /// nothing new as it opens (L194): what you typed that no write holds is
+  /// written now, as when its stream answers.
+  void opened(ChatId chat) => _writesUnwritten(chat);
+
+  /// Writes what you typed in [chat]'s composer that no write holds, since
+  /// its write failed or its new chat hadn't started, when nothing is on
+  /// its way or waits to go; whether it did.
+  bool _writesUnwritten(ChatId chat) {
+    final key = keyOf(chat);
+    final writes = _composers[key];
+    if (writes == null ||
+        !writes.typed ||
+        writes.pause != null ||
+        writes.writing > 0) {
+      return false;
+    }
+    _write(key, writes);
+    return true;
+  }
+
   /// [chat]'s stream brought [draft]. Its composer takes it when it is past
   /// this device's last write, with no write of its own on its way and
   /// nothing typed since that write went out, so that a late echo of an
@@ -150,15 +171,9 @@ class DraftSync {
   /// written now that the chat's stream answers, and nothing takes its
   /// place.
   void heard(ChatId chat, ChatDraft draft) {
+    if (_writesUnwritten(chat)) return;
     final key = keyOf(chat);
     final writes = _composers[key];
-    if (writes != null &&
-        writes.typed &&
-        writes.pause == null &&
-        writes.writing == 0) {
-      _write(key, writes);
-      return;
-    }
     if (writes != null && draft.version <= (writes.written ?? -1)) return;
     if (writes != null && writes.writing > 0) {
       // Kept for when what's on its way answers, which may be older.

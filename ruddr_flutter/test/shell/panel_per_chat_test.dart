@@ -401,7 +401,8 @@ void main() {
 
       testWidgets(
         'when Retry fix opens, '
-        'then midway the panel left and Retry fix\'s stand as wide, with no glide.',
+        "then midway Retry fix's panel stands alone, as wide as the one left, with no glide: "
+        'its page kept as it was left, it shows with no fade (L194).',
         (tester) async {
           await pagesBesideBoth(tester);
           final beside = tester.getSize(find.byType(SidePanelView)).width;
@@ -410,14 +411,12 @@ void main() {
           await tester.pump();
           await tester.pump(midMotion);
 
-          // The panel left and Retry fix's, as they cross-fade.
-          final docked = moreOrLessEquals(beside);
           expect(
             [
               for (final panel in find.byType(SidePanelView).evaluate())
                 panel.size!.width,
             ],
-            [docked, docked],
+            [moreOrLessEquals(beside)],
           );
         },
       );
