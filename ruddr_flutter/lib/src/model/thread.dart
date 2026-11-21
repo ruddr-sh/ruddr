@@ -1246,3 +1246,28 @@ bool _waitsAtFoot(ThreadItem item) => switch (item) {
   Asked() || Stopped(went: false) => true,
   _ => false,
 };
+
+/// Where a chat's view stood as you left it (L191): the piece at its foot,
+/// by an item of it, [at], and how far up the view that piece's foot
+/// stood, [edge], as a share of the view's height; [at] is null at the
+/// chat's foot. Its [top] is an item of
+/// the piece at the view's top, from which the window keeps what the
+/// thread holds, so that the chat opens with the view as full as it was.
+@immutable
+class ThreadPlace {
+  const ThreadPlace({required this.top, this.at, this.edge = 0});
+
+  final String top;
+  final String? at;
+  final double edge;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ThreadPlace &&
+      other.top == top &&
+      other.at == at &&
+      other.edge == edge;
+
+  @override
+  int get hashCode => Object.hash(top, at, edge);
+}

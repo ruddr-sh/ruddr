@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -43,9 +42,10 @@ DateTime? _ranAt(Chat chat) => switch ((chat.latestAt, chat.turnEndedAt)) {
 /// The newest page of each active chat, as the window keeps it (chat.md,
 /// *An active chat opens at once*; L186): fetched as the chat becomes
 /// active and as each of its turns ends while it's closed, and while it's
-/// open, kept as its thread draws it. Opening one draws its page at once,
-/// then checks with the server. A chat lets its page go once it's quiet for
-/// [activeFor], archived, or gone from the list.
+/// open, kept as its thread draws it, from the top of its view down, with
+/// where its view stands (L191). Opening one draws it at once, where you
+/// left it, then checks with the server. A chat lets its page go once it's
+/// quiet for [activeFor], archived, or gone from the list.
 class NewestPages {
   NewestPages({this.most});
 
@@ -72,22 +72,52 @@ class NewestPages {
   /// page of it.
   bool keeps(ChatId chat) => _active.contains(chat);
 
-  /// Keeps [page] as [chat]'s newest, while [chat] is active.
-  void keep(ChatId chat, ThreadPage page) {
+  /// Where [chat]'s view stood as it was left, kept with its page (L191).
+  ThreadPlace? placeOf(ChatId chat) =>
+      _pages.containsKey(chat) ? _places[chat] : null;
+
+  final _places = <ChatId, ThreadPlace?>{};
+
+  /// Keeps [page] as [chat]'s newest, while [chat] is active, and [place]
+  /// as where its view stands, when its thread says; a fetch says none,
+  /// and leaves the place kept as it was.
+  void keep(ChatId chat, ThreadPage page, {Object? place = _unsaid}) {
     if (!_active.contains(chat)) return;
     _kept[chat] = (_kept[chat] ?? 0) + 1;
     _pages
       ..remove(chat)
       ..[chat] = page;
+    if (!identical(place, _unsaid)) _places[chat] = place as ThreadPlace?;
     if (most case final most?) {
       while (_pages.length > most) {
+        _places.remove(_pages.keys.first);
         _pages.remove(_pages.keys.first);
       }
     }
   }
 
-  /// Lets every page go, as when memory runs short.
-  void clear() => _pages.clear();
+  /// Keeps [page], [chat]'s newest as a fetch brought it, after what the
+  /// page kept before held above it, from the top of its view (L191),
+  /// when the two meet; else in its place.
+  void _fetched(ChatId chat, ThreadPage page) {
+    final had = _pages[chat];
+    final first = page.items.firstOrNull;
+    final meets = switch ((had, first)) {
+      (final had?, final first?) when page.before != null =>
+        had.items.indexWhere((item) => item.id == first.id),
+      _ => -1,
+    };
+    if (had == null || meets <= 0) return keep(chat, page);
+    keep(
+      chat,
+      ThreadPage(
+        items: [...had.items.take(meets), ...page.items],
+        before: had.before,
+        answers: page.answers,
+        lead: had.lead,
+      ),
+    );
+  }
 
   /// Takes [active] as the chats active now: those that left let their
   /// pages go.
@@ -105,12 +135,16 @@ class NewestPages {
 /// first.
 const fetchAfter = Duration(seconds: 2);
 
+/// What [NewestPages.keep] takes for a place its caller doesn't say.
+const _unsaid = Object();
+
 /// The window's [NewestPages], fed from the chat list: a page is fetched
 /// for each chat as it becomes active and as a turn of its ends while it's
 /// closed, one at a time, from [fetchAfter] after the list first comes,
 /// and let go as it stops being active. The open chat's thread keeps its
-/// own. The phone keeps at most [phonePages], and lets them all go when
-/// the system says memory runs short.
+/// own. The phone keeps at most [phonePages], about 1 MB, and keeps them
+/// through the system's memory warnings, which Android sends on every trip
+/// to another app (L191).
 final newestPagesProvider = Provider<NewestPages>((ref) {
   final phone = switch (defaultTargetPlatform) {
     TargetPlatform.android || TargetPlatform.iOS => true,
@@ -147,7 +181,7 @@ final newestPagesProvider = Provider<NewestPages>((ref) {
           final page = await backend.page(chat);
           // A thread that kept its own meanwhile holds a newer one.
           if (!gone && (pages._kept[chat] ?? 0) == kept) {
-            pages.keep(chat, page);
+            pages._fetched(chat, page);
           }
         } on Object {
           // The thread asks for it again as the chat opens.
@@ -223,23 +257,10 @@ final newestPagesProvider = Provider<NewestPages>((ref) {
       }
     }
   });
-  final memory = _MemoryShort(pages.clear);
-  if (phone) WidgetsBinding.instance.addObserver(memory);
   ref.onDispose(() {
     gone = true;
     start?.cancel();
     next?.cancel();
-    if (phone) WidgetsBinding.instance.removeObserver(memory);
   });
   return pages;
 });
-
-/// Hears the system say memory runs short.
-class _MemoryShort with WidgetsBindingObserver {
-  _MemoryShort(this.onShort);
-
-  final VoidCallback onShort;
-
-  @override
-  void didHaveMemoryPressure() => onShort();
-}

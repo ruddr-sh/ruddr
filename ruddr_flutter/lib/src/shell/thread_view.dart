@@ -107,6 +107,12 @@ class ThreadView extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final sizes = Sizes.of(context);
     final thread = ref.watch(threadProvider(chat.id));
+    // What the newest page brings as a kept chat opens at its foot, what
+    // came while it was closed, takes its place in the frame it lands in:
+    // nothing in the thread moves for it (L191).
+    final caughtUp = useRef(thread.caughtUp);
+    final atOnce = caughtUp.value != thread.caughtUp;
+    caughtUp.value = thread.caughtUp;
     // A wheel's notch glides, as a browser's does (chat.md, *Fixes you asked
     // for*, 2).
     final scroll = useWheelGlideController();
@@ -704,6 +710,52 @@ class ThreadView extends HookConsumerWidget {
       list.itemPositions.addListener(heard);
       return () => list.itemPositions.removeListener(heard);
     }, [list]);
+    // Where the view stands, as it rests: the piece at its foot and where
+    // that piece's foot stands up the view, none at the chat's foot, and
+    // the piece at its top, which the window keeps with what the thread
+    // holds from that top down, so that the chat opens there again (L191).
+    void tellPlace() {
+      if (!context.mounted || !laidOut() || !list.isAttached) return;
+      if (scroll.position.isScrollingNotifier.value) return;
+      final pieces = laid.value;
+      ItemPosition? lowest;
+      ItemPosition? highest;
+      for (final each in list.itemPositions.value) {
+        if (each.index >= pieces.length) continue;
+        if (pieces[pieces.length - 1 - each.index].$2.items.isEmpty) continue;
+        if (lowest == null || each.index < lowest.index) lowest = each;
+        if (highest == null || each.index > highest.index) highest = each;
+      }
+      if (lowest == null || highest == null) return;
+      final foot = atEnd();
+      ref
+          .read(threadProvider(chat.id).notifier)
+          .placeIs(
+            ThreadPlace(
+              top: pieces[pieces.length - 1 - highest.index].$2.items.first.id,
+              at: foot
+                  ? null
+                  : pieces[pieces.length - 1 - lowest.index].$2.items.last.id,
+              edge: foot ? 0 : lowest.itemLeadingEdge,
+            ),
+          );
+    }
+
+    useEffect(() {
+      list.itemPositions.addListener(tellPlace);
+      return () => list.itemPositions.removeListener(tellPlace);
+    }, [list]);
+    // Opened where you left it, the piece that stood at the view's foot
+    // stands there again in its first frame (L191).
+    final opensAt = useMemoized(() {
+      final place = ref.read(threadProvider(chat.id).notifier).standsAt;
+      final at = place?.at;
+      if (place == null || at == null) return null;
+      final index = keyed.lastIndexWhere(
+        (each) => each.$2.items.any((item) => item.id == at),
+      );
+      return index < 0 ? null : (last - index, place.edge);
+    });
     // The nearest of your messages whose top is above the view's, one cut
     // at the top among them (chat.md, *Scrolled up*, 2).
     int? yoursAbove() {
@@ -1213,6 +1265,8 @@ class ThreadView extends HookConsumerWidget {
                           // asked for*, 2).
                           SuperSliverList(
                             listController: list,
+                            initialIndex: opensAt?.$1,
+                            initialAlignment: opensAt?.$2 ?? 0,
                             delegate: SliverChildBuilderDelegate(
                               (context, place) {
                                 final (key, entry) = keyed[last - place];
@@ -1326,12 +1380,36 @@ class ThreadView extends HookConsumerWidget {
           child: NotificationListener<ScrollEndNotification>(
             onNotification: (_) {
               if (holdsBelow.value) rests.value++;
+              WidgetsBinding.instance.addPostFrameCallback((_) => tellPlace());
               return false;
             },
-            child: ReadSelection(chat: chat.id, child: view),
+            child: ReadSelection(
+              chat: chat.id,
+              child: _AtOnce(atOnce: atOnce, child: view),
+            ),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// [child], which moves nothing while [atOnce]: each of its transitions
+/// that starts then reaches its end at once, as under reduced motion
+/// ([Motion.instant]), as what came while a kept chat was closed takes
+/// its place (L191).
+class _AtOnce extends StatelessWidget {
+  const _AtOnce({required this.atOnce, required this.child});
+
+  final bool atOnce;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    return MediaQuery(
+      data: atOnce ? media.copyWith(disableAnimations: true) : media,
+      child: child,
     );
   }
 }
@@ -1516,6 +1594,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
     super.didUpdateWidget(oldWidget);
     if (!widget.leaving) _chat = widget.chat;
     if (widget.leaving == oldWidget.leaving) return;
+    _open.duration = Motion.of(context).medium;
     if (widget.leaving) {
       _fold();
     } else {

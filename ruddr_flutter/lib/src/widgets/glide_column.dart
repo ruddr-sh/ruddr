@@ -134,6 +134,12 @@ class _GlideColumnState extends State<GlideColumn>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _timeMotions();
+  }
+
+  /// Gives each of its motions the time it takes now: none in a frame that
+  /// moves nothing, so one that starts in it ends at once (L191).
+  void _timeMotions() {
     final duration = Motion.of(context).medium;
     for (final controller in [_glide, _select, _shown]) {
       controller.duration = duration;
@@ -170,6 +176,7 @@ class _GlideColumnState extends State<GlideColumn>
   @override
   void didUpdateWidget(GlideColumn oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _timeMotions();
     final old = _items;
     final byKey = {for (final item in old) item.key: item};
     final next = <_Item>[];

@@ -43,7 +43,14 @@ class Thread {
     this.opening = false,
     this.loadingNewer = false,
     this.openings = 0,
+    this.caughtUp = 0,
   });
+
+  /// How many times the newest page brought what came while the chat was
+  /// closed, read as a kept chat opens at its foot (L186): each time, what
+  /// it brought takes its place in the frame it lands in, and nothing moves
+  /// (L191).
+  final int caughtUp;
 
   final List<ThreadItem> items;
 
@@ -179,7 +186,9 @@ class Thread {
     bool? opening,
     bool? loadingNewer,
     int? openings,
+    int? caughtUp,
   }) => Thread(
+    caughtUp: caughtUp ?? this.caughtUp,
     retryAt: identical(retryAt, _asItWas) ? this.retryAt : retryAt as DateTime?,
     reconnecting: reconnecting ?? this.reconnecting,
     far: far ?? this.far,
@@ -502,6 +511,9 @@ class ThreadNotifier extends Notifier<Thread> {
     final pages = thread == null && ref.read(newestPagesProvider.exists)
         ? ref.read(newestPagesProvider)
         : null;
+    _pages = pages;
+    _standsAt = null;
+    _pageStarts.clear();
     if (pages != null) listenSelf((_, now) => _keepNewest(pages, now));
     // A thread of the chat starts with what the live tail brought it that
     // no page holds, as a reply you queued in it before it opened.
@@ -519,6 +531,7 @@ class ThreadNotifier extends Notifier<Thread> {
     // It then checks with the server, as after a dropped connection: what
     // came while it was closed takes its place below what's drawn, which
     // stays, as part of what the chat holds as it opens, not news.
+    final place = _standsAt = pages?.placeOf(chat);
     final opened = _withNewest(
       first,
       kept,
@@ -526,8 +539,16 @@ class ThreadNotifier extends Notifier<Thread> {
       known: const [],
       sent: const {},
     );
+    // Opened up the thread, where you left it, what came while it was
+    // closed waits below, as what arrives while you read further up does,
+    // and the way to the latest marks it (L191).
     unawaited(
-      _readNewest(backend, known: opened.items, sent: const {}, news: false),
+      _readNewest(
+        backend,
+        known: opened.items,
+        sent: const {},
+        news: place?.at != null,
+      ),
     );
     return opened;
   }
@@ -539,10 +560,34 @@ class ThreadNotifier extends Notifier<Thread> {
   String? _newestBefore;
   PageLead? _newestLead;
 
-  /// Keeps what [now] draws from its newest page on as the chat's newest
-  /// page in [pages], while the chat is active: what the stream brought
-  /// after it too, but none of what only the window or the live tail
-  /// holds. One away from the chat's foot, or ended, keeps none.
+  /// Where each page the thread read begins, by its first item's id: where
+  /// the page before it ends, and how its turns stand as it begins. What
+  /// the window keeps of the thread begins at one of them (L191).
+  final _pageStarts = <String, (String?, PageLead?)>{};
+
+  /// Where the chat's view stands, as it last said ([placeIs]), or as the
+  /// window kept it as the thread opened: where a view opens.
+  ThreadPlace? get standsAt => _standsAt;
+  ThreadPlace? _standsAt;
+
+  /// The window's kept pages, while it keeps this chat's.
+  NewestPages? _pages;
+
+  /// Takes [place] as where the chat's view stands now, which the window
+  /// keeps with what the thread holds from its top down, so that the chat
+  /// opens there again (L191).
+  void placeIs(ThreadPlace? place) {
+    if (place == _standsAt) return;
+    _standsAt = place;
+    if (_pages case final pages?) _keepNewest(pages, state);
+  }
+
+  /// Keeps what [now] draws from its newest page on, or from where the
+  /// page its view's top stands in begins, as the chat's newest page in
+  /// [pages], with where its view stands, while the chat is active: what
+  /// the stream brought after it too, but none of what only the window or
+  /// the live tail holds. One away from the chat's foot, or ended, keeps
+  /// none.
   void _keepNewest(NewestPages pages, Thread now) {
     final ids = _newestIds;
     if (ids == null ||
@@ -552,10 +597,26 @@ class ThreadNotifier extends Notifier<Thread> {
         now.ended != null) {
       return;
     }
-    final from = now.items.indexWhere((item) => ids.contains(item.id));
-    if (from < 0) return;
+    final newest = now.items.indexWhere((item) => ids.contains(item.id));
+    if (newest < 0) return;
+    // From the top of the view, when that's above the newest page: from
+    // where the page that holds it begins (L191).
+    var (from, before, lead) = (newest, _newestBefore, _newestLead);
+    final top = switch (_standsAt) {
+      final place? => now.items.indexWhere((item) => item.id == place.top),
+      null => -1,
+    };
+    if (top >= 0 && top < newest) {
+      for (var at = top; at >= 0; at--) {
+        if (_pageStarts[now.items[at].id] case (final cursor, final starts)) {
+          (from, before, lead) = (at, cursor, starts);
+          break;
+        }
+      }
+    }
     pages.keep(
       chat,
+      place: _standsAt,
       ThreadPage(
         items: [
           for (final item in now.items.skip(from))
@@ -565,8 +626,8 @@ class ThreadNotifier extends Notifier<Thread> {
                 item is! ApprovalLine)
               item,
         ],
-        before: _newestBefore,
-        lead: _newestLead,
+        before: before,
+        lead: lead,
       ),
     );
   }
@@ -1130,7 +1191,7 @@ class ThreadNotifier extends Notifier<Thread> {
     _newest = null;
     _newestAgain.reset();
     if (state.retryAt != null) state = state.copyWith(retryAt: null);
-    state = _withNewest(
+    final caught = _withNewest(
       state,
       page,
       read.heard,
@@ -1138,6 +1199,7 @@ class ThreadNotifier extends Notifier<Thread> {
       sent: sent,
       news: news,
     );
+    state = news ? caught : caught.copyWith(caughtUp: caught.caughtUp + 1);
   }
 
   /// [from] with [page], the chat's newest, taken in as [_readNewest]
@@ -1157,6 +1219,9 @@ class ThreadNotifier extends Notifier<Thread> {
     _newestIds = {for (final item in page.items) item.id};
     _newestBefore = page.before;
     _newestLead = page.lead;
+    if (page.items.firstOrNull case final first?) {
+      _pageStarts[first.id] = (page.before, page.lead);
+    }
     _olderAgain.reset();
     _older = null;
     _answers.addAll(page.answers);
@@ -1649,6 +1714,9 @@ class ThreadNotifier extends Notifier<Thread> {
     _older = null;
     _olderAgain.reset();
     _before = page.before;
+    if (page.items.firstOrNull case final first?) {
+      _pageStarts[first.id] = (page.before, page.lead);
+    }
     _takeOlder(page, read.heard);
   }
 

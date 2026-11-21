@@ -132,7 +132,10 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
     });
   }
 
+  /// Frames it as it's open, or takes its frame away, over the motion's
+  /// time as it starts, none in a frame that moves nothing (L191).
   void _frameIt() {
+    _frame.duration = Motion.of(context).medium;
     if (_expanded) {
       _frame.forward();
     } else {
