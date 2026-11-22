@@ -17,6 +17,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/selection_lines.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
@@ -181,8 +182,11 @@ class MachinePanel extends HookConsumerWidget {
       ),
       child: DefaultTextStyle.merge(
         style: TextStyle(fontSize: FontSizes.s, color: palette.ink),
-        child: GlideScrollView(
-          controller: Popover.scrollOf(context),
+        // Its head, the tiles, the detail's head and bar, and Remaining
+        // stand still; only the picked tile's rows scroll between them,
+        // once they're taller than the room left (the owner, machine-r2
+        // n25; L211).
+        child: SelectionLines(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -192,12 +196,19 @@ class MachinePanel extends HookConsumerWidget {
                 system: system,
                 onClose: onClose,
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 14,
-                  children: [tiles, detail, remaining],
+              Flexible(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 14,
+                    children: [
+                      tiles,
+                      Flexible(child: detail),
+                      remaining,
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -653,6 +664,7 @@ class _Detail extends HookConsumerWidget {
       expand: false,
       child: Column(
         key: const ValueKey(_List),
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 8,
         children: [
@@ -671,7 +683,12 @@ class _Detail extends HookConsumerWidget {
             vmShare: vmShareOf(machine, tile),
             saysSize: sheet ? 12 : FontSizes.xs,
           ),
-          _List(groups: groups, onOpen: (project) => opened.value = project),
+          _Rows(
+            child: _List(
+              groups: groups,
+              onOpen: (project) => opened.value = project,
+            ),
+          ),
         ],
       ),
     );
@@ -1082,6 +1099,7 @@ class _ProjectDetail extends StatelessWidget {
     ];
     final sheet = Popover.inSheet(context);
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
@@ -1097,14 +1115,32 @@ class _ProjectDetail extends StatelessWidget {
           when: when,
           onMeasure: onMeasure,
         ),
-        _List(
-          groups: [_Group(MachineGroup.work, '', '', lines)],
-          headless: true,
-          subdued: !sheet,
+        _Rows(
+          child: _List(
+            groups: [_Group(MachineGroup.work, '', '', lines)],
+            headless: true,
+            subdued: !sheet,
+          ),
         ),
       ],
     );
   }
+}
+
+/// A detail's rows, under its head and bar: on the window's panel they
+/// scroll in the room those leave, once they're taller, with no scrollbar,
+/// as the wheel and a drag glide everywhere (the owner, machine-r2 n25;
+/// L211). In the phone's sheet, which scrolls whole and hands a pull down
+/// past its top to the sheet, they stand in it as they are.
+class _Rows extends StatelessWidget {
+  const _Rows({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Popover.inSheet(context)
+      ? child
+      : Flexible(child: GlideScrollView(scrollbar: false, child: child));
 }
 
 /// A detail's title row (design page 24's `.dh`): its title, when it was

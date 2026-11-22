@@ -62,8 +62,13 @@ class GlideScrollView extends HookWidget {
     this.controller,
     this.physics,
     this.opensAtEnd = false,
+    this.scrollbar = true,
     this.child,
   });
+
+  /// Whether it shows the app's scrollbar as it scrolls; a list with no
+  /// need of one, as Machine's under its totals, shows none (L211).
+  final bool scrollbar;
 
   final Axis scrollDirection;
   final EdgeInsetsGeometry? padding;
@@ -79,7 +84,7 @@ class GlideScrollView extends HookWidget {
   Widget build(BuildContext context) {
     final own = useWheelGlideController(opensAtEnd: opensAtEnd);
     final child = this.child;
-    return SingleChildScrollView(
+    final view = SingleChildScrollView(
       scrollDirection: scrollDirection,
       padding: padding,
       controller: controller ?? own,
@@ -87,6 +92,11 @@ class GlideScrollView extends HookWidget {
       child: child != null && SelectionContainer.maybeOf(context) != null
           ? SelectionLines(child: child)
           : child,
+    );
+    if (scrollbar) return view;
+    return ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      child: view,
     );
   }
 }

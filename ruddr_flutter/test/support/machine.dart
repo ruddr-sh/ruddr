@@ -20,10 +20,15 @@ import 'phone.dart';
 // open them and read them.
 
 /// Starts the app on [backend] in a desktop window the size of the shell
-/// page's, at the time its figures were read, and lets the machine's first
-/// reading reach the status bar.
-Future<void> showDesktop(WidgetTester tester, FakeBackend backend) async {
+/// page's, or [window], at the time its figures were read, and lets the
+/// machine's first reading reach the status bar.
+Future<void> showDesktop(
+  WidgetTester tester,
+  FakeBackend backend, {
+  Size? window,
+}) async {
   setDesktopDrawingSize(tester);
+  if (window != null) tester.view.physicalSize = window;
   await pumpApp(
     tester,
     backend: backend,

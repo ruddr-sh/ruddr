@@ -246,6 +246,64 @@ void main() {
   );
 
   testWidgets(
+    "Given This PC's Machine on Memory in a window 1280 by 560, its rows scrolled down a notch under its tiles and bar, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of the window.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showDesktop(
+        tester,
+        page24Backend(MachineDrawn.pc, MachineDrawn.pcDisk),
+        window: const Size(1280, 560),
+      );
+      await openMachinePanel(tester, findGlyph(Glyphs.ram));
+      await turnWheel(
+        tester,
+        tester.getCenter(inMachinePanel(find.text('AGENTS'))),
+        100,
+      );
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      final size = await captureWindow(
+        tester,
+        'machine-page24-mem-scrolled.light',
+      );
+
+      expect(size, const Size(1280, 560));
+    },
+  );
+
+  testWidgets(
+    "Given This PC's Machine on Memory in a window 1280 by 560, its rows scrolled down a notch under its tiles and bar, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of the window.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showDesktop(
+        tester,
+        page24Backend(MachineDrawn.pc, MachineDrawn.pcDisk),
+        window: const Size(1280, 560),
+      );
+      await openMachinePanel(tester, findGlyph(Glyphs.ram));
+      await turnWheel(
+        tester,
+        tester.getCenter(inMachinePanel(find.text('AGENTS'))),
+        100,
+      );
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      final size = await captureWindow(
+        tester,
+        'machine-page24-mem-scrolled.dark',
+      );
+
+      expect(size, const Size(1280, 560));
+    },
+  );
+
+  testWidgets(
     "Given This PC's Machine on Disk, as design page 24's #d-disk draws it, in the light theme, "
     'when the window is captured, '
     "then the capture is the size of a desktop drawing.",

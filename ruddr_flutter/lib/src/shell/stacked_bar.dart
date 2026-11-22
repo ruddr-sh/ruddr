@@ -155,9 +155,12 @@ class MachineBigBar extends StatelessWidget {
                         ),
                       ),
                     ),
+                    // Its line starts 9 under the bracket's top, as the
+                    // page's `.brk em` stands in the bracket's span: just
+                    // under its line, clear of it (machine-r2 n24; L211).
                     Positioned(
                       left: 0,
-                      top: 9,
+                      top: 4 + 9,
                       width: math.max(width, 1),
                       child: Text(
                         says,
