@@ -210,6 +210,30 @@ final class CodeReviewed extends CodeRow {
   Object get id => ('reviewed', change.id);
 }
 
+/// A generated file folded into one divider (S160): how many lines its
+/// one change removes and adds, which a click opens, its lines read then.
+final class CodeGenerated extends CodeRow {
+  const CodeGenerated(super.file, this.changes);
+
+  final List<ReviewChange> changes;
+
+  /// How many lines it folds.
+  int get lines =>
+      changes.fold(0, (sum, change) => sum + change.oldCount + change.newCount);
+
+  /// What names it among what the code opened.
+  String get key => generatedKeyOf(file);
+
+  @override
+  double get height => codeFoldHeight;
+
+  @override
+  Object get id => ('generated', file.path);
+}
+
+/// What names generated [file]'s divider among what the code opened.
+String generatedKeyOf(ReviewFile file) => 'generated:${file.path}';
+
 /// A definition's peek as it opens (A102; page 4's `.peek`): where the name
 /// is defined, and its lines from [first] with their tokens by their
 /// numbers there, an SDK's definition its one line; whether its file is
@@ -300,7 +324,10 @@ final class CodeLine extends CodeRow {
 /// The rows of [sections], each file's head first with [heads], as a lens
 /// over several files shows them, and a fold between two changes that have
 /// lines between them: its lines in its place once [opened] holds them, by
-/// its key, while [growing] grows them open, by its key, of the way.
+/// its key, while [growing] grows them open, by its key, of the way. A
+/// generated file stands folded into one divider (S160), after its head in
+/// a lens, until [unfolded] names it, by its key, and its lines are read;
+/// its one change holds its hunks, with a fold where their numbers jump.
 ///
 /// A change of [marked] stands folded into its divider, unless [unfolded]
 /// names it; one [folding] holds folds into it, as far as it says.
@@ -315,9 +342,49 @@ List<CodeRow> codeRowsOf(
   ({Object under, CodePeekRead read, double grown})? peek,
 }) {
   final rows = <CodeRow>[];
+  void foldOf(CodeFold fold) {
+    switch ((opened[fold.key], growing)) {
+      case (final read?, (final key, final grown))
+          when key == fold.key && grown < 1:
+        rows.add(CodeOpening(fold.file, fold.linesOf(read), grown));
+      case (final read?, _):
+        for (final line in fold.linesOf(read)) {
+          rows.add(CodeLine(fold.file, null, line, first: false));
+        }
+      case (null, _):
+        rows.add(fold);
+    }
+  }
+
   void linesOf(ReviewFile file, ReviewChange change, {double folded = 0}) {
-    for (final (at, line) in change.lines.indexed) {
+    final lines = change.lines;
+    var run = 0;
+    int? lastOld;
+    int? lastNew;
+    for (final (at, line) in lines.indexed) {
+      // A generated file's one change holds all its hunks (S160): where
+      // their lines' numbers jump, the lines between them fold.
+      final jumps =
+          (line.newLine != null &&
+              lastNew != null &&
+              line.newLine! - lastNew > 1) ||
+          (line.oldLine != null &&
+              lastOld != null &&
+              line.oldLine! - lastOld > 1);
+      if (jumps) {
+        if (_foldBetween(
+              file,
+              ReviewChange(id: change.id, lines: lines.sublist(run, at)),
+              ReviewChange(id: change.id, lines: lines.sublist(at)),
+            )
+            case final fold?) {
+          foldOf(fold);
+        }
+        run = at;
+      }
       rows.add(CodeLine(file, change, line, first: at == 0, folded: folded));
+      lastOld = line.oldLine ?? lastOld;
+      lastNew = line.newLine ?? lastNew;
     }
   }
 
@@ -332,21 +399,30 @@ List<CodeRow> codeRowsOf(
         ),
       );
     }
+    if (file.generated) {
+      final key = generatedKeyOf(file);
+      final read = changes.any((change) => change.lines.isNotEmpty);
+      switch (growing) {
+        // Opening from its divider once its lines are read, as a click on
+        // it does.
+        case (final growing, final grown)
+            when growing == key && grown < 1 && read:
+          rows.add(
+            CodeOpening(file, [
+              for (final change in changes) ...change.lines,
+            ], grown),
+          );
+          continue;
+        case _ when !read || !unfolded.contains(key):
+          rows.add(CodeGenerated(file, changes));
+          continue;
+      }
+    }
     ReviewChange? before;
     for (final change in changes) {
       if (before != null) {
         if (_foldBetween(file, before, change) case final fold?) {
-          switch ((opened[fold.key], growing)) {
-            case (final read?, (final key, final grown))
-                when key == fold.key && grown < 1:
-              rows.add(CodeOpening(file, fold.linesOf(read), grown));
-            case (final read?, _):
-              for (final line in fold.linesOf(read)) {
-                rows.add(CodeLine(file, null, line, first: false));
-              }
-            case (null, _):
-              rows.add(fold);
-          }
+          foldOf(fold);
         }
       }
       final reviewed = marked.contains(change.id);
@@ -562,6 +638,19 @@ bool foldsIn(CodeRow row, CodeLines lines) {
           final at? => at >= lines.first && at <= lines.last,
           null => false,
         },
+      );
+    // Its lines unread, it folds every line of its file.
+    case CodeGenerated(:final changes)
+        when changes.every((change) => change.lines.isEmpty):
+      return true;
+    case CodeGenerated(:final changes):
+      return changes.any(
+        (change) => change.lines.any(
+          (line) => switch (numberAt(line, lines.side)) {
+            final at? => at >= lines.first && at <= lines.last,
+            null => false,
+          },
+        ),
       );
     default:
       return false;
@@ -1234,6 +1323,10 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
         onOpen: () => widget.onOpen(reviewed),
       ),
     ),
+    final CodeGenerated generated => ReviewFoldRow(
+      generated,
+      onOpen: () => widget.onOpen(generated),
+    ),
     // Growing open, its lines from its top, cut at its foot.
     final CodeOpening opening => ClipRect(
       child: OverflowBox(
@@ -1379,7 +1472,7 @@ class ReviewFoldRow extends StatelessWidget {
     this.symbol,
   });
 
-  /// A [CodeFold] or a [CodeReviewed].
+  /// A [CodeFold], a [CodeReviewed] or a [CodeGenerated].
   final CodeRow fold;
   final VoidCallback onOpen;
 
@@ -1394,11 +1487,13 @@ class ReviewFoldRow extends StatelessWidget {
     final (count, reviewed) = switch (fold) {
       CodeFold(:final lines) => (lines, false),
       CodeReviewed(:final lines) => (lines, true),
+      CodeGenerated(:final lines) => (lines, false),
       _ => (0, false),
     };
     final words = [
       '$count ${count == 1 ? 'line' : 'lines'}',
       if (reviewed) 'reviewed',
+      if (fold is CodeGenerated) 'generated',
     ].join(', ');
     final symbol = this.symbol;
     return Semantics(
@@ -2070,6 +2165,10 @@ class ReviewPhoneCode extends StatelessWidget {
         symbol: language.symbolOf(reviewed.file, reviewed.change),
         onOpen: () => onOpen(reviewed),
       ),
+    ),
+    final CodeGenerated generated => SizedBox(
+      height: codeFoldHeight,
+      child: ReviewFoldRow(generated, onOpen: () => onOpen(generated)),
     ),
     // Growing open from its divider's height to its lines' whole height,
     // its lines from its top, cut at its foot, as the desktop's grows.

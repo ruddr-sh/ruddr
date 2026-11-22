@@ -735,29 +735,7 @@ Review reviewOf(wire.ReviewView view, wire.ReviewState state) => Review(
         generated: file.generated,
         binary: file.binary,
         changes: List.unmodifiable([
-          for (final change in file.changes)
-            ReviewChange(
-              id: change.id,
-              oldStart: change.oldStart,
-              oldCount: change.oldCount,
-              newStart: change.newStart,
-              newCount: change.newCount,
-              commits: List.unmodifiable(change.commits),
-              lines: List.unmodifiable([
-                for (final line in change.lines)
-                  ReviewLine(
-                    kind: switch (line.kind) {
-                      wire.ReviewLineKind.added => ReviewLineKind.added,
-                      wire.ReviewLineKind.removed => ReviewLineKind.removed,
-                      _ => ReviewLineKind.context,
-                    },
-                    oldLine: line.oldLine,
-                    newLine: line.newLine,
-                    text: line.text,
-                    commit: line.commit,
-                  ),
-              ]),
-            ),
+          for (final change in file.changes) reviewChangeOf(change),
         ]),
       ),
   ]),
@@ -876,12 +854,39 @@ FilesFile filesFileOf(wire.FilesFile file) => FilesFile(
 
 /// [state] of a review as its page draws it (S115): a row of a group the app
 /// doesn't know yet stands to review.
+/// [change], a review's change as the wire tells it: a hunk with its
+/// lines, or a generated file's one change, its lines once its fold opens
+/// (S160).
+ReviewChange reviewChangeOf(wire.ReviewChange change) => ReviewChange(
+  id: change.id,
+  oldStart: change.oldStart,
+  oldCount: change.oldCount,
+  newStart: change.newStart,
+  newCount: change.newCount,
+  commits: List.unmodifiable(change.commits),
+  lines: List.unmodifiable([
+    for (final line in change.lines)
+      ReviewLine(
+        kind: switch (line.kind) {
+          wire.ReviewLineKind.added => ReviewLineKind.added,
+          wire.ReviewLineKind.removed => ReviewLineKind.removed,
+          _ => ReviewLineKind.context,
+        },
+        oldLine: line.oldLine,
+        newLine: line.newLine,
+        text: line.text,
+        commit: line.commit,
+      ),
+  ]),
+);
+
 ReviewState reviewStateOf(wire.ReviewState state) {
   ReviewRow rowOf(wire.ReviewRow row) => ReviewRow(
     key: row.key,
     group: switch (row.group) {
       wire.ReviewGroup.waitingOnYou => ReviewGroup.waitingOnYou,
       wire.ReviewGroup.reviewed => ReviewGroup.reviewed,
+      wire.ReviewGroup.generated => ReviewGroup.generated,
       _ => ReviewGroup.toReview,
     },
     changes: row.changes,

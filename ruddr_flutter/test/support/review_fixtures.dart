@@ -674,7 +674,8 @@ abstract final class FoldersReview {
 /// team's of [source] and [title]: standing with [marked] reviewed, the
 /// commits [since] your review by their keys, and the files [waiting] on
 /// you; each file and commit waiting on you while it's one of those, to
-/// review while a change of it is left, else reviewed.
+/// review while a change of it is left, else reviewed, generated code apart
+/// as the server counts it ([reviewRowOf]).
 Review reviewInFolders({
   required PageId page,
   required List<ReviewFolder> folders,
@@ -687,15 +688,19 @@ Review reviewInFolders({
   List<String> since = const [],
   Set<String> waiting = const {},
 }) {
-  ReviewRow rowOf(String key, List<String> changes) => ReviewRow(
-    key: key,
-    group: waiting.contains(key)
-        ? ReviewGroup.waitingOnYou
-        : changes.every(marked.contains)
-        ? ReviewGroup.reviewed
-        : ReviewGroup.toReview,
-    changes: changes.length,
-    marked: changes.where(marked.contains).length,
+  // As the server counts them, generated code apart (S160).
+  final generated = generatedChangesOf(files);
+  ReviewRow rowOf(
+    String key,
+    List<String> changes, {
+    bool generatedFile = false,
+  }) => reviewRowOf(
+    key,
+    changes,
+    marked: marked,
+    generated: generated,
+    waits: waiting.contains(key),
+    generatedFile: generatedFile,
   );
   final first = folders.first;
   return Review(
@@ -717,7 +722,9 @@ Review reviewInFolders({
       since: since,
       files: [
         for (final file in files)
-          rowOf(file.path, [for (final change in file.changes) change.id]),
+          rowOf(file.path, generatedFile: file.generated, [
+            for (final change in file.changes) change.id,
+          ]),
       ],
       commits: [
         for (final commit in commits) rowOf(commit.key, commit.changes),

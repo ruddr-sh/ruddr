@@ -92,6 +92,8 @@ import 'package:ruddr_client/src/protocol/projects/project_folder.dart'
     as _izorrmay;
 import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
+import 'package:ruddr_client/src/protocol/reviews/review_change.dart'
+    as _i2v66n7j;
 import 'package:ruddr_client/src/protocol/reviews/review_event.dart'
     as _ishh68tx;
 import 'package:ruddr_client/src/protocol/reviews/review_lines.dart'
@@ -2404,6 +2406,21 @@ class EndpointReviews extends _isc.EndpointRef {
       'side': side,
       'line': line,
       'start': start,
+    },
+  );
+
+  /// Generated file [path]'s one change in review [pageId], with its lines
+  /// (S160), as its fold opens: the review's first view carries none of
+  /// them, and its language's server is never asked about it.
+  _ida.Future<_i2v66n7j.ReviewChange> generatedChange(
+    int pageId,
+    String path,
+  ) => caller.callServerEndpoint<_i2v66n7j.ReviewChange>(
+    'reviews',
+    'generatedChange',
+    {
+      'pageId': pageId,
+      'path': path,
     },
   );
 

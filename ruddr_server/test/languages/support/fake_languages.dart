@@ -9,10 +9,12 @@ import 'package:ruddr_server/src/languages/languages.dart';
 /// background, reporting its work, and with [analysisGate] too, on until
 /// that file is there; with [tokensHeld], one that answers a document's
 /// tokens, asked while it holds that text, once the gate file is there;
-/// with [logCloses], one that writes each document it closes to [log].
+/// with [logCloses], one that writes each document it closes to [log]; with
+/// [logAsks], one that writes each call on a document to it (S160).
 List<String> fakeServerCommand(
   String log, {
   bool logCloses = false,
+  bool logAsks = false,
   bool deafToShutdown = false,
   Duration? analyzes,
   String? analysisGate,
@@ -23,6 +25,7 @@ List<String> fakeServerCommand(
   '--log',
   log,
   if (logCloses) '--log-closes',
+  if (logAsks) '--log-asks',
   if (deafToShutdown) '--deaf-to-shutdown',
   if (analyzes != null) ...['--analyzes', '${analyzes.inMilliseconds}'],
   if (analysisGate != null) ...['--analysis-gate', analysisGate],
@@ -40,10 +43,12 @@ List<String> fakeServerCommand(
 /// [analysisGate] too, on until that file is there; with [tokensHeld], one
 /// that answers a document's tokens, asked while it holds that text, once
 /// the gate file is there; with [logCloses], one that writes each document
-/// it closes to [log].
+/// it closes to [log]; with [logAsks], one that writes each call on a
+/// document to it (S160).
 Language sledLanguage(
   String log, {
   bool logCloses = false,
+  bool logAsks = false,
   bool deafToShutdown = false,
   Duration? analyzes,
   String? analysisGate,
@@ -54,6 +59,7 @@ Language sledLanguage(
   command: fakeServerCommand(
     log,
     logCloses: logCloses,
+    logAsks: logAsks,
     deafToShutdown: deafToShutdown,
     analyzes: analyzes,
     analysisGate: analysisGate,

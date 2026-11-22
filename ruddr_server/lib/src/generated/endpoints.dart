@@ -3673,6 +3673,31 @@ class Endpoints extends _is.EndpointDispatch {
                     params['start'],
                   ),
         ),
+        'generatedChange': _is.MethodConnector(
+          name: 'generatedChange',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .generatedChange(
+                    session,
+                    params['pageId'],
+                    params['path'],
+                  ),
+        ),
         'lines': _is.MethodConnector(
           name: 'lines',
           params: {

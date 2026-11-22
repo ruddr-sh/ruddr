@@ -62,7 +62,8 @@ abstract class ReviewChange
 
   /// Where it starts at the base and at the head, and how many lines it
   /// holds at each, as its hunk's head says; 0 and 0 for one with no
-  /// lines.
+  /// lines. A generated file's one change (S160) starts at 0 and 0, and
+  /// counts the lines it removes and adds, as numstat does.
   int oldStart;
 
   int oldCount;
@@ -71,6 +72,8 @@ abstract class ReviewChange
 
   int newCount;
 
+  /// Its lines; none for a generated file's, until its fold opens
+  /// (S160; `reviews.generatedChange`).
   List<_ixywch6w.ReviewLine> lines;
 
   /// The commits that wrote its lines, oldest first: its own commits'

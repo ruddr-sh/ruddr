@@ -27,8 +27,9 @@ final reviewSentProvider = StreamProvider.autoDispose.family<Review, PageId>(
 /// its versions as the server sends it ([reviewSentProvider]) once its
 /// changes are read by their grammars, so that its code's first frame has
 /// their colours (A129), the one before standing meanwhile; one sent while
-/// another is read, and then another, is passed by. A review the server
-/// refuses fails it, and it stays failed.
+/// another is read, and then another, is passed by. Generated code's lines
+/// come only as it opens (S160), read then. A review the server refuses
+/// fails it, and it stays failed.
 final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>((
   ref,
   page,
@@ -44,7 +45,10 @@ final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>((
         latest = value;
         reading = reading.then((_) async {
           if (!identical(latest, value)) return;
-          await grammar.readFiles(value.files);
+          await grammar.readFiles([
+            for (final file in value.files)
+              if (!file.generated) file,
+          ]);
           if (identical(latest, value) && !read.isClosed) read.add(value);
         });
       case AsyncError(:final error, :final stackTrace):
@@ -61,7 +65,8 @@ final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>((
 /// What a review's code reads of its files' changes with their grammars
 /// (A129), as [CodeLanguage.grammar] holds it: each file's lines at each
 /// end, in runs of lines that follow on, each run read as one, before the
-/// review that holds them comes ([reviewProvider]), never as it's drawn.
+/// review that holds them comes ([reviewProvider]), or, generated code's
+/// (S160), as it opens, never as it's drawn.
 class ChangesGrammar {
   /// Each file as it was read.
   final _files = Expando<ReviewFileCode>();
@@ -394,30 +399,51 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
 /// What review [review]'s code shows from [place]: what you picked, else,
 /// [whole] as given the window, the first unit of a team's on its Units
 /// (S131), else the first file of the list, as its groups order them; null
-/// for nothing, docked with nothing picked.
+/// for nothing, docked with nothing picked. Generated code never opens by
+/// itself (S160): a unit of it alone, or its file, is passed by, and a
+/// review of nothing else opens on its list.
 ReviewShows? shownOf(Review review, ReviewPlace place, {required bool whole}) {
   if (place.shows case final shows?) return shows;
   if (!whole) return null;
   if (place.keyedIn(review) == ReviewKey.units) {
-    if (unitsInListOrder(review).firstOrNull case final unit?) {
+    if (unitsInListOrder(
+          review,
+        ).where((unit) => !unitGeneratedOf(review, unit)).firstOrNull
+        case final unit?) {
       return ReviewUnitShows(unit.key);
     }
   }
-  return switch (filesInListOrder(review).firstOrNull) {
+  return switch (filesInListOrder(
+    review,
+  ).where((file) => !file.generated).firstOrNull) {
     final file? => ReviewFileShows(file.path),
     null => null,
   };
 }
 
 /// Where unit [unit] of a team's review stands, its row's group (S131), as
-/// its files' rows stand: Waiting on you while one of them does, Reviewed
-/// once each is, else To review.
+/// its files' rows stand, generated code's left out (S160): Waiting on you
+/// while one of them does, Reviewed once each is, else To review. One of
+/// generated code alone stands Generated until each of its changes is
+/// marked: you never looked at it.
 ReviewGroup unitGroupOf(Review review, ReviewUnit unit) {
   final groups = {for (final row in review.state.files) row.key: row.group};
-  final of = [
+  final files = [
     for (final file in review.files)
-      if (file.folderKey == unit.key) groups[file.path] ?? ReviewGroup.toReview,
+      if (file.folderKey == unit.key) file,
   ];
+  final of = [
+    for (final file in files)
+      if (!file.generated) groups[file.path] ?? ReviewGroup.toReview,
+  ];
+  if (of.isEmpty && files.isNotEmpty) {
+    final marked = review.state.marked;
+    return files.every(
+          (file) => file.changes.every((change) => marked.contains(change.id)),
+        )
+        ? ReviewGroup.reviewed
+        : ReviewGroup.generated;
+  }
   if (of.contains(ReviewGroup.waitingOnYou)) return ReviewGroup.waitingOnYou;
   if (of.isNotEmpty && of.every((group) => group == ReviewGroup.reviewed)) {
     return ReviewGroup.reviewed;
@@ -425,17 +451,25 @@ ReviewGroup unitGroupOf(Review review, ReviewUnit unit) {
   return ReviewGroup.toReview;
 }
 
-/// [review]'s units in its list's order: Waiting on you, To review, then
-/// Reviewed, each in the order they were added.
+/// [review]'s units in its list's order: Waiting on you, To review,
+/// Reviewed, then Generated, each in the order they were added.
 List<ReviewUnit> unitsInListOrder(Review review) => [
   for (final group in ReviewGroup.values)
     for (final unit in review.units)
       if (unitGroupOf(review, unit) == group) unit,
 ];
 
-/// How many of [review]'s files unit [unit]'s patch holds.
-int unitFilesOf(Review review, ReviewUnit unit) =>
-    review.files.where((file) => file.folderKey == unit.key).length;
+/// How many of [review]'s files unit [unit]'s patch holds, generated code
+/// left out (S160).
+int unitFilesOf(Review review, ReviewUnit unit) => review.files
+    .where((file) => file.folderKey == unit.key && !file.generated)
+    .length;
+
+/// Whether unit [unit]'s patch holds generated code alone (S160).
+bool unitGeneratedOf(Review review, ReviewUnit unit) {
+  final files = review.files.where((file) => file.folderKey == unit.key);
+  return files.isNotEmpty && files.every((file) => file.generated);
+}
 
 /// Where [unit] stands, as its row's second line says it (round 3's
 /// `.ct-r .sub`): in review, done for a light unit, which no reviewer
@@ -457,7 +491,9 @@ String unitStandsOf(ReviewUnit unit) => switch (unit.status) {
 
 /// A unit's row's second line (round 3's `.ct-r .sub`): its member, where
 /// it stands, then, in Waiting on you, that your note was answered, else
-/// how many files its patch holds, so far while it's worked on.
+/// how many files its patch holds, so far while it's worked on, generated
+/// code's left out; one of generated code alone says so in its count's
+/// place (S160).
 String unitLineOf(Review review, ReviewUnit unit) {
   final files = unitFilesOf(review, unit);
   return [
@@ -465,6 +501,8 @@ String unitLineOf(Review review, ReviewUnit unit) {
     unitStandsOf(unit),
     if (unitGroupOf(review, unit) == ReviewGroup.waitingOnYou)
       'your note answered'
+    else if (unitGeneratedOf(review, unit))
+      'generated'
     else if (unit.status == UnitStatus.working)
       '${_count(files, 'file')} so far'
     else
@@ -472,8 +510,8 @@ String unitLineOf(Review review, ReviewUnit unit) {
   ].join(' · ');
 }
 
-/// [review]'s files in its list's order: Waiting on you, To review, then
-/// Reviewed, each in the review's order.
+/// [review]'s files in its list's order: Waiting on you, To review,
+/// Reviewed, then Generated (S160), each in the review's order.
 List<ReviewFile> filesInListOrder(Review review) {
   final groups = {for (final row in review.state.files) row.key: row.group};
   return [
@@ -495,10 +533,11 @@ class ReviewSection {
   final int? round;
 }
 
-/// What [review]'s code shows for [shows], by file in the review's order:
-/// a file's every change; a commit's, the changes it wrote lines in; a
-/// unit's, its files' every change (S131); Since your review's, those of
-/// the commits since; Landed since main's, those that landed (S131).
+/// What [review]'s code shows for [shows], by file in the review's order,
+/// generated code's after the others' (S160): a file's every change; a
+/// commit's, the changes it wrote lines in; a unit's, its files' every
+/// change (S131); Since your review's, those of the commits since; Landed
+/// since main's, those that landed (S131).
 List<ReviewSection> sectionsOf(Review review, ReviewShows shows) {
   // A unit's file's, the round of its patch the review reads.
   ReviewSection sectionOf(ReviewFile file, List<ReviewChange> changes) =>
@@ -530,15 +569,31 @@ List<ReviewSection> sectionsOf(Review review, ReviewShows shows) {
       takes = (file, _) => review.ofTeam && file.folderKey.isEmpty;
   }
   return [
-    for (final file in review.files)
-      if ([
-            for (final change in file.changes)
-              if (takes(file, change)) change,
-          ]
-          case final changes when changes.isNotEmpty)
-        sectionOf(file, changes),
+    for (final generated in [false, true])
+      for (final file in review.files)
+        if (file.generated == generated)
+          if ([
+                for (final change in file.changes)
+                  if (takes(file, change)) change,
+              ]
+              case final changes when changes.isNotEmpty)
+            sectionOf(file, changes),
   ];
 }
+
+/// The sections of [sections], what the code shows for [shows], whose
+/// changes count, as what's left, where you are and Space's next do
+/// (S160): a file's own, generated or not; in a lens over several files,
+/// those of the files that aren't generated code.
+List<ReviewSection> countedOf(
+  List<ReviewSection> sections,
+  ReviewShows? shows,
+) => shows is ReviewFileShows
+    ? sections
+    : [
+        for (final section in sections)
+          if (!section.file.generated) section,
+      ];
 
 /// The commits whose lines a lens keeps bright, the others' faded, by
 /// their keys ([ReviewCommit.key]), a line's in its file's folder
@@ -597,9 +652,13 @@ ReviewChange? stepIn(
 }
 
 /// The file after [path] in [review]'s order with a change left once
-/// [marked] are, round from the last to the first; null for none.
+/// [marked] are, round from the last to the first, generated code passed
+/// by (S160); null for none.
 ReviewFile? nextFileLeft(Review review, String path, Set<String> marked) {
-  final files = review.files;
+  final files = [
+    for (final file in review.files)
+      if (!file.generated || file.path == path) file,
+  ];
   final from = files.indexWhere((file) => file.path == path);
   for (var step = 1; step <= files.length; step++) {
     final file = files[(from + step) % files.length];
@@ -619,16 +678,17 @@ String reviewTitleOf(Review review) =>
 
 /// What follows its title given the window: a chat's work's folders and
 /// files, as `2 folders · 4 files`; a team's units and files, as
-/// `4 units in flight · 61 files` (S131); else its head and how many
-/// commits, as `74271bd · 15 commits`.
+/// `4 units in flight · 61 files` (S131), generated code's files left out
+/// (S160); else its head and how many commits, as `74271bd · 15 commits`.
 String reviewHeadOf(Review review) {
+  final files = review.files.where((file) => !file.generated).length;
   if (review.ofTeam) {
     return '${_count(review.units.length, 'unit')} in flight · '
-        '${_count(review.files.length, 'file')}';
+        '${_count(files, 'file')}';
   }
   if (review.ofWork) {
     return '${foldersLabel(review.folders.length)} · '
-        '${_count(review.files.length, 'file')}';
+        '${_count(files, 'file')}';
   }
   return '${shortSha(review.head)} · ${_count(review.commits.length, 'commit')}';
 }

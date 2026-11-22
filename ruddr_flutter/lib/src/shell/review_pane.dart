@@ -158,6 +158,17 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   final _reading = <String>{};
   String? _growing;
 
+  /// The generated files whose lines were read as they opened (S160), read
+  /// by their grammars before they open, by their one change's id, which
+  /// keys its content; and those being read.
+  final _generated = <String, ReviewFile>{};
+  final _generatedReading = <String>{};
+
+  /// The generated file shown alone that the code opened by itself, as a
+  /// click on its row asks, and its change: each pick, and each new head
+  /// that changes it, once.
+  (ReviewShows?, String?)? _generatedShown;
+
   /// What the code shows, as the last build read it, which a peek stands
   /// over ([CodePeeks]; A102).
   ReviewShows? _shown;
@@ -797,9 +808,82 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           _growing = key;
         });
         unawaited(_foldIn.forward(from: 0));
+      case CodeGenerated(:final file):
+        return _openGenerated(file);
       default:
     }
   }
+
+  /// Opens generated [file] (S160), growing its lines open from its
+  /// divider: its one change's lines read from the server first, the
+  /// review having none of them, and by its grammar. One being read stays
+  /// as it is, and one read before opens at once.
+  Future<void> _openGenerated(ReviewFile file) async {
+    final key = generatedKeyOf(file);
+    final id = file.changes.firstOrNull?.id;
+    if (id == null || _generatedReading.contains(id)) return;
+    if (!_generated.containsKey(id)) {
+      setState(() => _generatedReading.add(id));
+      // Taken before the server answers: the pane may be gone by then.
+      final backend = ref.read(backendProvider);
+      final grammar = ref.read(changesGrammarProvider);
+      try {
+        final change = await backend.reviewGeneratedChange(
+          widget.page,
+          file.path,
+        );
+        if (!mounted) return;
+        final read = file.withChanges([change]);
+        await grammar.readFiles([read]);
+        if (!mounted) return;
+        final ids = {
+          for (final each
+              in ref.read(reviewProvider(widget.page)).value?.files ??
+                  const <ReviewFile>[])
+            for (final change in each.changes) change.id,
+        };
+        // What a new head changed no longer stands.
+        _generated
+          ..removeWhere((id, _) => !ids.contains(id))
+          ..[id] = read;
+      } catch (error, stack) {
+        _toNoteOnceOpen = false;
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'ruddr',
+            context: ErrorDescription(
+              "while opening a review's generated file",
+            ),
+          ),
+        );
+        return;
+      } finally {
+        if (mounted) setState(() => _generatedReading.remove(id));
+      }
+    }
+    if (!mounted || _unfolded.contains(key)) return;
+    setState(() {
+      _unfolded.add(key);
+      _growing = key;
+    });
+    unawaited(_foldIn.forward(from: 0));
+  }
+
+  /// [sections] with each generated file's lines that were read as it
+  /// opened (S160), in place of its change, which carries none.
+  List<ReviewSection> _withGenerated(List<ReviewSection> sections) => [
+    for (final section in sections)
+      switch (section.file.changes.firstOrNull?.id) {
+        final id? when section.file.generated && _generated.containsKey(id) =>
+          ReviewSection(_generated[id]!, [
+            for (final change in section.changes)
+              if (change.id == id) _generated[id]!.changes.single else change,
+          ], round: section.round),
+        _ => section,
+      },
+  ];
 
   Future<void> _openFold(CodeFold fold) async {
     final key = fold.key;
@@ -976,7 +1060,21 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _scrollFor(shows);
     final sections = review == null || shows == null
         ? const <ReviewSection>[]
-        : sectionsOf(review, shows);
+        : _withGenerated(sectionsOf(review, shows));
+    // What's left, where you are and Space's next count (S160).
+    final counted = countedOf(sections, shows);
+    // A generated file shown alone, as a click on its row picks it, opens
+    // by itself, once the frame is drawn.
+    final alone = shows is ReviewFileShows ? sections.singleOrNull?.file : null;
+    final shownAlone = (shows, alone?.changes.firstOrNull?.id);
+    if (shownAlone != _generatedShown) {
+      _generatedShown = shownAlone;
+      if (alone != null && alone.generated) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _shown == shows) unawaited(_openGenerated(alone));
+        });
+      }
+    }
     final marked = review?.state.marked ?? const <String>{};
     // The folds opened at their file's head, the last growing open; the
     // changes reviewed folded but those you opened again, those just
@@ -1043,7 +1141,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       peek: peekSettled(peek),
     );
     _settledOffsets = codeOffsetsOf(_settled);
-    final standing = standingIn(sections, marked, place.at);
+    final standing = standingIn(counted, marked, place.at);
     // A pick of the place takes the code to the change in front of you,
     // and the panel's to the note it shows, once laid out, and once the
     // review and its notes are here to go to.
@@ -1150,7 +1248,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       final head = _CodeHead(
         review: review,
         shows: shows,
-        sections: sections,
+        sections: counted,
         marked: marked,
         language: _language,
         onBack: expanded ? null : places.back,
@@ -1174,7 +1272,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           if (event is KeyDownEvent &&
               event.logicalKey == LogicalKeyboardKey.space &&
               review != null) {
-            _markAndGo(review, sections);
+            _markAndGo(review, counted);
             return KeyEventResult.handled;
           }
           // F12 opens the definition of the name the pointer rests on, as
@@ -1272,14 +1370,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                           left: standing.left,
                           onStep: (by) {
                             final to = stepIn(
-                              sections,
+                              counted,
                               marked,
                               standing.at?.id,
                               by,
                             );
                             if (to != null) places.go(to.id);
                           },
-                          onMarkAndGo: () => _markAndGo(review, sections),
+                          onMarkAndGo: () => _markAndGo(review, counted),
                         ),
                       ),
                     ),
@@ -1381,6 +1479,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             onFile: places.showFile,
             onCommit: places.showCommit,
             onUnit: places.showUnit,
+            onMark: (changes) => unawaited(_mark(changes, true)),
           );
     final Widget body = LayoutBuilder(
       builder: (context, room) {
@@ -1430,7 +1529,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         review: review,
         notes: notes,
         shows: shows,
-        sections: sections,
+        sections: counted,
         rows: rows,
         marked: marked,
         threads: standingOfPage.threads,

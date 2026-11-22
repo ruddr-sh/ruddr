@@ -9,10 +9,12 @@ import '../model/state.dart' show Stand, StateKind;
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/tip.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import 'chat_avatar.dart';
@@ -39,7 +41,11 @@ const _phoneFile = 13.5;
 /// A review's list (round 2's `.ct`): Files and Commits as its keys, then
 /// Waiting on you, To review and Reviewed, each under its heading with how
 /// many it holds, while it holds any, Reviewed folded until a click opens
-/// it. Each row leads with its marker as Today and Next's do (design page
+/// it; then, at its foot, Generated, folded too (S160): generated files,
+/// and the commits and units of generated code alone not marked yet, its
+/// heading marking every change of them left ([onMark]), its rows saying
+/// Generated in their count's place, but a file's, which counts its own.
+/// Each row leads with its marker as Today and Next's do (design page
 /// 8, *Markers*): dotted while a thread on it waits on you, empty to
 /// review, checked once reviewed; then its file's name and folder, or its
 /// commit's subject; then how many of its changes are left, or a dot while
@@ -62,6 +68,7 @@ class ReviewList extends HookWidget {
     required this.onFile,
     required this.onCommit,
     required this.onUnit,
+    required this.onMark,
   });
 
   final Review review;
@@ -72,9 +79,13 @@ class ReviewList extends HookWidget {
   final ValueChanged<String> onCommit;
   final ValueChanged<String> onUnit;
 
+  /// Marks the changes it names reviewed: those left of Generated's rows.
+  final ValueChanged<List<String>> onMark;
+
   @override
   Widget build(BuildContext context) {
     final reviewedOpen = useState(false);
+    final generatedOpen = useState(false);
     // On the phone, its rows a finger's height (round 2's `.phone .ct-r`).
     final phone = FormFactor.of(context) == FormFactor.phone;
     final rows = switch (keyed) {
@@ -132,6 +143,7 @@ class ReviewList extends HookWidget {
       }
       final row = byKey[key];
       final group = row?.group ?? ReviewGroup.toReview;
+      final isFile = keyed == ReviewKey.files;
       final selected = switch (shows) {
         ReviewFileShows(:final path) => path == key,
         ReviewCommitShows(:final commit) =>
@@ -140,7 +152,7 @@ class ReviewList extends HookWidget {
       };
       final Widget name;
       final String label;
-      if (keyed == ReviewKey.files) {
+      if (isFile) {
         final file = review.fileAt(key);
         final fileName = FileName(
           name: file?.name ?? key,
@@ -193,11 +205,36 @@ class ReviewList extends HookWidget {
         label: label,
         group: group,
         left: row?.left ?? 0,
+        // A generated file's row, which stands apart whatever its marks,
+        // checked once each of its changes is.
+        done: isFile && row != null && row.changes > 0 && row.left == 0,
+        // A commit's of generated code alone says so in its count's place.
+        generatedCount: !isFile && group == ReviewGroup.generated,
         selected: selected,
-        onTap: () => keyed == ReviewKey.files ? onFile(key) : onCommit(key),
+        onTap: () => isFile ? onFile(key) : onCommit(key),
         child: name,
       );
     }
+
+    // The changes left of Generated's rows, which its heading marks.
+    final marked = review.state.marked;
+    List<String> leftOf(List<String> keys) => [
+      for (final key in keys)
+        for (final change in switch (keyed) {
+          ReviewKey.files => [
+            for (final change
+                in review.fileAt(key)?.changes ?? const <ReviewChange>[])
+              change.id,
+          ],
+          ReviewKey.commits => review.commitOf(key)?.changes ?? const [],
+          ReviewKey.units => [
+            for (final file in review.files)
+              if (file.folderKey == key)
+                for (final change in file.changes) change.id,
+          ],
+        })
+          if (!marked.contains(change)) change,
+    ];
 
     // A chat's work's rows of a group stand by their folder, in its order,
     // each folder's under its head (round 3's `.ct-f`), as a team's stand
@@ -268,9 +305,22 @@ class ReviewList extends HookWidget {
                     open: reviewedOpen.value,
                     onTap: () => reviewedOpen.value = !reviewedOpen.value,
                   )
+                else if (group == ReviewGroup.generated)
+                  _GeneratedHead(
+                    key: ValueKey(group),
+                    count: keys.length,
+                    open: generatedOpen.value,
+                    onTap: () => generatedOpen.value = !generatedOpen.value,
+                    left: leftOf(keys),
+                    onMark: onMark,
+                  )
                 else
                   ListSection(group.label, keys.length, key: ValueKey(group)),
-                if (group != ReviewGroup.reviewed || reviewedOpen.value)
+                if (switch (group) {
+                  ReviewGroup.reviewed => reviewedOpen.value,
+                  ReviewGroup.generated => generatedOpen.value,
+                  _ => true,
+                })
                   ...rowsIn(group, keys),
               ],
           ],
@@ -388,7 +438,9 @@ class ReviewFolderHead extends StatelessWidget {
 /// raised hover's ground selected, the hover's while the pointer is on it.
 /// A unit's (S131; round 3's `.ct-r.two`) is on two lines, its [child]
 /// wrapping over as many as it takes, then [sub], cut short, with
-/// [trailing], its member's face, in the count's place.
+/// [trailing], its member's face, in the count's place. In Generated
+/// (S160), its marker is checked once it's [done], and with
+/// [generatedCount] it says Generated in its count's place.
 class _Row extends HookWidget {
   const _Row({
     super.key,
@@ -398,6 +450,8 @@ class _Row extends HookWidget {
     required this.selected,
     required this.onTap,
     required this.child,
+    this.done = false,
+    this.generatedCount = false,
     this.sub,
     this.trailing,
   });
@@ -405,6 +459,8 @@ class _Row extends HookWidget {
   final String label;
   final ReviewGroup group;
   final int left;
+  final bool done;
+  final bool generatedCount;
   final bool selected;
   final VoidCallback onTap;
   final Widget child;
@@ -457,6 +513,7 @@ class _Row extends HookWidget {
                     ReviewGroup.waitingOnYou => Stand.on,
                     ReviewGroup.toReview => Stand.next,
                     ReviewGroup.reviewed => Stand.done,
+                    ReviewGroup.generated => done ? Stand.done : Stand.next,
                   },
                 ),
               ),
@@ -494,6 +551,11 @@ class _Row extends HookWidget {
                 trailing
               else if (group == ReviewGroup.waitingOnYou)
                 const UnreadDot()
+              else if (generatedCount)
+                Text(
+                  ReviewGroup.generated.label,
+                  style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+                )
               else if (left > 0)
                 Text(
                   '$left',
@@ -507,6 +569,68 @@ class _Row extends HookWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Generated's heading at the list's foot (S160): folded as Reviewed's is,
+/// a click opening it, and, while a change of its rows is [left], the
+/// icon that marks them all, shown as an item's actions are (shell.md):
+/// rested on, or once it's open, fading in as a hover does.
+class _GeneratedHead extends HookWidget {
+  const _GeneratedHead({
+    super.key,
+    required this.count,
+    required this.open,
+    required this.onTap,
+    required this.left,
+    required this.onMark,
+  });
+
+  final int count;
+  final bool open;
+  final VoidCallback onTap;
+  final List<String> left;
+  final ValueChanged<List<String>> onMark;
+
+  /// What its icon says.
+  static const markLabel = 'Mark generated files reviewed';
+
+  @override
+  Widget build(BuildContext context) {
+    final hovered = useState(false);
+    final heading = FoldingSection(
+      name: ReviewGroup.generated.label,
+      count: count,
+      open: open,
+      onTap: onTap,
+    );
+    if (left.isEmpty) return heading;
+    return MouseRegion(
+      onEnter: (_) => hovered.value = true,
+      onExit: (_) => hovered.value = false,
+      child: Row(
+        children: [
+          Expanded(child: heading),
+          StateFade(
+            on: hovered.value || open,
+            builder: (context, t, child) => t == 0
+                ? const SizedBox.shrink()
+                : Opacity(opacity: t, child: child),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8, right: 4),
+              child: Tip(
+                tip: markLabel,
+                child: IconButtonGhost(
+                  glyph: Glyphs.check,
+                  label: markLabel,
+                  onPressed: () => onMark(left),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

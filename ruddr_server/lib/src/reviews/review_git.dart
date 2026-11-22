@@ -176,13 +176,16 @@ final class ReviewGit {
   }
 
   /// The diff from [from] to [to], its files and their hunks, only of
-  /// [paths] when given.
+  /// [paths] when given, pathspecs as git takes them; with [hunks] false,
+  /// its files alone, their statuses, paths and blobs, none of their lines
+  /// read (S160).
   Future<List<DiffFile>> diff(
     String folder,
     String from,
     String to, {
     List<String>? paths,
     int context = 3,
+    bool hunks = true,
   }) async {
     final args = [
       ...diffArguments.where((arg) => !arg.startsWith('--unified=')),
@@ -198,8 +201,47 @@ final class ReviewGit {
       '--no-abbrev',
       ...args,
     ]);
+    if (!hunks) return parseDiff(raw, '');
     final patch = await _out(folder, ['diff', ...args]);
     return parseDiff(raw, patch);
+  }
+
+  /// The commits [range] holds that changed each of [paths], each from
+  /// the repository's top, by its path, the oldest first, as one `git log`
+  /// finds them (S160): a renamed file's under the path each commit named
+  /// it by, its paths at both ends asked.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<Map<String, List<String>>> touchedBy(
+    String folder,
+    String range,
+    List<String> paths,
+  ) async {
+    if (paths.isEmpty) return const {};
+    final out = await _out(folder, [
+      'log',
+      '--topo-order',
+      '--reverse',
+      '--no-renames',
+      '--format=%x1e%H',
+      '--name-only',
+      '-z',
+      range,
+      '--',
+      for (final path in paths) ':(top,literal)$path',
+    ]);
+    final touched = <String, List<String>>{};
+    // Each commit: its separator, its sha and a NUL, then a newline and
+    // its paths, each ended by a NUL.
+    for (final record in out.split('\x1e')) {
+      final [sha, ...paths] = record.split('\x00');
+      if (sha.isEmpty) continue;
+      for (final path in paths) {
+        final name = path.startsWith('\n') ? path.substring(1) : path;
+        if (name.isNotEmpty) (touched[name] ??= []).add(sha);
+      }
+    }
+    return touched;
   }
 
   /// The commit each line of [path] at the end of [range] came from, by
@@ -241,6 +283,75 @@ final class ReviewGit {
   }
 
   static final _blameHead = RegExp(r'^([0-9a-f]{40}) \d+ (\d+)(?: \d+)?$');
+
+  /// The paths of the files [commit] holds, each from its repository's
+  /// top (S160).
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<List<String>> pathsAt(String folder, String commit) async => [
+    for (final path in (await _out(folder, [
+      'ls-tree',
+      '-r',
+      '-z',
+      '--full-tree',
+      '--name-only',
+      commit,
+    ])).split('\x00'))
+      if (path.isNotEmpty) path,
+  ];
+
+  /// Which of [paths], each from the repository's top, [commit] holds with
+  /// a line that [pattern], an extended regular expression, matches among
+  /// their first [within] lines, as `git grep` finds them, binary files
+  /// left out (S160).
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<Set<String>> headedAt(
+    String folder,
+    String commit,
+    List<String> paths, {
+    required String pattern,
+    required int within,
+  }) async {
+    final prefix = '$commit:';
+    final headed = <String>{};
+    // So many at a time that their arguments stay well within the system's
+    // room for them.
+    for (var start = 0; start < paths.length; start += _pathsAtOnce) {
+      final result = await _run(folder, [
+        'grep',
+        '--full-name',
+        '--color=never',
+        '-z',
+        '-n',
+        '-I',
+        '-E',
+        '-e',
+        pattern,
+        commit,
+        '--',
+        for (final path in paths.skip(start).take(_pathsAtOnce))
+          ':(top,literal)$path',
+      ]);
+      // 1 is none found.
+      if (result.exitCode == 1) continue;
+      if (result.exitCode != 0) {
+        throw ReviewGitException('git grep: ${'${result.stderr}'.trim()}');
+      }
+      // Each line found: <commit>:<path>, NUL, its number, NUL, its text.
+      for (final line in '${result.stdout}'.split('\n')) {
+        final parts = line.split('\x00');
+        if (parts.length < 3 || !parts[0].startsWith(prefix)) continue;
+        final number = int.tryParse(parts[1]);
+        if (number != null && number <= within) {
+          headed.add(parts[0].substring(prefix.length));
+        }
+      }
+    }
+    return headed;
+  }
+
+  static const _pathsAtOnce = 2000;
 
   /// [path]'s text at [commit]; null for a commit or file it lacks, and
   /// for a folder's path, whose listing `git show` would print.
@@ -735,12 +846,14 @@ final class ReviewGit {
 
   /// Each file the diff from [from] to [to] changes, renames found, with
   /// its lines added and removed, a binary one's none: by its path at
-  /// [to], and a renamed one's at [from].
+  /// [to], and a renamed one's at [from]; only of [paths] when given,
+  /// pathspecs as git takes them.
   Future<List<({String path, String? from, int added, int removed})>> numstat(
     String folder,
     String from,
-    String to,
-  ) async {
+    String to, {
+    List<String>? paths,
+  }) async {
     final out = await _out(folder, [
       'diff',
       '--numstat',
@@ -750,6 +863,7 @@ final class ReviewGit {
       '--no-textconv',
       from,
       to,
+      if (paths != null) ...['--', ...paths],
     ]);
     final parts = out.split('\x00');
     final files = <({String path, String? from, int added, int removed})>[];

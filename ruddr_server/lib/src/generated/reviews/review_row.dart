@@ -47,6 +47,8 @@ abstract class ReviewRow
 
   _ida7mh3n.ReviewGroup group;
 
+  /// How many of its changes it counts, and of those how many you marked:
+  /// a file's every change; a commit's, generated code's left out (S160).
   int changes;
 
   int marked;

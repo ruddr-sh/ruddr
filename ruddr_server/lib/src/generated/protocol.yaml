@@ -150,6 +150,7 @@ reviews:
   - seen:
   - definition:
   - hover:
+  - generatedChange:
   - lines:
 roles:
   - list:

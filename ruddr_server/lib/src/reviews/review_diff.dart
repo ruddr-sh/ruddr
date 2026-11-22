@@ -241,15 +241,6 @@ List<DiffHunk> _hunksOf(List<String> block) {
   return hunks;
 }
 
-/// Whether [path] is a generated file, which a review keeps apart, folded:
-/// one in a `generated/` folder, or a `*.g.dart` or `*.freezed.dart`.
-bool isGenerated(String path) {
-  final parts = path.split('/');
-  return parts.take(parts.length - 1).contains('generated') ||
-      path.endsWith('.g.dart') ||
-      path.endsWith('.freezed.dart');
-}
-
 /// Whether two of [file]'s changes are alike: the same lines, and the same
 /// three lines around them, so their ids need the lines further above
 /// them ([changeIdsOf]).

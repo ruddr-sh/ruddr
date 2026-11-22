@@ -23,6 +23,11 @@ enum ReviewGroup implements _isc.SerializableModel {
 
   /// None left.
   reviewed,
+
+  /// Generated code (S160), apart, folded: a generated file, whatever its
+  /// marks or notes; a commit of generated code alone until each of its
+  /// changes is marked.
+  generated,
   unknown;
 
   static ReviewGroup fromJson(String name) {
@@ -33,6 +38,8 @@ enum ReviewGroup implements _isc.SerializableModel {
         return ReviewGroup.toReview;
       case 'reviewed':
         return ReviewGroup.reviewed;
+      case 'generated':
+        return ReviewGroup.generated;
       case 'unknown':
         return ReviewGroup.unknown;
       default:

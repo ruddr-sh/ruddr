@@ -638,6 +638,11 @@ abstract interface class Backend {
   /// commits since your review start after it.
   Future<void> seeReview(PageId page);
 
+  /// Generated file [path]'s one change in review [page], with its lines,
+  /// as its fold opens (S160's reviews.generatedChange): the review carries
+  /// none of them.
+  Future<ReviewChange> reviewGeneratedChange(PageId page, String path);
+
   /// The lines [from] to [to] of review [page]'s file at [path], at its
   /// [side] (S117's reviews.lines), as a fold between two changes opens:
   /// none past the file's end.

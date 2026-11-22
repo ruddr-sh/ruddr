@@ -17,7 +17,9 @@
 // to that file for each start, document opened or changed, shutdown and
 // exit: `start <pid> <root>`, `open <pid> <uri> <version>`,
 // `shutdown <pid>`, `exit <pid>`; with `--log-closes`, each document
-// closed too, `close <pid> <uri>`. With `--deaf-to-shutdown`, it never
+// closed too, `close <pid> <uri>`; with `--log-asks`, each document's
+// call, request or notification, as it comes, `asked <pid> <method> <uri>`
+// (S160). With `--deaf-to-shutdown`, it never
 // answers `shutdown`, and ends only at `exit` or a signal. With
 // `--analyzes <ms>`, it analyzes each document it opens in the background,
 // as Dart's server does one of a project new to it: its work's begin
@@ -41,6 +43,7 @@ import 'dart:typed_data';
 late final String? _log;
 late final bool _deafToShutdown;
 late final bool _logCloses;
+late final bool _logAsks;
 late final int? _analyzes;
 late final String? _analysisGate;
 late final ({String text, String gate})? _tokensHeld;
@@ -60,6 +63,7 @@ Future<void> main(List<String> args) async {
   _log = at >= 0 && at + 1 < args.length ? args[at + 1] : null;
   _deafToShutdown = args.contains('--deaf-to-shutdown');
   _logCloses = args.contains('--log-closes');
+  _logAsks = args.contains('--log-asks');
   final analyzes = args.indexOf('--analyzes');
   _analyzes = analyzes >= 0 ? int.parse(args[analyzes + 1]) : null;
   final gate = args.indexOf('--analysis-gate');
@@ -124,6 +128,10 @@ Future<void> _handle(Map<String, Object?> message) async {
     // The client's answer to the configuration asked.
     _configured?.complete(message['result']);
     return;
+  }
+  if (params?['textDocument'] case final Map<String, Object?> document
+      when _logAsks && '$method'.startsWith('textDocument/')) {
+    _logged('asked $pid $method ${document['uri']}');
   }
   switch (method) {
     case 'initialize':

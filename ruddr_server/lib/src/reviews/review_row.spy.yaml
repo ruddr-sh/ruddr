@@ -5,5 +5,7 @@ fields:
   ### The file's path, or the commit's sha.
   key: String
   group: ReviewGroup
+  ### How many of its changes it counts, and of those how many you marked:
+  ### a file's every change; a commit's, generated code's left out (S160).
   changes: int
   marked: int

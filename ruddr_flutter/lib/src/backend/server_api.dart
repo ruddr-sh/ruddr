@@ -372,6 +372,9 @@ abstract interface class ServerApi {
   /// `reviews.seen(pageId)`.
   Future<void> seenReview(int pageId);
 
+  /// `reviews.generatedChange(pageId, path)`.
+  Future<wire.ReviewChange> reviewGeneratedChange(int pageId, String path);
+
   /// `reviews.lines(pageId, path, side, from, to)`.
   Future<wire.ReviewLines> reviewLines(
     int pageId,
@@ -1073,6 +1076,10 @@ class ClientApi implements ServerApi {
 
   @override
   Future<void> seenReview(int pageId) => client.reviews.seen(pageId);
+
+  @override
+  Future<wire.ReviewChange> reviewGeneratedChange(int pageId, String path) =>
+      client.reviews.generatedChange(pageId, path);
 
   @override
   Future<wire.ReviewLines> reviewLines(

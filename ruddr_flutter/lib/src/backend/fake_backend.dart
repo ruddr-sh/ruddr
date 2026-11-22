@@ -4162,9 +4162,10 @@ class FakeBackend implements Backend {
           ..closeSync();
         return;
       }
-      listener.add(review);
+      listener.add(_sentOf(review));
       changes = _reviewChanges.stream
           .where((each) => each.page == page)
+          .map(_sentOf)
           .listen(listener.add);
     }
 
@@ -4176,6 +4177,74 @@ class FakeBackend implements Backend {
   /// What every watch of a review waits for, while it's set, before the
   /// server's snapshot of it comes.
   Future<void>? reviewsHeld;
+
+  /// [review] as the server sends it (S160): each generated file's one
+  /// change, as its fixture gives it, counting the lines it removes and
+  /// adds and carrying none of them, as its fold reads them
+  /// ([reviewGeneratedChange]).
+  static Review _sentOf(Review review) {
+    if (!review.files.any((file) => file.generated)) return review;
+    return Review(
+      page: review.page,
+      source: review.source,
+      url: review.url,
+      title: review.title,
+      branch: review.branch,
+      baseBranch: review.baseBranch,
+      base: review.base,
+      head: review.head,
+      files: [
+        for (final file in review.files)
+          if (file.generated)
+            file.withChanges([_generatedOf(file, lines: false)])
+          else
+            file,
+      ],
+      commits: review.commits,
+      state: review.state,
+      code: review.code,
+      folders: review.folders,
+      units: review.units,
+    );
+  }
+
+  /// Generated [file]'s one change, as the server counts it, with its
+  /// lines when [lines].
+  static ReviewChange _generatedOf(ReviewFile file, {required bool lines}) {
+    final change = file.changes.single;
+    int count(ReviewLineKind kind) =>
+        change.lines.where((line) => line.kind == kind).length;
+    return ReviewChange(
+      id: change.id,
+      oldCount: count(ReviewLineKind.removed),
+      newCount: count(ReviewLineKind.added),
+      lines: lines ? change.lines : const [],
+      commits: change.commits,
+    );
+  }
+
+  /// Each generated file whose one change was read, in order, by its path.
+  final reviewGeneratedRead = <String>[];
+
+  /// What the next reads of a generated file's change wait for before the
+  /// server answers them, in order, as from a slow server.
+  final reviewGeneratedWait = <Future<void>>[];
+
+  /// Generated file [path]'s one change with its lines, as the server's
+  /// `reviews.generatedChange` reads it (S160); a file the review holds no
+  /// generated code at is refused, in its words.
+  @override
+  Future<ReviewChange> reviewGeneratedChange(PageId page, String path) async {
+    reviewGeneratedRead.add(path);
+    await _waitFirst(reviewGeneratedWait);
+    final file = _reviews[page]?.files
+        .where((file) => file.path == path && file.generated)
+        .firstOrNull;
+    if (file == null) {
+      throw Refused('the review holds no generated file $path');
+    }
+    return _generatedOf(file, lines: true);
+  }
 
   /// Review [page] as the server reads it now.
   Review? reviewOf(PageId page) => _reviews[page];
@@ -4253,28 +4322,27 @@ class FakeBackend implements Backend {
   }
 
   /// Marks [changes] of review [page], or takes their marks back, as the
-  /// server does: each file's and commit's row counts its marks again, and
-  /// one with none left is reviewed, but while a thread on it waits on you.
+  /// server does: each file's and commit's row counts its marks again
+  /// ([reviewRowOf]), a thread on it that waits on you staying.
   Future<void> _marking(PageId page, List<String> changes, bool marked) async {
     final review = _reviews[page];
     if (review == null) throw Refused('no review ${page.value}');
     final state = review.state;
     final marks = {...state.marked};
     marked ? marks.addAll(changes) : marks.removeAll(changes);
-    ReviewRow counted(ReviewRow row, Iterable<String> of) {
-      final all = of.toList();
-      final done = all.where(marks.contains).length;
-      return ReviewRow(
-        key: row.key,
-        group: row.group == ReviewGroup.waitingOnYou
-            ? row.group
-            : done == all.length
-            ? ReviewGroup.reviewed
-            : ReviewGroup.toReview,
-        changes: all.length,
-        marked: done,
-      );
-    }
+    final generated = generatedChangesOf(review.files);
+    ReviewRow counted(
+      ReviewRow row,
+      Iterable<String> of, {
+      bool file = false,
+    }) => reviewRowOf(
+      row.key,
+      of.toList(),
+      marked: marks,
+      generated: generated,
+      waits: row.group == ReviewGroup.waitingOnYou,
+      generatedFile: file && (review.fileAt(row.key)?.generated ?? false),
+    );
 
     tellReview(
       review.standing(
@@ -4286,7 +4354,7 @@ class FakeBackend implements Backend {
           changed: state.changed,
           files: [
             for (final row in state.files)
-              counted(row, [
+              counted(row, file: true, [
                 for (final change
                     in review.fileAt(row.key)?.changes ??
                         const <ReviewChange>[])
@@ -4924,3 +4992,49 @@ class FakeBackend implements Backend {
     return null;
   }
 }
+
+/// A review's row of a file or a commit, [key], of [changes], with [marked]
+/// reviewed, as the server counts it (S115, S160): a [generatedFile] stands
+/// Generated whatever its marks, counting each of its changes; another
+/// counts its changes outside [generated], generated code's, and stands
+/// Waiting on you while it [waits], else To review while a change it counts
+/// is left, else Reviewed; but one of generated code alone stands Generated
+/// until each of its changes is marked.
+ReviewRow reviewRowOf(
+  String key,
+  List<String> changes, {
+  required Set<String> marked,
+  required Set<String> generated,
+  bool waits = false,
+  bool generatedFile = false,
+}) {
+  final counted = generatedFile
+      ? changes
+      : [
+          for (final change in changes)
+            if (!generated.contains(change)) change,
+        ];
+  return ReviewRow(
+    key: key,
+    group: generatedFile
+        ? ReviewGroup.generated
+        : waits
+        ? ReviewGroup.waitingOnYou
+        : counted.isEmpty && changes.isNotEmpty
+        ? changes.every(marked.contains)
+              ? ReviewGroup.reviewed
+              : ReviewGroup.generated
+        : counted.every(marked.contains)
+        ? ReviewGroup.reviewed
+        : ReviewGroup.toReview,
+    changes: counted.length,
+    marked: counted.where(marked.contains).length,
+  );
+}
+
+/// The ids of [files]' changes of generated code (S160).
+Set<String> generatedChangesOf(Iterable<ReviewFile> files) => {
+  for (final file in files)
+    if (file.generated)
+      for (final change in file.changes) change.id,
+};

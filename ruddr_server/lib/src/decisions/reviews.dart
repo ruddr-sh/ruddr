@@ -1440,6 +1440,7 @@ final class ReviewService {
         pathOf: read.pathOf,
         childOf: read.childOf,
         sources: read.sources,
+        generated: read.generated,
       );
       _tell(
         pageId,
@@ -2482,6 +2483,67 @@ final class ReviewService {
     );
   }
 
+  /// Generated file [path]'s one change in review [pageId], a path
+  /// carrying its folder ([ReviewFile.path]), with its lines (S160): its
+  /// diff read now, as its fold opens, at the ends the review was read at,
+  /// never blamed nor given to its language's server. Its lines are its
+  /// hunks', in order, each with the three lines around it; the view's
+  /// change carries none of them.
+  ///
+  /// Throws [AgentException]: `notFound` for no such review; `invalid` for
+  /// a file it doesn't hold as generated code, or one git can't read.
+  Future<ReviewChange> generatedChange(int pageId, String path) async {
+    await _reviewOf(pageId);
+    return _inReview(pageId, () async {
+      final read = await _readOf(pageId);
+      final file = read.view.files
+          .where((file) => file.path == path && file.generated)
+          .firstOrNull;
+      final source = read.sources
+          .where((source) => source.key == file?.folder)
+          .firstOrNull;
+      if (file == null || source == null) {
+        throw DecisionService._invalid(
+          'the review holds no generated file $path',
+        );
+      }
+      String localOf(String path) =>
+          source.key.isEmpty ? path : path.substring(source.key.length + 1);
+      final local = localOf(file.path);
+      final List<DiffFile> diff;
+      try {
+        diff = await _git.diff(
+          source.folder,
+          source.base,
+          source.at,
+          paths: [
+            for (final each in [
+              local,
+              if (file.from case final from?) localOf(from),
+            ])
+              ':(top,literal)$each',
+          ],
+        );
+      } on ReviewGitException catch (error) {
+        throw DecisionService._invalid('$path can\'t be read: $error');
+      }
+      return file.changes.single.copyWith(
+        lines: [
+          for (final hunk
+              in diff.where((each) => each.path == local).firstOrNull?.hunks ??
+                  const <DiffHunk>[])
+            for (final line in hunk.lines)
+              ReviewLine(
+                kind: line.kind,
+                oldLine: line.oldLine,
+                newLine: line.newLine,
+                text: line.text,
+              ),
+        ],
+      );
+    });
+  }
+
   /// The lines [from] to [to], from 1, of the file at [path] in review
   /// [pageId]'s folder it's in, a path carrying its folder
   /// ([ReviewFile.path]), from its top, at its [side] (S117): its text
@@ -2539,7 +2601,10 @@ final class ReviewService {
     final last = to < all.length ? to : all.length;
     final shown = from <= last ? all.sublist(from - 1, last) : <String>[];
     var tokens = const <ReviewToken>[];
-    if (shown.isNotEmpty && _decisions.languages.of(path) != null) {
+    // A generated file's are never asked of its server (S160).
+    if (shown.isNotEmpty &&
+        _decisions.languages.of(path) != null &&
+        !_generatedAt(pageId, source, path, local, text)) {
       try {
         final read = await _readingAt(
           pageId,
@@ -2607,9 +2672,33 @@ final class ReviewService {
       return null;
     }
     if (text == null) return null;
+    // A generated file's server is never asked about it (S160).
+    if (_generatedAt(pageId, source, named, local, text)) return null;
     final read = await _readingAt(pageId, source, local, side, text, ask);
     if (read == null) return null;
     return (source: source, folders: read.folders, answer: read.answer);
+  }
+
+  /// Whether the file at [path] of review [pageId], a path carrying its
+  /// folder, [local] in [source], holding [text], is generated code
+  /// (S160): as the review's file of that path at either end says, else by
+  /// its folder's rules and its header, the rules every repository takes
+  /// before the review's first read.
+  bool _generatedAt(
+    int pageId,
+    _Source source,
+    String path,
+    String local,
+    String text,
+  ) {
+    final read = _read[pageId];
+    for (final file in read?.view.files ?? const <ReviewFile>[]) {
+      if (file.path == path || file.from == path) return file.generated;
+    }
+    return (read?.generated[source.key] ?? GeneratedCode.always).holds(
+          local,
+        ) ||
+        GeneratedCode.headed(text);
   }
 
   /// What [ask] asks of [text], the file at [path] in [source] at its
@@ -3176,12 +3265,14 @@ final class ReviewService {
     final commits = <ReviewCommit>[];
     final pathOf = <String, String>{};
     final childOf = <String, Map<String, String>>{};
+    final generated = <String, GeneratedCode>{};
     for (final source in sources) {
       final read = await _computeIn(pageId, row, source);
       files.addAll(read.files);
       commits.addAll(read.commits);
       pathOf.addAll(read.pathOf);
       childOf[source.key] = read.childOf;
+      generated[source.key] = read.generated;
     }
     final first = sources.firstOrNull;
     return _ReadReview(
@@ -3220,21 +3311,24 @@ final class ReviewService {
       pathOf: pathOf,
       childOf: childOf,
       sources: sources,
+      generated: generated,
     );
   }
 
   /// [source]'s part of review [pageId], [row]: its files and their
   /// changes, each line with the commit that wrote or removed it, and its
   /// commits, what isn't committed last as its own (S130), each keyed by
-  /// [source]'s key. A chat's work leaves out the files another chat's
-  /// tools wrote there ([_leftOutIn]), and then the commits that wrote
-  /// nothing else.
+  /// [source]'s key; and what its repository sets apart as generated code
+  /// (S160), each file's [ReviewFile.generated]. A chat's work leaves out
+  /// the files another chat's tools wrote there ([_leftOutIn]), and then
+  /// the commits that wrote nothing else.
   Future<
     ({
       List<ReviewFile> files,
       List<ReviewCommit> commits,
       Map<String, String> pathOf,
       Map<String, String> childOf,
+      GeneratedCode generated,
     })
   >
   _computeIn(int pageId, Review row, _Source source) async {
@@ -3242,6 +3336,12 @@ final class ReviewService {
     final List<DiffFile> files;
     final List<GitCommit> commits;
     final Set<String> leftOut;
+    final GeneratedCode generated;
+    // Generated code's files, by their paths in [folder], none of their
+    // lines read (S160): how many each adds and removes, and the commits
+    // that changed it.
+    final generatedFiles = <String, ({int added, int removed})>{};
+    final Map<String, List<String>> touched;
     try {
       // Only a chat's work leaves another's files out.
       leftOut = row.source != ReviewSource.branch
@@ -3260,11 +3360,73 @@ final class ReviewService {
                       ) ??
                       ChatWork.none(),
                 );
+      bool kept(DiffFile file) =>
+          !leftOut.contains(file.path) &&
+          (file.from == null || !leftOut.contains(file.from));
+      // Its files first, none of their lines: a generated one's diff is
+      // read only as it opens ([generatedChange]).
+      final listed = [
+        for (final file in await _git.diff(
+          folder,
+          source.base,
+          source.at,
+          hunks: false,
+        ))
+          if (kept(file)) file,
+      ];
+      generated = GeneratedCode.of(
+        [
+          ...await _git.pathsAt(folder, source.at),
+          for (final file in listed) ...[file.path, ?file.from],
+        ],
+        review: await _git.show(folder, source.at, '.review.yaml'),
+      );
+      final headed = await _headedIn(folder, source, [
+        for (final file in listed)
+          if (!generated.holds(file.path)) file,
+      ]);
+      final apart = [
+        for (final file in listed)
+          if (generated.holds(file.path) || headed.contains(file.path)) file,
+      ];
+      final read = {
+        for (final file in await _git.diff(
+          folder,
+          source.base,
+          source.at,
+          paths: apart.isEmpty
+              ? null
+              : [
+                  ':/',
+                  for (final file in apart)
+                    for (final path in [file.path, ?file.from])
+                      ':(exclude,top,literal)$path',
+                ],
+        ))
+          file.path: file,
+      };
+      final apartPaths = [
+        for (final file in apart) ...[file.path, ?file.from],
+      ];
+      if (apart.isNotEmpty) {
+        final counted = {
+          for (final file in await _git.numstat(
+            folder,
+            source.base,
+            source.at,
+            paths: [for (final path in apartPaths) ':(top,literal)$path'],
+          ))
+            file.path: (added: file.added, removed: file.removed),
+        };
+        for (final file in apart) {
+          generatedFiles[file.path] =
+              counted[file.path] ?? (added: 0, removed: 0);
+        }
+      }
+      touched = await _git.touchedBy(folder, source.range, apartPaths);
       files = [
-        for (final file in await _git.diff(folder, source.base, source.at))
-          if (!leftOut.contains(file.path) &&
-              (file.from == null || !leftOut.contains(file.from)))
-            file,
+        for (final file in listed)
+          if (generatedFiles.containsKey(file.path)) file else ?read[file.path],
       ];
       // A PR's as gh lists them, with its authors' names there, those
       // base..head holds alone: a list from before its base moved keeps
@@ -3307,7 +3469,23 @@ final class ReviewService {
       blamed.addAll(
         await Future.wait([
           for (final file in files.skip(start).take(_blamesAtOnce))
-            _blameOf(folder, range, file, shas, childOf),
+            // Generated code is never blamed (S160): its one change's
+            // commits are those that changed it.
+            if (generatedFiles.containsKey(file.path))
+              Future.value((
+                added: const <int, String>{},
+                removed: const <int, String>{},
+                touching: [
+                  for (final commit in commits)
+                    if ({
+                      ...?touched[file.path],
+                      ...?touched[file.from],
+                    }.contains(commit.sha))
+                      commit.sha,
+                ],
+              ))
+            else
+              _blameOf(folder, range, file, shas, childOf),
         ]),
       );
     }
@@ -3341,13 +3519,16 @@ final class ReviewService {
       final blame = blamed[index];
       final changes = <ReviewChange>[];
       if (file.hunks.isEmpty) {
+        // A generated file's one change, marked whole, holds the lines it
+        // removes and adds, as numstat counts them (S160).
+        final counted = generatedFiles[file.path];
         changes.add(
           ReviewChange(
             id: ids.single,
             oldStart: 0,
-            oldCount: 0,
+            oldCount: counted?.removed ?? 0,
             newStart: 0,
-            newCount: 0,
+            newCount: counted?.added ?? 0,
             lines: const [],
             commits: blame.touching,
           ),
@@ -3403,7 +3584,7 @@ final class ReviewService {
             _ => ReviewFileStatus.changed,
           },
           from: file.status == 'R' ? source.pathOf(file.from!) : null,
-          generated: isGenerated(file.path),
+          generated: generatedFiles.containsKey(file.path),
           binary: file.binary,
           changes: changes,
         ),
@@ -3445,7 +3626,29 @@ final class ReviewService {
       ],
       pathOf: pathOf,
       childOf: childOf,
+      generated: generated,
     );
+  }
+
+  /// Which of [files], of [source] read in [folder], are headed as
+  /// generated code ([GeneratedCode.headed]) at the end they're read at:
+  /// a removed one at its base, the others at the head.
+  Future<Set<String>> _headedIn(
+    String folder,
+    _Source source,
+    List<DiffFile> files,
+  ) async {
+    Future<Set<String>> at(String commit, bool removed) => _git.headedAt(
+      folder,
+      commit,
+      [
+        for (final file in files)
+          if ((file.status == 'D') == removed) file.path,
+      ],
+      pattern: GeneratedCode.headerPattern,
+      within: GeneratedCode.headerLines,
+    );
+    return {...await at(source.at, false), ...await at(source.base, true)};
   }
 
   /// Which of [shas] wrote [file]'s lines over [range]: its added lines' by
@@ -3499,8 +3702,9 @@ final class ReviewService {
 
   /// Review [pageId]'s state now: your marks on its changes at its head,
   /// the commits since your review, its notes whose lines changed since
-  /// their commits, and each file's and commit's group; a chat's work's
-  /// per folder (S130), its commits by their keys.
+  /// their commits, and each file's and commit's group, generated code
+  /// apart and left out of a commit's count (S160); a chat's work's per
+  /// folder (S130), its commits by their keys.
   Future<ReviewState> _stateOf(int pageId) async {
     final read = _read[pageId]!;
     final page = _pages._rows[pageId]!;
@@ -3534,11 +3738,32 @@ final class ReviewService {
         since.add(source.commitKey(sha));
       }
     }
-    ReviewGroup groupOf(List<String> changes, bool waits) => waits
-        ? ReviewGroup.waitingOnYou
-        : changes.any((change) => !marked.contains(change))
-        ? ReviewGroup.toReview
-        : ReviewGroup.reviewed;
+    // Generated code's changes, which no count holds (S160).
+    final generated = {
+      for (final file in read.view.files)
+        if (file.generated)
+          for (final change in file.changes) change.id,
+    };
+    // A commit's changes outside generated code.
+    List<String> countedOf(List<String> changes) => [
+      for (final change in changes)
+        if (!generated.contains(change)) change,
+    ];
+    // A commit of generated code alone stands apart until each of its
+    // changes is marked: you never looked at it.
+    ReviewGroup groupOf(List<String> changes, bool waits) {
+      if (waits) return ReviewGroup.waitingOnYou;
+      final counted = countedOf(changes);
+      if (counted.isEmpty && changes.isNotEmpty) {
+        return changes.every(marked.contains)
+            ? ReviewGroup.reviewed
+            : ReviewGroup.generated;
+      }
+      return counted.any((change) => !marked.contains(change))
+          ? ReviewGroup.toReview
+          : ReviewGroup.reviewed;
+    }
+
     final first = read.sources.firstOrNull;
     return ReviewState(
       pageId: pageId,
@@ -3557,27 +3782,32 @@ final class ReviewService {
           if ([for (final change in file.changes) change.id] case final changes)
             ReviewRow(
               key: file.path,
-              group: groupOf(
-                changes,
-                waiting.any(
-                  (note) => note.file == file.path || note.file == file.from,
-                ),
-              ),
+              // A generated file stands apart whatever its marks or notes.
+              group: file.generated
+                  ? ReviewGroup.generated
+                  : groupOf(
+                      changes,
+                      waiting.any(
+                        (note) =>
+                            note.file == file.path || note.file == file.from,
+                      ),
+                    ),
               changes: changes.length,
               marked: changes.where(marked.contains).length,
             ),
       ],
       commits: [
         for (final commit in read.view.commits)
-          ReviewRow(
-            key: commit.key ?? commit.sha,
-            group: groupOf(
-              commit.changes,
-              waitingOn.contains(commit.key ?? commit.sha),
+          if (countedOf(commit.changes) case final counted)
+            ReviewRow(
+              key: commit.key ?? commit.sha,
+              group: groupOf(
+                commit.changes,
+                waitingOn.contains(commit.key ?? commit.sha),
+              ),
+              changes: counted.length,
+              marked: counted.where(marked.contains).length,
             ),
-            changes: commit.changes.length,
-            marked: commit.changes.where(marked.contains).length,
-          ),
       ],
       // A finding's too, as its unit's next round moves its lines (S131).
       changed: await _changedIn(pageId, [
@@ -4043,6 +4273,7 @@ final class _ReadReview {
     required this.pathOf,
     required this.childOf,
     required this.sources,
+    required this.generated,
   });
 
   final ReviewView view;
@@ -4057,6 +4288,10 @@ final class _ReadReview {
 
   /// The folders it was read in, as they were then.
   final List<_Source> sources;
+
+  /// What each folder's repository sets apart as generated code (S160), by
+  /// the folder's key.
+  final Map<String, GeneratedCode> generated;
 }
 
 /// What a read of a chat's work's folders took of it (S130): the tops of

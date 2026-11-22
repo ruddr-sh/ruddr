@@ -83,8 +83,14 @@ abstract class ReviewFile
   /// A renamed file's path at the base.
   String? from;
 
-  /// Whether it's generated (`generated/`, `*.g.dart`, `*.freezed.dart`):
-  /// it stands apart, folded.
+  /// Whether it's generated code (S160): by the patterns of the adapters
+  /// its repository's files switch on, those every repository takes and
+  /// its `.review.yaml`'s, or by the header its generator wrote in its
+  /// first lines. It stands apart, folded and not counted, and its
+  /// language's server is never asked about it. Its diff is read only as
+  /// its fold opens (`reviews.generatedChange`): it has one change, marked
+  /// whole, keyed by its paths and blobs as a change with no lines is,
+  /// whose commits are those that changed it, never blamed.
   bool generated;
 
   /// Whether git reads it as binary: its one change has no lines.

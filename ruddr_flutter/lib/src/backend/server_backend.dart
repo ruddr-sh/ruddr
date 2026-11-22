@@ -1458,6 +1458,10 @@ final class ServerBackend implements Backend {
   Future<void> seeReview(PageId page) => _api.seenReview(page.value);
 
   @override
+  Future<ReviewChange> reviewGeneratedChange(PageId page, String path) async =>
+      reviewChangeOf(await _api.reviewGeneratedChange(page.value, path));
+
+  @override
   Future<ReviewLinesRead> reviewLines(
     PageId page,
     String path,

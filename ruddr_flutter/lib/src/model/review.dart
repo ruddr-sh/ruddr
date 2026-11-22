@@ -117,11 +117,15 @@ bool tokensEqual(CodeTokens a, CodeTokens b) =>
 
 /// Where a file or a commit of a review stands, its list's group (review.md,
 /// *Its list, a column at the code's left*): a thread on its lines whose last
-/// word is the agent's, unread; changes of it you haven't marked; none left.
+/// word is the agent's, unread; changes of it you haven't marked; none left;
+/// generated code, apart and folded at the list's foot (S160): a generated
+/// file whatever its marks, a commit or a unit of generated code alone until
+/// each of its changes is marked.
 enum ReviewGroup {
   waitingOnYou('Waiting on you'),
   toReview('To review'),
-  reviewed('Reviewed');
+  reviewed('Reviewed'),
+  generated('Generated');
 
   const ReviewGroup(this.label);
 
@@ -256,13 +260,30 @@ class ReviewFile {
   /// A renamed file's path at the base.
   final String? from;
 
-  /// Whether it's generated code, as `*.g.dart`.
+  /// Whether it's generated code, as `*.g.dart` or Serverpod's client
+  /// (S160): it stands apart, folded, and no count holds it. It has one
+  /// change, marked whole, whose lines the review carries none of: they're
+  /// read as its fold opens (S160's `reviews.generatedChange`).
   final bool generated;
   final bool binary;
   final List<ReviewChange> changes;
 
   /// Its name, as its row leads with it: `sync_streams.dart`.
   String get name => path.split('/').last;
+
+  /// It with [changes] for its own, as a generated file's one change with
+  /// its lines once its fold opens (S160).
+  ReviewFile withChanges(List<ReviewChange> changes) => ReviewFile(
+    path: path,
+    changes: List.unmodifiable(changes),
+    status: status,
+    from: from,
+    generated: generated,
+    binary: binary,
+    folderKey: folderKey,
+    folderPath: folderPath,
+    uncommitted: uncommitted,
+  );
 
   /// The key its folder gives commit [sha], as the review's state names
   /// its commits ([ReviewCommit.key]): the sha itself where the chat

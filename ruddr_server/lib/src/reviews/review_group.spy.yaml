@@ -10,4 +10,8 @@ values:
   - toReview
   ### None left.
   - reviewed
+  ### Generated code (S160), apart, folded: a generated file, whatever its
+  ### marks or notes; a commit of generated code alone until each of its
+  ### changes is marked.
+  - generated
   - unknown

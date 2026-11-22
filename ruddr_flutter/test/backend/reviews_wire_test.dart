@@ -206,6 +206,56 @@ void main() {
     );
 
     test(
+      'when its snapshot comes with lib/picker.g.dart, generated code standing Generated, '
+      'then the app has the file generated, its row under Generated.',
+      () async {
+        api.reviewStreams[reviewPage]!.last.add(
+          wire.ReviewEvent(
+            kind: wire.ReviewEventKind.snapshot,
+            view: viewAt(
+              first,
+              files: [
+                wire.ReviewFile(
+                  path: 'lib/picker.g.dart',
+                  status: wire.ReviewFileStatus.changed,
+                  generated: true,
+                  binary: false,
+                  changes: [pickChange()],
+                ),
+              ],
+            ),
+            state: wire.ReviewState(
+              pageId: reviewPage,
+              head: first,
+              seenHead: first,
+              marked: [],
+              since: [],
+              files: [
+                wire.ReviewRow(
+                  key: 'lib/picker.g.dart',
+                  group: wire.ReviewGroup.generated,
+                  changes: 1,
+                  marked: 0,
+                ),
+              ],
+              commits: [],
+              changed: [],
+            ),
+          ),
+        );
+        final review = await reviews.next;
+
+        expect(
+          (
+            generated: review.files.single.generated,
+            group: review.state.files.single.group,
+          ),
+          (generated: true, group: ReviewGroup.generated),
+        );
+      },
+    );
+
+    test(
       'when a state comes before its snapshot, '
       'then the app waits for the snapshot, which gives the review whole.',
       () async {
@@ -386,6 +436,68 @@ void main() {
           expect(
             (first: read.first, lines: read.lines.join(', '), head: read.head),
             (first: 2, lines: 'two, three', head: 'c2c2c2c'),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given the generated lib/picker.g.dart's one change g1, which adds its line 1, \"part of picker;\", written by c1c1c1c, as the server reads it,",
+    () {
+      late FakeApi api;
+
+      setUp(() {
+        api = FakeApi()
+          ..reviewGenerated[(
+            reviewPage,
+            'lib/picker.g.dart',
+          )] = wire.ReviewChange(
+            id: 'g1',
+            oldStart: 0,
+            oldCount: 0,
+            newStart: 0,
+            newCount: 1,
+            lines: [
+              wire.ReviewLine(
+                kind: wire.ReviewLineKind.added,
+                newLine: 1,
+                text: 'part of picker;',
+              ),
+            ],
+            commits: ['c1c1c1c'],
+          );
+      });
+
+      test(
+        'when its fold opens, '
+        'then the server is asked for its change, which comes with its line, its count and its commit.',
+        () async {
+          final change = await backendOver(api).reviewGeneratedChange(
+            const PageId(reviewPage),
+            'lib/picker.g.dart',
+          );
+
+          expect(
+            [
+              api.calls.single,
+              change.id,
+              [change.oldCount, change.newCount],
+              [
+                for (final line in change.lines)
+                  [line.kind, line.oldLine, line.newLine, line.text],
+              ],
+              change.commits,
+            ],
+            [
+              ['reviewGeneratedChange', reviewPage, 'lib/picker.g.dart'],
+              'g1',
+              [0, 1],
+              [
+                [ReviewLineKind.added, null, 1, 'part of picker;'],
+              ],
+              ['c1c1c1c'],
+            ],
           );
         },
       );
