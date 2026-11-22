@@ -22,7 +22,7 @@ const tryIt =
 void main() {
   withServerpod('A page moved', (sessionBuilder, _) {
     group(
-      'Given the page on "design" opened by the coordinator "first" at 9:00, its notes at once, its question p1 on it, your note n1 not yet given, and a second coordinator in its repository,',
+      'Given the page on "design" opened by the coordinator "first" at 9:00, its notes at once, its question p1 on it, your note n1 not yet given, the first\'s agent paused, and a second coordinator in its repository,',
       () {
         late DateTime clock;
         late DecisionWorld world;
@@ -34,8 +34,8 @@ void main() {
           clock = DateTime.utc(2026, 11, 10, 9);
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             now: () => clock,
+            typesNotes: true,
           );
           repository = await gitRepository(name: 'app');
           first = await world.coordinatorInRepository(repository);
@@ -57,6 +57,10 @@ void main() {
             markdown: tryIt,
             pageOn: '#rules',
           );
+          await world.pause(
+            first,
+            session: '5d0c7a21-0000-4000-8000-000000000157',
+          );
           await world.pages.note(
             (await world.pageRowsOf(first)).single.id!,
             version: 1,
@@ -68,7 +72,8 @@ void main() {
         });
 
         group(
-          'when the second opens design/index.html on "design" at 10:00 and each watches, the second first,',
+          'when the second opens design/index.html on "design" at 10:00, the first is back and ready, '
+          'and you note A "Docked." on its layout/p1, a decision off the page,',
           () {
             late String line;
             late Page page;
@@ -87,8 +92,15 @@ void main() {
               );
               page = (await world.pageRowsOf(first)).single;
               question = (await world.rowsOf(first)).single;
-              secondWatched = await world.decisions.nextNotes(second.token);
-              firstWatched = await world.decisions.nextNotes(first.token);
+              secondWatched = await world.nextWatch(second);
+              await world.chats.agents.resume(first.chatId);
+              final back = await world.readyBack(first.chatId);
+              await world.noteOffPage(first, topic: 'layout', text: 'Docked.');
+              firstWatched = await world.nextWatch((
+                agent: back,
+                chatId: first.chatId,
+                token: first.token,
+              ));
               Future<List<ChatItem>> chatOf(Teammate caller) async =>
                   (await world.chats.streams.page(caller.chatId)).items;
               secondChat = await chatOf(second);
@@ -109,16 +121,19 @@ void main() {
               );
             });
 
-            test('then the second\'s watch gives n1.', () {
+            test('then the second\'s agent is typed n1.', () {
               expect(
                 secondWatched,
                 'design page note n1 on #rules “Rules” · “Too hard?”',
               );
             });
 
-            test('then the first\'s watch gives nothing.', () {
-              expect(firstWatched, '');
-            });
+            test(
+              'then what is typed into the first\'s agent is that note alone.',
+              () {
+                expect(firstWatched, 'layout/p1 note n1 on A · “Docked.”');
+              },
+            );
 
             test(
               'then the page\'s card is in the second\'s chat, and no longer in the first\'s.',
@@ -163,7 +178,6 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             typesNotes: true,
           );
           repository = await gitRepository(name: 'app');
@@ -202,7 +216,8 @@ void main() {
         });
 
         group(
-          'when the second opens the page while n1 goes in, watches, and hc then takes n1,',
+          'when the second opens the page while n1 goes in, hc then takes n1, '
+          'and you note A "Docked." on its layout/p1, a decision off the page,',
           () {
             late String watched;
             late List<String> intoFirst;
@@ -221,17 +236,21 @@ void main() {
                     world.logLines.any((line) => line.contains('moves to')) ||
                     pages.any((event) => event.page?.chatId == second.chatId),
               );
-              watched = await world.decisions.nextNotes(second.token);
               release.complete();
               await opening;
               intoFirst = world.typedInto(first.agent.id);
               intoSecond = world.typedInto(second.agent.id);
               page = (await world.pageRowsOf(first)).single;
+              await world.noteOffPage(second, topic: 'layout', text: 'Docked.');
+              watched = await world.nextWatch(second);
             });
 
-            test('then the second\'s watch gives nothing.', () {
-              expect(watched, '');
-            });
+            test(
+              'then what is typed into the second\'s agent is that note alone.',
+              () {
+                expect(watched, 'layout/p1 note n1 on A · “Docked.”');
+              },
+            );
 
             test('then n1 went into the first\'s agent alone, once.', () {
               expect((intoFirst.length, intoSecond.length), (1, 0));

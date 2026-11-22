@@ -60,7 +60,6 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             languages: const Languages([Languages.dart]),
           );
           repository = await gitRepository(name: 'recorder');
@@ -377,7 +376,6 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           repository = await gitRepository(name: 'picker');
           await commitChanges(

@@ -43,7 +43,6 @@ void main() {
         setUpAll(() async {
           world = await CallWorld.start(
             sessionBuilder,
-            hold: const Duration(days: 1),
           );
           final repository = await gitRepository(name: 'app');
           caller = await world.decisions.coordinatorInRepository(repository);
@@ -118,7 +117,6 @@ void main() {
         setUpAll(() async {
           world = await CallWorld.start(
             sessionBuilder,
-            hold: const Duration(days: 1),
           );
           final repository = await gitRepository(name: 'app');
           caller = await world.decisions.coordinatorInRepository(repository);

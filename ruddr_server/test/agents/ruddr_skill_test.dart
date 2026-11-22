@@ -24,7 +24,7 @@ void main() {
       });
 
       test(
-        'then the calls it names are each unit\'s, a member\'s and a reviewer\'s, and those its rules send to: a mail, a settle and a thread\'s reply.',
+        'then the calls it names are each unit\'s, a member\'s and a reviewer\'s, and those its rules send to: a mail, a settle, a thread\'s reply and the asks to be woken.',
         () {
           expect(callsIn(skill), {
             'unit next',
@@ -35,6 +35,8 @@ void main() {
             'agent send',
             'decision settle',
             'thread reply',
+            'wake land',
+            'wake rest',
           });
         },
       );

@@ -2132,57 +2132,6 @@ void main() {
   );
 
   test(
-    "Given a queued decision note, when its command succeeds, then its request and printed result match the golden.",
-    () async {
-      final result = await cli.run(
-        ["decision", "watch"],
-        replies: ["shell/p8 note n1 on A · “Keep it docked”"],
-      );
-
-      expect(result, {
-        "code": 0,
-        "out": "shell/p8 note n1 on A · “Keep it docked”\n",
-        "err": "",
-        "requests": [
-          {
-            "path": "/decisions/nextNotes",
-            "body": {"token": "test-token"},
-          },
-        ],
-      });
-    },
-  );
-
-  test(
-    "Given a queued decision note, when its command is refused, then its request and refusal match the golden.",
-    () async {
-      final result = await cli.run(
-        ["decision", "watch"],
-        replies: [
-          {
-            "__className__": "AgentException",
-            "kind": "invalid",
-            "message": "Synthetic refusal.",
-          },
-        ],
-        status: 500,
-      );
-
-      expect(result, {
-        "code": 1,
-        "out": "refused: Synthetic refusal.\n",
-        "err": "",
-        "requests": [
-          {
-            "path": "/decisions/nextNotes",
-            "body": {"token": "test-token"},
-          },
-        ],
-      });
-    },
-  );
-
-  test(
     "Given a reply to a decision note, when its command succeeds, then its request and printed result match the golden.",
     () async {
       final result = await cli.run(
@@ -2571,57 +2520,6 @@ void main() {
           {
             "path": "/pages/drop",
             "body": {"token": "test-token", "topic": "team"},
-          },
-        ],
-      });
-    },
-  );
-
-  test(
-    "Given a queued page note, when its command succeeds, then its request and printed result match the golden.",
-    () async {
-      final result = await cli.run(
-        ["note", "wait"],
-        replies: ["team page note n3 on card “Window” in #card · “Dock it”"],
-      );
-
-      expect(result, {
-        "code": 0,
-        "out": "team page note n3 on card “Window” in #card · “Dock it”\n",
-        "err": "",
-        "requests": [
-          {
-            "path": "/decisions/nextNotes",
-            "body": {"token": "test-token"},
-          },
-        ],
-      });
-    },
-  );
-
-  test(
-    "Given a queued page note, when its command is refused, then its request and refusal match the golden.",
-    () async {
-      final result = await cli.run(
-        ["note", "wait"],
-        replies: [
-          {
-            "__className__": "AgentException",
-            "kind": "invalid",
-            "message": "Synthetic refusal.",
-          },
-        ],
-        status: 500,
-      );
-
-      expect(result, {
-        "code": 1,
-        "out": "refused: Synthetic refusal.\n",
-        "err": "",
-        "requests": [
-          {
-            "path": "/decisions/nextNotes",
-            "body": {"token": "test-token"},
           },
         ],
       });
@@ -4051,20 +3949,6 @@ void main() {
   );
 
   test(
-    "Given decision watch extra operand, when the command line is invalid, then the help of decision watch is printed with exit code 2.",
-    () async {
-      final result = await cli.run(["decision", "watch", "extra"], replies: []);
-
-      expect(result, {
-        "code": 2,
-        "out": "",
-        "err": help.command("decision", "watch"),
-        "requests": [],
-      });
-    },
-  );
-
-  test(
     "Given decision reply, when the command line is invalid, then the help of decision reply is printed with exit code 2.",
     () async {
       final result = await cli.run([
@@ -4128,20 +4012,6 @@ void main() {
         "code": 2,
         "out": "",
         "err": help.command("page", "drop"),
-        "requests": [],
-      });
-    },
-  );
-
-  test(
-    "Given note wait extra operand, when the command line is invalid, then the help of note wait is printed with exit code 2.",
-    () async {
-      final result = await cli.run(["note", "wait", "extra"], replies: []);
-
-      expect(result, {
-        "code": 2,
-        "out": "",
-        "err": help.command("note", "wait"),
         "requests": [],
       });
     },
@@ -4507,6 +4377,170 @@ void main() {
       expect(result, {
         "code": 0,
         "out": help.group("note"),
+        "err": "",
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given a unit to wait for, when wake land succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["wake", "land", "S154"],
+        replies: ["w3 · wakes you once S154's land ends"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "w3 · wakes you once S154's land ends\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/wakes/land",
+            "body": {"token": "test-token", "unit": "S154"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a unit to wait for, when wake land is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["wake", "land", "S999"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "notFound",
+            "message": "no unit S999 in your team",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: no unit S999 in your team\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/wakes/land",
+            "body": {"token": "test-token", "unit": "S999"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given an agent to wait for, when wake rest succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["wake", "rest", "chat:12"],
+        replies: ["w4 · wakes you once chat:12 rests"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "w4 · wakes you once chat:12 rests\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/wakes/rest",
+            "body": {"token": "test-token", "name": "chat:12"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given wakes that wait, when wake list succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["wake", "list"],
+        replies: [
+          "w3 · wakes you once S154's land ends\n"
+              "w4 · wakes you once chat:12 rests",
+        ],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out":
+            "w3 · wakes you once S154's land ends\n"
+            "w4 · wakes you once chat:12 rests\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/wakes/list",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a wake that waits, when wake drop succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["wake", "drop", "w3"],
+        replies: ["w3 · dropped"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "w3 · dropped\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/wakes/drop",
+            "body": {"token": "test-token", "wake": "w3"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given wake land without its unit, when the command line is invalid, then the help of wake land is printed with exit code 2.",
+    () async {
+      final result = await cli.run(["wake", "land"], replies: []);
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("wake", "land"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given wake without a subcommand, when the command line is invalid, then the wake group's help is printed with exit code 2.",
+    () async {
+      final result = await cli.run(["wake"], replies: []);
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.group("wake"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given wake help, when it runs, then the wake group's help is printed with exit code 0.",
+    () async {
+      final result = await cli.run(["wake", "--help"], replies: []);
+
+      expect(result, {
+        "code": 0,
+        "out": help.group("wake"),
         "err": "",
         "requests": [],
       });
@@ -5545,61 +5579,6 @@ void main() {
         "requests": [
           {
             "path": "/state/show",
-            "body": {"token": "test-token"},
-          },
-        ],
-      });
-    },
-  );
-
-  test(
-    "Given an empty decision poll followed by a note, when watching, then only the delivered note is printed.",
-    () async {
-      final result = await cli.run(
-        ["decision", "watch"],
-        replies: ["", "shell/p8 note n1 on A · “Dock it”"],
-      );
-
-      expect(result, {
-        "code": 0,
-        "out": "shell/p8 note n1 on A · “Dock it”\n",
-        "err": "",
-        "requests": [
-          {
-            "path": "/decisions/nextNotes",
-            "body": {"token": "test-token"},
-          },
-          {
-            "path": "/decisions/nextNotes",
-            "body": {"token": "test-token"},
-          },
-        ],
-      });
-    },
-  );
-
-  test(
-    "Given an empty page poll followed by a note, when waiting, then only the delivered page note is printed.",
-    () async {
-      final result = await cli.run(
-        ["note", "wait"],
-        replies: [
-          "",
-          "team page note n3 on card “Window” in #card · “Dock it”",
-        ],
-      );
-
-      expect(result, {
-        "code": 0,
-        "out": "team page note n3 on card “Window” in #card · “Dock it”\n",
-        "err": "",
-        "requests": [
-          {
-            "path": "/decisions/nextNotes",
-            "body": {"token": "test-token"},
-          },
-          {
-            "path": "/decisions/nextNotes",
             "body": {"token": "test-token"},
           },
         ],

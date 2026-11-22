@@ -28,6 +28,7 @@ import 'files/files_service.dart';
 import 'threads/thread_service.dart';
 import 'transcripts/transcript_service.dart';
 import 'units/units.dart';
+import 'units/wakes.dart';
 
 /// The services the endpoints share, set up by `run` (lib/server.dart), or
 /// by a test.
@@ -264,6 +265,15 @@ abstract final class RuddrServices {
       _units ?? (throw StateError('the units are not set up'));
 
   static set units(Units? units) => _units = units;
+
+  static Wakes? _wakes;
+
+  /// The agents' asks to be woken (S157). Throws [StateError] before `run`
+  /// set them up.
+  static Wakes get wakes =>
+      _wakes ?? (throw StateError('the wakes are not set up'));
+
+  static set wakes(Wakes? wakes) => _wakes = wakes;
 
   static MachineService? _machine;
 

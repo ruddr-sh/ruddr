@@ -334,10 +334,7 @@ final class TeamService {
     if (text.trim().isEmpty) {
       throw _invalid('pipe in the message: agent send $name <<\'MD\' … MD');
     }
-    final target = switch (chatNumberOf(name)) {
-      final number? => _chatNumbered(caller.chat, name, number),
-      null => _resolve(caller.chat, name),
-    };
+    final target = chatReached(caller.chat, name);
     final agent = agents.agentOf(target.id!);
     if (target.pausedAt == null &&
         (target.endedAt != null || agent == null || !agent.live)) {
@@ -652,6 +649,18 @@ final class TeamService {
     if (agent == null || !agent.live) throw _unauthorized();
     return (chat: chat, agent: agent);
   }
+
+  /// The chat [name] names for [caller], as `agent send` reaches it: the
+  /// team's member, sibling or coordinator so named ([chatNamed]), or any
+  /// chat by its number, as `chat:5` (S68); for `ruddr wake rest` too
+  /// (S157).
+  ///
+  /// Throws [AgentException] `notFound` for a name no one in the team has,
+  /// or a number no chat has; `invalid` for the caller's own.
+  Chat chatReached(Chat caller, String name) => switch (chatNumberOf(name)) {
+    final number? => _chatNumbered(caller, name, number),
+    null => _resolve(caller, name),
+  };
 
   /// The chat of [caller]'s team named [name], as `agent send` finds it,
   /// for another verb of the agents' CLI, such as `ruddr state set --who`.

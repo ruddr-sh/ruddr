@@ -1,0 +1,885 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:test/test.dart';
+
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import '../team/support/team_support.dart';
+import 'support/unit_world.dart';
+
+/// An agent's asks to be woken (S157; protocol/p1 A): no agent holds a call
+/// to wait. `ruddr wake land` asks the server to wake it once that
+/// unit of its team has landed or its land has failed, `ruddr wake rest`
+/// once the agent it names ends its turn and rests; each answers at once.
+/// The server keeps each ask and fires it once: its line is typed in as a
+/// line of a `<ruddr-watch>` message, once, after a pause or a restart too,
+/// a failed land's with its coordinator's wake. An ask for what already
+/// happened answers so and keeps nothing.
+void main() {
+  withServerpod(
+    'An agent\'s asks to be woken',
+    (sessionBuilder, _) {
+      /// The lines of [teammate]'s typed `<ruddr-watch>` messages that a
+      /// fired ask wrote, in order.
+      List<String> wakeLinesOf(UnitWorld world, Teammate teammate) => [
+        for (final lines in world.watchesOf(teammate))
+          for (final line in lines)
+            if (line.startsWith('wake w')) line,
+      ];
+
+      /// [world]'s team on the quiet team's settings, its coordinator's
+      /// project `app` landing on main as [projects] says, its unit S80
+      /// passed in round 1; returns the coordinator and its member
+      /// server-implementer.
+      Future<(Teammate, Teammate)> passedIn(
+        UnitWorld world, {
+        String projects = '',
+      }) async {
+        final coordinator = await world.coordinator();
+        final implementer = await world.member(
+          coordinator,
+          'implementer',
+          name: 'server-implementer',
+        );
+        final reviewer = await world.member(
+          coordinator,
+          'reviewer',
+          name: 'server-reviewer',
+        );
+        await File(world.teamYaml).writeAsString('''
+$quietTeam
+projects:
+  app:
+    branch: main
+$projects''');
+        await world.inReview(
+          coordinator,
+          implementer,
+          reviewer,
+          'S80',
+          round: 1,
+        );
+        await world.units.pass(reviewer.token, 'S80');
+        return (coordinator, implementer);
+      }
+
+      /// Starts [world]'s units again on a database that holds its answer
+      /// to the first write of an ask of [asker]'s, then asks with [ask],
+      /// once that ask is written: returns it, its answer still held, and
+      /// what lets that answer go (mechanics only).
+      Future<({Future<String> asking, Completer<void> release})> writeHeld(
+        UnitWorld world,
+        Teammate asker,
+        Future<String> Function() ask,
+      ) async {
+        final written = Completer<void>();
+        final release = Completer<void>();
+        addTearDown(() {
+          if (!release.isCompleted) release.complete();
+        });
+        await world.restartAnsweringAfter(() async {
+          if (written.isCompleted) return;
+          final asks = await WakeAsk.db.find(
+            sessionBuilder.build(),
+            where: (t) => t.chatId.equals(asker.chatId),
+          );
+          if (asks.isEmpty) return;
+          written.complete();
+          await release.future;
+        });
+        final asking = ask();
+        await untilDone(written.future, 'the ask written');
+        return (asking: asking, release: release);
+      }
+
+      group(
+        'Given a team whose project app lands on main, S80 passed, and the coordinator\'s ask to be woken once S80\'s land ends,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late String asked;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            (coordinator, _) = await passedIn(world);
+            asked = await world.wakes.land(coordinator.token, 'S80');
+          });
+
+          group('when S80 lands,', () {
+            late String tip;
+            late List<String> lines;
+            late String listed;
+
+            setUpAll(() async {
+              await world.units.land(coordinator.token, [
+                'S80',
+              ], message: 'feat: Add S80\'s line');
+              await world.units.lands;
+              tip = await world.git(world.repositoryOf(coordinator), [
+                'rev-parse',
+                '--short=7',
+                'main',
+              ]);
+              await world.watchWith(coordinator, 'wake w');
+              lines = wakeLinesOf(world, coordinator);
+              listed = await world.wakes.list(coordinator.token);
+            });
+
+            test(
+              'then the ask printed a wake that wakes you once S80\'s land ends.',
+              () {
+                expect(
+                  asked,
+                  matches(r"^w\d+ · wakes you once S80's land ends$"),
+                );
+              },
+            );
+
+            test(
+              'then the coordinator is typed its line once: S80 landed as its commit.',
+              () {
+                expect(lines, [
+                  'wake ${asked.split(' · ').first} · S80 landed as $tip',
+                ]);
+              },
+            );
+
+            test('then no wake of the coordinator\'s waits.', () {
+              expect(listed, 'no wakes asked');
+            });
+          });
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, checked by a check that fails with exit 3, S80 passed, its coordinator\'s state open in the app, and the coordinator\'s ask to be woken once S80\'s land ends,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late String code;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            (coordinator, _) = await passedIn(
+              world,
+              projects: '    check: exit 3\n',
+            );
+            await world.watching(coordinator);
+            code = (await world.wakes.land(
+              coordinator.token,
+              'S80',
+            )).split(' · ').first;
+          });
+
+          group('when S80\'s land fails,', () {
+            late List<String> message;
+            late List<String> lines;
+
+            setUpAll(() async {
+              await world.units.land(coordinator.token, [
+                'S80',
+              ], message: 'feat: Add S80\'s line');
+              await world.units.lands;
+              message = await world.watchWith(coordinator, 'wake $code');
+              lines = wakeLinesOf(world, coordinator);
+            });
+
+            test(
+              'then the coordinator\'s wake of the failure and the ask\'s line come in the same message.',
+              () {
+                expect(
+                  [
+                    message.any(
+                      (line) => line.startsWith(
+                        'unit S80 not landed: its check failed with exit 3',
+                      ),
+                    ),
+                    message.any(
+                      (line) => line.startsWith(
+                        'wake $code · S80 not landed: its check failed with '
+                        'exit 3',
+                      ),
+                    ),
+                  ],
+                  [true, true],
+                );
+              },
+            );
+
+            test('then the ask\'s line is typed once.', () {
+              expect(lines.length, 1);
+            });
+          });
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, S80 passed, its member server-implementer\'s ask to be woken once S80\'s land ends, and server-implementer paused,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late Teammate implementer;
+          late String code;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            (coordinator, implementer) = await passedIn(world);
+            code = (await world.wakes.land(
+              implementer.token,
+              'S80',
+            )).split(' · ').first;
+            await world.chats.pause(
+              implementer.chatId,
+              session: '5d0c7a21-0000-4000-8000-000000000157',
+            );
+          });
+
+          group(
+            'when S80 lands, and server-implementer is resumed and ready,',
+            () {
+              late List<String> whilePaused;
+              late List<String> lines;
+
+              setUpAll(() async {
+                await world.units.land(coordinator.token, [
+                  'S80',
+                ], message: 'feat: Add S80\'s line');
+                await world.units.lands;
+                whilePaused = [
+                  for (final (terminal, text, _) in sends(world.chats.core))
+                    if (terminal == implementer.agent.id &&
+                        '$text'.contains('wake $code'))
+                      '$text',
+                ];
+                await world.chats.agents.resume(implementer.chatId);
+                final back = await world.chats.readyBack(implementer.chatId);
+                final resumed = (
+                  agent: back,
+                  chatId: implementer.chatId,
+                  token: implementer.token,
+                );
+                await world.watchWith(resumed, 'wake $code');
+                lines = wakeLinesOf(world, resumed);
+              });
+
+              test('then nothing of it went in while it was paused.', () {
+                expect(whilePaused, isEmpty);
+              });
+
+              test(
+                'then its line went in once it was back and ready, once.',
+                () {
+                  expect(lines.length, 1);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, S80 passed, the coordinator\'s ask to be woken once S80\'s land ends, and the server started again,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late String code;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            (coordinator, _) = await passedIn(world);
+            code = (await world.wakes.land(
+              coordinator.token,
+              'S80',
+            )).split(' · ').first;
+            await world.restart();
+          });
+
+          group('when S80 lands,', () {
+            late List<String> lines;
+
+            setUpAll(() async {
+              await world.units.land(coordinator.token, [
+                'S80',
+              ], message: 'feat: Add S80\'s line');
+              await world.units.lands;
+              await world.watchWith(coordinator, 'wake $code');
+              lines = wakeLinesOf(world, coordinator);
+            });
+
+            test('then its line is typed into the coordinator, once.', () {
+              expect(
+                [
+                  lines.length,
+                  lines.single.startsWith('wake $code · S80 landed as '),
+                ],
+                [1, true],
+              );
+            });
+          });
+        },
+      );
+
+      group(
+        'Given a team whose member server-implementer works, and the coordinator\'s ask to be woken once it rests,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late Teammate implementer;
+          late String asked;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            await world.status(implementer, 'working');
+            asked = await world.wakes.rest(
+              coordinator.token,
+              'server-implementer',
+            );
+          });
+
+          group('when its turn ends and it rests,', () {
+            late List<String> lines;
+            late String listed;
+
+            setUpAll(() async {
+              await world.status(implementer, 'idle');
+              await world.endTurn(implementer);
+              await world.watchWith(coordinator, 'wake w');
+              lines = wakeLinesOf(world, coordinator);
+              listed = await world.wakes.list(coordinator.token);
+            });
+
+            test(
+              'then the ask printed a wake that wakes you once server-implementer rests.',
+              () {
+                expect(
+                  asked,
+                  matches(r'^w\d+ · wakes you once server-implementer rests$'),
+                );
+              },
+            );
+
+            test(
+              'then the coordinator is typed its line once: server-implementer rests.',
+              () {
+                expect(lines, [
+                  'wake ${asked.split(' · ').first} · server-implementer rests',
+                ]);
+              },
+            );
+
+            test('then no wake of the coordinator\'s waits.', () {
+              expect(listed, 'no wakes asked');
+            });
+          });
+        },
+      );
+
+      group(
+        'Given a team whose S80 landed as its commit, and whose member server-implementer rests,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late String tip;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            (coordinator, _) = await passedIn(world);
+            await world.units.land(coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80\'s line');
+            await world.units.lands;
+            tip = await world.git(world.repositoryOf(coordinator), [
+              'rev-parse',
+              '--short=7',
+              'main',
+            ]);
+          });
+
+          group(
+            'when the coordinator asks to be woken once S80\'s land ends,',
+            () {
+              late String asked;
+              late String listed;
+
+              setUpAll(() async {
+                asked = await world.wakes.land(coordinator.token, 'S80');
+                listed = await world.wakes.list(coordinator.token);
+              });
+
+              test(
+                'then it answers that S80 landed already, as its commit.',
+                () {
+                  expect(asked, 'S80 landed already as $tip');
+                },
+              );
+
+              test('then it keeps nothing.', () {
+                expect(listed, 'no wakes asked');
+              });
+            },
+          );
+
+          group(
+            'when the coordinator asks to be woken once server-implementer rests,',
+            () {
+              late String asked;
+              late String listed;
+
+              setUpAll(() async {
+                asked = await world.wakes.rest(
+                  coordinator.token,
+                  'server-implementer',
+                );
+                listed = await world.wakes.list(coordinator.token);
+              });
+
+              test('then it answers that server-implementer rests now.', () {
+                expect(asked, 'server-implementer rests now');
+              });
+
+              test('then it keeps nothing.', () {
+                expect(listed, 'no wakes asked');
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, checked by a check that fails with exit 3, and S80 passed, whose land failed,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            (coordinator, _) = await passedIn(
+              world,
+              projects: '    check: exit 3\n',
+            );
+            await world.units.land(coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80\'s line');
+            await world.units.lands;
+          });
+
+          group(
+            'when the coordinator asks to be woken once S80\'s land ends,',
+            () {
+              late String asked;
+              late String listed;
+
+              setUpAll(() async {
+                asked = await world.wakes.land(coordinator.token, 'S80');
+                listed = await world.wakes.list(coordinator.token);
+              });
+
+              test(
+                'then it answers that S80\'s land ended already, not landed as its check failed with exit 3, with its log and its worktree.',
+                () {
+                  final repository = world.repositoryOf(coordinator);
+                  expect(
+                    asked,
+                    'S80\'s land ended already: not landed: its check failed '
+                    'with exit 3, so nothing was committed · its log '
+                    '$repository/.ruddr/land-s80.log · its worktree '
+                    '$repository/.ruddr/land-s80',
+                  );
+                },
+              );
+
+              test('then it keeps nothing.', () {
+                expect(listed, 'no wakes asked');
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, checked by a check that fails with exit 3, and S80 passed, whose land failed, and the server started again,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            (coordinator, _) = await passedIn(
+              world,
+              projects: '    check: exit 3\n',
+            );
+            await world.units.land(coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80\'s line');
+            await world.units.lands;
+            await world.restart();
+          });
+
+          group(
+            'when the coordinator asks to be woken once S80\'s land ends,',
+            () {
+              late String asked;
+              late String listed;
+
+              setUpAll(() async {
+                asked = await world.wakes.land(coordinator.token, 'S80');
+                listed = await world.wakes.list(coordinator.token);
+              });
+
+              test(
+                'then it answers that S80\'s land ended already, not landed as its check failed with exit 3, with its log and its worktree.',
+                () {
+                  final repository = world.repositoryOf(coordinator);
+                  expect(
+                    asked,
+                    'S80\'s land ended already: not landed: its check failed '
+                    'with exit 3, so nothing was committed · its log '
+                    '$repository/.ruddr/land-s80.log · its worktree '
+                    '$repository/.ruddr/land-s80',
+                  );
+                },
+              );
+
+              test('then it keeps nothing.', () {
+                expect(listed, 'no wakes asked');
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose member server-implementer works, and the coordinator\'s ask to be woken once it rests, the database\'s answer to that ask\'s write held,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late Teammate implementer;
+          late ({Future<String> asking, Completer<void> release}) held;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            await world.status(implementer, 'working');
+            held = await writeHeld(
+              world,
+              coordinator,
+              () => world.wakes.rest(coordinator.token, 'server-implementer'),
+            );
+          });
+
+          group(
+            'when its turn ends and it rests before that answer, and the answer comes,',
+            () {
+              late String asked;
+              late List<String> lines;
+              late String listed;
+
+              setUpAll(() async {
+                await world.status(implementer, 'idle');
+                await world.endTurn(implementer);
+                held.release.complete();
+                asked = await held.asking;
+                await world.watchWith(coordinator, 'wake w');
+                lines = wakeLinesOf(world, coordinator);
+                listed = await world.wakes.list(coordinator.token);
+              });
+
+              test(
+                'then the coordinator is typed its line once: server-implementer rests.',
+                () {
+                  expect(lines, [
+                    'wake ${asked.split(' · ').first} · server-implementer rests',
+                  ]);
+                },
+              );
+
+              test('then no wake of the coordinator\'s waits.', () {
+                expect(listed, 'no wakes asked');
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose member server-implementer works, and the coordinator\'s ask to be woken once it rests, the database\'s answer to that ask\'s write held,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late Teammate implementer;
+          late ({Future<String> asking, Completer<void> release}) held;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            await world.status(implementer, 'working');
+            held = await writeHeld(
+              world,
+              coordinator,
+              () => world.wakes.rest(coordinator.token, 'server-implementer'),
+            );
+          });
+
+          group(
+            'when its turn ends, it rests and starts another turn before that answer, and the answer comes,',
+            () {
+              late String asked;
+              late List<String> lines;
+              late String listed;
+
+              setUpAll(() async {
+                await world.status(implementer, 'idle');
+                await world.endTurn(implementer);
+                await until(() => world.units.rests(implementer.chatId));
+                await world.status(implementer, 'working');
+                held.release.complete();
+                asked = await held.asking;
+                await world.watchWith(coordinator, 'wake w');
+                lines = wakeLinesOf(world, coordinator);
+                listed = await world.wakes.list(coordinator.token);
+              });
+
+              test(
+                'then the coordinator is typed its line once: server-implementer rests.',
+                () {
+                  expect(lines, [
+                    'wake ${asked.split(' · ').first} · server-implementer rests',
+                  ]);
+                },
+              );
+
+              test('then no wake of the coordinator\'s waits.', () {
+                expect(listed, 'no wakes asked');
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose member first works, the coordinator\'s ask to be woken once it rests, and a database that refuses the units\' writes for a while,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late Teammate first;
+          late String asked;
+          var down = false;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            first = await world.member(
+              coordinator,
+              'implementer',
+              name: 'first',
+            );
+            await world.status(first, 'working');
+            await world.restartRefusingWhile(() => down);
+            asked = await world.wakes.rest(coordinator.token, 'first');
+          });
+
+          group(
+            'when first rests while the database refuses its write, works again, the database is back, and the coordinator works and is ready again,',
+            () {
+              late List<String> lines;
+              late String listed;
+
+              setUpAll(() async {
+                down = true;
+                await world.status(first, 'idle');
+                await world.endTurn(first);
+                await until(
+                  () => world.logLines.any(
+                    (line) => line.startsWith('could not fire the wakes'),
+                  ),
+                );
+                await world.status(first, 'working');
+                await world.units.locked(() async {});
+                down = false;
+                await world.status(coordinator, 'working');
+                await world.status(coordinator, 'idle');
+                await world.watchWith(coordinator, 'wake w');
+                lines = wakeLinesOf(world, coordinator);
+                listed = await world.wakes.list(coordinator.token);
+              });
+
+              test(
+                'then the coordinator is typed its line once: first rests.',
+                () {
+                  expect(lines, [
+                    'wake ${asked.split(' · ').first} · first rests',
+                  ]);
+                },
+              );
+
+              test('then no wake of the coordinator\'s waits.', () {
+                expect(listed, 'no wakes asked');
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose members first and second work, the coordinator\'s asks to be woken once each rests, and a database that refuses the units\' writes for a while,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late Teammate first;
+          late Teammate second;
+          late String firstAsked;
+          late String secondAsked;
+          var down = false;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            first = await world.member(
+              coordinator,
+              'implementer',
+              name: 'first',
+            );
+            second = await world.member(
+              coordinator,
+              'implementer',
+              name: 'second',
+            );
+            await world.status(first, 'working');
+            await world.status(second, 'working');
+            await world.restartRefusingWhile(() => down);
+            firstAsked = await world.wakes.rest(coordinator.token, 'first');
+            secondAsked = await world.wakes.rest(coordinator.token, 'second');
+          });
+
+          group(
+            'when first rests while the database refuses its write, works again, the database is back, and second rests,',
+            () {
+              late List<String> lines;
+              late String listed;
+
+              setUpAll(() async {
+                down = true;
+                await world.status(first, 'idle');
+                await world.endTurn(first);
+                await until(
+                  () => world.logLines.any(
+                    (line) => line.startsWith('could not fire the wakes'),
+                  ),
+                );
+                await world.status(first, 'working');
+                await world.units.locked(() async {});
+                down = false;
+                await world.status(second, 'idle');
+                await world.endTurn(second);
+                await until(() => wakeLinesOf(world, coordinator).length > 1);
+                lines = wakeLinesOf(world, coordinator);
+                listed = await world.wakes.list(coordinator.token);
+              });
+
+              test(
+                'then the coordinator is typed both lines once: first rests, then second rests.',
+                () {
+                  expect(lines, [
+                    'wake ${firstAsked.split(' · ').first} · first rests',
+                    'wake ${secondAsked.split(' · ').first} · second rests',
+                  ]);
+                },
+              );
+
+              test('then no wake of the coordinator\'s waits.', () {
+                expect(listed, 'no wakes asked');
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, S80 passed, whose member server-implementer works, and the coordinator\'s asks to be woken once S80\'s land ends, then once server-implementer rests,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late Teammate implementer;
+          late String land;
+          late String rest;
+
+          setUp(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            (coordinator, implementer) = await passedIn(world);
+            await world.status(implementer, 'working');
+            land = await world.wakes.land(coordinator.token, 'S80');
+            rest = await world.wakes.rest(
+              coordinator.token,
+              'server-implementer',
+            );
+          });
+
+          test(
+            'when the coordinator lists its wakes, then it prints each as its ask did, oldest first.',
+            () async {
+              final listed = await world.wakes.list(coordinator.token);
+
+              expect(listed, '$land\n$rest');
+            },
+          );
+
+          group('when the coordinator drops the land\'s, and S80 lands,', () {
+            late String dropped;
+            late String listed;
+            late List<String> lines;
+
+            setUp(() async {
+              final code = land.split(' · ').first;
+              dropped = await world.wakes.drop(coordinator.token, code);
+              listed = await world.wakes.list(coordinator.token);
+              await world.units.land(coordinator.token, [
+                'S80',
+              ], message: 'feat: Add S80\'s line');
+              await world.units.lands;
+              // The rest's fires after it: the land's would have come first.
+              await world.status(implementer, 'idle');
+              await world.endTurn(implementer);
+              await world.watchWith(coordinator, 'wake w');
+              lines = wakeLinesOf(world, coordinator);
+            });
+
+            test(
+              'then the drop prints it dropped, the list holds the rest\'s alone, and only the rest\'s line is typed.',
+              () {
+                expect(
+                  [dropped, listed, lines],
+                  [
+                    '${land.split(' · ').first} · dropped',
+                    rest,
+                    [
+                      'wake ${rest.split(' · ').first} · server-implementer rests',
+                    ],
+                  ],
+                );
+              },
+            );
+          });
+        },
+      );
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
+}

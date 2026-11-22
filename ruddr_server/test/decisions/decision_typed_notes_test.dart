@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
-import '../agents/support/timer_gate.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
@@ -33,11 +32,10 @@ const docked =
     '</ruddr-watch>';
 
 /// Each of your notes and answers reaches its agent once (decisions.md;
-/// SPEC §21): through a watch that waits for it, else typed in, as a
-/// message is, one `<ruddr-watch>` block of the lines a watch prints. A
-/// note typed in counts as given once hc took it, and one a watch took is
-/// never typed; a paused or pausing agent gets it once it's back and ready,
-/// after what was held for it.
+/// SPEC §21): typed in, as a message is, one `<ruddr-watch>` block of
+/// their lines (S157: no agent holds a call to wait for them). A note
+/// typed in counts as given once hc took it; a paused or pausing agent
+/// gets it once it's back and ready, after what was held for it.
 void main() {
   withServerpod('Your notes reach their agent', (sessionBuilder, _) {
     /// Opens shell/p1 [window] for [caller], waited for, and returns its
@@ -63,21 +61,9 @@ void main() {
           : normal(method, params);
     }
 
-    /// The next change of [decisionId]'s row that holds its watch had up
-    /// to [number].
-    Future<DecisionEvent> watchedUpTo(
-      DecisionWorld world,
-      int decisionId,
-      int number,
-    ) => world.decisions.watch().firstWhere(
-      (event) =>
-          event.decision?.id == decisionId &&
-          event.decision?.watchedUpTo == number,
-    );
-
     group(
       'Given shell/p1 "Where does the live app\'s window go?" waiting, opened by its agent, '
-      'and no watch of its agent waiting,',
+      'and its agent ready,',
       () {
         late DecisionWorld world;
         late Teammate agent;
@@ -86,7 +72,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             typesNotes: true,
           );
           agent = await world.coordinatorOf('app');
@@ -95,7 +80,7 @@ void main() {
 
         test(
           'when you note "Too small" on A, '
-          'then its agent is typed the line a watch prints, in a ruddr-watch block of its own.',
+          'then its agent is typed its line, in a ruddr-watch block of its own.',
           () async {
             await world.decisions.note(
               decisionId,
@@ -108,30 +93,12 @@ void main() {
             expect(world.typedInto(agent.agent.id), [tooSmall]);
           },
         );
-
-        test(
-          'when you note "Too small" on A, and its agent watches once hc took it, '
-          'then the watch is given nothing.',
-          () async {
-            final counted = watchedUpTo(world, decisionId, 1);
-            await world.decisions.note(
-              decisionId,
-              version: 1,
-              pin: 'A',
-              text: 'Too small',
-            );
-            await counted;
-            final given = await world.decisions.nextNotes(agent.token);
-
-            expect(given, '');
-          },
-        );
       },
     );
 
     group(
       'Given shell/p1 "Where does the live app\'s window go?" waiting, opened by its agent, '
-      'its agent working on a turn, and no watch of its waiting,',
+      'its agent working on a turn,',
       () {
         late DecisionWorld world;
         late Teammate agent;
@@ -140,7 +107,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             typesNotes: true,
           );
           agent = await world.coordinatorOf('app');
@@ -173,125 +139,6 @@ void main() {
 
     group(
       'Given shell/p1 "Where does the live app\'s window go?" waiting, opened by its agent, '
-      'and its agent watching, its watch holding a minute,',
-      () {
-        late DecisionWorld world;
-        late Teammate agent;
-        late int decisionId;
-        late Future<String> watching;
-
-        setUp(() async {
-          world = await DecisionWorld.start(
-            sessionBuilder,
-            hold: const Duration(minutes: 1),
-            typesNotes: true,
-          );
-          agent = await world.coordinatorOf('app');
-          decisionId = await openWindow(world, agent);
-          watching = world.decisions.nextNotes(agent.token);
-          // The watch looks for notes before this read, in the order the
-          // server takes them: it waits by the time the read answers.
-          await world.decisions.show(agent.token, 'shell/p1');
-        });
-
-        test(
-          'when you note "Too small" on A, '
-          'then the watch is given it.',
-          () async {
-            await world.decisions.note(
-              decisionId,
-              version: 1,
-              pin: 'A',
-              text: 'Too small',
-            );
-
-            expect(await watching, 'shell/p1 note n1 on A · “Too small”');
-          },
-        );
-
-        test(
-          'when you note "Too small" on A, and send "Go on" once the watch was given it, '
-          'then "Go on" is all its agent is typed.',
-          () async {
-            await world.decisions.note(
-              decisionId,
-              version: 1,
-              pin: 'A',
-              text: 'Too small',
-            );
-            await watching;
-            // What the watch's end would type goes first, in the order the
-            // server takes the decisions' writes: in its lane by then.
-            await world.decisions.show(agent.token, 'shell/p1');
-            await world.chats.agents.send(agent.agent.id, 'Go on');
-            await until(
-              () => world.typedInto(agent.agent.id).contains('Go on'),
-            );
-
-            expect(world.typedInto(agent.agent.id), ['Go on']);
-          },
-        );
-      },
-    );
-
-    group(
-      'Given shell/p1 "Where does the live app\'s window go?" waiting, opened by its agent, '
-      'and its agent\'s watch that answered with nothing, its 5 s not run out,',
-      () {
-        late DecisionWorld world;
-        late Teammate agent;
-        late int decisionId;
-        late TimerGate grace;
-
-        setUp(() async {
-          world = await DecisionWorld.start(
-            sessionBuilder,
-            hold: Duration.zero,
-            typesNotes: true,
-          );
-          agent = await world.coordinatorOf('app');
-          decisionId = await openWindow(world, agent);
-          grace = TimerGate(const Duration(seconds: 5));
-          await grace.run(() => world.decisions.nextNotes(agent.token));
-        });
-
-        test(
-          'when you note "Too small" on A, and its agent watches again, '
-          'then the watch is given it.',
-          () async {
-            await world.decisions.note(
-              decisionId,
-              version: 1,
-              pin: 'A',
-              text: 'Too small',
-            );
-            final given = await world.decisions.nextNotes(agent.token);
-
-            expect(given, 'shell/p1 note n1 on A · “Too small”');
-          },
-        );
-
-        test(
-          'when you note "Too small" on A, and the 5 s run out with no watch after it, '
-          'then it is typed into its agent.',
-          () async {
-            await world.decisions.note(
-              decisionId,
-              version: 1,
-              pin: 'A',
-              text: 'Too small',
-            );
-            grace.fire();
-            await until(() => world.typedInto(agent.agent.id).isNotEmpty);
-
-            expect(world.typedInto(agent.agent.id), [tooSmall]);
-          },
-        );
-      },
-    );
-
-    group(
-      'Given shell/p1 "Where does the live app\'s window go?" waiting, opened by its agent, '
       'and your note "Too small" on A going into its agent, hc\'s answer held,',
       () {
         late DecisionWorld world;
@@ -302,7 +149,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             typesNotes: true,
           );
           agent = await world.coordinatorOf('app');
@@ -320,16 +166,6 @@ void main() {
           );
           await until(() => world.typedInto(agent.agent.id).isNotEmpty);
         });
-
-        test(
-          'when its agent watches, '
-          'then it is given nothing.',
-          () async {
-            final given = await world.decisions.nextNotes(agent.token);
-
-            expect(given, '');
-          },
-        );
 
         test(
           'when you answer A with "Docked.", and hc takes the note after it, '
@@ -353,55 +189,6 @@ void main() {
     group(
       'Given shell/p1 "Where does the live app\'s window go?" waiting, opened by its agent, '
       'your note "Too small" on A going into its agent, hc\'s answer held, '
-      'and its agent watching meanwhile, its watch holding a minute,',
-      () {
-        late DecisionWorld world;
-        late Teammate agent;
-        late Completer<void> release;
-        late Future<String> watching;
-
-        setUp(() async {
-          world = await DecisionWorld.start(
-            sessionBuilder,
-            hold: const Duration(minutes: 1),
-            typesNotes: true,
-          );
-          agent = await world.coordinatorOf('app');
-          final decisionId = await openWindow(world, agent);
-          release = Completer<void>();
-          addTearDown(() {
-            if (!release.isCompleted) release.complete();
-          });
-          holdSends(world, agent.agent.id, release.future);
-          await world.decisions.note(
-            decisionId,
-            version: 1,
-            pin: 'A',
-            text: 'Too small',
-          );
-          await until(() => world.typedInto(agent.agent.id).isNotEmpty);
-          watching = world.decisions.nextNotes(agent.token);
-          // The watch looks for notes before this read, in the order the
-          // server takes them: it waits by the time the read answers.
-          await world.decisions.show(agent.token, 'shell/p1');
-        });
-
-        test(
-          'when hc refuses the note as blocked, '
-          'then the watch is given it.',
-          () async {
-            world.chats.terminals.refuseSend = 'blocked';
-            release.complete();
-
-            expect(await watching, 'shell/p1 note n1 on A · “Too small”');
-          },
-        );
-      },
-    );
-
-    group(
-      'Given shell/p1 "Where does the live app\'s window go?" waiting, opened by its agent, '
-      'your note "Too small" on A going into its agent, hc\'s answer held, '
       'and its agent ready meanwhile,',
       () {
         late DecisionWorld world;
@@ -411,7 +198,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             typesNotes: true,
           );
           agent = await world.coordinatorOf('app');
@@ -473,7 +259,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             typesNotes: true,
           );
           agent = await world.coordinatorOf('app');
@@ -527,29 +312,6 @@ void main() {
             expect(world.typedInto(agent.agent.id), [tooSmall, tooSmall]);
           },
         );
-
-        test(
-          'when you note "Too small" on A, its agent is ready again after hc refused it, '
-          'and watches once hc took it, '
-          'then the watch is given nothing.',
-          () async {
-            final counted = watchedUpTo(world, decisionId, 1);
-            await world.decisions.note(
-              decisionId,
-              version: 1,
-              pin: 'A',
-              text: 'Too small',
-            );
-            await until(() => world.typedInto(agent.agent.id).isNotEmpty);
-            world.chats.terminals
-              ..refuseSend = null
-              ..status(agent.agent.id, 'idle');
-            await counted;
-            final given = await world.decisions.nextNotes(agent.token);
-
-            expect(given, '');
-          },
-        );
       },
     );
 
@@ -564,7 +326,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             typesNotes: true,
           );
           agent = await world.coordinatorOf('app');
@@ -619,7 +380,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             typesNotes: true,
           );
           agent = await world.coordinatorOf('app');
@@ -674,7 +434,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             typesNotes: true,
           );
           agent = await world.coordinatorOf('app');
@@ -807,7 +566,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             typesNotes: true,
           );
           agent = await world.coordinatorOf('app');

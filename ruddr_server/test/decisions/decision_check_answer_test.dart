@@ -36,7 +36,9 @@ void main() {
         late Teammate coordinator;
 
         setUp(() async {
-          world = await DecisionWorld.start(sessionBuilder);
+          world = await DecisionWorld.start(
+            sessionBuilder,
+          );
           coordinator = await world.coordinatorOf('app');
         });
 
@@ -185,7 +187,7 @@ void main() {
           setUp(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             coordinator = await world.coordinatorOf('app');
             await world.decisions.open(
@@ -245,7 +247,7 @@ void main() {
             },
           );
 
-          group('when you answer it, and its agent watches,', () {
+          group('when you answer it,', () {
             late String watched;
             late DecisionEntry answer;
 
@@ -255,11 +257,11 @@ void main() {
                 version: 1,
                 options: const [],
               );
-              watched = await world.decisions.nextNotes(coordinator.token);
+              watched = await world.nextWatch(coordinator);
               answer = (await world.viewing(checkId)).first.thread!.last;
             });
 
-            test('then the watch gives "merge/c1 answer n1: Approve".', () {
+            test('then its agent is typed "merge/c1 answer n1: Approve".', () {
               expect(watched, 'merge/c1 answer n1: Approve');
             });
 
@@ -310,7 +312,7 @@ void main() {
           setUp(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             coordinator = await world.coordinatorOf('app');
             await world.decisions.open(
@@ -339,7 +341,7 @@ void main() {
             },
           );
 
-          group('when you answer it, and its agent watches,', () {
+          group('when you answer it,', () {
             late String watched;
             late DecisionEntry answer;
 
@@ -349,11 +351,11 @@ void main() {
                 version: 1,
                 options: const [],
               );
-              watched = await world.decisions.nextNotes(coordinator.token);
+              watched = await world.nextWatch(coordinator);
               answer = (await world.viewing(checkId)).first.thread!.last;
             });
 
-            test('then the watch gives "look/c1 answer n1: Done".', () {
+            test('then its agent is typed "look/c1 answer n1: Done".', () {
               expect(watched, 'look/c1 answer n1: Done');
             });
 
@@ -404,7 +406,7 @@ void main() {
           setUp(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             coordinator = await world.coordinatorOf('app');
             await world.decisions.open(
@@ -434,7 +436,7 @@ void main() {
                 version: 1,
                 options: const [],
               );
-              watched = await world.decisions.nextNotes(coordinator.token);
+              watched = await world.nextWatch(coordinator);
               settled = await world.decisions.settle(
                 coordinator.token,
                 'look/c1',
@@ -442,7 +444,7 @@ void main() {
               );
             });
 
-            test('then the watch gives "look/c1 answer n1: Done".', () {
+            test('then its agent is typed "look/c1 answer n1: Done".', () {
               expect(watched, 'look/c1 answer n1: Done');
             });
 

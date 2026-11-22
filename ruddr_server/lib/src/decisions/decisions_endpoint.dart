@@ -6,9 +6,10 @@ import '../generated/protocol.dart';
 import '../services.dart';
 
 /// The decisions (SPEC §25; decisions.md): the agents' CLI opens, patches,
-/// captures, settles and links them, reads them back, watches for your
-/// notes and answers and replies to them, each call carrying the calling
-/// agent's token, from its RUDDR_TOKEN, and acting in that chat's project;
+/// captures, settles and links them, reads them back and replies to your
+/// notes and answers, which reach it typed in (S157), each call carrying
+/// the calling agent's token, from its RUDDR_TOKEN, and acting in that
+/// chat's project;
 /// the app follows them, reads their versions, captures and threads, and
 /// writes your notes and answers. Errors are [AgentException]s; a token of
 /// no live chat is `unauthorized`.
@@ -127,14 +128,6 @@ class DecisionsEndpoint extends Endpoint {
   /// that [text] finds, as [search] finds them.
   Future<String> find(Session session, String token, String text) =>
       RuddrServices.decisions.find(token, text);
-
-  /// `ruddr decision watch` and `ruddr note wait`, one call of either: your
-  /// notes and answers on the caller's chat's decisions, and your notes and
-  /// writes on the pages it holds, that no watch had, one line each, or an
-  /// empty line once it has waited a while for one, for the CLI to call
-  /// again.
-  Future<String> nextNotes(Session session, String token) =>
-      RuddrServices.decisions.nextNotes(token);
 
   /// `ruddr decision reply`: replies to your note or answer [note] in the
   /// caller's decision [id] with [markdown]. Returns the reply's id, as

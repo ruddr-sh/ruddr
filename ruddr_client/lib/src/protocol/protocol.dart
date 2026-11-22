@@ -248,6 +248,8 @@ import 'units/unit_line.dart' as _ij5p11qa;
 import 'units/unit_status.dart' as _ifp8tk3f;
 import 'units/unit_step.dart' as _ilhkkugp;
 import 'units/unit_step_kind.dart' as _ixpy1uf2;
+import 'units/wake_ask.dart' as _ixdf9z7o;
+import 'units/wake_kind.dart' as _ikwwsa28;
 export 'agents/agent_error_kind.dart';
 export 'agents/agent_exception.dart';
 export 'agents/agent_kind.dart';
@@ -456,6 +458,8 @@ export 'units/unit_line.dart';
 export 'units/unit_status.dart';
 export 'units/unit_step.dart';
 export 'units/unit_step_kind.dart';
+export 'units/wake_ask.dart';
+export 'units/wake_kind.dart';
 export 'client.dart';
 
 class Protocol extends _isc.SerializationManager
@@ -679,6 +683,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ifp8tk3f.UnitStatus>,
           _isc.getType<_ilhkkugp.UnitStep>,
           _isc.getType<_ixpy1uf2.UnitStepKind>,
+          _isc.getType<_ixdf9z7o.WakeAsk>,
+          _isc.getType<_ikwwsa28.WakeKind>,
           _isc.getType<_itog65rr.AgentErrorKind?>,
           _isc.getType<_i5njomxk.AgentException?>,
           _isc.getType<_izkpm8ig.AgentKind?>,
@@ -887,6 +893,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ifp8tk3f.UnitStatus?>,
           _isc.getType<_ilhkkugp.UnitStep?>,
           _isc.getType<_ixpy1uf2.UnitStepKind?>,
+          _isc.getType<_ixdf9z7o.WakeAsk?>,
+          _isc.getType<_ikwwsa28.WakeKind?>,
           _isc.getType<List<String>>,
           _isc.getType<List<_ivp3ei8d.ApprovalRequest>>,
           _isc.getType<List<_i7toboks.AgentView>>,
@@ -990,13 +998,222 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_iliqunfn.TeamMemberView>>,
         ],
         modules: const [],
+        classNames: const [
+          'AgentErrorKind',
+          'AgentException',
+          'AgentKind',
+          'AgentModels',
+          'AgentSession',
+          'AgentState',
+          'AgentStatusView',
+          'AgentStop',
+          'AgentView',
+          'ApprovalRequest',
+          'BringInOutcome',
+          'BringInResult',
+          'BringInStart',
+          'ChatFresh',
+          'ChatPause',
+          'ChatPick',
+          'ComingIn',
+          'FleetEvent',
+          'FleetEventKind',
+          'FoundAgent',
+          'FoundPlace',
+          'FoundRepository',
+          'FoundVia',
+          'HeldDequeue',
+          'HeldMessage',
+          'HeldState',
+          'LaunchRequest',
+          'PulledMessages',
+          'RunsOn',
+          'ScreenView',
+          'SessionState',
+          'TerminalEvent',
+          'TerminalEventKind',
+          'ApprovalAnswer',
+          'ApprovalEnd',
+          'ApprovalKind',
+          'ApprovalLine',
+          'ApprovalOutcome',
+          'AppPlace',
+          'Call',
+          'CallEvent',
+          'CallEventKind',
+          'CallShow',
+          'CallSince',
+          'CallType',
+          'CallView',
+          'Device',
+          'DevicePlatform',
+          'ServerChange',
+          'ServerChanges',
+          'Chat',
+          'ChatDraft',
+          'ChatEvent',
+          'ChatEventKind',
+          'ChatImage',
+          'ChatListEvent',
+          'ChatListEventKind',
+          'ChatListRow',
+          'Compaction',
+          'Interruption',
+          'InterruptionCause',
+          'ChatDecision',
+          'ChatHistory',
+          'ChatModel',
+          'ChatModelEvent',
+          'ChatModelEventKind',
+          'ChatPageState',
+          'ChatReview',
+          'ChatState',
+          'ChatTurn',
+          'StagedMessage',
+          'TakenRole',
+          'CheckAnswer',
+          'Decision',
+          'DecisionBlock',
+          'DecisionCode',
+          'DecisionCommit',
+          'DecisionEntry',
+          'DecisionEntryKind',
+          'DecisionEvent',
+          'DecisionEventKind',
+          'DecisionKind',
+          'DecisionMatch',
+          'DecisionState',
+          'DecisionVersion',
+          'DecisionViewEvent',
+          'DecisionViewEventKind',
+          'DecisionWaitsOn',
+          'MatchedIn',
+          'TitledOption',
+          'FilesEntry',
+          'FilesFile',
+          'FilesMatch',
+          'FilesMatches',
+          'FilesNames',
+          'FilesTreeEvent',
+          'FilesTreeEventKind',
+          'FilesWorktree',
+          'FilesWorktreeKind',
+          'DiskEvent',
+          'DiskEventKind',
+          'DiskReading',
+          'Machine',
+          'MachineEvent',
+          'MachineEventKind',
+          'MachineGap',
+          'MachineGroup',
+          'MachineHolder',
+          'MachineHolderKind',
+          'ProjectDisk',
+          'ProviderReading',
+          'UsageWindow',
+          'UsageWindowKind',
+          'WorktreeDisk',
+          'Page',
+          'PageEntry',
+          'PageEntryKind',
+          'PageEvent',
+          'PageEventKind',
+          'PageKind',
+          'PageNotes',
+          'PageVersion',
+          'PageViewEvent',
+          'PageViewEventKind',
+          'PagesStyle',
+          'FolderWorkKind',
+          'FolderWorkView',
+          'Note',
+          'NoteAuthor',
+          'NoteView',
+          'PostedIssue',
+          'Project',
+          'ProjectEvent',
+          'ProjectEventKind',
+          'ProjectFolder',
+          'ProjectPalette',
+          'ProjectRenaming',
+          'ProjectView',
+          'ReviewChange',
+          'ReviewCode',
+          'ReviewCommit',
+          'ReviewEvent',
+          'ReviewEventKind',
+          'ReviewFile',
+          'ReviewFileStatus',
+          'ReviewFolderView',
+          'ReviewGroup',
+          'ReviewLine',
+          'ReviewLineKind',
+          'ReviewLines',
+          'ReviewPlace',
+          'ReviewRow',
+          'ReviewSide',
+          'ReviewSource',
+          'ReviewState',
+          'ReviewToken',
+          'ReviewTokenKind',
+          'ReviewUnitView',
+          'ReviewView',
+          'WorkEvent',
+          'WorkEventKind',
+          'WorkFolder',
+          'WorkRow',
+          'WorkRowKind',
+          'WorkWaits',
+          'AgentRole',
+          'RoleTemplate',
+          'StartsFresh',
+          'TeamTemplate',
+          'TeamTemplateAgent',
+          'TemplatePlace',
+          'StateBlock',
+          'StateBlockView',
+          'StateEntry',
+          'StateEntryKind',
+          'StateEvent',
+          'StateEventKind',
+          'StateItemKind',
+          'StateLine',
+          'StateMember',
+          'StateNews',
+          'StateOpen',
+          'StateSeen',
+          'StateUnit',
+          'StateWait',
+          'MemberAsk',
+          'TeamMember',
+          'TeamMemberView',
+          'ChatThread',
+          'ThreadEvent',
+          'ThreadEventKind',
+          'ArtifactLink',
+          'ChatItem',
+          'ChatItemKind',
+          'ChatLink',
+          'ChatLinks',
+          'ChatMap',
+          'ChatPage',
+          'ChatPageLead',
+          'ChatTranscript',
+          'CompactionCause',
+          'MapDay',
+          'MapStretch',
+          'TeamUnit',
+          'UnitLine',
+          'UnitStatus',
+          'UnitStep',
+          'UnitStepKind',
+          'WakeAsk',
+          'WakeKind',
+        ],
       );
 
-  static String? getClassNameFromObjectJson(dynamic data) {
-    if (data is! Map) return null;
-    final className = data['__className__'] as String?;
-    return className;
-  }
+  static String? getClassNameFromObjectJson(dynamic data) =>
+      _isc.ProtocolDeserialization.readClassName(data);
 
   @override
   T deserialize<T>(
@@ -1004,8 +1221,8 @@ class Protocol extends _isc.SerializationManager
     Type? t,
   ]) {
     t ??= T;
-
-    final dataClassName = getClassNameFromObjectJson(data);
+    final rawDataClassName = _isc.ProtocolDeserialization.readClassName(data);
+    final dataClassName = rawDataClassName;
     if (dataClassName != null && dataClassName != getClassNameForType(t)) {
       try {
         return deserializeByClassName({
@@ -1642,6 +1859,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _ixpy1uf2.UnitStepKind) {
       return _ixpy1uf2.UnitStepKind.fromJson(data) as T;
+    }
+    if (t == _ixdf9z7o.WakeAsk) {
+      return _ixdf9z7o.WakeAsk.fromJson(data) as T;
+    }
+    if (t == _ikwwsa28.WakeKind) {
+      return _ikwwsa28.WakeKind.fromJson(data) as T;
     }
     if (t == _isc.getType<_itog65rr.AgentErrorKind?>()) {
       return (data != null ? _itog65rr.AgentErrorKind.fromJson(data) : null)
@@ -2342,6 +2565,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_ixpy1uf2.UnitStepKind?>()) {
       return (data != null ? _ixpy1uf2.UnitStepKind.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ixdf9z7o.WakeAsk?>()) {
+      return (data != null ? _ixdf9z7o.WakeAsk.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ikwwsa28.WakeKind?>()) {
+      return (data != null ? _ikwwsa28.WakeKind.fromJson(data) : null) as T;
     }
     if (t == List<String>) {
       return (data as List).map((e) => deserialize<String>(e)).toList() as T;
@@ -3202,6 +3431,8 @@ class Protocol extends _isc.SerializationManager
       _ifp8tk3f.UnitStatus => 'UnitStatus',
       _ilhkkugp.UnitStep => 'UnitStep',
       _ixpy1uf2.UnitStepKind => 'UnitStepKind',
+      _ixdf9z7o.WakeAsk => 'WakeAsk',
+      _ikwwsa28.WakeKind => 'WakeKind',
       _ => null,
     };
   }
@@ -3632,6 +3863,10 @@ class Protocol extends _isc.SerializationManager
         return 'UnitStep';
       case _ixpy1uf2.UnitStepKind():
         return 'UnitStepKind';
+      case _ixdf9z7o.WakeAsk():
+        return 'WakeAsk';
+      case _ikwwsa28.WakeKind():
+        return 'WakeKind';
     }
     return null;
   }
@@ -4265,6 +4500,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'UnitStepKind') {
       return deserialize<_ixpy1uf2.UnitStepKind>(data['data']);
+    }
+    if (dataClassName == 'WakeAsk') {
+      return deserialize<_ixdf9z7o.WakeAsk>(data['data']);
+    }
+    if (dataClassName == 'WakeKind') {
+      return deserialize<_ikwwsa28.WakeKind>(data['data']);
     }
     return super.deserializeByClassName(data);
   }

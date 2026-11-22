@@ -36,7 +36,7 @@ void main() {
       }
 
       group(
-        'Given the page on "design" open by its coordinator, its notes set together, with "Fewer?" on its #rules, the write "And the App tab?" in n1, and "Overlay?" on its question design/p1 waiting, whose watches hold no time,',
+        'Given the page on "design" open by its coordinator, its notes set together, with "Fewer?" on its #rules, the write "And the App tab?" in n1, and "Overlay?" on its question design/p1 waiting,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -46,7 +46,7 @@ void main() {
           setUp(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -84,7 +84,7 @@ void main() {
           });
 
           group(
-            'when you edit n1 to "Far fewer?", n2 to "And the Code tab?" and p1\'s n1 to "An overlay, then?", send its notes, and its agent watches,',
+            'when you edit n1 to "Far fewer?", n2 to "And the Code tab?" and p1\'s n1 to "An overlay, then?", send its notes,',
             () {
               late List<String> watched;
               late Map<String, String?> said;
@@ -98,9 +98,7 @@ void main() {
                   text: 'An overlay, then?',
                 );
                 await world.pages.sendNotes(pageId);
-                watched = (await world.decisions.nextNotes(
-                  coordinator.token,
-                )).split('\n');
+                watched = (await world.nextWatch(coordinator)).split('\n');
                 said = {
                   for (final item in (await world.streams.page(
                     coordinator.chatId,
@@ -113,7 +111,7 @@ void main() {
               });
 
               test(
-                'then the one watch gives the three with their new words, in the order you wrote them.',
+                'then its agent is typed, in one message, the three with their new words, in the order you wrote them.',
                 () {
                   expect(watched, [
                     'design page note n1 on #rules “Rules” · “Far fewer?”',
@@ -272,7 +270,7 @@ void main() {
       );
 
       group(
-        'Given the page on "design" open by its coordinator, its notes set together, with "Fewer, as [image 1]" on its #rules with red.png waiting, whose watches hold no time,',
+        'Given the page on "design" open by its coordinator, its notes set together, with "Fewer, as [image 1]" on its #rules with red.png waiting,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -286,7 +284,7 @@ void main() {
           setUpAll(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -309,7 +307,7 @@ void main() {
           });
 
           group(
-            'when you edit n1 to "Bluer, as [image 1]" with blue.png, send its notes, and its agent watches,',
+            'when you edit n1 to "Bluer, as [image 1]" with blue.png, send its notes,',
             () {
               late String blue;
               late String watched;
@@ -323,11 +321,11 @@ void main() {
                 );
                 blue = edited.images!.single;
                 await world.pages.sendNotes(pageId);
-                watched = await world.decisions.nextNotes(coordinator.token);
+                watched = await world.nextWatch(coordinator);
               });
 
               test(
-                'then the watch gives its new words, then blue.png\'s path on a line of its own.',
+                'then its agent is typed its new words, then blue.png\'s path on a line of its own.',
                 () {
                   expect(
                     watched,

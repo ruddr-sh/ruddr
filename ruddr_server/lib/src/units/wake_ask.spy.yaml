@@ -1,0 +1,27 @@
+### An agent's ask to be woken (S157): once a land of a unit of its team
+### ends, or another agent rests. It fires once, in the transaction of what
+### fires it: its line is owed to the agent that asked as a unit's line is,
+### and goes in once, typed as a line of a `<ruddr-watch>` message.
+class: WakeAsk
+table: wake_ask
+fields:
+  ### The chat whose agent asked, the one it wakes.
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  kind: WakeKind
+  ### A land's: the unit whose land it waits for.
+  unitId: int?, relation(parent=team_unit, onDelete=Cascade)
+  ### A rest's: the chat whose agent it waits for to rest.
+  restChatId: int?
+  ### What it waits for as the ask named it: the unit's name, as `S154`,
+  ### or the agent's, as `reviewer` or `chat:12`.
+  target: String
+  at: DateTime
+  ### Its line once it fired, as `wake w3 · S154 landed as f79b83e`; null
+  ### while it waits.
+  line: String?
+  firedAt: DateTime?
+  ### When its line went in, typed and taken by hc; null while it's owed.
+  toldAt: DateTime?
+indexes:
+  wake_ask_chat_idx:
+    fields: chatId

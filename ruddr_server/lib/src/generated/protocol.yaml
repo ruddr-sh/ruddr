@@ -72,7 +72,6 @@ decisions:
   - link:
   - listOpen:
   - find:
-  - nextNotes:
   - reply:
   - watch:
   - get:
@@ -217,3 +216,8 @@ units:
   - findings:
   - pass:
   - land:
+wakes:
+  - land:
+  - rest:
+  - list:
+  - drop:

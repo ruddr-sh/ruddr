@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -42,7 +43,6 @@ final class DecisionWorld {
     this.images,
     this._sessionBuilder,
     this._now,
-    this._hold,
     this._typesNotes,
     this._mainEvery,
     this._github,
@@ -56,12 +56,11 @@ final class DecisionWorld {
   /// Starts the services; the decisions write their rows through
   /// [decisionSessions] when given, as a test that stops the server
   /// mid-write does, read the time from [now], as the images they keep
-  /// name theirs by (S84), hold a watch's call for
-  /// [hold] and read a main they can't watch every [mainEvery] when given,
-  /// else as the server does. With [typesNotes],
-  /// they type your notes into the agents no watch of whose waits, and
-  /// tell the chats their news (S89), as the server does; else each waits
-  /// for a watch, and none is told. Its chats start in [roles], read the
+  /// name theirs by (S84), and read a main they can't watch every
+  /// [mainEvery] when given, else as the server does. With [typesNotes],
+  /// they type your notes into the agents, and tell the chats their news
+  /// (S89), as the server does ([nextWatch] reads what they typed); else
+  /// none is typed, and none is told. Its chats start in [roles], read the
   /// time from [chatsNow] when given, and an agent with no status
   /// [attentionAfter] after launch has stopped. The pages are pictured by
   /// what [pictures] makes at each start (S93); with none, as by default,
@@ -83,7 +82,6 @@ final class DecisionWorld {
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
     DateTime Function()? now,
-    Duration? hold,
     bool typesNotes = false,
     Duration? mainEvery,
     Roles? roles,
@@ -142,7 +140,6 @@ final class DecisionWorld {
       images,
       sessionBuilder,
       now,
-      hold,
       typesNotes,
       mainEvery,
       github,
@@ -187,7 +184,6 @@ final class DecisionWorld {
 
   final TestSessionBuilder _sessionBuilder;
   final DateTime Function()? _now;
-  final Duration? _hold;
   final bool _typesNotes;
   final Duration? _mainEvery;
   final GitHubClient? _github;
@@ -218,7 +214,6 @@ final class DecisionWorld {
       pictures: _pictures?.call(),
       git: _git,
       environment: {...scratchGit, ..._gitEnvironment},
-      hold: _hold,
       mainEvery: _mainEvery,
       github: _github,
       pullEvery: _pullEvery,
@@ -316,10 +311,94 @@ final class DecisionWorld {
 
   /// What the server typed into [agentId], in order, what hc refused
   /// included.
+  /// Holds hc's answers to what is typed into [caller]'s agent until the
+  /// returned completer completes, as hc slow to answer does: what goes in
+  /// meanwhile is typed, not yet taken. The test's end lets them go.
+  Completer<void> holdTypingInto(Teammate caller) {
+    final release = Completer<void>();
+    addTearDown(() {
+      if (!release.isCompleted) release.complete();
+    });
+    final normal = chats.core.onCall;
+    chats.core.onCall = (method, params) =>
+        method == 'terminal.send' && params['terminal'] == caller.agent.id
+        ? release.future.then((_) => normal(method, params))
+        : normal(method, params);
+    return release;
+  }
+
   List<String> typedInto(String agentId) => [
     for (final (terminal, text, _) in sends(chats.core))
       if (terminal == agentId) text! as String,
   ];
+
+  /// How many of each agent's `<ruddr-watch>` messages [nextWatch] read.
+  final _watchesRead = <String, int>{};
+
+  /// The lines of the next `<ruddr-watch>` message the server typed into
+  /// [caller]'s agent through hc, as it types each (S157; [typedInto]),
+  /// after those this read before, one line each, as it went in: what
+  /// that agent was owed then. Waits up to 15 s for it, as a test process
+  /// beside others can stall for seconds, and for hc's answer to it to be
+  /// kept, so what it held counts as given, as a watch's did once it
+  /// returned.
+  Future<String> nextWatch(Teammate caller) async {
+    final agentId = caller.agent.id;
+    final read = _watchesRead[agentId] ?? 0;
+    List<String> watches() => [
+      for (final text in typedInto(agentId))
+        if (isTypedNote(text)) text,
+    ];
+    await until(
+      () => watches().length > read,
+      within: const Duration(seconds: 15),
+      what: 'a <ruddr-watch> message typed into ${caller.agent.id}',
+    );
+    // Kept once its typing ended, or once the next went in after it.
+    await until(
+      () => !decisions.typingInto(caller.chatId) || watches().length > read + 1,
+      within: const Duration(seconds: 15),
+      what: 'hc\'s answer to ${caller.agent.id}\'s message kept',
+    );
+    _watchesRead[agentId] = read + 1;
+    final text = watches()[read];
+    return text.substring(
+      '<ruddr-watch>\n'.length,
+      text.length - '\n</ruddr-watch>'.length,
+    );
+  }
+
+  /// Opens [topic]/p1 "Which layout?" for [caller], a decision off any
+  /// page, and notes its A [text], which goes in at once (S157): what a
+  /// test types into its agent to read that nothing else went with it, as
+  /// a watch that gave nothing once read it (mechanics only).
+  Future<void> noteOffPage(
+    Teammate caller, {
+    required String topic,
+    required String text,
+  }) async {
+    await decisions.open(
+      caller.token,
+      topic: topic,
+      kind: DecisionKind.one,
+      waits: true,
+      markdown: '# Which layout?\n## A. Compact',
+    );
+    final row = (await rowsOf(caller)).lastWhere((row) => row.topic == topic);
+    await decisions.note(row.id!, version: 1, pin: 'A', text: text);
+  }
+
+  /// The lines of the next `<ruddr-watch>` messages typed into [caller]'s
+  /// agent, read as [nextWatch] reads each, until they hold [count] lines,
+  /// in the order they went in: what came for it then, whether in one
+  /// message or in several.
+  Future<List<String>> nextWatchLines(Teammate caller, int count) async {
+    final lines = <String>[];
+    while (lines.length < count) {
+      lines.addAll((await nextWatch(caller)).split('\n'));
+    }
+    return lines;
+  }
 
   /// Pauses [caller]'s agent as Pause does once it is ready (SPEC §21):
   /// its chat marked pausing with its [session], then its terminal ended.

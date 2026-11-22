@@ -1,13 +1,13 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
-import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/call_world.dart';
 
 /// A decision that waits, and any check, calls once its agent waits on it
-/// (S51's rule, 3): its turn ended, or it runs `ruddr decision watch`. A
+/// (S51's rule, 3): its turn ended, or it works no more (S157: no agent
+/// holds a call to wait). A
 /// reply to your note on a decision that waits calls at once (4).
 void main() {
   withServerpod('Calls for a decision', (sessionBuilder, _) {
@@ -18,7 +18,7 @@ void main() {
       setUp(() async {
         world = await CallWorld.start(
           sessionBuilder,
-          hold: const Duration(days: 1),
+          typesNotes: true,
         );
         caller = await world.decisions.coordinatorOf('app');
         await world.statusOf(caller.agent, 'working');
@@ -184,41 +184,6 @@ void main() {
           expect(await world.made(), isEmpty);
         },
       );
-
-      group(
-        'when its agent opens a waiting decision and runs `ruddr decision watch`,',
-        () {
-          late List<Call> made;
-
-          setUp(() async {
-            await world.decisions.decisions.open(
-              caller.token,
-              topic: 'shell',
-              kind: DecisionKind.one,
-              waits: true,
-              markdown: '# Where does the window go?\n## A. Beside the chat',
-            );
-            final decision = (await world.decisions.rowsOf(caller)).single;
-            final watch = world.decisions.decisions.nextNotes(caller.token);
-            addTearDown(() async {
-              // Release the held watch by input, never by a short timeout.
-              await world.decisions.decisions.note(
-                decision.id!,
-                version: 1,
-                pin: 'q',
-                text: 'I am checking.',
-              );
-              await watch;
-            });
-            await until(() => world.decisions.decisions.watches(caller.chatId));
-            made = await world.made();
-          });
-
-          test('then one decision call is made while its turn goes on.', () {
-            expect([for (final call in made) call.type], [CallType.decision]);
-          });
-        },
-      );
     });
 
     group(
@@ -228,7 +193,9 @@ void main() {
         late Teammate caller;
 
         setUp(() async {
-          world = await CallWorld.start(sessionBuilder);
+          world = await CallWorld.start(
+            sessionBuilder,
+          );
           caller = await world.decisions.coordinatorOf('app');
           await world.statusOf(caller.agent, 'working');
           await world.decisions.decisions.open(
@@ -275,7 +242,9 @@ void main() {
       late int decisionId;
 
       setUp(() async {
-        world = await CallWorld.start(sessionBuilder);
+        world = await CallWorld.start(
+          sessionBuilder,
+        );
         caller = await world.decisions.coordinatorOf('app');
         await world.statusOf(caller.agent, 'working');
         await world.decisions.decisions.open(
@@ -343,7 +312,9 @@ void main() {
         late String answerId;
 
         setUp(() async {
-          world = await CallWorld.start(sessionBuilder);
+          world = await CallWorld.start(
+            sessionBuilder,
+          );
           caller = await world.decisions.coordinatorOf('app');
           await world.statusOf(caller.agent, 'working');
           await world.decisions.decisions.open(
@@ -410,7 +381,9 @@ void main() {
         late String noteId;
 
         setUp(() async {
-          world = await CallWorld.start(sessionBuilder);
+          world = await CallWorld.start(
+            sessionBuilder,
+          );
           caller = await world.decisions.coordinatorOf('app');
           await world.statusOf(caller.agent, 'working');
           await world.decisions.decisions.open(
@@ -455,7 +428,9 @@ void main() {
         late String noteId;
 
         setUp(() async {
-          world = await CallWorld.start(sessionBuilder);
+          world = await CallWorld.start(
+            sessionBuilder,
+          );
           caller = await world.decisions.coordinatorOf('app');
           await world.statusOf(caller.agent, 'working');
           await world.decisions.decisions.open(
@@ -504,7 +479,9 @@ void main() {
         late CallWorld world;
 
         setUp(() async {
-          world = await CallWorld.start(sessionBuilder);
+          world = await CallWorld.start(
+            sessionBuilder,
+          );
           final caller = await world.decisions.coordinatorOf('app');
           await world.statusOf(caller.agent, 'working');
           await world.stop();

@@ -118,7 +118,6 @@ void main() {
             );
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             github: clientOf(
               github,
               gh,
@@ -273,7 +272,6 @@ void main() {
             );
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             github: clientOf(github, gh, now: DateTime.now, log: <String>[]),
             pullEvery: const Duration(milliseconds: 50),
           );
@@ -427,7 +425,6 @@ void main() {
             );
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             github: clientOf(github, gh, now: DateTime.now, log: <String>[]),
           );
           first = await world.coordinatorOf('desk');
@@ -589,7 +586,6 @@ void main() {
             );
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             github: clientOf(github, gh, now: DateTime.now, log: <String>[]),
             pullEvery: const Duration(milliseconds: 50),
           );

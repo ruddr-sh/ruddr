@@ -35,7 +35,7 @@ final class ResumeWorld {
   /// are each vendor's login file, and [resetOf] what the Providers panel
   /// reads of a vendor's reset; a lost connection or capacity waits for you
   /// after [giveUpAfter]. With `checks`, the decisions' sessions are
-  /// [decisionSessions] when given, and a watch call is held for [hold].
+  /// [decisionSessions] when given.
   static Future<ResumeWorld> start(
     TestSessionBuilder sessionBuilder, {
     required FakeClock clock,
@@ -46,7 +46,6 @@ final class ResumeWorld {
     FakeHcCore? core,
     FakeTerminals? terminals,
     WithSession? decisionSessions,
-    Duration? hold,
   }) async {
     final logLines = <String>[];
     final ChatWorld chats;
@@ -56,7 +55,6 @@ final class ResumeWorld {
         sessionBuilder,
         typesNotes: true,
         decisionSessions: decisionSessions,
-        hold: hold,
       );
       chats = decisions.chats;
     } else {

@@ -63,8 +63,8 @@ abstract class ChatFresh
   /// reported none.
   String? fromSession;
 
-  /// When its line went into its coordinator's agent, through a watch or
-  /// typed in; null while it's owed, and for a chat of no team. [at] for
+  /// When its line went into its coordinator's agent, typed in; null
+  /// while it's owed, and for a chat of no team. [at] for
   /// one its role started (S125), which owes its coordinator none.
   DateTime? toldAt;
 
@@ -228,8 +228,8 @@ class ChatFreshTable extends _is.Table<int?> {
   /// reported none.
   late final _is.ColumnString fromSession;
 
-  /// When its line went into its coordinator's agent, through a watch or
-  /// typed in; null while it's owed, and for a chat of no team. [at] for
+  /// When its line went into its coordinator's agent, typed in; null
+  /// while it's owed, and for a chat of no team. [at] for
   /// one its role started (S125), which owes its coordinator none.
   late final _is.ColumnDateTime toldAt;
 

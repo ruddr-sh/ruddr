@@ -27,8 +27,8 @@ part of 'decision_service.dart';
 ///
 /// Its writes go one at a time with the decisions' ([DecisionService]),
 /// and each of your notes and writes reaches its agent once, with them:
-/// through the watch that waits for them, else typed in, to the chat that
-/// holds the page when its delivery starts. A page's notes go at once, or
+/// typed in (S157), to the chat that holds the page when its delivery
+/// starts. A page's notes go at once, or
 /// together (S81): kept, with your notes on its questions, until you send
 /// them, and deleted if you like meanwhile. A page opened again from
 /// another chat of its project moves there, its questions with it, once
@@ -351,7 +351,7 @@ final class PageService {
   /// their notes, answers, replies and calls follow it, your notes' images
   /// into that chat's folder (S84). Its card stands in that chat from now
   /// on, and what it owes goes to that chat's agent as any note does:
-  /// through its watch, else typed in. Its thread gets an entry of the
+  /// typed in. Its thread gets an entry of the
   /// move at that moment, naming both chats, whose line comes into each
   /// (S114): on the page's card in that chat, and in the one it left where
   /// its card stood, at the time that chat took it. Returns its row.
@@ -1823,8 +1823,8 @@ final class PageService {
 
   /// Adds [entry], stamped with the time, to [row]'s thread, the file
   /// written whole, then tells [get]'s streams, and for your note or write
-  /// the chat and its agent, through a watch that waits, else typed in:
-  /// none of them while it waits to be sent (S81). A move's line goes to
+  /// the chat and its agent, typed in: none of them while it waits to be
+  /// sent (S81). A move's line goes to
   /// the chat it left too (S114). Returns the entry.
   Future<PageEntry> _addToThread(Page row, Map<String, Object?> entry) async {
     final stamped = await ThreadFile(

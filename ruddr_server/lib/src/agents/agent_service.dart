@@ -4933,6 +4933,12 @@ final class AgentService {
           where: (t) => t.chatId.inSet(ids),
           transaction: tx,
         );
+        // The asks to be woken they made (S157).
+        await WakeAsk.db.deleteWhere(
+          db,
+          where: (t) => t.chatId.inSet(ids),
+          transaction: tx,
+        );
         await ChatTranscript.db.deleteWhere(
           db,
           where: (t) => t.chatId.inSet(ids),

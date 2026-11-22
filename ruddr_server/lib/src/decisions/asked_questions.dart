@@ -98,13 +98,13 @@ final _folded = {
 String askedReason(List<String> ids) {
   if (ids.length == 1) {
     return 'The owner answers in Ruddr: your question is the decision '
-        '${ids.single}, waiting in Needs you. Its answer comes through '
-        '`ruddr decision watch`. $_askNothing';
+        '${ids.single}, waiting in Needs you. Its answer comes typed into '
+        'your chat, a line of a `<ruddr-watch>` message. $_askNothing';
   }
   final named = '${ids.take(ids.length - 1).join(', ')} and ${ids.last}';
   return 'The owner answers in Ruddr: your questions are the decisions '
-      '$named, waiting in Needs you. Their answers come through '
-      '`ruddr decision watch`. $_askNothing';
+      '$named, waiting in Needs you. Their answers come typed into your '
+      'chat, as lines of a `<ruddr-watch>` message. $_askNothing';
 }
 
 const _askNothing =

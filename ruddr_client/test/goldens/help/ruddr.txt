@@ -24,6 +24,10 @@ Usage: ruddr <group> <command> …, a line each below.
   unit ask          Asks your coordinator about your unit.
   unit findings     Gives a unit's findings to its member.
   unit pass         Passes a unit you review: it's ready to land.
+  wake land         Wakes you once a unit's land ends.
+  wake rest         Wakes you once another agent rests.
+  wake list         Lists your wakes that wait.
+  wake drop         Drops a wake that waits.
   decision open     Opens a decision or a check, or a question on a page.
   decision show     Prints a decision back, its state and a version.
   decision list     Lists your project's open decisions.
@@ -34,12 +38,10 @@ Usage: ruddr <group> <command> …, a line each below.
   decision settle   Settles a decision on the owner's answer.
   decision withdraw Takes back a decision or check opened by mistake.
   decision link     Links the commits that build a settled decision.
-  decision watch    Waits for the owner's next notes and answers.
   decision reply    Answers a note or answer in a decision's thread.
   page open         Puts a file on your chat as a topic's page.
   page publish      Ends a round: the page's next version.
   page drop         Takes a page opened by mistake off your chat.
-  note wait         Waits for the owner's next notes, on pages and decisions.
   note reply        Answers a note in its thread.
   note resolve      Resolves a note with no change.
   review open       Opens a review of your branch or a PR on your chat.

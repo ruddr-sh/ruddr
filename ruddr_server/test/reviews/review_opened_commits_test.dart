@@ -29,10 +29,7 @@ void main() {
           late List<ReviewEvent> reviewEvents;
 
           setUpAll(() async {
-            world = await DecisionWorld.start(
-              sessionBuilder,
-              hold: Duration.zero,
-            );
+            world = await DecisionWorld.start(sessionBuilder);
             RuddrServices.decisions = world.decisions;
             addTearDown(() => RuddrServices.decisions = null);
             repository = await gitRepository(name: 'app');

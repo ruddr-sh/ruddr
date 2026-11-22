@@ -28,7 +28,7 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
+            typesNotes: true,
           );
           repository = await gitRepository(name: 'app');
           draw = await commitChanges(
@@ -58,7 +58,7 @@ void main() {
                 text: 'Why two lines?',
               );
               await world.pages.sendNotes(pageId);
-              given = await world.decisions.nextNotes(first.token);
+              given = await world.nextWatch(first);
               thread = world.pageThreadOf(first, 'review-picker');
             });
 
@@ -134,7 +134,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           repository = await gitRepository(name: 'app');
           draw = await commitChanges(
@@ -247,7 +246,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           final repository = await gitRepository(name: 'app');
           await commitChanges(
@@ -298,7 +296,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           final repository = await gitRepository(name: 'app');
           final main = await commitChanges(
@@ -368,7 +365,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           repository = await gitRepository(name: 'app');
           final main = await commitChanges(
@@ -500,7 +496,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           repository = await gitRepository(name: 'app');
           final main = await commitChanges(
@@ -574,7 +569,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           repository = await gitRepository(name: 'app');
           draw = await commitChanges(
@@ -653,7 +647,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           final repository = await gitRepository(name: 'app');
           draw = await commitChanges(

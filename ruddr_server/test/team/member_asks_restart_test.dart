@@ -37,7 +37,7 @@ void main() {
       }
 
       group(
-        'Given a member\'s Allow? whose line its coordinator\'s watch gave,',
+        'Given a member\'s Allow? whose line was typed into its coordinator,',
         () {
           late CallWorld world;
           late Teammate coordinator;
@@ -47,7 +47,7 @@ void main() {
             world = await CallWorld.start(
               sessionBuilder,
               roles: await teamRoles(),
-              hold: Duration.zero,
+              typesNotes: true,
             );
             coordinator = await coordinatorIn(world.chats);
             final member = await startIn(
@@ -66,7 +66,7 @@ void main() {
               approvalId: id,
               what: 'Bash: git push origin main',
             );
-            await world.decisions.decisions.nextNotes(coordinator.token);
+            await world.decisions.nextWatch(coordinator);
           });
 
           test(
@@ -90,7 +90,6 @@ void main() {
             world = await CallWorld.start(
               sessionBuilder,
               roles: await teamRoles(),
-              hold: Duration.zero,
             );
             coordinator = await coordinatorIn(world.chats);
             final member = await startIn(

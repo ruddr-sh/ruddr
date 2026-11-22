@@ -16,6 +16,7 @@ import 'state.dart';
 import 'thread.dart';
 import 'unit.dart';
 import 'usage.dart';
+import 'wake.dart';
 import 'worktree.dart';
 
 final class RuddrCommandRunner
@@ -39,6 +40,7 @@ final class RuddrCommandRunner
       ThreadCommand(context),
       StateCommand(context),
       UnitCommand(context),
+      WakeCommand(context),
       savingsCommand(context),
     ]);
   }

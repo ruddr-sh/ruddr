@@ -75,6 +75,7 @@ import 'src/timing/call_timing.dart';
 import 'src/timing/timed_endpoints.dart';
 import 'src/units/unit_files.dart';
 import 'src/units/units.dart';
+import 'src/units/wakes.dart';
 
 /// Builds the server and starts it on the loopback only, then follows hc.
 ///
@@ -309,6 +310,14 @@ Future<Serverpod> run(List<String> args) async {
     ),
     log: (message) => stderr.writeln('units: $message'),
   );
+  // The agents' asks to be woken once a land ends or an agent rests
+  // (S157), a land's fired with the units' steps.
+  final wakes = RuddrServices.wakes = units.wakes = Wakes(
+    withSession: withSession,
+    team: team,
+    units: units,
+    log: (message) => stderr.writeln('wakes: $message'),
+  );
   // A member's Allow?s and stops, which reach its coordinator first (S55).
   final asks = MemberAsks(
     withSession: withSession,
@@ -329,6 +338,8 @@ Future<Serverpod> run(List<String> args) async {
     teamUnits: units,
     // A member's Start fresh, told to its coordinator (S101).
     freshes: FreshLines(agents),
+    // An agent's asks to be woken, once fired (S157).
+    wakes: wakes,
     // Your notes' images, with their chat's (S84).
     images: images,
     git: git,
@@ -634,6 +645,7 @@ Future<Serverpod> run(List<String> args) async {
     state: state,
     units: units,
     asks: asks,
+    wakes: wakes,
     decisions: decisions,
   );
   // Each agent launched before the launch now follows it (§8.6), and so
@@ -682,6 +694,7 @@ Future<Serverpod> run(List<String> args) async {
   await state.start();
   // Before the decisions, which give its lines.
   await units.start();
+  await wakes.start();
   await decisions.start();
   // Before the gateway starts, so its first snapshot's labels count.
   await machine.start();
@@ -724,6 +737,7 @@ Future<Serverpod> run(List<String> args) async {
   unawaited(relaunches.start());
   unawaited(picks.start());
   unawaited(units.follow());
+  unawaited(wakes.follow());
   await history.start();
   return pod;
 }

@@ -45,7 +45,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           repository = await gitRepository(name: 'app');
           await commitChanges(

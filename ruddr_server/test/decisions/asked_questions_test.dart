@@ -432,16 +432,16 @@ void main() {
   test(
     'Given the one decision button-color/p1 a call opened, '
     'when the hook\'s words for it are made, '
-    'then they name it, say its answer comes through its watch, and that the agent asks nothing again.',
+    'then they name it, say its answer comes typed into its chat, and that the agent asks nothing again.',
     () {
       final reason = askedReason(['button-color/p1']);
 
       expect(
         reason,
         'The owner answers in Ruddr: your question is the decision '
-        'button-color/p1, waiting in Needs you. Its answer comes through '
-        '`ruddr decision watch`. Ask nothing again, neither in prose nor '
-        'with AskUserQuestion.',
+        'button-color/p1, waiting in Needs you. Its answer comes typed into '
+        'your chat, a line of a `<ruddr-watch>` message. Ask nothing again, '
+        'neither in prose nor with AskUserQuestion.',
       );
     },
   );
@@ -449,7 +449,7 @@ void main() {
   test(
     'Given the three decisions library/p1, checks/p1 and asks/p4 a call opened, '
     'when the hook\'s words for them are made, '
-    'then they name all three, in order, and say their answers come through its watch.',
+    'then they name all three, in order, and say their answers come typed into its chat.',
     () {
       final reason = askedReason(['library/p1', 'checks/p1', 'asks/p4']);
 
@@ -457,8 +457,9 @@ void main() {
         reason,
         'The owner answers in Ruddr: your questions are the decisions '
         'library/p1, checks/p1 and asks/p4, waiting in Needs you. Their '
-        'answers come through `ruddr decision watch`. Ask nothing again, '
-        'neither in prose nor with AskUserQuestion.',
+        'answers come typed into your chat, as lines of a `<ruddr-watch>` '
+        'message. Ask nothing again, neither in prose nor with '
+        'AskUserQuestion.',
       );
     },
   );

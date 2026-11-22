@@ -27,7 +27,6 @@ void main() {
           setUpAll(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
               typesNotes: true,
             );
             repository = await gitRepository(name: 'app');

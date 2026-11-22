@@ -44,8 +44,9 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   to `ruddr decision ask`, with the chat's token, and the server opens a
   decision for each question, waiting in Needs you. The hook then denies
   the call with the server's words, which name the decisions, say their
-  answers come through `ruddr decision watch` and that the agent asks
-  nothing again, so Claude shows no dialog. A chat without a token, or a
+  answers come typed into the chat, as lines of a `<ruddr-watch>`
+  message, and that the agent asks nothing again, so Claude shows no
+  dialog. A chat without a token, or a
   server that refuses, as it refuses a member, lets the dialog through
   as before: the hook prints nothing, the CLI's words go to its stderr,
   and the server logs its refusal.

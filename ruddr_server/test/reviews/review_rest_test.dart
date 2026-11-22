@@ -38,7 +38,6 @@ void main() {
       log = '${scratch.path}/server.log';
       world = await DecisionWorld.start(
         sessionBuilder,
-        hold: Duration.zero,
         typesNotes: true,
         languages: Languages([sledLanguage(log)]),
       );

@@ -987,9 +987,10 @@ class EndpointChats extends _isc.EndpointRef {
 }
 
 /// The decisions (SPEC §25; decisions.md): the agents' CLI opens, patches,
-/// captures, settles and links them, reads them back, watches for your
-/// notes and answers and replies to them, each call carrying the calling
-/// agent's token, from its RUDDR_TOKEN, and acting in that chat's project;
+/// captures, settles and links them, reads them back and replies to your
+/// notes and answers, which reach it typed in (S157), each call carrying
+/// the calling agent's token, from its RUDDR_TOKEN, and acting in that
+/// chat's project;
 /// the app follows them, reads their versions, captures and threads, and
 /// writes your notes and answers. Errors are [AgentException]s; a token of
 /// no live chat is `unauthorized`.
@@ -1191,18 +1192,6 @@ class EndpointDecisions extends _isc.EndpointRef {
       'text': text,
     },
   );
-
-  /// `ruddr decision watch` and `ruddr note wait`, one call of either: your
-  /// notes and answers on the caller's chat's decisions, and your notes and
-  /// writes on the pages it holds, that no watch had, one line each, or an
-  /// empty line once it has waited a while for one, for the CLI to call
-  /// again.
-  _ida.Future<String> nextNotes(String token) =>
-      caller.callServerEndpoint<String>(
-        'decisions',
-        'nextNotes',
-        {'token': token},
-      );
 
   /// `ruddr decision reply`: replies to your note or answer [note] in the
   /// caller's decision [id] with [markdown]. Returns the reply's id, as
@@ -1711,8 +1700,8 @@ class EndpointRuddr extends _isc.EndpointRef {
 /// The pages (SPEC §25; decisions.md, A page in the app): the agents' CLI
 /// opens and publishes them and answers and resolves your notes, each call
 /// carrying the calling agent's token, from its RUDDR_TOKEN, and acting in
-/// that chat's project; it waits for your notes with `ruddr note wait`,
-/// which is `decisions.nextNotes`. The app follows the pages, reads their
+/// that chat's project; your notes reach it typed in, as lines of a
+/// `<ruddr-watch>` message (S157). The app follows the pages, reads their
 /// versions, files and threads, and writes your notes and what you've
 /// seen and read. Errors are [AgentException]s; a token of no live chat is
 /// `unauthorized`.
@@ -1972,8 +1961,8 @@ class EndpointPages extends _isc.EndpointRef {
   );
 
   /// Send notes (S81): what waits of your notes on page [pageId] and its
-  /// questions reaches its agent, in one watch line. An agent's process is
-  /// refused (§20, Only the app speaks for you).
+  /// questions reaches its agent, in one `<ruddr-watch>` line. An agent's
+  /// process is refused (§20, Only the app speaks for you).
   _ida.Future<void> sendNotes(int pageId) => caller.callServerEndpoint<void>(
     'pages',
     'sendNotes',
@@ -3478,6 +3467,66 @@ class EndpointUnits extends _isc.EndpointRef {
   );
 }
 
+/// `ruddr wake` (S157; protocol/p1 A): an agent's asks to be woken once a
+/// land of its team's unit ends, or another agent rests. Each call carries
+/// the calling agent's token, from its RUDDR_TOKEN, answers at once, and
+/// returns the CLI's line; a fired ask's line comes typed in, as a line of
+/// a `<ruddr-watch>` message. Errors are [AgentException]s, as [Wakes]
+/// says.
+/// {@category Endpoint}
+class EndpointWakes extends _isc.EndpointRef {
+  EndpointWakes(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'wakes';
+
+  /// `ruddr wake land <unit>` ([Wakes.land]).
+  _ida.Future<String> land(
+    String token,
+    String unit,
+  ) => caller.callServerEndpoint<String>(
+    'wakes',
+    'land',
+    {
+      'token': token,
+      'unit': unit,
+    },
+  );
+
+  /// `ruddr wake rest <name>` ([Wakes.rest]).
+  _ida.Future<String> rest(
+    String token,
+    String name,
+  ) => caller.callServerEndpoint<String>(
+    'wakes',
+    'rest',
+    {
+      'token': token,
+      'name': name,
+    },
+  );
+
+  /// `ruddr wake list` ([Wakes.list]).
+  _ida.Future<String> list(String token) => caller.callServerEndpoint<String>(
+    'wakes',
+    'list',
+    {'token': token},
+  );
+
+  /// `ruddr wake drop <wake>` ([Wakes.drop]).
+  _ida.Future<String> drop(
+    String token,
+    String wake,
+  ) => caller.callServerEndpoint<String>(
+    'wakes',
+    'drop',
+    {
+      'token': token,
+      'wake': wake,
+    },
+  );
+}
+
 class Client extends _isc.ServerpodClientShared {
   Client(
     String host, {
@@ -3525,6 +3574,7 @@ class Client extends _isc.ServerpodClientShared {
     team = EndpointTeam(this);
     threads = EndpointThreads(this);
     units = EndpointUnits(this);
+    wakes = EndpointWakes(this);
   }
 
   late final EndpointAgents agents;
@@ -3567,6 +3617,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointUnits units;
 
+  late final EndpointWakes wakes;
+
   @override
   Map<String, _isc.EndpointRef> get endpointRefLookup => {
     'agents': agents,
@@ -3589,6 +3641,7 @@ class Client extends _isc.ServerpodClientShared {
     'team': team,
     'threads': threads,
     'units': units,
+    'wakes': wakes,
   };
 
   @override

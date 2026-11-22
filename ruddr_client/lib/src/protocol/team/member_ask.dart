@@ -93,8 +93,8 @@ abstract class MemberAsk
   /// When the server first saw it.
   DateTime at;
 
-  /// When its line went into the coordinator's agent: given by its watch,
-  /// or typed in and taken by hc. Null while it's owed.
+  /// When its line went into the coordinator's agent: typed in and taken
+  /// by hc. Null while it's owed.
   DateTime? toldAt;
 
   /// Why it's in Needs you: the coordinator's note, or the server's reason

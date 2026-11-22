@@ -35,7 +35,7 @@ void main() {
           late int pageId;
 
           setUp(() async {
-            world = await DecisionWorld.start(builder, hold: Duration.zero);
+            world = await DecisionWorld.start(builder, typesNotes: true);
             final repository = await gitRepository(name: 'resolve-yours');
             caller = await world.coordinatorInRepository(repository);
             await writeIn(repository, 'design/index.html', '<p>First</p>');
@@ -53,7 +53,7 @@ void main() {
               element: 'Rules',
               text: 'Is this necessary?',
             );
-            await world.decisions.nextNotes(caller.token);
+            await world.nextWatch(caller);
             await world.pages.reply(caller.token, 'design/n1', 'It keeps.');
           });
 

@@ -51,7 +51,7 @@ void main() {
       }
 
       group(
-        'Given the page on "design" open by its coordinator, its notes set together, whose watches hold no time,',
+        'Given the page on "design" open by its coordinator, its notes set together,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -60,7 +60,7 @@ void main() {
           setUp(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -69,7 +69,8 @@ void main() {
           });
 
           group(
-            'when you note "Fewer?" on #rules, "Bigger?" on #cards and "And the App tab?" in n1, and its agent watches,',
+            'when you note "Fewer?" on #rules, "Bigger?" on #cards and "And the App tab?" in n1, '
+            'and you note A "Docked." on layout/p1, a decision off the page,',
             () {
               late String watched;
               late Page row;
@@ -90,13 +91,21 @@ void main() {
                   text: 'Bigger?',
                 );
                 await world.pages.write(pageId, 'n1', 'And the App tab?');
-                watched = await world.decisions.nextNotes(coordinator.token);
+                await world.noteOffPage(
+                  coordinator,
+                  topic: 'layout',
+                  text: 'Docked.',
+                );
+                watched = await world.nextWatch(coordinator);
                 row = (await world.pageRowsOf(coordinator)).single;
               });
 
-              test('then the watch gives nothing.', () {
-                expect(watched, '');
-              });
+              test(
+                'then what is typed into its agent is that note alone: the page\'s wait.',
+                () {
+                  expect(watched, 'layout/p1 note n1 on A · “Docked.”');
+                },
+              );
 
               test(
                 'then its row keeps them waiting: its notes together, none sent and none given.',
@@ -115,7 +124,7 @@ void main() {
           );
 
           group(
-            'when you note "Fewer?" on #rules, "Bigger?" on #cards and "And the App tab?" in n1, send its notes, and its agent watches,',
+            'when you note "Fewer?" on #rules, "Bigger?" on #cards and "And the App tab?" in n1, send its notes,',
             () {
               late List<String> watched;
               late Page row;
@@ -143,15 +152,13 @@ void main() {
                 );
                 await world.pages.write(pageId, 'n1', 'And the App tab?');
                 await world.pages.sendNotes(pageId);
-                watched = (await world.decisions.nextNotes(
-                  coordinator.token,
-                )).split('\n');
+                watched = (await world.nextWatch(coordinator)).split('\n');
                 row = (await world.pageRowsOf(coordinator)).single;
                 await until(() => told.any((page) => page.watchedUpTo == 3));
               });
 
               test(
-                'then the one watch gives the three, a line each, in the order you wrote them.',
+                'then its agent is typed, in one message, the three, a line each, in the order you wrote them.',
                 () {
                   expect(watched, [
                     'design page note n1 on #rules “Rules” · “Fewer?”',
@@ -182,7 +189,7 @@ void main() {
           );
 
           group(
-            'when you note "Fewer?" on #rules, set its notes at once, and its agent watches,',
+            'when you note "Fewer?" on #rules, set its notes at once,',
             () {
               late String watched;
               late Page row;
@@ -196,11 +203,11 @@ void main() {
                   text: 'Fewer?',
                 );
                 await world.pages.setNotes(pageId, PageNotes.atOnce);
-                watched = await world.decisions.nextNotes(coordinator.token);
+                watched = await world.nextWatch(coordinator);
                 row = (await world.pageRowsOf(coordinator)).single;
               });
 
-              test('then the watch gives the note that waited.', () {
+              test('then its agent is typed the note that waited.', () {
                 expect(
                   watched,
                   'design page note n1 on #rules “Rules” · “Fewer?”',
@@ -214,8 +221,8 @@ void main() {
           );
 
           test(
-            'when you set its notes at once, note "Fewer?" on #rules and its agent watches, '
-            'then the watch gives the note.',
+            'when you set its notes at once, note "Fewer?" on #rules, '
+            'then its agent is typed the note.',
             () async {
               await world.pages.setNotes(pageId, PageNotes.atOnce);
               await world.pages.note(
@@ -227,7 +234,7 @@ void main() {
               );
 
               expect(
-                await world.decisions.nextNotes(coordinator.token),
+                await world.nextWatch(coordinator),
                 'design page note n1 on #rules “Rules” · “Fewer?”',
               );
             },
@@ -250,7 +257,7 @@ void main() {
       );
 
       group(
-        'Given the page on "design" open by its coordinator, its notes at once, with "Fewer?" on #rules its agent wasn\'t given yet, whose watches hold no time,',
+        'Given the page on "design" open by its coordinator, its notes at once, with "Fewer?" on #rules its agent wasn\'t given yet,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -259,7 +266,7 @@ void main() {
           setUp(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -275,13 +282,13 @@ void main() {
           });
 
           test(
-            'when you set its notes together and its agent watches, '
-            'then the watch gives the note: what you wrote before waits for nothing.',
+            'when you set its notes together, '
+            'then its agent is typed the note: what you wrote before waits for nothing.',
             () async {
               await world.pages.setNotes(pageId, PageNotes.together);
 
               expect(
-                await world.decisions.nextNotes(coordinator.token),
+                await world.nextWatch(coordinator),
                 'design page note n1 on #rules “Rules” · “Fewer?”',
               );
             },
@@ -295,7 +302,9 @@ void main() {
         late int pageId;
 
         setUp(() async {
-          world = await DecisionWorld.start(sessionBuilder);
+          world = await DecisionWorld.start(
+            sessionBuilder,
+          );
           final repository = await gitRepository(name: 'app');
           coordinator = await world.coordinatorInRepository(repository);
           pageId = await openPage(world, repository, coordinator);
@@ -327,7 +336,7 @@ void main() {
       });
 
       group(
-        'Given the page on "design" open by its coordinator, its notes set together and typed in with no watch,',
+        'Given the page on "design" open by its coordinator, its notes set together and typed in,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -336,7 +345,6 @@ void main() {
           setUpAll(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
               typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
@@ -395,7 +403,7 @@ void main() {
       );
 
       group(
-        'Given the page on "design" open by its coordinator, its notes set together, with design/p1 "Where does Try it open?" on its #d-card waiting for your answer, whose watches hold no time,',
+        'Given the page on "design" open by its coordinator, its notes set together, with design/p1 "Where does Try it open?" on its #d-card waiting for your answer,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -405,7 +413,7 @@ void main() {
           setUp(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -420,8 +428,8 @@ void main() {
           });
 
           test(
-            'when you note "Overlay?" on p1\'s question and its agent watches, '
-            'then the watch gives nothing.',
+            'when you note "Overlay?" on p1\'s question, and you note A "Docked." on layout/p1, a decision off the page, '
+            'then what is typed into its agent is that note alone.',
             () async {
               await world.decisions.note(
                 questionId,
@@ -430,13 +438,22 @@ void main() {
                 text: 'Overlay?',
               );
 
-              expect(await world.decisions.nextNotes(coordinator.token), '');
+              await world.noteOffPage(
+                coordinator,
+                topic: 'layout',
+                text: 'Docked.',
+              );
+
+              expect(
+                await world.nextWatch(coordinator),
+                'layout/p1 note n1 on A · “Docked.”',
+              );
             },
           );
 
           test(
-            'when you note "Overlay?" on p1\'s question and "Fewer?" on the page\'s #rules after it, send its notes, and its agent watches, '
-            'then the one watch gives both, in the order you wrote them, p1\'s naming its question.',
+            'when you note "Overlay?" on p1\'s question and "Fewer?" on the page\'s #rules after it, send its notes, '
+            'then its agent is typed, in one message, both, in the order you wrote them, p1\'s naming its question.',
             () async {
               await world.decisions.note(
                 questionId,
@@ -454,9 +471,7 @@ void main() {
               await world.pages.sendNotes(pageId);
 
               expect(
-                (await world.decisions.nextNotes(
-                  coordinator.token,
-                )).split('\n'),
+                (await world.nextWatch(coordinator)).split('\n'),
                 [
                   'design/p1 note n1 on the question · “Overlay?”',
                   'design page note n1 on #rules “Rules” · “Fewer?”',
@@ -466,7 +481,7 @@ void main() {
           );
 
           group(
-            'when you note "Fewer?" on the page\'s #rules and "Overlay?" on p1\'s question, answer p1 with A, its agent watches, and it watches again once you send its notes,',
+            'when you note "Fewer?" on the page\'s #rules and "Overlay?" on p1\'s question, answer p1 with A, and send its notes once they\'re typed into its agent,',
             () {
               late List<String> first;
               late String second;
@@ -490,15 +505,13 @@ void main() {
                   version: 1,
                   options: ['A'],
                 );
-                first = (await world.decisions.nextNotes(
-                  coordinator.token,
-                )).split('\n');
+                first = (await world.nextWatch(coordinator)).split('\n');
                 await world.pages.sendNotes(pageId);
-                second = await world.decisions.nextNotes(coordinator.token);
+                second = await world.nextWatch(coordinator);
               });
 
               test(
-                'then the first watch gives p1\'s note and its answer, at once, the page\'s note still waiting.',
+                'then its agent is typed first p1\'s note and its answer, at once, the page\'s note still waiting.',
                 () {
                   expect(first, [
                     'design/p1 note n1 on the question · “Overlay?”',
@@ -507,7 +520,7 @@ void main() {
                 },
               );
 
-              test('then the second watch gives the page\'s note.', () {
+              test('then its agent is typed next the page\'s note.', () {
                 expect(
                   second,
                   'design page note n1 on #rules “Rules” · “Fewer?”',
@@ -519,7 +532,7 @@ void main() {
       );
 
       group(
-        'Given the page on "design" open by its coordinator, its notes set together, and design/p1 "Where does Try it open?" opened on its topic with no place on the page, whose watches hold no time,',
+        'Given the page on "design" open by its coordinator, its notes set together, and design/p1 "Where does Try it open?" opened on its topic with no place on the page,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -528,7 +541,7 @@ void main() {
           setUp(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -542,8 +555,8 @@ void main() {
           });
 
           test(
-            'when you note "Overlay?" on p1\'s question and its agent watches, '
-            'then the watch gives it: only the page\'s own questions wait with its notes.',
+            'when you note "Overlay?" on p1\'s question, '
+            'then its agent is typed it: only the page\'s own questions wait with its notes.',
             () async {
               await world.decisions.note(
                 questionId,
@@ -553,7 +566,7 @@ void main() {
               );
 
               expect(
-                await world.decisions.nextNotes(coordinator.token),
+                await world.nextWatch(coordinator),
                 'design/p1 note n1 on the question · “Overlay?”',
               );
             },
@@ -562,7 +575,7 @@ void main() {
       );
 
       group(
-        'Given the page on "design" open by its coordinator, its notes set together, with "Fewer?" on its #rules and "Overlay?" on its question design/p1 waiting, whose watches hold no time,',
+        'Given the page on "design" open by its coordinator, its notes set together, with "Fewer?" on its #rules and "Overlay?" on its question design/p1 waiting,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -571,7 +584,7 @@ void main() {
           setUp(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -599,26 +612,33 @@ void main() {
           });
 
           test(
-            'when the server starts again and its agent watches, '
-            'then the watch gives nothing.',
+            'when the server starts again, and you note A "Docked." on layout/p1, a decision off the page, '
+            'then what is typed into its agent is that note alone.',
             () async {
               await world.restart();
 
-              expect(await world.decisions.nextNotes(coordinator.token), '');
+              await world.noteOffPage(
+                coordinator,
+                topic: 'layout',
+                text: 'Docked.',
+              );
+
+              expect(
+                await world.nextWatch(coordinator),
+                'layout/p1 note n1 on A · “Docked.”',
+              );
             },
           );
 
           test(
-            'when the server starts again, you send its notes, and its agent watches, '
-            'then the watch gives both, in the order you wrote them.',
+            'when the server starts again, you send its notes, '
+            'then its agent is typed both, in the order you wrote them.',
             () async {
               await world.restart();
               await world.pages.sendNotes(pageId);
 
               expect(
-                (await world.decisions.nextNotes(
-                  coordinator.token,
-                )).split('\n'),
+                (await world.nextWatch(coordinator)).split('\n'),
                 [
                   'design page note n1 on #rules “Rules” · “Fewer?”',
                   'design/p1 note n1 on the question · “Overlay?”',
@@ -630,7 +650,7 @@ void main() {
       );
 
       group(
-        'Given the page on "design" open by its coordinator, its notes set together, with "Fewer?" on #rules, "Bigger?" on #cards and "And the App tab?" in n1 waiting, whose watches hold no time,',
+        'Given the page on "design" open by its coordinator, its notes set together, with "Fewer?" on #rules, "Bigger?" on #cards and "And the App tab?" in n1 waiting,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -639,7 +659,7 @@ void main() {
           setUp(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -663,16 +683,14 @@ void main() {
           });
 
           test(
-            'when you delete n2, send its notes, and its agent watches, '
-            'then the watch gives n1 and n3.',
+            'when you delete n2, send its notes, '
+            'then its agent is typed n1 and n3.',
             () async {
               await world.pages.delete(pageId, 'n2');
               await world.pages.sendNotes(pageId);
 
               expect(
-                (await world.decisions.nextNotes(
-                  coordinator.token,
-                )).split('\n'),
+                (await world.nextWatch(coordinator)).split('\n'),
                 [
                   'design page note n1 on #rules “Rules” · “Fewer?”',
                   'design page note n3 in n1 · “And the App tab?”',
@@ -682,14 +700,14 @@ void main() {
           );
 
           test(
-            'when you delete n1, send its notes, and its agent watches, '
-            'then the watch gives n2 alone: n1\'s write goes with it.',
+            'when you delete n1, send its notes, '
+            'then its agent is typed n2 alone: n1\'s write goes with it.',
             () async {
               await world.pages.delete(pageId, 'n1');
               await world.pages.sendNotes(pageId);
 
               expect(
-                await world.decisions.nextNotes(coordinator.token),
+                await world.nextWatch(coordinator),
                 'design page note n2 on #cards “Cards” · “Bigger?”',
               );
             },
@@ -786,7 +804,7 @@ void main() {
       );
 
       group(
-        'Given the page on "design" open by its coordinator, its notes set together, with design/p1 "Where does Try it open?" on its #d-card and "Overlay?" on p1\'s question waiting, whose watches hold no time,',
+        'Given the page on "design" open by its coordinator, its notes set together, with design/p1 "Where does Try it open?" on its #d-card and "Overlay?" on p1\'s question waiting,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -796,7 +814,7 @@ void main() {
           setUp(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -817,13 +835,22 @@ void main() {
           });
 
           test(
-            'when you delete n1 on p1, send its notes, and its agent watches, '
-            'then the watch gives nothing.',
+            'when you delete n1 on p1, send its notes, and you note A "Docked." on layout/p1, a decision off the page, '
+            'then what is typed into its agent is that note alone.',
             () async {
               await world.decisions.delete(questionId, 'n1');
               await world.pages.sendNotes(pageId);
 
-              expect(await world.decisions.nextNotes(coordinator.token), '');
+              await world.noteOffPage(
+                coordinator,
+                topic: 'layout',
+                text: 'Docked.',
+              );
+
+              expect(
+                await world.nextWatch(coordinator),
+                'layout/p1 note n1 on A · “Docked.”',
+              );
             },
           );
 

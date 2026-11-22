@@ -95,16 +95,6 @@ Usage:
   ruddr decision link <id> <sha…>
       Links commits of your project's repository to a settled decision, as
       they land; it is built once one of them is on main.
-  ruddr decision watch
-      Waits for your next notes and answers on your chat's decisions, then
-      prints each once, with what it's pinned to, as
-      `shell/p8 note n1 on A · “…”` or `shell/p8 answer n2: A`. Those that
-      come while no watch waits are typed into your chat instead, once:
-      one message of these lines between `<ruddr-watch>` and
-      `</ruddr-watch>`. Answer either with `decision reply` or a patch. Run
-      it only when you have nothing else to do until they come, and never
-      in the background: a call left running keeps Ruddr from bringing you
-      to its new launches.
   ruddr decision reply <id> <note> <<'MD'
       Answers your note or answer <note>, as n1, in the decision's thread
       with the Markdown you pipe in. On a decision that waits, it calls the

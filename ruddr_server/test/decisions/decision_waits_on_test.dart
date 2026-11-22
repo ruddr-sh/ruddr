@@ -90,7 +90,9 @@ void main() {
           late int decisionId;
 
           setUp(() async {
-            world = await DecisionWorld.start(sessionBuilder);
+            world = await DecisionWorld.start(
+              sessionBuilder,
+            );
             coordinator = await world.coordinatorOf('app');
             await world.decisions.open(
               coordinator.token,
@@ -588,7 +590,9 @@ void main() {
           late int decisionId;
 
           setUp(() async {
-            world = await DecisionWorld.start(sessionBuilder);
+            world = await DecisionWorld.start(
+              sessionBuilder,
+            );
             opener = await world.coordinatorOf('app');
             second = await world.coordinatorBeside(opener);
             await world.decisions.open(
@@ -645,7 +649,9 @@ void main() {
           late int decisionId;
 
           setUp(() async {
-            world = await DecisionWorld.start(sessionBuilder);
+            world = await DecisionWorld.start(
+              sessionBuilder,
+            );
             final coordinator = await world.coordinatorOf('app');
             await world.decisions.open(
               coordinator.token,
@@ -693,7 +699,9 @@ void main() {
           late int decisionId;
 
           setUp(() async {
-            world = await DecisionWorld.start(sessionBuilder);
+            world = await DecisionWorld.start(
+              sessionBuilder,
+            );
             coordinator = await world.coordinatorOf('app');
             await world.decisions.open(
               coordinator.token,
@@ -777,7 +785,7 @@ void main() {
       );
 
       group(
-        'Given the page on "design" with your note n1 "Can\'t this be too hard for real projects?", given to its agent, and its question design/p1 "Where does Try it open?" opened from n1, waiting,',
+        'Given the page on "design", its notes at once, with your note n1 "Can\'t this be too hard for real projects?", given to its agent, and its question design/p1 "Where does Try it open?" opened from n1, waiting,',
         () {
           late DecisionWorld world;
           late int decisionId;
@@ -785,7 +793,7 @@ void main() {
           setUp(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             final coordinator = await world.coordinatorInRepository(
@@ -797,14 +805,16 @@ void main() {
               file: '$repository/design/index.html',
               topic: 'design',
             );
+            final pageId = (await world.pageRowsOf(coordinator)).single.id!;
+            await world.pages.setNotes(pageId, PageNotes.atOnce);
             await world.pages.note(
-              (await world.pageRowsOf(coordinator)).single.id!,
+              pageId,
               version: 1,
               path: '#rules > li:nth-of-type(7)',
               element: 'Rule 7',
               text: 'Can\'t this be too hard for real projects?',
             );
-            await world.decisions.nextNotes(coordinator.token);
+            await world.nextWatch(coordinator);
             await world.decisions.open(
               coordinator.token,
               topic: 'design',

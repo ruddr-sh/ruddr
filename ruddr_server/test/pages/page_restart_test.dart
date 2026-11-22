@@ -10,7 +10,7 @@ import '../team/support/team_support.dart';
 void main() {
   withServerpod('A page across a restart', (sessionBuilder, _) {
     group(
-      'Given the page "Decisions" on "design", its notes at once, with your note n1 given to its agent, and a later write n2 in its thread not,',
+      'Given the page "Decisions" on "design", its notes at once, with your note n1 given to its agent, and a later write n2 in its thread not, its agent paused when you wrote it,',
       () {
         late DecisionWorld world;
         late Teammate coordinator;
@@ -18,7 +18,7 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
+            typesNotes: true,
           );
           final repository = await gitRepository(name: 'app');
           coordinator = await world.coordinatorInRepository(repository);
@@ -41,28 +41,41 @@ void main() {
             element: 'Rules',
             text: 'Too hard?',
           );
-          await world.decisions.nextNotes(coordinator.token);
+          await world.nextWatch(coordinator);
+          await world.pause(
+            coordinator,
+            session: '5d0c7a21-0000-4000-8000-000000000157',
+          );
           await world.pages.write(pageId, 'n1', 'And the App tab?');
         });
 
-        group('when the server starts again and its agent watches,', () {
-          late String watched;
-          late Page listed;
+        group(
+          'when the server starts again, and its agent is back and ready,',
+          () {
+            late String watched;
+            late Page listed;
 
-          setUpAll(() async {
-            await world.restart();
-            watched = await world.decisions.nextNotes(coordinator.token);
-            listed = (await world.pages.watch().first).pages!.single;
-          });
+            setUpAll(() async {
+              await world.restart();
+              await world.chats.agents.resume(coordinator.chatId);
+              final back = await world.readyBack(coordinator.chatId);
+              watched = await world.nextWatch((
+                agent: back,
+                chatId: coordinator.chatId,
+                token: coordinator.token,
+              ));
+              listed = (await world.pages.watch().first).pages!.single;
+            });
 
-          test('then the watch gives n2 alone.', () {
-            expect(watched, 'design page note n2 in n1 · “And the App tab?”');
-          });
+            test('then its agent is typed n2 alone.', () {
+              expect(watched, 'design page note n2 in n1 · “And the App tab?”');
+            });
 
-          test('then the app\'s row is the page, with its title.', () {
-            expect((listed.topic, listed.title), ('design', 'Decisions'));
-          });
-        });
+            test('then the app\'s row is the page, with its title.', () {
+              expect((listed.topic, listed.title), ('design', 'Decisions'));
+            });
+          },
+        );
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);

@@ -72,8 +72,7 @@ abstract class UnitLine
   /// that come with them, and go as one.
   bool wakes;
 
-  /// When it went in: given by a watch, or typed in and taken by hc. Null
-  /// while it's owed.
+  /// When it went in: typed in and taken by hc. Null while it's owed.
   DateTime? toldAt;
 
   @override
@@ -272,8 +271,7 @@ class UnitLineTable extends _is.Table<int?> {
   /// that come with them, and go as one.
   late final _is.ColumnBool wakes;
 
-  /// When it went in: given by a watch, or typed in and taken by hc. Null
-  /// while it's owed.
+  /// When it went in: typed in and taken by hc. Null while it's owed.
   late final _is.ColumnDateTime toldAt;
 
   @override

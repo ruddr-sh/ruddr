@@ -41,7 +41,6 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             now: () => DateTime.utc(2026, 11, 15, 10),
           );
           final repository = await gitRepository(name: 'app');
@@ -263,7 +262,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           final repository = await gitRepository(name: 'app');
           await gitIn(repository, ['checkout', '-q', '-b', 'picker']);

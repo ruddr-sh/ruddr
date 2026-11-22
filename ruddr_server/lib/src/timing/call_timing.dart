@@ -22,8 +22,8 @@ final class CallTiming {
   static Completer<void>? _moved;
 
   /// Done once no call works (S155): each call running now waits on
-  /// something outside the server's work ([waiting]), as an agent's
-  /// `ruddr decision watch` waits for your note, or none runs. What the
+  /// something outside the server's work ([waiting]), as an approval
+  /// waits for its agent's hook, or none runs. What the
   /// server does in its spare time, as warming its chats after a start,
   /// waits for it, so it never goes ahead of a call; one waiting for a
   /// service's lock works, however long it takes.

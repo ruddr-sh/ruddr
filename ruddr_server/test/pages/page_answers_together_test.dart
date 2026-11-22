@@ -52,7 +52,7 @@ void main() {
       ];
 
       group(
-        'Given the page on "design" open by its coordinator, its notes set together, with design/p1 "Where does Try it open?" on its #d-card, whose watches hold no time,',
+        'Given the page on "design" open by its coordinator, its notes set together, with design/p1 "Where does Try it open?" on its #d-card,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -62,7 +62,7 @@ void main() {
           setUp(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -86,7 +86,8 @@ void main() {
           });
 
           group(
-            'when you note "Fewer?" on the page\'s #rules and "Overlay?" on p1\'s question, answer p1 with A and "Go" with the page\'s notes, and its agent watches,',
+            'when you note "Fewer?" on the page\'s #rules and "Overlay?" on p1\'s question, answer p1 with A and "Go" with the page\'s notes, '
+            'and you note A "Docked." on layout/p1, a decision off the page,',
             () {
               late String watched;
               late Decision listed;
@@ -114,15 +115,23 @@ void main() {
                   note: 'Go',
                   withNotes: true,
                 );
-                watched = await world.decisions.nextNotes(coordinator.token);
                 listed = await listedRow(world, questionId);
                 row = (await world.rowsOf(coordinator)).single;
                 lines = await linesOf(world, coordinator, questionId);
+                await world.noteOffPage(
+                  coordinator,
+                  topic: 'layout',
+                  text: 'Docked.',
+                );
+                watched = await world.nextWatch(coordinator);
               });
 
-              test('then the watch gives nothing.', () {
-                expect(watched, '');
-              });
+              test(
+                'then what is typed into its agent is that note alone: p1\'s note and answer wait with the page\'s.',
+                () {
+                  expect(watched, 'layout/p1 note n1 on A · “Docked.”');
+                },
+              );
 
               test(
                 'then p1 reads as answered with A, waiting on no one.',
@@ -157,7 +166,7 @@ void main() {
           );
 
           group(
-            'when you note "Fewer?" on the page\'s #rules and "Overlay?" on p1\'s question, answer p1 with A and "Go" with the page\'s notes, send its notes, and its agent watches,',
+            'when you note "Fewer?" on the page\'s #rules and "Overlay?" on p1\'s question, answer p1 with A and "Go" with the page\'s notes, send its notes,',
             () {
               late List<String> watched;
               late Decision listed;
@@ -185,15 +194,13 @@ void main() {
                   withNotes: true,
                 );
                 await world.pages.sendNotes(pageId);
-                watched = (await world.decisions.nextNotes(
-                  coordinator.token,
-                )).split('\n');
+                watched = (await world.nextWatch(coordinator)).split('\n');
                 listed = await listedRow(world, questionId);
                 lines = await linesOf(world, coordinator, questionId);
               });
 
               test(
-                'then the one watch gives the three, a line each, in the order you wrote them, the answer as p1\'s.',
+                'then its agent is typed, in one message, the three, a line each, in the order you wrote them, the answer as p1\'s.',
                 () {
                   expect(watched, [
                     'design page note n1 on #rules “Rules” · “Fewer?”',
@@ -232,8 +239,8 @@ void main() {
           );
 
           test(
-            'when you answer p1 with A with the page\'s notes, then with B and "Better" with them, send its notes, and its agent watches, '
-            'then the watch gives the answer B alone.',
+            'when you answer p1 with A with the page\'s notes, then with B and "Better" with them, send its notes, '
+            'then its agent is typed the answer B alone.',
             () async {
               await world.decisions.answer(
                 questionId,
@@ -251,15 +258,15 @@ void main() {
               await world.pages.sendNotes(pageId);
 
               expect(
-                await world.decisions.nextNotes(coordinator.token),
+                await world.nextWatch(coordinator),
                 'design/p1 answer n2: B · “Better”',
               );
             },
           );
 
           test(
-            'when you answer p1 with A with the page\'s notes, then with B at once, as an app before them answers, and its agent watches, '
-            'then the watch gives the answer B alone.',
+            'when you answer p1 with A with the page\'s notes, then with B at once, as an app before them answers, '
+            'then its agent is typed the answer B alone.',
             () async {
               await world.decisions.answer(
                 questionId,
@@ -274,7 +281,7 @@ void main() {
               );
 
               expect(
-                await world.decisions.nextNotes(coordinator.token),
+                await world.nextWatch(coordinator),
                 'design/p1 answer n2: B',
               );
             },
@@ -301,8 +308,8 @@ void main() {
           );
 
           test(
-            'when you answer p1 with A with the page\'s notes, delete that answer, n1, send its notes, and its agent watches, '
-            'then the watch gives nothing.',
+            'when you answer p1 with A with the page\'s notes, delete that answer, n1, send its notes, and you note A "Docked." on layout/p1, a decision off the page, '
+            'then what is typed into its agent is that note alone.',
             () async {
               await world.decisions.answer(
                 questionId,
@@ -313,13 +320,22 @@ void main() {
               await world.decisions.delete(questionId, 'n1');
               await world.pages.sendNotes(pageId);
 
-              expect(await world.decisions.nextNotes(coordinator.token), '');
+              await world.noteOffPage(
+                coordinator,
+                topic: 'layout',
+                text: 'Docked.',
+              );
+
+              expect(
+                await world.nextWatch(coordinator),
+                'layout/p1 note n1 on A · “Docked.”',
+              );
             },
           );
 
           test(
-            'when you answer p1 with A with the page\'s notes, set its notes at once, and its agent watches, '
-            'then the watch gives the answer.',
+            'when you answer p1 with A with the page\'s notes, set its notes at once, '
+            'then its agent is typed the answer.',
             () async {
               await world.decisions.answer(
                 questionId,
@@ -330,7 +346,7 @@ void main() {
               await world.pages.setNotes(pageId, PageNotes.atOnce);
 
               expect(
-                await world.decisions.nextNotes(coordinator.token),
+                await world.nextWatch(coordinator),
                 'design/p1 answer n1: A',
               );
             },
@@ -394,7 +410,7 @@ void main() {
       );
 
       group(
-        'Given the page on "design" open by its coordinator, its notes set together, with the check design/c1 "Is the card drawn?" on its #d-card, whose watches hold no time,',
+        'Given the page on "design" open by its coordinator, its notes set together, with the check design/c1 "Is the card drawn?" on its #d-card,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -404,7 +420,7 @@ void main() {
           setUpAll(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -427,9 +443,8 @@ void main() {
           });
 
           group(
-            'when you answer c1 Done with the page\'s notes, its agent watches, and it watches again once you send its notes,',
+            'when you answer c1 Done with the page\'s notes, and send its notes,',
             () {
-              late String first;
               late String second;
 
               setUpAll(() async {
@@ -439,25 +454,23 @@ void main() {
                   options: [],
                   withNotes: true,
                 );
-                first = await world.decisions.nextNotes(coordinator.token);
                 await world.pages.sendNotes(pageId);
-                second = await world.decisions.nextNotes(coordinator.token);
+                second = await world.nextWatch(coordinator);
               });
 
-              test('then the first watch gives nothing.', () {
-                expect(first, '');
-              });
-
-              test('then the second watch gives c1\'s Done.', () {
-                expect(second, 'design/c1 answer n1: Done');
-              });
+              test(
+                'then the first line typed into its agent is c1\'s Done, as you sent its notes.',
+                () {
+                  expect(second, 'design/c1 answer n1: Done');
+                },
+              );
             },
           );
         },
       );
 
       group(
-        'Given the page on "design" open by its coordinator, its notes at once, with design/p1 "Where does Try it open?" on its #d-card, whose watches hold no time,',
+        'Given the page on "design" open by its coordinator, its notes at once, with design/p1 "Where does Try it open?" on its #d-card,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -466,7 +479,7 @@ void main() {
           setUpAll(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -490,8 +503,8 @@ void main() {
           });
 
           test(
-            'when you answer p1 with A with the page\'s notes and its agent watches, '
-            'then the watch gives the answer at once.',
+            'when you answer p1 with A with the page\'s notes, '
+            'then its agent is typed the answer at once.',
             () async {
               await world.decisions.answer(
                 questionId,
@@ -501,7 +514,7 @@ void main() {
               );
 
               expect(
-                await world.decisions.nextNotes(coordinator.token),
+                await world.nextWatch(coordinator),
                 'design/p1 answer n1: A',
               );
             },
@@ -511,7 +524,7 @@ void main() {
 
       group(
         'Given the page on "design" open by its coordinator, its notes set together, with design/p1 "Where does Try it open?" on its #d-card, '
-        'your note "Overlay?" on p1 sent and given, and your answer A waiting with the page\'s notes when its agent replied to "Overlay?", whose watches hold no time,',
+        'your note "Overlay?" on p1 sent and given, and your answer A waiting with the page\'s notes when its agent replied to "Overlay?",',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -521,7 +534,7 @@ void main() {
           setUpAll(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -549,7 +562,7 @@ void main() {
               text: 'Overlay?',
             );
             await world.pages.sendNotes(pageId);
-            await world.decisions.nextNotes(coordinator.token);
+            await world.nextWatch(coordinator);
             await world.decisions.answer(
               questionId,
               version: 1,
@@ -565,7 +578,7 @@ void main() {
           });
 
           group(
-            'when you send its notes, its agent watches, and you answer p1 with B with the page\'s notes before it replies again,',
+            'when you send its notes, and you answer p1 with B with the page\'s notes once they\'re typed into its agent, before it replies again,',
             () {
               late String watched;
               late Decision listed;
@@ -573,7 +586,7 @@ void main() {
 
               setUpAll(() async {
                 await world.pages.sendNotes(pageId);
-                watched = await world.decisions.nextNotes(coordinator.token);
+                watched = await world.nextWatch(coordinator);
                 listed = await listedRow(world, questionId);
                 refusal = null;
                 try {
@@ -588,7 +601,7 @@ void main() {
                 }
               });
 
-              test('then the watch gives your answer A.', () {
+              test('then its agent is typed your answer A.', () {
                 expect(watched, 'design/p1 answer n2: A');
               });
 
@@ -621,7 +634,7 @@ void main() {
 
       group(
         'Given the page on "design" open by its coordinator, its notes set together, with design/p1 "Where does Try it open?" on its #d-card, '
-        'your answer A waiting with the page\'s notes, and a file where the chat\'s images go, whose watches hold no time,',
+        'your answer A waiting with the page\'s notes, and a file where the chat\'s images go,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -632,7 +645,7 @@ void main() {
           setUpAll(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -665,7 +678,7 @@ void main() {
           });
 
           group(
-            'when you answer p1 with B and blue.png with the page\'s notes, the file goes, the server starts again, you send its notes, and its agent watches,',
+            'when you answer p1 with B and blue.png with the page\'s notes, the file goes, the server starts again, you send its notes,',
             () {
               late Object? failure;
               late String watched;
@@ -686,14 +699,14 @@ void main() {
                 await blocking.delete();
                 await world.restart();
                 await world.pages.sendNotes(pageId);
-                watched = await world.decisions.nextNotes(coordinator.token);
+                watched = await world.nextWatch(coordinator);
               });
 
               test('then the answer B fails: blue.png isn\'t kept.', () {
                 expect(failure, isA<FileSystemException>());
               });
 
-              test('then the watch gives your answer A, as it waited.', () {
+              test('then its agent is typed your answer A, as it waited.', () {
                 expect(watched, 'design/p1 answer n1: A');
               });
             },
@@ -703,7 +716,7 @@ void main() {
 
       group(
         'Given the page on "design" open by its coordinator, its notes set together, with design/p1 "Where does Try it open?" on its #d-card, '
-        'your answer A waiting with the page\'s notes, and a folder where p1\'s thread is written before it\'s moved in place, whose watches hold no time,',
+        'your answer A waiting with the page\'s notes, and a folder where p1\'s thread is written before it\'s moved in place,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -714,7 +727,7 @@ void main() {
           setUpAll(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -748,7 +761,7 @@ void main() {
           });
 
           group(
-            'when you answer p1 with B with the page\'s notes, the folder goes, the server starts again, you send its notes, and its agent watches,',
+            'when you answer p1 with B with the page\'s notes, the folder goes, the server starts again, you send its notes,',
             () {
               late Object? failure;
               late String watched;
@@ -768,14 +781,14 @@ void main() {
                 await blocking.delete();
                 await world.restart();
                 await world.pages.sendNotes(pageId);
-                watched = await world.decisions.nextNotes(coordinator.token);
+                watched = await world.nextWatch(coordinator);
               });
 
               test('then the answer B fails: its thread isn\'t written.', () {
                 expect(failure, isA<FileSystemException>());
               });
 
-              test('then the watch gives your answer A, as it waited.', () {
+              test('then its agent is typed your answer A, as it waited.', () {
                 expect(watched, 'design/p1 answer n1: A');
               });
             },
@@ -785,7 +798,7 @@ void main() {
 
       group(
         'Given the page on "design" open by its coordinator, its notes set together, with design/p1 "Where does Try it open?" on its #d-card, '
-        'your answer A waiting with the page\'s notes, and p1\'s thread refusing every write once one takes A away, whose watches hold no time,',
+        'your answer A waiting with the page\'s notes, and p1\'s thread refusing every write once one takes A away,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -796,7 +809,7 @@ void main() {
           setUpAll(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -838,7 +851,7 @@ void main() {
           });
 
           group(
-            'when you answer p1 with B with the page\'s notes, its thread takes writes again, the server starts again, you send its notes, and its agent watches,',
+            'when you answer p1 with B with the page\'s notes, its thread takes writes again, the server starts again, you send its notes,',
             () {
               late String watched;
 
@@ -852,11 +865,11 @@ void main() {
                 await blocking.delete();
                 await world.restart();
                 await world.pages.sendNotes(pageId);
-                watched = await world.decisions.nextNotes(coordinator.token);
+                watched = await world.nextWatch(coordinator);
               });
 
               test(
-                'then the watch gives your answer B: A was never gone without it.',
+                'then its agent is typed your answer B: A was never gone without it.',
                 () {
                   expect(watched, 'design/p1 answer n2: B');
                 },

@@ -12,8 +12,7 @@ fields:
   ### Whether it wakes the coordinator: such lines wait a minute for those
   ### that come with them, and go as one.
   wakes: bool
-  ### When it went in: given by a watch, or typed in and taken by hc. Null
-  ### while it's owed.
+  ### When it went in: typed in and taken by hc. Null while it's owed.
   toldAt: DateTime?
 indexes:
   unit_line_chat_idx:

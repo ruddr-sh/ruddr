@@ -33,7 +33,7 @@ String placeheld(List<String> lines) => [
 
 /// Your notes' and writes' images on a page (S84, A70's server half), as a
 /// message's are (S72): kept with the page's chat's images, named in the
-/// thread's entry, and given to its agent in the watch's line, the words
+/// thread's entry, and given to its agent in its typed line, the words
 /// holding `[image N]` where each stood, the line naming each by its place
 /// among the message's images (S97), and each image's path on a line of
 /// its own after them; those of notes that wait keep theirs until sent
@@ -59,7 +59,7 @@ void main() {
       }
 
       group(
-        'Given the page on "design" open by its coordinator, its notes at once, at 14:30, whose watches hold no time,',
+        'Given the page on "design" open by its coordinator, its notes at once, at 14:30,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -73,7 +73,7 @@ void main() {
             world = await DecisionWorld.start(
               sessionBuilder,
               now: () => DateTime.utc(2026, 11, 9, 14, 30),
-              hold: Duration.zero,
+              typesNotes: true,
             );
             RuddrServices.decisions = world.decisions;
             addTearDown(() => RuddrServices.decisions = null);
@@ -84,7 +84,7 @@ void main() {
           });
 
           group(
-            'when you note "Fewer, as [image 1]" on #rules with red.png, and its agent watches,',
+            'when you note "Fewer, as [image 1]" on #rules with red.png,',
             () {
               late PageEntry entry;
               late String given;
@@ -100,7 +100,7 @@ void main() {
                   'Fewer, as [image 1]',
                   images: [pngImage('red.png')],
                 );
-                given = await world.decisions.nextNotes(coordinator.token);
+                given = await world.nextWatch(coordinator);
               });
 
               test(
@@ -117,7 +117,7 @@ void main() {
               );
 
               test(
-                'then the watch gives its line, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
+                'then its agent is typed its line, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
                 () {
                   expect(
                     given,
@@ -130,7 +130,7 @@ void main() {
           );
 
           group(
-            'when you note "[image 1] or [image 2]?" on #rules with red.png and blue.png, and its agent watches,',
+            'when you note "[image 1] or [image 2]?" on #rules with red.png and blue.png,',
             () {
               late PageEntry entry;
               late String given;
@@ -146,7 +146,7 @@ void main() {
                   '[image 1] or [image 2]?',
                   images: [pngImage('red.png'), pngImage('blue.png')],
                 );
-                given = await world.decisions.nextNotes(coordinator.token);
+                given = await world.nextWatch(coordinator);
               });
 
               test('then its entry names red.png, then blue.png.', () {
@@ -157,7 +157,7 @@ void main() {
               });
 
               test(
-                'then the watch gives its line, naming its [image 1] and [image 2] the message\'s images 1 and 2, then red.png\'s path and blue.png\'s, each on a line of its own.',
+                'then its agent is typed its line, naming its [image 1] and [image 2] the message\'s images 1 and 2, then red.png\'s path and blue.png\'s, each on a line of its own.',
                 () {
                   expect(
                     given,
@@ -171,7 +171,7 @@ void main() {
           );
 
           group(
-            'when you note "Fewer?" on #rules, write "Like [image 1]" in n1 with red.png, and its agent watches,',
+            'when you note "Fewer?" on #rules, write "Like [image 1]" in n1 with red.png,',
             () {
               late PageEntry entry;
               late String given;
@@ -191,7 +191,7 @@ void main() {
                   'Like [image 1]',
                   images: [pngImage('red.png')],
                 );
-                given = await world.decisions.nextNotes(coordinator.token);
+                given = (await world.nextWatchLines(coordinator, 3)).join('\n');
               });
 
               test(
@@ -208,7 +208,7 @@ void main() {
               );
 
               test(
-                'then the watch gives n1\'s line, then the write\'s, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
+                'then its agent is typed n1\'s line, then the write\'s, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
                 () {
                   expect(
                     given,
@@ -222,7 +222,7 @@ void main() {
           );
 
           group(
-            'when you note "Fewer?" on #rules, write "[image 1], not [image 2]" in n1 with red.png and blue.png, and its agent watches,',
+            'when you note "Fewer?" on #rules, write "[image 1], not [image 2]" in n1 with red.png and blue.png,',
             () {
               late PageEntry entry;
               late String given;
@@ -242,7 +242,7 @@ void main() {
                   '[image 1], not [image 2]',
                   images: [pngImage('red.png'), pngImage('blue.png')],
                 );
-                given = await world.decisions.nextNotes(coordinator.token);
+                given = (await world.nextWatchLines(coordinator, 4)).join('\n');
               });
 
               test('then the write\'s entry names red.png, then blue.png.', () {
@@ -253,7 +253,7 @@ void main() {
               });
 
               test(
-                'then the watch gives n1\'s line, then the write\'s, naming its [image 1] and [image 2] the message\'s images 1 and 2, then red.png\'s path and blue.png\'s, each on a line of its own.',
+                'then its agent is typed n1\'s line, then the write\'s, naming its [image 1] and [image 2] the message\'s images 1 and 2, then red.png\'s path and blue.png\'s, each on a line of its own.',
                 () {
                   expect(
                     given,
@@ -270,7 +270,7 @@ void main() {
       );
 
       group(
-        'Given the page on "design" open by its coordinator, its notes at once, at 14:30, with your note "Fewer, as [image 1]" on #rules with red.png, whose watches hold no time,',
+        'Given the page on "design" open by its coordinator, its notes at once, at 14:30, with your note "Fewer, as [image 1]" on #rules with red.png,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -280,7 +280,7 @@ void main() {
             world = await DecisionWorld.start(
               sessionBuilder,
               now: () => DateTime.utc(2026, 11, 9, 14, 30),
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -297,19 +297,19 @@ void main() {
           });
 
           group(
-            'when the server starts again, its agent watches, and the app views the page,',
+            'when the server starts again, its agent is typed its notes, and the app views the page,',
             () {
               late String given;
               late List<PageViewEvent> events;
 
               setUpAll(() async {
                 await world.restart();
-                given = await world.decisions.nextNotes(coordinator.token);
+                given = await world.nextWatch(coordinator);
                 events = await world.pageViewing(pageId);
               });
 
               test(
-                'then the watch gives its line, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
+                'then its agent is typed its line, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
                 () {
                   expect(
                     given,
@@ -341,7 +341,7 @@ void main() {
       );
 
       group(
-        'Given the page on "design" open by its coordinator, its notes at once, at 14:30, with your note "Fewer, as [image 1]" on #rules with red.png, which its agent watched,',
+        'Given the page on "design" open by its coordinator, its notes at once, at 14:30, with your note "Fewer, as [image 1]" on #rules with red.png, typed into its agent,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -350,7 +350,7 @@ void main() {
             world = await DecisionWorld.start(
               sessionBuilder,
               now: () => DateTime.utc(2026, 11, 9, 14, 30),
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -364,7 +364,7 @@ void main() {
               text: 'Fewer, as [image 1]',
               images: [pngImage('red.png')],
             );
-            await world.decisions.nextNotes(coordinator.token);
+            await world.nextWatch(coordinator);
           });
 
           group(
@@ -415,7 +415,7 @@ void main() {
       );
 
       group(
-        'Given the page on "design" open by its coordinator, its notes set together, with "Fewer, as [image 1]" on #rules with red.png and "[image 1] and [image 2]" in n1 with blue.png and green.png waiting, at 14:30, whose watches hold no time,',
+        'Given the page on "design" open by its coordinator, its notes set together, with "Fewer, as [image 1]" on #rules with red.png and "[image 1] and [image 2]" in n1 with blue.png and green.png waiting, at 14:30,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -439,7 +439,7 @@ void main() {
             world = await DecisionWorld.start(
               sessionBuilder,
               now: () => DateTime.utc(2026, 11, 9, 14, 30),
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -462,13 +462,13 @@ void main() {
           });
 
           test(
-            'when you send its notes, and its agent watches, '
-            'then the watch gives n1\'s line, naming its [image 1] the message\'s image 1, then red.png\'s path, then n2\'s line, naming its [image 1] and [image 2] the message\'s images 2 and 3, then blue.png\'s path and green.png\'s, each on a line of its own.',
+            'when you send its notes, '
+            'then its agent is typed n1\'s line, naming its [image 1] the message\'s image 1, then red.png\'s path, then n2\'s line, naming its [image 1] and [image 2] the message\'s images 2 and 3, then blue.png\'s path and green.png\'s, each on a line of its own.',
             () async {
               await world.pages.sendNotes(pageId);
 
               expect(
-                await world.decisions.nextNotes(coordinator.token),
+                await world.nextWatch(coordinator),
                 "design page note n1 on #rules “Rules” · “Fewer, as [image 1]” · [image 1] is this message's image 1\n"
                 '${keptAt('20261109T143000.000Z-red.png')}\n'
                 "design page note n2 in n1 · “[image 1] and [image 2]” · [image 1] and [image 2] are this message's images 2 and 3\n"
@@ -515,7 +515,7 @@ void main() {
       );
 
       group(
-        'Given the page on "design" open by its coordinator, its notes set together and typed in with no watch, with "Fewer, as [image 1]" on #rules with red.png and "Bigger, as [image 1]" on #cards with blue.png waiting, at 14:30,',
+        'Given the page on "design" open by its coordinator, its notes set together and typed in, with "Fewer, as [image 1]" on #rules with red.png and "Bigger, as [image 1]" on #cards with blue.png waiting, at 14:30,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -529,7 +529,6 @@ void main() {
             world = await DecisionWorld.start(
               sessionBuilder,
               now: () => DateTime.utc(2026, 11, 9, 14, 30),
-              hold: Duration.zero,
               typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
@@ -581,7 +580,7 @@ void main() {
       );
 
       group(
-        'Given the page on "design" open by its coordinator, its notes set together and typed in with no watch, with two long notes waiting, at 14:30, "…The square [image 1] is of one color." on #rules with purple.png and "…Reply with two words: the colors of n1\'s square and of [image 1], in order." on #cards with red.png, as S97\'s probe typed them into Claude, whose record of them is its fixture,',
+        'Given the page on "design" open by its coordinator, its notes set together and typed in, with two long notes waiting, at 14:30, "…The square [image 1] is of one color." on #rules with purple.png and "…Reply with two words: the colors of n1\'s square and of [image 1], in order." on #cards with red.png, as S97\'s probe typed them into Claude, whose record of them is its fixture,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -592,7 +591,6 @@ void main() {
             world = await DecisionWorld.start(
               sessionBuilder,
               now: () => DateTime.utc(2026, 11, 9, 14, 30),
-              hold: Duration.zero,
               typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');

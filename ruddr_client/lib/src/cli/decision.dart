@@ -120,11 +120,6 @@ final class DecisionCommand extends RuddrFamily {
           client.decisions.link(token, args[0], args.tail(1)),
     );
     action(
-      'watch',
-      const ArgumentShape(),
-      (client, token, args) => nextNotes(client, token),
-    );
-    action(
       'reply',
       const ArgumentShape(positional: ['id', 'note']),
       (client, token, args) async => client.decisions.reply(

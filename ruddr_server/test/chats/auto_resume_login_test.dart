@@ -349,7 +349,6 @@ void main() {
             builder,
             clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
             checks: true,
-            hold: Duration.zero,
           );
           final decisions = world.decisionWorld!;
           coordinator = await decisions.coordinatorOf('login-owned');
@@ -380,18 +379,38 @@ void main() {
         });
 
         group(
-          'when the decisions start again, and its agent asks for what you said,',
+          'when the decisions start again, and you note A "Docked." on a decision its agent opens then,',
           () {
             late String given;
 
             setUpAll(() async {
-              await world.decisionWorld!.restart();
-              given = await world.decisions!.nextNotes(coordinator.token);
+              final decisions = world.decisionWorld!;
+              await decisions.restart();
+              await decisions.decisions.open(
+                coordinator.token,
+                topic: 'layout',
+                kind: DecisionKind.one,
+                waits: true,
+                markdown: '# Which layout?\n## A. Docked',
+              );
+              final row = (await decisions.rowsOf(
+                coordinator,
+              )).singleWhere((row) => row.topic == 'layout');
+              await decisions.decisions.note(
+                row.id!,
+                version: 1,
+                pin: 'A',
+                text: 'Docked.',
+              );
+              given = await decisions.nextWatch(coordinator);
             });
 
-            test('then nothing is owed it: the check was never its.', () {
-              expect(given, isEmpty);
-            });
+            test(
+              'then what is typed into it is that note alone: the check was never its.',
+              () {
+                expect(given, 'layout/p1 note n1 on A · “Docked.”');
+              },
+            );
           },
         );
       },

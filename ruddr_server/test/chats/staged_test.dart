@@ -637,7 +637,6 @@ void main() {
           setUpAll(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
             );
             chatId = (await world.coordinatorOf('staged-delete')).chatId;
             await world.chats.agents.stage(chatId, 'Fix the parser');

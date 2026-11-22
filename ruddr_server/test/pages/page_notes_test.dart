@@ -11,8 +11,8 @@ const rule7 =
     'and theme, and leaves the App tab as it was.';
 
 /// Your notes on a page reach its chat's agent once (decisions.md, A page
-/// in the app; S52), as your notes on its decisions do: through the one
-/// watch, `ruddr note wait` or `ruddr decision watch`, else typed in.
+/// in the app; S52), as your notes on its decisions do: typed in, as lines
+/// of a `<ruddr-watch>` message (S157).
 void main() {
   withServerpod(
     'Your notes on a page reach its agent',
@@ -34,7 +34,7 @@ void main() {
       }
 
       group(
-        'Given the page on "design" open as v1 by its coordinator, its notes at once, whose watches hold no time,',
+        'Given the page on "design" open as v1 by its coordinator, its notes at once,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -43,7 +43,7 @@ void main() {
           setUp(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -52,10 +52,9 @@ void main() {
           });
 
           group(
-            'when you note "Too hard for real projects?" on rule 7, "#rules > li:nth-of-type(7)" in "#d-card", and its agent watches twice,',
+            'when you note "Too hard for real projects?" on rule 7, "#rules > li:nth-of-type(7)" in "#d-card",',
             () {
               late String first;
-              late String second;
 
               setUp(() async {
                 await world.pages.note(
@@ -66,12 +65,11 @@ void main() {
                   address: '#d-card',
                   text: 'Too hard for real projects?',
                 );
-                first = await world.decisions.nextNotes(coordinator.token);
-                second = await world.decisions.nextNotes(coordinator.token);
+                first = await world.nextWatch(coordinator);
               });
 
               test(
-                'then the first watch gives the note, its element\'s text cut at 60 characters.',
+                'then its agent is typed the note, its element\'s text cut at 60 characters.',
                 () {
                   expect(
                     first,
@@ -81,10 +79,6 @@ void main() {
                   );
                 },
               );
-
-              test('then the second watch gives nothing.', () {
-                expect(second, '');
-              });
             },
           );
 
@@ -97,17 +91,15 @@ void main() {
                 element: rule7,
                 text: 'Too hard?',
               );
-              await world.decisions.nextNotes(coordinator.token);
+              await world.nextWatch(coordinator);
             });
 
             test(
-              'when you write "And the App tab?" in n1 and its agent watches, '
-              'then the watch gives the write.',
+              'when you write "And the App tab?" in n1, '
+              'then its agent is typed the write.',
               () async {
                 await world.pages.write(pageId, 'n1', 'And the App tab?');
-                final watched = await world.decisions.nextNotes(
-                  coordinator.token,
-                );
+                final watched = await world.nextWatch(coordinator);
 
                 expect(
                   watched,
@@ -134,7 +126,7 @@ void main() {
             });
 
             group(
-              'when you answer p1 with A, add a page note, and its agent watches once,',
+              'when you answer p1 with A, and add a page note,',
               () {
                 late List<String> watched;
 
@@ -151,12 +143,10 @@ void main() {
                     element: 'Rule 7',
                     text: 'Too hard?',
                   );
-                  watched = (await world.decisions.nextNotes(
-                    coordinator.token,
-                  )).split('\n');
+                  watched = await world.nextWatchLines(coordinator, 2);
                 });
 
-                test('then the one watch gives both, oldest first.', () {
+                test('then its agent is typed both, oldest first.', () {
                   expect(watched, [
                     'design/p1 answer n1: A',
                     'design page note n1 on #rules > li:nth-of-type(7) “Rule 7” · “Too hard?”',
@@ -169,7 +159,7 @@ void main() {
       );
 
       group(
-        'Given the page on "design" published as v2 by its coordinator, its notes at once, whose watches hold no time,',
+        'Given the page on "design" published as v2 by its coordinator, its notes at once,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -178,7 +168,7 @@ void main() {
           setUpAll(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -188,8 +178,8 @@ void main() {
           });
 
           test(
-            'when you note on v1 and its agent watches, '
-            'then the watch says you saw v1.',
+            'when you note on v1, '
+            'then its agent is typed that you saw v1.',
             () async {
               await world.pages.note(
                 pageId,
@@ -200,7 +190,7 @@ void main() {
               );
 
               expect(
-                await world.decisions.nextNotes(coordinator.token),
+                await world.nextWatch(coordinator),
                 'design page note n1 on #rules “Rules” at v1 · “Fewer?”',
               );
             },
@@ -209,7 +199,7 @@ void main() {
       );
 
       group(
-        'Given the page on "design" open by its coordinator, its notes at once, typed in with no watch,',
+        'Given the page on "design" open by its coordinator, its notes at once, typed in,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -218,7 +208,6 @@ void main() {
           setUpAll(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
               typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');

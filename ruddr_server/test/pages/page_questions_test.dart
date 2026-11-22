@@ -18,16 +18,13 @@ const tryIt =
 void main() {
   withServerpod('A page\'s questions', (sessionBuilder, _) {
     group(
-      'Given the page on "design" with your note n1 "Can\'t this be too hard for real projects?", given to its agent,',
+      'Given the page on "design", its notes at once, with your note n1 "Can\'t this be too hard for real projects?", given to its agent,',
       () {
         late DecisionWorld world;
         late Teammate coordinator;
 
         setUp(() async {
-          world = await DecisionWorld.start(
-            sessionBuilder,
-            hold: Duration.zero,
-          );
+          world = await DecisionWorld.start(sessionBuilder, typesNotes: true);
           final repository = await gitRepository(name: 'app');
           coordinator = await world.coordinatorInRepository(repository);
           await writeIn(repository, 'design/index.html', '<p>Drawn</p>');
@@ -36,18 +33,21 @@ void main() {
             file: '$repository/design/index.html',
             topic: 'design',
           );
+          final pageId = (await world.pageRowsOf(coordinator)).single.id!;
+          await world.pages.setNotes(pageId, PageNotes.atOnce);
           await world.pages.note(
-            (await world.pageRowsOf(coordinator)).single.id!,
+            pageId,
             version: 1,
             path: '#rules > li:nth-of-type(7)',
             element: 'Rule 7',
             text: 'Can\'t this be too hard for real projects?',
           );
-          await world.decisions.nextNotes(coordinator.token);
+          await world.nextWatch(coordinator);
         });
 
         group(
-          'when its agent opens "Where does Try it open?" on design, waited for, at "#d-card" on "#rules > li:nth-of-type(7)", from n1, and watches,',
+          'when its agent opens "Where does Try it open?" on design, waited for, at "#d-card" on "#rules > li:nth-of-type(7)", from n1, '
+          'and you note its question "Why both?",',
           () {
             late String line;
             late Decision row;
@@ -68,7 +68,13 @@ void main() {
               );
               row = (await world.rowsOf(coordinator)).single;
               thread = (await world.viewing(row.id!)).first.thread!;
-              watched = await world.decisions.nextNotes(coordinator.token);
+              await world.decisions.note(
+                row.id!,
+                version: 1,
+                pin: 'q',
+                text: 'Why both?',
+              );
+              watched = await world.nextWatch(coordinator);
               chat = [
                 for (final item in (await world.chats.streams.page(
                   coordinator.chatId,
@@ -111,9 +117,15 @@ void main() {
               },
             );
 
-            test('then the watch gives nothing: its agent had n1.', () {
-              expect(watched, '');
-            });
+            test(
+              'then what is typed into its agent next is that note alone: its agent had n1.',
+              () {
+                expect(
+                  watched,
+                  'design/p1 note n2 on the question · “Why both?”',
+                );
+              },
+            );
 
             test(
               'then the chat holds the decision\'s card and no line for the copied note.',

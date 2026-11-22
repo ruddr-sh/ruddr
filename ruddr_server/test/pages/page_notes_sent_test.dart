@@ -72,7 +72,7 @@ void main() {
       ];
 
       group(
-        'Given the page on "design" open by its coordinator, its notes set together, with design/p1 "Where does Try it open?" on its #d-card waiting for your answer, whose watches hold no time,',
+        'Given the page on "design" open by its coordinator, its notes set together, with design/p1 "Where does Try it open?" on its #d-card waiting for your answer,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -82,7 +82,7 @@ void main() {
           setUp(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -186,7 +186,7 @@ void main() {
           );
 
           test(
-            'when you answer p1 with A and its agent watches, you note "Overlay?" on its question, its agent replies to your answer, and you send its notes, '
+            'when you answer p1 with A and it is typed into its agent, you note "Overlay?" on its question, its agent replies to your answer, and you send its notes, '
             'then p1 waits on its agent: your note counts where you sent it, after the reply.',
             () async {
               await world.decisions.answer(
@@ -194,7 +194,7 @@ void main() {
                 version: 1,
                 options: ['A'],
               );
-              await world.decisions.nextNotes(coordinator.token);
+              await world.nextWatch(coordinator);
               await world.decisions.note(
                 questionId,
                 version: 1,
@@ -217,7 +217,7 @@ void main() {
           );
 
           test(
-            'when you answer p1 with A and its agent watches, you note "Overlay?" on its question, its agent replies to your answer, you send its notes, and the server starts again, '
+            'when you answer p1 with A and it is typed into its agent, you note "Overlay?" on its question, its agent replies to your answer, you send its notes, and the server starts again, '
             'then p1 still waits on its agent.',
             () async {
               await world.decisions.answer(
@@ -225,7 +225,7 @@ void main() {
                 version: 1,
                 options: ['A'],
               );
-              await world.decisions.nextNotes(coordinator.token);
+              await world.nextWatch(coordinator);
               await world.decisions.note(
                 questionId,
                 version: 1,
@@ -250,7 +250,7 @@ void main() {
 
           test(
             'when you note "Fewer?" on #rules and "Overlay?" on p1\'s question, send its notes, the server stops before the page\'s and p1\'s rows keep the send, and starts again, '
-            'then its agent\'s watch gives both, as the chat shows them sent.',
+            'then its agent is typed both, as the chat shows them sent.',
             () async {
               await world.pages.note(
                 pageId,
@@ -283,9 +283,7 @@ void main() {
               await world.restart();
 
               expect(
-                (await world.decisions.nextNotes(
-                  coordinator.token,
-                )).split('\n'),
+                (await world.nextWatch(coordinator)).split('\n'),
                 [
                   'design page note n1 on #rules “Rules” · “Fewer?”',
                   'design/p1 note n1 on the question · “Overlay?”',
@@ -297,7 +295,7 @@ void main() {
       );
 
       group(
-        'Given the page on "design" open by its coordinator at 14:00, its notes set together, with design/p1 "Where does Try it open?" on its #d-card waiting for your answer, whose watches hold no time,',
+        'Given the page on "design" open by its coordinator at 14:00, its notes set together, with design/p1 "Where does Try it open?" on its #d-card waiting for your answer,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -309,8 +307,8 @@ void main() {
             now = DateTime.utc(2026, 11, 12, 14);
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
               now: () => now,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -481,7 +479,7 @@ void main() {
 
           test(
             'when you note "Overlay?" on p1\'s question and "Fewer?" on #rules after it, both at 14:01, and send its notes, '
-            'then its agent\'s watch gives both in the order you wrote them, p1\'s first.',
+            'then its agent is typed both in the order you wrote them, p1\'s first.',
             () async {
               now = DateTime.utc(2026, 11, 12, 14, 1);
               await world.decisions.note(
@@ -500,9 +498,7 @@ void main() {
               await world.pages.sendNotes(pageId);
 
               expect(
-                (await world.decisions.nextNotes(
-                  coordinator.token,
-                )).split('\n'),
+                (await world.nextWatch(coordinator)).split('\n'),
                 [
                   'design/p1 note n1 on the question · “Overlay?”',
                   'design page note n1 on #rules “Rules” · “Fewer?”',

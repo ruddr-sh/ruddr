@@ -1,0 +1,25 @@
+No agent holds a call or a loop to wait: ask Ruddr to wake you, and
+it answers at once. It keeps each ask, and once it fires, its line
+comes typed into your chat, once, as a line of a `<ruddr-watch>`
+message, after a pause or a restart too. It never resumes you.
+Usage:
+  ruddr wake land <unit>
+      Asks Ruddr to wake you once that unit of your team has landed or its
+      land has failed: its line comes typed into your chat, once, as
+      `wake w3 · S154 landed as f79b83e`, or the failure's words. Prints
+      `w3 · wakes you once S154's land ends`, or, for one landed already,
+      `S154 landed already as f79b83e`, keeping nothing.
+  ruddr wake rest <name>
+  ruddr wake rest chat:<n>
+      Asks Ruddr to wake you once that agent's turn ends and it rests: a
+      member of your team, or your coordinator, by its name, or any chat
+      by its number. Its line comes typed into your chat, once, as
+      `wake w4 · reviewer rests`. Prints `w4 · wakes you once reviewer
+      rests`, or, for one resting now, `reviewer rests now`, keeping
+      nothing.
+  ruddr wake list
+      Lists your wakes that wait, oldest first, a line each as its ask
+      printed it, or `no wakes asked`.
+  ruddr wake drop <wake>
+      Drops your wake <wake>, as w3, that waits: it wakes you no more.
+      Prints `w3 · dropped`; one that fired already is refused.

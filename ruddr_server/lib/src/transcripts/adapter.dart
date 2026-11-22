@@ -250,10 +250,9 @@ int boxLines(String text) {
 }
 
 /// The server's typed note (SPEC §25; decisions.md): your notes and answers
-/// on the chat's decisions that no watch of its agent waited for, typed in
-/// as one message, `<ruddr-watch>`, then each line as
-/// `ruddr decision watch` prints it, then `</ruddr-watch>`, each on a line
-/// of its own.
+/// on the chat's decisions, and the other lines its agent is owed, typed
+/// in as one message, `<ruddr-watch>`, then each line, then
+/// `</ruddr-watch>`, each on a line of its own.
 ///
 /// A tag that hc or the server's note opens or closes with, quoted in a
 /// line, such as a member's question that mentions `<ruddr-watch>` or

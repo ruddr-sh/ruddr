@@ -69,8 +69,9 @@ part 'work.dart';
 /// A caller of the CLI acts in its chat's project: a decision's id there is
 /// `<topic>/<code>`, as `shell/p8`.
 ///
-/// Each of your notes and answers reaches its agent once: through a watch
-/// that waits for it, else typed in (SPEC §21's lanes; decisions.md). And
+/// Each of your notes and answers reaches its agent once, typed in as a
+/// line of a `<ruddr-watch>` message (SPEC §21's lanes; decisions.md;
+/// S157: no agent holds a call to wait for them). And
 /// the decision's chat shows its card, where its agent opened it, and a
 /// line for each of your notes and answers and each patch, from its
 /// records, never a copy of the talk.
@@ -84,6 +85,7 @@ final class DecisionService {
     this.units,
     this.teamUnits,
     this.freshes,
+    this.wakes,
     this.images,
     this.pictures,
     this.git = 'git',
@@ -91,15 +93,11 @@ final class DecisionService {
     this.github,
     this.languages = Languages.none,
     this.folderWatch,
-    Duration? hold,
-    Duration? grace,
     Duration? mainEvery,
     Duration? pullEvery,
     DateTime Function()? now,
     void Function(String message)? log,
-  }) : hold = hold ?? const Duration(seconds: 10),
-       grace = grace ?? const Duration(seconds: 5),
-       mainEvery = mainEvery ?? const Duration(minutes: 1),
+  }) : mainEvery = mainEvery ?? const Duration(minutes: 1),
        pullEvery = pullEvery ?? const Duration(minutes: 1),
        _now = now ?? DateTime.now,
        _log = log ?? ((_) {});
@@ -118,10 +116,9 @@ final class DecisionService {
   /// the folder it started in alone.
   Future<ChatWork> Function(int chatId)? chatWork;
 
-  /// The agents your notes and answers are typed into when no watch waits
-  /// for them, and whose chats are told their decisions' and pages' news
-  /// (S89; AgentService.news); without it, none is typed, and each waits
-  /// for a watch, and none is told.
+  /// The agents your notes and answers are typed into, and whose chats
+  /// are told their decisions' and pages' news (S89; AgentService.news);
+  /// without it, none is typed, and none is told.
   final AgentService? agents;
 
   /// The members' asks (S55), whose lines their coordinators are owed as
@@ -143,9 +140,18 @@ final class DecisionService {
   /// it.
   final OwedLines? freshes;
 
-  /// The sources of lines owed beside your notes: [asks], [units] and
-  /// [freshes].
-  late final List<OwedLines> _lineSources = [?asks, ?units, ?freshes];
+  /// The agents' asks to be woken (S157; Wakes): each fired one's line is
+  /// owed as your notes are; none without it.
+  final OwedLines? wakes;
+
+  /// The sources of lines owed beside your notes: [asks], [units],
+  /// [freshes] and [wakes].
+  late final List<OwedLines> _lineSources = [
+    ?asks,
+    ?units,
+    ?freshes,
+    ?wakes,
+  ];
 
   /// The chats' images (S72): your notes' and answers' images, and your
   /// writes' on pages, are kept with those of the decision's or the
@@ -160,14 +166,6 @@ final class DecisionService {
   /// environment it runs in.
   final String git;
   final Map<String, String>? environment;
-
-  /// How long one call of [nextNotes] waits for a note before it answers
-  /// with none, for the CLI to call again: within the client's timeout.
-  final Duration hold;
-
-  /// How long a chat still watches after one of its watch calls answered
-  /// with none: the CLI calls again well within it.
-  final Duration grace;
 
   /// How often a project's main is read when its ref can't be watched, as
   /// in a repository that keeps its refs in a reftable, while one of its
@@ -206,10 +204,6 @@ final class DecisionService {
         sync: true,
       );
 
-  /// The chat a note or an answer came for, as each comes, and the chat
-  /// whose typing hc answered.
-  final _noted = StreamController<int>.broadcast(sync: true);
-
   /// Each chat's cards and lines, as each comes ([chatLines]).
   final _chatLines = StreamController<({int chatId, ChatItem line})>.broadcast(
     sync: true,
@@ -218,16 +212,6 @@ final class DecisionService {
   /// The order the decisions' and the pages' watchers are told in, and
   /// join in (S155): after your reply, as the writes stored it.
   late final _inOrder = ToldInOrder(log: _log);
-
-  /// Each chat's watch calls held now.
-  final _watchCalls = <int, int>{};
-
-  /// Each chat as one of its watch calls comes ([watchCalled]).
-  final _watchCalled = StreamController<int>.broadcast(sync: true);
-
-  /// The chats whose last watch call answered with none, until [grace]
-  /// runs out.
-  final _graces = <int, Timer>{};
 
   /// The chats whose notes go into their agent typed, until hc answers.
   final _typing = <int>{};
@@ -392,18 +376,12 @@ final class DecisionService {
       await subscription.cancel();
     }
     _linesOwed.clear();
-    for (final timer in _graces.values) {
-      timer.cancel();
-    }
-    _graces.clear();
     await _changes.close();
     await _views.close();
-    await _noted.close();
     await reviews._close();
     await pages._close();
     await _chatLines.close();
     await _typingEnded.close();
-    await _watchCalled.close();
     await _serverChecksAnswered.close();
   }
 
@@ -1173,92 +1151,11 @@ final class DecisionService {
     });
   }
 
-  /// Your notes and answers on the caller's chat's own decisions that no
-  /// watch had yet, as `ruddr decision watch` prints them: oldest first,
-  /// one line each, as `shell/p8 note n1 on A · “…”` or `shell/p8 answer
-  /// n2: A · “…”`, with `at v1` when you saw an older version than the
-  /// latest. Each is given once: the rows keep what a watch had, and what
-  /// was typed in. With none yet, it waits up to [hold] for one, then
-  /// answers with none, an empty line, for the CLI to call again.
-  ///
-  /// The chat watches while one of its calls waits, and for [grace] after
-  /// one answers with none: what comes meanwhile waits for its watch.
-  /// What is typed in meanwhile, as it goes in, is given by none.
-  ///
-  /// Throws [AgentException] `unauthorized` as [open].
-  Future<String> nextNotes(String token) async {
-    final caller = await _callerOf(token);
-    final chatId = caller.chatId;
-    _graces.remove(chatId)?.cancel();
-    _watchCalls[chatId] = (_watchCalls[chatId] ?? 0) + 1;
-    if (!_watchCalled.isClosed) _watchCalled.add(chatId);
-    var given = '';
-    try {
-      given = await _watchFor(chatId);
-    } finally {
-      final left = _watchCalls[chatId]! - 1;
-      if (left > 0) {
-        _watchCalls[chatId] = left;
-      } else {
-        _watchCalls.remove(chatId);
-        // One that gave notes gave all it was owed: what comes after it
-        // finds no watch, and is typed in.
-        if (given.isEmpty) {
-          _graces[chatId] = Timer(grace, () {
-            _graces.remove(chatId);
-            // Still owed as its watch stopped: typed in.
-            unawaited(_typeOwed(chatId));
-          });
-        }
-      }
-    }
-    return given;
-  }
-
-  /// Gives chat [chatId]'s notes and answers as [nextNotes] does, waiting
-  /// up to [hold] for one: none while some go in typed, until hc answers.
-  Future<String> _watchFor(int chatId) async {
-    final expired = Completer<void>();
-    final holding = Timer(hold, expired.complete);
-    try {
-      while (true) {
-        final arrived = Completer<void>();
-        StreamSubscription<int>? waiting;
-        try {
-          final given = await _write(() async {
-            final given = _typing.contains(chatId)
-                ? ''
-                : await _giveNotes(chatId);
-            if (given.isEmpty) {
-              waiting = _noted.stream.listen((noted) {
-                if (noted == chatId && !arrived.isCompleted) {
-                  arrived.complete();
-                }
-              });
-            }
-            return given;
-          });
-          if (given.isNotEmpty || expired.isCompleted) return given;
-          // Waiting for your note, its call works no more (S155).
-          await CallTiming.waiting(
-            () => Future.any([arrived.future, expired.future]),
-          );
-          if (!arrived.isCompleted) return '';
-        } finally {
-          await waiting?.cancel();
-        }
-      }
-    } finally {
-      holding.cancel();
-    }
-  }
-
   /// Types into chat [chatId]'s agent your notes and answers it is owed,
-  /// on its own decisions, while no watch of its waits for them: in one
-  /// message ([typedNote]), each line as a watch prints it, oldest first,
-  /// at once and through its lane, as a message is typed
-  /// ([AgentService.typeFor]). While they go in, no watch gives them; once
-  /// hc takes them they count as given, so none gives them after. What hc
+  /// on its own decisions: in one message ([typedNote]), a line each,
+  /// oldest first, at once and through its lane, as a message is typed
+  /// ([AgentService.typeFor]). Once hc takes them they count as given, so
+  /// none goes twice. What hc
   /// doesn't take stays owed, and goes in once the agent is ready again
   /// ([AgentService.readyChats]), as does what a paused or pausing agent,
   /// or one with no terminal, is owed once it's back and ready: it never
@@ -1290,8 +1187,6 @@ final class DecisionService {
           if (!_typingEnded.isClosed) _typingEnded.add(chatId);
         }
       });
-      // A watch that came meanwhile gives what is still owed.
-      if (!_noted.isClosed) _noted.add(chatId);
       // What came while they went in goes next; what hc didn't take, once
       // the agent is ready again, as it may have been meanwhile.
       if (_readyMeanwhile.remove(chatId) || taken) await _typeOwed(chatId);
@@ -1300,15 +1195,17 @@ final class DecisionService {
     }
   }
 
-  /// Whether nothing stands before typing chat [chatId]'s notes: no watch
-  /// of its waits, in a call or its [grace], and none of them goes in now.
-  bool _free(int chatId) =>
-      !_watchCalls.containsKey(chatId) &&
-      !_graces.containsKey(chatId) &&
-      !_typing.contains(chatId);
+  /// Whether nothing stands before typing chat [chatId]'s notes: none of
+  /// them goes in now.
+  bool _free(int chatId) => !_typing.contains(chatId);
+
+  /// Whether lines go into chat [chatId]'s agent typed now, hc's answer
+  /// not yet kept: once not, those typed in count as given, if hc took
+  /// them.
+  bool typingInto(int chatId) => _typing.contains(chatId);
 
   /// Whether chat [chatId]'s agent is owed one of your notes or answers on
-  /// its decisions: one no watch had, and none typed in, that doesn't wait
+  /// its decisions: one not typed in yet, that doesn't wait
   /// to be sent with its page's notes (S81).
   bool _owes(int chatId) =>
       _rows.values.any((row) {
@@ -1325,11 +1222,9 @@ final class DecisionService {
       pages._owes(chatId) ||
       _lineSources.any((source) => source.owes(chatId));
 
-  /// One of your notes on chat [chatId]'s decisions or pages came: its
-  /// watch gives it, else it's typed in.
+  /// One of your notes on chat [chatId]'s decisions or pages came: it's
+  /// typed in.
   void _noteCame(int chatId) => _inOrder.tell(() {
-    if (!_noted.isClosed) _noted.add(chatId);
-    // With no watch waiting for it, typed in.
     unawaited(_typeOwed(chatId));
   });
 
@@ -1383,14 +1278,6 @@ final class DecisionService {
   /// its decision opens, a line as its entry is added, and a note's that
   /// waited with its page's as it's sent (S81).
   Stream<({int chatId, ChatItem line})> get chatLines => _chatLines.stream;
-
-  /// Whether one of chat [chatId]'s `ruddr decision watch` calls waits now
-  /// (S51's calls).
-  bool watches(int chatId) => _watchCalls.containsKey(chatId);
-
-  /// Each chat as one of its `ruddr decision watch` calls comes (S51's
-  /// calls).
-  Stream<int> get watchCalled => _watchCalled.stream;
 
   /// Each new entry of every decision's thread, as it is taken (S51's
   /// calls).
@@ -1740,9 +1627,9 @@ final class DecisionService {
   /// Your note on decision [decisionId], pinned to [pin]: `q` for the
   /// question, one of the options of [version], the version you saw, or
   /// one of the decision's captures. It takes the decision's next id, as
-  /// `n1`, and waits for its agent's next `ruddr decision watch`; on a
-  /// page's question whose page's notes go together, for Send notes first
-  /// (S81). An open
+  /// `n1`, and is typed into its agent, as a line of a `<ruddr-watch>`
+  /// message; on a page's question whose page's notes go together, after
+  /// Send notes (S81). An open
   /// decision then waits on its agent, until it replies; an answered one
   /// still takes notes. A settled or withdrawn one takes notes too. Returns
   /// the
@@ -2160,19 +2047,10 @@ final class DecisionService {
     return chosen;
   }
 
-  /// Gives the notes and answers on chat [chatId]'s decisions that no
-  /// watch had, as [nextNotes] prints them, and keeps in each row the
-  /// latest it gave.
-  Future<String> _giveNotes(int chatId) async {
-    final owed = await _owedTo(chatId);
-    await _given(owed.upTo, owed.pagesUpTo, owed.asked);
-    return owed.lines.join('\n');
-  }
-
   /// Your notes and answers on chat [chatId]'s decisions, and your notes
-  /// and writes on the pages it holds, that no watch had, and none typed
-  /// in, with its members' asks (S55) and its units' lines (S79) it wasn't
-  /// given: their lines, as [nextNotes] prints them, oldest first, by
+  /// and writes on the pages it holds, none typed in yet, with its
+  /// members' asks (S55), its units' lines (S79) and its wakes' (S157) it
+  /// wasn't given: their lines, as they're typed in, oldest first, by
   /// decision and by page the latest of them, and by source the ids of the
   /// asks' and the units' lines.
   Future<

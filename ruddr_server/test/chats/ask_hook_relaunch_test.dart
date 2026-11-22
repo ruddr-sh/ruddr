@@ -27,7 +27,8 @@ const whereItGoes = {
 /// The words the server gives the hook once it opened place/p1.
 const opened =
     'The owner answers in Ruddr: your question is the decision place/p1, '
-    'waiting in Needs you. Its answer comes through `ruddr decision watch`. '
+    'waiting in Needs you. Its answer comes typed into your chat, a line of '
+    'a `<ruddr-watch>` message. '
     'Ask nothing again, neither in prose nor with AskUserQuestion.';
 
 /// The AskUserQuestion hook that opens decisions reaches the Claude chats

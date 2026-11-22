@@ -162,15 +162,16 @@ void main() {
             );
 
             test(
-              'then the hook\'s words name both, say their answers come through the watch, '
+              'then the hook\'s words name both, say their answers come typed into its chat, '
               'and that the agent asks nothing again.',
               () {
                 expect(
                   reason,
                   'The owner answers in Ruddr: your questions are the decisions '
                   'button-color/p1 and checks/p1, waiting in Needs you. Their '
-                  'answers come through `ruddr decision watch`. Ask nothing '
-                  'again, neither in prose nor with AskUserQuestion.',
+                  'answers come typed into your chat, as lines of a '
+                  '`<ruddr-watch>` message. Ask nothing again, neither in prose '
+                  'nor with AskUserQuestion.',
                 );
               },
             );
@@ -199,9 +200,9 @@ void main() {
             expect(
               reason,
               'The owner answers in Ruddr: your question is the decision '
-              'place/p1, waiting in Needs you. Its answer comes through '
-              '`ruddr decision watch`. Ask nothing again, neither in prose nor '
-              'with AskUserQuestion.',
+              'place/p1, waiting in Needs you. Its answer comes typed into '
+              'your chat, a line of a `<ruddr-watch>` message. Ask nothing '
+              'again, neither in prose nor with AskUserQuestion.',
             );
           },
         );

@@ -2,6 +2,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart';
+import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 
@@ -10,7 +11,7 @@ void main() {
     'A note resolved without another publish',
     (builder, _) {
       group(
-        'Given design at v2, its notes at once, its agent given note n1, and a newer write n2 still owed,',
+        'Given design at v2, its notes at once, its agent given note n1, and a newer write n2 still owed, going into its agent with hc\'s answer held,',
         () {
           late DecisionWorld world;
           late Teammate caller;
@@ -18,7 +19,7 @@ void main() {
           late List<PageViewEvent> events;
 
           setUpAll(() async {
-            world = await DecisionWorld.start(builder, hold: Duration.zero);
+            world = await DecisionWorld.start(builder, typesNotes: true);
             final repository = await gitRepository(name: 'resolution');
             caller = await world.coordinatorInRepository(repository);
             await writeIn(repository, 'design/index.html', '<p>First</p>');
@@ -36,10 +37,12 @@ void main() {
               element: 'Rules',
               text: 'Is this necessary?',
             );
-            await world.decisions.nextNotes(caller.token);
+            await world.nextWatch(caller);
             await writeIn(repository, 'design/index.html', '<p>Second</p>');
             await world.pages.publish(caller.token, topic: 'design');
+            world.holdTypingInto(caller);
             await world.pages.write(pageId, 'n1', 'What about small projects?');
+            await until(() => world.typedInto(caller.agent.id).length > 1);
             events = await world.pageViewing(pageId);
           });
 

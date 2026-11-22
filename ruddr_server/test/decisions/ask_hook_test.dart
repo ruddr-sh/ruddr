@@ -27,9 +27,9 @@ const buttonColor = {
 /// The words the server gives the hook once it opened button-color/p1.
 const opened =
     'The owner answers in Ruddr: your question is the decision '
-    'button-color/p1, waiting in Needs you. Its answer comes through '
-    '`ruddr decision watch`. Ask nothing again, neither in prose nor with '
-    'AskUserQuestion.';
+    'button-color/p1, waiting in Needs you. Its answer comes typed into '
+    'your chat, a line of a `<ruddr-watch>` message. Ask nothing again, '
+    'neither in prose nor with AskUserQuestion.';
 
 /// Claude's PreToolUse hook on AskUserQuestion (S66; hooks/README.md), the
 /// real `on-ask.sh` run through its settings entry: in an agent the server

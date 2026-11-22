@@ -4,11 +4,6 @@ import 'command.dart';
 final class NoteCommand extends RuddrFamily {
   NoteCommand(super.context) {
     action(
-      'wait',
-      const ArgumentShape(),
-      (client, token, args) => nextNotes(client, token),
-    );
-    action(
       'reply',
       const ArgumentShape(positional: ['note']),
       (client, token, args) async =>

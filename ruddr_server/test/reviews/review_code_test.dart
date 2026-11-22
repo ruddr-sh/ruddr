@@ -39,7 +39,6 @@ void main() {
           addTearDown(() => scratch.delete(recursive: true));
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             languages: Languages([sledLanguage('${scratch.path}/server.log')]),
           );
           final repository = await gitRepository(name: 'sled');
@@ -258,7 +257,6 @@ void main() {
           addTearDown(() => scratch.delete(recursive: true));
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             languages: Languages([sledLanguage('${scratch.path}/server.log')]),
           );
           repository = await gitRepository(name: 'sled');
@@ -407,7 +405,6 @@ void main() {
           git = await HeldGit.make();
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             languages: Languages([sledLanguage('${scratch.path}/server.log')]),
             git: git.git,
             gitEnvironment: git.environment,
@@ -523,7 +520,6 @@ void main() {
         addTearDown(() => scratch.delete(recursive: true));
         final world = await DecisionWorld.start(
           sessionBuilder,
-          hold: Duration.zero,
           languages: Languages([sledLanguage('${scratch.path}/server.log')]),
         );
         final repository = await gitRepository(name: 'sled');

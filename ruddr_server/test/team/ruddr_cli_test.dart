@@ -9,7 +9,6 @@ import 'package:test/test.dart';
 
 import '../agents/support/fake_terminals.dart';
 import '../decisions/support/ask_hook.dart';
-import '../decisions/support/decision_world.dart' show pngNamed;
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../server_start_test.dart' show StartedServer;
@@ -103,8 +102,8 @@ Future<void> main(List<String> args) async {
 /// `ruddr_client/bin/ruddr.dart`, the agents' CLI (SPEC §20), against the
 /// server on the port it bound, with a fake hc core: each call carries the
 /// agent's RUDDR_TOKEN, prints one line, and exits 0, or 1 when refused.
-/// `decision show` prints a version back, `decision list` a line per
-/// decision, and `decision watch` a line per note of yours.
+/// `decision show` prints a version back, and `decision list` a line per
+/// decision.
 void main() {
   final client = '${Directory.current.parent.path}/ruddr_client';
   late FakeHcCore core;
@@ -831,7 +830,7 @@ void main() {
   group(
     'Given a chat the server launched, hc refusing what is typed into its agent, as for a blocked one, '
     'with shell/p1 "Where does the live app\'s window go?" open, waiting, '
-    'and your note "Too small" on A, so it waits for a watch,',
+    'and your note "Too small" on A, which hc doesn\'t take,',
     () {
       late String token;
 
@@ -847,19 +846,6 @@ void main() {
         if (opened.exitCode != 0) throw StateError('${opened.stdout}');
         await noteAsTheApp('shell', 'p1', 'A', 'Too small');
       });
-
-      test(
-        'when its agent watches, '
-        'then it prints "shell/p1 note n1 on A · “Too small”", and exits 0.',
-        () async {
-          final watched = await ruddr(['decision', 'watch'], token: token);
-
-          expect(
-            (watched.stdout, watched.exitCode),
-            ('shell/p1 note n1 on A · “Too small”\n', 0),
-          );
-        },
-      );
 
       test(
         'when its agent replies to n1, its Markdown piped in, '
@@ -915,62 +901,7 @@ void main() {
   );
 
   group(
-    'Given a chat the server launched, hc refusing what is typed into its agent, as for a blocked one, with shell/p1 "Where does the live app\'s window go?" open, waiting, and your note "Too small next to [image 1]" on A with red.png, so it waits for a watch,',
-    () {
-      late String token;
-      late RegExp given;
-
-      setUp(() async {
-        terminals.refuseSend = 'blocked';
-        addTearDown(() => terminals.refuseSend = null);
-        token = await launchedToken();
-        final chatId = lastLaunchedChat();
-        final opened = await ruddr(
-          ['decision', 'open', '--topic', 'shell', '--waits'],
-          token: token,
-          input: '$window\n',
-        );
-        if (opened.exitCode != 0) throw StateError('${opened.stdout}');
-        await noteAsTheApp(
-          'shell',
-          'p1',
-          'A',
-          'Too small next to [image 1]',
-          files: [await pngNamed('red.png')],
-        );
-        given = RegExp(
-          '^${RegExp.escape("shell/p1 note n1 on A · “Too small next to [image 1]” · [image 1] is this message's image 1")}\n'
-          '${RegExp.escape('${server.images}/$chatId/')}'
-          r'\d{8}T\d{6}\.\d{3}Z-red\.png'
-          '\n\$',
-        );
-      });
-
-      test(
-        'when its agent watches, '
-        'then it prints the note\'s line, naming its [image 1] the message\'s image 1, then the path of red.png in the chat\'s images on a line of its own, and exits 0.',
-        () async {
-          final watched = await ruddr(['decision', 'watch'], token: token);
-
-          expect([watched.stdout, watched.exitCode], [matches(given), 0]);
-        },
-      );
-
-      test(
-        'when its agent waits for notes, '
-        'then it prints the note\'s line, naming its [image 1] the message\'s image 1, then the path of red.png in the chat\'s images on a line of its own, and exits 0.',
-        () async {
-          final waited = await ruddr(['note', 'wait'], token: token);
-
-          expect([waited.stdout, waited.exitCode], [matches(given), 0]);
-        },
-      );
-    },
-  );
-
-  group(
-    'Given a chat the server launched, with shell/p1 "Where does the live app\'s window go?" open, waiting, '
-    'and no watch of its agent waiting,',
+    'Given a chat the server launched, with shell/p1 "Where does the live app\'s window go?" open, waiting,',
     () {
       late int chatId;
 
@@ -1162,9 +1093,9 @@ void main() {
                   'permissionDecisionReason':
                       'The owner answers in Ruddr: your question is the '
                       'decision button-color/p1, waiting in Needs you. Its '
-                      'answer comes through `ruddr decision watch`. Ask '
-                      'nothing again, neither in prose nor with '
-                      'AskUserQuestion.',
+                      'answer comes typed into your chat, a line of a '
+                      '`<ruddr-watch>` message. Ask nothing again, neither in '
+                      'prose nor with AskUserQuestion.',
                 },
               });
             },

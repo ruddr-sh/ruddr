@@ -72,6 +72,11 @@ const groupIntros = {
       'done, a question, a block, a third round, a repeat\'s park or a stall.\n'
       'Each step for you comes once, a line of a `<ruddr-watch>` message, as\n'
       '`unit S79 is yours: <its title> · $cliName unit next`.',
+  'wake':
+      'No agent holds a call or a loop to wait: ask Ruddr to wake you, and\n'
+      'it answers at once. It keeps each ask, and once it fires, its line\n'
+      'comes typed into your chat, once, as a line of a `<ruddr-watch>`\n'
+      'message, after a pause or a restart too. It never resumes you.',
   'decision':
       'The owner answers in Ruddr, in Needs you and Not blocking, not in your\n'
       'chat. A choice between ways to go is a decision; something for them to\n'
@@ -370,6 +375,40 @@ const commandHelps = [
       land.''',
   ),
   CommandHelp(
+    'wake',
+    'land',
+    'Wakes you once a unit\'s land ends.',
+    '''
+  $cliName wake land <unit>
+      Asks Ruddr to wake you once that unit of your team has landed or its
+      land has failed: its line comes typed into your chat, once, as
+      `wake w3 · S154 landed as f79b83e`, or the failure's words. Prints
+      `w3 · wakes you once S154's land ends`, or, for one landed already,
+      `S154 landed already as f79b83e`, keeping nothing.''',
+  ),
+  CommandHelp(
+    'wake',
+    'rest',
+    'Wakes you once another agent rests.',
+    '''
+  $cliName wake rest <name>
+  $cliName wake rest chat:<n>
+      Asks Ruddr to wake you once that agent's turn ends and it rests: a
+      member of your team, or your coordinator, by its name, or any chat
+      by its number. Its line comes typed into your chat, once, as
+      `wake w4 · reviewer rests`. Prints `w4 · wakes you once reviewer
+      rests`, or, for one resting now, `reviewer rests now`, keeping
+      nothing.''',
+  ),
+  CommandHelp('wake', 'list', 'Lists your wakes that wait.', '''
+  $cliName wake list
+      Lists your wakes that wait, oldest first, a line each as its ask
+      printed it, or `no wakes asked`.'''),
+  CommandHelp('wake', 'drop', 'Drops a wake that waits.', '''
+  $cliName wake drop <wake>
+      Drops your wake <wake>, as w3, that waits: it wakes you no more.
+      Prints `w3 · dropped`; one that fired already is refused.'''),
+  CommandHelp(
     'decision',
     'open',
     'Opens a decision or a check, or a question on a page.',
@@ -513,22 +552,6 @@ const commandHelps = [
   ),
   CommandHelp(
     'decision',
-    'watch',
-    'Waits for the owner\'s next notes and answers.',
-    '''
-  $cliName decision watch
-      Waits for your next notes and answers on your chat's decisions, then
-      prints each once, with what it's pinned to, as
-      `shell/p8 note n1 on A · “…”` or `shell/p8 answer n2: A`. Those that
-      come while no watch waits are typed into your chat instead, once:
-      one message of these lines between `<ruddr-watch>` and
-      `</ruddr-watch>`. Answer either with `decision reply` or a patch. Run
-      it only when you have nothing else to do until they come, and never
-      in the background: a call left running keeps Ruddr from bringing you
-      to its new launches.''',
-  ),
-  CommandHelp(
-    'decision',
     'reply',
     'Answers a note or answer in a decision\'s thread.',
     '''
@@ -571,18 +594,6 @@ const commandHelps = [
       its open questions wait for your answer, or once they answered one
       of those questions: answer or settle first. Prints
       `<topic> · dropped · withdrew p1 p2`.''',
-  ),
-  CommandHelp(
-    'note',
-    'wait',
-    'Waits for the owner\'s next notes, on pages and decisions.',
-    '''
-  $cliName note wait
-      Waits for your next notes and writes on your pages, and notes and
-      answers on your decisions, then prints each once, as
-      `<topic> page note n3 on <element> “<its text>” in <state> · “…”`.
-      It is `decision watch`: one watch gives both. Notes sent together
-      come at once, a line each, in the order they were written.''',
   ),
   CommandHelp('note', 'reply', 'Answers a note in its thread.', '''
   $cliName note reply <note> <<'MD'

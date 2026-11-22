@@ -8,8 +8,8 @@ import '../services.dart';
 /// The pages (SPEC §25; decisions.md, A page in the app): the agents' CLI
 /// opens and publishes them and answers and resolves your notes, each call
 /// carrying the calling agent's token, from its RUDDR_TOKEN, and acting in
-/// that chat's project; it waits for your notes with `ruddr note wait`,
-/// which is `decisions.nextNotes`. The app follows the pages, reads their
+/// that chat's project; your notes reach it typed in, as lines of a
+/// `<ruddr-watch>` message (S157). The app follows the pages, reads their
 /// versions, files and threads, and writes your notes and what you've
 /// seen and read. Errors are [AgentException]s; a token of no live chat is
 /// `unauthorized`.
@@ -161,8 +161,8 @@ class PagesEndpoint extends Endpoint {
       });
 
   /// Send notes (S81): what waits of your notes on page [pageId] and its
-  /// questions reaches its agent, in one watch line. An agent's process is
-  /// refused (§20, Only the app speaks for you).
+  /// questions reaches its agent, in one `<ruddr-watch>` line. An agent's
+  /// process is refused (§20, Only the app speaks for you).
   Future<void> sendNotes(Session session, int pageId) =>
       RuddrServices.ownerVoice.speak(session, () async {
         await RuddrServices.pages.sendNotes(pageId);

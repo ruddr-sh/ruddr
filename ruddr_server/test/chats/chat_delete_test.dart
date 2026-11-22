@@ -31,6 +31,7 @@ void main() {
         state: world.state,
         units: world.units,
         asks: world.chats.asks,
+        wakes: world.wakes,
         decisions: world.decisions,
       );
 
@@ -309,7 +310,6 @@ void main() {
           setUpAll(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
             );
             lead = await world.coordinatorOf('s101-images');
             await world.chats.agents.sendToChat(
@@ -367,16 +367,13 @@ void main() {
       );
 
       group(
-        'Given a deleted chat with an owed decision note,',
+        'Given a deleted chat with an owed decision note, its agent paused when you wrote it,',
         () {
           late DecisionWorld world;
           late Teammate old;
 
           setUpAll(() async {
-            world = await DecisionWorld.start(
-              sessionBuilder,
-              hold: Duration.zero,
-            );
+            world = await DecisionWorld.start(sessionBuilder, typesNotes: true);
             old = await world.coordinatorOf('s101-old');
             await world.decisions.open(
               old.token,
@@ -386,6 +383,10 @@ void main() {
               markdown: '# Which layout?\n## A. Compact',
             );
             final row = (await world.rowsOf(old)).single;
+            await world.pause(
+              old,
+              session: '5d0c7a21-0000-4000-8000-000000000101',
+            );
             await world.decisions.note(
               row.id!,
               version: 1,
@@ -395,29 +396,49 @@ void main() {
             await deletesWithDecisions(world).delete(old.chatId);
           });
 
-          group('when a new chat is made,', () {
-            late Teammate fresh;
-            late String notes;
+          group(
+            'when a new chat is made, and you note A "A note for the new agent" on a decision of its own,',
+            () {
+              late Teammate fresh;
+              late String notes;
 
-            setUpAll(() async {
-              fresh = await world.coordinatorOf('s101-new');
-              notes = await world.decisions.nextNotes(fresh.token);
-            });
+              setUpAll(() async {
+                fresh = await world.coordinatorOf('s101-new');
+                await world.decisions.open(
+                  fresh.token,
+                  topic: 'layout',
+                  kind: DecisionKind.one,
+                  waits: true,
+                  markdown: '# Which layout?\n## A. Compact',
+                );
+                final row = (await world.rowsOf(fresh)).single;
+                await world.decisions.note(
+                  row.id!,
+                  version: 1,
+                  pin: 'A',
+                  text: 'A note for the new agent',
+                );
+                notes = await world.nextWatch(fresh);
+              });
 
-            test(
-              'then it takes an id of its own, not the deleted chat\'s.',
-              () {
-                expect(fresh.chatId, greaterThan(old.chatId));
-              },
-            );
+              test(
+                'then it takes an id of its own, not the deleted chat\'s.',
+                () {
+                  expect(fresh.chatId, greaterThan(old.chatId));
+                },
+              );
 
-            test(
-              'then its watch receives none of the deleted chat\'s notes.',
-              () {
-                expect(notes, isEmpty);
-              },
-            );
-          });
+              test(
+                'then the notes typed into it are its own alone, none of the deleted chat\'s.',
+                () {
+                  expect(
+                    notes,
+                    'layout/p1 note n1 on A · “A note for the new agent”',
+                  );
+                },
+              );
+            },
+          );
         },
       );
 
@@ -437,7 +458,6 @@ void main() {
             work = '${data.path}/work';
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
               links: ChatLinkReader(directory: links),
               work: ChatWorkReader(directory: work),
             );
@@ -483,13 +503,54 @@ void main() {
         },
       );
 
+      group(
+        'Given a coordinator\'s ask to be woken once another team\'s member server-implementer rests,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            final other = await world.coordinator();
+            final implementer = await world.member(
+              other,
+              'implementer',
+              name: 'server-implementer',
+            );
+            await world.status(implementer, 'working');
+            await world.wakes.rest(
+              coordinator.token,
+              'chat:${implementer.chatId}',
+            );
+          });
+
+          group('when the coordinator is deleted,', () {
+            late (int, int) rows;
+
+            setUpAll(() async {
+              Future<int> rowsOfIts() async => (await WakeAsk.db.find(
+                sessionBuilder.build(),
+                where: (t) => t.chatId.equals(coordinator.chatId),
+              )).length;
+              final before = await rowsOfIts();
+              await deletesOf(world).delete(coordinator.chatId);
+              rows = (before, await rowsOfIts());
+            });
+
+            test('then its ask\'s row, kept until then, goes with it.', () {
+              expect(rows, (1, 0));
+            });
+          });
+        },
+      );
+
       group('Given a deleted chat,', () {
         late Teammate gone;
 
         setUpAll(() async {
           final world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           gone = await world.coordinatorOf('s101-gone');
           await deletesWithDecisions(world).delete(gone.chatId);

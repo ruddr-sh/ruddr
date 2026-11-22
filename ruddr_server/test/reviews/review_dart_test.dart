@@ -45,7 +45,6 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             languages: const Languages([Languages.dart]),
           );
           final repository = await gitRepository(name: 'recorder');
@@ -191,7 +190,6 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             languages: const Languages([Languages.dart]),
           );
           final repository = await gitRepository(name: 'brakes');
@@ -299,7 +297,6 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             languages: const Languages([Languages.dart]),
           );
           final repository = await gitRepository(name: 'sled');

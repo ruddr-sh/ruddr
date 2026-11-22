@@ -30,9 +30,9 @@ fields:
   ### Its folder, from the data directory:
   ### `decisions/<project>/<topic>/<code>`.
   folder: String
-  ### The number of the latest of your notes and answers its agent's
-  ### `ruddr decision watch` had, as 3 for n3; 0 for none. A watch gives
-  ### each one once, a restart's included.
+  ### The number of the latest of your notes and answers its agent had,
+  ### typed in, as 3 for n3; 0 for none. Each goes in once, a restart's
+  ### included.
   watchedUpTo: int, default=0
   ### A page's question's: the number of the latest of your notes and
   ### answers on it that may go to its agent, as 3 for n3, as its page's

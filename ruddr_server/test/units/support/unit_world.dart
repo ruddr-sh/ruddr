@@ -14,6 +14,7 @@ import 'package:ruddr_server/src/units/review_worktrees.dart';
 import 'package:ruddr_server/src/units/team_settings.dart';
 import 'package:ruddr_server/src/units/unit_files.dart';
 import 'package:ruddr_server/src/units/units.dart';
+import 'package:ruddr_server/src/units/wakes.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
@@ -135,6 +136,10 @@ final class UnitWorld {
   /// The decisions now, which type the units' lines.
   late DecisionService decisions;
 
+  /// The agents' asks to be woken now (S157), which the units' lands fire:
+  /// the latest [restart]'s.
+  late Wakes wakes;
+
   /// What the units logged, across restarts.
   final logLines = <String>[];
 
@@ -194,6 +199,13 @@ final class UnitWorld {
       timer: _timers?.create,
       log: logLines.add,
     );
+    final wakes = units.wakes = Wakes(
+      withSession: unitSessions ?? withSession,
+      team: chats.team,
+      units: units,
+      now: _now,
+      log: logLines.add,
+    );
     final decisions = DecisionService(
       directory: directory,
       withSession: withSession,
@@ -203,17 +215,23 @@ final class UnitWorld {
       units: units,
       // A team's review reads the units (S131).
       teamUnits: units,
+      // An agent's asks to be woken, once fired (S157).
+      wakes: wakes,
       git: _git,
       environment: {...scratchGit, ..._gitEnvironment},
     );
     await units.start();
+    await wakes.start();
     await decisions.start();
     addTearDown(units.close);
+    addTearDown(wakes.close);
     addTearDown(decisions.close);
     this.units = units;
+    this.wakes = wakes;
     this.decisions = decisions;
     await beforeFollow?.call();
     await units.follow();
+    await wakes.follow();
   }
 
   /// Stops the state, the units and the decisions and starts them again on
@@ -222,9 +240,43 @@ final class UnitWorld {
   /// comes as the server starts does.
   Future<void> restart({Future<void> Function()? beforeFollow}) async {
     await decisions.close();
+    await wakes.close();
     await units.close();
     await state.close();
     await _startUnits(beforeFollow: beforeFollow);
+  }
+
+  /// Starts the units and their wakes again on a database that refuses
+  /// each of their actions while [down] holds, as one briefly gone does
+  /// (mechanics only).
+  Future<void> restartRefusingWhile(bool Function() down) async {
+    await decisions.close();
+    await wakes.close();
+    await units.close();
+    await state.close();
+    Future<T> refusing<T>(Future<T> Function(Session) action) async {
+      if (down()) throw StateError('the database is gone for now');
+      return action(_sessionBuilder.build());
+    }
+
+    await _startUnits(unitSessions: refusing);
+  }
+
+  /// Starts the units and their wakes again on a database that answers
+  /// each of their actions once [after] is done after it, which may hold
+  /// that answer, as a slow database's (mechanics only).
+  Future<void> restartAnsweringAfter(Future<void> Function() after) async {
+    await decisions.close();
+    await wakes.close();
+    await units.close();
+    await state.close();
+    Future<T> answering<T>(Future<T> Function(Session) action) async {
+      final result = await action(_sessionBuilder.build());
+      await after();
+      return result;
+    }
+
+    await _startUnits(unitSessions: answering);
   }
 
   /// Starts the units again on a database whose writes stop once
@@ -233,6 +285,7 @@ final class UnitWorld {
   /// (mechanics only). [restart] then is the server coming back.
   Future<void> restartStoppingWhen(Future<bool> Function() written) async {
     await decisions.close();
+    await wakes.close();
     await units.close();
     await state.close();
     var stopped = false;

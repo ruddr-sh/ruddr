@@ -30,7 +30,7 @@ void main() {
     'Your notes\' and answers\' images on a decision',
     (sessionBuilder, endpoints) {
       group(
-        'Given shell/p1 "Where does the live app\'s window go?" in the project "app", waiting, at 14:30, whose watches hold no time,',
+        'Given shell/p1 "Where does the live app\'s window go?" in the project "app", waiting, at 14:30,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -44,7 +44,7 @@ void main() {
             world = await DecisionWorld.start(
               sessionBuilder,
               now: () => DateTime.utc(2026, 11, 9, 14, 30),
-              hold: Duration.zero,
+              typesNotes: true,
             );
             RuddrServices.decisions = world.decisions;
             addTearDown(() => RuddrServices.decisions = null);
@@ -60,7 +60,7 @@ void main() {
           });
 
           group(
-            'when you note "Too small next to [image 1]" on A at v1 with red.png, and its coordinator watches,',
+            'when you note "Too small next to [image 1]" on A at v1 with red.png,',
             () {
               late DecisionEntry entry;
               late String given;
@@ -74,7 +74,7 @@ void main() {
                   'Too small next to [image 1]',
                   images: [pngImage('red.png')],
                 );
-                given = await world.decisions.nextNotes(coordinator.token);
+                given = await world.nextWatch(coordinator);
               });
 
               test(
@@ -91,7 +91,7 @@ void main() {
               );
 
               test(
-                'then the watch gives its line, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
+                'then its agent is typed its line, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
                 () {
                   expect(
                     given,
@@ -104,7 +104,7 @@ void main() {
           );
 
           group(
-            'when you note "[image 1] or [image 2]?" on B at v1 with red.png and blue.png, and its coordinator watches,',
+            'when you note "[image 1] or [image 2]?" on B at v1 with red.png and blue.png,',
             () {
               late DecisionEntry entry;
               late String given;
@@ -118,7 +118,7 @@ void main() {
                   '[image 1] or [image 2]?',
                   images: [pngImage('red.png'), pngImage('blue.png')],
                 );
-                given = await world.decisions.nextNotes(coordinator.token);
+                given = await world.nextWatch(coordinator);
               });
 
               test('then its entry names red.png, then blue.png.', () {
@@ -129,7 +129,7 @@ void main() {
               });
 
               test(
-                'then the watch gives its line, naming its [image 1] and [image 2] the message\'s images 1 and 2, then red.png\'s path and blue.png\'s, each on a line of its own.',
+                'then its agent is typed its line, naming its [image 1] and [image 2] the message\'s images 1 and 2, then red.png\'s path and blue.png\'s, each on a line of its own.',
                 () {
                   expect(
                     given,
@@ -143,7 +143,7 @@ void main() {
           );
 
           group(
-            'when you answer A with the note "Like [image 1]" and red.png, and its coordinator watches,',
+            'when you answer A with the note "Like [image 1]" and red.png,',
             () {
               late DecisionEntry entry;
               late String given;
@@ -157,7 +157,7 @@ void main() {
                   'Like [image 1]',
                   images: [pngImage('red.png')],
                 );
-                given = await world.decisions.nextNotes(coordinator.token);
+                given = await world.nextWatch(coordinator);
               });
 
               test(
@@ -174,7 +174,7 @@ void main() {
               );
 
               test(
-                'then the watch gives its line, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
+                'then its agent is typed its line, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
                 () {
                   expect(
                     given,
@@ -187,7 +187,7 @@ void main() {
           );
 
           group(
-            'when you answer A with the note "[image 1], not [image 2]" and red.png and blue.png, and its coordinator watches,',
+            'when you answer A with the note "[image 1], not [image 2]" and red.png and blue.png,',
             () {
               late DecisionEntry entry;
               late String given;
@@ -201,7 +201,7 @@ void main() {
                   '[image 1], not [image 2]',
                   images: [pngImage('red.png'), pngImage('blue.png')],
                 );
-                given = await world.decisions.nextNotes(coordinator.token);
+                given = await world.nextWatch(coordinator);
               });
 
               test('then its entry names red.png, then blue.png.', () {
@@ -212,7 +212,7 @@ void main() {
               });
 
               test(
-                'then the watch gives its line, naming its [image 1] and [image 2] the message\'s images 1 and 2, then red.png\'s path and blue.png\'s, each on a line of its own.',
+                'then its agent is typed its line, naming its [image 1] and [image 2] the message\'s images 1 and 2, then red.png\'s path and blue.png\'s, each on a line of its own.',
                 () {
                   expect(
                     given,
@@ -226,8 +226,8 @@ void main() {
           );
 
           test(
-            'when you note red.png alone on A at v1, and its coordinator watches, '
-            'then the watch gives its line with no words, naming [image 1] the message\'s image 1, then red.png\'s path.',
+            'when you note red.png alone on A at v1, '
+            'then its agent is typed its line with no words, naming [image 1] the message\'s image 1, then red.png\'s path.',
             () async {
               await endpoints.decisions.note(
                 sessionBuilder,
@@ -239,7 +239,7 @@ void main() {
               );
 
               expect(
-                await world.decisions.nextNotes(coordinator.token),
+                await world.nextWatch(coordinator),
                 "shell/p1 note n1 on A · [image 1] is this message's image 1\n"
                 '${keptAt('20261109T143000.000Z-red.png')}',
               );
@@ -298,7 +298,7 @@ void main() {
       );
 
       group(
-        'Given shell/p1 "Where does the live app\'s window go?" in the project "app", waiting, at 14:30, with your note "Too small next to [image 1]" on A at v1 with red.png, whose watches hold no time,',
+        'Given shell/p1 "Where does the live app\'s window go?" in the project "app", waiting, at 14:30, with your note "Too small next to [image 1]" on A at v1 with red.png, its coordinator paused when you wrote it,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -308,7 +308,7 @@ void main() {
             world = await DecisionWorld.start(
               sessionBuilder,
               now: () => DateTime.utc(2026, 11, 9, 14, 30),
-              hold: Duration.zero,
+              typesNotes: true,
             );
             coordinator = await world.coordinatorOf('app');
             await world.decisions.open(
@@ -319,6 +319,10 @@ void main() {
               markdown: window,
             );
             decisionId = (await world.rowsOf(coordinator)).single.id!;
+            await world.pause(
+              coordinator,
+              session: '5d0c7a21-0000-4000-8000-000000000157',
+            );
             await world.decisions.note(
               decisionId,
               version: 1,
@@ -329,19 +333,25 @@ void main() {
           });
 
           group(
-            'when the server starts again, its coordinator watches, and the app views it,',
+            'when the server starts again, its coordinator is back and ready, and the app views it,',
             () {
               late String given;
               late List<DecisionViewEvent> events;
 
               setUpAll(() async {
                 await world.restart();
-                given = await world.decisions.nextNotes(coordinator.token);
+                await world.chats.agents.resume(coordinator.chatId);
+                final back = await world.readyBack(coordinator.chatId);
+                given = await world.nextWatch((
+                  agent: back,
+                  chatId: coordinator.chatId,
+                  token: coordinator.token,
+                ));
                 events = await world.viewing(decisionId);
               });
 
               test(
-                'then the watch gives its line, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
+                'then its agent is typed its line, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
                 () {
                   expect(
                     given,
@@ -372,7 +382,7 @@ void main() {
       );
 
       group(
-        'Given the page on "design" open by its coordinator, its notes set together, with design/p1 "Where does Try it open?" on its #d-card and "Overlay like [image 1]?" on p1\'s question with red.png waiting, at 14:30, whose watches hold no time,',
+        'Given the page on "design" open by its coordinator, its notes set together, with design/p1 "Where does Try it open?" on its #d-card and "Overlay like [image 1]?" on p1\'s question with red.png waiting, at 14:30,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -384,7 +394,7 @@ void main() {
             world = await DecisionWorld.start(
               sessionBuilder,
               now: () => DateTime.utc(2026, 11, 9, 14, 30),
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -421,13 +431,13 @@ void main() {
           });
 
           test(
-            'when you send its notes, and its agent watches, '
-            'then the watch gives n1\'s line, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
+            'when you send its notes, '
+            'then its agent is typed n1\'s line, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
             () async {
               await world.pages.sendNotes(pageId);
 
               expect(
-                await world.decisions.nextNotes(coordinator.token),
+                await world.nextWatch(coordinator),
                 "design/p1 note n1 on the question · “Overlay like [image 1]?” · [image 1] is this message's image 1\n"
                 '$red',
               );

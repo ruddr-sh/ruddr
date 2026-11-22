@@ -44,7 +44,9 @@ void main() {
         late Teammate coordinator;
 
         setUpAll(() async {
-          world = await DecisionWorld.start(sessionBuilder);
+          world = await DecisionWorld.start(
+            sessionBuilder,
+          );
           repository = await gitRepository(name: 'app');
           coordinator = await world.coordinatorInRepository(repository);
           await writeIn(
@@ -130,7 +132,9 @@ void main() {
         late int pageId;
 
         setUpAll(() async {
-          world = await DecisionWorld.start(sessionBuilder);
+          world = await DecisionWorld.start(
+            sessionBuilder,
+          );
           repository = await gitRepository(name: 'app');
           coordinator = await world.coordinatorInRepository(repository);
           await writeIn(
@@ -197,7 +201,7 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
+            typesNotes: true,
           );
           final repository = await gitRepository(name: 'app');
           coordinator = await world.coordinatorInRepository(repository);
@@ -217,8 +221,8 @@ void main() {
         });
 
         test(
-          'when you note its list\'s first item on v1 and its agent watches, '
-          'then the watch gives your note on that item, with its words.',
+          'when you note its list\'s first item on v1, '
+          'then its agent is typed your note on that item, with its words.',
           () async {
             await world.pages.note(
               pageId,
@@ -228,7 +232,7 @@ void main() {
               text: 'Why from a message?',
             );
 
-            final watched = await world.decisions.nextNotes(coordinator.token);
+            final watched = await world.nextWatch(coordinator);
 
             expect(
               watched,

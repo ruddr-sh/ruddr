@@ -22,7 +22,7 @@ import '../team/support/team_support.dart';
 void main() {
   withServerpod('Member ask delivery boundaries', (builder, _) {
     group(
-      'Given a working coordinator with an open decision and its member, with no decision watch,',
+      'Given a working coordinator with an open decision and its member,',
       () {
         late CallWorld world;
         late Teammate coordinator;

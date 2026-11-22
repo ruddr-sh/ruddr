@@ -16,6 +16,7 @@ import 'team_settings.dart';
 import 'team_units.dart';
 import 'unit_files.dart';
 import '../serial.dart';
+import 'wakes.dart';
 
 /// A step written with a unit's row: its kind, who took it, its text, its
 /// patch's sha256, and a done's base and the units it was checked over
@@ -84,8 +85,8 @@ _Step _stepOf(
 /// repeat's park, and a stall; the wakes that come within [gather] of the
 /// first go as one.
 ///
-/// The lines go as your notes do ([OwedLines]): through a watch that waits
-/// for them, else typed into the chat's agent; each `unit_line` row keeps
+/// The lines go as your notes do ([OwedLines]): typed into the chat's
+/// agent; each `unit_line` row keeps
 /// whether its line went, across a restart too. A unit's row, its steps,
 /// the lines they owe and its item's line in the coordinator's state are
 /// written in one transaction, so a restart finds all of them or none, and
@@ -136,6 +137,11 @@ final class Units implements OwedLines, TeamUnits {
   /// The coordinators' state, whose item a unit's `--item` names; set by
   /// `run` before [follow]. Without it, no item is written.
   StateService? state;
+
+  /// The agents' asks to be woken (S157), a land's fired in the
+  /// transaction of the step that ends it; set by `run` before [follow].
+  /// Without it, none fires.
+  Wakes? wakes;
 
   /// How long the coordinator's wakes wait for those that come with them.
   final Duration gather;
@@ -1583,7 +1589,12 @@ final class Units implements OwedLines, TeamUnits {
         tail: '',
       );
     } finally {
-      _landing.removeAll([for (final unit in units) unit.id!]);
+      // One that committed nothing ends with its wake, in the lock its
+      // failure is written in ([_landWake]), so no ask to be woken comes
+      // between its end and that (S157).
+      if (commit != null || failed == null) {
+        _landing.removeAll([for (final unit in units) unit.id!]);
+      }
       // Once committed, what waits for its land starts, or is held when
       // the rest of it failed, for you to release.
       final held = commit == null
@@ -1593,6 +1604,8 @@ final class Units implements OwedLines, TeamUnits {
         final waiting = held.join(' ');
         await _landWake(
           units,
+          // A land that committed nothing ends its units' asks with it.
+          ends: commit == null ? words : null,
           [
             words,
             if (held.isNotEmpty)
@@ -1648,20 +1661,32 @@ final class Units implements OwedLines, TeamUnits {
   });
 
   /// Wakes [units]' coordinator: `unit S80 <words>`, then [tail], the last
-  /// lines of what failed.
-  Future<void> _landWake(List<TeamUnit> units, String words, String tail) =>
-      _locked(() async {
-        final first = _units[units.first.id] ?? units.first;
-        await _write(
-          first,
-          lines: [
-            _wakeOf(
-              first,
-              'unit ${_namesOf(units)} $words${tail.isEmpty ? '' : '\n$tail'}',
-            ),
-          ],
-        );
-      });
+  /// lines of what failed; with [ends], a land that ended so with nothing
+  /// committed, their rows keep its words and their asks to be woken fire
+  /// with it, and the land ends there (S157).
+  Future<void> _landWake(
+    List<TeamUnit> units,
+    String words,
+    String tail, {
+    String? ends,
+  }) => _locked(() async {
+    final ids = [for (final unit in units) unit.id!];
+    try {
+      final first = _units[units.first.id] ?? units.first;
+      await _write(
+        ends == null ? first : first.copyWith(landFailed: ends),
+        lines: [
+          _wakeOf(
+            first,
+            'unit ${_namesOf(units)} $words${tail.isEmpty ? '' : '\n$tail'}',
+          ),
+        ],
+        landEnds: ends == null ? null : (units: ids, words: ends, failed: true),
+      );
+    } finally {
+      if (ends != null) _landing.removeAll(ids);
+    }
+  });
 
   static Future<void> _deleteIfThere(String path) async {
     try {
@@ -1697,8 +1722,15 @@ final class Units implements OwedLines, TeamUnits {
           landedAt: _now().toUtc(),
           handedAt: null,
           heldFrom: null,
+          landFailed: null,
         ),
         steps: [_stepOf(UnitStepKind.landed, 'ruddr', text: commit)],
+        // Its asks to be woken, which say what `unit show` says.
+        landEnds: (
+          units: [unit.id!],
+          words: commit == null ? 'landed' : 'landed as $commit',
+          failed: false,
+        ),
       );
       final coordinator = agents.chat(coordinatorChatId);
       if (coordinator != null && saved.reviewer != null) {
@@ -2176,12 +2208,17 @@ final class Units implements OwedLines, TeamUnits {
     TeamUnit unit, {
     List<_Step> steps = const [],
     List<_Line> lines = const [],
+    ({List<int> units, String words, bool failed})? landEnds,
   }) async {
     final at = _now().toUtc();
     final row = steps.any((step) => step.kind != UnitStepKind.stalled)
         ? unit.copyWith(steppedAt: at, stalledAt: null)
         : unit;
     final state = this.state;
+    // The asks to be woken its step fired, and the other units' rows a
+    // failed land wrote, kept once it's committed.
+    var woken = const <WakeAsk>[];
+    final failedToo = <TeamUnit>[];
     Future<(TeamUnit, List<UnitLine>)> written(
       Future<void> Function(Session session, Transaction transaction) item,
     ) => withSession(
@@ -2229,6 +2266,30 @@ final class Units implements OwedLines, TeamUnits {
             ),
         ];
         await item(session, transaction);
+        // The other units of a land that committed nothing keep its words
+        // too ([row] keeps them for its own).
+        if (landEnds case (:final units, :final words, failed: true)) {
+          for (final id in units) {
+            if (id == saved.id || _units[id] == null) continue;
+            failedToo.add(
+              await TeamUnit.db.updateRow(
+                session,
+                _units[id]!.copyWith(landFailed: words),
+                columns: (t) => [t.landFailed],
+                transaction: transaction,
+              ),
+            );
+          }
+        }
+        // The asks waiting for a land that ends with it (S157).
+        if ((wakes, landEnds) case (final wakes?, final ends?)) {
+          woken = await wakes.firingLand(
+            session,
+            transaction,
+            ends.units,
+            (_) => ends.words,
+          );
+        }
         return (saved, owed);
       }),
     );
@@ -2236,6 +2297,9 @@ final class Units implements OwedLines, TeamUnits {
         ? await written((_, _) async {})
         : await state.unitItem(row.coordinatorChatId, _itemOf(row), written);
     _units[saved.id!] = saved;
+    for (final unit in failedToo) {
+      _units[unit.id!] = unit;
+    }
     _told(saved);
     // Its coordinator's Today and Next, its steps' bars (S102).
     await state?.unitChanged(saved);
@@ -2259,6 +2323,9 @@ final class Units implements OwedLines, TeamUnits {
         _owed.add(line.chatId);
       }
     }
+    // The asks its step fired, owed once its own lines are kept, so those
+    // its wakes gather take them along ([gathering]).
+    wakes?.fired(woken);
     return saved;
   }
 
@@ -2799,6 +2866,41 @@ final class Units implements OwedLines, TeamUnits {
         }
       }
     });
+  }
+
+  /// Runs [write] under the units' lock, as their own writes do (S157):
+  /// what the agents' asks to be woken write, so none comes between a
+  /// land's check of its asks and its step.
+  Future<T> locked<T>(Future<T> Function() write) => _locked(write);
+
+  /// Team [teamId]'s unit [name] as it stands (S157).
+  ///
+  /// Throws [AgentException] `notFound` for a unit the team hasn't.
+  TeamUnit unitNamed(int teamId, String name) => _unitIn(teamId, name);
+
+  /// The commit [unit] landed as, as its landed step says; null for one
+  /// that says none (S157).
+  String? landedAs(TeamUnit unit) => _landedAs[unit.id];
+
+  /// The words of [unit]'s last land, `not landed: its check failed with
+  /// exit 3, …`, when it ended with nothing committed and no land of it was
+  /// called since, as its row keeps them; else null (S157).
+  String? landFailed(TeamUnit unit) =>
+      _landing.contains(unit.id) ? null : _units[unit.id]?.landFailed;
+
+  /// Whether chat [chatId]'s agent rests, as a member's next is handed
+  /// once it does ([_rests]; S157).
+  bool rests(int chatId) => _rests(chatId);
+
+  /// Whether chat [chatId]'s wakes gather now, kept and not yet due: what
+  /// comes for it meanwhile goes with them (S157).
+  bool gathering(int chatId) {
+    final lines = [
+      for (final line in _lines.values)
+        if (line.chatId == chatId) line,
+    ];
+    return lines.any((line) => line.wakes) &&
+        _dueFor(chatId).length < lines.length;
   }
 
   Future<T> _locked<T>(Future<T> Function() write) => _writes.run(write);

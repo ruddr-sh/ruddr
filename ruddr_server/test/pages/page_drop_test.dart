@@ -161,7 +161,6 @@ void main() {
             world = await DecisionWorld.start(
               sessionBuilder,
               now: () => clock,
-              hold: Duration.zero,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -370,7 +369,6 @@ void main() {
           setUp(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -638,7 +636,6 @@ void main() {
           setUp(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -764,7 +761,6 @@ void main() {
           setUpAll(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -923,7 +919,6 @@ void main() {
             world = await DecisionWorld.start(
               sessionBuilder,
               now: () => clock,
-              hold: Duration.zero,
             );
             repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);

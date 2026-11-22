@@ -211,9 +211,9 @@ abstract class Decision
   /// `decisions/<project>/<topic>/<code>`.
   String folder;
 
-  /// The number of the latest of your notes and answers its agent's
-  /// `ruddr decision watch` had, as 3 for n3; 0 for none. A watch gives
-  /// each one once, a restart's included.
+  /// The number of the latest of your notes and answers its agent had,
+  /// typed in, as 3 for n3; 0 for none. Each goes in once, a restart's
+  /// included.
   int watchedUpTo;
 
   /// A page's question's: the number of the latest of your notes and

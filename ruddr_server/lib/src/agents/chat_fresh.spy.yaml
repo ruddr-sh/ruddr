@@ -11,8 +11,8 @@ fields:
   ### The session it left, which Undo resumes; null for an agent that had
   ### reported none.
   fromSession: String?
-  ### When its line went into its coordinator's agent, through a watch or
-  ### typed in; null while it's owed, and for a chat of no team. [at] for
+  ### When its line went into its coordinator's agent, typed in; null
+  ### while it's owed, and for a chat of no team. [at] for
   ### one its role started (S125), which owes its coordinator none.
   toldAt: DateTime?
 indexes:

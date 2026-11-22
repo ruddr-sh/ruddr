@@ -29,13 +29,14 @@ const closeRuddr =
     'The new build goes in the moment it closes.';
 
 /// The agent's side of the thread (decisions.md, One thread, each note
-/// pinned; A reply calls once, on a waiting decision): `ruddr decision
-/// watch` gives your notes and answers on its chat's decisions, each once,
-/// oldest first, and `ruddr decision reply` answers one of them, calling you
-/// when the decision waits for you.
+/// pinned; A reply calls once, on a waiting decision): your notes and
+/// answers on its chat's decisions are typed into its agent, each once,
+/// oldest first, as lines of a `<ruddr-watch>` message (S157: no agent
+/// holds a call to wait for them), and `ruddr decision reply` answers one
+/// of them, calling you when the decision waits for you.
 void main() {
   withServerpod(
-    'The agent watches and replies',
+    'The agent is given your notes and replies',
     (sessionBuilder, endpoints) {
       /// Opens [markdown] for [caller] in [topic], waited for.
       Future<void> openIn(
@@ -54,8 +55,7 @@ void main() {
 
       group(
         'Given shell/p1 "Where does the live app\'s window go?" in the project "app", waiting, '
-        'your note "Pop-out or the expand button that we have already added" on A at v1, '
-        'and watches that hold no time,',
+        'and your note "Pop-out or the expand button that we have already added" on A at v1,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -63,7 +63,7 @@ void main() {
           setUp(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             coordinator = await world.coordinatorOf('app');
             await openIn(world, coordinator, 'shell', window);
@@ -76,10 +76,10 @@ void main() {
           });
 
           test(
-            'when its coordinator watches, '
-            'then it is given "shell/p1 note n1 on A · “Pop-out or the expand button that we have already added”".',
+            'when it is typed into its coordinator, '
+            'then it is "shell/p1 note n1 on A · “Pop-out or the expand button that we have already added”".',
             () async {
-              final given = await world.decisions.nextNotes(coordinator.token);
+              final given = await world.nextWatch(coordinator);
 
               expect(
                 given,
@@ -90,54 +90,46 @@ void main() {
           );
 
           test(
-            'when its coordinator watches twice, '
-            'then the second watch is given nothing.',
+            'when it is typed into its coordinator, the server restarts, and you note B "Or its own window?", '
+            'then what is typed into its coordinator next is that note alone.',
             () async {
-              await world.decisions.nextNotes(coordinator.token);
-              final again = await world.decisions.nextNotes(coordinator.token);
-
-              expect(again, '');
-            },
-          );
-
-          test(
-            'when its coordinator watches, the server restarts, and it watches again, '
-            'then the second watch is given nothing.',
-            () async {
-              await world.decisions.nextNotes(coordinator.token);
+              await world.nextWatch(coordinator);
               await world.restart();
-              final again = await world.decisions.nextNotes(coordinator.token);
-
-              expect(again, '');
-            },
-          );
-
-          test(
-            'when a second coordinator in the project "app" watches, '
-            'then it is given nothing.',
-            () async {
-              final second = await world.coordinatorBeside(coordinator);
-
-              final given = await world.decisions.nextNotes(second.token);
-
-              expect(given, '');
-            },
-          );
-
-          test(
-            'when a second coordinator in the project "app" watches before its coordinator does, '
-            'then its coordinator is given n1.',
-            () async {
-              final second = await world.coordinatorBeside(coordinator);
-
-              await world.decisions.nextNotes(second.token);
-              final given = await world.decisions.nextNotes(coordinator.token);
-
-              expect(
-                given,
-                'shell/p1 note n1 on A · '
-                '“Pop-out or the expand button that we have already added”',
+              await world.decisions.note(
+                (await world.rowsOf(coordinator)).single.id!,
+                version: 1,
+                pin: 'B',
+                text: 'Or its own window?',
               );
+              final again = await world.nextWatch(coordinator);
+
+              expect(again, 'shell/p1 note n2 on B · “Or its own window?”');
+            },
+          );
+
+          test(
+            'when a second coordinator in the project "app" opens layout/p1 "Which layout?", and you note its A "Compact.", '
+            'then what is typed into the second is that note alone.',
+            () async {
+              final second = await world.coordinatorBeside(coordinator);
+              await openIn(
+                world,
+                second,
+                'layout',
+                '# Which layout?\n## A. Compact',
+              );
+              await world.decisions.note(
+                (await world.rowsOf(
+                  second,
+                )).singleWhere((row) => row.topic == 'layout').id!,
+                version: 1,
+                pin: 'A',
+                text: 'Compact.',
+              );
+
+              final given = await world.nextWatch(second);
+
+              expect(given, 'layout/p1 note n1 on A · “Compact.”');
             },
           );
         },
@@ -145,34 +137,34 @@ void main() {
 
       group(
         'Given shell/p1 "Where does the live app\'s window go?" in the project "app", waiting, '
-        'your note "Too small" on the question at v1, and block A patched as v2,',
+        'block A patched as v2, and your note "Too small" on the question at v1,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
 
           setUp(() async {
-            world = await DecisionWorld.start(sessionBuilder);
+            world = await DecisionWorld.start(sessionBuilder, typesNotes: true);
             coordinator = await world.coordinatorOf('app');
             await openIn(world, coordinator, 'shell', window);
-            await world.decisions.note(
-              (await world.rowsOf(coordinator)).single.id!,
-              version: 1,
-              pin: 'q',
-              text: 'Too small',
-            );
             await world.decisions.patch(
               coordinator.token,
               'shell/p1',
               'A',
               '## A. Docked, with Expand {rec}',
             );
+            await world.decisions.note(
+              (await world.rowsOf(coordinator)).single.id!,
+              version: 1,
+              pin: 'q',
+              text: 'Too small',
+            );
           });
 
           test(
-            'when its coordinator watches, '
-            'then it is given "shell/p1 note n1 on the question at v1 · “Too small”".',
+            'when it is typed into its coordinator, '
+            'then it is "shell/p1 note n1 on the question at v1 · “Too small”".',
             () async {
-              final given = await world.decisions.nextNotes(coordinator.token);
+              final given = await world.nextWatch(coordinator);
 
               expect(
                 given,
@@ -185,34 +177,34 @@ void main() {
 
       group(
         'Given shell/p1 "Where does the live app\'s window go?" in the project "app", waiting, '
-        'your answer A at v1 with the note "Docked.", and block B patched as v2,',
+        'block B patched as v2, and your answer A at v1 with the note "Docked.",',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
 
           setUp(() async {
-            world = await DecisionWorld.start(sessionBuilder);
+            world = await DecisionWorld.start(sessionBuilder, typesNotes: true);
             coordinator = await world.coordinatorOf('app');
             await openIn(world, coordinator, 'shell', window);
-            await world.decisions.answer(
-              (await world.rowsOf(coordinator)).single.id!,
-              version: 1,
-              options: ['A'],
-              note: 'Docked.',
-            );
             await world.decisions.patch(
               coordinator.token,
               'shell/p1',
               'B',
               '## B. Always its own window, snapped',
             );
+            await world.decisions.answer(
+              (await world.rowsOf(coordinator)).single.id!,
+              version: 1,
+              options: ['A'],
+              note: 'Docked.',
+            );
           });
 
           test(
-            'when its coordinator watches, '
-            'then it is given "shell/p1 answer n1: A at v1 · “Docked.”".',
+            'when it is typed into its coordinator, '
+            'then it is "shell/p1 answer n1: A at v1 · “Docked.”".',
             () async {
-              final given = await world.decisions.nextNotes(coordinator.token);
+              final given = await world.nextWatch(coordinator);
 
               expect(given, 'shell/p1 answer n1: A at v1 · “Docked.”');
             },
@@ -243,7 +235,7 @@ void main() {
           late Teammate coordinator;
 
           setUp(() async {
-            world = await DecisionWorld.start(sessionBuilder);
+            world = await DecisionWorld.start(sessionBuilder, typesNotes: true);
             coordinator = await world.coordinatorOf('app');
             await openIn(
               world,
@@ -260,10 +252,10 @@ void main() {
           });
 
           test(
-            'when its coordinator watches, '
-            'then it is given "prototypes/p1 answer n1: 1, 3".',
+            'when it is typed into its coordinator, '
+            'then it is "prototypes/p1 answer n1: 1, 3".',
             () async {
-              final given = await world.decisions.nextNotes(coordinator.token);
+              final given = await world.nextWatch(coordinator);
 
               expect(given, 'prototypes/p1 answer n1: 1, 3');
             },
@@ -279,7 +271,7 @@ void main() {
           late Teammate coordinator;
 
           setUp(() async {
-            world = await DecisionWorld.start(sessionBuilder);
+            world = await DecisionWorld.start(sessionBuilder, typesNotes: true);
             coordinator = await world.coordinatorOf('app');
             await openIn(
               world,
@@ -296,10 +288,10 @@ void main() {
           });
 
           test(
-            'when its coordinator watches, '
-            'then it is given "prototypes/p1 answer n1: none".',
+            'when it is typed into its coordinator, '
+            'then it is "prototypes/p1 answer n1: none".',
             () async {
-              final given = await world.decisions.nextNotes(coordinator.token);
+              final given = await world.nextWatch(coordinator);
 
               expect(given, 'prototypes/p1 answer n1: none');
             },
@@ -315,7 +307,7 @@ void main() {
           late Teammate coordinator;
 
           setUp(() async {
-            world = await DecisionWorld.start(sessionBuilder);
+            world = await DecisionWorld.start(sessionBuilder, typesNotes: true);
             coordinator = await world.coordinatorOf('app');
             await openIn(
               world,
@@ -332,10 +324,10 @@ void main() {
           });
 
           test(
-            'when its coordinator watches, '
-            'then it is given "round2/c1 answer n1: Done".',
+            'when it is typed into its coordinator, '
+            'then it is "round2/c1 answer n1: Done".',
             () async {
-              final given = await world.decisions.nextNotes(coordinator.token);
+              final given = await world.nextWatch(coordinator);
 
               expect(given, 'round2/c1 answer n1: Done');
             },
@@ -345,7 +337,7 @@ void main() {
 
       group(
         'Given shell/p1 "Where does the live app\'s window go?" and, opened after it, prototypes/p1 "Which next steps start now?", in the project "app", '
-        'your note "Start with the captures" on prototypes/p1\'s 1 at 14:30, '
+        'its coordinator paused, your note "Start with the captures" on prototypes/p1\'s 1 at 14:30, '
         'and your note "Too small" on shell/p1\'s A at 14:31,',
         () {
           late DecisionWorld world;
@@ -353,7 +345,11 @@ void main() {
 
           setUp(() async {
             var now = DateTime.utc(2026, 11, 9, 14, 30);
-            world = await DecisionWorld.start(sessionBuilder, now: () => now);
+            world = await DecisionWorld.start(
+              sessionBuilder,
+              now: () => now,
+              typesNotes: true,
+            );
             coordinator = await world.coordinatorOf('app');
             await openIn(world, coordinator, 'shell', window);
             await openIn(
@@ -364,6 +360,10 @@ void main() {
               kind: DecisionKind.several,
             );
             final [shell, prototypes] = await world.rowsOf(coordinator);
+            await world.pause(
+              coordinator,
+              session: '5d0c7a21-0000-4000-8000-000000000157',
+            );
             await world.decisions.note(
               prototypes.id!,
               version: 1,
@@ -380,84 +380,22 @@ void main() {
           });
 
           test(
-            'when its coordinator watches, '
-            'then it is given both, the oldest first: prototypes/p1\'s before shell/p1\'s.',
+            'when its coordinator is back and ready, '
+            'then it is typed both, the oldest first: prototypes/p1\'s before shell/p1\'s.',
             () async {
-              final given = await world.decisions.nextNotes(coordinator.token);
+              await world.chats.agents.resume(coordinator.chatId);
+              final back = await world.readyBack(coordinator.chatId);
+              final given = await world.nextWatch((
+                agent: back,
+                chatId: coordinator.chatId,
+                token: coordinator.token,
+              ));
 
               expect(
                 given,
                 'prototypes/p1 note n1 on 1 · “Start with the captures”\n'
                 'shell/p1 note n1 on A · “Too small”',
               );
-            },
-          );
-        },
-      );
-
-      group(
-        'Given shell/p1 "Where does the live app\'s window go?" in the project "app", waiting, nothing noted, '
-        'and watches that hold no time,',
-        () {
-          late DecisionWorld world;
-          late Teammate coordinator;
-
-          setUp(() async {
-            world = await DecisionWorld.start(
-              sessionBuilder,
-              hold: Duration.zero,
-            );
-            coordinator = await world.coordinatorOf('app');
-            await openIn(world, coordinator, 'shell', window);
-          });
-
-          test(
-            'when its coordinator watches, '
-            'then it is given nothing.',
-            () async {
-              final given = await world.decisions.nextNotes(coordinator.token);
-
-              expect(given, '');
-            },
-          );
-        },
-      );
-
-      group(
-        'Given shell/p1 "Where does the live app\'s window go?" in the project "app", waiting, nothing noted, '
-        'and its coordinator watching, holding a minute,',
-        () {
-          late DecisionWorld world;
-          late int decisionId;
-          late Future<String> watching;
-
-          setUp(() async {
-            world = await DecisionWorld.start(
-              sessionBuilder,
-              hold: const Duration(minutes: 1),
-            );
-            final coordinator = await world.coordinatorOf('app');
-            await openIn(world, coordinator, 'shell', window);
-            decisionId = (await world.rowsOf(coordinator)).single.id!;
-            watching = world.decisions.nextNotes(coordinator.token);
-            // The watch looks before this show does: both read the caller
-            // first, the watch's call first, then take the decisions' lane.
-            await world.decisions.show(coordinator.token, 'shell/p1');
-          });
-
-          test(
-            'when you note "Too small" on A, '
-            'then the watch is given it.',
-            () async {
-              await world.decisions.note(
-                decisionId,
-                version: 1,
-                pin: 'A',
-                text: 'Too small',
-              );
-              final given = await watching;
-
-              expect(given, 'shell/p1 note n1 on A · “Too small”');
             },
           );
         },
@@ -571,7 +509,9 @@ void main() {
           late Teammate coordinator;
 
           setUp(() async {
-            world = await DecisionWorld.start(sessionBuilder);
+            world = await DecisionWorld.start(
+              sessionBuilder,
+            );
             coordinator = await world.coordinatorOf('app');
             await world.decisions.open(
               coordinator.token,
@@ -617,7 +557,9 @@ void main() {
           late Teammate coordinator;
 
           setUp(() async {
-            world = await DecisionWorld.start(sessionBuilder);
+            world = await DecisionWorld.start(
+              sessionBuilder,
+            );
             coordinator = await world.coordinatorOf('app');
             await openIn(world, coordinator, 'shell', window);
             await world.decisions.settle(coordinator.token, 'shell/p1', ['A']);
@@ -658,7 +600,7 @@ void main() {
           late int decisionId;
 
           setUp(() async {
-            world = await DecisionWorld.start(sessionBuilder);
+            world = await DecisionWorld.start(sessionBuilder, typesNotes: true);
             RuddrServices.decisions = world.decisions;
             addTearDown(() => RuddrServices.decisions = null);
             coordinator = await world.coordinatorOf('app');
@@ -679,10 +621,10 @@ void main() {
           });
 
           test(
-            'when its coordinator watches, '
-            'then it is given n1 alone.',
+            'when it is typed into its coordinator, '
+            'then it is n1 alone.',
             () async {
-              final given = await world.decisions.nextNotes(coordinator.token);
+              final given = await world.nextWatch(coordinator);
 
               expect(given, 'shell/p1 note n1 on A · “Too small”');
             },

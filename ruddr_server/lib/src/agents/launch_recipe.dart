@@ -168,22 +168,27 @@ final class LaunchRecipe {
   /// for their sends, `ruddr agent send` to any target, with its `--file`
   /// in the CLI's skill (L161); 23 the CLI's skill a core, what help can't
   /// say and each unit's calls, the rest in `ruddr --help` by group and
-  /// command (S122), which changes Claude's launch.
-  static const version = 23;
+  /// command (S122), which changes Claude's launch; 24 the CLI's skill's
+  /// ask to be woken once a unit's land ends or another agent rests,
+  /// `ruddr wake land` and `ruddr wake rest`, in place of a held call or
+  /// loop (S157), which changes Claude's launch: an agent that waits on
+  /// either knows no call that wakes it, as no line names one.
+  static const version = 24;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 22, the
   /// members' rule for their sends (L161), as 18 was for their `ruddr unit`
-  /// verbs (S107): 4 to 17, 21 and 23 changed only Claude's plugins and
-  /// settings, and Codex's taught copy of the skills follows their hash
-  /// (S45) with no relaunch. Claude's is 23, the CLI's skill a core (S122),
-  /// as 21 was a review's calls (S115): 18's and 22's `--file` only add a
+  /// verbs (S107): 4 to 17, 21, 23 and 24 changed only Claude's plugins
+  /// and settings, and Codex's taught copy of the skills follows their
+  /// hash (S45) with no relaunch. Claude's is 24, the CLI's skill's ask to
+  /// be woken (S157), as 23 was the skill a core (S122) and 21 a review's
+  /// calls (S115): 18's and 22's `--file` only add a
   /// way its here-documents already have, its settings allowing
   /// `ruddr agent` already, and 19's and 20's sentences come with the lines
   /// that need them (S110, L131b).
   static int latestFor(AgentKind kind) => switch (kind) {
     AgentKind.codex => 22,
-    AgentKind.claude || AgentKind.unknown => 23,
+    AgentKind.claude || AgentKind.unknown => 24,
   };
 
   /// The label that carries the version an agent was launched under.

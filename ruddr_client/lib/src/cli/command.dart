@@ -169,11 +169,3 @@ final class RuddrAction extends BetterCommand<OptionDefinition, int> {
     );
   }
 }
-
-Future<String> nextNotes(Client client, String token) async {
-  var given = '';
-  while (given.isEmpty) {
-    given = await client.decisions.nextNotes(token);
-  }
-  return given;
-}

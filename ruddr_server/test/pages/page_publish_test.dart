@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart';
+import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 
@@ -52,7 +54,7 @@ void main() {
     );
 
     group(
-      'Given the page on "design", its notes at once, with your note n1 its agent was given, the question p1 opened on it since, and your later write n2 in n1\'s thread it wasn\'t,',
+      'Given the page on "design", its notes at once, with your note n1 its agent was given, the question p1 opened on it since, and your later write n2 in n1\'s thread it wasn\'t, going into its agent with hc\'s answer held,',
       () {
         late DecisionWorld world;
         late String repository;
@@ -63,7 +65,7 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
+            typesNotes: true,
           );
           repository = await gitRepository(name: 'app');
           coordinator = await world.coordinatorInRepository(repository);
@@ -73,7 +75,7 @@ void main() {
             coordinator,
             notes: PageNotes.atOnce,
           );
-          await world.decisions.nextNotes(coordinator.token);
+          await world.nextWatch(coordinator);
           await world.decisions.open(
             coordinator.token,
             topic: 'design',
@@ -83,7 +85,9 @@ void main() {
                 '# Where does Try it open?\n## A. An overlay\n## B. The App tab',
             pageOn: '#rules',
           );
+          world.holdTypingInto(coordinator);
           await world.pages.write(pageId, 'n1', 'And the App tab?');
+          await until(() => world.typedInto(coordinator.agent.id).length > 1);
           events = await world.pageViewing(pageId);
         });
 
@@ -171,7 +175,7 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
+            typesNotes: true,
           );
           final repository = await gitRepository(name: 'app');
           coordinator = await world.coordinatorInRepository(repository);
@@ -182,7 +186,7 @@ void main() {
             notes: PageNotes.atOnce,
           );
           await world.pages.write(pageId, 'n1', 'And the App tab?');
-          await world.decisions.nextNotes(coordinator.token);
+          await world.nextWatchLines(coordinator, 2);
         });
 
         test(
@@ -203,15 +207,16 @@ void main() {
     );
 
     group(
-      'Given the page on "design", its notes at once, with your note n1 resolved, and a later write n2 in its thread,',
+      'Given the page on "design", its notes at once, with your note n1 resolved, and a later write n2 in its thread, going into its agent with hc\'s answer held,',
       () {
         late DecisionWorld world;
         late Teammate coordinator;
+        late Completer<void> release;
 
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
+            typesNotes: true,
           );
           final repository = await gitRepository(name: 'app');
           coordinator = await world.coordinatorInRepository(repository);
@@ -221,13 +226,15 @@ void main() {
             coordinator,
             notes: PageNotes.atOnce,
           );
-          await world.decisions.nextNotes(coordinator.token);
+          await world.nextWatch(coordinator);
           await world.pages.resolve(coordinator.token, 'design/n1');
+          release = world.holdTypingInto(coordinator);
           await world.pages.write(pageId, 'n1', 'Not yet');
+          await until(() => world.typedInto(coordinator.agent.id).length > 1);
         });
 
         test(
-          'when its agent resolves n1 before it watched again, '
+          'when its agent resolves n1 before hc takes n2, '
           'then it says n1 is still open, with words it hasn\'t had.',
           () async {
             expect(
@@ -238,10 +245,11 @@ void main() {
         );
 
         test(
-          'when its agent watches and resolves n1, '
+          'when hc takes n2, and its agent resolves n1, '
           'then it says n1 is resolved.',
           () async {
-            await world.decisions.nextNotes(coordinator.token);
+            release.complete();
+            await world.nextWatch(coordinator);
 
             expect(
               await world.pages.resolve(coordinator.token, 'design/n1'),
@@ -260,7 +268,9 @@ void main() {
         late Teammate second;
 
         setUpAll(() async {
-          world = await DecisionWorld.start(sessionBuilder);
+          world = await DecisionWorld.start(
+            sessionBuilder,
+          );
           final repository = await gitRepository(name: 'app');
           coordinator = await world.coordinatorInRepository(repository);
           await openWithNote(world, repository, coordinator);

@@ -1,21 +1,20 @@
-/// One of the lines a chat's agent is owed from beside the decisions: as a
-/// watch prints it, with its time, and the id its source keeps it by.
+/// One of the lines a chat's agent is owed from beside the decisions: as
+/// it's typed in, with its time, and the id its source keeps it by.
 typedef OwedLine = ({int id, DateTime at, String line});
 
 /// A source of lines a chat's agent is owed beside your notes and answers
-/// (decisions.md): a member's asks, to its coordinator (S55), and a unit's
-/// steps, to its members and its coordinator (S79). Each line goes once,
-/// with your notes: through a watch that waits for it, else typed in as a
+/// (decisions.md): a member's asks, to its coordinator (S55), a unit's
+/// steps, to its members and its coordinator (S79), and the wakes agents
+/// asked for (S157). Each line goes once, with your notes: typed in as a
 /// line of the `<ruddr-watch>` message (DecisionService).
 abstract interface class OwedLines {
-  /// The chats owed a new line, as it comes: their watch gives it, else
-  /// it's typed in.
+  /// The chats owed a new line, as it comes: it's typed in.
   Stream<int> get owed;
 
   /// Whether chat [chatId]'s agent is owed a line now.
   bool owes(int chatId);
 
-  /// The lines chat [chatId]'s agent is owed now, as a watch prints them.
+  /// The lines chat [chatId]'s agent is owed now, as they're typed in.
   List<OwedLine> owedTo(int chatId);
 
   /// Keeps that the lines [ids] went into their chats' agents.

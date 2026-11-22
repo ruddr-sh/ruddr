@@ -31,8 +31,8 @@ typedef CallItem = ({
 /// apps where you are.
 ///
 /// Each kind is a condition, checked whenever what the server reads
-/// changes, and at each start: the rail's rows, the decisions and their
-/// threads, and a `ruddr decision watch`. An item that meets its
+/// changes, and at each start: the rail's rows, and the decisions and their
+/// threads. An item that meets its
 /// condition and has no `call` row calls then, its row written before
 /// anything goes out, so a restart catches up on what came while the
 /// server was down and never calls twice; what came before the first
@@ -48,8 +48,8 @@ typedef CallItem = ({
 ///   rail derives it), or an exit the program made itself other than code
 ///   0. An end hc reports `killed` is someone's stop and never calls.
 /// - `decision`: a decision that waits, or any check, once its agent waits
-///   on it: its transcript marked a turn's end since it opened, the agent
-///   working no more, or it runs `ruddr decision watch`. One that waits on
+///   on it: its transcript marked a turn's end since it opened, or the agent
+///   working no more. One that waits on
 ///   its agent, which you answered or wrote on meanwhile, doesn't, nor one
 ///   a reply already called for: one move calls you once (S76).
 /// - `reply`: a reply to your note on a decision that waits (its entry
@@ -187,11 +187,6 @@ final class CallService {
     _subscriptions
       ..add(decisions.watch().listen(_onDecisions))
       ..add(decisions.entries.listen(_onEntry))
-      ..add(
-        decisions.watchCalled.listen(
-          (chatId) => _queue(() => _checkDecisionsOf(chatId)),
-        ),
-      )
       // Each change as it's made, then the rows as hc's first snapshot
       // has them.
       ..add(list.changes.listen(_onRows))
@@ -509,9 +504,7 @@ final class CallService {
         _replied.contains(decisionId)) {
       return null;
     }
-    if (!decisions.watches(row.chatId) && !_endedSince(row.chatId, opened)) {
-      return null;
-    }
+    if (!_endedSince(row.chatId, opened)) return null;
     return (
       type: CallType.decision,
       item: '$decisionId',

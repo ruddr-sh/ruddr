@@ -44,6 +44,7 @@ abstract class TeamUnit
     this.doneAt,
     this.passedAt,
     this.landedAt,
+    this.landFailed,
     this.handedAt,
     required this.steppedAt,
     this.stalledAt,
@@ -71,6 +72,7 @@ abstract class TeamUnit
     DateTime? doneAt,
     DateTime? passedAt,
     DateTime? landedAt,
+    String? landFailed,
     DateTime? handedAt,
     required DateTime steppedAt,
     DateTime? stalledAt,
@@ -117,6 +119,7 @@ abstract class TeamUnit
       landedAt: jsonSerialization['landedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['landedAt']),
+      landFailed: jsonSerialization['landFailed'] as String?,
       handedAt: jsonSerialization['handedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['handedAt']),
@@ -193,6 +196,11 @@ abstract class TeamUnit
 
   DateTime? landedAt;
 
+  /// The words of its last land when that land committed nothing, as its
+  /// coordinator's wake says them (S157): what `ruddr wake land` answers
+  /// until a land of it is called again; null for none, or once landed.
+  String? landFailed;
+
   /// When the one who holds it now was handed it: its member, its
   /// reviewer at a review, once its line was owed; null while it waits in
   /// a queue, or for the coordinator.
@@ -232,6 +240,7 @@ abstract class TeamUnit
     DateTime? doneAt = const _is.$UndefinedDateTime(),
     DateTime? passedAt = const _is.$UndefinedDateTime(),
     DateTime? landedAt = const _is.$UndefinedDateTime(),
+    String? landFailed,
     DateTime? handedAt = const _is.$UndefinedDateTime(),
     DateTime? steppedAt,
     DateTime? stalledAt = const _is.$UndefinedDateTime(),
@@ -261,6 +270,7 @@ abstract class TeamUnit
       if (doneAt != null) 'doneAt': doneAt?.toJson(),
       if (passedAt != null) 'passedAt': passedAt?.toJson(),
       if (landedAt != null) 'landedAt': landedAt?.toJson(),
+      if (landFailed != null) 'landFailed': landFailed,
       if (handedAt != null) 'handedAt': handedAt?.toJson(),
       'steppedAt': steppedAt.toJson(),
       if (stalledAt != null) 'stalledAt': stalledAt?.toJson(),
@@ -351,6 +361,7 @@ class _TeamUnitImpl extends TeamUnit {
     DateTime? doneAt,
     DateTime? passedAt,
     DateTime? landedAt,
+    String? landFailed,
     DateTime? handedAt,
     required DateTime steppedAt,
     DateTime? stalledAt,
@@ -376,6 +387,7 @@ class _TeamUnitImpl extends TeamUnit {
          doneAt: doneAt,
          passedAt: passedAt,
          landedAt: landedAt,
+         landFailed: landFailed,
          handedAt: handedAt,
          steppedAt: steppedAt,
          stalledAt: stalledAt,
@@ -407,6 +419,7 @@ class _TeamUnitImpl extends TeamUnit {
     DateTime? doneAt = const _is.$UndefinedDateTime(),
     DateTime? passedAt = const _is.$UndefinedDateTime(),
     DateTime? landedAt = const _is.$UndefinedDateTime(),
+    Object? landFailed = _Undefined,
     DateTime? handedAt = const _is.$UndefinedDateTime(),
     DateTime? steppedAt,
     DateTime? stalledAt = const _is.$UndefinedDateTime(),
@@ -435,6 +448,7 @@ class _TeamUnitImpl extends TeamUnit {
       doneAt: doneAt is _is.UndefinedSentinel ? this.doneAt : doneAt,
       passedAt: passedAt is _is.UndefinedSentinel ? this.passedAt : passedAt,
       landedAt: landedAt is _is.UndefinedSentinel ? this.landedAt : landedAt,
+      landFailed: landFailed is String? ? landFailed : this.landFailed,
       handedAt: handedAt is _is.UndefinedSentinel ? this.handedAt : handedAt,
       steppedAt: steppedAt ?? this.steppedAt,
       stalledAt: stalledAt is _is.UndefinedSentinel
@@ -558,6 +572,11 @@ class TeamUnitUpdateTable extends _is.UpdateTable<TeamUnitTable> {
         value,
       );
 
+  _is.ColumnValue<String, String> landFailed(String? value) => _is.ColumnValue(
+    table.landFailed,
+    value,
+  );
+
   _is.ColumnValue<DateTime, DateTime> handedAt(DateTime? value) =>
       _is.ColumnValue(
         table.handedAt,
@@ -664,6 +683,10 @@ class TeamUnitTable extends _is.Table<int?> {
       'landedAt',
       this,
     );
+    landFailed = _is.ColumnString(
+      'landFailed',
+      this,
+    );
     handedAt = _is.ColumnDateTime(
       'handedAt',
       this,
@@ -737,6 +760,11 @@ class TeamUnitTable extends _is.Table<int?> {
 
   late final _is.ColumnDateTime landedAt;
 
+  /// The words of its last land when that land committed nothing, as its
+  /// coordinator's wake says them (S157): what `ruddr wake land` answers
+  /// until a land of it is called again; null for none, or once landed.
+  late final _is.ColumnString landFailed;
+
   /// When the one who holds it now was handed it: its member, its
   /// reviewer at a review, once its line was owed; null while it waits in
   /// a queue, or for the coordinator.
@@ -771,6 +799,7 @@ class TeamUnitTable extends _is.Table<int?> {
     doneAt,
     passedAt,
     landedAt,
+    landFailed,
     handedAt,
     steppedAt,
     stalledAt,

@@ -1,10 +1,9 @@
 // The agents' CLI (SPEC §20): an agent the app started runs its team, its
 // decisions, its pages and its chat's state with it. Each call prints one
 // short line, or one per member for `agent ls`, one per decision for
-// `decision list`, one per note or answer for `decision watch` and
-// `note wait`, a version for `decision show`, the state for `state show`
-// and the state's opens for `savings`, and exits 0; a refused one prints
-// why and exits 1.
+// `decision list`, one per wake for `wake list`, a version for
+// `decision show`, the state for `state show` and the state's opens for
+// `savings`, and exits 0; a refused one prints why and exits 1.
 //
 // Its help is by form (S122), from lib/src/cli/usage.dart, where each
 // call's syntax lives alone: `ruddr --help` a line per command,

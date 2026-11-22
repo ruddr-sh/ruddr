@@ -43,7 +43,6 @@ void main() {
           git = await HeldGit.make();
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             languages: Languages([
               sledLanguage(
                 '${scratch.path}/server.log',
@@ -213,7 +212,6 @@ void main() {
           git = await HeldGit.make();
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             languages: Languages([sledLanguage('${scratch.path}/server.log')]),
             git: git.git,
             gitEnvironment: git.environment,

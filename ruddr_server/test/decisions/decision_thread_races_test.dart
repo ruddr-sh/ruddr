@@ -150,7 +150,7 @@ void main() {
     );
 
     group(
-      'Given a watched note n1, answer n2 and unseen reply n3 on a waiting decision,',
+      'Given a note n1 and an answer n2 given to its agent, and an unseen reply n3, on a waiting decision,',
       () {
         late DecisionWorld world;
         late Teammate caller;
@@ -159,7 +159,7 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
+            typesNotes: true,
           );
           caller = await world.coordinatorOf('preview');
           await world.decisions.open(
@@ -176,13 +176,14 @@ void main() {
             pin: 'A',
             text: 'Keep the chat.',
           );
-          await world.decisions.nextNotes(caller.token);
+          await world.nextWatch(caller);
           await world.decisions.answer(
             decisionId,
             version: 1,
             options: ['A'],
             note: 'Use this.',
           );
+          await world.nextWatch(caller);
           await world.decisions.reply(
             caller.token,
             'preview/p1',
@@ -192,7 +193,7 @@ void main() {
         });
 
         group(
-          'when the server restarts and the agent watches and you add a note,',
+          'when the server restarts, and you add a note,',
           () {
             late DecisionViewEvent snapshot;
             late String watched;
@@ -202,7 +203,6 @@ void main() {
             setUpAll(() async {
               await world.restart();
               snapshot = await world.decisions.get(decisionId).first;
-              watched = await world.decisions.nextNotes(caller.token);
               row = (await world.rowsOf(caller)).single;
               added = await world.decisions.note(
                 decisionId,
@@ -210,6 +210,7 @@ void main() {
                 pin: 'q',
                 text: 'One more detail.',
               );
+              watched = await world.nextWatch(caller);
             });
 
             test(
@@ -234,9 +235,15 @@ void main() {
               },
             );
 
-            test('then the agent gets only the answer it had not read.', () {
-              expect(watched, 'preview/p1 answer n2: A · “Use this.”');
-            });
+            test(
+              'then what is typed into the agent after it is the new note alone: what it had stays given.',
+              () {
+                expect(
+                  watched,
+                  'preview/p1 note n4 on the question · “One more detail.”',
+                );
+              },
+            );
 
             test('then the new note takes the next identity.', () {
               expect(added.id, 'n4');

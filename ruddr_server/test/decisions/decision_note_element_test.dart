@@ -22,7 +22,7 @@ void main() {
     'A note on a page\'s question keeps the element you clicked',
     (sessionBuilder, _) {
       group(
-        'Given design/p1 "Where does Try it open?", a question on the page on "design" at "#d-anew" on "#flags", waited for, its page taking your notes at once, and watches that hold no time,',
+        'Given design/p1 "Where does Try it open?", a question on the page on "design" at "#d-anew" on "#flags", waited for, its page taking your notes at once,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -31,7 +31,7 @@ void main() {
           setUp(() async {
             world = await DecisionWorld.start(
               sessionBuilder,
-              hold: Duration.zero,
+              typesNotes: true,
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
@@ -59,8 +59,7 @@ void main() {
 
           group(
             'when the app shows it and you note "What opens when clicking here?" on the question at v1, '
-            'clicked on "#flags > div:nth-of-type(2)" showing "Flags 2" at "#d-anew" on the page\'s v1, '
-            'and its agent watches,',
+            'clicked on "#flags > div:nth-of-type(2)" showing "Flags 2" at "#d-anew" on the page\'s v1,',
             () {
               late List<DecisionViewEvent> events;
               late String watched;
@@ -79,7 +78,7 @@ void main() {
                   pageVersion: 1,
                 );
                 await until(() => events.length > 1);
-                watched = await world.decisions.nextNotes(coordinator.token);
+                watched = await world.nextWatch(coordinator);
                 after = (await world.viewing(decisionId)).first;
               });
 
@@ -154,7 +153,7 @@ void main() {
           );
 
           test(
-            'when you note "Too small" on the question at v1 with no element and its agent watches, '
+            'when you note "Too small" on the question at v1 with no element, '
             'then it is given "design/p1 note n1 on the question · “Too small”".',
             () async {
               await world.decisions.note(
@@ -163,9 +162,7 @@ void main() {
                 pin: 'q',
                 text: 'Too small',
               );
-              final watched = await world.decisions.nextNotes(
-                coordinator.token,
-              );
+              final watched = await world.nextWatch(coordinator);
 
               expect(
                 watched,
@@ -261,7 +258,9 @@ void main() {
           late int decisionId;
 
           setUp(() async {
-            world = await DecisionWorld.start(sessionBuilder);
+            world = await DecisionWorld.start(
+              sessionBuilder,
+            );
             final coordinator = await world.coordinatorOf('app');
             await world.decisions.open(
               coordinator.token,

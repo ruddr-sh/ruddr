@@ -14,13 +14,12 @@ import 'support/call_world.dart';
 /// running.
 void main() {
   withServerpod('A member\'s asks', (sessionBuilder, _) {
-    /// A call world whose chats start in the team's roles, its watches
-    /// answering at once.
+    /// A call world whose chats start in the team's roles, what each agent
+    /// is owed typed in with [typesNotes].
     Future<CallWorld> worldOf({bool typesNotes = false}) async =>
         CallWorld.start(
           sessionBuilder,
           roles: await teamRoles(),
-          hold: Duration.zero,
           typesNotes: typesNotes,
         );
 
@@ -77,7 +76,7 @@ void main() {
       late Teammate member;
 
       setUpAll(() async {
-        world = await worldOf();
+        world = await worldOf(typesNotes: true);
         coordinator = await coordinatorIn(world.chats);
         member = await implementerOf(world, coordinator);
       });
@@ -86,18 +85,12 @@ void main() {
         late String id;
         late List<Call> calls;
         late String watched;
-        late String watchedAgain;
         late List<(String, String?)> approvals;
 
         setUpAll(() async {
           id = await world.ask(member.agent, 'git push origin main');
           calls = await callsOf(world, CallType.approval, member.chatId);
-          watched = await world.decisions.decisions.nextNotes(
-            coordinator.token,
-          );
-          watchedAgain = await world.decisions.decisions.nextNotes(
-            coordinator.token,
-          );
+          watched = await world.decisions.nextWatch(coordinator);
           approvals = [
             for (final approval
                 in world.chats.list.rowOf(member.chatId)!.pendingApprovals)
@@ -110,7 +103,7 @@ void main() {
         });
 
         test(
-          'then the coordinator\'s watch gives its line, with the commands that answer it.',
+          'then the coordinator is typed its line, with the commands that answer it.',
           () {
             expect(
               watched,
@@ -120,10 +113,6 @@ void main() {
             );
           },
         );
-
-        test('then the coordinator\'s next watch gives nothing.', () {
-          expect(watchedAgain, '');
-        });
 
         test(
           'then the member\'s row still shows the Allow?, with no forward.',
@@ -135,7 +124,7 @@ void main() {
     });
 
     group(
-      'Given a coordinator, idle and with no watch, and its working member "implementer",',
+      'Given a coordinator, idle, and its working member "implementer",',
       () {
         late CallWorld world;
         late Teammate coordinator;
@@ -171,7 +160,7 @@ void main() {
     );
 
     group(
-      'Given a member\'s Allow? to run "git push origin main" whose line its coordinator\'s watch gave,',
+      'Given a member\'s Allow? to run "git push origin main" whose line was typed into its coordinator,',
       () {
         late CallWorld world;
         late Teammate coordinator;
@@ -180,13 +169,13 @@ void main() {
         late MemberAnswers answers;
 
         setUpAll(() async {
-          world = await worldOf();
+          world = await worldOf(typesNotes: true);
           coordinator = await coordinatorIn(world.chats);
           member = await implementerOf(world, coordinator);
           answers = answersIn(world, approvalsIn(world));
           id = await world.ask(member.agent, 'git push origin main');
           await world.made();
-          await world.decisions.decisions.nextNotes(coordinator.token);
+          await world.decisions.nextWatch(coordinator);
         });
 
         group(
@@ -399,19 +388,19 @@ void main() {
     );
 
     group(
-      'Given a member\'s Allow? whose line its coordinator\'s watch gave,',
+      'Given a member\'s Allow? whose line was typed into its coordinator,',
       () {
         late CallWorld world;
         late Teammate coordinator;
         late Teammate member;
 
         setUpAll(() async {
-          world = await worldOf();
+          world = await worldOf(typesNotes: true);
           coordinator = await coordinatorIn(world.chats);
           member = await implementerOf(world, coordinator);
           await world.ask(member.agent, 'git push origin main');
           await world.made();
-          await world.decisions.decisions.nextNotes(coordinator.token);
+          await world.decisions.nextWatch(coordinator);
         });
 
         test(
@@ -434,53 +423,16 @@ void main() {
     );
 
     group(
-      'Given a member\'s Allow? that went before its coordinator watched,',
-      () {
-        late CallWorld world;
-        late Teammate coordinator;
-
-        setUpAll(() async {
-          world = await worldOf();
-          coordinator = await coordinatorIn(world.chats);
-          final member = await implementerOf(world, coordinator);
-          final id = await world.ask(member.agent, 'git push origin main');
-          await world.made();
-          world.chats.terminals.label(member.agent.id, {'ruddr.ask.$id': ''});
-          await world.statusOf(member.agent, 'working');
-          await until(
-            () =>
-                world.chats.list
-                    .rowOf(member.chatId)
-                    ?.pendingApprovals
-                    .isEmpty ??
-                false,
-          );
-          await world.made();
-        });
-
-        test(
-          'when the coordinator watches, '
-          'then its watch gives nothing.',
-          () async {
-            expect(
-              await world.decisions.decisions.nextNotes(coordinator.token),
-              '',
-            );
-          },
-        );
-      },
-    );
-
-    group(
       'Given a member\'s Allow? that went to you while its coordinator was paused,',
       () {
         late CallWorld world;
         late Teammate coordinator;
+        late Teammate member;
 
         setUpAll(() async {
-          world = await worldOf();
+          world = await worldOf(typesNotes: true);
           coordinator = await coordinatorIn(world.chats);
-          final member = await implementerOf(world, coordinator);
+          member = await implementerOf(world, coordinator);
           await world.decisions.pause(coordinator, session: 's55-away');
           await until(
             () => world.chats.list.rowOf(coordinator.chatId)?.pausedAt != null,
@@ -490,14 +442,23 @@ void main() {
         });
 
         test(
-          'when the coordinator is back and watches, '
-          'then its watch gives nothing: the Allow? stays yours.',
+          'when the coordinator is back and ready, and the member asks to run "git status", '
+          'then what is typed into it is the second ask\'s line alone: the first Allow? stays yours.',
           () async {
             await world.chats.agents.resume(coordinator.chatId);
-            await world.decisions.readyBack(coordinator.chatId);
-            final token = tokenOf(world.chats.core, coordinator.chatId);
+            final back = await world.decisions.readyBack(coordinator.chatId);
+            final second = await world.ask(member.agent, 'git status');
 
-            expect(await world.decisions.decisions.nextNotes(token), '');
+            expect(
+              await world.decisions.nextWatch((
+                agent: back,
+                chatId: coordinator.chatId,
+                token: tokenOf(world.chats.core, coordinator.chatId),
+              )),
+              'implementer asks to use Bash: git status (approval $second) · '
+              'ruddr agent deny implementer $second · '
+              'ruddr agent forward implementer $second',
+            );
           },
         );
       },
@@ -509,7 +470,7 @@ void main() {
       late Teammate member;
 
       setUpAll(() async {
-        world = await worldOf();
+        world = await worldOf(typesNotes: true);
         coordinator = await coordinatorIn(world.chats);
         member = await implementerOf(world, coordinator);
       });
@@ -522,9 +483,7 @@ void main() {
         setUpAll(() async {
           await world.statusOf(member.agent, 'error', msg: 'API Error: 529');
           calls = await callsOf(world, CallType.stopped, member.chatId);
-          watched = await world.decisions.decisions.nextNotes(
-            coordinator.token,
-          );
+          watched = await world.decisions.nextWatch(coordinator);
           final row = await MemberAsk.db.findFirstRow(
             sessionBuilder.build(),
             where: (t) =>
@@ -539,7 +498,7 @@ void main() {
         });
 
         test(
-          'then the coordinator\'s watch gives its line, naming the stop by its id.',
+          'then the coordinator is typed its line, naming the stop by its id.',
           () {
             expect(
               watched,
@@ -561,13 +520,13 @@ void main() {
         late String stop;
 
         setUpAll(() async {
-          world = await worldOf();
+          world = await worldOf(typesNotes: true);
           coordinator = await coordinatorIn(world.chats);
           member = await implementerOf(world, coordinator);
           answers = answersIn(world, approvalsIn(world));
           await world.statusOf(member.agent, 'error', msg: 'API Error: 529');
           await world.made();
-          await world.decisions.decisions.nextNotes(coordinator.token);
+          await world.decisions.nextWatch(coordinator);
           final row = await MemberAsk.db.findFirstRow(
             sessionBuilder.build(),
             where: (t) =>
@@ -665,13 +624,13 @@ void main() {
         late MemberAnswers answers;
 
         setUpAll(() async {
-          world = await worldOf();
+          world = await worldOf(typesNotes: true);
           coordinator = await coordinatorIn(world.chats);
           member = await implementerOf(world, coordinator);
           answers = answersIn(world, approvalsIn(world));
           id = await world.ask(member.agent, 'rm -rf build');
           await world.made();
-          await world.decisions.decisions.nextNotes(coordinator.token);
+          await world.decisions.nextWatch(coordinator);
         });
 
         group(
@@ -733,7 +692,7 @@ void main() {
         late MemberAnswers answers;
 
         setUpAll(() async {
-          world = await worldOf();
+          world = await worldOf(typesNotes: true);
           coordinator = await coordinatorIn(world.chats);
           member = await implementerOf(world, coordinator);
           answers = answersIn(world, approvalsIn(world));
@@ -752,7 +711,7 @@ void main() {
               .single
               .id;
           await world.made();
-          await world.decisions.decisions.nextNotes(coordinator.token);
+          await world.decisions.nextWatch(coordinator);
         });
 
         group(

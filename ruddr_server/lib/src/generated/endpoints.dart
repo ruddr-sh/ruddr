@@ -55,6 +55,7 @@ import '../state/state_endpoint.dart' as _i13fkwog;
 import '../team/team_endpoint.dart' as _i0haph79;
 import '../threads/threads_endpoint.dart' as _ic7a5ntr;
 import '../units/units_endpoint.dart' as _idwbktqj;
+import '../units/wakes_endpoint.dart' as _idkdk07p;
 
 class Endpoints extends _is.EndpointDispatch {
   @override
@@ -178,6 +179,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'units',
+          null,
+        ),
+      'wakes': _idkdk07p.WakesEndpoint()
+        ..initialize(
+          server,
+          'wakes',
           null,
         ),
     };
@@ -1761,25 +1768,6 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['token'],
                     params['text'],
-                  ),
-        ),
-        'nextNotes': _is.MethodConnector(
-          name: 'nextNotes',
-          params: {
-            'token': _is.ParameterDescription(
-              name: 'token',
-              type: _is.getType<String>(),
-              nullable: false,
-            ),
-          },
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-              ) async => (endpoints['decisions'] as _inug42qn.DecisionsEndpoint)
-                  .nextNotes(
-                    session,
-                    params['token'],
                   ),
         ),
         'reply': _is.MethodConnector(
@@ -5598,6 +5586,102 @@ class Endpoints extends _is.EndpointDispatch {
                 params['units'],
                 params['check'],
                 params['message'],
+              ),
+        ),
+      },
+    );
+    connectors['wakes'] = _is.EndpointConnector(
+      name: 'wakes',
+      endpoint: endpoints['wakes']!,
+      methodConnectors: {
+        'land': _is.MethodConnector(
+          name: 'land',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'unit': _is.ParameterDescription(
+              name: 'unit',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['wakes'] as _idkdk07p.WakesEndpoint).land(
+                session,
+                params['token'],
+                params['unit'],
+              ),
+        ),
+        'rest': _is.MethodConnector(
+          name: 'rest',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['wakes'] as _idkdk07p.WakesEndpoint).rest(
+                session,
+                params['token'],
+                params['name'],
+              ),
+        ),
+        'list': _is.MethodConnector(
+          name: 'list',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['wakes'] as _idkdk07p.WakesEndpoint).list(
+                session,
+                params['token'],
+              ),
+        ),
+        'drop': _is.MethodConnector(
+          name: 'drop',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'wake': _is.ParameterDescription(
+              name: 'wake',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['wakes'] as _idkdk07p.WakesEndpoint).drop(
+                session,
+                params['token'],
+                params['wake'],
               ),
         ),
       },

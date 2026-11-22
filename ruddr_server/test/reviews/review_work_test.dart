@@ -51,7 +51,6 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           repository = await gitRepository(name: 'app');
           sled = '${Directory(repository).parent.path}/app-sled';
@@ -184,7 +183,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           repository = await gitRepository(name: 'app');
           await commitChanges(
@@ -286,7 +284,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           final repository = await gitRepository(name: 'app');
           await commitChanges(
@@ -383,7 +380,6 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           repository = await gitRepository(name: 'app');
           await commitChanges(
@@ -479,7 +475,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           final repository = await gitRepository(name: 'app');
           await gitIn(repository, ['checkout', '-q', '-b', 'picker']);
@@ -533,7 +528,6 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           repository = await gitRepository(name: 'app');
           sled = '${Directory(repository).parent.path}/app-sled';
@@ -626,7 +620,6 @@ void main() {
           // As the server wires them: the agents' turns reach the reviews.
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             typesNotes: true,
           );
           repository = await gitRepository(name: 'app');
@@ -747,7 +740,6 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           repository = await gitRepository(name: 'app');
           sled = '${Directory(repository).parent.path}/app-sled';
@@ -847,7 +839,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           final repository = await gitRepository(name: 'app');
           await commitChanges(
@@ -929,7 +920,6 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           repository = await gitRepository(name: 'app');
           main = await gitIn(repository, ['rev-parse', 'main']);
@@ -991,7 +981,6 @@ void main() {
           git = await HeldGit.make();
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             git: git.git,
             gitEnvironment: git.environment,
           );
@@ -1054,7 +1043,6 @@ void main() {
           // As the server wires them: the agents' turns reach the reviews.
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             typesNotes: true,
             git: git.git,
             gitEnvironment: git.environment,

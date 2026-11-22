@@ -61,7 +61,6 @@ void main() {
           // As the server wires them: the reviews follow the chats.
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             typesNotes: true,
           );
           final repository = await gitRepository(name: 'app');
@@ -211,7 +210,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             typesNotes: true,
           );
           final repository = await gitRepository(name: 'app');
@@ -297,7 +295,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             typesNotes: true,
             roles: await teamRoles(),
           );
@@ -356,7 +353,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             typesNotes: true,
             roles: await teamRoles(),
           );
@@ -426,7 +422,6 @@ void main() {
           // stopped, which would change its chat.
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             typesNotes: true,
             attentionAfter: const Duration(minutes: 10),
           );
@@ -481,7 +476,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             typesNotes: true,
           );
           repository = await gitRepository(name: 'app');
@@ -565,7 +559,6 @@ void main() {
           // stopped, which would change its chat.
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             typesNotes: true,
             attentionAfter: const Duration(minutes: 10),
             git: git.git,
@@ -631,7 +624,6 @@ void main() {
           // stopped, which would change its chat.
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             typesNotes: true,
             attentionAfter: const Duration(minutes: 10),
             git: git.git,

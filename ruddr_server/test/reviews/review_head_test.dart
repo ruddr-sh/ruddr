@@ -29,7 +29,6 @@ void main() {
           clock = DateTime.utc(2026, 11, 15, 10);
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
             now: () => clock,
           );
           repository = await gitRepository(name: 'app');
@@ -175,7 +174,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           repository = await gitRepository(name: 'app');
           await commitChanges(
@@ -237,7 +235,6 @@ void main() {
         setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            hold: Duration.zero,
           );
           repository = await gitRepository(name: 'app');
           draw = await commitChanges(
