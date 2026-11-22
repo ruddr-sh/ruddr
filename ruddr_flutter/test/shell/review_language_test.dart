@@ -1086,8 +1086,13 @@ void main() {
           await mouse.removePointer();
 
           expect(
-            (left: going.left, folding: going.opacity > 0 && going.opacity < 1),
-            (left: stood, folding: true),
+            // To a thousandth of a pixel, past the float's last digits,
+            // which the code's real size leaves (L204).
+            (
+              left: (going.left * 1000).round(),
+              folding: going.opacity > 0 && going.opacity < 1,
+            ),
+            (left: (stood * 1000).round(), folding: true),
           );
         },
       );

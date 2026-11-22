@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/work.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
+import 'package:ruddr_flutter/src/shell/window_frame.dart' show WindowFrame;
 
 import 'app.dart';
 import 'captures.dart' show desktopDrawing;
@@ -17,10 +18,12 @@ import 'review_fixtures.dart';
 
 /// Starts the app as a desktop drawing on [backend], telling the time by
 /// Code's drawing ([CodeWork.now]), with herdr open in Projects on its
-/// Overview, with any other [overrides].
+/// Overview, in a window of [frame] when given, with any other
+/// [overrides].
 Future<void> startOnHerdr(
   WidgetTester tester,
   FakeBackend backend, {
+  WindowFrame? frame,
   List<Override> overrides = const [],
 }) async {
   tester.view
@@ -30,6 +33,7 @@ Future<void> startOnHerdr(
   await pumpApp(
     tester,
     backend: backend,
+    frame: frame,
     clock: drawingClock(CodeWork.now),
     overrides: [pageWebProvider.overrideWithValue(FakePageWeb()), ...overrides],
   );

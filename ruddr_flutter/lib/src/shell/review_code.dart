@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:positioned_sliver_list/positioned_sliver_list.dart';
 
+import '../shell.dart' show Shell;
 import '../model/code_grammar.dart';
 import '../model/highlight.dart';
 import '../model/page.dart';
@@ -23,6 +24,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/unselected.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/tip.dart';
+import '../widgets/zoom.dart';
 import 'decision_view.dart' show ChoiceMark;
 import 'message_text.dart';
 import 'review_state.dart';
@@ -36,26 +38,53 @@ import '../widgets/primary_key.dart';
 // its foot. Until A102 its text has no colours, only its font, its signs
 // and its lines' grounds.
 
+/// How many of the window's points a pixel of the code is: its rows draw
+/// at real size inside the window's zoom ([Shell.zoom]), as the first design draws
+/// its code and as a page is drawn at 100% (L204; the review's speed page,
+/// p2 A). The sizes below the list's own are in the window's points, and a
+/// row's are its own pixels, drawn through [CodeRealSize].
+const codeScale = 1 / Shell.zoom;
+
+/// How tall a line of the code is in its own pixels: the first design's type at
+/// 12.5 on lines 1.65 of it (`.code`).
+const codeLinePixels = 20.625;
+
 /// How tall a line of a review's code is (round 2's `.cl`), a fold between
 /// its changes (`.fold`), and a file's head in a lens (`.sec-h` with its
-/// room).
-const codeLineHeight = 20.0;
-const codeFoldHeight = 26.0;
-const codeHeadHeight = 38.0;
+/// room), in the window's points: as drawn, at real size.
+const codeLineHeight = codeLinePixels * codeScale;
+const codeFoldHeight = 26 * codeScale;
+const codeHeadHeight = 38 * codeScale;
 
 /// The room above the code's first row, and below its last, where the pill
 /// stands over it (`.cd-b`).
 const codeTop = 6.0;
 const codeFoot = 70.0;
 
-/// The gutter's columns: the box, the number and the sign (`.cl`'s grid).
+/// The gutter's columns, in a line's own pixels: the box, the number and
+/// the sign (`.cl`'s grid).
 const _boxColumn = 26.0;
 const _numberColumn = 38.0;
 const _signColumn = 14.0;
 
+/// Where the boxes' column ends across the code, in the window's points.
+const _boxEnd = _boxColumn * codeScale;
+
 /// How far in from the code's start a drag down the gutter starts a note:
-/// past the box, over the numbers and the signs.
-const _gutterEnd = _boxColumn + _numberColumn + _signColumn;
+/// past the box, over the numbers and the signs, in the window's points.
+const _gutterEnd = (_boxColumn + _numberColumn + _signColumn) * codeScale;
+
+/// [child], a row of the code, drawn at the code's real size inside the
+/// window's zoom ([codeScale]): laid out in its own pixels, in the window's
+/// points the list gives its row.
+class CodeRealSize extends StatelessWidget {
+  const CodeRealSize({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Zoom(factor: codeScale, child: child);
+}
 
 /// A row of what the code shows.
 @immutable
@@ -830,12 +859,13 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
   CodeToken? _nameAt(CodeLine row, double x) {
     final tokens = widget.language.tokensOf(row.file, row.line);
     if (!tokens.any((token) => token.kind.isName)) return null;
-    final along = x - _gutterEnd;
+    // Across the line's text, in its own pixels.
+    final along = (x - _gutterEnd) / codeScale;
     if (along < 0) return null;
     final painter = _painterOf(row);
     try {
       if (along >= painter.width) return null;
-      var at = painter.getPositionForOffset(Offset(along, codeLineHeight / 2));
+      var at = painter.getPositionForOffset(Offset(along, codeLinePixels / 2));
       // The code unit the point is over, not the caret nearest it.
       if (painter.getOffsetForCaret(at, Rect.zero).dx > along) {
         at = TextPosition(offset: at.offset - 1);
@@ -864,9 +894,9 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
         widget.offsets[index] -
         (widget.scroll.hasClients ? widget.scroll.offset : 0);
     return Rect.fromLTRB(
-      _gutterEnd + from.dx,
+      _gutterEnd + from.dx * codeScale,
       top,
-      _gutterEnd + to.dx,
+      _gutterEnd + to.dx * codeScale,
       top + codeLineHeight,
     );
   }
@@ -1024,7 +1054,7 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
     _downAt = event.localPosition;
     if (event.buttons != kPrimaryButton) return;
     final x = event.localPosition.dx;
-    if (x < _boxColumn || x >= _gutterEnd) return;
+    if (x < _boxEnd || x >= _gutterEnd) return;
     final at = _rowAt(event.localPosition.dy);
     if (at == null || widget.rows[at] is! CodeLine) return;
     setState(() => _from = _to = at);
@@ -1073,22 +1103,24 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
   }
 
   /// [row]'s line as the code draws it, its change's marks, the lens's
-  /// fade, the ring and the lines a note takes on it.
-  ReviewLineRow _lineOf(CodeLine row, CodeLines? taken) {
+  /// fade, the ring and the lines a note takes on it, at real size.
+  Widget _lineOf(CodeLine row, CodeLines? taken) {
     final change = row.change;
-    return ReviewLineRow(
-      row: row,
-      marked: change != null && widget.marked.contains(change.id),
-      faded: fadedIn(widget.bright, row),
-      front: change != null && widget.front == change.id,
-      ringed: isIn(row, widget.ringed),
-      taken: isIn(row, taken),
-      tokens: widget.language.tokensOf(row.file, row.line),
-      links: _linksOf(row),
-      onMark: (marked) {
-        if (change != null) widget.onMark(change, marked);
-      },
-      onTap: () => _tap(row),
+    return CodeRealSize(
+      child: ReviewLineRow(
+        row: row,
+        marked: change != null && widget.marked.contains(change.id),
+        faded: fadedIn(widget.bright, row),
+        front: change != null && widget.front == change.id,
+        ringed: isIn(row, widget.ringed),
+        taken: isIn(row, taken),
+        tokens: widget.language.tokensOf(row.file, row.line),
+        links: _linksOf(row),
+        onMark: (marked) {
+          if (change != null) widget.onMark(change, marked);
+        },
+        onTap: () => _tap(row),
+      ),
     );
   }
 
@@ -1182,19 +1214,25 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
         child: widget.peekOf?.call(peek) ?? const SizedBox.shrink(),
       ),
     ),
-    final CodeHead head => ReviewHeadRow(
-      head,
-      symbol: widget.language.symbolOf(head.file, head.first),
+    final CodeHead head => CodeRealSize(
+      child: ReviewHeadRow(
+        head,
+        symbol: widget.language.symbolOf(head.file, head.first),
+      ),
     ),
-    final CodeFold fold => ReviewFoldRow(
-      fold,
-      symbol: widget.language.symbolOf(fold.file, fold.next),
-      onOpen: () => widget.onOpen(fold),
+    final CodeFold fold => CodeRealSize(
+      child: ReviewFoldRow(
+        fold,
+        symbol: widget.language.symbolOf(fold.file, fold.next),
+        onOpen: () => widget.onOpen(fold),
+      ),
     ),
-    final CodeReviewed reviewed => ReviewFoldRow(
-      reviewed,
-      symbol: widget.language.symbolOf(reviewed.file, reviewed.change),
-      onOpen: () => widget.onOpen(reviewed),
+    final CodeReviewed reviewed => CodeRealSize(
+      child: ReviewFoldRow(
+        reviewed,
+        symbol: widget.language.symbolOf(reviewed.file, reviewed.change),
+        onOpen: () => widget.onOpen(reviewed),
+      ),
     ),
     // Growing open, its lines from its top, cut at its foot.
     final CodeOpening opening => ClipRect(
@@ -1241,10 +1279,12 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
             height: codeFoldHeight,
             child: Opacity(
               opacity: row.folded,
-              child: ReviewFoldRow(
-                CodeReviewed(row.file, change),
-                symbol: widget.language.symbolOf(row.file, change),
-                onOpen: () {},
+              child: CodeRealSize(
+                child: ReviewFoldRow(
+                  CodeReviewed(row.file, change),
+                  symbol: widget.language.symbolOf(row.file, change),
+                  onOpen: () {},
+                ),
               ),
             ),
           ),
@@ -1477,7 +1517,7 @@ class ReviewLineRow extends StatelessWidget {
           opacity: done,
           child: Container(
             width: _numberColumn,
-            height: codeLineHeight,
+            height: codeLinePixels,
             alignment: Alignment.centerRight,
             padding: const EdgeInsets.only(right: 8),
             // Ringed, as its thread's lines are (`.cl.ring > .no`).
@@ -1565,14 +1605,18 @@ class ReviewLineRow extends StatelessWidget {
   }
 }
 
-/// A desktop line's text (`.cl .t`): the code's type at 12, a line's
-/// height, in code's own ink, as VS Code draws code (A129).
+/// A desktop line's text (`.cl .t`): the code's type at the first design's 12.5, on
+/// a line's height, in code's own ink, as VS Code draws code (A129), in a
+/// line's own pixels ([CodeRealSize]).
 TextStyle codeLineStyle(Palette palette) => TextStyle(
   fontFamily: Fonts.code,
-  fontSize: 12,
-  height: codeLineHeight / 12,
+  fontSize: codeTypeSize,
+  height: codeLinePixels / codeTypeSize,
   color: palette.codeInks.ink,
 );
+
+/// The code's type size, in a line's own pixels (the first design's `.code`).
+const codeTypeSize = 12.5;
 
 /// A definition's peek under the line that names it (A102; page 4's
 /// `.peek`): Definition, its file and line, and `this repo` for one of the
@@ -1601,7 +1645,7 @@ class ReviewPeek extends StatelessWidget {
     final place = read.place;
     final onGoTo = this.onGoTo;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(_boxColumn, _peekTop, 12, _peekBottom),
+      padding: const EdgeInsets.fromLTRB(_boxEnd, _peekTop, 12, _peekBottom),
       child: Semantics(
         container: true,
         label: 'Definition',
@@ -1753,37 +1797,39 @@ class ReviewPeekLine extends StatelessWidget {
       child: Container(
         height: codeLineHeight,
         color: defined ? palette.accentSoft : null,
-        child: Row(
-          children: [
-            const SizedBox(width: 6),
-            SizedBox(
-              width: 40,
-              child: Text(
-                '$number',
-                textAlign: TextAlign.right,
-                style: TextStyle(
-                  fontFamily: Fonts.code,
-                  fontSize: 11.5,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                  color: defined ? palette.ink : palette.ink3,
+        child: CodeRealSize(
+          child: Row(
+            children: [
+              const SizedBox(width: 6),
+              SizedBox(
+                width: 40,
+                child: Text(
+                  '$number',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontFamily: Fonts.code,
+                    fontSize: 11.5,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: defined ? palette.ink : palette.ink3,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text.rich(
-                codeSpan(
-                  text.isEmpty ? ' ' : text,
-                  tokens,
-                  codeLineStyle(palette),
-                  palette,
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text.rich(
+                  codeSpan(
+                    text.isEmpty ? ' ' : text,
+                    tokens,
+                    codeLineStyle(palette),
+                    palette,
+                  ),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.clip,
                 ),
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.clip,
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1939,6 +1985,10 @@ class ReviewPhoneCode extends StatelessWidget {
 
   /// The code's type and its line's height (`.pcode`).
   static const _size = 12.5;
+
+  /// How tall a fold is on the phone, which draws its code at the phone's
+  /// own size, not the desktop's real size (L204).
+  static const _foldHeight = 26.0;
   static const _lineHeight = 19.0;
 
   /// The thread of yours on [row]'s line, the first of them; none for none.
@@ -2006,7 +2056,7 @@ class ReviewPhoneCode extends StatelessWidget {
       symbol: language.symbolOf(head.file, head.first),
     ),
     final CodeFold fold => SizedBox(
-      height: codeFoldHeight,
+      height: _foldHeight,
       child: ReviewFoldRow(
         fold,
         symbol: language.symbolOf(fold.file, fold.next),
@@ -2014,7 +2064,7 @@ class ReviewPhoneCode extends StatelessWidget {
       ),
     ),
     final CodeReviewed reviewed => SizedBox(
-      height: codeFoldHeight,
+      height: _foldHeight,
       child: ReviewFoldRow(
         reviewed,
         symbol: language.symbolOf(reviewed.file, reviewed.change),
@@ -2024,7 +2074,7 @@ class ReviewPhoneCode extends StatelessWidget {
     // Growing open from its divider's height to its lines' whole height,
     // its lines from its top, cut at its foot, as the desktop's grows.
     final CodeOpening opening => _Toward(
-      height: codeFoldHeight,
+      height: _foldHeight,
       toward: 1 - opening.grown,
       child: Column(
         children: [
@@ -2047,7 +2097,7 @@ class ReviewPhoneCode extends StatelessWidget {
     // over it, the others down to none under it, each gliding between the
     // two so that the code below glides up to its rest.
     final CodeLine row => _Toward(
-      height: row.first ? codeFoldHeight : 0,
+      height: row.first ? _foldHeight : 0,
       toward: row.folded,
       child: Stack(
         clipBehavior: Clip.none,
@@ -2058,7 +2108,7 @@ class ReviewPhoneCode extends StatelessWidget {
               left: 0,
               right: 0,
               top: 0,
-              height: codeFoldHeight,
+              height: _foldHeight,
               child: Opacity(
                 opacity: row.folded,
                 child: ReviewFoldRow(
