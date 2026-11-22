@@ -286,16 +286,19 @@ class _Head extends StatelessWidget {
               fontWeight: FontWeight.w600,
             ),
           ),
+          // The system's name takes the room up to ✕, so ✕ stands at the
+          // end: a loose Flexible beside a Spacer kept half of it (L208).
           if (system case final system?)
-            Flexible(
+            Expanded(
               child: Text(
                 system,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: palette.ink3),
               ),
-            ),
-          const Spacer(),
+            )
+          else
+            const Spacer(),
           Tip(
             tip: 'Close',
             child: IconButtonGhost(

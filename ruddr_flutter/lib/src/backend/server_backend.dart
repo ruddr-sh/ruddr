@@ -1720,11 +1720,27 @@ final class ServerBackend implements Backend {
     ],
   );
 
-  // A129 WIRES THESE ONCE S148'S CLIENT LANDS: files.watchTree's envelope
-  // and files.tokens.
+  /// Each whole tree the server sends, after a drop its next first; a kind
+  /// of event the app doesn't know yet changes nothing.
   @override
   Stream<List<FilesEntry>> watchFilesTree(ProjectId project, String worktree) =>
-      throw UnimplementedError('S148');
+      reconnecting(
+        () => _api.watchFilesTree(project.value, worktree),
+        wait: wait,
+      ).expand(
+        (event) => switch (event) {
+          wire.FilesTreeEvent(
+            kind: wire.FilesTreeEventKind.tree,
+            :final entries?,
+          ) =>
+            [
+              List<FilesEntry>.unmodifiable([
+                for (final entry in entries) filesEntryOf(entry),
+              ]),
+            ],
+          _ => const <List<FilesEntry>>[],
+        },
+      );
 
   @override
   Future<FilesFile> filesFile(
@@ -1742,7 +1758,11 @@ final class ServerBackend implements Backend {
     String worktree,
     String path,
     String hash,
-  ) => throw UnimplementedError('S148');
+  ) => _files(
+    () async => codeTokensOf(
+      await _api.filesTokens(project.value, worktree, path, hash),
+    ),
+  );
 
   @override
   Future<String?> filesHover(

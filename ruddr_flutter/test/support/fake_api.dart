@@ -1242,11 +1242,16 @@ class FakeApi implements ServerApi {
   final threadStreams = <int, List<StreamController<wire.ThreadEvent>>>{};
 
   /// Files' worktrees, folders, files and what Find finds, by project,
-  /// worktree and what they're asked by (S132; A118); a file's notes'
-  /// streams by project and worktree, each opening in order.
+  /// worktree and what they're asked by (S132; A118); a file's tokens by
+  /// its text's hash too (S148); the trees' and the files' notes' streams
+  /// by project and worktree, each opening in order.
   final filesWorktreesOf = <int, List<wire.FilesWorktree>>{};
   final filesTrees = <(int, String, String), List<wire.FilesEntry>>{};
   final filesFiles = <(int, String, String), wire.FilesFile>{};
+  final filesTreeStreams =
+      <(int, String), List<StreamController<wire.FilesTreeEvent>>>{};
+  final filesTokensOf =
+      <(int, String, String, String), List<wire.ReviewToken>>{};
   final filesHovers = <(int, String, String, int, int), String>{};
   final filesPlaces =
       <(int, String, String, int, int), List<wire.ReviewPlace>>{};
@@ -1286,6 +1291,24 @@ class FakeApi implements ServerApi {
           kind: wire.AgentErrorKind.invalid,
           message: 'no file $path',
         ));
+  }
+
+  @override
+  Stream<wire.FilesTreeEvent> watchFilesTree(int projectId, String worktree) {
+    final controller = StreamController<wire.FilesTreeEvent>();
+    (filesTreeStreams[(projectId, worktree)] ??= []).add(controller);
+    return controller.stream;
+  }
+
+  @override
+  Future<List<wire.ReviewToken>> filesTokens(
+    int projectId,
+    String worktree,
+    String path,
+    String hash,
+  ) async {
+    calls.add(['filesTokens', projectId, worktree, path, hash]);
+    return filesTokensOf[(projectId, worktree, path, hash)] ?? const [];
   }
 
   @override

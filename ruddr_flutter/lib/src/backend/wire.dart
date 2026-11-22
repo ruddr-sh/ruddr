@@ -848,6 +848,7 @@ FilesFile filesFileOf(wire.FilesFile file) => FilesFile(
   full: file.full,
   size: file.size,
   text: file.text,
+  hash: file.hash,
   language: file.language,
   wslDistro: file.wslDistro,
 );

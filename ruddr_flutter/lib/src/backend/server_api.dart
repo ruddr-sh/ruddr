@@ -412,8 +412,20 @@ abstract interface class ServerApi {
     String folder,
   );
 
+  /// `files.watchFilesTree(projectId, worktree)` (S148): the worktree's
+  /// whole tree, then whole again after each change.
+  Stream<wire.FilesTreeEvent> watchFilesTree(int projectId, String worktree);
+
   /// `files.file(projectId, worktree, path)`.
   Future<wire.FilesFile> filesFile(int projectId, String worktree, String path);
+
+  /// `files.tokens(projectId, worktree, path, hash)` (S148).
+  Future<List<wire.ReviewToken>> filesTokens(
+    int projectId,
+    String worktree,
+    String path,
+    String hash,
+  );
 
   /// `files.hover(projectId, worktree, path, line, start)`.
   Future<String?> filesHover(
@@ -1125,6 +1137,18 @@ class ClientApi implements ServerApi {
     String worktree,
     String path,
   ) => client.files.file(projectId, worktree, path);
+
+  @override
+  Stream<wire.FilesTreeEvent> watchFilesTree(int projectId, String worktree) =>
+      client.files.watchFilesTree(projectId, worktree);
+
+  @override
+  Future<List<wire.ReviewToken>> filesTokens(
+    int projectId,
+    String worktree,
+    String path,
+    String hash,
+  ) => client.files.tokens(projectId, worktree, path, hash);
 
   @override
   Future<String?> filesHover(

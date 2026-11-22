@@ -138,19 +138,27 @@ class ProjectPageView extends ConsumerWidget {
                           find: NotesFind(project: project),
                           action: NewNoteButton(project: project),
                         ),
+                        // The heading and the switch take the room up to
+                        // Files' actions, so they stand at the end: a loose
+                        // Flexible beside a Spacer kept half of it (L208).
                         ProjectPage.code => Row(
                           children: [
-                            Flexible(
-                              child: _Heading(
-                                title: ProjectPage.code.label,
-                                detail:
-                                    '${project.name} · ${homeShortened(project.folder)}',
-                                fills: false,
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Flexible(
+                                    child: _Heading(
+                                      title: ProjectPage.code.label,
+                                      detail:
+                                          '${project.name} · ${homeShortened(project.folder)}',
+                                      fills: false,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 18),
+                                  CodeSwitch(project: project.id),
+                                ],
                               ),
                             ),
-                            const SizedBox(width: 18),
-                            CodeSwitch(project: project.id),
-                            const Spacer(),
                             FilesHeadActions(project: project.id),
                           ],
                         ),

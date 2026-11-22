@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
@@ -90,21 +93,24 @@ class GlideScrollView extends HookWidget {
 
 /// Where a scroll whose wheel glides is: a notch's step glides there with a
 /// short ease, or with the system's animations off lands at once, as
-/// Flutter's own does.
+/// Flutter's own does. A notch as it glides moves the glide's end on by its
+/// step, at the speed it has (L207).
 mixin WheelGlidePosition on ScrollPositionWithSingleContext {
   @override
   void pointerScroll(double delta) {
     final glide = Motion.of(context.storageContext).short;
     if (delta == 0 || glide == Duration.zero) return super.pointerScroll(delta);
-    final from = switch (activity) {
-      final _Glide gliding => gliding.to,
-      _ => pixels,
+    final gliding = switch (activity) {
+      final _Glide gliding => gliding,
+      _ => null,
     };
+    final from = gliding?.to ?? pixels;
     final to = clampDouble(from + delta, minScrollExtent, maxScrollExtent);
     if (to == from) return;
     updateUserScrollDirection(
       delta < 0 ? ScrollDirection.forward : ScrollDirection.reverse,
     );
+    if (gliding != null) return gliding.moveTo(to);
     beginActivity(
       _Glide(this, from: pixels, to: to, duration: glide, vsync: context.vsync),
     );
@@ -141,22 +147,167 @@ class _WheelGlidePosition extends ScrollPositionWithSingleContext
   }
 }
 
-/// A notch's glide to [to]. Unlike `animateTo`'s, it lets the pointer
-/// through, so a click as it glides acts at once (motion.md, *Building it*).
-class _Glide extends DrivenScrollActivity {
+/// A spin's one glide, to [to] (L207), shaped on the spin's rate, as a
+/// browser's smooth scroll is:
+/// - its first notch glides on the one curve over [duration], as a single
+///   notch does;
+/// - each notch after it, as it glides, moves [to] on by its step, and the
+///   glide goes on at the spin's rate, its step over the time since the
+///   notch before, or at the speed it has when that is faster;
+/// - from each notch its way is a cubic, from where it is at that speed to
+///   [to] at rest, over half as long again as that speed would take, and
+///   never longer than [duration], so after the last notch it rests within
+///   [duration];
+/// - a notch the other way turns it: it glides from where it is on the one
+///   curve again, as a first notch.
+///
+/// In a steady spin its speed holds within about a tenth of the spin's
+/// rate. A new glide at each notch would start from rest, the curve's slope
+/// at its start being 0, and a spin would stall at every notch; and one
+/// ease over [duration] from each notch speeds up and eases off at each.
+/// Unlike `animateTo`'s, it lets the pointer through, so a click as it
+/// glides acts at once (motion.md, *Building it*).
+class _Glide extends ScrollActivity {
   _Glide(
     super.delegate, {
-    required super.from,
-    required this.to,
-    required super.duration,
-    required super.vsync,
-  }) : super(to: to, curve: Motion.curve);
+    required double from,
+    required this._to,
+    required this.duration,
+    required TickerProvider vsync,
+  }) : _from = from,
+       _at = from,
+       _span = duration.inMicroseconds.toDouble() {
+    _ticker = vsync.createTicker(_tick)..start();
+  }
+
+  final Duration duration;
+  late final Ticker _ticker;
+
+  /// Where the latest notch's way started, and where it is.
+  double _from;
+  double _at;
+  double _to;
+
+  /// How long the latest notch's way takes, in microseconds.
+  double _span;
+
+  /// The speed the latest notch's way starts at, in pixels over its whole
+  /// [_span]; none for a first notch's, on the one curve.
+  double? _lead;
+
+  /// The spin's rate, in pixels a microsecond, from its latest two notches
+  /// a frame or more apart; none before its second.
+  double? _rate;
+
+  /// When the latest notch's way started, which is when that notch came,
+  /// and the latest frame, on the ticker's clock.
+  Duration _started = Duration.zero;
+  Duration _now = Duration.zero;
 
   /// Where the glide ends.
-  final double to;
+  double get to => _to;
+
+  /// How far through its way the latest notch is, from 0 to 1.
+  double get _progress =>
+      clampDouble((_now - _started).inMicroseconds / _span, 0, 1);
+
+  /// Moves the glide's end to [to], a notch's step on.
+  void moveTo(double to) {
+    final step = to - _to;
+    final heading = (_to - _from).sign;
+    final since = (_now - _started).inMicroseconds;
+    final speed = velocity / 1e6;
+    final turned = step.sign != heading;
+    if (since > 0) _rate = step / since;
+    final rate = _rate;
+    _from = _at;
+    _to = to;
+    _started = _now;
+    if (turned) {
+      _rate = null;
+      _lead = null;
+      _span = duration.inMicroseconds.toDouble();
+      return;
+    }
+    // A second notch in its first's frame: the first's curve, to the end.
+    if (rate == null) return;
+    final distance = to - _at;
+    final at = math.max(
+      speed.sign == step.sign ? speed.abs() : 0.0,
+      rate.abs(),
+    );
+    if (distance.sign != step.sign || at == 0) {
+      _lead = 0;
+      _span = duration.inMicroseconds.toDouble();
+      return;
+    }
+    _span = math.min(
+      duration.inMicroseconds.toDouble(),
+      1.5 * distance.abs() / at,
+    );
+    _lead = step.sign * at * _span;
+  }
+
+  /// Where the latest notch's way is at [progress] through it: a cubic from
+  /// [_from], at [_lead], to [_to], at rest.
+  double _where(double progress) {
+    final lead = _lead;
+    if (lead == null) {
+      return _from + (_to - _from) * Motion.curve.transform(progress);
+    }
+    final u = progress, u2 = u * u, u3 = u2 * u;
+    return (2 * u3 - 3 * u2 + 1) * _from +
+        (u3 - 2 * u2 + u) * lead +
+        (3 * u2 - 2 * u3) * _to;
+  }
+
+  void _tick(Duration elapsed) {
+    _now = elapsed;
+    final progress = _progress;
+    _at = _where(progress);
+    if (delegate.setPixels(_at).abs() >= precisionErrorTolerance) {
+      return delegate.goIdle();
+    }
+    if (progress == 1) delegate.goBallistic(0);
+  }
+
+  @override
+  void dispatchOverscrollNotification(
+    ScrollMetrics metrics,
+    BuildContext context,
+    double overscroll,
+  ) {
+    OverscrollNotification(
+      metrics: metrics,
+      context: context,
+      overscroll: overscroll,
+      velocity: velocity,
+    ).dispatch(context);
+  }
 
   @override
   bool get shouldIgnorePointer => false;
+
+  @override
+  bool get isScrolling => true;
+
+  /// Its speed now, in pixels a second.
+  @override
+  double get velocity {
+    const step = 1e-3;
+    final progress = _progress;
+    final before = math.max(progress - step, 0.0);
+    final after = math.min(progress + step, 1.0);
+    if (after == before) return 0;
+    final slope = (_where(after) - _where(before)) / (after - before);
+    return slope * 1e6 / _span;
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
 }
 
 /// Keeps [child] in sight in the scrolls it is in once [kept] turns on, as

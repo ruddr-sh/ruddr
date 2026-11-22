@@ -1,9 +1,13 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
+import 'package:ruddr_flutter/src/model/files.dart';
+import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/shell/files_state.dart';
 
 import '../support/fake_api.dart';
 import 'server_backend_test.dart' show backendOver, heard;
@@ -16,6 +20,24 @@ import 'server_backend_test.dart' show backendOver, heard;
 /// herdr's main worktree and Ruddr's review folded under it.
 const herdr = '/scratch/herdr';
 const review = '/scratch/herdr/.ruddr/review-a117';
+
+/// The server's whole tree of [paths], a folder's ending in `/`.
+wire.FilesTreeEvent treeOf(List<String> paths) => wire.FilesTreeEvent(
+  kind: wire.FilesTreeEventKind.tree,
+  entries: [
+    for (final each in paths)
+      wire.FilesEntry(
+        name: each.split('/').where((part) => part.isNotEmpty).last,
+        path: each.endsWith('/') ? each.substring(0, each.length - 1) : each,
+        folder: each.endsWith('/'),
+      ),
+  ],
+);
+
+/// [tree]'s paths in its order, a folder's ending in `/`.
+String pathsOf(List<FilesEntry> tree) => [
+  for (final entry in tree) '${entry.path}${entry.folder ? '/' : ''}',
+].join(' ');
 
 void main() {
   group(
@@ -70,7 +92,9 @@ void main() {
     },
   );
 
-  group("Given herdr's socket_path.dart on the server in WSL's Ubuntu,", () {
+  group("Given herdr's socket_path.dart on the server in WSL's Ubuntu, "
+      "its text's hash b41c, and its language's server's type String on line 1 "
+      'for that hash,', () {
     late FakeApi api;
 
     setUp(() {
@@ -81,18 +105,67 @@ void main() {
           full: '$herdr/lib/socket_path.dart',
           size: 52,
           text: 'String hcSocketPath(Map<String, String> environment) {\n',
+          hash: 'b41c',
           language: 'dart',
           wslDistro: 'Ubuntu',
-          tokens: [
-            wire.ReviewToken(
-              line: 1,
-              start: 0,
-              length: 6,
-              kind: wire.ReviewTokenKind.type,
-            ),
-          ],
-        );
+          // Since S148 a file comes with no tokens: files.tokens gives them.
+          tokens: [],
+        )
+        ..filesTokensOf[(3, herdr, 'lib/socket_path.dart', 'b41c')] = [
+          wire.ReviewToken(
+            line: 1,
+            start: 0,
+            length: 6,
+            kind: wire.ReviewTokenKind.type,
+          ),
+        ];
     });
+
+    test(
+      'when it is read, '
+      'then the app has its text\'s hash, which its tokens are asked by.',
+      () async {
+        final file = await backendOver(
+          api,
+        ).filesFile(const ProjectId(3), herdr, 'lib/socket_path.dart');
+
+        expect(file.hash, 'b41c');
+      },
+    );
+
+    test('when its tokens are asked for by hash b41c, '
+        'then the app has the type String on line 1.', () async {
+      final tokens = await backendOver(
+        api,
+      ).filesTokens(const ProjectId(3), herdr, 'lib/socket_path.dart', 'b41c');
+
+      expect(tokens, {
+        1: [const CodeToken(0, 6, CodeKind.type)],
+      });
+    });
+
+    test(
+      'when Files shows it, '
+      "then its language's server's type String refines its colours.",
+      () async {
+        final container = ProviderContainer(
+          overrides: [backendProvider.overrideWithValue(backendOver(api))],
+        );
+        addTearDown(container.dispose);
+        const at = (
+          project: ProjectId(3),
+          worktree: herdr,
+          path: 'lib/socket_path.dart',
+        );
+        container.listen(filesShownProvider(at), (_, _) {});
+        await container.read(filesShownProvider(at).future);
+        await pumpEventQueue();
+
+        expect(container.read(filesShownProvider(at)).value?.tokens, {
+          1: [const CodeToken(0, 6, CodeKind.type)],
+        });
+      },
+    );
 
     test('when it is read, '
         'then the app has its text, its language and its distro.', () async {
@@ -110,8 +183,67 @@ void main() {
     });
   });
 
+  group("Given herdr's tree watched on the server,", () {
+    late FakeApi api;
+    late List<List<FilesEntry>> trees;
+
+    setUp(() async {
+      api = FakeApi();
+      trees = heard(backendOver(api).watchFilesTree(const ProjectId(3), herdr));
+      await pumpEventQueue();
+    });
+
+    test('when its whole tree comes, lib with socket_path.dart, and README.md, '
+        'then the app has the folder and its two files.', () async {
+      api.filesTreeStreams[(3, herdr)]!.last.add(
+        treeOf(['lib/', 'lib/socket_path.dart', 'README.md']),
+      );
+      await pumpEventQueue();
+
+      expect(trees.map(pathsOf), ['lib/ lib/socket_path.dart README.md']);
+    });
+
+    test(
+      'when its tree comes again whole, lib/paths.dart come and README.md gone, '
+      'then the app has the new tree in place of the old.',
+      () async {
+        api.filesTreeStreams[(3, herdr)]!.last
+          ..add(treeOf(['lib/', 'lib/socket_path.dart', 'README.md']))
+          ..add(treeOf(['lib/', 'lib/paths.dart', 'lib/socket_path.dart']));
+        await pumpEventQueue();
+
+        expect(trees.map(pathsOf), [
+          'lib/ lib/socket_path.dart README.md',
+          'lib/ lib/paths.dart lib/socket_path.dart',
+        ]);
+      },
+    );
+
+    test("when an event of a kind the app doesn't know comes after its tree, "
+        'then the tree stands as it was.', () async {
+      api.filesTreeStreams[(3, herdr)]!.last
+        ..add(treeOf(['lib/', 'lib/socket_path.dart']))
+        ..add(wire.FilesTreeEvent(kind: wire.FilesTreeEventKind.unknown));
+      await pumpEventQueue();
+
+      expect(trees.map(pathsOf), ['lib/ lib/socket_path.dart']);
+    });
+
+    test('when the stream drops and its next opening sends the tree, '
+        'then the app has the tree that opening sent.', () async {
+      await api.filesTreeStreams[(3, herdr)]!.last.close();
+      await pumpEventQueue();
+      api.filesTreeStreams[(3, herdr)]!.last.add(
+        treeOf(['lib/', 'lib/paths.dart']),
+      );
+      await pumpEventQueue();
+
+      expect(trees.map(pathsOf), ['lib/ lib/paths.dart']);
+    });
+  });
+
   group(
-    'Given the server finding socket in herdr: socket_path.dart by its name, and its line 5 by its words, more found,',
+    'Given the server finding socket in herdr:socket_path.dart by its name, and its line 5 by its words, more found,',
     () {
       late FakeApi api;
 
