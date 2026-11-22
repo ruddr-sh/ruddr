@@ -5334,6 +5334,16 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool>(),
               nullable: false,
             ),
+            'ruling': _is.ParameterDescription(
+              name: 'ruling',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'decision': _is.ParameterDescription(
+              name: 'decision',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -5345,6 +5355,8 @@ class Endpoints extends _is.EndpointDispatch {
                     params['token'],
                     params['units'],
                     params['flag'],
+                    ruling: params['ruling'],
+                    decision: params['decision'],
                   ),
         ),
         'answer': _is.MethodConnector(

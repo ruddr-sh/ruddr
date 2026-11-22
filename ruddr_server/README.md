@@ -541,7 +541,7 @@ The brief.
 MD
 ruddr unit move <unit> --after <unit> | --first | --to <member>
 ruddr unit drop <unit>
-ruddr unit hold <unit>…  /  ruddr unit release <unit>… [--flag]
+ruddr unit hold <unit>…  /  ruddr unit release <unit>… [--flag] [--decision <topic/pN>] [<<'MD']
 ruddr unit answer <unit> <<'MD'
 ruddr unit show <unit>
 ruddr unit next                     # a member's unit, or the one to review
@@ -596,8 +596,14 @@ third round and each after it, a repeat's park (`findings --repeats`, from
 a third review) and a stall wake the coordinator; the wakes that come
 within a minute of the first go as one. A parked unit goes on with `unit
 release`: back to its member with its findings, or, with `--flag`, passed
-with its repeat kept as a flag. The coordinator's `findings` give a passed
-unit back to its member the same way, in either lane, as after a land
+with its repeat kept as a flag. Its ruling (L205), the words piped in,
+the settled decision `--decision` names (its question, the option chosen
+and your notes), or both, goes ahead of the findings in the same line,
+standing where a finding disagrees; it's the release's step, which `unit
+show` lists and each later `unit next` of its member's and its reviewer's
+prints, and with `--flag` the pass's reason. The coordinator's `findings`
+give a passed unit back to its member the same way, in either lane, as
+after a land
 that failed (S110): its next round goes to its reviewer, or to the
 coordinator's gate, as any round does; one landing now, or landed, is
 refused. Each line is a `unit_line` row, written in

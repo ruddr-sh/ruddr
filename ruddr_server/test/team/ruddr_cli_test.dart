@@ -395,6 +395,36 @@ void main() {
           expect(shown.exitCode, 1);
         });
       });
+
+      test(
+        'when its agent opens cloud/p1, waiting, and releases S1 with --decision cloud/p1 and a ruling piped in (L205), '
+        "then the release prints that cloud/p1 waits on the owner's answer, and exits 1.",
+        () async {
+          await ruddr(
+            ['decision', 'open', '--topic', 'cloud', '--waits'],
+            token: token,
+            input:
+                '# Once the cloud took the code, is it checked again?\n'
+                '## A. Nothing checks it again\n'
+                '## B. The coordinator checks it again\n',
+          );
+
+          final released = await ruddr(
+            ['unit', 'release', 'S1', '--decision', 'cloud/p1'],
+            token: token,
+            input: 'Nothing checks it again.\n',
+          );
+
+          expect(
+            (released.stdout, released.exitCode),
+            (
+              "refused: cloud/p1 isn't settled: it waits on the owner's "
+                  'answer\n',
+              1,
+            ),
+          );
+        },
+      );
     },
   );
 

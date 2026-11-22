@@ -20,6 +20,11 @@ final class CliContext {
   Future<String> piped() async =>
       _lastLineEndless(await input.transform(utf8.decoder).join());
 
+  /// What is piped in, for a call whose text is optional, as `unit
+  /// release`'s ruling (L205): none when its input is a terminal, as for a
+  /// call typed by hand, which pipes in nothing and waits for no end.
+  Future<String> pipedIfAny() async => stdin.hasTerminal ? '' : piped();
+
   /// A call's text: the file at [path], from the caller's own folder, when
   /// it names one (S107), else what is piped in. Codex's rule allows a
   /// command by its own words, so a Codex member's long text comes from a

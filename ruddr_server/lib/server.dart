@@ -665,10 +665,12 @@ Future<Serverpod> run(List<String> args) async {
     logLine: (message) => stderr.writeln('pick: $message'),
   );
   // A unit's member rests, compacts and has its context by the compactor's
-  // reading, and its item is the coordinator's state's (S79).
+  // reading, and its item is the coordinator's state's (S79); a parked
+  // one's release reads its ruling from the decisions (L205).
   units
     ..compactor = compactor
-    ..state = state;
+    ..state = state
+    ..rulingOf = decisions.ruling;
   // A flag's note deleted takes the flag out of its chat's state first, and
   // names its chat as the rail does (S150).
   projects

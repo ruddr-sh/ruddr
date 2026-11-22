@@ -7281,8 +7281,10 @@ class _UnitsEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     String token,
     List<String> units,
-    bool flag,
-  ) async {
+    bool flag, {
+    String? ruling,
+    String? decision,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -7298,6 +7300,8 @@ class _UnitsEndpoint {
             'token': token,
             'units': units,
             'flag': flag,
+            'ruling': ruling,
+            'decision': decision,
           }),
           serializationManager: _serializationManager,
         );

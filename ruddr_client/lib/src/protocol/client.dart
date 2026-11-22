@@ -3330,18 +3330,24 @@ class EndpointUnits extends _isc.EndpointRef {
   );
 
   /// `ruddr unit release <unit>…`, a parked one's repeat kept as a flag
-  /// with [flag] ([Units.release]).
+  /// with [flag] ([Units.release]); a parked one's ruling the words
+  /// [ruling] piped in, the settled decision [decision], `--decision`, or
+  /// both (L205). A CLI from before them releases with none.
   _ida.Future<String> release(
     String token,
     List<String> units,
-    bool flag,
-  ) => caller.callServerEndpoint<String>(
+    bool flag, {
+    String? ruling,
+    String? decision,
+  }) => caller.callServerEndpoint<String>(
     'units',
     'release',
     {
       'token': token,
       'units': units,
       'flag': flag,
+      'ruling': ruling,
+      'decision': decision,
     },
   );
 

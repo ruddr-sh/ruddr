@@ -288,11 +288,24 @@ const commandHelps = [
       Holds units where they are: a member that has one in hand keeps its
       work as a patch and takes it out of its tree, and none starts until
       `unit release` hands it on again.'''),
-  CommandHelp('unit', 'release', 'Hands held units on again.', '''
-  $cliName unit release <unit>… [--flag]
+  CommandHelp(
+    'unit',
+    'release',
+    'Hands held units on again, a parked one with your ruling.',
+    '''
+  $cliName unit release <unit>… [--flag] [--decision <topic/pN>] [<<'MD']
       Hands held units on again. A unit parked on a repeat, released once
       the owner allows another fix, goes back to its member with its
-      findings; with --flag, its repeat is kept as a flag and it passes.'''),
+      findings; with --flag, its repeat is kept as a flag and it passes.
+      A parked one takes a ruling: the words you pipe in, the settled
+      decision --decision names (its question, the option chosen and the
+      owner's notes), or both, the decision first. Its member gets it in
+      the same line, ahead of the findings, and where a finding disagrees
+      with it, the ruling stands; `unit show` lists it, and its reviewer's
+      next `unit next` carries it, to review against. With --flag, it is
+      the pass's reason. A decision not settled is refused, with what's
+      open on it.''',
+  ),
   CommandHelp(
     'unit',
     'answer',

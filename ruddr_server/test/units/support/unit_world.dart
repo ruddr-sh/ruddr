@@ -220,6 +220,8 @@ final class UnitWorld {
       git: _git,
       environment: {...scratchGit, ..._gitEnvironment},
     );
+    // A parked unit's release reads its ruling from them (L205).
+    units.rulingOf = decisions.ruling;
     await units.start();
     await wakes.start();
     await decisions.start();

@@ -72,15 +72,21 @@ final class UnitCommand extends RuddrFamily {
     );
     action(
       'release',
-      // --flag before or after the units.
+      // --flag and --decision before or after the units; a parked one's
+      // ruling piped in, if any (L205).
       const ArgumentShape(
         rest: 'unit',
         minimumRest: 1,
         intermixed: true,
-        options: {'flag': CliOption.flag},
+        options: {'flag': CliOption.flag, 'decision': CliOption.value},
       ),
-      (client, token, args) =>
-          client.units.release(token, args.tail(0), args.flag('flag')),
+      (client, token, args) async => client.units.release(
+        token,
+        args.tail(0),
+        args.flag('flag'),
+        ruling: await context.pipedIfAny(),
+        decision: args.value('decision'),
+      ),
     );
     action(
       'answer',

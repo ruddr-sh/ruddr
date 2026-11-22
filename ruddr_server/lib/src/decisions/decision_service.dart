@@ -797,6 +797,101 @@ final class DecisionService {
         '$markdown';
   }
 
+  /// The caller's settled decision [id] as a ruling (L205), as `ruddr
+  /// unit release --decision` carries it to a parked unit's member: a
+  /// line with its id, what it was settled on and its question, as
+  /// `cloud/p9, settled on A: <its question>`; then each option it was
+  /// settled on, its heading and its text, as its latest version has
+  /// them; then your notes and answers in its thread with words, each
+  /// with what it was pinned to or the options it answered, those you
+  /// took back left out.
+  ///
+  /// Throws [AgentException]: as [show] for the caller and [id]; `invalid`
+  /// for one not settled, saying what's open on it.
+  Future<String> ruling(String token, String id) async {
+    final caller = await _callerOf(token);
+    final row = _rowOf(caller, id);
+    if (row.state != DecisionState.settled &&
+        row.state != DecisionState.built) {
+      throw _invalid(_openOn(row));
+    }
+    final blocks = await _blocksOf(row, row.latestVersion);
+    final settled = await _settledOn(row);
+    final thread = await _threadOf(row);
+    final gone = _deletedIn(thread);
+    final notes = [
+      for (final entry in thread)
+        if (entry
+            case {
+              'kind': final String kind,
+              'id': final String number,
+              'text': final String text,
+            }
+            when (kind == 'note' || kind == 'answer') &&
+                !gone.contains(number) &&
+                text.trim().isNotEmpty)
+          switch (kind) {
+            'answer' =>
+              '- $number, with their answer '
+                  '${_answeredWordOf(row, (entry['options'] as List?)?.cast<String>() ?? const [])}: '
+                  '${text.trim()}',
+            _ =>
+              '- $number on ${_pinWordOf(entry['pin'] as String?)}: '
+                  '${text.trim()}',
+          },
+    ];
+    final on = row.kind == DecisionKind.check
+        ? _settledWordOf(row)
+        : 'settled on ${settled.isEmpty ? 'none' : settled.join(', ')}';
+    return [
+      '${_idOf(row)}, $on: ${blocks.first.text}',
+      for (final block in blocks.skip(2))
+        if (settled.contains(block.id)) ...[
+          '${block.id}. ${block.title ?? ''}',
+          if (block.text.trim().isNotEmpty) block.text.trim(),
+        ],
+      if (notes.isNotEmpty) ...["The owner's notes:", ...notes],
+    ].join('\n');
+  }
+
+  /// What's open on [row], not settled, as a ruling's refusal says it
+  /// (L205): withdrawn, waiting on your answer, answered for its agent to
+  /// settle, or waiting on its agent's reply to your note.
+  static String _openOn(Decision row) {
+    final id = _idOf(row);
+    if (row.state == DecisionState.withdrawn) {
+      return '$id is withdrawn: a ruling is a settled decision';
+    }
+    final answered = row.answered;
+    return switch (row.waitsOn) {
+      DecisionWaitsOn.agent when answered != null =>
+        "$id isn't settled: the owner answered "
+            '${_answeredWordOf(row, [for (final option in answered) option.id])}'
+            ', for its agent to settle',
+      DecisionWaitsOn.agent =>
+        "$id isn't settled: it waits on its agent's reply to the owner's "
+            'note',
+      _ => "$id isn't settled: it waits on the owner's answer",
+    };
+  }
+
+  /// The options [options] of an answer to [row], as `A` or `1, 3`: for a
+  /// check, its answer's word; `none` for several choices answered with
+  /// none.
+  static String _answeredWordOf(Decision row, List<String> options) =>
+      row.kind == DecisionKind.check
+      ? _answerWordOf(row)
+      : options.isEmpty
+      ? 'none'
+      : options.join(', ');
+
+  /// A note's [pin] in words: `the question` for `q`, else the option's
+  /// id or the capture's name.
+  static String _pinWordOf(String? pin) => switch (pin) {
+    'q' || null => 'the question',
+    final option => option,
+  };
+
   /// Replaces block [block] of the caller's decision [id] whole with
   /// [markdown], or appends it as the next option, as `ruddr decision
   /// patch` does (patchedDecision): a new version, written once, one more

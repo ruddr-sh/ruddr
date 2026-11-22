@@ -235,6 +235,40 @@ void main() {
               "token": "test-token",
               "units": ["S79"],
               "flag": true,
+              "ruling": "",
+              "decision": null,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a ruling piped in, when unit release names a parked unit with --decision, then its request carries the ruling and the decision and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "release", "S79", "--decision", "cloud/p9"],
+        replies: [
+          "S79 · back to server-implementer with its findings, for round 4",
+        ],
+        input: "Nothing checks the code again.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out":
+            "S79 · back to server-implementer with its findings, for round 4\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/release",
+            "body": {
+              "token": "test-token",
+              "units": ["S79"],
+              "flag": false,
+              "ruling": "Nothing checks the code again.",
+              "decision": "cloud/p9",
             },
           },
         ],

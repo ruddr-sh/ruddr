@@ -56,13 +56,23 @@ class UnitsEndpoint extends Endpoint {
       RuddrServices.units.hold(token, units);
 
   /// `ruddr unit release <unit>…`, a parked one's repeat kept as a flag
-  /// with [flag] ([Units.release]).
+  /// with [flag] ([Units.release]); a parked one's ruling the words
+  /// [ruling] piped in, the settled decision [decision], `--decision`, or
+  /// both (L205). A CLI from before them releases with none.
   Future<String> release(
     Session session,
     String token,
     List<String> units,
-    bool flag,
-  ) => RuddrServices.units.release(token, units, flag: flag);
+    bool flag, {
+    String? ruling,
+    String? decision,
+  }) => RuddrServices.units.release(
+    token,
+    units,
+    flag: flag,
+    ruling: ruling ?? '',
+    decision: decision,
+  );
 
   /// `ruddr unit answer <unit>`, the answer [text] piped in
   /// ([Units.answer]).

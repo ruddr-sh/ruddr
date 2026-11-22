@@ -143,6 +143,13 @@ final class Units implements OwedLines, TeamUnits {
   /// Without it, none fires.
   Wakes? wakes;
 
+  /// The caller's settled decision as a ruling, from its token and the
+  /// decision's id (L205; DecisionService.ruling), which `release
+  /// --decision` carries to a parked unit's member; set by `run`, as the
+  /// decisions are made after the units. Without it, `--decision` is
+  /// refused.
+  Future<String> Function(String token, String decision)? rulingOf;
+
   /// How long the coordinator's wakes wait for those that come with them.
   final Duration gather;
 
@@ -654,16 +661,36 @@ final class Units implements OwedLines, TeamUnits {
   /// `S79 S80 · released`, `S81 · back to server-implementer with its
   /// findings, for round 4` or `S81 · passed, its repeat kept as a flag`.
   ///
+  /// A parked one takes a ruling (L205): the words [ruling], the settled
+  /// decision [decision] ([rulingOf]), or both, the decision first. Its
+  /// member gets it in the same line, ahead of the findings, which it
+  /// stands over where they disagree; it's kept as the release's step,
+  /// which `unit show` lists and each later `unit next` of its member's
+  /// and its reviewer's prints ([_nextOf]). With [flag], it's the pass's
+  /// reason.
+  ///
   /// Throws [AgentException]: as [add] for the caller; `invalid` for a
-  /// unit neither held nor parked, or [flag] for one not parked;
-  /// `notFound` for one the team hasn't. None is released unless all can
-  /// be.
+  /// unit neither held nor parked, [flag] or a ruling for one not parked,
+  /// or a [decision] not settled, as [rulingOf] says; `notFound` for one
+  /// the team hasn't, or a [decision] the caller's project hasn't. None is
+  /// released unless all can be.
   Future<String> release(
     String token,
     List<String> units, {
     bool flag = false,
+    String ruling = '',
+    String? decision,
   }) async {
     final caller = await _coordinator(token);
+    final ruled = [
+      if (decision != null)
+        await (rulingOf ??
+            (throw _invalid('--decision reads no decisions here')))(
+          token,
+          decision,
+        ),
+      if (ruling.trim().isNotEmpty) ruling.trim(),
+    ].join('\n\n');
     return _locked(() async {
       final released = [for (final name in units) _unitIn(caller.id!, name)];
       for (final unit in released) {
@@ -676,6 +703,9 @@ final class Units implements OwedLines, TeamUnits {
         }
         if (flag && unit.status != UnitStatus.parked) {
           throw _invalid('--flag is for a parked unit: ${unit.name} is held');
+        }
+        if (ruled.isNotEmpty && unit.status != UnitStatus.parked) {
+          throw _invalid('a ruling is for a parked unit: ${unit.name} is held');
         }
       }
       final held = <String>[];
@@ -712,29 +742,41 @@ final class Units implements OwedLines, TeamUnits {
               _stepOf(
                 UnitStepKind.passed,
                 TeamService.coordinator,
+                // The ruling, the pass's reason (L205).
+                text: ruled.isEmpty ? null : ruled,
                 patchSha: unit.patchSha,
               ),
             ],
           );
           printed.add('${saved.name} · passed, its repeat kept as a flag');
         } else {
+          final from =
+              'unit ${unit.name} findings, round ${unit.round}, from '
+              '${parking?.by ?? unit.reviewer}';
           saved = await _write(
             unit.copyWith(status: UnitStatus.fixing, handedAt: _now().toUtc()),
             steps: [
               _stepOf(
                 UnitStepKind.released,
                 TeamService.coordinator,
-                text: 'another fix, as the owner allows',
+                text: ruled.isEmpty
+                    ? 'another fix, as the owner allows'
+                    : '$_ruledFix$ruled',
               ),
             ],
             lines: [
               ?_lineTo(
                 unit.member,
                 unit,
-                'unit ${unit.name} findings, round ${unit.round}, from '
-                '${parking?.by ?? unit.reviewer} · the owner allows another '
-                'fix · fix them, then ruddr unit done ${unit.name} --patch '
-                '<file>\n$findings',
+                ruled.isEmpty
+                    ? '$from · the owner allows another fix · fix them, then '
+                          'ruddr unit done ${unit.name} --patch <file>\n'
+                          '$findings'
+                    : '$from · the owner allows another fix, with a ruling '
+                          '· fix them as it rules, then ruddr unit done '
+                          '${unit.name} --patch <file>\n'
+                          '${_rulingHead(unit.round + 1)}\n$ruled\n'
+                          'The findings, round ${unit.round}:\n$findings',
               ),
             ],
           );
@@ -2739,6 +2781,7 @@ final class Units implements OwedLines, TeamUnits {
     final over = _overChain(unit);
     final overs = [for (final each in over) '${each.name}\'s'].join(' and ');
     final name = review ? unit.reviewer ?? unit.member : unit.member;
+    final rulings = _rulingsIn(steps);
     return [
       _headOf(unit),
       'brief ${files.briefOf(teamId, unit.name)}',
@@ -2757,9 +2800,15 @@ final class Units implements OwedLines, TeamUnits {
         if (unit.round >= 3)
           'from this round on: a blocker that repeats what an earlier round '
               'fixed goes with --repeats',
+        for (final ruled in rulings)
+          'its ruling, on its release for round ${ruled.round}: review '
+              'against it, and raise no finding it overrules\n${ruled.ruling}',
         if (last(UnitStepKind.done) case final note?) 'its note:\n$note',
-      ] else if (unit.status == UnitStatus.fixing)
+      ] else if (unit.status == UnitStatus.fixing) ...[
+        for (final ruled in rulings)
+          '${_rulingHead(ruled.round)}\n${ruled.ruling}',
         'findings, round ${unit.round}:\n${last(UnitStepKind.findings) ?? ''}',
+      ],
       '',
       brief?.trimRight() ?? '(its brief is gone)',
       '',
@@ -2771,6 +2820,26 @@ final class Units implements OwedLines, TeamUnits {
             "and flags; a question: ruddr unit ask ${unit.name} <<'MD'",
     ].join('\n');
   }
+
+  /// The start of a release's step's text that carries a ruling (L205),
+  /// the ruling after it.
+  static const _ruledFix = 'another fix, with this ruling: ';
+
+  /// What comes before a ruling, for the member, on a release for round
+  /// [round] (L205).
+  static String _rulingHead(int round) =>
+      'Released for round $round with this ruling. Where a finding below '
+      'disagrees with it, the ruling stands.';
+
+  /// The rulings [steps], a unit's, were released with (L205), in order,
+  /// each with the round it was released for.
+  static List<({int round, String ruling})> _rulingsIn(List<UnitStep> steps) =>
+      [
+        for (final step in steps)
+          if (step.kind == UnitStepKind.released)
+            if (step.text case final text? when text.startsWith(_ruledFix))
+              (round: step.round + 1, ruling: text.substring(_ruledFix.length)),
+      ];
 
   /// [unit]'s first line: its name, title, status and people.
   String _headOf(TeamUnit unit) => [
