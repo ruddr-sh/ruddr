@@ -36,7 +36,7 @@ abstract final class CodeFiles {
   static const herdr = '/home/you/code/herdr';
   static const optimizer = '/home/you/code/herdr-optimizer';
   static const review = '/home/you/code/herdr/.ruddr/review-a117';
-  static const check = '/home/you/code/herdr/.fidelity/a117-check';
+  static const check = '/home/you/code/herdr/.ruddr/scratch/a117-check';
 
   static final worktrees = [
     FilesWorktree(

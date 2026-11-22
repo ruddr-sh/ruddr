@@ -16,7 +16,7 @@
 #      SAMPLE_SECONDS (default 5) - how often a run checks the machine and takes its measures.
 #      GUARD_CACHE_DAYS (default 3) - after each run, the Flutter test cache files of its working directory that no run
 #        used for this many days are deleted (see below).
-#      GUARD_TMP_ROOT (default <repo>/.fidelity, or /dev/shm/guarded-test-<uid> for server) - parent of the TMPDIR.
+#      GUARD_TMP_ROOT (default <repo>/.ruddr/scratch, or /dev/shm/guarded-test-<uid> for server) - parent of the TMPDIR.
 #      GUARD_STATE (default /tmp/guarded-test-<uid>) - the ledger of the guarded runs going on the machine and the
 #        history of their memory and disk peaks, shared by every guarded run of this user.
 #      GUARD_IMAGE (default ~/.config/guarded-test/image) - a file whose one line, `<max bytes> <path>`, names the disk
@@ -59,7 +59,7 @@ sample=${SAMPLE_SECONDS:-5}
 quiet_limit=${MAX_QUIET_SECONDS:-900}
 cache_days=${GUARD_CACHE_DAYS:-3}
 top=$(git rev-parse --show-toplevel 2>/dev/null)
-tmp_root=${GUARD_TMP_ROOT:-${default_tmp_root:-${top:-$PWD}/.fidelity}}
+tmp_root=${GUARD_TMP_ROOT:-${default_tmp_root:-${top:-$PWD}/.ruddr/scratch}}
 state=${GUARD_STATE:-/tmp/guarded-test-$(id -u)}
 image_config=${GUARD_IMAGE:-$HOME/.config/guarded-test/image}
 lease_seconds=60

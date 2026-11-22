@@ -748,7 +748,7 @@ void main() {
               within: CodeFiles.herdr,
             ),
             const FilesWorktree(
-              path: '${CodeFiles.review}/.fidelity/a117-check',
+              path: '${CodeFiles.review}/.ruddr/scratch/a117-check',
               name: 'a117-check',
               kind: FilesWorktreeKind.check,
               within: CodeFiles.review,

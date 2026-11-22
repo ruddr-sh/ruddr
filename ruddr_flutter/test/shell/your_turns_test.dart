@@ -68,7 +68,7 @@ final implementersTurn = <ThreadItem>[
       id: 'call-$step',
       at: DateTime(2026, 11, 6, 13, 6 + 2 * step),
       name: 'Bash',
-      summary: 'git apply --check .fidelity/light/a35.patch',
+      summary: 'git apply --check .ruddr/scratch/light/a35.patch',
     ),
     AgentMessage(
       id: 'words-$step',

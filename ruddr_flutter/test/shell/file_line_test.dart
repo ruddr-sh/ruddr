@@ -328,12 +328,12 @@ void main() {
 
   testWidgets(
     "Given Design pages' thread ending in its Read of a capture five folders "
-    'deep, .fidelity/light/captures/l12/desktop/files.light.png, '
+    'deep, .ruddr/scratch/light/captures/l12/desktop/files.light.png, '
     'when the chat opens on the phone, '
     'then the name shows whole, and the folder keeps its start and its end '
     'around …',
     (tester) async {
-      const folder = '.fidelity/light/captures/l12/desktop';
+      const folder = '.ruddr/scratch/light/captures/l12/desktop';
 
       await pushOnPhone(tester, [
         asked,

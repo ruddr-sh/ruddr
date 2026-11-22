@@ -1125,7 +1125,7 @@ void main() {
           addTearDown(() {
             if (!land.isCompleted) land.complete();
           });
-          final worktree = '${world.folder}/.fidelity/s1-wt';
+          final worktree = '${world.folder}/.ruddr/scratch/s1-wt';
           await Directory(worktree).create(recursive: true);
           unawaited(
             world.work.run(

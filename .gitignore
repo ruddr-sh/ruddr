@@ -1,5 +1,5 @@
 # Round scratch: briefs, patches, logs, captures and mail
-.fidelity/
+.fidelity
 # Reviewers' repro probes
 **/.qa/
 .dart_tool/

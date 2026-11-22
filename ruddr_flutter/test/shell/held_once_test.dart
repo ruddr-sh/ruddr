@@ -428,7 +428,7 @@ void main() {
     );
   });
 
-  // The app-reviewer's repros of A73's first build (.fidelity/review-a73,
+  // The app-reviewer's repros of A73's first build (.ruddr/scratch/review-a73,
   // a73_orders_test.dart and a73_wire_order_test.dart): a copy of your
   // message pairs with every other copy of it, there already or coming in
   // the same snapshot, whichever side brought it.
@@ -641,7 +641,7 @@ void main() {
     },
   );
 
-  // The app-reviewer's repros of A73's second build (.fidelity/review-a73,
+  // The app-reviewer's repros of A73's second build (.ruddr/scratch/review-a73,
   // a73_rebuilt_test.dart): a copy that took the place of your send from
   // this window still takes the server's kept copy.
   group(
