@@ -1,0 +1,15 @@
+### A project's work as Code's Work last listed it (S159; review-speed/p1,
+### 4): its rows, kept as each is read, so a watch sends them at once, a
+### restart's first too, and reads them again behind them.
+class: WorkKept
+serverOnly: true
+table: work_kept
+fields:
+  ### The project's row.
+  projectId: int
+  ### Its rows, in no order the app keeps.
+  rows: List<WorkRow>
+indexes:
+  work_kept_project_idx:
+    fields: projectId
+    unique: true

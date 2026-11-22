@@ -4249,24 +4249,55 @@ class FakeBackend implements Backend {
   /// Review [page] as the server reads it now.
   Review? reviewOf(PageId page) => _reviews[page];
 
-  /// Each project's work as the server reads it now (S130), by its id.
+  /// Each project's work as the server reads it now (S130), by its id;
+  /// and those whose reading hasn't ended (S159).
   final Map<ProjectId, List<WorkRow>> _work;
+  final _workUnread = <ProjectId>{};
   final _workChanges = StreamController<ProjectId>.broadcast();
 
+  /// What every watch of a project's work waits for, while it's set, before
+  /// the server's snapshot of it comes, as from a slow server (S159).
+  Future<void>? workHeld;
+
+  /// Each watch of a project's work opened, in order, as often as it was.
+  final watchedWork = <ProjectId>[];
+
   @override
-  Stream<List<WorkRow>> watchWork(ProjectId project) =>
-      Stream.multi((listener) {
-        listener.add(_work[project] ?? const []);
-        final changes = _workChanges.stream
-            .where((changed) => changed == project)
-            .listen((_) => listener.add(_work[project] ?? const []));
-        listener.onCancel = changes.cancel;
-      });
+  Stream<WorkRows> watchWork(ProjectId project) => Stream.multi((listener) {
+    watchedWork.add(project);
+    StreamSubscription<ProjectId>? changes;
+    var cancelled = false;
+    listener.onCancel = () {
+      cancelled = true;
+      return changes?.cancel();
+    };
+    WorkRows now() => WorkRows(
+      _work[project] ?? const [],
+      read: !_workUnread.contains(project),
+    );
+    void start() {
+      if (cancelled) return;
+      listener.add(now());
+      changes = _workChanges.stream
+          .where((changed) => changed == project)
+          .listen((_) => listener.add(now()));
+    }
+
+    final held = workHeld;
+    if (held == null) return start();
+    unawaited(held.then((_) => start()));
+  });
 
   /// Tells each watch of [project]'s work its rows as they are now, as the
-  /// server tells each that changes, comes or goes.
-  void tellWork(ProjectId project, List<WorkRow> rows) {
+  /// server tells each that changes, comes or goes; with [read] false, as
+  /// its reading goes on (S159).
+  void tellWork(ProjectId project, List<WorkRow> rows, {bool read = true}) {
     _work[project] = List.unmodifiable(rows);
+    if (read) {
+      _workUnread.remove(project);
+    } else {
+      _workUnread.add(project);
+    }
     _workChanges.add(project);
   }
 

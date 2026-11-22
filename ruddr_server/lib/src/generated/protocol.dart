@@ -210,6 +210,7 @@ import 'reviews/review_view.dart' as _i5q8ky6w;
 import 'reviews/work_event.dart' as _i2sw5gxi;
 import 'reviews/work_event_kind.dart' as _ipltfs0v;
 import 'reviews/work_folder.dart' as _i0cgvr4e;
+import 'reviews/work_kept.dart' as _iuzxgfz6;
 import 'reviews/work_row.dart' as _idrp07bl;
 import 'reviews/work_row_kind.dart' as _ihwt9qy5;
 import 'reviews/work_waits.dart' as _ik7i5y50;
@@ -428,6 +429,7 @@ export 'reviews/review_view.dart';
 export 'reviews/work_event.dart';
 export 'reviews/work_event_kind.dart';
 export 'reviews/work_folder.dart';
+export 'reviews/work_kept.dart';
 export 'reviews/work_row.dart';
 export 'reviews/work_row_kind.dart';
 export 'reviews/work_waits.dart';
@@ -660,6 +662,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i2sw5gxi.WorkEvent>,
           _is.getType<_ipltfs0v.WorkEventKind>,
           _is.getType<_i0cgvr4e.WorkFolder>,
+          _is.getType<_iuzxgfz6.WorkKept>,
           _is.getType<_idrp07bl.WorkRow>,
           _is.getType<_ihwt9qy5.WorkRowKind>,
           _is.getType<_ik7i5y50.WorkWaits>,
@@ -878,6 +881,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i2sw5gxi.WorkEvent?>,
           _is.getType<_ipltfs0v.WorkEventKind?>,
           _is.getType<_i0cgvr4e.WorkFolder?>,
+          _is.getType<_iuzxgfz6.WorkKept?>,
           _is.getType<_idrp07bl.WorkRow?>,
           _is.getType<_ihwt9qy5.WorkRowKind?>,
           _is.getType<_ik7i5y50.WorkWaits?>,
@@ -1204,6 +1208,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'WorkEvent',
           'WorkEventKind',
           'WorkFolder',
+          'WorkKept',
           'WorkRow',
           'WorkRowKind',
           'WorkWaits',
@@ -4312,6 +4317,50 @@ class Protocol extends _is.DatabaseSerializationManager
       ],
       managed: true,
     ),
+    _isp.TableDefinition(
+      name: 'work_kept',
+      dartName: 'WorkKept',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'projectId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'rows',
+          columnType: _isp.ColumnType.json,
+          isNullable: false,
+          dartType: 'List<protocol:WorkRow>',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'work_kept_project_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'projectId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
     ..._isp.Protocol.targetTableDefinitions,
   ];
 
@@ -4842,6 +4891,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _i0cgvr4e.WorkFolder) {
       return _i0cgvr4e.WorkFolder.fromJson(data) as T;
+    }
+    if (t == _iuzxgfz6.WorkKept) {
+      return _iuzxgfz6.WorkKept.fromJson(data) as T;
     }
     if (t == _idrp07bl.WorkRow) {
       return _idrp07bl.WorkRow.fromJson(data) as T;
@@ -5564,6 +5616,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_i0cgvr4e.WorkFolder?>()) {
       return (data != null ? _i0cgvr4e.WorkFolder.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iuzxgfz6.WorkKept?>()) {
+      return (data != null ? _iuzxgfz6.WorkKept.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_idrp07bl.WorkRow?>()) {
       return (data != null ? _idrp07bl.WorkRow.fromJson(data) : null) as T;
@@ -6587,6 +6642,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i2sw5gxi.WorkEvent => 'WorkEvent',
       _ipltfs0v.WorkEventKind => 'WorkEventKind',
       _i0cgvr4e.WorkFolder => 'WorkFolder',
+      _iuzxgfz6.WorkKept => 'WorkKept',
       _idrp07bl.WorkRow => 'WorkRow',
       _ihwt9qy5.WorkRowKind => 'WorkRowKind',
       _ik7i5y50.WorkWaits => 'WorkWaits',
@@ -6987,6 +7043,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'WorkEventKind';
       case _i0cgvr4e.WorkFolder():
         return 'WorkFolder';
+      case _iuzxgfz6.WorkKept():
+        return 'WorkKept';
       case _idrp07bl.WorkRow():
         return 'WorkRow';
       case _ihwt9qy5.WorkRowKind():
@@ -7605,6 +7663,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'WorkFolder') {
       return deserialize<_i0cgvr4e.WorkFolder>(data['data']);
     }
+    if (dataClassName == 'WorkKept') {
+      return deserialize<_iuzxgfz6.WorkKept>(data['data']);
+    }
     if (dataClassName == 'WorkRow') {
       return deserialize<_idrp07bl.WorkRow>(data['data']);
     }
@@ -7813,6 +7874,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _i98s306x.ReviewMark.t;
       case _i4zj4y19.ReviewUnit:
         return _i4zj4y19.ReviewUnit.t;
+      case _iuzxgfz6.WorkKept:
+        return _iuzxgfz6.WorkKept.t;
       case _inzkjam3.StateBlock:
         return _inzkjam3.StateBlock.t;
       case _im4r3kpx.StateOpen:

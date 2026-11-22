@@ -152,3 +152,22 @@ class WorkRow {
     landed,
   );
 }
+
+/// A project's work as the server tells it (S130; S159): its rows, and
+/// whether its reading of them ended since the stream opened, so that an
+/// empty list is known to be one. Rows held from before come first, stale
+/// or not, and each comes again as it's read.
+@immutable
+class WorkRows {
+  const WorkRows(this.rows, {this.read = true});
+
+  final List<WorkRow> rows;
+  final bool read;
+
+  @override
+  bool operator ==(Object other) =>
+      other is WorkRows && listEquals(other.rows, rows) && other.read == read;
+
+  @override
+  int get hashCode => Object.hash(Object.hashAll(rows), read);
+}

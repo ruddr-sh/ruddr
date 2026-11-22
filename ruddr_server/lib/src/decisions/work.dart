@@ -21,6 +21,14 @@ part of 'decision_service.dart';
 /// its row in, as its chat's agent ends a turn having worked in a folder
 /// its row doesn't hold, as its chat or a member of its team changes, and
 /// as a unit of its team moves (S131).
+///
+/// A project's rows are kept from their first read, in memory and in the
+/// database ([WorkKept]; S159): a watch sends them at once, stale or none,
+/// even the first after a restart, then reads each again behind them, a
+/// few at a time, and says `read` once done. Leaving a project stops its
+/// folders' follows and keeps its rows. A row's counts come from its
+/// diffs and your marks, never from blame ([ReviewService._workCountOf]),
+/// generated code left out (S160).
 final class _WorkRows {
   _WorkRows(this._reviews);
 
@@ -28,17 +36,40 @@ final class _WorkRows {
 
   DecisionService get _decisions => _reviews._decisions;
 
-  /// Each followed project's rows, by its id, then by their keys.
+  /// Each project's rows, by its id, then by their keys, from when they
+  /// were first read or kept ([_loaded]).
   final _rows = <int, Map<String, WorkRow>>{};
+
+  /// Each project's read of its rows as the database kept them, under
+  /// way: one that failed goes, so the next watch reads them again.
+  final _loads = <int, Future<Map<String, WorkRow>>>{};
 
   /// How many streams follow each project.
   final _watchers = <int, int>{};
 
-  /// Each followed project's reads, one at a time.
-  final _queues = <int, Future<void>>{};
+  /// Each followed project's reading of every row, from its first watch
+  /// on, under way or done.
+  final _readings = <int, Future<void>>{};
 
-  /// The rows waiting to be read again, by project: their keys.
-  final _queued = <int, Set<String>>{};
+  /// Each followed project's reads of its rows, a few at a time.
+  final _reads = <int, _Reads>{};
+
+  /// How many rows of a project are read at once.
+  static const _readsAtOnce = 4;
+
+  /// Each project's write of its rows to the database under way, and
+  /// those to write again once it ends.
+  final _saving = <int, Future<void>>{};
+  final _unsaved = <int>{};
+
+  /// The projects whose rows the database doesn't hold as they are, their
+  /// last write failed: each reading's end writes them again.
+  final _unkept = <int>{};
+
+  /// Each pending unit's round as a team's row with no review read it
+  /// ([_roundOf]), by its team's folder, its coordinator and its name, with
+  /// what it was read at.
+  final _rounds = <(String, int, String), ({String at, _RoundRead? read})>{};
 
   /// What each row's chat's work held as its folders were last read, by
   /// the row's key, for a chat with no review: a turn with no new folder
@@ -50,10 +81,9 @@ final class _WorkRows {
   final _shapes = <int, (int?, int?, bool, bool)>{};
 
   /// Each folder a followed chat worked in, followed once whichever rows
-  /// hold it: its refs and index, and the rows it's read again for, by
-  /// their keys, a chat's with no row yet among them.
-  final _follows =
-      <String, ({List<RefFollow> refs, Set<(int, String)> rows})>{};
+  /// hold it: its refs and index, the rows it's read again for, by their
+  /// keys, a chat's with no row yet among them, and when it last moved.
+  final _follows = <String, _Follow>{};
 
   final _events =
       StreamController<({int projectId, WorkEvent event})>.broadcast(
@@ -67,7 +97,8 @@ final class _WorkRows {
   var _closed = false;
 
   /// Project [projectId]'s work, as `reviews.work` streams it: a snapshot
-  /// of its rows, then each row as it changes, and each that goes.
+  /// of the rows it holds, at once, then each row as it changes or goes,
+  /// and `read` once each was read again since the first watch (S159).
   Stream<WorkEvent> watch(int projectId) {
     StreamSubscription<WorkEvent>? changes;
     var cancelled = false;
@@ -79,22 +110,33 @@ final class _WorkRows {
           await _decisions._read.future;
           _listen();
           watching = true;
-          _watchers[projectId] = (_watchers[projectId] ?? 0) + 1;
-          await _inProject(projectId, () async {
-            if (!_rows.containsKey(projectId)) await _readAll(projectId);
-            if (cancelled) return;
-            controller.add(
-              WorkEvent(
-                kind: WorkEventKind.snapshot,
-                rows: _rows[projectId]!.values.toList(),
-              ),
-            );
-            changes = _events.stream
-                .where((told) => told.projectId == projectId)
-                .map((told) => told.event)
-                .listen(controller.add, onDone: controller.close);
-          });
+          if ((_watchers[projectId] = (_watchers[projectId] ?? 0) + 1) == 1) {
+            // Its first watch since none: its rows are read again behind
+            // what it sends.
+            _readings[projectId] = _loaded(projectId)
+                .then((_) => _readAll(projectId))
+                .catchError((Object error) {
+                  _decisions._log(
+                    'could not read project $projectId\'s work: $error',
+                  );
+                });
+          }
+          final reading = _readings[projectId]!;
+          final rows = await _loaded(projectId);
+          if (cancelled) return;
+          controller.add(
+            WorkEvent(kind: WorkEventKind.snapshot, rows: rows.values.toList()),
+          );
+          changes = _events.stream
+              .where((told) => told.projectId == projectId)
+              .map((told) => told.event)
+              .listen(controller.add, onDone: controller.close);
+          await reading;
+          if (!cancelled && !controller.isClosed) {
+            controller.add(WorkEvent(kind: WorkEventKind.read));
+          }
         } on Object catch (error, stack) {
+          if (cancelled || controller.isClosed) return;
           controller.addError(error, stack);
           await controller.close();
         }
@@ -105,7 +147,7 @@ final class _WorkRows {
         if (!watching) return;
         if ((_watchers[projectId] = _watchers[projectId]! - 1) == 0) {
           _watchers.remove(projectId);
-          await _inProject(projectId, () => _forget(projectId));
+          await _forget(projectId);
         }
       },
     );
@@ -125,6 +167,8 @@ final class _WorkRows {
     for (final ref in refs) {
       await ref.stop();
     }
+    // What's kept is written before the database goes.
+    await Future.wait([..._saving.values]);
     await _events.close();
   }
 
@@ -245,39 +289,65 @@ final class _WorkRows {
   ];
 
   /// Reads row [key] of project [projectId] again, once for all that came
-  /// meanwhile, and tells it.
+  /// meanwhile, a few rows at a time, and tells it.
   void _queue(int projectId, String key) {
     if (_closed || !_watchers.containsKey(projectId)) return;
-    if (!(_queued[projectId] ??= {}).add(key)) return;
-    unawaited(
-      _inProject(projectId, () async {
-        _queued[projectId]?.remove(key);
-        final rows = _rows[projectId];
-        if (rows == null) return;
-        final (row: read, :held) = await _readRow(projectId, key);
-        // A chat that came to coordinate or left it moves its row's key:
-        // the one it had goes, and what it followed under it.
-        for (final stale in {key, ..._otherKeys(key)}) {
-          if (stale == read?.key) continue;
-          if (rows.remove(stale) != null) {
-            _tell(
-              projectId,
-              WorkEvent(kind: WorkEventKind.removed, key: stale),
-            );
-          }
-          if (stale != held) _unfollow(projectId, stale);
-        }
-        if (read == null) return;
-        final was = rows[read.key];
-        rows[read.key] = read;
-        if (was == null ||
-            jsonEncode(was.toJson()) != jsonEncode(read.toJson())) {
-          _tell(projectId, WorkEvent(kind: WorkEventKind.changed, row: read));
-        }
-      }).catchError((Object error) {
-        _decisions._log('could not read the work of $key: $error');
-      }),
-    );
+    (_reads[projectId] ??= _Reads()).waiting.add(key);
+    _next(projectId);
+  }
+
+  /// Starts project [projectId]'s reads waiting, as many as may run, one
+  /// at a time for each chat, whose row may change its key, or review;
+  /// none once no stream follows it.
+  void _next(int projectId) {
+    final reads = _reads[projectId];
+    if (reads == null) return;
+    if (_closed || !_watchers.containsKey(projectId)) reads.waiting.clear();
+    for (final key in [...reads.waiting]) {
+      if (reads.running.length >= _readsAtOnce) break;
+      final lane = _laneOf(key);
+      if (!reads.running.add(lane)) continue;
+      reads.waiting.remove(key);
+      unawaited(
+        _readOne(projectId, key)
+            .catchError((Object error) {
+              _decisions._log('could not read the work of $key: $error');
+            })
+            .whenComplete(() {
+              reads.running.remove(lane);
+              _next(projectId);
+            }),
+      );
+    }
+    reads.settle();
+  }
+
+  /// What row [key]'s reads run one at a time by: its chat's, whichever
+  /// key it has ([_otherKeys]), or its review's.
+  static String _laneOf(String key) =>
+      key.startsWith('team:') ? 'chat:${key.substring(5)}' : key;
+
+  /// Reads row [key] of project [projectId] as it is now, and tells it, and
+  /// the one it took the place of.
+  Future<void> _readOne(int projectId, String key) async {
+    final rows = _rows[projectId];
+    if (rows == null) return;
+    final (row: read, :held) = await _readRow(projectId, key);
+    // A chat that came to coordinate or left it moves its row's key: the
+    // one it had goes, and what it followed under it.
+    for (final stale in {key, ..._otherKeys(key)}) {
+      if (stale == read?.key) continue;
+      if (rows.remove(stale) != null) {
+        _tell(projectId, WorkEvent(kind: WorkEventKind.removed, key: stale));
+      }
+      if (stale != held) _unfollow(projectId, stale);
+    }
+    if (read == null) return;
+    final was = rows[read.key];
+    rows[read.key] = read;
+    if (was == null || jsonEncode(was.toJson()) != jsonEncode(read.toJson())) {
+      _tell(projectId, WorkEvent(kind: WorkEventKind.changed, row: read));
+    }
   }
 
   /// The other key a chat's row may have had: its own and its team's.
@@ -287,35 +357,114 @@ final class _WorkRows {
     return const [];
   }
 
+  /// Tells [event] to the project's streams, and keeps its rows as they
+  /// are now.
   void _tell(int projectId, WorkEvent event) {
     if (!_events.isClosed) _events.add((projectId: projectId, event: event));
+    _save(projectId);
   }
 
-  /// Reads every row of project [projectId].
-  Future<void> _readAll(int projectId) async {
-    final rows = <String, WorkRow>{};
-    final keys = <String>{
-      for (final chat in _decisions.agents?.chats.values ?? const <Chat>[])
-        if (chat.projectId == projectId) ?_keyOfChat(chat),
-      for (final MapEntry(key: pageId, value: review) in _reviews._rows.entries)
-        if (review.source == ReviewSource.pr &&
-            _reviews._pages._rows[pageId]?.projectId == projectId)
-          'pr:$pageId',
-    };
-    for (final key in keys) {
-      if ((await _readRow(projectId, key)).row case final row?) {
-        rows[row.key] = row;
+  /// Project [projectId]'s rows, as the database kept them when none was
+  /// read since the server started (S159).
+  Future<Map<String, WorkRow>> _loaded(int projectId) async {
+    if (_rows[projectId] case final rows?) return rows;
+    final load = _loads[projectId] ??= _load(projectId);
+    try {
+      return _rows[projectId] ??= await load;
+    } finally {
+      if (identical(_loads[projectId], load)) {
+        _loads.remove(projectId)?.ignore();
       }
     }
-    _rows[projectId] = rows;
   }
 
+  Future<Map<String, WorkRow>> _load(int projectId) async {
+    final kept = await _decisions.withSession(
+      (session) => WorkKept.db.findFirstRow(
+        session,
+        where: (t) => t.projectId.equals(projectId),
+      ),
+    );
+    return {for (final row in kept?.rows ?? const <WorkRow>[]) row.key: row};
+  }
+
+  /// Writes project [projectId]'s rows to the database as they are now,
+  /// once more for all that changed meanwhile (S159).
+  void _save(int projectId) {
+    if (_saving.containsKey(projectId)) {
+      _unsaved.add(projectId);
+      return;
+    }
+    _saving[projectId] = () async {
+      do {
+        _unsaved.remove(projectId);
+        final rows = [...?_rows[projectId]?.values];
+        try {
+          await _decisions.withSession(
+            (session) => WorkKept.db.upsertRow(
+              session,
+              WorkKept(projectId: projectId, rows: rows),
+              conflictColumns: (t) => [t.projectId],
+              updateColumns: (t) => [t.rows],
+            ),
+          );
+          if (!_unsaved.contains(projectId)) _unkept.remove(projectId);
+        } on Object catch (error) {
+          _unkept.add(projectId);
+          _decisions._log('could not keep project $projectId\'s work: $error');
+        }
+      } while (_unsaved.contains(projectId));
+      // This write's own future, done once it returns.
+      unawaited(_saving.remove(projectId));
+    }();
+  }
+
+  /// Reads every row of project [projectId] again, a few at a time, and
+  /// drops those whose chat or review went; once no stream follows it, no
+  /// more, and its rows stay as they were.
+  Future<void> _readAll(int projectId) async {
+    for (final key in _keysOf(projectId)) {
+      _queue(projectId, key);
+    }
+    await _reads[projectId]?.idle;
+    // Rows the database failed to keep, nothing told since, as rows read
+    // again unchanged or as gone leave them, are written now.
+    if (_unkept.contains(projectId)) _save(projectId);
+    final rows = _rows[projectId];
+    if (rows == null || !_watchers.containsKey(projectId)) return;
+    final now = _keysOf(projectId);
+    for (final key in [...rows.keys]) {
+      if (now.contains(key)) continue;
+      rows.remove(key);
+      _tell(projectId, WorkEvent(kind: WorkEventKind.removed, key: key));
+      _unfollow(projectId, key);
+    }
+  }
+
+  /// The keys of project [projectId]'s rows as its chats and reviews are
+  /// now: a chat's or its team's, and a PR's review's.
+  Set<String> _keysOf(int projectId) => {
+    for (final chat in _decisions.agents?.chats.values ?? const <Chat>[])
+      if (chat.projectId == projectId &&
+          chat.archivedAt == null &&
+          chat.deletedAt == null)
+        ?_keyOfChat(chat),
+    for (final MapEntry(key: pageId, value: review) in _reviews._rows.entries)
+      if (review.source == ReviewSource.pr &&
+          _reviews._pages._rows[pageId]?.projectId == projectId &&
+          _reviews._pages._rows[pageId]?.droppedAt == null)
+        'pr:$pageId',
+  };
+
   /// Stops following the folders of project [projectId]'s chats, those
-  /// with no row too, and forgets its rows, once no stream follows it.
+  /// with no row too, once no stream follows it and its reads under way
+  /// end. Its rows stay, kept (S159).
   Future<void> _forget(int projectId) async {
+    _next(projectId);
+    await _reads[projectId]?.idle;
     if (_watchers.containsKey(projectId)) return;
     final keys = {
-      ...?_rows.remove(projectId)?.keys,
+      ...?_rows[projectId]?.keys,
       for (final follow in _follows.values)
         for (final (followed, key) in follow.rows)
           if (followed == projectId) key,
@@ -333,6 +482,8 @@ final class _WorkRows {
     int projectId,
     String key,
   ) async {
+    // What its folders' follows check moves since (S159).
+    final since = DateTime.now();
     final colon = key.indexOf(':');
     final id = int.tryParse(key.substring(colon + 1));
     if (id == null) return (row: null, held: null);
@@ -354,6 +505,7 @@ final class _WorkRows {
         projectId,
         own,
         row?.pageId != null ? const {} : {...?_seenWork[own]?.followed},
+        since: since,
       );
     }
     return (row: row, held: own);
@@ -370,14 +522,6 @@ final class _WorkRows {
         page.droppedAt != null) {
       return null;
     }
-    final read = await _reviews._inReview(pageId, () async {
-      final read = await _reviews._readOf(pageId);
-      return (
-        read: read,
-        state: await _reviews._stateOf(pageId),
-        unread: await _reviews._answerUnread(pageId),
-      );
-    });
     return _rowOf(
       key: 'pr:$pageId',
       kind: WorkRowKind.pr,
@@ -393,9 +537,7 @@ final class _WorkRows {
       ],
       title: review.title,
       review: review,
-      read: read.read,
-      state: read.state,
-      unread: read.unread,
+      count: await _reviews._workCountOf(pageId),
       at: review.askedAt,
     );
   }
@@ -413,14 +555,7 @@ final class _WorkRows {
     final pageId = _reviews._workOf(chatId);
     if (pageId != null && _reviews._pages._rows[pageId]?.droppedAt == null) {
       final review = _reviews._rows[pageId]!;
-      final read = await _reviews._inReview(pageId, () async {
-        final read = await _reviews._readOf(pageId);
-        return (
-          read: read,
-          state: await _reviews._stateOf(pageId),
-          unread: await _reviews._answerUnread(pageId),
-        );
-      });
+      final count = await _reviews._workCountOf(pageId);
       final folders = _reviews._folders[pageId] ?? const <ReviewFolder>[];
       _seenWork.remove(key);
       return _rowOf(
@@ -438,9 +573,7 @@ final class _WorkRows {
             ),
         ],
         review: review,
-        read: read.read,
-        state: read.state,
-        unread: read.unread,
+        count: count,
         at: _latest([
           review.askedAt,
           _lastWrite(work, [for (final folder in folders) folder.folder]),
@@ -466,15 +599,27 @@ final class _WorkRows {
         folder.base,
         work,
       );
-      for (final file in await _reviews._git.numstat(
+      final at = folder.uncommitted ?? folder.head;
+      final changed = [
+        for (final file in await _reviews._git.numstat(
+          folder.folder,
+          folder.base,
+          at,
+        ))
+          if (!leftOut.contains(file.path) &&
+              (file.from == null || !leftOut.contains(file.from)))
+            file,
+      ];
+      // Generated code left out, as its review's counts leave it (S160).
+      final (generated: _, :apart) = await _reviews._apartIn(
         folder.folder,
-        folder.base,
-        folder.uncommitted ?? folder.head,
-      )) {
-        if (leftOut.contains(file.path) ||
-            (file.from != null && leftOut.contains(file.from))) {
-          continue;
-        }
+        base: folder.base,
+        at: at,
+        paths: [for (final file in changed) file.path],
+        others: [for (final file in changed) ?file.from],
+      );
+      for (final file in changed) {
+        if (apart.contains(file.path)) continue;
         files++;
         added += file.added;
         removed += file.removed;
@@ -526,14 +671,7 @@ final class _WorkRows {
     final pageId = _reviews._teamOf(chatId);
     if (pageId != null && _reviews._pages._rows[pageId]?.droppedAt == null) {
       final review = _reviews._rows[pageId]!;
-      final read = await _reviews._inReview(pageId, () async {
-        final read = await _reviews._readOf(pageId);
-        return (
-          read: read,
-          state: await _reviews._stateOf(pageId),
-          unread: await _reviews._answerUnread(pageId),
-        );
-      });
+      final count = await _reviews._workCountOf(pageId);
       _seenWork.remove(key);
       return _rowOf(
         key: key,
@@ -549,48 +687,69 @@ final class _WorkRows {
           ),
         ],
         units: [
-          for (final unit in read.read.view.units ?? const <ReviewUnitView>[])
+          for (final unit
+              in _reviews._unitViews(pageId) ?? const <ReviewUnitView>[])
             unit.name,
         ],
         review: review,
-        read: read.read,
-        state: read.state,
-        unread: read.unread,
+        count: count,
         at: _latest([review.askedAt, done]),
       );
     }
-    // No review yet: what landed, and each unit's latest patch.
-    // Its units' place (S134).
+    // No review yet: what landed, and each unit's latest round, as its
+    // review reads it. Its units' place (S134).
     final top = await _reviews._teamTopOf(chatId, chat.cwd) ?? chat.cwd;
     (_seenWork[key] = _WorkRead()).followed.add(top);
     final landed = await _reviews._landedIn(top);
     var files = 0;
     var added = 0;
     var removed = 0;
-    if (landed != null && landed.base != landed.head) {
-      for (final file in await _reviews._git.numstat(
+    // Generated code left out, as its review's counts leave it (S160): by
+    // what the folder's head sets apart, and a file's header there.
+    Future<void> count(
+      List<({String path, String? from, int added, int removed})> changed, {
+      required String base,
+      required String at,
+    }) async {
+      final (generated: _, :apart) = await _reviews._apartIn(
         top,
-        landed.base,
-        landed.head,
-      )) {
+        base: base,
+        at: at,
+        paths: [for (final file in changed) file.path],
+        others: [for (final file in changed) ?file.from],
+      );
+      for (final file in changed) {
+        if (apart.contains(file.path)) continue;
         files++;
         added += file.added;
         removed += file.removed;
       }
     }
+
+    if (landed != null && landed.base != landed.head) {
+      await count(
+        await _reviews._git.numstat(top, landed.base, landed.head),
+        base: landed.base,
+        at: landed.head,
+      );
+    }
     final names = <String>[];
     for (final unit in units) {
       final patch = teamUnits!.patchOf(unit, unit.round);
       if (!await File(patch).exists()) continue;
-      names.add(unit.name);
       try {
-        for (final file in await _reviews._git.patchStat(top, patch)) {
-          files++;
-          added += file.added;
-          removed += file.removed;
-        }
+        // A round whose patches apply nowhere is one its review leaves
+        // out too.
+        final round = await _roundOf(top, unit, teamUnits, chatId: chatId);
+        if (round == null) continue;
+        names.add(unit.name);
+        await count(
+          await _reviews._git.numstat(top, round.base, round.head),
+          base: round.base,
+          at: round.head,
+        );
       } on ReviewGitException catch (error) {
-        _decisions._log('${unit.name}\'s patch can\'t be read: $error');
+        _decisions._log('${unit.name}\'s round can\'t be read: $error');
       }
     }
     return WorkRow(
@@ -615,11 +774,44 @@ final class _WorkRows {
     );
   }
 
-  /// A row read from its review: its files and their lines, and its
-  /// group. Waiting on you, its agent's ask later than your last open, or
-  /// a note's answer you haven't read ([unread]), its lines in the review
-  /// or not; To review, a change you haven't marked, or a commit since
-  /// your review; Reviewed, else.
+  /// Pending [unit]'s latest round in its team's [folder], as its review
+  /// reads it ([ReviewService._roundRead]): its base and head, its patches
+  /// applied over HEAD and the units it's built over, so its new files'
+  /// headers and its own `.review.yaml` are read as it holds them (S160).
+  /// Kept while HEAD, its round and those of the units under it stay,
+  /// read again once one moves. Null when its patches apply nowhere.
+  Future<_RoundRead?> _roundOf(
+    String folder,
+    TeamUnit unit,
+    TeamUnits teamUnits, {
+    required int chatId,
+  }) async {
+    final at = [
+      await _reviews._git.commitOf(folder, 'HEAD'),
+      unit.round,
+      for (final each in teamUnits.overOf(unit)) '${each.name}:${each.round}',
+    ].join(' ');
+    // A unit is its coordinator's: two teams may share a folder.
+    final key = (folder, chatId, unit.name);
+    if (_rounds[key] case (at: final was, :final read) when was == at) {
+      return read;
+    }
+    final read = await _reviews._roundRead(
+      folder,
+      unit,
+      unit.round,
+      of: 'chat $chatId\'s work',
+    );
+    _rounds[key] = (at: at, read: read);
+    return read;
+  }
+
+  /// A row read from its review, as Code's Work counts it ([count]; S159):
+  /// its files and their lines, generated code's left out, and its group.
+  /// Waiting on you, its agent's ask later than your last open, or a note's
+  /// answer you haven't read, its lines in the review or not; To review, a
+  /// change you haven't marked, or a commit since your review; Reviewed,
+  /// else.
   WorkRow _rowOf({
     required String key,
     required WorkRowKind kind,
@@ -630,34 +822,21 @@ final class _WorkRows {
     List<String> units = const [],
     String? title,
     required Review review,
-    required _ReadReview read,
-    required ReviewState state,
-    required bool unread,
+    required _WorkCount count,
     required DateTime? at,
   }) {
-    var added = 0;
-    var removed = 0;
-    for (final file in read.view.files) {
-      for (final change in file.changes) {
-        for (final line in change.lines) {
-          if (line.kind == ReviewLineKind.added) added++;
-          if (line.kind == ReviewLineKind.removed) removed++;
-        }
-      }
-    }
     final asked =
         review.askedAt != null &&
         (review.openedAt == null || review.askedAt!.isAfter(review.openedAt!));
     // Why it waits on you (A115): its ask first.
     final waits = asked
         ? WorkWaits.ask
-        : unread
+        : count.unread
         ? WorkWaits.answer
         : null;
     final group = waits != null
         ? ReviewGroup.waitingOnYou
-        : state.since.isNotEmpty ||
-              state.files.any((file) => file.group == ReviewGroup.toReview)
+        : count.left
         ? ReviewGroup.toReview
         : ReviewGroup.reviewed;
     return WorkRow(
@@ -669,9 +848,9 @@ final class _WorkRows {
       folders: folders,
       units: units,
       title: title,
-      files: read.view.files.length,
-      added: added,
-      removed: removed,
+      files: count.files,
+      added: count.added,
+      removed: count.removed,
       at: at,
       group: group,
       waits: waits,
@@ -695,15 +874,18 @@ final class _WorkRows {
 
   /// Follows [folders] for row [key] of project [projectId], each once
   /// whichever rows hold it, and stops following those it no longer
-  /// holds. A folder's follow reads its rows again once it starts
-  /// ([ReviewService._followOne]); a row that takes one already running
-  /// is read again once it holds it, for what moved since its read. None
-  /// starts once the server stops ([close]), a read under way then too.
+  /// holds. A row is read again only for what moved since its read began,
+  /// [since] (S159): a follow that starts reads its rows again once it
+  /// starts, when its folder's index or refs were written since
+  /// ([ReviewService._followOne]); a row that takes one already running,
+  /// once it holds it, when it moved since. None starts once the server
+  /// stops ([close]), a read under way then too.
   Future<void> _followKey(
     int projectId,
     String key,
-    Set<String> folders,
-  ) async {
+    Set<String> folders, {
+    required DateTime since,
+  }) async {
     if (_closed) return;
     final holder = (projectId, key);
     for (final MapEntry(key: folder, value: follow)
@@ -713,24 +895,26 @@ final class _WorkRows {
         if (follow.rows.isEmpty) await _stop(folder);
       }
     }
-    var joined = false;
+    var moved = false;
     for (final folder in folders) {
       final known = _follows[folder];
       if (known != null) {
-        if (known.rows.add(holder)) joined = true;
+        if (known.rows.add(holder) && known.movedSince(since)) moved = true;
         continue;
       }
-      final follow = _follows[folder] = (refs: <RefFollow>[], rows: {holder});
+      final follow = _follows[folder] = _Follow({holder});
       follow.refs.addAll(
         await _reviews._followOne(
           folder,
           moved: () {
+            follow.movedAt = DateTime.now();
             for (final (projectId, key) in [...follow.rows]) {
               _queue(projectId, key);
             }
           },
           failed: (error) =>
               _decisions._log('could not watch $folder for its work: $error'),
+          since: since,
         ),
       );
       if (_follows[folder] != follow) {
@@ -739,7 +923,7 @@ final class _WorkRows {
         }
       }
     }
-    if (joined) _queue(projectId, key);
+    if (moved) _queue(projectId, key);
   }
 
   /// Stops row [key] of project [projectId] holding its folders.
@@ -759,13 +943,48 @@ final class _WorkRows {
       await ref.stop();
     }
   }
+}
 
-  /// Runs [work] after project [projectId]'s reads before it.
-  Future<T> _inProject<T>(int projectId, Future<T> Function() work) {
-    final done = (_queues[projectId] ?? Future<void>.value()).then(
-      (_) => work(),
-    );
-    _queues[projectId] = done.then<void>((_) {}, onError: (Object _) {});
-    return done;
+/// A folder of Code's Work followed (S130): its refs and index, the rows
+/// it's read again for, by their projects and keys, and when it last moved
+/// (S159).
+final class _Follow {
+  _Follow(this.rows);
+
+  final refs = <RefFollow>[];
+  final Set<(int, String)> rows;
+  DateTime? movedAt;
+
+  /// Whether it moved at or after [since], to the millisecond.
+  bool movedSince(DateTime since) =>
+      movedAt != null &&
+      !movedAt!.isBefore(
+        DateTime.fromMillisecondsSinceEpoch(since.millisecondsSinceEpoch),
+      );
+}
+
+/// A project's reads of its rows (S159): the keys waiting, in the order
+/// they came, and the chats and reviews whose read runs, a few at a time;
+/// and what waits for none to be left.
+final class _Reads {
+  final waiting = <String>{};
+  final running = <String>{};
+  final _idle = <Completer<void>>[];
+
+  /// Done once nothing waits or runs.
+  Future<void> get idle {
+    if (waiting.isEmpty && running.isEmpty) return Future.value();
+    final done = Completer<void>();
+    _idle.add(done);
+    return done.future;
+  }
+
+  /// Tells those waiting for none to be left, once none is.
+  void settle() {
+    if (waiting.isNotEmpty || running.isNotEmpty) return;
+    for (final done in _idle) {
+      done.complete();
+    }
+    _idle.clear();
   }
 }

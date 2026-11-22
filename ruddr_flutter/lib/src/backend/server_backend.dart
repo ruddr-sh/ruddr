@@ -1406,19 +1406,20 @@ final class ServerBackend implements Backend {
   }
 
   /// By their keys: a changed row keeps its place, and a new one comes
-  /// last. After a drop, the server's snapshot gives them again, whole; a
-  /// row or an event of a kind the server adds later changes nothing.
+  /// last. After a drop, the server's snapshot gives them again, whole, not
+  /// read until its `read` comes (S159); a row or an event of a kind the
+  /// server adds later changes nothing.
   @override
-  Stream<List<WorkRow>> watchWork(ProjectId project) => Stream.multi((
-    listener,
-  ) {
+  Stream<WorkRows> watchWork(ProjectId project) => Stream.multi((listener) {
     final rows = <String, WorkRow>{};
+    var read = false;
     final changes =
         reconnecting(() => _api.watchWork(project.value), wait: wait).listen((
           event,
         ) {
           switch (event) {
             case wire.WorkEvent(kind: wire.WorkEventKind.snapshot):
+              read = false;
               rows
                 ..clear()
                 ..addAll({
@@ -1434,10 +1435,13 @@ final class ServerBackend implements Backend {
               rows[shown.key] = shown;
             case wire.WorkEvent(kind: wire.WorkEventKind.removed, :final key?):
               if (rows.remove(key) == null) return;
+            case wire.WorkEvent(kind: wire.WorkEventKind.read):
+              if (read) return;
+              read = true;
             default:
               return;
           }
-          listener.add(List.unmodifiable(rows.values));
+          listener.add(WorkRows(List.unmodifiable(rows.values), read: read));
         }, onError: listener.addError);
     listener.onCancel = changes.cancel;
   });

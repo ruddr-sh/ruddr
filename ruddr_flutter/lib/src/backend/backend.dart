@@ -620,8 +620,9 @@ abstract interface class Backend {
 
   /// Project [project]'s work, as its Code lists it (S130's reviews.work):
   /// a row for each chat's work, each team's and each PR's review a chat
-  /// holds, in no order, then again as each changes, comes or goes.
-  Stream<List<WorkRow>> watchWork(ProjectId project);
+  /// holds, in no order, the server's held ones first, then again as each
+  /// changes, comes or goes, and once its reading ended, read (S159).
+  Stream<WorkRows> watchWork(ProjectId project);
 
   /// Marks [changes] of review [page] reviewed, or with [marked] false
   /// takes their marks back, for every device.

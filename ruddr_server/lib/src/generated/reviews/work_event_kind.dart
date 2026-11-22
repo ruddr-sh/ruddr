@@ -17,6 +17,11 @@ enum WorkEventKind implements _is.SerializableModel {
   snapshot,
   changed,
   removed,
+
+  /// The rows the snapshot sent are each read again now (S159): the
+  /// stream's first reading ended, so an empty list is known to be one.
+  /// Once, after each snapshot; at once after one of rows already read.
+  read,
   unknown;
 
   static WorkEventKind fromJson(String name) {
@@ -27,6 +32,8 @@ enum WorkEventKind implements _is.SerializableModel {
         return WorkEventKind.changed;
       case 'removed':
         return WorkEventKind.removed;
+      case 'read':
+        return WorkEventKind.read;
       case 'unknown':
         return WorkEventKind.unknown;
       default:

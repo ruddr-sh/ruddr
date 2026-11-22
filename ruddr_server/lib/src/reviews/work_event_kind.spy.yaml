@@ -6,4 +6,8 @@ values:
   - snapshot
   - changed
   - removed
+  ### The rows the snapshot sent are each read again now (S159): the
+  ### stream's first reading ended, so an empty list is known to be one.
+  ### Once, after each snapshot; at once after one of rows already read.
+  - read
   - unknown

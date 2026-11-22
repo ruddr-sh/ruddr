@@ -820,27 +820,6 @@ final class ReviewGit {
     }
   }
 
-  /// Each file [patch] changes, with its lines added and removed (S131),
-  /// as `git apply --numstat` reads it in [folder]; a binary one's none.
-  ///
-  /// Throws [ReviewGitException] for a patch git can't read.
-  Future<List<({String path, int added, int removed})>> patchStat(
-    String folder,
-    String patch,
-  ) async => [
-    for (final line in (await _out(folder, [
-      'apply',
-      '--numstat',
-      patch,
-    ])).split('\n'))
-      if (line.split('\t') case [final added, final removed, final path])
-        (
-          path: path,
-          added: int.tryParse(added) ?? 0,
-          removed: int.tryParse(removed) ?? 0,
-        ),
-  ];
-
   /// The index copies [notCommitted] and [patched] made, numbered.
   static var _copies = 0;
 

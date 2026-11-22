@@ -1317,6 +1317,18 @@ A generated file's row stands Generated whatever its marks; a commit's
 row counts its changes outside generated code, and one of generated code
 alone stands Generated until each of its changes is marked.
 
+`reviews.work(projectId)` streams Code's Work (S130): a row for each chat's
+work, each team's and each PR's review. Each project's rows are kept from
+their first read, in memory and in `work_kept` (S159). A watch sends them
+at once, the first after a restart too, then reads each again behind them,
+four at a time, tells each that changed, and says `read` once done; a
+project never read sends an empty snapshot, then its rows one by one.
+Leaving a project stops its folders' follows and keeps its rows. A review's
+row is counted from its diffs and your marks, never blamed, generated code
+left out, as a chat's or a team's with no review is from numstat. A
+folder's follow, as it starts, reads its rows again only when its index or
+refs were written since their read began.
+
 Notes on a review's lines are the page's (`pages.note`, Send notes,
 Resolve): a note's `path` is its file and lines, as
 `lib/src/sync_streams.dart:58-60`, its `address` the commit, and the

@@ -9,6 +9,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart' show appendLines;
 import 'support/review_repos.dart';
+import 'support/work_events.dart';
 import 'support/work_records.dart';
 
 /// A project's work, as Code's Work lists it (S130; review.md, Round 3):
@@ -20,9 +21,9 @@ import 'support/work_records.dart';
 /// since. A member has no row of its own. Streamed as the rows change.
 void main() {
   withServerpod('A project\'s work', (sessionBuilder, _) {
-    /// The rows of [events]' snapshot, by their chats.
+    /// The rows [events] hold once read, by their chats.
     Map<int, WorkRow> rowsOf(List<WorkEvent> events) => {
-      for (final row in events.first.rows!) row.chatId: row,
+      for (final row in rowsHeld(events).values) row.chatId: row,
     };
 
     /// The latest row of chat [chatId] [events] told.
@@ -35,17 +36,9 @@ void main() {
     ].lastOrNull;
 
     /// Follows project [projectId]'s work until the test or group ends,
-    /// its snapshot waited for.
-    Future<List<WorkEvent>> following(
-      DecisionWorld world,
-      int projectId,
-    ) async {
-      final events = <WorkEvent>[];
-      final subscription = world.reviews.work(projectId).listen(events.add);
-      addTearDown(subscription.cancel);
-      await until(() => events.isNotEmpty, within: const Duration(seconds: 30));
-      return events;
-    }
+    /// its reading waited for (S159).
+    Future<List<WorkEvent>> following(DecisionWorld world, int projectId) =>
+        followingWork(world.reviews.work(projectId));
 
     group(
       'Given a project "app" with three coordinators: one on the branch "picker", one commit beyond main, whose agent ran `ruddr review open`; '
@@ -326,7 +319,7 @@ void main() {
 
             expect(
               [
-                for (final row in events.first.rows!)
+                for (final row in rowsHeld(events).values)
                   [row.key, row.kind, row.chatId, row.faces],
               ],
               [

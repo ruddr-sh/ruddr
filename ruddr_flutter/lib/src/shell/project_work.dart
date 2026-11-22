@@ -28,22 +28,55 @@ import 'time.dart';
 // every list has; and its Files, the repository itself (A118;
 // files_view.dart).
 
+/// The rows each project's work last told, by its id, kept in memory for
+/// the window's life (S159): Code opens on them at once, and the server's
+/// snapshot brings what changed. Nothing goes to the device's disk.
+final workKeptProvider = Provider<Map<ProjectId, WorkRows>>((_) => {});
+
 /// Project [id]'s work, as the server tells it (S130's reviews.work): a row
 /// for each chat's work, each team's and each PR's review a chat holds,
-/// read while Code or its count shows.
-final projectWorkProvider = StreamProvider.autoDispose
-    .family<List<WorkRow>, ProjectId>(
-      (ref, project) => ref.watch(backendProvider).watchWork(project),
-      retry: (_, _) => null,
+/// read while Code or its count shows, the rows it last told standing from
+/// its first frame (S159).
+final projectWorkProvider = NotifierProvider.autoDispose
+    .family<ProjectWorkRows, AsyncValue<WorkRows>, ProjectId>(
+      ProjectWorkRows.new,
     );
+
+/// Follows project [project]'s work while something reads it, from the
+/// rows it last told ([workKeptProvider]), keeping each it tells. An error
+/// stands only while it has told none: what it told stays meanwhile.
+class ProjectWorkRows extends Notifier<AsyncValue<WorkRows>> {
+  ProjectWorkRows(this.project);
+
+  final ProjectId project;
+
+  @override
+  AsyncValue<WorkRows> build() {
+    final kept = ref.read(workKeptProvider);
+    final told = ref
+        .watch(backendProvider)
+        .watchWork(project)
+        .listen(
+          (rows) => state = AsyncData(kept[project] = rows),
+          onError: (Object error, StackTrace stack) {
+            if (!state.hasValue) state = AsyncError(error, stack);
+          },
+        );
+    ref.onDispose(told.cancel);
+    return switch (kept[project]) {
+      final rows? => AsyncData(rows),
+      null => const AsyncLoading(),
+    };
+  }
+}
 
 /// How many rows of project [id]'s work wait on you, as Code's row in the
 /// project's views counts them.
 final workWaitingProvider = Provider.autoDispose.family<int, ProjectId>(
   (ref, project) => ref.watch(
     projectWorkProvider(project).select(
-      (rows) => [
-        for (final row in rows.value ?? const <WorkRow>[])
+      (work) => [
+        for (final row in work.value?.rows ?? const <WorkRow>[])
           if (row.group == ReviewGroup.waitingOnYou) row,
       ].length,
     ),
@@ -193,7 +226,8 @@ Chat? _chatOf(AsyncValue<List<Chat>> chats, ChatId id) =>
 /// with none folding away. A row that comes to stand in another group
 /// glides there (motion.md, *Lists*). A row opens its review
 /// ([ChatActions.reviewWork]). On the phone, Code's switch stands over it,
-/// and its rows have no time or lines.
+/// and its rows have no time or lines. With no row yet and its first
+/// reading not ended, it stands blank, Find too (S159).
 class ProjectWork extends HookConsumerWidget {
   const ProjectWork({super.key, required this.project});
 
@@ -205,8 +239,11 @@ class ProjectWork extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final rows =
-        ref.watch(projectWorkProvider(project.id)).value ?? const <WorkRow>[];
+    final work = ref.watch(projectWorkProvider(project.id)).value;
+    final rows = work?.rows ?? const <WorkRow>[];
+    // Nothing yet, and its reading not ended (S159): no empty list before
+    // the server knows, page 26's face to come in its place (A132).
+    final blank = rows.isEmpty && work?.read != true;
     final find = ref.watch(workFindProvider(project.id));
     final finding = find.trim().isNotEmpty;
     final groups = workByGroup(rows, workNames(ref, rows), find: find);
@@ -247,10 +284,11 @@ class ProjectWork extends HookConsumerWidget {
                       child: CodeSwitch(project: project.id),
                     ),
                   ),
-                KeyedSubtree(
-                  key: const ValueKey('find'),
-                  child: WorkFind(project: project.id),
-                ),
+                if (!blank)
+                  KeyedSubtree(
+                    key: const ValueKey('find'),
+                    child: WorkFind(project: project.id),
+                  ),
                 for (final group in ReviewGroup.values)
                   if (groups[group] case final shown?
                       when shown.isNotEmpty) ...[
@@ -305,7 +343,8 @@ class WorkFind extends ConsumerWidget {
     final find = ref.watch(workFindProvider(project));
     final rows = find.trim().isEmpty
         ? null
-        : ref.watch(projectWorkProvider(project)).value ?? const <WorkRow>[];
+        : ref.watch(projectWorkProvider(project)).value?.rows ??
+              const <WorkRow>[];
     final found = rows == null
         ? null
         : workByGroup(

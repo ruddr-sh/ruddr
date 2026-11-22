@@ -1134,29 +1134,37 @@ final class ReviewService {
   /// default branch's, as main taking some of its commits moves its base.
   /// [moved] is called for each move, not for the follows' first calls,
   /// and once they've all started: what moved between the read before
-  /// them and their start is read then.
+  /// them and their start is read then. Given [since], when that read
+  /// began, only when what they follow was written since (S159; Code's
+  /// Work): a ref packed away, or one git keeps in no file, counts as
+  /// written.
   Future<List<RefFollow>> _followOne(
     String path, {
     required void Function() moved,
     required void Function(Object error) failed,
+    DateTime? since,
   }) async {
     final refs = <RefFollow>[];
+    final files = <String>[];
+    var gitDir = '';
     var started = false;
     void each() {
       if (started) moved();
     }
 
     try {
-      final gitDir = await _git.commonDirOf(path);
+      gitDir = await _git.commonDirOf(path);
       final branch = await _git.branchOf(path);
       final baseBranch = await _git.defaultBranchOf(path);
       final against =
           await _git.commitOf(path, 'refs/heads/$baseBranch') != null
           ? 'refs/heads/$baseBranch'
           : 'refs/remotes/origin/$baseBranch';
+      final index = await _git.indexOf(path);
+      files.add(index);
       refs.add(
         await RefFollow.file(
-          path: await _git.indexOf(path),
+          path: index,
           every: _decisions.mainEvery,
           moved: each,
           failed: failed,
@@ -1164,6 +1172,7 @@ final class ReviewService {
         ),
       );
       for (final ref in {if (branch != null) 'refs/heads/$branch', against}) {
+        files.add('$gitDir/$ref');
         refs.add(
           await RefFollow.start(
             gitDir: gitDir,
@@ -1179,8 +1188,36 @@ final class ReviewService {
       failed(error);
     }
     started = true;
-    if (refs.isNotEmpty) moved();
+    if (refs.isNotEmpty &&
+        (since == null || await _writtenSince(files, gitDir, since))) {
+      moved();
+    }
     return refs;
+  }
+
+  /// Whether any of [files], a folder's index and refs in its common git
+  /// folder [gitDir], was written at or after [since], to the millisecond
+  /// a file's time keeps (S159): a ref with no file of its own by its
+  /// `packed-refs`, and one with neither as written.
+  static Future<bool> _writtenSince(
+    List<String> files,
+    String gitDir,
+    DateTime since,
+  ) async {
+    final from = DateTime.fromMillisecondsSinceEpoch(
+      since.millisecondsSinceEpoch,
+    );
+    for (final file in files) {
+      var stat = await FileStat.stat(file);
+      if (stat.type == FileSystemEntityType.notFound) {
+        stat = await FileStat.stat('$gitDir/packed-refs');
+      }
+      if (stat.type == FileSystemEntityType.notFound ||
+          !stat.modified.isBefore(from)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Stops following review [pageId]'s head, as its agent dropped it, and
@@ -1554,7 +1591,12 @@ final class ReviewService {
     ReviewUnit? was,
   ) async {
     try {
-      final round = await _roundRead(row, unit, unit.round);
+      final round = await _roundRead(
+        row.folder,
+        unit,
+        unit.round,
+        of: 'review ${row.pageId}',
+      );
       if (round == null) return null;
       final (:at, :base, :head, :patches) = round;
       final worktree = await _worktrees.prepareAt(
@@ -1594,16 +1636,16 @@ final class ReviewService {
     }
   }
 
-  /// [unit]'s round [round] read at [at], a commit of its team's review
-  /// [row]'s repository (S131): its base, the patches of the units it's
-  /// built over, [over], each at its round there, applied at [at], and its
-  /// head, its own patch of [round] over that, both commits in the
-  /// server's store ([ReviewGit.patched]); with the patches applied, in
-  /// order.
+  /// [unit]'s round [round] read at [at], a commit of its team's
+  /// repository, whose working tree's top is [folder] (S131): its base,
+  /// the patches of the units it's built over, [over], each at its round
+  /// there, applied at [at], and its head, its own patch of [round] over
+  /// that, both commits in the server's store ([ReviewGit.patched]); with
+  /// the patches applied, in order.
   ///
   /// Throws [ReviewGitException] when a patch doesn't apply there.
   Future<_RoundRead> _roundAt(
-    Review row,
+    String folder,
     TeamUnit unit,
     int round,
     String at,
@@ -1617,7 +1659,7 @@ final class ReviewService {
     final base = over.isEmpty
         ? at
         : await _git.patched(
-            row.folder,
+            folder,
             at,
             under,
             store: _store,
@@ -1627,7 +1669,7 @@ final class ReviewService {
             author: unit.member,
           );
     final head = await _git.patched(
-      row.folder,
+      folder,
       base,
       [own],
       store: _store,
@@ -1637,8 +1679,9 @@ final class ReviewService {
     return (at: at, base: base, head: head, patches: [...under, own]);
   }
 
-  /// Where [unit]'s round [round] is read for team's review [row] (S131),
-  /// as [_roundAt] reads it: at its place's HEAD now, over the latest
+  /// Where [unit]'s round [round] is read in its team's [folder] (S131),
+  /// for its review or its Work row ([of], who reads it, for the log), as
+  /// [_roundAt] reads it: at its place's HEAD now, over the latest
   /// rounds of the units it's built over, as the round is first read;
   /// else, its patches no longer applying there, as it was checked when it
   /// was handed in ([TeamUnits.checkedOf]): at HEAD over those units'
@@ -1646,9 +1689,14 @@ final class ReviewService {
   /// commit it was checked on, so a unit handed in before HEAD or the
   /// units under it moved on stays. Null when they apply at none, why
   /// logged.
-  Future<_RoundRead?> _roundRead(Review row, TeamUnit unit, int round) async {
+  Future<_RoundRead?> _roundRead(
+    String folder,
+    TeamUnit unit,
+    int round, {
+    required String of,
+  }) async {
     final teamUnits = _decisions.teamUnits!;
-    final now = await _git.commitOf(row.folder, 'HEAD');
+    final now = await _git.commitOf(folder, 'HEAD');
     final latest = [
       for (final each in teamUnits.overOf(unit))
         (unit: each, round: each.round),
@@ -1668,15 +1716,12 @@ final class ReviewService {
       ].join(' ');
       if (!tried.add(named)) continue;
       try {
-        return await _roundAt(row, unit, round, at, over);
+        return await _roundAt(folder, unit, round, at, over);
       } on ReviewGitException catch (error) {
         why = error;
       }
     }
-    _decisions._log(
-      'review ${row.pageId}: ${unit.name}\'s round $round can\'t be read: '
-      '$why',
-    );
+    _decisions._log('$of: ${unit.name}\'s round $round can\'t be read: $why');
     return null;
   }
 
@@ -1782,7 +1827,12 @@ final class ReviewService {
             headRead = true;
             head = round == source.round
                 ? source.head
-                : (await _roundRead(row, unit, round))?.head;
+                : (await _roundRead(
+                    row.folder,
+                    unit,
+                    round,
+                    of: 'review ${row.pageId}',
+                  ))?.head;
           }
           final address = head;
           if (address == null) break;
@@ -3343,72 +3393,14 @@ final class ReviewService {
     final generatedFiles = <String, ({int added, int removed})>{};
     final Map<String, List<String>> touched;
     try {
-      // Only a chat's work leaves another's files out.
-      leftOut = row.source != ReviewSource.branch
-          ? const <String>{}
-          : _leftOut[pageId]?[folder] ??
-                await _leftOutIn(
-                  _pages._rows[pageId]!.chatId,
-                  (await _decisions.withSession(
-                    (session) =>
-                        Chat.db.findById(session, _pages._rows[pageId]!.chatId),
-                  ))?.projectId,
-                  folder,
-                  source.base,
-                  await _decisions.chatWork?.call(
-                        _pages._rows[pageId]!.chatId,
-                      ) ??
-                      ChatWork.none(),
-                );
-      bool kept(DiffFile file) =>
-          !leftOut.contains(file.path) &&
-          (file.from == null || !leftOut.contains(file.from));
-      // Its files first, none of their lines: a generated one's diff is
-      // read only as it opens ([generatedChange]).
-      final listed = [
-        for (final file in await _git.diff(
-          folder,
-          source.base,
-          source.at,
-          hunks: false,
-        ))
-          if (kept(file)) file,
-      ];
-      generated = GeneratedCode.of(
-        [
-          ...await _git.pathsAt(folder, source.at),
-          for (final file in listed) ...[file.path, ?file.from],
-        ],
-        review: await _git.show(folder, source.at, '.review.yaml'),
-      );
-      final headed = await _headedIn(folder, source, [
-        for (final file in listed)
-          if (!generated.holds(file.path)) file,
-      ]);
-      final apart = [
-        for (final file in listed)
-          if (generated.holds(file.path) || headed.contains(file.path)) file,
-      ];
-      final read = {
-        for (final file in await _git.diff(
-          folder,
-          source.base,
-          source.at,
-          paths: apart.isEmpty
-              ? null
-              : [
-                  ':/',
-                  for (final file in apart)
-                    for (final path in [file.path, ?file.from])
-                      ':(exclude,top,literal)$path',
-                ],
-        ))
-          file.path: file,
-      };
+      final diffs = await _diffIn(pageId, row, source);
+      files = diffs.files;
+      leftOut = diffs.leftOut;
+      generated = diffs.generated;
       final apartPaths = [
-        for (final file in apart) ...[file.path, ?file.from],
+        for (final file in diffs.apart) ...[file.path, ?file.from],
       ];
-      if (apart.isNotEmpty) {
+      if (diffs.apart.isNotEmpty) {
         final counted = {
           for (final file in await _git.numstat(
             folder,
@@ -3418,16 +3410,12 @@ final class ReviewService {
           ))
             file.path: (added: file.added, removed: file.removed),
         };
-        for (final file in apart) {
+        for (final file in diffs.apart) {
           generatedFiles[file.path] =
               counted[file.path] ?? (added: 0, removed: 0);
         }
       }
       touched = await _git.touchedBy(folder, source.range, apartPaths);
-      files = [
-        for (final file in listed)
-          if (generatedFiles.containsKey(file.path)) file else ?read[file.path],
-      ];
       // A PR's as gh lists them, with its authors' names there, those
       // base..head holds alone: a list from before its base moved keeps
       // commits the base took.
@@ -3493,29 +3481,7 @@ final class ReviewService {
     final pathOf = <String, String>{};
     for (final (index, file) in files.indexed) {
       final path = source.pathOf(file.path);
-      // Its id from the path carrying its folder: the same change in two
-      // folders is two.
-      final ids = changeIdsOf(
-        DiffFile(
-          status: file.status,
-          path: path,
-          from: file.from == null ? null : source.pathOf(file.from!),
-          oldBlob: file.oldBlob,
-          newBlob: file.newBlob,
-          binary: file.binary,
-          hunks: file.hunks,
-        ),
-        lines: hasAlikeChanges(file)
-            ? _linesIn(
-                await _git.show(
-                      folder,
-                      file.status == 'D' ? source.base : source.at,
-                      file.path,
-                    ) ??
-                    '',
-              )
-            : null,
-      );
+      final ids = await _changeIdsIn(source, file);
       final blame = blamed[index];
       final changes = <ReviewChange>[];
       if (file.hunks.isEmpty) {
@@ -3630,26 +3596,281 @@ final class ReviewService {
     );
   }
 
-  /// Which of [files], of [source] read in [folder], are headed as
-  /// generated code ([GeneratedCode.headed]) at the end they're read at:
-  /// a removed one at its base, the others at the head.
-  Future<Set<String>> _headedIn(
-    String folder,
-    _Source source,
-    List<DiffFile> files,
-  ) async {
-    Future<Set<String>> at(String commit, bool removed) => _git.headedAt(
+  /// [source]'s files in review [pageId], [row] (S160; S159), as its diff
+  /// lists them: a chat's work's without another chat's ([_leftOutIn]),
+  /// those it left out; what its repository sets apart as generated code
+  /// ([_apartIn]), and those files, none of their lines read; and the
+  /// others with their hunks. What [_computeIn] blames, and Code's Work
+  /// counts ([_workCountOf]).
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<
+    ({
+      List<DiffFile> files,
+      Set<String> leftOut,
+      GeneratedCode generated,
+      List<DiffFile> apart,
+    })
+  >
+  _diffIn(int pageId, Review row, _Source source) async {
+    final folder = source.folder;
+    // Only a chat's work leaves another's files out.
+    final leftOut = row.source != ReviewSource.branch
+        ? const <String>{}
+        : _leftOut[pageId]?[folder] ??
+              await _leftOutIn(
+                _pages._rows[pageId]!.chatId,
+                (await _decisions.withSession(
+                  (session) =>
+                      Chat.db.findById(session, _pages._rows[pageId]!.chatId),
+                ))?.projectId,
+                folder,
+                source.base,
+                await _decisions.chatWork?.call(
+                      _pages._rows[pageId]!.chatId,
+                    ) ??
+                    ChatWork.none(),
+              );
+    bool kept(DiffFile file) =>
+        !leftOut.contains(file.path) &&
+        (file.from == null || !leftOut.contains(file.from));
+    // Its files first, none of their lines: a generated one's diff is read
+    // only as it opens ([generatedChange]).
+    final listed = [
+      for (final file in await _git.diff(
+        folder,
+        source.base,
+        source.at,
+        hunks: false,
+      ))
+        if (kept(file)) file,
+    ];
+    final (:generated, :apart) = await _apartIn(
+      folder,
+      base: source.base,
+      at: source.at,
+      paths: [for (final file in listed) file.path],
+      others: [for (final file in listed) ?file.from],
+    );
+    final apartFiles = [
+      for (final file in listed)
+        if (apart.contains(file.path)) file,
+    ];
+    final read = {
+      for (final file in await _git.diff(
+        folder,
+        source.base,
+        source.at,
+        paths: apartFiles.isEmpty
+            ? null
+            : [
+                ':/',
+                for (final file in apartFiles)
+                  for (final path in [file.path, ?file.from])
+                    ':(exclude,top,literal)$path',
+              ],
+      ))
+        file.path: file,
+    };
+    return (
+      files: [
+        for (final file in listed)
+          if (apart.contains(file.path)) file else ?read[file.path],
+      ],
+      leftOut: leftOut,
+      generated: generated,
+      apart: apartFiles,
+    );
+  }
+
+  /// Which of [paths], changed in [folder] from [base] to [at], are
+  /// generated code (S160): by the adapters the files at [at] switch on,
+  /// what every repository sets apart and its `.review.yaml` there
+  /// ([GeneratedCode]), or by the header their generator wrote in their
+  /// first lines ([GeneratedCode.headed]), read at [at], or at [base] for
+  /// one [at] doesn't hold. [others], as renamed files' paths at [base],
+  /// switch adapters on too.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<({GeneratedCode generated, Set<String> apart})> _apartIn(
+    String folder, {
+    required String base,
+    required String at,
+    required List<String> paths,
+    List<String> others = const [],
+  }) async {
+    final held = await _git.pathsAt(folder, at);
+    final generated = GeneratedCode.of(
+      [...held, ...paths, ...others],
+      review: await _git.show(folder, at, '.review.yaml'),
+    );
+    final present = held.toSet();
+    final rest = [
+      for (final path in paths)
+        if (!generated.holds(path)) path,
+    ];
+    Future<Set<String>> headedAt(String commit, bool there) => _git.headedAt(
       folder,
       commit,
       [
-        for (final file in files)
-          if ((file.status == 'D') == removed) file.path,
+        for (final path in rest)
+          if (present.contains(path) == there) path,
       ],
       pattern: GeneratedCode.headerPattern,
       within: GeneratedCode.headerLines,
     );
-    return {...await at(source.at, false), ...await at(source.base, true)};
+    final headed = {
+      ...await headedAt(at, true),
+      ...await headedAt(base, false),
+    };
+    return (
+      generated: generated,
+      apart: {
+        for (final path in paths)
+          if (generated.holds(path) || headed.contains(path)) path,
+      },
+    );
   }
+
+  /// The ids of [file]'s changes, read in [source]'s folder, by its path
+  /// carrying its folder's key: the same change in two folders is two
+  /// ([changeIdsOf]). Changes alike take the file's lines to tell them
+  /// apart, read at its end.
+  Future<List<String>> _changeIdsIn(_Source source, DiffFile file) async =>
+      changeIdsOf(
+        DiffFile(
+          status: file.status,
+          path: source.pathOf(file.path),
+          from: file.from == null ? null : source.pathOf(file.from!),
+          oldBlob: file.oldBlob,
+          newBlob: file.newBlob,
+          binary: file.binary,
+          hunks: file.hunks,
+        ),
+        lines: hasAlikeChanges(file)
+            ? _linesIn(
+                await _git.show(
+                      source.folder,
+                      file.status == 'D' ? source.base : source.at,
+                      file.path,
+                    ) ??
+                    '',
+              )
+            : null,
+      );
+
+  /// What Code's Work counts of review [pageId] (S159): its files,
+  /// generated code's left out (S160), and the lines they add and remove;
+  /// whether a change of theirs is left to mark, or a commit came since
+  /// your review; and whether a note's answer waits unread. From the review
+  /// as it was last read; else from its diffs and your marks, never blamed,
+  /// as blame stays for the review's own reading, and kept nowhere.
+  ///
+  /// Throws [AgentException] `invalid` when git can't read it.
+  Future<_WorkCount> _workCountOf(int pageId) => _inReview(pageId, () async {
+    final unread = await _answerUnread(pageId);
+    var files = 0;
+    var added = 0;
+    var removed = 0;
+    void count(List<ReviewLineKind> kinds) {
+      files++;
+      for (final kind in kinds) {
+        if (kind == ReviewLineKind.added) added++;
+        if (kind == ReviewLineKind.removed) removed++;
+      }
+    }
+
+    if (_read[pageId] case final read?) {
+      final state = await _stateOf(pageId);
+      for (final file in read.view.files) {
+        if (file.generated) continue;
+        count([
+          for (final change in file.changes)
+            for (final line in change.lines) line.kind,
+        ]);
+      }
+      return (
+        files: files,
+        added: added,
+        removed: removed,
+        left:
+            state.since.isNotEmpty ||
+            state.files.any((file) => file.group == ReviewGroup.toReview),
+        unread: unread,
+      );
+    }
+    final row = _rows[pageId]!;
+    final marked = {
+      for (final mark in await _decisions.withSession(
+        (session) =>
+            ReviewMark.db.find(session, where: (t) => t.pageId.equals(pageId)),
+      ))
+        mark.change,
+    };
+    var left = false;
+    try {
+      for (final source in _sourcesOf(pageId)) {
+        if (!source.shown) continue;
+        final diffs = await _diffIn(pageId, row, source);
+        final apart = {for (final file in diffs.apart) file.path};
+        for (final file in diffs.files) {
+          if (apart.contains(file.path)) continue;
+          count([
+            for (final hunk in file.hunks)
+              for (final line in hunk.lines) line.kind,
+          ]);
+          if (!left &&
+              (await _changeIdsIn(
+                source,
+                file,
+              )).any((id) => !marked.contains(id))) {
+            left = true;
+          }
+        }
+        final seen = _sourceNow(pageId, source.key)?.seenHead;
+        if (left || seen == null) continue;
+        var shas = [
+          for (final commit in await _git.commits(
+            source.folder,
+            source.base,
+            source.head,
+          ))
+            commit.sha,
+          ?source.uncommitted,
+        ];
+        // Where another chat's files are left out, so are the commits
+        // that changed none of its own.
+        if (diffs.leftOut.isNotEmpty) {
+          final own = {
+            for (final touching in (await _git.touchedBy(
+              source.folder,
+              source.range,
+              [
+                for (final file in diffs.files) ...[file.path, ?file.from],
+              ],
+            )).values)
+              ...touching,
+          };
+          shas = [
+            for (final sha in shas)
+              if (own.contains(sha)) sha,
+          ];
+        }
+        if ((await _git.notIn(source.folder, seen, shas)).isNotEmpty) {
+          left = true;
+        }
+      }
+    } on ReviewGitException catch (error) {
+      throw DecisionService._invalid('the review can\'t be read: $error');
+    }
+    return (
+      files: files,
+      added: added,
+      removed: removed,
+      left: left,
+      unread: unread,
+    );
+  });
 
   /// Which of [shas] wrote [file]'s lines over [range]: its added lines' by
   /// their numbers at the head, by blame; its removed lines' by their
@@ -4417,6 +4638,18 @@ typedef _Blamed = ({
   Map<int, String> added,
   Map<int, String> removed,
   List<String> touching,
+});
+
+/// What Code's Work counts of a review (S159; [ReviewService._workCountOf]):
+/// its files and their lines added and removed, generated code's left out;
+/// whether a change is left to mark or a commit came since your review;
+/// and whether a note's answer waits unread.
+typedef _WorkCount = ({
+  int files,
+  int added,
+  int removed,
+  bool left,
+  bool unread,
 });
 
 /// A note on a review's lines, as its thread keeps it.

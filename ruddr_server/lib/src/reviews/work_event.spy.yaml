@@ -1,5 +1,7 @@
 ### What `reviews.work` streams of a project's work (S130; SPEC §12.1): a
-### snapshot of its rows first, then each row that changes or goes.
+### snapshot of its rows first, the ones the server holds, stale or none
+### (S159), then each row that changes or goes as they're read again, and
+### `read` once that reading ends.
 class: WorkEvent
 fields:
   kind: WorkEventKind

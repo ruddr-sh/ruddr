@@ -16,7 +16,9 @@ import '../reviews/work_event_kind.dart' as _i9b8ep7f;
 import '../reviews/work_row.dart' as _id1jn0x8;
 
 /// What `reviews.work` streams of a project's work (S130; SPEC §12.1): a
-/// snapshot of its rows first, then each row that changes or goes.
+/// snapshot of its rows first, the ones the server holds, stale or none
+/// (S159), then each row that changes or goes as they're read again, and
+/// `read` once that reading ends.
 abstract class WorkEvent
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   WorkEvent._({

@@ -9,7 +9,8 @@ import 'server_backend_test.dart' show backendOver;
 
 // A project's work on the wire (A115; S130's `reviews.work`): its
 // snapshot's rows, each as Code draws it, then a row that changes, one that
-// goes, and a kind of row the app doesn't know yet.
+// goes, and a kind of row the app doesn't know yet; read once the server's
+// reading ends (S159).
 
 /// herdr's id on the server.
 const herdr = 3;
@@ -35,7 +36,7 @@ List<String> rowsOf(List<WorkRow> rows) => [
 void main() {
   group("Given the server watching herdr's work,", () {
     late FakeApi api;
-    late Heard<List<WorkRow>> work;
+    late Heard<WorkRows> work;
 
     setUp(() async {
       api = FakeApi();
@@ -94,12 +95,33 @@ void main() {
           ],
         ),
       );
-      final rows = await work.next;
+      final rows = (await work.next).rows;
 
       expect(rowsOf(rows), [
         'chat:31, chat, chat 31, page 41, faces 31, herdr-optimizer measure-tokens, herdr projects uncommitted, 4 +219 -1, waitingOnYou',
         'team:3, team, chat 3, page null, faces 3 32, herdr projects, A110, S125, 61 +3100 -240, toReview',
       ]);
+    });
+
+    test('when its snapshot comes, empty, '
+        'then the app has no row, not read yet.', () async {
+      api.workStreams[herdr]!.last.add(
+        wire.WorkEvent(kind: wire.WorkEventKind.snapshot, rows: []),
+      );
+      final told = await work.next;
+
+      expect([told.rows, told.read], [isEmpty, false]);
+    });
+
+    test('when its snapshot comes, empty, then its reading ends, '
+        'then the app has no row, read.', () async {
+      api.workStreams[herdr]!.last
+        ..add(wire.WorkEvent(kind: wire.WorkEventKind.snapshot, rows: []))
+        ..add(wire.WorkEvent(kind: wire.WorkEventKind.read));
+      await work.next;
+      final told = await work.next;
+
+      expect([told.rows, told.read], [isEmpty, true]);
     });
 
     test('when a row changes after its snapshot, '
@@ -184,7 +206,7 @@ void main() {
           ),
         );
       await work.next;
-      final rows = await work.next;
+      final rows = (await work.next).rows;
 
       expect(rowsOf(rows), [
         'chat:31, chat, chat 31, page 41, faces 31, herdr-optimizer measure-tokens, herdr projects uncommitted, 5 +230 -1, reviewed',
@@ -228,7 +250,7 @@ void main() {
         )
         ..add(wire.WorkEvent(kind: wire.WorkEventKind.removed, key: 'chat:31'));
       await work.next;
-      final rows = await work.next;
+      final rows = (await work.next).rows;
 
       expect([for (final row in rows) row.key], ['team:3']);
     });
@@ -266,7 +288,7 @@ void main() {
           ],
         ),
       );
-      final rows = await work.next;
+      final rows = (await work.next).rows;
 
       expect([for (final row in rows) row.key], ['chat:31']);
     });

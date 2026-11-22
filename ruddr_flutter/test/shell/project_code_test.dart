@@ -22,13 +22,16 @@ import '../support/pages.dart';
 import '../support/reviews.dart';
 import '../support/system.dart';
 import '../support/work_fixtures.dart';
-import 'projects_rail_test.dart' show projectView;
+import 'projects_rail_test.dart' show projectView, showView;
 
 // A project's Code (A115; review.md, *Round 3: where Review lives*; round 3
 // of design page 4, `#d-code`): among its views after Notes, counting the
 // work that waits on you; its Work, Find first, then each chat's and each
 // team's work in the three groups, Reviewed folded; a row opening its
 // review given the window, as a page of its chat, ‹ coming back to Code.
+// Its rows are kept in memory for the window's life, so Code reopens on
+// them before the server answers; with none yet, and the server's reading
+// not ended, it stands blank (S159).
 
 /// Code's Work, while it shows.
 Finder get codeWork => find.byType(ProjectWork);
@@ -530,6 +533,103 @@ void main() {
             ),
           );
         },
+      );
+    },
+  );
+
+  group(
+    "Given herdr with no work read yet, the server's reading of it going on, Projects open on herdr's Overview on the desktop,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () =>
+            backend = CodeWork.backend()
+              ..tellWork(Projects.herdr.id, const [], read: false),
+      );
+
+      testWidgets('when Code is clicked in its views, '
+          'then its Work stands blank, with no Find and no row.', (
+        tester,
+      ) async {
+        await startOnHerdr(tester, backend);
+
+        await openCode(tester);
+
+        expect(
+          [
+            codeWork.evaluate().length,
+            find
+                .descendant(of: codeWork, matching: find.byType(WorkFind))
+                .evaluate()
+                .length,
+            workListed(tester),
+          ],
+          [1, 0, isEmpty],
+        );
+      });
+
+      testWidgets(
+        'when Code is clicked in its views and the reading then ends with no work, '
+        'then its Work shows its Find alone.',
+        (tester) async {
+          await startOnHerdr(tester, backend);
+          await openCode(tester);
+
+          backend.tellWork(Projects.herdr.id, const []);
+          await letPageSettle(tester);
+
+          expect(
+            [
+              find
+                  .descendant(of: codeWork, matching: find.byType(WorkFind))
+                  .evaluate()
+                  .length,
+              workListed(tester),
+            ],
+            [1, isEmpty],
+          );
+        },
+      );
+    },
+  );
+
+  // The server's snapshot is held inside the tester's zone, where it can
+  // come while the test runs.
+  testWidgets(
+    "Given herdr's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, Code open on it on the desktop, "
+    "when the rail shows Chats, then Projects again, the server holding herdr's work, and Code is clicked, "
+    'then its Work lists the rows it last told, before the server answers, on a watch of its own.',
+    (tester) async {
+      final held = Completer<void>();
+      addTearDown(() {
+        if (!held.isCompleted) held.complete();
+      });
+      final backend = CodeWork.backend();
+      await startOnHerdr(tester, backend);
+      await openCode(tester);
+
+      await showView(tester, 'Chats');
+      backend.workHeld = held.future;
+      await showView(tester, 'Projects');
+      await openCode(tester);
+
+      expect(
+        [
+          workListed(tester),
+          backend.watchedWork.where((each) => each == Projects.herdr.id).length,
+        ],
+        [
+          [
+            'WAITING ON YOU 1',
+            'Optimizer / Claude · asks you to check its work / herdr-optimizer · measure-tokens / herdr · not committed / 4 files · +219 −1 / 15:40',
+            'TO REVIEW 2',
+            'Design pages / a team · 4 units / A110 / S125 / S128 / L167 / herdr · projects / 61 files · +3.1k −240 / now',
+            'Brief / Claude / herdr · not committed / 2 files · +14 −3 / 14:20',
+            'REVIEWED 1',
+          ],
+          2,
+        ],
       );
     },
   );

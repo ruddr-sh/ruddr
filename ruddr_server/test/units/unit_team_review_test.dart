@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../reviews/support/review_repos.dart' show HeldGit;
+import '../reviews/support/work_events.dart';
 import '../team/support/team_support.dart';
 import 'support/unit_world.dart';
 
@@ -646,18 +647,12 @@ void main() {
           'when the app follows its project\'s work, '
           'then Payments\'s team\'s row holds its face and its members\', S1 and S2, their three files and three lines added, to review.',
           () async {
-            final events = <WorkEvent>[];
-            final subscription = world.decisions.reviews
-                .work(world.chats.agents.chat(coordinator.chatId)!.projectId!)
-                .listen(events.add);
-            addTearDown(subscription.cancel);
-            await until(
-              () => events.isNotEmpty,
-              within: const Duration(seconds: 30),
+            final events = await followingWork(
+              world.decisions.reviews.work(
+                world.chats.agents.chat(coordinator.chatId)!.projectId!,
+              ),
             );
-            final row = events.first.rows!.singleWhere(
-              (row) => row.key == 'team:${coordinator.chatId}',
-            );
+            final row = rowsHeld(events)['team:${coordinator.chatId}']!;
 
             expect(
               [
@@ -675,6 +670,141 @@ void main() {
                 3,
                 0,
                 ReviewGroup.toReview,
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Payments\'s team, S1 handed in with a patch writing lib/hand.dart as "hand" and a new lib/schema.dart headed "GENERATED CODE - DO NOT MODIFY BY HAND", '
+      'and no review of theirs open,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+
+        setUpAll(() async {
+          final team = await teamNamed('Payments', settings: quietTeam);
+          final Teammate implementer;
+          (:world, :coordinator, :implementer, reviewer: _) = team;
+          await world.units.add(
+            coordinator.token,
+            member: 'server-implementer',
+            brief: briefOf('S1', 'Add the schema'),
+          );
+          await world.watchWith(implementer, 'unit S1 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S1',
+            await world.patchWriting(coordinator, {
+              'lib/hand.dart': 'hand\n',
+              'lib/schema.dart':
+                  '// GENERATED CODE - DO NOT MODIFY BY HAND\ngenerated\n',
+            }),
+          );
+        });
+
+        test(
+          'when the app follows its project\'s work, '
+          'then Payments\'s team\'s row counts lib/hand.dart alone, its one line added, as S1\'s review would, to review.',
+          () async {
+            final events = await followingWork(
+              world.decisions.reviews.work(
+                world.chats.agents.chat(coordinator.chatId)!.projectId!,
+              ),
+            );
+            final row = rowsHeld(events)['team:${coordinator.chatId}']!;
+
+            expect(
+              [row.units, row.files, row.added, row.removed, row.group],
+              [
+                ['S1'],
+                1,
+                1,
+                0,
+                ReviewGroup.toReview,
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Payments\'s team and Billing\'s, its coordinator in the same folder at the same HEAD, each with its own S1 handed in, '
+      'Payments\'s writing one.txt as "one", Billing\'s two.txt as "two" and three.txt as "three", their project\'s work read and left, and no review of theirs open,',
+      () {
+        late UnitWorld world;
+        late Teammate payments;
+        late Teammate billing;
+
+        setUpAll(() async {
+          final team = await teamNamed('Payments', settings: quietTeam);
+          final Teammate implementer;
+          (:world, coordinator: payments, :implementer, reviewer: _) = team;
+          billing = await coordinatorIn(
+            world.chats,
+            cwd: world.repositoryOf(payments),
+          );
+          await world.chats.agents.rename(billing.chatId, 'Billing');
+          final billingImplementer = await world.member(
+            billing,
+            'implementer',
+            name: 'server-implementer',
+          );
+          await world.member(billing, 'reviewer', name: 'server-reviewer');
+          for (final (coordinator, member, files) in [
+            (payments, implementer, {'one.txt': 'one\n'}),
+            (
+              billing,
+              billingImplementer,
+              {'two.txt': 'two\n', 'three.txt': 'three\n'},
+            ),
+          ]) {
+            await world.units.add(
+              coordinator.token,
+              member: 'server-implementer',
+              brief: briefOf('S1', 'Add the files'),
+            );
+            await world.watchWith(member, 'unit S1 is yours');
+            await handIn(
+              world,
+              member,
+              'S1',
+              await world.patchWriting(coordinator, files),
+            );
+          }
+          await world.decisions.reviews
+              .work(world.chats.agents.chat(payments.chatId)!.projectId!)
+              .takeWhile((event) => event.kind != WorkEventKind.read)
+              .toList();
+        });
+
+        test(
+          'when the app follows its project\'s work again, '
+          'then Payments\'s team\'s row counts its one file and line, and Billing\'s its two files and lines.',
+          () async {
+            final events = await followingWork(
+              world.decisions.reviews.work(
+                world.chats.agents.chat(payments.chatId)!.projectId!,
+              ),
+            );
+            final rows = rowsHeld(events);
+            final (paid, billed) = (
+              rows['team:${payments.chatId}']!,
+              rows['team:${billing.chatId}']!,
+            );
+
+            expect(
+              [
+                [paid.files, paid.added, paid.removed],
+                [billed.files, billed.added, billed.removed],
+              ],
+              [
+                [1, 1, 0],
+                [2, 2, 0],
               ],
             );
           },
@@ -1220,18 +1350,12 @@ void main() {
           'when the app follows its project\'s work, '
           'then Payments\'s team\'s row waits on you, and says so as Payments asked.',
           () async {
-            final events = <WorkEvent>[];
-            final subscription = world.decisions.reviews
-                .work(world.chats.agents.chat(coordinator.chatId)!.projectId!)
-                .listen(events.add);
-            addTearDown(subscription.cancel);
-            await until(
-              () => events.isNotEmpty,
-              within: const Duration(seconds: 30),
+            final events = await followingWork(
+              world.decisions.reviews.work(
+                world.chats.agents.chat(coordinator.chatId)!.projectId!,
+              ),
             );
-            final row = events.first.rows!.singleWhere(
-              (row) => row.key == 'team:${coordinator.chatId}',
-            );
+            final row = rowsHeld(events)['team:${coordinator.chatId}']!;
 
             expect(
               [row.group, row.waits],
