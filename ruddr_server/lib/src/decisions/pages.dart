@@ -839,6 +839,21 @@ final class PageService {
     return controller.stream;
   }
 
+  /// The pages chat [chatId] holds that its agent hasn't dropped (S166),
+  /// by id, in the order they were opened, once the rows kept were read: a
+  /// chat's model holds each of them, its card in the turn or not.
+  Future<List<int>> heldBy(int chatId) async {
+    await _decisions._read.future;
+    return [
+      for (final row in _rows.values)
+        if (row.chatId == chatId && row.droppedAt == null) row.id!,
+    ]..sort();
+  }
+
+  /// Page [pageId]'s row as the server holds it now (S166); null for none,
+  /// and before the rows kept were read.
+  Page? rowOf(int pageId) => _rows[pageId];
+
   /// The page of project [projectId] on [topic] whose question [question]
   /// is (S154), by id; null for a decision asked on no page.
   int? pageAsking(Decision question) {

@@ -162,7 +162,9 @@ abstract class ChatModelEvent
   /// turn: the chat's foot whole, in place of the one held, as it moved
   /// on: its newest page grew a page past what the server keeps, or its
   /// transcript switched. The decisions and pages it no longer holds go
-  /// with the old one; those it holds newly came before it.
+  /// with the old one, but for the pages the chat holds undropped, as
+  /// their rows last told say, and their questions (S166); those it
+  /// holds newly came before it.
   _izwcsi8h.ChatTurn? turn;
 
   /// items: items appended to the turn, oldest first, or in place of the
@@ -183,7 +185,11 @@ abstract class ChatModelEvent
   /// changes, and before the first items or turn that holds it.
   _i7j7082w.ChatDecision? decision;
 
-  /// page: one of the turn's pages as it stands now, as decision.
+  /// page: one of the model's pages as it stands now, as decision: one
+  /// the chat came to hold (S166), its card in the turn or not; and one
+  /// that left it, dropped or taken by another chat, told once more, its
+  /// row saying so, which then goes from the model unless the turn holds
+  /// its card or line.
   _i6yt8h2b.ChatPageState? page;
 
   /// draft: the chat's draft as stored, from any device: each write,

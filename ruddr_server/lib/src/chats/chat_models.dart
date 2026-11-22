@@ -381,16 +381,21 @@ final class ChatModels {
       ..seqs[_Kind.turn] = turn.seq
       ..modelIds = {for (final item in turn.value.turn.items) item.id};
     // Held from here on, so what moves of them meanwhile waits for the
-    // model, as no older than what it holds.
+    // model, as no older than what it holds: the turn's, then every other
+    // page the chat holds that its agent hasn't dropped (S166).
     final refs = _refsIn(turn.value.turn.items);
+    final held = await this.decisions?.pages.heldBy(chatId) ?? const <int>[];
     told
       ..decisions.addAll(refs.decisions)
-      ..pages.addAll(refs.pages);
+      ..pages.addAll(refs.pages)
+      ..own.addAll(held);
     final pages = <ChatPageState>[];
-    for (final pageId in refs.pages) {
+    for (final pageId in {...refs.pages, ...held}) {
       final page = await _pageOf(pageId);
       told.pageSeqs[pageId] = page.seq;
-      if (page.value case final page?) {
+      // One that left the chat before its read stays only as the turn's.
+      told.ownIf(chatId, pageId, page.value, read: true);
+      if (page.value case final page? when told.holdsPage(pageId)) {
         pages.add(page);
         told.decisions.addAll(page.questions);
       }
@@ -552,6 +557,13 @@ final class ChatModels {
     return _Seen(follow?.current, ++_seq);
   }
 
+  /// Whether [standing] is a page chat [chatId] holds, which its agent
+  /// hasn't dropped (S166).
+  static bool _isOwn(int chatId, ChatPageState? standing) =>
+      standing != null &&
+      standing.page.chatId == chatId &&
+      standing.page.droppedAt == null;
+
   /// The decisions and pages whose cards and lines [items] hold.
   static ({Set<int> decisions, Set<int> pages}) _refsIn(List<ChatItem> items) {
     final decisions = <int>{};
@@ -678,7 +690,11 @@ final class ChatModels {
   }
 
   void _onPage(int pageId) {
-    if (!_clients.any((client) => client.holdsPage(pageId))) return;
+    // One a turn holds, or one a listed chat holds now, its card in the
+    // turn or not (S166).
+    final row = decisions?.pages.rowOf(pageId);
+    final owned = row != null && row.droppedAt == null && _wanted(row.chatId);
+    if (!owned && !_clients.any((client) => client.holdsPage(pageId))) return;
     unawaited(
       _pageOf(pageId).then(
         (page) => _publish(_PageMoved(pageId, page.seq, page.value)),
@@ -777,7 +793,7 @@ final class _Client {
       told.values.any((chat) => chat.decisions.contains(decisionId));
 
   bool holdsPage(int pageId) =>
-      told.values.any((chat) => chat.pages.contains(pageId));
+      told.values.any((chat) => chat.holdsPage(pageId));
 
   /// Tells the chats listed now, then builds each one's model, the most
   /// recently active first, following what moves from now on.
@@ -886,21 +902,23 @@ final class _Client {
         for (final MapEntry(key: chatId, value: chat) in told.entries) {
           if (_concerns(chat, fact)) _toChat(chatId, fact);
         }
-      case _PageMoved(:final pageId):
+      case _PageMoved(:final pageId, :final standing):
         for (final MapEntry(key: chatId, value: chat) in told.entries) {
-          if (chat.pages.contains(pageId)) _toChat(chatId, fact);
+          if (chat.holdsPage(pageId) || ChatModels._isOwn(chatId, standing)) {
+            _toChat(chatId, fact);
+          }
         }
     }
   }
 
-  /// Whether [moved] is of [chat]'s turn: a decision it holds, or a new
+  /// Whether [moved] is of [chat]'s model: a decision it holds, or a new
   /// question of a page it holds.
   bool _concerns(_Told chat, _DecisionMoved moved) {
     if (chat.decisions.contains(moved.decisionId)) return true;
     final standing = moved.standing;
     if (standing == null) return false;
     final asks = models.decisions?.pages.pageAsking(standing.decision);
-    return asks != null && chat.pages.contains(asks);
+    return asks != null && chat.holdsPage(asks);
   }
 
   /// [fact] for chat [chatId]: told in its turn once its model went, kept
@@ -1027,12 +1045,16 @@ final class _Client {
           ),
         );
       case _PageMoved(:final pageId, :final seq, :final standing):
-        if (!chat.pages.contains(pageId) ||
+        if ((!chat.holdsPage(pageId) && !ChatModels._isOwn(chatId, standing)) ||
             seq <= (chat.pageSeqs[pageId] ?? -1)) {
           return;
         }
         chat.pageSeqs[pageId] = seq;
         if (standing == null) return;
+        // One the chat came to hold is told as one it holds; one that left
+        // it, dropped or taken by another, is told once more, its row
+        // saying so, and is followed no more unless the turn holds it.
+        chat.ownIf(chatId, pageId, standing);
         await _holdNew(chatId, chat, (
           decisions: standing.questions.toSet(),
           pages: const {},
@@ -1068,9 +1090,13 @@ final class _Client {
     final decisions = {...refs.decisions};
     final pages = <ChatPageState>[];
     for (final pageId in refs.pages) {
-      if (!chat.pages.add(pageId)) continue;
+      // One the model holds already, as the chat's own, went before.
+      final held = chat.holdsPage(pageId);
+      chat.pages.add(pageId);
+      if (held) continue;
       final page = await models._pageOf(pageId);
       chat.pageSeqs[pageId] = page.seq;
+      chat.ownIf(chatId, pageId, page.value);
       if (page.value case final page?) {
         pages.add(page);
         decisions.addAll(page.questions);
@@ -1123,9 +1149,36 @@ final class _Told {
   /// The map it told, which a change is told against.
   ChatMap? map;
 
-  /// The decisions and pages its turn holds, as told.
+  /// The decisions and pages its turn holds, as told, a page's questions
+  /// among the decisions.
   final decisions = <int>{};
   final pages = <int>{};
+
+  /// The pages the chat holds, which its agent hasn't dropped, as told
+  /// (S166): its model holds them, its turn's cards and lines of them or
+  /// not.
+  final own = <int>{};
+
+  /// Whether its model holds page [pageId]: one its turn holds, or one of
+  /// its chat's own.
+  bool holdsPage(int pageId) => pages.contains(pageId) || own.contains(pageId);
+
+  /// Holds page [pageId] as the chat's own while [standing], the page as
+  /// told, is one chat [chatId] holds undropped; else as the turn's alone.
+  /// A page unread holds as it was, unless [read] is its model's, which
+  /// holds none it couldn't read.
+  void ownIf(
+    int chatId,
+    int pageId,
+    ChatPageState? standing, {
+    bool read = false,
+  }) {
+    if (ChatModels._isOwn(chatId, standing)) {
+      own.add(pageId);
+    } else if (standing != null || read) {
+      own.remove(pageId);
+    }
+  }
 
   /// Where the reads it told stood, by what they read: none older goes.
   final seqs = <_Kind, int>{};

@@ -114,15 +114,19 @@ final class ModelWorld {
   /// its first event; cancelled after the test or group that opened it.
   ModelStream watch() => ModelStream(models.watch());
 
-  /// A coordinator [name] in a project of its own, its record holding
-  /// [lines] once its rail has read them, waited for until its row's latest
-  /// message is [last].
+  /// A coordinator [name] in a project of its own, or in the git
+  /// repository [repository]'s when given, its record holding [lines] once
+  /// its rail has read them, waited for until its row's latest message is
+  /// [last].
   Future<Teammate> chatWith(
     String name,
     List<String> lines, {
     required String last,
+    String? repository,
   }) async {
-    final chat = await world.coordinatorOf(name);
+    final chat = repository == null
+        ? await world.coordinatorOf(name)
+        : await world.coordinatorInRepository(repository);
     await world.recordFor(chat, lines, session: '$name-session');
     await waits.until(
       () => chats.list.rowOf(chat.chatId)?.latestMessage == last,

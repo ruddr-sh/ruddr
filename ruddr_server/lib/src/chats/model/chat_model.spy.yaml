@@ -9,8 +9,12 @@ fields:
   ### The decisions whose card or line the turn holds, and the questions
   ### of its pages, as each stands; exactly those.
   decisions: List<ChatDecision>
-  ### The pages whose card or line the turn holds, as each stands; exactly
-  ### those.
+  ### Its pages, as each stands; exactly those: the turn's, whose card or
+  ### line it holds, as its items hold them, then every other page the
+  ### chat holds that its agent hasn't dropped, in the order they were
+  ### opened (S166), whose cards stand above the turn. A page of the
+  ### turn's stays while it holds its card or line, dropped or held by
+  ### another chat as its row says.
   pages: List<ChatPageState>
   ### Its draft and its staged messages (SPEC §6; S118).
   draft: ChatDraft
