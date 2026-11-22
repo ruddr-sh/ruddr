@@ -19,6 +19,7 @@ String shapeOf(ThreadEntry entry) => switch (entry) {
   RunsOnLine(:final item) => 'runs on: ${item.id}',
   Attention(:final item) => 'attention: ${item.id}',
   DecisionCardPiece(:final item) => 'card: ${item.id}',
+  DecisionAnswerPiece(:final item) => 'answer card: ${item.id}',
   PageCardPiece(:final item) => 'page card: ${item.id}',
   ThreadLinePiece(:final item) => 'thread line: ${item.id}',
   NowLine(thinking: true) => 'now: thinking',
@@ -849,86 +850,9 @@ void main() {
   });
 
   test(
-    'Given the agent\'s words and a call, then your message and the agent\'s reply, '
-    'when the thread is drawn waiting for a turn\'s start, '
-    'then it begins at your message.',
-    () {
-      final at = DateTime(2026, 11, 6, 14, 40);
-
-      final items = [
-        AgentMessage(id: 'checking', at: at, text: 'Checking the reviews.'),
-        ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'ruddr agent ls'),
-        YourMessage(id: 'ask', at: at, text: 'Land S24 first, then S25.'),
-        AgentMessage(id: 'reply', at: at, text: 'Will do.'),
-      ];
-
-      final entries = entriesOf(items, waitsForStart: true);
-
-      expect(entries.map(shapeOf), ['yours: ask', 'agent: reply']);
-    },
-  );
-
-  test(
-    'Given a call and the agent\'s words, then a member\'s mail right after them and the agent\'s words in its turn, '
-    'when the thread is drawn waiting for a turn\'s start, '
-    'then it begins at the mail\'s run.',
-    () {
-      final at = DateTime(2026, 11, 6, 14, 40);
-
-      final items = [
-        ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'ruddr agent ls'),
-        AgentMessage(id: 'reply', at: at, text: 'Will do.'),
-        FromAgent(
-          id: 'mail',
-          at: at,
-          text: 'approved: A24 at 2ab2ed0300c8',
-          terminal: 't5',
-        ),
-        AgentMessage(id: 'words', at: at, text: 'A24 lands with S24.'),
-      ];
-
-      final entries = entriesOf(items, waitsForStart: true);
-
-      expect(entries.map(shapeOf), ['run: mail words']);
-    },
-  );
-
-  test(
-    'Given a call, a member\'s mail after it and the agent\'s words, an Allow? that waits and your message queued, '
-    'when the thread is drawn waiting for a turn\'s start, '
-    'then only the Allow? and your queued message are drawn.',
-    () {
-      final at = DateTime(2026, 11, 6, 14, 40);
-
-      final items = [
-        ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'ruddr agent ls'),
-        FromAgent(
-          id: 'mail',
-          at: at,
-          text: 'approved: A24 at 2ab2ed0300c8',
-          terminal: 't5',
-        ),
-        AgentMessage(id: 'words', at: at, text: 'A24 lands with S24.'),
-        Asked(
-          Approval(
-            id: 'push',
-            summary: 'git push origin light',
-            requestedAt: at,
-          ),
-        ),
-        YourMessage(id: 'later', at: at, text: 'And A25?', queued: true),
-      ];
-
-      final entries = entriesOf(items, waitsForStart: true);
-
-      expect(entries.map(shapeOf), ['attention: ask:push', 'yours: later']);
-    },
-  );
-
-  test(
     'Given a member\'s mail that starts a turn, the agent\'s words, the line for your note on P8 and the agent\'s words after it, '
     'when the thread is drawn from the chat\'s start, '
-    'then your note\'s line and the words after it are lines of the mail\'s run, as your note starts a turn you didn\'t start.',
+    'then your note is P8\'s compact card out of the mail\'s run, and the words after it a run, as your note starts a turn you didn\'t start.',
     () {
       final at = DateTime(2026, 11, 6, 14, 36);
 
@@ -946,14 +870,18 @@ void main() {
 
       final entries = entriesOf(items, fromStart: true);
 
-      expect(entries.map(shapeOf), ['run: mail a decision:8:n1 b']);
+      expect(entries.map(shapeOf), [
+        'run: mail a',
+        'answer card: decision:8:n1',
+        'run: b',
+      ]);
     },
   );
 
   test(
     'Given a member\'s mail that starts a turn, the agent\'s words, the line for your answer on P8 and the agent\'s words after it, '
     'when the thread is drawn from the chat\'s start, '
-    'then your answer\'s line and the words after it are lines of the mail\'s run, as your answer starts a turn you didn\'t start.',
+    'then your answer is P8\'s compact card out of the mail\'s run, and the words after it a run, as your answer starts a turn you didn\'t start.',
     () {
       final at = DateTime(2026, 11, 6, 14, 43);
 
@@ -971,14 +899,18 @@ void main() {
 
       final entries = entriesOf(items, fromStart: true);
 
-      expect(entries.map(shapeOf), ['run: mail a decision:8:n3 b']);
+      expect(entries.map(shapeOf), [
+        'run: mail a',
+        'answer card: decision:8:n3',
+        'run: b',
+      ]);
     },
   );
 
   test(
     'Given your message, the agent\'s call that waits for notes, the line for your note on P8 it waited for and the agent\'s words after it, '
     'when the thread is drawn from the chat\'s start, '
-    'then your note\'s line joins the call\'s run and the words are the agent\'s bubble, as the turn stays yours.',
+    'then your note is P8\'s compact card after the call\'s run, and the words the agent\'s bubble, as the turn stays yours.',
     () {
       final at = DateTime(2026, 11, 6, 14, 36);
 
@@ -998,7 +930,8 @@ void main() {
 
       expect(entries.map(shapeOf), [
         'yours: ask',
-        'run: watch decision:8:n1',
+        'run: watch',
+        'answer card: decision:8:n1',
         'agent: b',
       ]);
     },
@@ -1007,7 +940,7 @@ void main() {
   test(
     'Given a member\'s mail that starts a turn and the agent\'s words, the line for your note on P8, the agent\'s reply in its thread and its words, a second member\'s mail and the agent\'s words, and after them your message and the agent\'s reply, '
     'when the thread is drawn from the chat\'s start, '
-    'then everything before your message is one run, and your message and the reply to it are bubbles.',
+    'then everything before your message is runs around your note\'s compact card, and your message and the reply to it are bubbles.',
     () {
       final at = DateTime(2026, 11, 6, 14, 36);
 
@@ -1036,7 +969,9 @@ void main() {
       final entries = entriesOf(items, fromStart: true);
 
       expect(entries.map(shapeOf), [
-        'run: mail a decision:8:n1 reply b mail-2 c',
+        'run: mail a',
+        'answer card: decision:8:n1',
+        'run: reply b mail-2 c',
         'yours: next',
         'agent: d',
       ]);
@@ -1098,64 +1033,6 @@ void main() {
   );
 
   test(
-    'Given a page that begins inside a turn, with a call, the agent\'s words, the line for your note on P8 and the agent\'s words after it, '
-    'when the thread is drawn waiting for a turn\'s start, '
-    'then it starts at your note\'s line, a run with the words after it.',
-    () {
-      final at = DateTime(2026, 11, 6, 14, 36);
-
-      final items = [
-        ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'ls captures'),
-        AgentMessage(id: 'a', at: at, text: 'Two places for the window.'),
-        noteLineOn(at),
-        AgentMessage(id: 'b', at: at, text: 'Expand covers it.'),
-      ];
-
-      final entries = entriesOf(items, waitsForStart: true);
-
-      expect(entries.map(shapeOf), ['run: decision:8:n1 b']);
-    },
-  );
-
-  test(
-    'Given a page that begins inside a turn, with a call, the line for your note on P8 the agent read after it and the agent\'s words, '
-    'when the thread is drawn waiting for a turn\'s start, '
-    'then nothing is drawn yet, as a note read after a call starts no turn.',
-    () {
-      final at = DateTime(2026, 11, 6, 14, 36);
-
-      final items = [
-        ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'ls captures'),
-        noteLineOn(at),
-        AgentMessage(id: 'b', at: at, text: 'Expand covers it.'),
-      ];
-
-      final entries = entriesOf(items, waitsForStart: true);
-
-      expect(entries.map(shapeOf), isEmpty);
-    },
-  );
-
-  test(
-    'Given a page that begins inside a turn, with a call, the line for P8\'s patch and the agent\'s words, '
-    'when the thread is drawn waiting for a turn\'s start, '
-    'then nothing is drawn yet, as a patch\'s line starts no turn.',
-    () {
-      final at = DateTime(2026, 11, 6, 14, 38);
-
-      final items = [
-        ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'ls captures'),
-        patchLineOn(at),
-        AgentMessage(id: 'b', at: at, text: 'A drops Pop out.'),
-      ];
-
-      final entries = entriesOf(items, waitsForStart: true);
-
-      expect(entries.map(shapeOf), isEmpty);
-    },
-  );
-
-  test(
     'Given a member\'s mail that starts a turn, the agent\'s words, the line for your note on its page and the agent\'s words after it, '
     'when the thread is drawn from the chat\'s start, '
     'then your note\'s line and the words after it are lines of the mail\'s run, as your note starts a turn you didn\'t start.',
@@ -1196,42 +1073,8 @@ void main() {
   });
 
   test(
-    'Given a page that begins inside a turn, with a call, the line for the page\'s v2 and the agent\'s words, '
-    'when the thread is drawn waiting for a turn\'s start, '
-    'then nothing is drawn yet, as a version\'s line starts no turn.',
-    () {
-      final at = DateTime(2026, 11, 6, 14, 20);
-
-      final items = [
-        ToolCall(
-          id: 'publish',
-          at: at,
-          name: 'Bash',
-          summary: 'ruddr page publish',
-        ),
-        PageLine(
-          id: 'page:1:v2:3',
-          at: at,
-          page: const PageId(1),
-          entry: PageEntry(
-            kind: PageEntryKind.version,
-            at: at,
-            version: 2,
-            answers: const ['n1'],
-          ),
-        ),
-        AgentMessage(id: 'b', at: at, text: 'v2 answers your note.'),
-      ];
-
-      final entries = entriesOf(items, waitsForStart: true);
-
-      expect(entries.map(shapeOf), isEmpty);
-    },
-  );
-
-  test(
     'Given a page that begins with a member\'s mail and the agent\'s words, its lead saying the agent\'s words came last before it, in a turn of yours, '
-    'when the thread is drawn waiting for a turn\'s start, '
+    'when the thread is drawn, '
     'then the mail and the words are one run, as the mail starts a turn you didn\'t start.',
     () {
       final at = DateTime(2026, 11, 6, 14, 40);
@@ -1248,7 +1091,6 @@ void main() {
 
       final entries = entriesOf(
         items,
-        waitsForStart: true,
         lead: const PageLead(yours: true, turnEnded: true),
       );
 
@@ -1258,7 +1100,7 @@ void main() {
 
   test(
     'Given a page that begins with a member\'s mail and the agent\'s words, its lead saying a call came last before it, in a turn of yours, '
-    'when the thread is drawn waiting for a turn\'s start, '
+    'when the thread is drawn, '
     'then the words are a bubble after the mail\'s line, as the agent read the mail within your turn.',
     () {
       final at = DateTime(2026, 11, 6, 14, 40);
@@ -1275,7 +1117,6 @@ void main() {
 
       final entries = entriesOf(
         items,
-        waitsForStart: true,
         lead: const PageLead(yours: true, turnEnded: false),
       );
 
@@ -1284,37 +1125,8 @@ void main() {
   );
 
   test(
-    'Given a member\'s mail on a page that doesn\'t say where its turns stand, then the agent\'s call and words from a page whose lead says they are in a turn you didn\'t start, '
-    'when the thread is drawn waiting for a turn\'s start, '
-    'then only the call and the words are drawn, as one run.',
-    () {
-      final at = DateTime(2026, 11, 6, 14, 40);
-
-      final items = [
-        FromAgent(
-          id: 'mail',
-          at: at,
-          text: 'approved: A24 at 2ab2ed0300c8',
-          terminal: 't5',
-        ),
-        ToolCall(id: 'land', at: at, name: 'Bash', summary: 'git log -1'),
-        AgentMessage(id: 'words', at: at, text: 'A24 lands with S24.'),
-      ];
-
-      final entries = entriesOf(
-        items,
-        waitsForStart: true,
-        lead: const PageLead(yours: false, turnEnded: false),
-        untold: const {'mail'},
-      );
-
-      expect(entries.map(shapeOf), ['run: land words']);
-    },
-  );
-
-  test(
     'Given the agent\'s words on a page that doesn\'t say where its turns stand, then its call and words from a page whose lead says they are in a turn you didn\'t start, '
-    'when the thread is drawn no longer waiting for a turn\'s start, '
+    'when the thread is drawn, '
     'then the words before that page are a bubble, and that page\'s call and words one run.',
     () {
       final at = DateTime(2026, 11, 6, 14, 40);
@@ -1332,6 +1144,50 @@ void main() {
       );
 
       expect(entries.map(shapeOf), ['agent: planned', 'run: land words']);
+    },
+  );
+
+  test(
+    "Given Claude's message to its reviewer, which the window holds cut to its first line, "
+    "when the agents' CLI's answer to it comes, "
+    'then the message keeps where its whole text is.',
+    () {
+      final cut = TeamCall(
+        id: 'send',
+        at: DateTime(2026, 11, 6, 14, 13),
+        kind: TeamCallKind.sent,
+        text: 'Compare A and B for one-handed use.',
+        callId: 'call-send',
+        toName: 'reviewer',
+        wholeAt: 'search-send-whole',
+      );
+
+      final told = answeredBy(cut, {
+        'call-send': (refusal: 'not sent: reviewer is blocked', path: null),
+      });
+
+      expect(told.wholeAt, 'search-send-whole');
+    },
+  );
+
+  test(
+    "Given the agent's command still running, which the window holds cut to its first line, "
+    'when its result comes, '
+    'then the command keeps where its whole text is.',
+    () {
+      final cut = ToolCall(
+        id: 'run',
+        at: DateTime(2026, 11, 6, 14, 13),
+        name: 'Bash',
+        summary: 'dart test',
+        callId: 'call-run',
+        running: true,
+        wholeAt: 'search-run-whole',
+      );
+
+      final ended = answeredBy(cut, {'call-run': (refusal: null, path: null)});
+
+      expect(ended.wholeAt, 'search-run-whole');
     },
   );
 }

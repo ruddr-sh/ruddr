@@ -1,5 +1,6 @@
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/chat_model.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/thread_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -173,76 +174,24 @@ void main() {
     'when the page before brings the start and the refusal after it, '
     'then the start reads as refused, once.',
     () async {
-      final api = races.HeldPages()..hold = true;
+      final api = races.HeldPages()
+        ..pages[(2, null)] = wire.ChatPage(
+          items: [races.reply(20)],
+          before: 'c-1',
+        );
       final container = await races.openSearch(api);
       await races.bring(api, [startDesigner]);
-      await api.letIn(
-        0,
-        wire.ChatPage(items: [races.reply(20)], before: 'c-1'),
-      );
+      api.hold = true;
 
       final older = races.threadOf(container).loadOlder();
       await api.letIn(
-        1,
+        0,
         wire.ChatPage(items: [startDesigner, refusedDesigner]),
       );
       await older;
 
       expect(teamLinesIn(container).map((line) => line.refusal), [
         'refused: no role designer',
-      ]);
-    },
-  );
-
-  test(
-    "Given Search's thread showing Claude's start of a designer, and its newest page asked for again twice, "
-    'when both answers come in the order asked, each with the refusal on it and the start on the page before, '
-    'then the start reads as refused.',
-    () async {
-      final api = races.HeldPages()
-        ..pages[(2, null)] = wire.ChatPage(
-          items: [startDesigner, races.reply(20)],
-        );
-      final container = await races.openSearch(api);
-      api.hold = true;
-      await races.startOver(api);
-      await races.startOver(api);
-      final newest = wire.ChatPage(
-        items: [races.reply(20), refusedDesigner],
-        before: 'c-1',
-      );
-
-      await api.letIn(0, newest);
-      await api.letIn(1, newest);
-
-      expect(teamLinesIn(container).map((line) => line.refusal), [
-        'refused: no role designer',
-      ]);
-    },
-  );
-
-  test(
-    "Given Search's newest page asked for again, and a fuller take of Claude's start of a designer from its stream meanwhile, "
-    'when the page comes with the start as it was, and then the stream brings the refusal, '
-    'then the start reads as refused, in its fuller take.',
-    () async {
-      final api = races.HeldPages()
-        ..pages[(2, null)] = wire.ChatPage(
-          items: [startDesigner, races.reply(20)],
-        );
-      final container = await races.openSearch(api);
-      api.hold = true;
-      await races.startOver(api);
-      await races.bring(api, [fullerDesigner]);
-
-      await api.letIn(
-        0,
-        wire.ChatPage(items: [startDesigner, races.reply(20)]),
-      );
-      await races.bring(api, [refusedDesigner]);
-
-      expect(teamLinesIn(container).map((line) => (line.text, line.refusal)), [
-        (fullerDesigner.text, 'refused: no role designer'),
       ]);
     },
   );
@@ -441,6 +390,27 @@ void main() {
         (null, null),
         (ChatState.search.id, 'reviewer'),
       ]);
+    },
+  );
+
+  test(
+    "Given Search's turn with Claude's message to its reviewer, which the server holds cut to its first line, "
+    "when the app reads Search's model, "
+    'then the message keeps where its whole text is.',
+    () async {
+      final api = FakeApi()
+        ..pages[(2, null)] = wire.ChatPage(
+          items: [sendReviewer.copyWith(wholeAt: 'search-send-whole')],
+        );
+
+      final told = await backendOver(
+        api,
+      ).watchModels().firstWhere((change) => change is ChatModelWhole);
+
+      expect(
+        ((told as ChatModelWhole).model.turn.items.single as TeamCall).wholeAt,
+        'search-send-whole',
+      );
     },
   );
 }

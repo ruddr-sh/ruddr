@@ -5,7 +5,6 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/history_wait.dart' show HistoryOnItsWay;
-import 'package:ruddr_flutter/src/shell/newest_pages.dart' show fetchAfter;
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
@@ -104,11 +103,10 @@ Finder inThreadOf(Chat chat, String text) => find.descendant(
 double topOf(WidgetTester tester, Chat chat, String text) =>
     tester.getTopLeft(inThreadOf(chat, text)).dy;
 
-/// Starts the window on Search, and lets it fetch the active chats' pages.
+/// Starts the window on Search, its chats' models in.
 Future<void> startOnSearch(WidgetTester tester, FakeBackend backend) async {
   await pumpApp(tester, backend: backend);
   await showChat(tester, ChatState.search.id);
-  await tester.pump(fetchAfter);
   await deliver(tester);
 }
 

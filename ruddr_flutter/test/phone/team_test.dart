@@ -1,5 +1,6 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/phone/phone_page.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart';
@@ -23,10 +24,10 @@ ChatScreen shownScreen(WidgetTester tester) =>
 /// The chats of the phone's stack, Home's first, those under the one shown
 /// too.
 List<ChatId> stackedChats(WidgetTester tester) => [
-  for (final screen in tester.widgetList<ChatScreen>(
-    find.byType(ChatScreen, skipOffstage: false),
-  ))
-    screen.chat.id,
+  for (final screen in find.byType(ChatScreen, skipOffstage: false).evaluate())
+    // Not those kept hidden as you left their chats (A131).
+    if (ModalRoute.of(screen)?.settings case PhonePage(hidden: false))
+      (screen.widget as ChatScreen).chat.id,
 ];
 
 /// Opens the chat of Home's row [row] on the phone, with [chats], and taps

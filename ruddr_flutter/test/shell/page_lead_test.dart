@@ -1,18 +1,13 @@
-import 'dart:async';
-
 import 'package:ruddr_client/ruddr_client.dart' as wire;
-import 'package:ruddr_flutter/src/backend/reconnecting.dart' show backoff;
-import 'package:ruddr_flutter/src/shell/thread_view.dart' show ThreadView;
-import 'package:flutter/rendering.dart' show RenderSliver;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
 import '../support/fake_api.dart';
 import '../support/motion.dart';
-import 'from_agents_test.dart' show lineOf, tapLine;
+import 'from_agents_test.dart' show lineOf;
 import 'queue_test.dart' show inThread;
-import 'thread_end_test.dart' as ended;
+import '../support/retry_fix.dart' as ended;
 import 'thread_leave_test.dart' show threadScroll;
 import 'your_turns_test.dart' show bubbleOf;
 
@@ -161,32 +156,6 @@ final runPages = {
   'p4': mailTurnStart,
 };
 
-/// [pages], whose newest page ends a run of a turn the reviewer's mail
-/// started, with that run going on over 23 pages before it, longer than a
-/// short thread reads back on its own (L100): each, `<cursor>1` to
-/// `<cursor>23`, a call; then, from the chat's start, the page with the
-/// mail, `<cursor>24`.
-Map<String?, wire.ChatPage> longer(
-  Map<String?, wire.ChatPage> pages, {
-  required String cursor,
-}) => {
-  null: pages[null]!,
-  for (var page = 1; page <= 23; page++)
-    '$cursor$page': wire.ChatPage(
-      items: [
-        said(
-          '$cursor-call-$page',
-          wire.ChatItemKind.toolCall,
-          29 - page,
-          command: 'dart test part $page',
-        ),
-      ],
-      before: '$cursor${page + 1}',
-      lead: wire.ChatPageLead(yours: false, turnEnded: false, yourCalls: []),
-    ),
-  '${cursor}24': mailTurnStart,
-};
-
 /// Retry fix's pages under a folded run, by where they end: the newest, the
 /// last two calls of a run in a turn the reviewer's mail started, then
 /// twelve turns of yours, each your message and the agent's reply, more than
@@ -246,28 +215,10 @@ final fullPages = {
   'q4': mailTurnStart,
 };
 
-/// Retry fix's newest page once more than a page of the run of [runPages]
-/// came while the connection was down: two calls and the agent's words on
-/// them, after the page that was newest.
-final laterRun = wire.ChatPage(
-  items: [
-    said('retry-test', wire.ChatItemKind.toolCall, 50, command: 'dart test'),
-    said('format', wire.ChatItemKind.toolCall, 51, command: 'dart format .'),
-    said(
-      'formatted',
-      wire.ChatItemKind.assistantText,
-      52,
-      text: 'The retry code is formatted.',
-    ),
-  ],
-  before: 'between',
-  lead: wire.ChatPageLead(yours: false, turnEnded: true, yourCalls: []),
-);
-
 /// Where each page of Retry fix's the app read ends, in the order it asked.
 List<String?> pagesRead(FakeApi api) => [
   for (final call in api.calls)
-    if (call case ['page', 1, final String? before]) before,
+    if (call case ['history', 1, final String before]) before,
 ];
 
 /// Where [text] shows in the open chat's thread, or null while it doesn't.
@@ -294,53 +245,6 @@ Future<void> bring(WidgetTester tester, FakeApi api, wire.ChatItem item) async {
     wire.ChatEvent(kind: wire.ChatEventKind.items, items: [item]),
   );
   await deliver(tester);
-}
-
-/// Ends Retry fix's stream, as a dropped connection does, and lets it start
-/// over: the window opens it again after its first wait, and its resync
-/// comes, after which the thread reads its newest page again.
-Future<void> startOver(WidgetTester tester, FakeApi api) async {
-  unawaited(api.chats[1]!.last.close());
-  await tester.pump(backoff(0));
-  api.chats[1]!.last.add(wire.ChatEvent(kind: wire.ChatEventKind.resync));
-  await deliver(tester);
-}
-
-/// Has Retry fix's stream say Claude deletes the chat's history from [at],
-/// and lets the window take it.
-Future<void> expiresOn(WidgetTester tester, FakeApi api, DateTime at) async {
-  api.chats[1]!.last.add(
-    wire.ChatEvent(
-      kind: wire.ChatEventKind.historyExpiry,
-      historyExpiresAt: at,
-    ),
-  );
-  await deliver(tester);
-}
-
-/// How tall what the open chat's thread draws is: its scroll view's content
-/// as laid out.
-double drawnHeight(WidgetTester tester) => tester
-    .renderObject<RenderSliver>(
-      find.descendant(
-        of: find.byType(ThreadView),
-        matching: find.byType(SliverPadding),
-      ),
-    )
-    .geometry!
-    .scrollExtent;
-
-/// Makes the window as tall as the open chat's thread needs for what it
-/// draws, and [room] more, for the rest of the test.
-Future<void> fitWindow(WidgetTester tester, {required double room}) async {
-  final free = threadScroll(tester).viewportDimension - drawnHeight(tester);
-  final size = tester.view.physicalSize;
-  tester.view.physicalSize = Size(
-    size.width,
-    size.height - (free - room) * tester.view.devicePixelRatio,
-  );
-  addTearDown(tester.view.resetPhysicalSize);
-  await settle(tester);
 }
 
 void main() {
@@ -611,8 +515,8 @@ void main() {
   );
 
   testWidgets(
-    "Given Retry fix's newest page, the agent's call and last words in a turn the reviewer's mail started, as its lead says, and the four pages before it, none saying where its turns stand, as in a turn longer than the server scans: the agent's words and that mail, then three pages of calls, "
-    'when the chat opens, '
+    "Given Retry fix open on its newest page, the agent's call and last words in a turn the reviewer's mail started, as its lead says, and the four pages before it, none saying where its turns stand, as in a turn longer than the server scans: the agent's words and that mail, then three pages of calls, the last from the chat's start, "
+    'when you scroll up to its top, '
     "then the agent's words before the mail are a bubble.",
     (tester) async {
       final api = FakeApi()
@@ -664,330 +568,16 @@ void main() {
               command: 'grep -rn retry',
             ),
           ],
-          before: 'p5',
+          before: null,
           lead: null,
-        )
-        ..heldPages.add((1, 'p5'));
-
+        );
       await ended.openRetryFix(tester, api);
 
-      expect(bubbleOf(planned), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    "Given Retry fix open on its newest page, a call the agent runs in a turn the reviewer's mail started, as its lead says, and the four pages before it read, none saying where its turns stand, as in a turn longer than the server scans: the agent's words and that mail, then three pages of calls, "
-    "when the call ends, and the stream takes its line away with the agent's last words, "
-    "then the agent's words before the mail stay a bubble.",
-    (tester) async {
-      final api = FakeApi()
-        ..pages[(1, null)] = wire.ChatPage(
-          items: [
-            said(
-              'check',
-              wire.ChatItemKind.toolCall,
-              12,
-              command: 'dart test',
-            ).copyWith(running: true),
-          ],
-          before: 'older',
-          lead: wire.ChatPageLead(
-            yours: false,
-            turnEnded: false,
-            yourCalls: [],
-          ),
-        )
-        ..pages[(1, 'older')] = wire.ChatPage(
-          items: [
-            said('planned', wire.ChatItemKind.assistantText, 8, text: planned),
-            said('mail', wire.ChatItemKind.fromAgent, 10, text: reviewed),
-          ],
-          before: 'p2',
-          lead: null,
-        )
-        ..pages[(1, 'p2')] = wire.ChatPage(
-          items: [
-            said('fetch', wire.ChatItemKind.toolCall, 6, command: 'git fetch'),
-          ],
-          before: 'p3',
-          lead: null,
-        )
-        ..pages[(1, 'p3')] = wire.ChatPage(
-          items: [
-            said(
-              'status',
-              wire.ChatItemKind.toolCall,
-              4,
-              command: 'git status',
-            ),
-          ],
-          before: 'p4',
-          lead: null,
-        )
-        ..pages[(1, 'p4')] = wire.ChatPage(
-          items: [
-            said(
-              'grep',
-              wire.ChatItemKind.toolCall,
-              2,
-              command: 'grep -rn retry',
-            ),
-          ],
-          before: 'p5',
-          lead: null,
-        )
-        ..heldPages.add((1, 'p5'));
-      await ended.openRetryFix(tester, api);
-
-      api.chats[1]!.last.add(
-        wire.ChatEvent(
-          kind: wire.ChatEventKind.items,
-          removedIds: ['check'],
-          items: [
-            said('limited', wire.ChatItemKind.assistantText, 13, text: limited),
-          ],
-        ),
-      );
-      await deliver(tester);
+      final position = threadScroll(tester);
+      position.jumpTo(position.maxScrollExtent);
       await settle(tester);
 
       expect(bubbleOf(planned), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    "Given Retry fix open on its newest page, the agent's call and last words in a turn the reviewer's mail started, as its lead says, and the three pages before it read, none saying where its turns stand, as in a turn longer than the server scans: the agent's words, then two pages of calls, drawn as yours once none told the turn's start, "
-    'when its stream starts over, its newest page now ending with your next message, '
-    "then the agent's words before the run stay a bubble.",
-    (tester) async {
-      final check = said(
-        'check',
-        wire.ChatItemKind.toolCall,
-        12,
-        command: 'dart test',
-      );
-      final words = said(
-        'limited',
-        wire.ChatItemKind.assistantText,
-        13,
-        text: limited,
-      );
-      final api = FakeApi()
-        ..pages[(1, null)] = wire.ChatPage(
-          items: [check, words],
-          before: 'older',
-          lead: wire.ChatPageLead(
-            yours: false,
-            turnEnded: false,
-            yourCalls: [],
-          ),
-        )
-        ..pages[(1, 'older')] = wire.ChatPage(
-          items: [
-            said('planned', wire.ChatItemKind.assistantText, 8, text: planned),
-          ],
-          before: 'p2',
-          lead: null,
-        )
-        ..pages[(1, 'p2')] = wire.ChatPage(
-          items: [
-            said('fetch', wire.ChatItemKind.toolCall, 6, command: 'git fetch'),
-          ],
-          before: 'p3',
-          lead: null,
-        )
-        ..pages[(1, 'p3')] = wire.ChatPage(
-          items: [
-            said(
-              'status',
-              wire.ChatItemKind.toolCall,
-              4,
-              command: 'git status',
-            ),
-          ],
-          before: 'p4',
-          lead: null,
-        )
-        ..heldPages.add((1, 'p4'));
-      await ended.openRetryFix(tester, api);
-      api.pages[(1, null)] = wire.ChatPage(
-        items: [
-          check,
-          words,
-          said(
-            'cap',
-            wire.ChatItemKind.userText,
-            50,
-            text: 'Cap the wait at a minute too.',
-          ),
-        ],
-        before: 'older',
-        lead: wire.ChatPageLead(yours: false, turnEnded: false, yourCalls: []),
-      );
-
-      await startOver(tester, api);
-      await settle(tester);
-
-      expect(bubbleOf(planned), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    "Given Retry fix open on its newest page, which begins at the reviewer's mail after a turn longer than the server scans and says nothing of where its turns stand, the agent's call and last words after it, and the page before it on its way, "
-    "when its stream starts over, the agent's next words come meanwhile, and the newest page, from the call on, now says they are in the turn the mail started, "
-    "then the agent's next words are the line its run rests on.",
-    (tester) async {
-      final check = said(
-        'check',
-        wire.ChatItemKind.toolCall,
-        12,
-        command: 'dart test',
-      );
-      final words = said(
-        'limited',
-        wire.ChatItemKind.assistantText,
-        13,
-        text: limited,
-      );
-      final api = FakeApi()
-        ..pages[(1, null)] = wire.ChatPage(
-          items: [
-            said('mail', wire.ChatItemKind.fromAgent, 10, text: reviewed),
-            check,
-            words,
-          ],
-          before: 'mail',
-          lead: null,
-        )
-        ..heldPages.add((1, 'mail'));
-      await ended.openRetryFix(tester, api);
-
-      api.pages[(1, null)] = wire.ChatPage(
-        items: [
-          check,
-          words,
-          said(
-            'formatted',
-            wire.ChatItemKind.assistantText,
-            14,
-            text: 'The retry code is formatted.',
-          ),
-        ],
-        before: 'check',
-        lead: wire.ChatPageLead(yours: false, turnEnded: false, yourCalls: []),
-      );
-      await startOver(tester, api);
-      await settle(tester);
-
-      expect(lineOf('The retry code is formatted.'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    "Given Retry fix open on its newest page, the agent's words, from a server that says nothing of the pages' turns, and the two pages before it read, each a call, the words drawn as yours once none told a turn's start, "
-    "when its stream starts over, its newest page now ending with the reviewer's mail after those words, "
-    "then the agent's words stay a bubble.",
-    (tester) async {
-      final words = said(
-        'limited',
-        wire.ChatItemKind.assistantText,
-        13,
-        text: limited,
-      );
-      final api = FakeApi()
-        ..pages[(1, null)] = wire.ChatPage(items: [words], before: 'limited')
-        ..pages[(1, 'limited')] = wire.ChatPage(
-          items: [
-            said('fetch', wire.ChatItemKind.toolCall, 6, command: 'git fetch'),
-          ],
-          before: 'fetch',
-        )
-        ..pages[(1, 'fetch')] = wire.ChatPage(
-          items: [
-            said(
-              'status',
-              wire.ChatItemKind.toolCall,
-              4,
-              command: 'git status',
-            ),
-          ],
-          before: 'status',
-        )
-        ..heldPages.add((1, 'status'));
-      await ended.openRetryFix(tester, api);
-      api.pages[(1, null)] = wire.ChatPage(
-        items: [
-          words,
-          said('mail', wire.ChatItemKind.fromAgent, 20, text: reviewed),
-        ],
-        before: 'limited',
-      );
-
-      await startOver(tester, api);
-      await settle(tester);
-
-      expect(bubbleOf(limited), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    "Given Retry fix open, its newest page on its way inside a turn the reviewer's mail started on the page before it, from a server that says nothing of the page's turns, and the page before it held, "
-    'when the newest page comes, '
-    "then none of the turn's words shows.",
-    (tester) async {
-      final api = FakeApi()
-        ..pages[(1, null)] = mailTurnNewest(lead: null)
-        ..pages[(1, 'older')] = mailTurnStart
-        ..heldPages.addAll({(1, null), (1, 'older')});
-      await ended.openRetryFix(tester, api);
-
-      await letCome(tester, api, before: null);
-
-      expect(inThread(limited), findsNothing);
-    },
-  );
-
-  testWidgets(
-    "Given Retry fix's newest page, one run of the lines of a turn the reviewer's mail started, as its lead says, and the 23 pages before it more lines of that run, before the page with the mail, "
-    'when the chat opens, '
-    'then it reads the newest page and the 20 before it, no more.',
-    (tester) async {
-      final api = FakeApi();
-      for (final MapEntry(key: before, value: page) in longer(
-        runPages,
-        cursor: 'p',
-      ).entries) {
-        api.pages[(1, before)] = page;
-      }
-
-      await ended.openRetryFix(tester, api);
-
-      expect(pagesRead(api), [
-        null,
-        for (var page = 1; page <= 20; page++) 'p$page',
-      ]);
-    },
-  );
-
-  testWidgets(
-    "Given Retry fix open on its newest page, one run of the lines of a turn the reviewer's mail started, as its lead says, the 20 pages before it read and more lines of that run, as are the three before that, "
-    'when you open the run, '
-    'then it reads the page before those it read, no more.',
-    (tester) async {
-      final api = FakeApi();
-      for (final MapEntry(key: before, value: page) in longer(
-        runPages,
-        cursor: 'p',
-      ).entries) {
-        api.pages[(1, before)] = page;
-      }
-      await ended.openRetryFix(tester, api);
-      final read = pagesRead(api).length;
-
-      await tapLine(tester, limited);
-      await settle(tester);
-
-      expect(pagesRead(api).skip(read), ['p21']);
     },
   );
 
@@ -1020,59 +610,6 @@ void main() {
   );
 
   testWidgets(
-    "Given Retry fix open on its newest page, one run of the lines of a turn the reviewer's mail started, as its lead says, the 20 pages before it read and more lines of that run, as are the three before that, "
-    'when your message comes from its terminal, '
-    'then it reads the page before those it read, no more.',
-    (tester) async {
-      final api = FakeApi();
-      for (final MapEntry(key: before, value: page) in longer(
-        runPages,
-        cursor: 'p',
-      ).entries) {
-        api.pages[(1, before)] = page;
-      }
-      await ended.openRetryFix(tester, api);
-      final read = pagesRead(api).length;
-
-      await bring(
-        tester,
-        api,
-        said(
-          'cap',
-          wire.ChatItemKind.userText,
-          50,
-          text: 'Cap the wait at a minute too.',
-        ),
-      );
-      await settle(tester);
-
-      expect(pagesRead(api).skip(read), ['p21']);
-    },
-  );
-
-  testWidgets(
-    "Given Retry fix open on its newest page, one run of the lines of a turn the reviewer's mail started, as its lead says, the 20 pages before it read and more lines of that run, as are the three before that, "
-    'when its stream says Claude deletes its history from Nov 18, '
-    'then it reads the page before those it read, no more.',
-    (tester) async {
-      final api = FakeApi();
-      for (final MapEntry(key: before, value: page) in longer(
-        runPages,
-        cursor: 'p',
-      ).entries) {
-        api.pages[(1, before)] = page;
-      }
-      await ended.openRetryFix(tester, api);
-      final read = pagesRead(api).length;
-
-      await expiresOn(tester, api, DateTime.utc(2026, 11, 18, 9, 40));
-      await settle(tester);
-
-      expect(pagesRead(api).skip(read), ['p21']);
-    },
-  );
-
-  testWidgets(
     "Given Retry fix open on its newest page, more than the window holds of turns of yours under a folded run of a turn the reviewer's mail started, as its lead says, and the three pages before it more lines of that run, before the page with the mail, "
     'when you scroll up to its top, '
     "then it reads back through the run's pages to the chat's start.",
@@ -1087,38 +624,7 @@ void main() {
       position.jumpTo(position.maxScrollExtent);
       await settle(tester);
 
-      expect(pagesRead(api), [null, 'q1', 'q2', 'q3', 'q4']);
-    },
-  );
-
-  testWidgets(
-    "Given Retry fix open on its newest page, two turns of yours under a folded run of a turn the reviewer's mail started, as its lead says, in a window half a line taller than what it draws, the 20 pages before it read and more lines of that run, as are the three before that, before the page with the mail, "
-    'when its stream says Claude deletes its history from Nov 18, '
-    "then it reads back through the run's pages to the chat's start.",
-    (tester) async {
-      final api = FakeApi();
-      for (final MapEntry(key: before, value: page) in longer(
-        fullPages,
-        cursor: 'q',
-      ).entries) {
-        api.pages[(1, before)] = page;
-      }
-      // Of the newest page, the run's last two calls and your first two
-      // turns, whose window, as it fits them, is a desktop's (L122).
-      api.pages[(1, null)] = fullPages[null]!.copyWith(
-        items: fullPages[null]!.items.take(6).toList(),
-      );
-      await ended.openRetryFix(tester, api);
-      await fitWindow(
-        tester,
-        room: tester.getSize(lineOf('dart test')).height / 2,
-      );
-      final read = pagesRead(api).length;
-
-      await expiresOn(tester, api, DateTime.utc(2026, 11, 18, 9, 40));
-      await settle(tester);
-
-      expect(pagesRead(api).skip(read), ['q21', 'q22', 'q23', 'q24']);
+      expect(pagesRead(api), ['q1', 'q2', 'q3', 'q4']);
     },
   );
 
@@ -1143,31 +649,6 @@ void main() {
       await tester.pump(midMotion);
 
       expect(pagesRead(api).last, 'q2');
-    },
-  );
-
-  testWidgets(
-    "Given Retry fix open on its newest page, one run of the lines of a turn the reviewer's mail started, as its lead says, the 20 pages before it read and more lines of that run, as more than a page of that run comes while the connection is down, "
-    'when its stream starts over, '
-    'then it reads the newest page and the page before it.',
-    (tester) async {
-      final api = FakeApi();
-      for (final MapEntry(key: before, value: page) in longer(
-        runPages,
-        cursor: 'p',
-      ).entries) {
-        api.pages[(1, before)] = page;
-      }
-      await ended.openRetryFix(tester, api);
-      api
-        ..pages[(1, null)] = laterRun
-        ..pages[(1, 'between')] = runPages[null]!;
-      final read = pagesRead(api).length;
-
-      await startOver(tester, api);
-      await settle(tester);
-
-      expect(pagesRead(api).skip(read), [null, 'between']);
     },
   );
 }

@@ -64,17 +64,4 @@ void main() {
 
     expect(dartTestIn(container).running, isFalse);
   });
-
-  test("Given Search's thread opening, its newest page on its way, "
-      "when the stream brings dart test's result before the page comes in "
-      'with the call running on it, '
-      'then the call has ended.', () async {
-    final api = races.HeldPages()..hold = true;
-    final container = await races.openSearch(api);
-
-    await races.bring(api, [dartTestResult]);
-    await api.letIn(0, wire.ChatPage(items: [dartTest]));
-
-    expect(dartTestIn(container).running, isFalse);
-  });
 }

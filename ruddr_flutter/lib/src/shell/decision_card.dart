@@ -4,6 +4,8 @@ import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/chat.dart';
+import '../model/chat_model.dart';
 import '../model/decision.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
@@ -17,6 +19,7 @@ import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
+import 'chat_models.dart';
 import 'decision_field.dart';
 import 'decision_text.dart';
 import 'message_text.dart';
@@ -67,15 +70,22 @@ final pageQuestionProvider = Provider.family<bool, DecisionId>(
 /// decision opens the decision on its own screen over the chat
 /// ([openDecisionFromChat]). Until the window has read the decision, it draws
 /// nothing.
+/// first frame, never folded first and opened later; one neither holds
+/// draws nothing.
 class DecisionCardView extends ConsumerWidget {
   const DecisionCardView({
     super.key,
     required this.card,
+    required this.chat,
     required this.now,
     this.ringed = false,
   });
 
   final DecisionCard card;
+
+  /// The chat whose thread holds it.
+  final ChatId chat;
+
   final DateTime now;
 
   /// Whether it is ringed, as its decision's head went back to it
@@ -85,14 +95,9 @@ class DecisionCardView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final id = card.decision;
-    final decision = ref.watch(
-      decisionsProvider.select(
-        (decisions) =>
-            decisions.value?.where((each) => each.id == id).firstOrNull,
-      ),
-    );
-    final view = ref.watch(decisionViewProvider(id)).value;
-    if (decision == null || view == null) return const SizedBox.shrink();
+    final held = ref.watch(chatDecisionProvider((chat, id)));
+    if (held == null) return const SizedBox.shrink();
+    final ChatDecision(:decision, :view) = held;
     final palette = Palette.of(context);
     final check = decision.kind == DecisionKind.check;
     // Withdrawn, it folds as a settled one does (S83).
@@ -514,9 +519,17 @@ class _CardOption extends StatelessWidget {
 /// 2026-11-10: "a thread should not interrupt the folding of new events
 /// until my next message on the chat itself").
 class DecisionLineView extends ConsumerWidget {
-  const DecisionLineView({super.key, required this.line, this.resting = false});
+  const DecisionLineView({
+    super.key,
+    required this.line,
+    required this.chat,
+    this.resting = false,
+  });
 
   final DecisionLine line;
+
+  /// The chat whose thread holds it.
+  final ChatId chat;
 
   /// Whether it stands for its whole run, which it opens: a chevron takes
   /// its icon's place.
@@ -525,12 +538,15 @@ class DecisionLineView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final id = line.decision;
-    final decision = ref.watch(
-      decisionsProvider.select(
-        (decisions) =>
-            decisions.value?.where((each) => each.id == id).firstOrNull,
-      ),
-    );
+    final held = ref.watch(chatDecisionProvider((chat, id)));
+    final decision =
+        held?.decision ??
+        ref.watch(
+          decisionsProvider.select(
+            (decisions) =>
+                decisions.value?.where((each) => each.id == id).firstOrNull,
+          ),
+        );
     final code = decision?.codeLabel ?? 'the decision';
     // Its code, the decision's name, opens it, as its card's Open decision
     // does; resting, the line opens its run.
@@ -555,13 +571,7 @@ class DecisionLineView extends ConsumerWidget {
           what: 'You answered $code',
           link: code,
           onLink: open,
-          detail: InfoDetail.plain(
-            _picked(
-              decision,
-              entry.options,
-              ref.watch(decisionViewProvider(id)).value,
-            ),
-          ),
+          detail: InfoDetail.plain(picked(decision, entry.options, held?.view)),
         );
       case DecisionEntryKind.patch:
         return InfoLineRow(
@@ -586,10 +596,11 @@ class DecisionLineView extends ConsumerWidget {
     }
   }
 
-  /// What an answer of [options] picked, as its line says it: one option
+  /// What an answer of [options] picked, as its line and its compact card
+  /// say it: one option
   /// with its title as [view] has it, several by their numbers, none, or a
   /// check's answer given, Done or Approved.
-  static String _picked(
+  static String picked(
     Decision? decision,
     List<String> options,
     DecisionView? view,
@@ -606,5 +617,107 @@ class DecisionLineView extends ConsumerWidget {
       return title == null ? option : '$option · $title';
     }
     return options.join(', ');
+  }
+}
+
+/// Your answer or your note on a decision, as the decision's compact card
+/// where you gave it (L196; decisions.md, *The agent settles*): its
+/// question, then your line as a run draws it ([DecisionLineView]), as
+/// `You answered P8 · A · Docked` or your note with its words, then Settled
+/// with the option chosen once it's settled. It stands alone, never folding
+/// into a run, and a click on it opens the decision. It draws as its chat's
+/// model holds the decision, or a page of its history read (A131).
+class DecisionAnswerCard extends ConsumerWidget {
+  const DecisionAnswerCard({
+    super.key,
+    required this.line,
+    required this.chat,
+    this.ringed = false,
+  });
+
+  final DecisionLine line;
+
+  /// The chat whose thread holds it.
+  final ChatId chat;
+
+  /// Whether it is ringed, as its decision's head went back to it.
+  final bool ringed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final id = line.decision;
+    final held = ref.watch(chatDecisionProvider((chat, id)));
+    if (held == null) return const SizedBox.shrink();
+    final ChatDecision(:decision, :view) = held;
+    final palette = Palette.of(context);
+    final settled =
+        decision.state == DecisionState.settled ||
+        decision.state == DecisionState.built ||
+        decision.state == DecisionState.withdrawn;
+    void open() => openDecisionFromChat(context, ref, id);
+    return Align(
+      alignment: Alignment.topLeft,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: Sizes.of(context).cardWidth),
+        child: CardRing(
+          on: ringed,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: open,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: palette.surface,
+                  borderRadius: BorderRadius.circular(Radii.float),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                      child: MessageLine(
+                        view.question,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          height: 1.35,
+                          color: palette.ink,
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: DecisionLineView(line: line, chat: chat),
+                    ),
+                    CardFoot(
+                      child: settled
+                          ? Row(
+                              key: const ValueKey('settled'),
+                              children: [
+                                Flexible(
+                                  // Where it stands, in short: the line
+                                  // above says what you answered.
+                                  child: DecisionPill(
+                                    words: settledStandsOf(decision),
+                                    look:
+                                        decision.state ==
+                                            DecisionState.withdrawn
+                                        ? DecisionStands.answered
+                                        : DecisionStands.done,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : const SizedBox.shrink(key: ValueKey('open')),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

@@ -369,8 +369,11 @@ class _PagePaneState extends ConsumerState<PagePane>
     ref.listenManual(pageViewProvider(widget.page), (last, next) {
       if (next.value case final view?) {
         // A version that came while its view was kept loads where you
-        // were under the well, as one that opens down the page does.
-        if (_kept) {
+        // were under the well, as one that opens down the page does. What
+        // the page showed before, which a watch read again gives while the
+        // new one comes, as one a chat's view kept out of sight held
+        // (A131), is no version that came: it waits for that one.
+        if (_kept && !next.isLoading) {
           _kept = false;
           if (view.version != _shown) _cover();
         }

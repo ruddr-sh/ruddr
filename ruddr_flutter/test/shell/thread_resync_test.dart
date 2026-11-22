@@ -5,7 +5,6 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/thread_state.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -274,7 +273,7 @@ void main() {
 
   test('Given Search open, '
       'when the agent\'s transcript switches, '
-      'then the thread reads its newest page again.', () async {
+      'then the thread takes its turn whole again.', () async {
     final backend = RestartingBackend(
       threads: {
         search: [message(1)],
@@ -286,24 +285,5 @@ void main() {
     await backend.tell(search, const ThreadChange(reread: true));
 
     expect(idsIn(container, search), ['m1', 'm2']);
-  });
-
-  test('Given Search open, '
-      'when its stream ends on the server\'s error, '
-      'then the error is reported.', () async {
-    final reported = <Object>[];
-    final report = FlutterError.onError;
-    FlutterError.onError = (details) => reported.add(details.exception);
-    addTearDown(() => FlutterError.onError = report);
-    final backend = RestartingBackend(
-      threads: {
-        search: [message(1)],
-      },
-    );
-    await openThread(backend, search);
-
-    await backend.fail(search, StateError('chat 2 is not on the server'));
-
-    expect(reported, [isA<StateError>()]);
   });
 }

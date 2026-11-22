@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
@@ -11,6 +13,10 @@ class PhonePage extends Page<void> {
     required super.key,
     this.duration = Duration.zero,
     this.opaque = true,
+    this.hidden = false,
+    this.slides = true,
+    this.onHidden,
+    this.onBack,
     required this.child,
   });
 
@@ -25,7 +31,38 @@ class PhonePage extends Page<void> {
   /// Back takes the screen off.
   final bool opaque;
 
+  /// Whether it is kept out of sight (A131): it goes as Back would take it
+  /// off, sliding out, or at once as another screen takes its place
+  /// ([slides]), and stays where it stands, hidden: still, unseen, taking
+  /// no key or tap. As it shows again it slides in from there, as it did
+  /// the first time, or shows at once under another sliding in.
+  final bool hidden;
+
+  /// Whether it slides as it is hidden or shows again; else at once.
+  final bool slides;
+
+  /// Told once it has slid out of sight.
+  final VoidCallback? onHidden;
+
+  /// What Back does on it in place of taking it off, as it is kept once it
+  /// goes ([hidden]): told what Back took off, as the navigator's
+  /// `onDidRemovePage` is. While null, Back takes it off.
+  final void Function(Page<Object?> page)? onBack;
+
   final Widget child;
+
+  /// It, hidden ([hidden]): sliding out, then told [onHidden], when it
+  /// [slides]; else at once.
+  PhonePage hide({required bool slides, VoidCallback? onHidden}) => PhonePage(
+    key: key!,
+    duration: duration,
+    opaque: opaque,
+    hidden: true,
+    slides: slides,
+    onHidden: onHidden,
+    onBack: onBack,
+    child: child,
+  );
 
   @override
   Route<void> createRoute(BuildContext context) => _PhoneRoute(this);
@@ -77,6 +114,9 @@ class _PhoneRoute extends PageRoute<void> {
     });
   }
 
+  /// Whether it is kept out of sight as its page has it ([PhonePage.hidden]).
+  var _hidden = false;
+
   @override
   void changedInternalState() {
     super.changedInternalState();
@@ -85,6 +125,47 @@ class _PhoneRoute extends PageRoute<void> {
     controller
       ?..duration = _page.duration
       ..reverseDuration = _page.duration;
+    _hide(_page.hidden);
+  }
+
+  /// Hides it, or shows it again, as its page has it (A131).
+  void _hide(bool hidden) {
+    final controller = this.controller;
+    if (hidden == _hidden || controller == null) return;
+    _hidden = hidden;
+    if (hidden) {
+      // What's under it shows as it goes, and once it has gone.
+      overlayEntries.first.opaque = false;
+      if (_page.slides && !controller.isDismissed) {
+        final onHidden = _page.onHidden;
+        controller.reverse().whenCompleteOrCancel(() {
+          if (_hidden && controller.isDismissed) onHidden?.call();
+        });
+      } else {
+        controller.value = 0;
+      }
+    } else if (_page.slides) {
+      unawaited(controller.forward());
+    } else {
+      controller.value = 1;
+    }
+  }
+
+  @override
+  RoutePopDisposition get popDisposition {
+    final own = super.popDisposition;
+    if (_page.onBack == null || own != RoutePopDisposition.pop) return own;
+    // Hidden, Back goes past it; else it is what Back takes off, kept.
+    return _hidden ? RoutePopDisposition.bubble : RoutePopDisposition.doNotPop;
+  }
+
+  @override
+  void onPopInvokedWithResult(bool didPop, void result) {
+    final kept =
+        popDisposition == RoutePopDisposition.doNotPop &&
+        super.popDisposition == RoutePopDisposition.pop;
+    super.onPopInvokedWithResult(didPop, result);
+    if (!didPop && kept) _page.onBack?.call(_page);
   }
 
   @override
@@ -104,9 +185,27 @@ class _PhoneRoute extends PageRoute<void> {
     // Once a screen has slid in over it, it is out of sight, as it goes on
     // there while that screen leaves it running ([PhonePage.opaque]).
     offstage: secondaryAnimation.isCompleted,
-    child: SlideTransition(
-      position: _fromTheRight.animate(_sliding ??= Motion.curved(animation)),
-      child: child,
+    child: ListenableBuilder(
+      listenable: animation,
+      // Kept, once it has gone it is still and unseen, and as it goes it
+      // takes no key or tap (A131).
+      builder: (context, child) {
+        final out = _hidden && animation.isDismissed;
+        return Offstage(
+          offstage: out,
+          child: TickerMode(
+            enabled: !out,
+            child: ExcludeFocus(
+              excluding: _hidden,
+              child: IgnorePointer(ignoring: _hidden, child: child),
+            ),
+          ),
+        );
+      },
+      child: SlideTransition(
+        position: _fromTheRight.animate(_sliding ??= Motion.curved(animation)),
+        child: child,
+      ),
     ),
   );
 

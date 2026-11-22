@@ -673,24 +673,23 @@ ReviewFile? nextFileLeft(Review review, String path, Set<String> marked) {
 /// What [review] is called on its bar, its card and its row: a chat's
 /// work's, Its work (round 3 of design page 4); a PR's title, else its
 /// branch.
-String reviewTitleOf(Review review) =>
+String reviewTitleOf(ReviewHead review) =>
     review.ofWork ? 'Its work' : review.title ?? review.branch;
 
 /// What follows its title given the window: a chat's work's folders and
 /// files, as `2 folders · 4 files`; a team's units and files, as
 /// `4 units in flight · 61 files` (S131), generated code's files left out
 /// (S160); else its head and how many commits, as `74271bd · 15 commits`.
-String reviewHeadOf(Review review) {
-  final files = review.files.where((file) => !file.generated).length;
+String reviewHeadOf(ReviewHead review) {
   if (review.ofTeam) {
-    return '${_count(review.units.length, 'unit')} in flight · '
-        '${_count(files, 'file')}';
+    return '${_count(review.unitCount, 'unit')} in flight · '
+        '${_count(review.fileCount, 'file')}';
   }
   if (review.ofWork) {
-    return '${foldersLabel(review.folders.length)} · '
-        '${_count(files, 'file')}';
+    return '${foldersLabel(review.folderCount)} · '
+        '${_count(review.fileCount, 'file')}';
   }
-  return '${shortSha(review.head)} · ${_count(review.commits.length, 'commit')}';
+  return '${shortSha(review.head)} · ${_count(review.commitCount, 'commit')}';
 }
 
 /// What a chat's work says of a file or a folder holding changes not

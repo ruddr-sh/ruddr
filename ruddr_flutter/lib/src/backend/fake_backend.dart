@@ -11,6 +11,7 @@ import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
 import '../model/chat_map.dart';
+import '../model/chat_model.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/files.dart';
@@ -40,6 +41,7 @@ class FakeBackend implements Backend {
     Map<ChatId, List<ChatThread>> chatThreads = const {},
     Map<ChatThreadId, List<ThreadItem>> threadItems = const {},
     this.pageSize = 50,
+    int? threadPageSize,
     this.folders = const {},
     Map<ChatId, DateTime> expiries = const {},
     this.roleFiles = shippedRoles,
@@ -81,7 +83,8 @@ class FakeBackend implements Backend {
     List<FoundRepository> found = const [],
     List<ProjectFolder> newProjectFolders = const [],
     this.home = '/home/you',
-  }) : _found = List.unmodifiable(found),
+  }) : threadPageSize = threadPageSize ?? pageSize,
+       _found = List.unmodifiable(found),
        _newProjectFolders = List.unmodifiable(newProjectFolders),
        projectRoles = {
          for (final MapEntry(:key, :value) in projectRoles.entries)
@@ -176,6 +179,10 @@ class FakeBackend implements Backend {
 
   /// How many items a page holds.
   final int pageSize;
+
+  /// How many items a page of a chat's thread holds ([threadPage]):
+  /// [pageSize] unless given.
+  final int threadPageSize;
 
   /// What the next read of a chat's thread waits for before the server
   /// answers it, by chat, as a read the server takes its time with; none
@@ -440,6 +447,380 @@ class FakeBackend implements Backend {
     );
   }
 
+  /// How many times the chats' models were watched.
+  var modelWatches = 0;
+
+  /// The pages of each chat's history read, by the cursor each ends at, in
+  /// order.
+  final historyRead = <ChatId, List<String>>{};
+
+  /// Each chat whose model was read whole, in order ([model]).
+  final modelsRead = <ChatId>[];
+
+  /// Reads of a chat's model that wait for their future before they
+  /// answer, by the chat: each is taken by the next read.
+  final modelReadsWait = <ChatId, Future<void>>{};
+
+  /// Each item read whole, by its chat and where it is, in order.
+  final itemsRead = <(ChatId, String)>[];
+
+  /// Each state block read whole, by its chat, in order.
+  final blocksRead = <(ChatId, String)>[];
+
+  /// The chats in the list, as the models' stream lists them: none
+  /// archived, in the list's order.
+  List<ChatId> get _listed => [
+    for (final chat in _chats)
+      if (!chat.archived) chat.id,
+    // A chat this backend knows by its thread alone is listed too.
+    for (final chat in _threads.keys)
+      if (!_chats.any((each) => each.id == chat)) chat,
+  ];
+
+  /// The items a page of [chat]'s thread can hold: no message queued and no
+  /// line only the live tail brings (SPEC §12.3).
+  List<ThreadItem> _paged(ChatId chat) => [
+    for (final item in _threads[chat] ?? const <ThreadItem>[])
+      if ((item is! YourMessage || !item.queued) &&
+          (item is! Notice || !item.live))
+        item,
+  ];
+
+  /// [chat]'s turn as the server keeps it (S151, S154): its newest page,
+  /// back to where its turn began, as the server reads back until a
+  /// page's lead is told, then the messages queued now.
+  ThreadPage turnOf(ChatId chat) {
+    final items = _paged(chat);
+    var start = math.max(0, items.length - pageSize);
+    while (start > 0 && items[start] is! YourMessage) {
+      start--;
+    }
+    return ThreadPage(
+      items: List.unmodifiable([
+        ...items.skip(start),
+        for (final item in _threads[chat] ?? const <ThreadItem>[])
+          if (item case YourMessage(queued: true)) item,
+      ]),
+      before: start == 0 ? null : '$start',
+      lead: start == 0 ? null : const PageLead(yours: true, turnEnded: true),
+    );
+  }
+
+  /// The decisions [items] hold, by a card or a line, and those asked on
+  /// the pages they hold, as they stand: each with its view, or with one
+  /// made of its row where none is set.
+  Map<DecisionId, ChatDecision> _decisionsIn(List<ThreadItem> items) {
+    final ids = <DecisionId>{
+      for (final item in items)
+        if (item
+            case DecisionCard(:final decision) || DecisionLine(:final decision))
+          decision,
+      for (final page in _pagesIn(items).values) ...page.questions,
+    };
+    return {
+      for (final id in ids)
+        if (_decisions.where((each) => each.id == id).firstOrNull
+            case final decision?)
+          id: ChatDecision(
+            decision,
+            _views[id] ??
+                DecisionView(version: decision.latestVersion, blocks: const []),
+          ),
+    };
+  }
+
+  /// The pages [items] hold, by a card or a line, as they stand.
+  Map<PageId, ChatPageState> _pagesIn(List<ThreadItem> items) {
+    final ids = <PageId>{
+      for (final item in items)
+        if (item case PageCard(:final page) || PageLine(:final page)) page,
+    };
+    return {
+      for (final id in ids)
+        if (_pages.where((each) => each.id == id).firstOrNull case final page?)
+          id: ChatPageState(
+            page,
+            view: _pageViews[id],
+            questions: [
+              for (final decision in _decisions)
+                if (decision.open &&
+                    decision.onPage &&
+                    decision.project == page.project &&
+                    decision.topic == page.topic)
+                  decision.id,
+            ],
+            review: page.review ? _reviews[id] : null,
+          ),
+    };
+  }
+
+  /// [chat]'s model as the server keeps it now.
+  ChatModel modelOf(ChatId chat) {
+    final turn = turnOf(chat);
+    return ChatModel(
+      chat: chat,
+      turn: turn,
+      decisions: _decisionsIn(turn.items),
+      pages: _pagesIn(turn.items),
+      draft: _drafts[chat],
+      map: chatMaps[chat],
+      state: _states[chat],
+      threads: threadsOf(chat),
+      expiry: _expiries.containsKey(chat)
+          ? HistoryExpiry(_expiries[chat])
+          : null,
+    );
+  }
+
+  /// The models' streams open now, each told [drop] to start again.
+  final _modelStreams = <void Function()>{};
+
+  /// What the test tells every models' stream ([tellModels]).
+  final _toldModels = StreamController<ChatModelChange>.broadcast(sync: true);
+
+  /// Tells [change] on every stream of the chats' models, after what they
+  /// told so far, in the order the test tells them: as the server tells a
+  /// listing's models and what changed in each between them (S154).
+  void tellModels(ChatModelChange change) => _toldModels.add(change);
+
+  /// Drops every stream of the chats' models, which opens again at once
+  /// with the list and every model whole, as after a lost connection.
+  Future<void> dropModels() async {
+    for (final drop in [..._modelStreams]) {
+      drop();
+    }
+  }
+
+  @override
+  Stream<ChatModelChange> watchModels() => Stream.multi((listener) {
+    modelWatches++;
+    var listed = <ChatId>[];
+    // The decisions and pages each chat's model was told as they stood.
+    final told =
+        <ChatId, (Map<DecisionId, ChatDecision>, Map<PageId, ChatPageState>)>{};
+    // Each listed chat's own stream, whose changes its model takes.
+    final tails = <ChatId, StreamSubscription<ThreadChange>>{};
+    late void Function(ChatId chat) tellHeld;
+    void follow(ChatId chat) {
+      tails.remove(chat)?.cancel();
+      tails[chat] = watchThread(chat).listen(
+        (change) {
+          // Its start the model whole told already.
+          if (change.start && !change.resync) return;
+          // Started over after a drop, the stream's model comes whole
+          // again, with the messages queued now, as the server tells it.
+          if (change.resync && change.reread) {
+            final model = modelOf(chat);
+            told[chat] = (model.decisions, model.pages);
+            final items = [
+              for (final item in model.turn.items)
+                if (item is! YourMessage || !item.queued) item,
+            ];
+            // The lines of Allow?s that went meanwhile are in the turn
+            // where they went, by their time, as the server keeps them; one
+            // older than the turn isn't.
+            for (final line in change.lines) {
+              if (items.firstOrNull case final first?
+                  when line.at.isBefore(first.at)) {
+                continue;
+              }
+              if (items.any((item) => item.id == line.id)) continue;
+              final after = items.indexWhere(
+                (item) => item.at.isAfter(line.at),
+              );
+              items.insert(after < 0 ? items.length : after, line);
+            }
+            listener.add(
+              ChatModelWhole(
+                model.copyWith(
+                  turn: ThreadPage(
+                    items: List.unmodifiable([...items, ...change.items]),
+                    before: model.turn.before,
+                    answers: model.turn.answers,
+                    lead: model.turn.lead,
+                  ),
+                ),
+              ),
+            );
+            return;
+          }
+          // Its transcript switched, its turn comes whole again, as the
+          // server tells it.
+          if (change.reread) {
+            tellHeld(chat);
+            // What it brought or took away comes first, as the server's tail
+            // tells it, then the turn whole.
+            if (change.items.isNotEmpty || change.gone.isNotEmpty) {
+              listener.add(
+                ChatThreadChanged(
+                  chat,
+                  ThreadChange(items: change.items, gone: change.gone),
+                ),
+              );
+            }
+            listener.add(ChatTurnMoved(chat, turnOf(chat)));
+            return;
+          }
+          tellHeld(chat);
+          listener.add(ChatThreadChanged(chat, change));
+        },
+        // A chat's stream that ends tells its model nothing more.
+        onError: (Object _) {},
+      );
+    }
+
+    void list() {
+      listed = _listed;
+      listener.add(ChatsListed(List.unmodifiable(listed)));
+      told.clear();
+      for (final chat in listed) {
+        final model = modelOf(chat);
+        told[chat] = (model.decisions, model.pages);
+        listener.add(ChatModelWhole(model));
+      }
+      for (final chat in [...tails.keys]) {
+        if (!listed.contains(chat)) tails.remove(chat)?.cancel();
+      }
+      for (final chat in listed) {
+        follow(chat);
+      }
+    }
+
+    // What a chat's turn holds that changed since its model was told: each
+    // decision and page as it stands now, before what holds it.
+    tellHeld = (chat) {
+      final (decisions, pages) = told[chat] ?? (const {}, const {});
+      final turn = turnOf(chat);
+      final now = (_decisionsIn(turn.items), _pagesIn(turn.items));
+      for (final MapEntry(key: id, value: held) in now.$1.entries) {
+        final was = decisions[id];
+        if (was == null ||
+            was.decision != held.decision ||
+            !identical(was.view, held.view)) {
+          listener.add(ChatDecisionChanged(chat, held));
+        }
+      }
+      for (final MapEntry(key: id, value: held) in now.$2.entries) {
+        final was = pages[id];
+        if (was == null ||
+            was.page != held.page ||
+            !identical(was.view, held.view) ||
+            !identical(was.review, held.review) ||
+            !listEquals(was.questions, held.questions)) {
+          listener.add(ChatPageChanged(chat, held));
+        }
+      }
+      told[chat] = now;
+    };
+
+    void tellEveryHeld() {
+      for (final chat in listed) {
+        tellHeld(chat);
+      }
+    }
+
+    list();
+    final subscriptions = [
+      _toldModels.stream.listen(listener.add),
+      _changes.stream.listen((_) {
+        final now = _listed;
+        for (final chat in listed) {
+          if (now.contains(chat)) continue;
+          tails.remove(chat)?.cancel();
+          listener.add(ChatModelGone(chat));
+        }
+        for (final chat in now) {
+          if (listed.contains(chat)) continue;
+          final model = modelOf(chat);
+          told[chat] = (model.decisions, model.pages);
+          listener.add(ChatModelWhole(model));
+          follow(chat);
+        }
+        listed = now;
+      }),
+      _decisionChanges.stream.listen((_) => tellEveryHeld()),
+      _viewChanges.stream.listen((_) => tellEveryHeld()),
+      _pageChanges.stream.listen((_) => tellEveryHeld()),
+      _pageViewChanges.stream.listen((_) => tellEveryHeld()),
+      _reviewChanges.stream.listen((_) => tellEveryHeld()),
+      _stateChanges.stream.listen((change) {
+        if (listed.contains(change.$1)) {
+          listener.add(ChatStateChanged(change.$1, change.$2));
+        }
+      }),
+      _threadsChanged.stream.listen((chat) {
+        if (listed.contains(chat)) {
+          listener.add(ChatThreadsChanged(chat, threadsOf(chat)));
+        }
+      }),
+    ];
+    void drop() {
+      listener.add(const ChatModelsDropped());
+      list();
+    }
+
+    _modelStreams.add(drop);
+    listener.onCancel = () {
+      _modelStreams.remove(drop);
+      for (final tail in tails.values) {
+        tail.cancel();
+      }
+      for (final subscription in subscriptions) {
+        subscription.cancel();
+      }
+    };
+  });
+
+  /// One this backend doesn't have is refused, as the server refuses it.
+  @override
+  Future<ChatModel> model(ChatId chat) async {
+    modelsRead.add(chat);
+    if (modelReadsWait.remove(chat) case final wait?) await wait;
+    if (!_chats.any((each) => each.id == chat)) {
+      throw Refused('No such chat.');
+    }
+    return modelOf(chat);
+  }
+
+  /// It reads the page that ends there ([page]), and holds the decisions
+  /// and pages its items hold.
+  @override
+  Future<ChatHistory> history(ChatId chat, String before) async {
+    (historyRead[chat] ??= []).add(before);
+    final read = await page(chat, before: before);
+    return ChatHistory(
+      read,
+      decisions: _decisionsIn(read.items),
+      pages: _pagesIn(read.items),
+    );
+  }
+
+  /// Each item's whole, by its chat and where it is, which [item] reads:
+  /// an item the thread holds cut names it ([ThreadItem.wholeAt]).
+  final wholeItems = <(ChatId, String), ThreadItem>{};
+
+  /// A place this backend has no whole of is refused, as one whose line no
+  /// longer holds it is.
+  @override
+  Future<ThreadItem> item(ChatId chat, String wholeAt) async {
+    itemsRead.add((chat, wholeAt));
+    return wholeItems[(chat, wholeAt)] ??
+        (throw Refused('No such item: its line is gone.'));
+  }
+
+  /// Each state block's whole, by its chat and its id, where the model
+  /// holds it with its newest line alone: what [stateBlock] reads.
+  final wholeBlocks = <(ChatId, String), StateBlock>{};
+
+  @override
+  Future<StateBlock> stateBlock(ChatId chat, String id) async {
+    blocksRead.add((chat, id));
+    if (wholeBlocks[(chat, id)] case final whole?) return whole;
+    final held = stateOf(chat).blockOf(id);
+    if (held == null) throw StateError('no block $id in chat ${chat.value}');
+    return held;
+  }
+
   @override
   Stream<ThreadChange> watchThread(ChatId chat) {
     return Stream.multi((listener) {
@@ -499,6 +880,12 @@ class FakeBackend implements Backend {
     ));
   }
 
+  /// [chat]'s turn read again, as the server reads it when a new turn
+  /// starts: its model's turn moves on to the newest, as [turnOf] gives it,
+  /// and lets go of the decisions and pages the turn before held.
+  void turnMoves(ChatId chat) =>
+      _writes.add((chat, const ThreadChange(reread: true)));
+
   /// The threads you started, in order: the chat, your words, the title
   /// you gave and the item it started from.
   final threadsStarted =
@@ -545,7 +932,7 @@ class FakeBackend implements Backend {
         if (item is! YourMessage || !item.queued) item,
     ];
     final end = before == null ? items.length : int.parse(before);
-    final start = math.max(0, end - pageSize);
+    final start = math.max(0, end - threadPageSize);
     return ThreadPage(
       items: List.unmodifiable(items.sublist(start, end)),
       before: start == 0 ? null : '$start',

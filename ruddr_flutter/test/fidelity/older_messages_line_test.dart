@@ -39,7 +39,10 @@ Future<void> drawThread(WidgetTester tester, Brightness brightness) async {
 /// messages drawn and the page before them on its way, for half a second.
 Future<void> drawCard(WidgetTester tester, Brightness brightness) async {
   setSystemBrightness(tester, brightness);
-  await startThreaded(tester, ThreadedBackend(pageSize: 2)..holdOlderPages());
+  await startThreaded(
+    tester,
+    ThreadedBackend(threadPageSize: 2)..holdOlderPages(),
+  );
   await settle(tester);
   await tester.tap(pillOf(Threaded.context));
   await tester.pump();

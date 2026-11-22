@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/decision_card.dart';
 import 'package:ruddr_flutter/src/shell/info_run.dart';
 import 'package:ruddr_flutter/src/shell/live_line.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
@@ -385,32 +386,6 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Given Search\'s newest page of ten in the middle of a turn the implementer\'s mail started, the page before it held, '
-    'when the chat opens, '
-    'then none of the turn\'s words shows.',
-    (tester) async {
-      await pumpApp(
-        tester,
-        backend: HeldOlderPages(
-          chats: ChatState.atRest,
-          threads: {ChatState.search.id: implementersTurn},
-          pageSize: 10,
-        ),
-      );
-
-      await showChat(tester, ChatState.search.id);
-
-      expect(
-        find.descendant(
-          of: find.byType(ThreadView),
-          matching: find.textContaining('the patch applies'),
-        ),
-        findsNothing,
-      );
-    },
-  );
-
   group(
     'Given Search at work, its newest page of ten in the middle of a turn the implementer\'s mail started, the page before it held, your message queued and an Allow? waiting,',
     () {
@@ -496,28 +471,6 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Given Search\'s newest three pages of four in the middle of a turn the implementer\'s mail started, the pages before them held, '
-    'when the chat opens, '
-    'then the agent\'s words show on the page, as in a turn of yours.',
-    (tester) async {
-      await pumpApp(
-        tester,
-        backend: HeldOlderPages(
-          chats: ChatState.atRest,
-          threads: {ChatState.search.id: implementersTurn},
-          pageSize: 4,
-          comes: 2,
-        ),
-      );
-
-      await showChat(tester, ChatState.search.id);
-      await settle(tester);
-
-      expect(bubbleOf('Step 7: the patch applies on 7e618d0.'), findsOneWidget);
-    },
-  );
-
   group(
     "Given Design pages at rest after P8's card, the prototyper's mail and the coordinator's words on it, your note on P8 typed in after those words, and the coordinator's reply in P8's thread with its words on it,",
     () {
@@ -573,19 +526,30 @@ void main() {
         },
       );
 
-      testWidgets('when you open its run, '
-          "then your note's line is a line of it.", (tester) async {
+      testWidgets('when the chat shows, '
+          "then your note stands as P8's compact card, out of the run.", (
+        tester,
+      ) async {
         await showChatOn(tester, backend, DecisionsPage.designPages.id);
 
-        await tapLine(tester, DecisionsPage.repliedWords);
-
-        final run = find.ancestor(
-          of: lineOf(DecisionsPage.repliedWords),
-          matching: find.byType(InfoRun),
-        );
         expect(
-          find.descendant(of: run, matching: lineOf('Your note on P8 · A')),
-          findsOneWidget,
+          (
+            card: find
+                .descendant(
+                  of: find.byType(DecisionAnswerCard),
+                  matching: lineOf('Your note on P8 · A'),
+                )
+                .evaluate()
+                .length,
+            run: find
+                .descendant(
+                  of: find.byType(InfoRun),
+                  matching: lineOf('Your note on P8 · A'),
+                )
+                .evaluate()
+                .length,
+          ),
+          (card: 1, run: 0),
         );
       });
 

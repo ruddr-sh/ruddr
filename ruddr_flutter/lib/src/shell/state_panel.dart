@@ -572,7 +572,7 @@ class _Pills extends StatelessWidget {
 /// An item of the list: its row, and under it, while it's open, its
 /// history, its thread of questions and, while it's open work, the field
 /// to ask about it, opening and folding in place.
-class _Item extends StatelessWidget {
+class _Item extends ConsumerWidget {
   const _Item({
     super.key,
     required this.chat,
@@ -593,34 +593,70 @@ class _Item extends StatelessWidget {
   final VoidCallback onRead;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      StateRow(
-        chat: chat,
-        block: block,
-        unread: unread,
-        open: historyOpen,
-        now: now,
-        onTap: onTap,
-        onRead: onRead,
-      ),
-      Fold(
-        child: historyOpen
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  StateHistory(lines: block.lines, now: now),
-                  if (block.thread.isNotEmpty)
-                    _Thread(chat: chat, thread: block.thread),
-                  if (block.droppedAt == null && block.kind.isWork)
-                    _Ask(chat: chat.id, block: block),
-                ],
-              )
-            : null,
-      ),
-    ],
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Open, its history and its thread read whole as they come, its newest
+    // line standing meanwhile (S154).
+    final whole = historyOpen
+        ? ref.watch(stateBlockProvider((chat.id, block.id))).value
+        : null;
+    final thread = whole?.thread ?? block.thread;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StateRow(
+          chat: chat,
+          block: block,
+          unread: unread,
+          open: historyOpen,
+          now: now,
+          onTap: onTap,
+          onRead: onRead,
+        ),
+        Fold(
+          child: historyOpen
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    StateHistory(lines: whole?.lines ?? block.lines, now: now),
+                    if (thread.isNotEmpty) _Thread(chat: chat, thread: thread),
+                    if (block.droppedAt == null && block.kind.isWork)
+                      _Ask(chat: chat.id, block: block),
+                  ],
+                )
+              : null,
+        ),
+      ],
+    );
+  }
+}
+
+/// [block]'s history, as a unit's sheet shows its item's on the phone:
+/// read whole as it shows, its newest line standing meanwhile (S154).
+class ItemHistory extends ConsumerWidget {
+  const ItemHistory({
+    super.key,
+    required this.chat,
+    required this.block,
+    required this.now,
+    required this.titleAt,
+  });
+
+  /// The chat whose state holds it.
+  final ChatId chat;
+  final StateBlock block;
+  final DateTime now;
+
+  /// Where its item's title starts, from its left ([StateHistory.titleAt]).
+  final double titleAt;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lines =
+        ref.watch(stateBlockProvider((chat, block.id))).value?.lines ??
+        block.lines;
+    if (lines.isEmpty) return const SizedBox.shrink();
+    return StateHistory(lines: lines, now: now, titleAt: titleAt);
+  }
 }
 
 /// An item's row (the page's `.r`): its marker, its title and its line, a

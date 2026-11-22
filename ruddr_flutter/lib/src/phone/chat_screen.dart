@@ -126,7 +126,13 @@ class ChatScreen extends ConsumerWidget {
     // back as the room its team's faces leave them moves; its title stands
     // in it with none, so that it stays itself as its first door comes.
     Widget onTheLine(Widget name) => oneLine
-        ? NameAndDoors(gap: 2, glides: true, name: name, doors: doors)
+        ? NameAndDoors(
+            gap: 2,
+            glides: true,
+            phone: true,
+            name: name,
+            doors: doors,
+          )
         : name;
     final appBar = PhoneAppBar(
       onBack: () => Navigator.of(context).maybePop(),

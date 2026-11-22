@@ -9,7 +9,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
 import 'queue_test.dart' as queue;
-import 'thread_end_test.dart' as ended;
+import '../support/retry_fix.dart' as ended;
 
 /// What you queued for Design pages' agent.
 const words = 'And the same in dark theme.';

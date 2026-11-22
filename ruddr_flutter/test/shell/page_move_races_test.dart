@@ -70,28 +70,6 @@ void main() {
   });
 
   test(
-    "Given Search's newest page on its way after the stream started over, holding its page's card taken at 14:02, "
-    "when the stream brings the page's move to chat 3 at 14:20 before that page comes, "
-    "then the move's line alone stands in the card's place.",
-    () async {
-      final api = HeldPages()
-        ..pages[(2, null)] = wire.ChatPage(
-          items: [reply(1), cardOf(2), reply(3)],
-        );
-      final container = await openSearch(api);
-      api.hold = true;
-      await startOver(api);
-
-      await bring(api, [
-        moveOf('page:1:move', from: 2, to: 3, movedAt: 20, standsAt: 2),
-      ]);
-      await api.letIn(0, wire.ChatPage(items: [reply(1), cardOf(2), reply(3)]));
-
-      expect(idsIn(container), ['m1', 'page:1:move', 'm3']);
-    },
-  );
-
-  test(
     "Given Search's older page on its way, holding its page's card taken at 14:02 between replies at 14:01 and 14:03, "
     "when the stream brings the page's move to chat 3 at 14:20 before that page comes, "
     "then the move's line alone stands in the card's place, between those replies.",
@@ -137,39 +115,6 @@ void main() {
         'page:1',
         'page:1:move2',
       ]);
-    },
-  );
-
-  test(
-    "Given Search's newest page on its way after the stream started over, holding its page's card taken at 14:02, "
-    'when the stream brings the page moving to chat 3 at 14:20 and coming back at 14:30 before that page comes, '
-    'then the card it took back at 14:30 stays where it stood, after the line of the move away.',
-    () async {
-      final api = HeldPages()
-        ..pages[(2, null)] = wire.ChatPage(
-          items: [reply(1), cardOf(2), reply(3)],
-        );
-      final container = await openSearch(api);
-      api.hold = true;
-      await startOver(api);
-
-      await bring(api, [
-        moveOf('page:1:move', from: 2, to: 3, movedAt: 20, standsAt: 2),
-      ]);
-      await bring(api, [
-        cardOf(30),
-        moveOf('page:1:move2', from: 3, to: 2, movedAt: 30, standsAt: 30),
-      ]);
-      await api.letIn(0, wire.ChatPage(items: [reply(1), cardOf(2), reply(3)]));
-
-      expect(idsIn(container), [
-        'm1',
-        'page:1:move',
-        'm3',
-        'page:1',
-        'page:1:move2',
-      ]);
-      expect(cardIn(container).at, DateTime.utc(2026, 11, 6, 14, 30));
     },
   );
 

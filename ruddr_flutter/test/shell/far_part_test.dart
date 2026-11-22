@@ -22,7 +22,7 @@ ThreadItem yours(int n) => YourMessage(id: 'm$n', at: hour(n), text: 'M $n');
 /// cursor `'n'`, the newest by none, each saying your turn stands open, and
 /// its map with a stretch for each.
 class EightPages extends RestartingBackend {
-  EightPages() {
+  EightPages() : super(threads: const {search: []}) {
     for (var n = 0; n < 8; n++) {
       pages[n == 7 ? null : '$n'] = ThreadPage(
         items: [yours(n)],
@@ -48,6 +48,10 @@ class EightPages extends RestartingBackend {
   @override
   Future<ThreadPage> page(ChatId chat, {String? before}) async =>
       pages[before]!;
+
+  /// Its turn, as its model holds it: the newest page.
+  @override
+  ThreadPage turnOf(ChatId chat) => pages[null]!;
 }
 
 /// Search open on [backend], its map read.

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/decision.dart' show DecisionState;
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
@@ -45,7 +46,51 @@ String doorsOf(WidgetTester tester) {
   return placed.map((door) => door.$2).join(', ');
 }
 
+/// How Pages, on the open chat's screen, stands in each of the next
+/// [frames] frames: `named`, `icon` for its icon alone, or `none` when the
+/// screen has no Pages door.
+Future<List<String>> pagesDoorIn(
+  WidgetTester tester, {
+  required int frames,
+}) async => [
+  for (var frame = 0; frame < frames; frame++)
+    await tester.pump(const Duration(milliseconds: 16)).then((_) {
+      final door = onScreen(doorTo(PanelKind.pages));
+      if (door.evaluate().isEmpty) return 'none';
+      final named = find
+          .descendant(of: door, matching: find.text(PanelKind.pages.label))
+          .hitTestable();
+      return named.evaluate().isEmpty ? 'icon' : 'named';
+    }),
+];
+
 void main() {
+  testWidgets(
+    'Given Conflict resolution v2 on the phone, with its team of eight, which leaves its doors their icons alone, three pages, two threads and its decision settled, open, '
+    'when its decision comes to wait on you, '
+    'then every frame draws its doors as their icons, as its width alone says, Decisions counting the decision in the end.',
+    (tester) async {
+      final backend = PhoneHead.backend(
+        team: 8,
+        doors: PhoneHead.allDoors,
+      )..decisions = [PhoneHead.restart.copyWith(state: DecisionState.settled)];
+      await openTheChat(tester, backend);
+
+      backend.decisions = [PhoneHead.restart];
+      final pages = await pagesDoorIn(tester, frames: 40);
+
+      expect(
+        (
+          pages: pages.toSet().join(', '),
+          waiting: tester
+              .widget<ChatDoor>(onScreen(doorTo(PanelKind.decisions)))
+              .waiting,
+        ),
+        (pages: 'icon', waiting: 1),
+      );
+    },
+  );
+
   group(
     'Given Conflict resolution v2 on the phone, with its team of three, three pages, two threads and a decision waiting on you,',
     () {
@@ -423,22 +468,22 @@ void main() {
   );
 
   group(
-    "Given Conflict resolution v2 on the phone, with its team of seven, which leaves its doors' words the room, three pages, two threads and a decision waiting on you,",
+    "Given Conflict resolution v2 on the phone, with its team of three, which leaves its doors' words the room, three pages, two threads and a decision waiting on you,",
     () {
       late FakeBackend backend;
 
       setUp(
-        () => backend = PhoneHead.backend(team: 7, doors: PhoneHead.allDoors),
+        () => backend = PhoneHead.backend(team: 3, doors: PhoneHead.allDoors),
       );
 
-      testWidgets('when an eighth member joins and half a short motion passes, '
+      testWidgets('when a fourth member joins and half a short motion passes, '
           'then Pages is gliding along the row to where its icon stands.', (
         tester,
       ) async {
         await openTheChat(tester, backend);
         final before = pagesLeftOf(tester);
 
-        backend.chats = teamChatsOf(8);
+        backend.chats = teamChatsOf(4);
         await deliver(tester);
         await tester.pump(midMotion);
         final midway = pagesLeftOf(tester);
@@ -452,13 +497,13 @@ void main() {
       });
 
       testWidgets(
-        "when an eighth member joins and motion.md's limit passes, "
+        "when a fourth member joins and motion.md's limit passes, "
         'then the doors stand as their icons with their counts, gliding no more.',
         (tester) async {
           await openTheChat(tester, backend);
           final before = pagesLeftOf(tester);
 
-          backend.chats = teamChatsOf(8);
+          backend.chats = teamChatsOf(4);
           await deliver(tester);
           await tester.pump(motionLimit);
           await tester.pump();
@@ -477,16 +522,16 @@ void main() {
   );
 
   testWidgets(
-    "Given Conflict resolution v2 on the phone, with its team of seven, which leaves its doors' words the room, three pages, two threads, a decision waiting on you and reduced motion, "
-    'when an eighth member joins, '
+    "Given Conflict resolution v2 on the phone, with its team of three, which leaves its doors' words the room, three pages, two threads, a decision waiting on you and reduced motion, "
+    'when a fourth member joins, '
     'then the doors stand as their icons with their counts at once.',
     (tester) async {
       setReducedMotion(tester);
-      final backend = PhoneHead.backend(team: 7, doors: PhoneHead.allDoors);
+      final backend = PhoneHead.backend(team: 3, doors: PhoneHead.allDoors);
       await openTheChat(tester, backend);
       final before = pagesLeftOf(tester);
 
-      backend.chats = teamChatsOf(8);
+      backend.chats = teamChatsOf(4);
       await deliver(tester);
       final atOnce = pagesLeftOf(tester);
       final words = wordsOf(tester);
@@ -501,22 +546,22 @@ void main() {
   );
 
   group(
-    "Given Conflict resolution v2 on the phone, with its team of eight, which leaves its doors their icons alone, three pages, two threads and a decision waiting on you,",
+    "Given Conflict resolution v2 on the phone, with its team of four, which leaves its doors their icons alone, three pages, two threads and a decision waiting on you,",
     () {
       late FakeBackend backend;
 
       setUp(
-        () => backend = PhoneHead.backend(team: 8, doors: PhoneHead.allDoors),
+        () => backend = PhoneHead.backend(team: 4, doors: PhoneHead.allDoors),
       );
 
       testWidgets(
-        'when its eighth member leaves and half a short motion passes, '
+        'when its fourth member leaves and half a short motion passes, '
         'then Pages is gliding back along the row to where its words stand.',
         (tester) async {
           await openTheChat(tester, backend);
           final before = pagesLeftOf(tester);
 
-          backend.chats = teamChatsOf(7);
+          backend.chats = teamChatsOf(3);
           await deliver(tester);
           await tester.pump(midMotion);
           final midway = pagesLeftOf(tester);
@@ -530,14 +575,14 @@ void main() {
         },
       );
 
-      testWidgets("when its eighth member leaves and motion.md's limit passes, "
+      testWidgets("when its fourth member leaves and motion.md's limit passes, "
           'then the doors stand with their words again, gliding no more.', (
         tester,
       ) async {
         await openTheChat(tester, backend);
         final before = pagesLeftOf(tester);
 
-        backend.chats = teamChatsOf(7);
+        backend.chats = teamChatsOf(3);
         await deliver(tester);
         await tester.pump(motionLimit);
         await tester.pump();
@@ -555,16 +600,16 @@ void main() {
   );
 
   testWidgets(
-    'Given Conflict resolution v2 on the phone, with its team of eight, which leaves its doors their icons alone, three pages, two threads, a decision waiting on you and reduced motion, '
-    'when its eighth member leaves, '
+    'Given Conflict resolution v2 on the phone, with its team of four, which leaves its doors their icons alone, three pages, two threads, a decision waiting on you and reduced motion, '
+    'when its fourth member leaves, '
     'then the doors stand with their words again at once.',
     (tester) async {
       setReducedMotion(tester);
-      final backend = PhoneHead.backend(team: 8, doors: PhoneHead.allDoors);
+      final backend = PhoneHead.backend(team: 4, doors: PhoneHead.allDoors);
       await openTheChat(tester, backend);
       final before = pagesLeftOf(tester);
 
-      backend.chats = teamChatsOf(7);
+      backend.chats = teamChatsOf(3);
       await deliver(tester);
       final atOnce = pagesLeftOf(tester);
       final words = wordsOf(tester);

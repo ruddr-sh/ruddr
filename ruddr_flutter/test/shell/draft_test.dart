@@ -342,8 +342,8 @@ void main() {
   );
 
   testWidgets(
-    'Given what you wrote in Search, its draft empty on the server, whose save failed while the server was out of reach, the server back since, '
-    'when you visit Retry fix and come back to Search, '
+    'Given what you wrote in Search, its draft empty on the server, whose save failed while the server was out of reach, '
+    "when the server is back and the chats' models come whole again, "
     'then what you wrote is saved.',
     (tester) async {
       final backend = UnreachableDrafts(
@@ -356,10 +356,9 @@ void main() {
       await tester.pump(draftPause);
       await deliver(tester);
       final failure = tester.takeException();
-      backend.reachable = true;
 
-      await showChat(tester, ChatState.retryFix.id);
-      await showChat(tester, ChatState.search.id);
+      backend.reachable = true;
+      await backend.dropModels();
       await deliver(tester);
 
       expect(failure, isA<StateError>());

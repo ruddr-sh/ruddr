@@ -32,11 +32,13 @@ import 'chat_avatar.dart';
 import 'chat_name.dart';
 import 'chat_doors.dart';
 import 'chat_menu.dart';
+import 'chat_models.dart';
 import 'composer.dart';
 import 'composer_images.dart';
 import 'context_donut.dart';
 import 'empty_states.dart';
 import 'input_while_shown.dart';
+import 'kept_views.dart';
 import 'mentions.dart';
 import 'new_chat.dart';
 import 'news.dart';
@@ -86,7 +88,8 @@ final stateUnderHeaderProvider = Provider.autoDispose<bool>((ref) {
 /// place of it, which fades in from below, and its coordinator's, as you go
 /// back, from above; so is a project's view opened from another of its
 /// views, from below when it is further down the rail's list of them, and
-/// from above when it is higher up (motion.md).
+/// from above when it is higher up (motion.md). The views of the chats it
+/// left last stay built out of sight, and come back as they stood (A131).
 class ChatArea extends HookConsumerWidget {
   const ChatArea({super.key});
 
@@ -107,13 +110,35 @@ class ChatArea extends HookConsumerWidget {
     final opened = ref.watch(
       warmChatProvider.select((warmth) => warmth.opened),
     );
-    final kept = ref.watch(warmChatProvider.select((warmth) => warmth.kept));
+    final fromPreview = ref.watch(
+      warmChatProvider.select((warmth) => warmth.kept),
+    );
     final keptFrom = useRef<Warm?>(null);
-    final views = useRef(0);
-    if (kept && opened != null && keptFrom.value != opened) {
-      keptFrom.value = opened;
-      views.value++;
+    final atOnce = fromPreview && opened != null && keptFrom.value != opened;
+    if (atOnce) keptFrom.value = opened;
+    // The key each chat's view went by last that its preview gave it, which
+    // it keeps while it is kept (A131).
+    final previewKeys = useRef(<Object?, Key>{});
+    if (opened != null) {
+      previewKeys.value[keys[opened.chat] ?? opened.chat] = opened.view;
     }
+    // Each chat's view as it was built last comes again while its chat
+    // stands as it did, so that none of it is built anew as the chat area
+    // builds, or as it comes back (A131).
+    final built = useRef(<Object?, _ChatOrScreen>{});
+    _ChatOrScreen viewOf(Chat chat) {
+      final known = keys[chat.id] ?? chat.id;
+      final key = previewKeys.value[known] ?? ValueKey<Object?>(known);
+      return switch (built.value[known]) {
+        final last? when identical(last.chat, chat) && last.key == key => last,
+        _ => built.value[known] = _ChatOrScreen(
+          key: key,
+          known: known,
+          chat: chat,
+        ),
+      };
+    }
+
     // Where what shows came from, as it came: up from below, as a member
     // from its coordinator or a view from one above it, down from above,
     // back the other way, or neither.
@@ -154,38 +179,30 @@ class ChatArea extends HookConsumerWidget {
         project: page.$1,
         page: page.$2,
       ),
-      (null, final chat?) => _ChatOrScreen(
-        key: opened != null && opened.chat == chat.id
-            ? opened.view
-            : ValueKey<Object?>(keys[chat.id] ?? chat.id),
-        known: keys[chat.id] ?? chat.id,
-        chat: chat,
-      ),
+      (null, final chat?) => viewOf(chat),
       (null, null) => KeyedSubtree(
         key: const ValueKey<ChatId?>(null),
         child: EmptyStates.chat(context),
       ),
     };
-    return AnimatedSwitcher(
-      key: ValueKey(views.value),
-      duration: Motion.of(context).medium,
-      switchInCurve: Motion.curve,
-      switchOutCurve: Motion.reverseCurve,
-      layoutBuilder: (current, previous) =>
-          Stack(fit: StackFit.expand, children: [...previous, ?current]),
-      // The view that comes moves, when it rises or comes down; the one that
-      // goes only fades. Each keeps its shape, so neither is built anew as
-      // the other comes.
-      transitionBuilder: (child, animation) => FadeTransition(
-        opacity: animation,
-        child: SlideTransition(
-          position: Tween(
-            begin: Offset(0, child.key == view.key ? rise.value : 0),
-            end: Offset.zero,
-          ).animate(animation),
-          child: child,
-        ),
-      ),
+    // The view that comes moves, when it rises or comes down; the one that
+    // goes only fades. Each keeps its shape, so neither is built anew as the
+    // other comes, and a chat's view that goes stays built where it is,
+    // while it is one of the chats left last (A131).
+    return KeptSwitcher(
+      known: view is _ChatOrScreen ? view.known : null,
+      keeps: view is _ChatOrScreen && view.draft == null,
+      rise: rise.value,
+      atOnce: atOnce,
+      modelOf: (known) => switch (known is ChatId
+          ? known
+          : keys.entries
+                .where((each) => each.value == known)
+                .firstOrNull
+                ?.key) {
+        final chat? => ref.read(chatModelsProvider)[chat],
+        null => null,
+      },
       child: view,
     );
   }
@@ -426,34 +443,25 @@ class _ChatHead extends ConsumerStatefulWidget {
 }
 
 class _ChatHeadState extends ConsumerState<_ChatHead> {
-  /// Whether it stands in two rows.
-  var _two = false;
-
-  /// What of the head's width is not its line's name, Pause and doors on
-  /// one line ([NameAndDoors]), as last laid out in either layout; null
-  /// before its first.
-  double? _beside;
-
-  /// Pause's width, the team's faces', and each door's at its narrowest,
-  /// its icon and count, as last laid out.
+  /// Pause's width and the team's faces', as last laid out.
   var _pause = 0.0;
   var _team = 0.0;
-  final _doors = <Key, double>{};
 
-  /// The head's width, what its name needs whole, and whether it has the
-  /// second row's team or doors, as it last laid out.
-  var _width = 0.0;
+  /// What all three doors take on a line at their narrowest, their icons
+  /// and widest counts, with the gaps before them, as last laid out
+  /// ([NameAndDoors]).
+  var _doors = 0.0;
 
   /// What one line leaves its name, Pause and doors ([NameAndDoors]), as
   /// the head last laid out: on one line, their room itself; in two rows,
   /// the first row's room for its name, with Pause and the team's faces
   /// put back onto the line.
   var _room = 0.0;
+
+  /// What its name needs whole, and whether it has the second row's team
+  /// or doors.
   var _needs = 0.0;
   var _rows = false;
-
-  /// Whether a frame's end will look again at the rows.
-  var _looking = false;
 
   /// What [name] needs on its line: all of it, or its first [_nameRoom]
   /// characters for a longer one.
@@ -475,36 +483,17 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
     return width;
   }
 
-  /// Whether the head stands in two rows at [width]: whether one line
-  /// leaves its name less than it needs, or, in two rows already, less
-  /// than that and the margin.
-  bool _twoAt(double width) {
-    final beside = _beside;
-    if (!_rows || beside == null) return false;
-    final doors = _doors.values.fold<double>(
-      0,
-      (sum, door) => sum + _ChatHead._doorGap + door,
-    );
-    final room = width - beside - doors - _pause;
-    return room < _needs + (_two ? _ChatHead._margin : 0);
+  /// Whether the head stands in two rows, as the form that stands, in two
+  /// rows when [two], has just laid out: whether one line leaves its name
+  /// less than it needs, beside Pause and all three doors at their
+  /// narrowest, or, in two rows already, less than that and the margin. As
+  /// all three doors count, each at its widest, whatever comes late, a
+  /// count or a door, changes in place (A131).
+  bool _twoAfter(bool two) {
+    if (!_rows) return false;
+    final room = _room - _doors - _pause;
+    return room < _needs + (two ? _ChatHead._margin : 0);
   }
-
-  /// Takes [width] as a part's new width, through [set], and once it moved,
-  /// looks again at the rows as the frame ends: a part that grew or
-  /// shrank can leave the name more room or less.
-  void _measured(double was, double width, void Function(double) set) {
-    if ((was - width).abs() < 0.5) return;
-    set(width);
-    if (_looking) return;
-    _looking = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _looking = false;
-      if (mounted && _twoAt(_width) != _two) setState(() {});
-    });
-  }
-
-  void _besideIs(double beside) =>
-      _measured(_beside ?? -1, beside, (width) => _beside = width);
 
   @override
   Widget build(BuildContext context) {
@@ -513,21 +502,7 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
     final paused = draft == null && !chat.archived;
     if (!paused) _pause = 0;
     if (members.isEmpty) _team = 0;
-    final doors = [
-      if (draft == null)
-        for (final door in chatDoorsOf(ref, chat.id))
-          _Measure(
-            key: door.key,
-            onLaidOut: (box) => _measured(
-              _doors[door.key!] ?? -1,
-              box.getMinIntrinsicWidth(double.infinity),
-              (width) => _doors[door.key!] = width,
-            ),
-            child: door,
-          ),
-    ];
-    final keys = {for (final door in doors) door.key};
-    _doors.removeWhere((key, _) => !keys.contains(key));
+    final doors = [if (draft == null) ...chatDoorsOf(ref, chat.id)];
     _rows = draft == null && (members.isNotEmpty || doors.isNotEmpty);
     _needs = switch ((draft, coordinator)) {
       (_?, _) => 0,
@@ -581,14 +556,12 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
     // chat has none: Reopen is at its foot (design page 17, archived).
     final pause = paused
         ? _Measure(
-            onLaidOut: (box) =>
-                _measured(_pause, box.size.width, (width) => _pause = width),
+            onLaidOut: (box) => _pause = box.size.width,
             child: PauseButton(chat: chat, coordinator: coordinator, gap: 10),
           )
         : null;
     Widget team() => _Measure(
-      onLaidOut: (box) =>
-          _measured(_team, box.size.width, (width) => _team = width),
+      onLaidOut: (box) => _team = box.size.width,
       child: TeamButton(
         members: members,
         onTap: () {
@@ -635,6 +608,7 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
                   ],
                 ),
                 doors: doors,
+                onWidest: (width) => _doors = width,
               ),
             ),
           ),
@@ -690,27 +664,210 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
             sides: 20,
             gap: _ChatHead._doorGap,
             glides: false,
+            phone: false,
+            onWidest: (width) => _doors = width,
             team: members.isEmpty ? null : team(),
             doors: doors,
           ),
         ],
       ),
     );
-    _two = _twoAt(_width);
-    return _Measure(
-      onLaidOut: (box) {
-        _measured(_width, box.size.width, (width) => _width = width);
-        if (_room > 0) _besideIs(_width - _room);
-      },
-      child: _two ? twoRows() : oneLine(),
+    return _HeadForms(
+      twoAfter: _twoAfter,
+      builder: (context, two) => two ? twoRows() : oneLine(),
     );
+  }
+}
+
+/// The head in the form [twoAfter] chooses as it lays out, in the frame it
+/// first draws (A131): it lays out the form that stood, one line at first,
+/// asks [twoAfter] with what that form measured, and where that calls for
+/// the other form, builds that one and lays it out in the same frame. So
+/// its form comes from its width alone, from its first frame, with no
+/// frame in the other.
+class _HeadForms extends RenderObjectWidget {
+  const _HeadForms({required this.builder, required this.twoAfter});
+
+  /// The head in two rows, when its argument says, else on one line.
+  final Widget Function(BuildContext context, bool two) builder;
+
+  /// Whether the head stands in two rows, as the form that stands, in two
+  /// rows when its argument says, has just laid out.
+  final bool Function(bool two) twoAfter;
+
+  @override
+  RenderObjectElement createElement() => _HeadFormsElement(this);
+
+  @override
+  _RenderHeadForms createRenderObject(BuildContext context) =>
+      _RenderHeadForms(twoAfter);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderHeadForms renderObject,
+  ) => renderObject.twoAfter = twoAfter;
+}
+
+/// Builds a [_HeadForms]'s form as it lays out, as a [LayoutBuilder]'s
+/// element builds, in a scope of its own: what in it rebuilds asks for its
+/// layout at once, as a widget's setState asks for a frame, and never
+/// through a frame callback of its own, as a [LayoutBuilder] does between
+/// frames, which reads as an animation running where nothing moves.
+class _HeadFormsElement extends RenderObjectElement {
+  _HeadFormsElement(_HeadForms super.widget);
+
+  @override
+  _RenderHeadForms get renderObject => super.renderObject as _RenderHeadForms;
+
+  Element? _child;
+
+  @override
+  BuildScope get buildScope => _buildScope;
+
+  late final BuildScope _buildScope = BuildScope(
+    scheduleRebuild: () => renderObject.scheduleLayoutCallback(),
+  );
+
+  /// Whether its form is to be built again, and the one it built last.
+  var _needsBuild = true;
+  bool? _built;
+
+  @override
+  void visitChildren(ElementVisitor visitor) {
+    if (_child case final child?) visitor(child);
+  }
+
+  @override
+  void forgetChild(Element child) {
+    assert(child == _child);
+    _child = null;
+    super.forgetChild(child);
+  }
+
+  @override
+  void mount(Element? parent, Object? newSlot) {
+    super.mount(parent, newSlot);
+    renderObject.build = _build;
+  }
+
+  @override
+  void update(_HeadForms newWidget) {
+    super.update(newWidget);
+    renderObject.build = _build;
+    _needsBuild = true;
+    renderObject.scheduleLayoutCallback();
+  }
+
+  @override
+  void markNeedsBuild() {
+    renderObject.scheduleLayoutCallback();
+    _needsBuild = true;
+  }
+
+  @override
+  void performRebuild() {
+    renderObject.scheduleLayoutCallback();
+    _needsBuild = true;
+    super.performRebuild();
+  }
+
+  @override
+  void unmount() {
+    renderObject.build = null;
+    super.unmount();
+  }
+
+  /// Builds its form, in [two] rows or on one line, unless it stands built.
+  void _build(bool two) => owner!.buildScope(
+    this,
+    _needsBuild || two != _built
+        ? () {
+            _child = updateChild(
+              _child,
+              (widget as _HeadForms).builder(this, two),
+              null,
+            );
+            _needsBuild = false;
+            _built = two;
+          }
+        : null,
+  );
+
+  @override
+  void insertRenderObjectChild(RenderObject child, Object? slot) =>
+      renderObject.child = child as RenderBox;
+
+  @override
+  void moveRenderObjectChild(
+    RenderObject child,
+    Object? oldSlot,
+    Object? newSlot,
+  ) {
+    assert(false);
+  }
+
+  @override
+  void removeRenderObjectChild(RenderObject child, Object? slot) =>
+      renderObject.child = null;
+}
+
+class _RenderHeadForms extends RenderBox
+    with
+        RenderObjectWithChildMixin<RenderBox>,
+        RenderObjectWithLayoutCallbackMixin {
+  _RenderHeadForms(this.twoAfter);
+
+  bool Function(bool two) twoAfter;
+
+  /// Builds its form, in two rows or on one line, as it lays out.
+  void Function(bool two)? build;
+
+  /// Whether it stands in two rows.
+  var _two = false;
+
+  @override
+  void layoutCallback() => build?.call(_two);
+
+  @override
+  void performLayout() {
+    runLayoutCallback();
+    child!.layout(constraints, parentUsesSize: true);
+    final two = twoAfter(_two);
+    if (two != _two) {
+      _two = two;
+      runLayoutCallback();
+      child!.layout(constraints, parentUsesSize: true);
+    }
+    size = constraints.constrain(child!.size);
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      child?.getMinIntrinsicHeight(width) ?? 0;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      child?.getMaxIntrinsicHeight(width) ?? 0;
+
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) =>
+      child?.getDistanceToActualBaseline(baseline);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      child?.hitTest(result, position: position) ?? false;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child case final child?) context.paintChild(child, offset);
   }
 }
 
 /// Hands [onLaidOut] its box as it lays out, for a parent that reads the
 /// sizes of its parts after they lay out ([_ChatHead]).
 class _Measure extends SingleChildRenderObjectWidget {
-  const _Measure({super.key, required this.onLaidOut, super.child});
+  const _Measure({required this.onLaidOut, super.child});
 
   final void Function(RenderBox box) onLaidOut;
 

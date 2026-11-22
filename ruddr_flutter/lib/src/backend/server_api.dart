@@ -17,6 +17,22 @@ abstract interface class ServerApi {
   /// `chat.page(chatId, before)`.
   Future<wire.ChatPage> page(int chatId, {String? before});
 
+  /// `chats.watchModels()`: the chats listed, each one's model, then each
+  /// change (S154).
+  Stream<wire.ChatModelEvent> watchModels();
+
+  /// `chat.model(chatId)`: one chat's model whole, an archived one's too
+  /// (S154).
+  Future<wire.ChatModel> model(int chatId);
+
+  /// `chat.history(chatId, before)`: the page of a chat's history above
+  /// its turn or a page read before, with the decisions and pages its
+  /// items hold (S154).
+  Future<wire.ChatHistory> history(int chatId, String before);
+
+  /// `chat.item(chatId, wholeAt)`: an item whole, from where it is (S154).
+  Future<wire.ChatItem> item(int chatId, String wholeAt);
+
   /// `agents.sendToChat(chatId, text, images:, keepsDraft:)`: whether it
   /// waits for the agent.
   Future<bool> sendToChat(
@@ -481,6 +497,10 @@ abstract interface class ServerApi {
   /// then each change.
   Stream<wire.StateEvent> watchState(int chatId);
 
+  /// `state.block(chatId, block)`: a block whole, its lines and its thread
+  /// (S154).
+  Future<wire.StateBlockView> stateBlock(int chatId, String block);
+
   /// `state.seen(chatId, at, opened:)`.
   Future<void> seenState(int chatId, DateTime at, {required bool opened});
 
@@ -662,6 +682,21 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.ChatPage> page(int chatId, {String? before}) =>
       client.chat.page(chatId, before: before);
+
+  @override
+  Stream<wire.ChatModelEvent> watchModels() =>
+      _watched(() => client.chats.watchModels());
+
+  @override
+  Future<wire.ChatModel> model(int chatId) => client.chat.model(chatId);
+
+  @override
+  Future<wire.ChatHistory> history(int chatId, String before) =>
+      client.chat.history(chatId, before);
+
+  @override
+  Future<wire.ChatItem> item(int chatId, String wholeAt) =>
+      client.chat.item(chatId, wholeAt);
 
   @override
   Future<bool> sendToChat(
@@ -1212,6 +1247,10 @@ class ClientApi implements ServerApi {
   @override
   Stream<wire.StateEvent> watchState(int chatId) =>
       _watched(() => client.state.watch(chatId));
+
+  @override
+  Future<wire.StateBlockView> stateBlock(int chatId, String block) =>
+      client.state.block(chatId, block);
 
   @override
   Future<void> seenState(int chatId, DateTime at, {required bool opened}) =>

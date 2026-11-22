@@ -8,14 +8,14 @@ import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/chat_map.dart';
+import '../model/chat_model.dart';
 import '../model/chat_thread.dart';
 import '../model/page.dart';
 import '../model/thread.dart';
 import 'chat_map_state.dart';
 import 'draft_sync.dart';
-import 'newest_pages.dart';
+import 'chat_models.dart';
 import 'open_chat.dart';
-import 'staged.dart';
 import 'time.dart';
 
 /// A chat's thread as the window holds it: the items read so far, the oldest
@@ -29,7 +29,6 @@ class Thread {
     this.atStart = false,
     this.loadingOlder = false,
     this.pages = 0,
-    this.pagesWithoutStart = 0,
     this.fromQueue = const {},
     this.taken = const {},
     this.ended,
@@ -109,22 +108,6 @@ class Thread {
   /// nothing new.
   final int pages;
 
-  /// How many pages in a row the thread read with no turn's start it can
-  /// tell ([turnStartIn]): none once a page brings the first start the
-  /// thread holds. A newest page read again after a drop counts none.
-  final int pagesWithoutStart;
-
-  /// Whether what comes before the first turn's start the items tell waits
-  /// undrawn ([entriesOf]), when the oldest page doesn't say where its turns
-  /// stand ([lead]): until the thread reaches the chat's start, or for
-  /// [startPages] pages with no start, after which it is drawn as yours.
-  bool get waitsForStart => !atStart && pagesWithoutStart < startPages;
-
-  /// Whether some of what the thread holds waits undrawn for a turn's start
-  /// (K2): all of it with no [lead], or what pages that don't say brought,
-  /// [untold].
-  bool get waits => waitsForStart && (lead == null || untold.isNotEmpty);
-
   /// The queued message that each message the agent took was, by id: it is
   /// drawn where that one was, and arrived when that one did, so that it
   /// opens in only if no frame drew that one. Of a message that went through
@@ -172,7 +155,6 @@ class Thread {
     bool? atStart,
     bool? loadingOlder,
     int? pages,
-    int? pagesWithoutStart,
     Map<String, String>? fromQueue,
     Map<String, String>? taken,
     String? ended,
@@ -201,7 +183,6 @@ class Thread {
     atStart: atStart ?? this.atStart,
     loadingOlder: loadingOlder ?? this.loadingOlder,
     pages: pages ?? this.pages,
-    pagesWithoutStart: pagesWithoutStart ?? this.pagesWithoutStart,
     fromQueue: fromQueue ?? this.fromQueue,
     taken: taken ?? this.taken,
     ended: ended ?? this.ended,
@@ -215,11 +196,6 @@ class Thread {
 /// What [Thread.copyWith] takes for a lead it keeps as it was, as null
 /// says the oldest page doesn't say where its turns stand.
 const _asItWas = Object();
-
-/// How many pages in a row with no turn's start the thread reads while what
-/// comes before the first start it can tell waits undrawn, so that a turn
-/// longer than that shows (K2).
-const startPages = 3;
 
 /// How long a queued message the agent took waits for its message, which
 /// Claude writes some milliseconds after it took it (SPEC §9.4). One Claude
@@ -346,12 +322,25 @@ class ThreadNotifier extends Notifier<Thread> {
       ? ref.read(attentionsProvider)[chat] ?? const []
       : const [];
 
-  /// A page of what it holds: the chat's, or its thread's.
-  Future<ThreadPage> _pageOf(Backend backend, {String? before}) =>
-      switch (thread) {
-        final thread? => backend.threadPage(thread, before: before),
-        null => backend.page(chat, before: before),
-      };
+  /// A page of what it holds: its thread's; or the chat's, above its turn
+  /// as you scroll up to it, through its history, which brings the
+  /// decisions and pages its items hold for their cards (S154), or its
+  /// turn, its model's, which no read brings.
+  Future<ThreadPage> _pageOf(Backend backend, {String? before}) async {
+    if (thread case final thread?) {
+      return backend.threadPage(thread, before: before);
+    }
+    if (before == null) {
+      final model = ref.read(chatModelsProvider)[chat];
+      if (model == null) throw StateError('no model of chat ${chat.value}');
+      return _split(model.turn).page;
+    }
+    final history = await backend.history(chat, before);
+    if (ref.mounted) {
+      ref.read(historyHeldProvider.notifier).read(chat, history);
+    }
+    return history.page;
+  }
 
   /// Where the page before the oldest read ends.
   String? _before;
@@ -454,22 +443,6 @@ class ThreadNotifier extends Notifier<Thread> {
     _lines.clear();
     final backend = ref.watch(backendProvider);
     final heard = ref.watch(_heardProvider(chat));
-    if (thread case final thread?) {
-      // What comes in it, the chat's live tail brings: the chat's thread
-      // stays open while it does.
-      ref.listen(threadProvider(chat), (_, _) {});
-      final live = heard.changes.stream.listen(
-        (change) => _arrive(_ownOf(change, thread)),
-      );
-      ref.onDispose(live.cancel);
-    } else {
-      final live = backend.watchThread(chat).listen((change) {
-        _arrive(change);
-        // Its threads' own take theirs after it.
-        heard.add(change);
-      }, onError: _failed);
-      ref.onDispose(live.cancel);
-    }
     ref.onDispose(_stopWaiting);
     // A thread that goes asks for no page again.
     ref.onDispose(() {
@@ -484,14 +457,6 @@ class ThreadNotifier extends Notifier<Thread> {
       _landings.clear();
       _kept = null;
     });
-    // The chat's Allow?s and its agent's stops are the window's own pieces
-    // of the thread, kept as long as the window is.
-    if (thread == null) {
-      ref.listen(
-        attentionsProvider.select((all) => all[chat] ?? const <ThreadItem>[]),
-        (_, pieces) => _attend(pieces),
-      );
-    }
     // Once nothing of yours is on its way, the thread goes with its chat.
     listenSelf((_, thread) {
       if (_kept != null && !thread.items.any(_onItsWay)) {
@@ -499,100 +464,152 @@ class ThreadNotifier extends Notifier<Thread> {
         _kept = null;
       }
     });
+    if (thread case final thread?) {
+      // What comes in it, the chat's live tail brings: the chat's thread
+      // stays open while it does.
+      ref.listen(threadProvider(chat), (_, _) {});
+      final live = heard.changes.stream.listen(
+        (change) => _arrive(_ownOf(change, thread)),
+      );
+      ref.onDispose(live.cancel);
+      unawaited(_readNewest(backend, known: const [], sent: const {}));
+      // A thread of the chat starts with what the live tail brought it
+      // that no page holds, as a reply you queued in it before it opened.
+      return Thread(items: _place(heard.liveOf(thread), _pieces));
+    }
+    // The chat's Allow?s and its agent's stops are the window's own pieces
+    // of the thread, kept as long as the window is.
+    ref.listen(
+      attentionsProvider.select((all) => all[chat] ?? const <ThreadItem>[]),
+      (_, pieces) => _attend(pieces),
+    );
     // A thread the server ended starts again as its chat opens again, even
     // while the view it left still holds it as it fades out.
     ref.listen(openChatIdProvider, (_, open) {
-      if (open == chat && state.ended != null && thread == null) {
-        ref.invalidateSelf();
-      } else if (open == chat && thread == null) {
-        // Kept while it was away, its stream says nothing new as it opens:
-        // what you typed that never reached the server goes now (L194).
-        ref.read(draftSyncProvider).opened(chat);
+      if (open == chat && state.ended != null) ref.invalidateSelf();
+    });
+    // The chat's model, as the window's one store keeps it (A131), is what
+    // the thread draws: it opens from it at once, where you left it, and
+    // follows what the store takes after it. Nothing is read as it opens.
+    final models = ref.read(chatModelsProvider.notifier);
+    final follows = models.changesOf(chat).listen((change) {
+      switch (change) {
+        case ChatThreadChanged(change: final changed):
+          _arrive(changed);
+          // Its threads' own take theirs after it.
+          heard.add(changed);
+        case ChatModelWhole(:final model) when !state.loaded:
+          state = _opened(state, model, models.leftOf(chat));
+        // After a dropped stream, the chat's model whole again: what's
+        // queued now, then its turn, as after the chat's stream's resync.
+        case ChatModelWhole(:final model):
+          final (:page, :queued) = _split(model.turn);
+          final resync = ThreadChange(
+            items: queued,
+            resync: true,
+            expiry: model.expiry,
+          );
+          _arrive(resync);
+          heard.add(resync);
+          _takeTurn(page);
+        case ChatTurnMoved(:final turn):
+          _takeTurn(_split(turn).page);
+        case ChatModelsDropped():
+          _arrive(const ThreadChange(dropped: true));
+          heard.add(const ThreadChange(dropped: true));
+        default:
       }
     });
-    // An active chat's newest page, as the window keeps it, draws at once,
-    // and its thread keeps it as it draws it (L186).
-    final pages = thread == null && ref.read(newestPagesProvider.exists)
-        ? ref.read(newestPagesProvider)
-        : null;
-    _pages = pages;
+    ref.onDispose(follows.cancel);
     _standsAt = null;
     _pageStarts.clear();
-    if (pages != null) listenSelf((_, now) => _keepNewest(pages, now));
-    // A thread of the chat starts with what the live tail brought it that
-    // no page holds, as a reply you queued in it before it opened.
-    final first = Thread(
-      items: _place(switch (thread) {
-        final thread? => heard.liveOf(thread),
-        null => const [],
-      }, _pieces),
-    );
-    // A chat the window keeps whole keeps its thread as it is, all it read,
-    // where its view stands and its stream, while it's away (L194), once
-    // its newest page is in: one that never came has nothing to keep, and
-    // goes with its chat, asking for no page again.
-    if (thread == null) {
-      KeepAliveLink? whole;
-      final built = ++_builds;
-      void keep() {
-        // A keep of a build before this one keeps nothing.
-        if (built != _builds) return;
-        final kept =
-            ref.read(keptChatsProvider).contains(chat) &&
-            stateOrNull?.loaded == true;
-        if (kept) {
-          whole ??= ref.keepAlive();
-        } else {
-          whole?.close();
-          whole = null;
-        }
-      }
+    // What it draws from its top down, with where its view stands, the
+    // store keeps as where you left the chat (L191).
+    listenSelf((_, now) => _leave(now));
+    final first = Thread(items: _place(const [], _pieces));
+    return switch (ref.read(chatModelsProvider)[chat]) {
+      final model? => _opened(first, model, models.leftOf(chat)),
+      null => first,
+    };
+  }
 
-      ref.listen(
-        keptChatsProvider.select((kept) => kept.contains(chat)),
-        (_, _) => keep(),
-      );
-      listenSelf((was, now) {
-        if (was?.loaded != now.loaded) keep();
-      });
-      // As it opens from a page the window kept, it is in already.
-      scheduleMicrotask(() {
-        if (ref.mounted) keep();
-      });
+  /// [turn], a chat's model's, as a page of its thread, and the messages
+  /// queued now that end it, which no page holds.
+  static ({ThreadPage page, List<ThreadItem> queued}) _split(ThreadPage turn) {
+    bool queued(ThreadItem item) => item is YourMessage && item.queued;
+    return (
+      page: ThreadPage(
+        items: [
+          for (final item in turn.items)
+            if (!queued(item)) item,
+        ],
+        before: turn.before,
+        answers: turn.answers,
+        lead: turn.lead,
+      ),
+      queued: [
+        for (final item in turn.items)
+          if (queued(item)) item,
+      ],
+    );
+  }
+
+  /// The thread as the chat opens from [model] (A131): from where you
+  /// [left] it, when you did, with what came since in place below it
+  /// (L191), else from its turn, the messages queued now at its foot, and
+  /// the history's expiry. Its turn tells where its turns stand as it
+  /// begins, so nothing waits for a page before it.
+  Thread _opened(Thread first, ChatModel model, ChatLeft? left) {
+    final (:page, :queued) = _split(model.turn);
+    final from = first.copyWith(
+      items: _place([...first.items, ...queued], _pieces),
+      expiry: model.expiry,
+      started: true,
+    );
+    if (left == null) {
+      return _withNewest(from, page, const {}, known: const [], sent: const {});
     }
-    final kept = pages?.of(chat);
-    if (kept == null) {
-      unawaited(_readNewest(backend, known: const [], sent: const {}));
-      return first;
-    }
-    // It then checks with the server, as after a dropped connection: what
-    // came while it was closed takes its place below what's drawn, which
-    // stays, as part of what the chat holds as it opens, not news. What it
-    // read back to its turn's start counts as the thread's own (K2).
-    final place = _standsAt = pages?.placeOf(chat);
-    final read = _withNewest(
-      first,
-      kept,
+    // Opened up the thread, where you left it, what came since waits below,
+    // as what arrives while you read further up does, and the way to the
+    // latest marks it (L191).
+    final place = _standsAt = left.place;
+    final kept = _withNewest(
+      from,
+      left.page,
       const {},
       known: const [],
       sent: const {},
     );
-    final withoutStart = pages!.withoutStartOf(chat);
-    final opened = withoutStart > read.pagesWithoutStart
-        ? read.copyWith(pagesWithoutStart: withoutStart)
-        : read;
-    // Opened up the thread, where you left it, what came while it was
-    // closed waits below, as what arrives while you read further up does,
-    // and the way to the latest marks it (L191).
-    unawaited(
-      _readNewest(
-        backend,
-        known: opened.items,
-        sent: const {},
-        news: place?.at != null,
-      ),
+    final opened = _withNewest(
+      kept,
+      page,
+      const {},
+      known: kept.items,
+      sent: const {},
+      news: place?.at != null,
     );
-    return opened;
+    return place?.at != null
+        ? opened
+        : opened.copyWith(caughtUp: kept.caughtUp + 1);
+  }
+
+  /// Takes [page], the chat's turn whole in place of the one it held, as
+  /// its model tells it once the turn moved on or after a dropped stream:
+  /// as the newest page read again was (L100). A page before what the
+  /// thread held, on its way, is dropped: the thread may start again from
+  /// the turn.
+  void _takeTurn(ThreadPage page) {
+    _dropOlder();
+    state = _withNewest(
+      state,
+      page,
+      const {},
+      known: state.items,
+      sent: {
+        for (final item in state.items)
+          if (_onItsWay(item)) item.id,
+      },
+    );
   }
 
   /// The ids of the newest page the thread last took, where it ends, and
@@ -612,19 +629,13 @@ class ThreadNotifier extends Notifier<Thread> {
   ThreadPlace? get standsAt => _standsAt;
   ThreadPlace? _standsAt;
 
-  /// How many times it was built, as each build keeps it whole or not.
-  var _builds = 0;
-
-  /// The window's kept pages, while it keeps this chat's.
-  NewestPages? _pages;
-
   /// Takes [place] as where the chat's view stands now, which the window
   /// keeps with what the thread holds from its top down, so that the chat
   /// opens there again (L191).
   void placeIs(ThreadPlace? place) {
     if (place == _standsAt) return;
     _standsAt = place;
-    if (_pages case final pages?) _keepNewest(pages, state);
+    if (thread == null) _leave(state);
   }
 
   /// Keeps what [now] draws from its newest page on, or from where the
@@ -634,10 +645,12 @@ class ThreadNotifier extends Notifier<Thread> {
   /// the stream brought after it too, but none of what only the window or
   /// the live tail holds. One away from the chat's foot, or ended, keeps
   /// none.
-  void _keepNewest(NewestPages pages, Thread now) {
+  void _leave(Thread now) {
     final ids = _newestIds;
+    final models = ref.read(chatModelsProvider.notifier);
     if (ids == null ||
-        !pages.keeps(chat) ||
+        thread != null ||
+        !models.state.containsKey(chat) ||
         !now.loaded ||
         now.away ||
         now.ended != null) {
@@ -652,39 +665,30 @@ class ThreadNotifier extends Notifier<Thread> {
       final place? => now.items.indexWhere((item) => item.id == place.top),
       null => -1,
     };
-    // And from the turn's start it read back to, while no page it read
-    // says where its turns stand (K2): what came before that start in the
-    // newest page waits undrawn without it (L194).
-    final start = now.lead == null && now.waitsForStart
-        ? turnStartIn(now.items) ?? -1
-        : -1;
-    final above = switch ((top, start)) {
-      (>= 0, >= 0) => top < start ? top : start,
-      (>= 0, _) => top,
-      _ => start,
-    };
-    if (above >= 0 && above < newest) {
-      for (var at = above; at >= 0; at--) {
+    if (top >= 0 && top < newest) {
+      for (var at = top; at >= 0; at--) {
         if (_pageStarts[now.items[at].id] case (final cursor, final starts)) {
           (from, before, lead) = (at, cursor, starts);
           break;
         }
       }
     }
-    pages.keep(
+    models.leave(
       chat,
-      place: _standsAt,
-      ThreadPage(
-        items: [
-          for (final item in now.items.skip(from))
-            if (!_liveOnly(item) &&
-                item is! Asked &&
-                item is! Stopped &&
-                item is! ApprovalLine)
-              item,
-        ],
-        before: before,
-        lead: lead,
+      ChatLeft(
+        ThreadPage(
+          items: [
+            for (final item in now.items.skip(from))
+              if (!_liveOnly(item) &&
+                  item is! Asked &&
+                  item is! Stopped &&
+                  item is! ApprovalLine)
+                item,
+          ],
+          before: before,
+          lead: lead,
+        ),
+        _standsAt,
       ),
     );
   }
@@ -824,22 +828,8 @@ class ThreadNotifier extends Notifier<Thread> {
     if ((change.start || change.resync) && state.reconnecting) {
       state = state.copyWith(reconnecting: false);
     }
-    // What you're writing in the chat, which its composer may take.
-    if (change.draft case final draft?) {
-      ref.read(draftSyncProvider).heard(chat, draft);
-      // And what's staged in it, which its tab shows (S118).
-      ref.read(stagedProvider.notifier).heard(chat, draft);
-    }
     if (change.expiry case final expiry?) {
       state = state.copyWith(expiry: expiry);
-    }
-    // What changed in the chat's map, which its thread's scrollbar measures
-    // the chat by (S119), while its thread is open; read again as the
-    // stream starts anew, which may have missed some.
-    if (thread == null && ref.read(chatMapProvider(chat).exists)) {
-      final map = ref.read(chatMapProvider(chat).notifier);
-      if (change.resync) map.readAgain();
-      if (change.map case final changed?) map.heard(changed);
     }
     // What the stream's start brings is what the chat holds as the thread
     // opens, not news: it takes its place at once, whether it comes before
@@ -862,7 +852,8 @@ class ThreadNotifier extends Notifier<Thread> {
     }
     // A stream that reconnects or brings anything says the server answers:
     // a page that failed is asked for again at once.
-    if (change.reread || _newestAgain.waiting) {
+    // A chat's turn comes whole in its model again instead ([_takeTurn]).
+    if (thread != null && (change.reread || _newestAgain.waiting)) {
       _readAgain();
     } else if (_olderAgain.waiting) {
       _dropOlder();
@@ -1342,7 +1333,6 @@ class ThreadNotifier extends Notifier<Thread> {
         atStart: page.before == null,
         lead: page.lead,
         untold: const {},
-        pagesWithoutStart: _startOf(page.items) == null ? 1 : 0,
       );
     } else if (!loaded || restarts) {
       _before = page.before;
@@ -1400,21 +1390,8 @@ class ThreadNotifier extends Notifier<Thread> {
         : adopts
         ? before
         : from.untold;
-    // Read again after a drop, it brings only what's newer: it counts no
-    // page, unless the first turn's start the thread tells is its own while
-    // K2 still waits. Once K2 stopped waiting, a start after what it drew as
-    // yours tells nothing of it, which stays (A64).
-    final start = _startOf(items);
-    final pagesWithoutStart = keepsFar
-        ? from.pagesWithoutStart
-        : loaded && reaches
-        ? (start == _startOf(from.items) || !from.waitsForStart
-              ? from.pagesWithoutStart
-              : 0)
-        : (start == null ? 1 : 0);
     return from.copyWith(
       items: items,
-      pagesWithoutStart: pagesWithoutStart,
       arrived: arrived,
       fromQueue: fromQueue,
       taken: taken,
@@ -1807,15 +1784,6 @@ class ThreadNotifier extends Notifier<Thread> {
         : const <String>{};
     state = state.copyWith(
       items: items,
-      // A page that brings the first turn's start the thread tells ends the
-      // count; one that doesn't adds to it. Where a lead holds past what
-      // such pages brought, only what they brought counts, from the first.
-      pagesWithoutStart: state.untold.isEmpty && untold.isNotEmpty
-          ? (_startOf(items, untold: untold) == null ? 1 : 0)
-          : (_startOf(items, untold: untold) ==
-                    _startOf(state.items, untold: state.untold)
-                ? state.pagesWithoutStart + 1
-                : 0),
       atStart: page.before == null,
       loadingOlder: false,
       pages: state.pages + 1,
@@ -1971,7 +1939,6 @@ class ThreadNotifier extends Notifier<Thread> {
       atStart: state.atStart,
       lead: state.lead,
       untold: state.untold,
-      pagesWithoutStart: state.pagesWithoutStart,
     );
     _before = page.before;
     _readTo = around.last.cursor;
@@ -1992,14 +1959,6 @@ class ThreadNotifier extends Notifier<Thread> {
       state = state.copyWith(opening: false);
       return false;
     }
-    // What's read away from the foot is read as the thread reads its
-    // oldest page: the pages before a turn's start it tells count, from the
-    // oldest of them, as each read back to it would (K2).
-    final drawn = items.sublist(
-      0,
-      items.lastIndexWhere((item) => far.contains(item.id)) + 1,
-    );
-    final start = _startOf(drawn);
     state = state.copyWith(
       items: items,
       far: far,
@@ -2011,14 +1970,6 @@ class ThreadNotifier extends Notifier<Thread> {
       pages: state.pages + pages.length,
       lead: page.lead,
       untold: const {},
-      pagesWithoutStart: start == null
-          ? pages.length
-          : math.max(
-              0,
-              pages.indexWhere(
-                (page) => page.items.any((item) => item.id == start),
-              ),
-            ),
     );
     return true;
   }
@@ -2170,7 +2121,6 @@ class ThreadNotifier extends Notifier<Thread> {
       atStart: foot?.atStart,
       lead: foot == null ? state.lead : foot.lead,
       untold: foot?.untold,
-      pagesWithoutStart: foot?.pagesWithoutStart,
       pages: state.pages + 1,
     );
   }
@@ -2183,7 +2133,6 @@ typedef _Foot = ({
   bool atStart,
   PageLead? lead,
   Set<String> untold,
-  int pagesWithoutStart,
 });
 
 /// Where the turns stand as [lead]'s page begins, with the calls of yours
@@ -2197,19 +2146,6 @@ PageLead? _joined(PageLead? lead, PageLead? newer) => switch ((lead, newer)) {
   ),
   (final lead, _) => lead,
 };
-
-/// The id of the first turn's start [items] tell, if any ([turnStartIn]),
-/// of those K2 reads: up to the last that pages which don't say where their
-/// turns stand brought, [untold], when there are any ([leadPast]).
-String? _startOf(List<ThreadItem> items, {Set<String> untold = const {}}) {
-  final told = untold.isEmpty
-      ? items
-      : items.sublist(0, leadPast(items, untold));
-  return switch (turnStartIn(told)) {
-    final at? => told[at].id,
-    null => null,
-  };
-}
 
 /// A page on its way, with the ids of the items the stream brought or took
 /// away since it was asked for, whose takes are newer than the page's.

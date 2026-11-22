@@ -10,13 +10,19 @@ import 'page.dart';
 /// (SPEC §9.4, §9.5).
 @immutable
 sealed class ThreadItem {
-  const ThreadItem({required this.id, required this.at});
+  const ThreadItem({required this.id, required this.at, this.wholeAt});
 
   /// Stable across pages and the live tail, so an item that changes, such as
   /// a call whose result came, replaces the one with its id.
   final String id;
 
   final DateTime at;
+
+  /// Where its whole text is, when the chat's model or a page of its
+  /// history holds it cut at 1,024 characters (S154), which the server
+  /// reads it whole from as it opens (`chat.item`); null for one held
+  /// whole.
+  final String? wholeAt;
 }
 
 /// A message you sent.
@@ -160,7 +166,12 @@ final class AgentMessage extends ThreadItem {
 /// What the agent thought, folded; empty when the agent keeps it to itself,
 /// as Haiku's and Codex's are.
 final class Thinking extends ThreadItem {
-  const Thinking({required super.id, required super.at, this.text = ''});
+  const Thinking({
+    required super.id,
+    required super.at,
+    this.text = '',
+    super.wholeAt,
+  });
 
   final String text;
 }
@@ -170,6 +181,7 @@ final class ToolCall extends ThreadItem {
   const ToolCall({
     required super.id,
     required super.at,
+    super.wholeAt,
     required this.name,
     this.summary,
     this.callId,
@@ -194,7 +206,14 @@ final class ToolCall extends ThreadItem {
 
   /// It once its result has come.
   ToolCall get ended => running
-      ? ToolCall(id: id, at: at, name: name, summary: summary, callId: callId)
+      ? ToolCall(
+          id: id,
+          at: at,
+          wholeAt: wholeAt,
+          name: name,
+          summary: summary,
+          callId: callId,
+        )
       : this;
 }
 
@@ -276,6 +295,7 @@ final class Notice extends ThreadItem {
   const Notice({
     required super.id,
     required super.at,
+    super.wholeAt,
     required this.text,
     this.live = false,
     this.callId,
@@ -304,6 +324,7 @@ final class FromAgent extends ThreadItem {
   const FromAgent({
     required super.id,
     required super.at,
+    super.wholeAt,
     required this.text,
     required this.terminal,
     this.name,
@@ -331,6 +352,7 @@ final class TeamCall extends ThreadItem {
   const TeamCall({
     required super.id,
     required super.at,
+    super.wholeAt,
     required this.kind,
     required this.text,
     this.callId,
@@ -369,6 +391,7 @@ final class TeamCall extends ThreadItem {
   TeamCall answered({String? refusal, String? path}) => TeamCall(
     id: id,
     at: at,
+    wholeAt: wholeAt,
     kind: kind,
     text: text,
     callId: callId,
@@ -882,6 +905,19 @@ final class DecisionCardPiece extends ThreadEntry {
   List<ThreadItem> get items => [item];
 }
 
+/// Your note or your answer on a decision, which stands alone as the
+/// decision's compact card where you gave it, never folding into a run, as
+/// a settled decision's card doesn't (L196; decisions.md, *The agent
+/// settles*). It starts a turn you didn't start, as its line did.
+final class DecisionAnswerPiece extends ThreadEntry {
+  const DecisionAnswerPiece(this.item);
+
+  final DecisionLine item;
+
+  @override
+  List<ThreadItem> get items => [item];
+}
+
 /// A thread's line, which stands alone under what started it, as a
 /// page's card does (threads.md, *The chat shows its line alone*).
 final class ThreadLinePiece extends ThreadEntry {
@@ -1017,13 +1053,10 @@ final class NowLine extends ThreadEntry {
 /// starting a turn when the agent's words come last before it, and a
 /// finished job's notice starting a turn of yours when the page names its
 /// call as made in one. So nothing is drawn again as the pages before it
-/// come in. Where it doesn't say, what comes before the first turn's start
-/// the [items] tell ([turnStartIn]), a turn whose start is on a page not
-/// read yet, waits undrawn while the thread [waitsForStart], so that no
-/// piece turns from the agent's words into a line as that page comes in
-/// (K2): only what waits at the foot shows, your messages queued, kept or on
-/// their way, and the cards that wait for you. Once the thread stops
-/// waiting, it is yours, as nothing that may answer you should fold away.
+/// come in. Where it doesn't say, as a turn too long for the server to
+/// tell, they are drawn as a turn of yours at once, as nothing that may
+/// answer you should fold away: nothing waits undrawn for a page before
+/// them (A131).
 ///
 /// When the pages before one that says don't say, as one whose turn began
 /// further back than the server scans, [lead] holds from past the last of
@@ -1038,7 +1071,6 @@ List<ThreadEntry> entriesOf(
   bool underway = false,
   bool interrupted = false,
   bool fromStart = false,
-  bool waitsForStart = false,
   PageLead? lead,
   Set<String> untold = const {},
   String? command,
@@ -1064,11 +1096,6 @@ List<ThreadEntry> entriesOf(
   }
   // Where [lead] holds from: the first item, or past what K2 reads.
   final leadAt = lead == null ? items.length : leadPast(items, untold);
-  // Where the items the thread draws begin, but for what waits at the foot:
-  // at the first, when their page says where the turns stand.
-  final from = waitsForStart && !fromStart && leadAt > 0
-      ? turnStartIn(items.sublist(0, leadAt)) ?? leadAt
-      : 0;
   // Where the turns stand as the items begin, as their page says, unless
   // they begin at the chat's start, where no turn came before.
   final before = fromStart || leadAt > 0 ? null : lead;
@@ -1079,7 +1106,7 @@ List<ThreadEntry> entriesOf(
   // Whether a user line now starts a turn: the agent's latest step is its
   // words, before the items too as their page says, or nothing came before
   // it in the chat, or it is the turn's start the thread begins with.
-  var turnEnded = fromStart || from > 0 || (before?.turnEnded ?? false);
+  var turnEnded = fromStart || (before?.turnEnded ?? false);
   void addLine(ThreadItem item) {
     if (entries.lastOrNull case final Run last) {
       entries.last = Run([...last.lines, item]);
@@ -1089,7 +1116,6 @@ List<ThreadEntry> entriesOf(
   }
 
   for (final (index, item) in items.indexed) {
-    if (index < from && !_waitsAtFoot(item)) continue;
     // From the item the lead holds from, the turns stand as it says.
     if (index == leadAt && leadAt > 0 && lead != null) {
       yours = lead.yours;
@@ -1155,7 +1181,11 @@ List<ThreadEntry> entriesOf(
               (item is Notice && yourCalls.contains(item.callId));
         }
         turnEnded = false;
-        addLine(item);
+        if (item is DecisionLine) {
+          entries.add(DecisionAnswerPiece(item));
+        } else {
+          addLine(item);
+        }
       case Notice() || TooLarge() || DecisionLine() || PageLine():
         addLine(item);
       case ToolCall() || Artifact() || TeamCall() || StateChange():
@@ -1203,50 +1233,6 @@ List<ThreadEntry> entriesOf(
 int leadPast(List<ThreadItem> items, Set<String> untold) => untold.isEmpty
     ? 0
     : items.lastIndexWhere((item) => untold.contains(item.id)) + 1;
-
-/// Where the first turn starts whose start [items] tell, as [entriesOf]
-/// reads turns: your first message that went in, or the first mail from
-/// another agent, notice of the transcript's, or note or answer of yours on
-/// a decision or note of yours on a page right after the agent's words, past
-/// thinking, compactions, pauses, cards, patches' and versions' lines and the
-/// window's own lines. Null when they tell none, as when they begin in a turn
-/// and hold no message of yours.
-int? turnStartIn(List<ThreadItem> items) {
-  var turnEnded = false;
-  for (final (index, item) in items.indexed) {
-    switch (item) {
-      case YourMessage(queued: true) || YourMessage(sending: _?):
-        break;
-      case YourMessage():
-        return index;
-      case FromAgent() ||
-          Notice(live: false) ||
-          DecisionLine(yours: true) ||
-          PageLine(yours: true):
-        if (turnEnded) return index;
-      case AgentMessage():
-        turnEnded = true;
-      case ToolCall() || Artifact() || TeamCall() || StateChange():
-        turnEnded = false;
-      case Thinking() ||
-          Compaction() ||
-          Pause() ||
-          RunsOnChange() ||
-          Asked() ||
-          ApprovalLine() ||
-          Stopped() ||
-          Notice() ||
-          TooLarge() ||
-          DecisionCard() ||
-          DecisionLine() ||
-          PageCard() ||
-          PageLine() ||
-          ThreadLine():
-        break;
-    }
-  }
-  return null;
-}
 
 /// Whether [item] waits at the thread's foot whatever turn it is in: your
 /// message queued, kept or on its way, or a card that waits for you.

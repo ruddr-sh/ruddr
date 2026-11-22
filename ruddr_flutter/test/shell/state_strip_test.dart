@@ -549,6 +549,8 @@ void main() {
           QuietPage.atRestWith(QuietPage.s25Moved),
         );
         await deliver(tester);
+        // Its history, read again for the new line, comes a frame later.
+        await tester.pump();
         await tester.pump(midMotion);
         final step = find
             .ancestor(

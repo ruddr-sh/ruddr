@@ -6,11 +6,20 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 
 /// A newest page and a held older page, released by the test.
 class HeldThreadPages extends FakeBackend {
-  HeldThreadPages({super.chats, required this.newest, required this.older});
+  HeldThreadPages({
+    super.chats,
+    super.threads,
+    required this.newest,
+    required this.older,
+  });
 
   final ThreadPage newest;
   final ThreadPage older;
   final releaseOlder = Completer<void>();
+
+  /// Its turn, as its model holds it, is its newest page.
+  @override
+  ThreadPage turnOf(ChatId chat) => newest;
 
   @override
   Future<ThreadPage> page(ChatId chat, {String? before}) async {
@@ -26,6 +35,10 @@ class CursorPages extends FakeBackend {
 
   final Map<String?, ThreadPage> pages;
 
+  /// Its turn, as its model holds it, is its newest page.
+  @override
+  ThreadPage turnOf(ChatId chat) => pages[null]!;
+
   @override
   Future<ThreadPage> page(ChatId chat, {String? before}) async =>
       pages[before]!;
@@ -39,6 +52,10 @@ class HeldCursorPages extends FakeBackend {
   final Map<String?, ThreadPage> pages;
   final String held;
   final releaseHeld = Completer<void>();
+
+  /// Its turn, as its model holds it, is its newest page.
+  @override
+  ThreadPage turnOf(ChatId chat) => pages[null]!;
 
   @override
   Future<ThreadPage> page(ChatId chat, {String? before}) async {
@@ -75,48 +92,31 @@ class LatePages extends FakeBackend {
   }
 }
 
-/// The pages of a backend held in memory, [chat]'s failing as the server's
-/// do while it starts: its newest page the first [newestFails] times it is
-/// asked for, and the pages before it the first [olderFails]. Its chats'
-/// streams are the test's to drive.
+/// The pages of a backend held in memory, [chat]'s before its newest
+/// failing the first [olderFails] times they are asked for, as the
+/// server's do while it starts.
 class FailingPages extends FakeBackend {
   FailingPages({
     super.chats,
     super.threads,
     super.pageSize,
     required this.chat,
-    this.newestFails = 0,
     this.olderFails = 0,
   });
 
   final ChatId chat;
-  final int newestFails;
   final int olderFails;
 
-  /// How many times [chat]'s newest page, and the pages before it, were
-  /// asked for.
-  var newestAsked = 0;
+  /// How many times the pages before [chat]'s newest were asked for.
   var olderAsked = 0;
-
-  final _streams = <ChatId, StreamController<ThreadChange>>{};
 
   @override
   Future<ThreadPage> page(ChatId chat, {String? before}) async {
-    if (chat == this.chat) {
-      final fails = before == null
-          ? newestAsked++ < newestFails
-          : olderAsked++ < olderFails;
-      if (fails) throw TimeoutException('chat.page');
+    if (chat == this.chat && before != null && olderAsked++ < olderFails) {
+      throw TimeoutException('chat.page');
     }
     return super.page(chat, before: before);
   }
-
-  @override
-  Stream<ThreadChange> watchThread(ChatId chat) =>
-      (_streams[chat] = StreamController<ThreadChange>()).stream;
-
-  /// Sends [change] on [chat]'s stream.
-  void tell(ChatId chat, ThreadChange change) => _streams[chat]!.add(change);
 }
 
 /// The pages of a backend held in memory, the newest coming at once and
@@ -137,6 +137,18 @@ class HeldOlderPages extends FakeBackend {
   Completer<void>? _held;
 
   var _holds = true;
+
+  /// Its turn, as its model holds it, says where its turns stand as it
+  /// begins as [lead] says, when it's said.
+  @override
+  ThreadPage turnOf(ChatId chat) {
+    final turn = super.turnOf(chat);
+    return ThreadPage(
+      items: turn.items,
+      before: turn.before,
+      lead: lead ?? turn.lead,
+    );
+  }
 
   @override
   Future<ThreadPage> page(ChatId chat, {String? before}) async {

@@ -10,8 +10,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'queue_test.dart' as queue;
 
-/// A transcript stream independent of its history pages.
+/// A transcript stream independent of its history pages, of a chat the
+/// server lists with no history yet.
 class QueueStream extends FakeBackend {
+  QueueStream() : super(threads: const {chat: []});
+
   final changes = StreamController<ThreadChange>.broadcast();
 
   @override

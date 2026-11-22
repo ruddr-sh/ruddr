@@ -15,10 +15,10 @@ import '../widgets/primary_key.dart';
 /// B; A65).
 const warmRest = Duration(milliseconds: 100);
 
-/// A chat warmed out of sight as the pointer rests on its row with Ctrl
-/// held, for its preview (chat/p1, B; A65; L141, L194): its view, its
-/// thread read and drawn, and its panel, its page loaded, built at the
-/// places and sizes they open at. Each is known by a
+/// A chat warmed as the pointer rests on its row with Ctrl held, for its
+/// preview (chat/p1, B; A65; L141): its view, drawn from its model whole
+/// in its first frame (A131), and its panel, its page loaded out of sight,
+/// at the places and sizes they open at. Each is known by a
 /// key of its own, by which both move into the chat area and the side panel
 /// as the chat opens, as they stood. Each rest warms one anew.
 final class Warm {
@@ -39,7 +39,6 @@ final class Warm {
 class Warmth {
   const Warmth({
     this.warm,
-    this.thread = false,
     this.page = false,
     this.opened,
     this.kept = false,
@@ -50,9 +49,8 @@ class Warmth {
   /// The chat that warms, or null while none does.
   final Warm? warm;
 
-  /// Whether [warm]'s thread stands still, read and drawn, and whether its
-  /// panel's page shows.
-  final bool thread;
+  /// Whether [warm]'s panel's page shows. Its thread is drawn whole from
+  /// its model from its first frame (A131), and waits for nothing.
   final bool page;
 
   /// The warm chat that opened, its view and its panel known by its keys
@@ -81,7 +79,6 @@ class Warmth {
 
   Warmth _holding(Warm? held) => Warmth(
     warm: warm,
-    thread: thread,
     page: page,
     opened: opened,
     kept: kept,
@@ -121,7 +118,6 @@ class WarmChat extends Notifier<Warmth> {
     if (peeking != state.peeking) {
       state = Warmth(
         warm: state.warm,
-        thread: state.thread,
         page: state.page,
         opened: state.opened,
         kept: state.kept,
@@ -143,8 +139,8 @@ class WarmChat extends Notifier<Warmth> {
   /// what the window kept of it (L194), and building one out of sight
   /// would take a frame of the pointer's way across the list. Not the chat
   /// the chat area shows, which comes back in place of a preview held. With
-  /// Ctrl held, the preview on screen stays until [chat]'s stands still,
-  /// and the one held shows again at once.
+  /// Ctrl held, the preview on screen stays until [chat]'s shows, at once
+  /// but for its panel's page, and the one held shows again at once.
   void rest(ChatId chat) {
     _resting = chat;
     if (!state.peeking) return;
@@ -157,7 +153,6 @@ class WarmChat extends Notifier<Warmth> {
     if (state.held case final held? when held.chat == chat) {
       state = Warmth(
         warm: held,
-        thread: true,
         page: true,
         opened: state.opened,
         kept: state.kept,
@@ -199,29 +194,12 @@ class WarmChat extends Notifier<Warmth> {
     }
   }
 
-  /// Tells that [warm]'s thread stands still, read and drawn.
-  void threadStands(Warm warm) {
-    if (state.warm != warm || state.thread) return;
-    _stands(
-      Warmth(
-        warm: warm,
-        thread: true,
-        page: state.page,
-        opened: state.opened,
-        kept: state.kept,
-        peeking: state.peeking,
-        held: state.held,
-      ),
-    );
-  }
-
   /// Tells that [warm]'s page shows in its panel.
   void pageShows(Warm warm) {
     if (state.warm != warm || state.page) return;
     _stands(
       Warmth(
         warm: warm,
-        thread: state.thread,
         page: true,
         opened: state.opened,
         kept: state.kept,
@@ -263,7 +241,6 @@ class WarmChat extends Notifier<Warmth> {
     } else if (state.opened case final opened? when opened.chat != shows) {
       state = Warmth(
         warm: warm,
-        thread: state.thread,
         page: state.page,
         peeking: state.peeking,
         held: state.held,
@@ -284,9 +261,10 @@ class WarmChat extends Notifier<Warmth> {
 }
 
 /// The warm chat the window shows in place of yours, as its preview (design
-/// page 6, *A chat on hover*, A), while Ctrl is held (L141): once what
-/// loaded stands still, its thread and, while its panel shows a page, the
-/// page, and until then the preview held, if any; null while none shows. A
+/// page 6, *A chat on hover*, A), while Ctrl is held (L141): at once, its
+/// thread drawn from its model (A131), but while its panel shows a page,
+/// once the page shows, and until then the preview held, if any; null
+/// while none shows. A
 /// chat whose panel has the whole window warms but shows none, as it would
 /// cover the row you rest on.
 final previewProvider = Provider<Warm?>((ref) {
@@ -311,14 +289,14 @@ Warm? _shownOf(Warmth warmth, SidePanel? panel) {
 /// [warmth]'s warm chat once it shows as its preview, its panel [panel].
 Warm? _previewOf(Warmth warmth, SidePanel? panel) {
   final warm = warmth.warm;
-  if (warm == null || !warmth.thread) return null;
+  if (warm == null) return null;
   if (panel != null && panel.expanded) return null;
   if (panel?.pageShown != null && !warmth.page) return null;
   return warm;
 }
 
 /// What stands under it is [warm]'s view or panel, warm out of sight or in
-/// its preview: its thread and its page tell it as they stand still, a page
+/// its preview: its page tells it as it shows, a page
 /// tells where it stands only once it opens, and nothing in it is seen.
 class WarmScope extends InheritedWidget {
   const WarmScope({super.key, required this.warm, required super.child});

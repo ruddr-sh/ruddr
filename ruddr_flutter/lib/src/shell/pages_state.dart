@@ -165,18 +165,34 @@ final pageNotesToSendProvider = Provider.autoDispose.family<int, PageId>((
 ) {
   final page = ref.watch(agentPageProvider(id));
   if (page == null || page.notes != PageNotes.together) return 0;
-  final view = ref.watch(pageViewProvider(id)).value;
-  var waiting = view?.waitingOn(page).length ?? 0;
-  for (final question in ref.watch(_everyQuestionProvider(id))) {
-    final thread =
+  return notesToSendOn(page, ref.watch(pageViewProvider(id)).value, [
+    for (final question in ref.watch(_everyQuestionProvider(id)))
+      (
+        question,
         ref.watch(decisionViewProvider(question.id)).value?.thread ??
-        const <DecisionEntry>[];
+            const <DecisionEntry>[],
+      ),
+  ]);
+});
+
+/// How many of your notes wait to be sent on [page], as [view], its latest
+/// version, and [questions], each of its questions with its thread, hold
+/// them ([pageNotesToSendProvider]); none while its notes go at once. A
+/// page's card counts them from its chat's model (A131).
+int notesToSendOn(
+  AgentPage page,
+  AgentPageView? view,
+  Iterable<(Decision, List<DecisionEntry>)> questions,
+) {
+  if (page.notes != PageNotes.together) return 0;
+  var waiting = view?.waitingOn(page).length ?? 0;
+  for (final (question, thread) in questions) {
     waiting += thread
         .where((entry) => waitsWithNotes(question, page, entry))
         .length;
   }
   return waiting;
-});
+}
 
 /// What [count], how many notes wait to be sent, says on a page's card and
 /// its row: `2 notes to send`.

@@ -315,7 +315,7 @@ abstract final class Threaded {
 /// [Threaded.backend]: Design pages, its thread and its threads, and Sync
 /// v2, whose threads' pages can be held on their way.
 final class ThreadedBackend extends FakeBackend {
-  ThreadedBackend({super.pageSize})
+  ThreadedBackend({super.threadPageSize})
     : super(
         chats: [Threaded.chat, Threaded.syncV2],
         projects: Projects.all,
@@ -357,11 +357,24 @@ final class ThreadedBackend extends FakeBackend {
     _heldOlder = null;
   }
 
+  /// How many more times each thread's newest page fails as it is asked
+  /// for, as a server that doesn't answer; and how many times each was
+  /// asked for.
+  final newestFails = <ChatThreadId, int>{};
+  final newestAsked = <ChatThreadId, int>{};
+
   @override
   Future<ThreadPage> threadPage(ChatThreadId thread, {String? before}) async {
     if (_held case final held?) await held.future;
     if (_holdsOlder && before != null) {
       await (_heldOlder ??= Completer<void>()).future;
+    }
+    if (before == null) {
+      newestAsked[thread] = (newestAsked[thread] ?? 0) + 1;
+      if (newestFails[thread] case final fails? when fails > 0) {
+        newestFails[thread] = fails - 1;
+        throw TimeoutException('chat.threadPage');
+      }
     }
     return super.threadPage(thread, before: before);
   }

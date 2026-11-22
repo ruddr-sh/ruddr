@@ -21,6 +21,7 @@ import '../support/phone.dart';
 import '../support/system.dart';
 import '../support/thread_pages.dart';
 import 'live_line_test.dart' show clickLiveLine, lineStop;
+import 'thread_leave_test.dart' show threadScroll;
 
 /// A block of the agent's message whose blocks lie on four pages.
 AgentMessage _block(String id, String text) => AgentMessage(
@@ -178,7 +179,7 @@ class SlowPages extends FakeBackend {
 
 void main() {
   testWidgets('Given an unfilled thread followed by an overlapping page, '
-      'when that page adds no new ids but has another cursor, '
+      'when you scroll up to its top, and that page adds no new ids but has another cursor, '
       'then the earlier history is still loaded.', (tester) async {
     final chat = ChatState.search;
     final latest = YourMessage(
@@ -200,15 +201,18 @@ void main() {
       },
     );
     await pumpApp(tester, backend: backend);
-
     await showChat(tester, chat.id);
+    await tester.pumpAndSettle();
+
+    final position = threadScroll(tester);
+    position.jumpTo(position.maxScrollExtent);
     await tester.pumpAndSettle();
 
     expect(inThread('Earlier'), findsOneWidget);
   });
 
   testWidgets('Given an unfilled thread followed by an empty page, '
-      'when that page has another cursor, '
+      'when you scroll up to its top, and that page has another cursor, '
       'then the earlier history is still loaded.', (tester) async {
     final chat = ChatState.search;
     final latest = YourMessage(
@@ -230,8 +234,11 @@ void main() {
       },
     );
     await pumpApp(tester, backend: backend);
-
     await showChat(tester, chat.id);
+    await tester.pumpAndSettle();
+
+    final position = threadScroll(tester);
+    position.jumpTo(position.maxScrollExtent);
     await tester.pumpAndSettle();
 
     expect(inThread('Earlier'), findsOneWidget);
@@ -363,46 +370,6 @@ void main() {
     },
   );
 
-  testWidgets('Given an open run at an older-page boundary, '
-      'drawn as three pages brought no turn\'s start, '
-      'when older calls extend that run, '
-      'then its visible lines stay open and keep their positions.', (
-    tester,
-  ) async {
-    setReducedMotion(tester);
-    final chat = ChatState.search;
-    final backend = HeldCursorPages(
-      chats: [chat],
-      pages: {
-        null: ThreadPage(
-          items: [for (var i = 7; i <= 8; i++) bash('call-$i', 'call $i')],
-          before: 'second',
-        ),
-        'second': ThreadPage(
-          items: [for (var i = 5; i <= 6; i++) bash('call-$i', 'call $i')],
-          before: 'third',
-        ),
-        'third': ThreadPage(items: [bash('call-4', 'call 4')], before: 'older'),
-        'older': ThreadPage(
-          items: [for (var i = 1; i <= 3; i++) bash('call-$i', 'call $i')],
-        ),
-      },
-      held: 'older',
-    );
-    await pumpApp(tester, backend: backend);
-    await showChat(tester, chat.id);
-    await settle(tester);
-    await tester.tap(inThread('call 8'));
-    await tester.pump();
-    final before = tester.getRect(inThread('call 6'));
-
-    backend.releaseHeld.complete();
-    await deliver(tester);
-
-    expect(inThread('call 6'), findsOneWidget);
-    expect(tester.getRect(inThread('call 6')), before);
-  });
-
   testWidgets('Given a live run from a previously opened resting run, '
       'when the agent stops, '
       'then it folds into its last line.', (tester) async {
@@ -428,48 +395,31 @@ void main() {
     expect(inThread('call 4'), findsOneWidget);
   });
 
-  testWidgets('Given an agent bubble straddling an older-page boundary, '
-      'drawn as three pages brought no turn\'s start, '
-      'when the earlier block loads, '
-      'then the block being read stays in the same place.', (tester) async {
-    setReducedMotion(tester);
-    final chat = ChatState.search;
-    final backend = HeldCursorPages(
-      chats: [chat],
-      pages: _bubbleOnFourPages,
-      held: 'older',
-    );
-    await pumpApp(tester, backend: backend);
-    await showChat(tester, chat.id);
-    await settle(tester);
-    final before = tester.getRect(inThread('Last paragraph.'));
+  testWidgets(
+    'Given an agent bubble straddling an older-page boundary, scrolled up to its top, the oldest page on its way, '
+    'when the earlier block loads, '
+    'then it shows at once instead of opening in.',
+    (tester) async {
+      final chat = ChatState.search;
+      final backend = HeldCursorPages(
+        chats: [chat],
+        pages: _bubbleOnFourPages,
+        held: 'older',
+      );
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, chat.id);
+      await settle(tester);
+      final position = threadScroll(tester);
+      position.jumpTo(position.maxScrollExtent);
+      await settle(tester);
 
-    backend.releaseHeld.complete();
-    await deliver(tester);
+      backend.releaseHeld.complete();
+      await deliver(tester);
 
-    expect(tester.getRect(inThread('Last paragraph.')), before);
-  });
-
-  testWidgets('Given an agent bubble straddling an older-page boundary, '
-      'drawn as three pages brought no turn\'s start, '
-      'when the earlier block loads, '
-      'then it shows at once instead of opening in.', (tester) async {
-    final chat = ChatState.search;
-    final backend = HeldCursorPages(
-      chats: [chat],
-      pages: _bubbleOnFourPages,
-      held: 'older',
-    );
-    await pumpApp(tester, backend: backend);
-    await showChat(tester, chat.id);
-    await settle(tester);
-
-    backend.releaseHeld.complete();
-    await deliver(tester);
-
-    expect(inThread('First paragraph.'), findsOneWidget);
-    expect(tester.hasRunningAnimations, isFalse);
-  });
+      expect(inThread('First paragraph.'), findsOneWidget);
+      expect(tester.hasRunningAnimations, isFalse);
+    },
+  );
 
   group('Given Search\'s thread at the drawing\'s size,', () {
     testWidgets('when the chat opens, '

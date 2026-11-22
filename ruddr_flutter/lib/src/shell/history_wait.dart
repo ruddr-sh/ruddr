@@ -23,10 +23,6 @@ enum HistoryWait {
 
   /// The chat's stream dropped, and opens again.
   reconnecting,
-
-  /// The thread reads back through pages that add nothing it draws, as a
-  /// long turn's calls folded into its run, toward where the turn began.
-  readingBack,
 }
 
 /// How long a cause of a chat's history being on its way holds before the
@@ -36,23 +32,19 @@ const onItsWayAfter = Duration(milliseconds: 500);
 
 /// What, if anything, keeps [thread]'s history on its way, the first that
 /// holds of: its stream reconnecting, a failed read waiting to be asked
-/// again, the thread reading back while [readsBack], and its newest page on
-/// its way, the part of the chat it opens at far from what it holds (A106),
-/// or the page before what it holds while [readsOlder], as you scrolled up
-/// to its top for it (L104); none once it ended.
-HistoryWait? historyWaitOf(
-  Thread thread, {
-  required bool readsBack,
-  required bool readsOlder,
-}) => switch (thread) {
-  Thread(ended: _?) => null,
-  Thread(reconnecting: true) => HistoryWait.reconnecting,
-  Thread(retryAt: _?) => HistoryWait.server,
-  _ when readsBack => HistoryWait.readingBack,
-  Thread(loaded: false) || Thread(opening: true) => HistoryWait.reading,
-  _ when readsOlder => HistoryWait.reading,
-  _ => null,
-};
+/// again, and its newest page on its way, the part of the chat it opens at
+/// far from what it holds (A106), or the page before what it holds while
+/// [readsOlder], as you scrolled up to its top for it (L104); none once it
+/// ended.
+HistoryWait? historyWaitOf(Thread thread, {required bool readsOlder}) =>
+    switch (thread) {
+      Thread(ended: _?) => null,
+      Thread(reconnecting: true) => HistoryWait.reconnecting,
+      Thread(retryAt: _?) => HistoryWait.server,
+      Thread(loaded: false) || Thread(opening: true) => HistoryWait.reading,
+      _ when readsOlder => HistoryWait.reading,
+      _ => null,
+    };
 
 /// [wait] once some cause has held for [onItsWayAfter], and for as long as
 /// one holds since, its cause changing or not; null until then, and from
@@ -117,7 +109,6 @@ class HistoryOnItsWay extends HookConsumerWidget {
         'trying again in ${secondsLeft(retryAt, now)} s',
       ),
       HistoryWait.reconnecting => ('Reconnecting', null),
-      HistoryWait.readingBack => ("Reading back to this turn's start", null),
     };
     return InfoLineRow(
       face: ChatAvatar(chat: chat, size: 14, dot: false, moving: true),

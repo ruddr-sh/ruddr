@@ -53,7 +53,7 @@ import 'warm_chat.dart';
 /// does; a new chat's row stays on top. As it groups, its rows glide to
 /// their groups and each group's name opens in over its first row, and the
 /// reverse as it stops (motion.md, *Lists*).
-class ChatList extends ConsumerWidget {
+class ChatList extends HookConsumerWidget {
   const ChatList({
     super.key,
     required this.chats,
@@ -94,16 +94,29 @@ class ChatList extends ConsumerWidget {
                 final chat? => listedChatOf(chat, chats),
                 null => null,
               };
-    Widget rowOf(Chat chat) => ChatRow(
-      key: keyOf(chat),
-      chat: chat,
-      showsProject: project == null && !grouped,
-      selected: identical(chat, selected),
-      working: [
-        for (final member in membersOf(chat, chats))
-          if (member.atWork) member,
-      ],
-    );
+    // Each row as it was last built comes again while what it draws from
+    // is the same, so that opening a chat builds the rows whose selection
+    // moves, and no other (A131).
+    final built = useRef(<Key, ChatRow>{});
+    final made = <Key, ChatRow>{};
+    ChatRow rowOf(Chat chat) {
+      final key = keyOf(chat);
+      final row = ChatRow(
+        key: key,
+        chat: chat,
+        showsProject: project == null && !grouped,
+        selected: identical(chat, selected),
+        working: [
+          for (final member in membersOf(chat, chats))
+            if (member.atWork) member,
+        ],
+      );
+      return made[key] = switch (built.value[key]) {
+        final last? when last.drawsAs(row) => last,
+        _ => row,
+      };
+    }
+
     // An archived chat waits at the list's foot instead ([ArchivedChats]).
     final rows = listedChats(
       workingFirst(chats),
@@ -135,6 +148,7 @@ class ChatList extends ConsumerWidget {
           for (final chat in rows) rowOf(chat),
       ],
     );
+    built.value = made;
     return MouseRegion(
       onExit: (_) => ref.read(warmChatProvider.notifier).drop(),
       child: list,
@@ -351,6 +365,18 @@ class ChatRow extends HookConsumerWidget {
 
   /// Its team's members that are working.
   final List<Chat> working;
+
+  /// Whether it draws as [other] does: the same chat, as it stands, and the
+  /// same members working.
+  bool drawsAs(ChatRow other) =>
+      identical(chat, other.chat) &&
+      showsProject == other.showsProject &&
+      selected == other.selected &&
+      working.length == other.working.length &&
+      [
+        for (var i = 0; i < working.length; i++)
+          identical(working[i], other.working[i]),
+      ].every((same) => same);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

@@ -4,17 +4,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
-import 'package:ruddr_flutter/src/shell/newest_pages.dart' show fetchAfter;
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import 'warm_chat_test.dart' show rowOf, threadInSight;
 
-// L186: the window keeps the newest page of each chat that's working,
-// waits on you, or ran in the last hour, so that opening one draws its
-// thread at once and only then checks with the server (chat.md, *An active
-// chat opens at once*).
+// L186, then A131: a chat opens at once from its model, which the window
+// keeps for every chat in the list (chat.md, *An active chat opens at
+// once*; chat/p10 A).
 
 /// Release notes, whose agent's turn ended a minute before the window
 /// opened: active.
@@ -89,7 +87,6 @@ void main() {
       Future<void> start(WidgetTester tester) async {
         await pumpApp(tester, backend: backend);
         await showChat(tester, ChatState.search.id);
-        await tester.pump(fetchAfter);
         await deliver(tester);
       }
 
@@ -171,53 +168,22 @@ void main() {
     },
   );
 
-  group(
-    'Given Old sketches, its agent last run three hours ago, its last reply "The grid stays.", and the window opened on another chat,',
-    () {
-      late FakeBackend backend;
-      late Completer<void> read;
-
-      setUp(() {
-        backend = FakeBackend(
-          chats: [ChatState.search, oldSketches],
-          threads: {oldSketches.id: threadOf(oldSketches, 'The grid stays.')},
-        );
-      });
-
-      Future<void> clickWhileRead(WidgetTester tester) async {
-        await pumpApp(tester, backend: backend);
-        await showChat(tester, ChatState.search.id);
-        read = Completer<void>();
-        addTearDown(() {
-          if (!read.isCompleted) read.complete();
-        });
-        backend.threadReadsWait[oldSketches.id] = read.future;
-        await tester.tap(rowOf(oldSketches.id));
-        await tester.pump();
-      }
-
-      testWidgets(
-        'when its row is clicked while the server takes its time with its thread, '
-        'then none of its thread shows in the first frame.',
-        (tester) async {
-          await clickWhileRead(tester);
-
-          expect(inThreadOf(oldSketches, 'The grid stays.'), findsNothing);
-        },
+  testWidgets(
+    'Given Old sketches, its agent last run three hours ago, its last reply "The grid stays.", and the window opened on another chat, '
+    'when its row is clicked, '
+    'then its last reply shows in the first frame, as every chat in the list opens from its model.',
+    (tester) async {
+      final backend = FakeBackend(
+        chats: [ChatState.search, oldSketches],
+        threads: {oldSketches.id: threadOf(oldSketches, 'The grid stays.')},
       );
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.search.id);
 
-      testWidgets(
-        'when its row is clicked while the server takes its time with its thread, and the server then answers, '
-        'then its last reply shows.',
-        (tester) async {
-          await clickWhileRead(tester);
+      await tester.tap(rowOf(oldSketches.id));
+      await tester.pump();
 
-          read.complete();
-          await settle(tester);
-
-          expect(inThreadOf(oldSketches, 'The grid stays.'), findsOneWidget);
-        },
-      );
+      expect(inThreadOf(oldSketches, 'The grid stays.'), findsOneWidget);
     },
   );
 }

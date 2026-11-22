@@ -13,6 +13,7 @@ import '../model/decision.dart';
 import '../model/files.dart';
 import '../model/found.dart';
 import '../model/chat_map.dart';
+import '../model/chat_model.dart';
 import '../model/links.dart';
 import '../model/live_terminal.dart';
 import '../model/machine.dart';
@@ -29,6 +30,31 @@ abstract interface class Backend {
   /// Every chat: the list now, then the list again after each change, one
   /// by one; a [ChatListing] says when the server listed them all again.
   Stream<List<Chat>> watchChats();
+
+  /// The chats in the list as the server keeps them for the window (S154;
+  /// A131): the chats listed now, each one's model whole, then each change
+  /// in the order it happens, and again from the list after a dropped
+  /// connection. A chat's views draw from its model, and opening it reads
+  /// nothing.
+  Stream<ChatModelChange> watchModels();
+
+  /// [chat]'s model whole as it stands (S154, `chat.model`), in the
+  /// stream's shapes: read only as an archived chat opens, which the
+  /// models' stream doesn't list. A read, not a follow: nothing of the chat
+  /// comes after it. One the server doesn't have is refused.
+  Future<ChatModel> model(ChatId chat);
+
+  /// The page of [chat]'s history that ends where [before] says, above its
+  /// turn ([ThreadPage.before]) or above a page read before, with the
+  /// decisions and pages its items hold, as they stand (S154): read as you
+  /// scroll up to it.
+  Future<ChatHistory> history(ChatId chat, String before);
+
+  /// The whole of an item of [chat]'s that its model or a page of its
+  /// history holds cut, from where it is, [ThreadItem.wholeAt] (S154): its
+  /// words, summary or result past their 1,024 characters. Read as it opens. One whose line no longer holds it,
+  /// as once Claude deleted its history, is refused.
+  Future<ThreadItem> item(ChatId chat, String wholeAt);
 
   /// A page of [chat]'s thread: its newest, or the one that ends where
   /// [before] says.
@@ -760,6 +786,10 @@ abstract interface class Backend {
   /// written, dropped or gone, a question or an answer on one, or the mark
   /// moved, as from another window.
   Stream<StateView> watchState(ChatId chat);
+
+  /// [chat]'s state's block [id] whole: its lines, the newest first, and
+  /// its thread, which its model leaves out, as its item opens (S154).
+  Future<StateBlock> stateBlock(ChatId chat, String id);
 
   /// Marks chat [chat]'s state seen up to [at], when the newest version the
   /// window showed you was written, as [watchState] gave it; the server

@@ -5,7 +5,7 @@ import '../model/chat.dart';
 import '../model/page.dart';
 import '../widgets/window_shots.dart';
 import 'decisions_state.dart';
-import 'newest_pages.dart';
+import 'chat_models.dart';
 import 'page_web.dart';
 import 'warm_chat.dart';
 
@@ -32,7 +32,7 @@ final pageViewsProvider = Provider<PageViews>((ref) {
 /// it*; L192): each pane's, awake while its panel shows or its chat warms,
 /// suspended otherwise, as a site's is; and, while their chats are away, the
 /// views of the last [keptPageViews] pages left in the panels of the chats
-/// the window keeps ([NewestPages.keeps]), as their panes left them, for the
+/// in the list ([chatModelsProvider]), as their panes left them, for the
 /// next pane of each to show where you left it, nothing loading. A kept view
 /// goes once its chat stops being kept, its panel holds another page or
 /// none, or a fourth is kept after it.
@@ -114,10 +114,10 @@ class PageViews {
   }
 
   /// Whether [chat]'s view of [page] is kept while it's away: while the
-  /// window keeps the chat and its panel holds the page.
+  /// chat is in the list and its panel holds the page.
   bool _keeps(ChatId chat, PageId page) {
     final Object? owner = chat;
-    return _ref.read(newestPagesProvider).keeps(chat) &&
+    return _ref.read(chatModelsProvider).containsKey(chat) &&
         _ref.read(sidePanelsProvider)[owner]?.agentPage == page;
   }
 

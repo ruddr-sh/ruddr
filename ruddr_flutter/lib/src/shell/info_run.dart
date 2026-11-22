@@ -23,6 +23,7 @@ import '../widgets/line_box.dart';
 import '../widgets/middle_cut.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import 'chat_models.dart';
 import 'decision_card.dart';
 import 'page_card.dart';
 import 'file_place.dart';
@@ -407,10 +408,17 @@ class _InfoLineState extends ConsumerState<InfoLine> {
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
+    // Open, one its chat's model holds cut reads whole as it comes, its cut
+    // words standing meanwhile (S154).
+    final whole = switch (item.wholeAt) {
+      final at? when _unfolded =>
+        ref.watch(wholeItemProvider((widget.chat.id, at))).value,
+      _ => null,
+    };
     // What opens under it: a thinking's words, another agent's message, the
     // agent's words in a turn you didn't start, a message this one sent, or
     // what a refused call carried.
-    final words = switch (item) {
+    final words = switch (whole ?? item) {
       Thinking(:final text) ||
       FromAgent(:final text) ||
       AgentMessage(:final text) ||
@@ -425,7 +433,11 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       FromAgent() => _fromLine(item),
       AgentMessage() => _wordsLine(item),
       TeamCall() => _teamLine(item),
-      DecisionLine() => DecisionLineView(line: item, resting: widget.resting),
+      DecisionLine() => DecisionLineView(
+        line: item,
+        chat: widget.chat.id,
+        resting: widget.resting,
+      ),
       PageLine() => PageLineView(
         line: item,
         chat: widget.chat.id,

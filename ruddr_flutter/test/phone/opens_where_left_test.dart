@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/shell/newest_pages.dart' show fetchAfter;
 
 import '../shell/opens_where_left_test.dart'
     show
@@ -26,11 +25,10 @@ import '../support/phone.dart';
 // to what came while it was closed, and the phone keeps its chats' pages
 // through the trips to other apps that warn of memory running short.
 
-/// Starts the phone on Home, and lets it fetch the active chats' pages.
+/// Starts the phone on Home, its chats' models in.
 Future<void> startOnHome(WidgetTester tester, FakeBackend backend) async {
   setPhoneDrawingSize(tester);
   await pumpApp(tester, backend: backend);
-  await tester.pump(fetchAfter);
   await deliver(tester);
 }
 

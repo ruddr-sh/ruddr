@@ -23,7 +23,7 @@ import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'chat_avatar.dart';
-import 'state_panel.dart' show StateHistory, StateMarker;
+import 'state_panel.dart' show ItemHistory, StateMarker;
 import 'time.dart';
 import '../widgets/unselected.dart';
 import '../widgets/primary_key.dart';
@@ -210,7 +210,10 @@ class TodayAndNext extends HookConsumerWidget {
       history: !phone
           ? null
           : switch (unit.item) {
-              final id? => state.blockOf(id)?.lines,
+              final id? => switch (state.blockOf(id)) {
+                final block? => (chat: chat.id, block: block),
+                null => null,
+              },
               null => null,
             },
       onReview: reviewsUnit(unit)
@@ -1522,8 +1525,9 @@ class UnitCard extends StatelessWidget {
   final String? place;
   final DateTime now;
 
-  /// Its item's history, the latest first, where it shows.
-  final List<StateLine>? history;
+  /// Its item, in its chat's state, whose history shows under its words,
+  /// where it shows.
+  final ({ChatId chat, StateBlock block})? history;
 
   /// Opens its row in its team's review; null for a unit with nothing to
   /// review ([reviewsUnit]).
@@ -1590,9 +1594,10 @@ class UnitCard extends StatelessWidget {
               color: palette.ink3,
             ),
           ),
-        if (history != null && history.isNotEmpty)
-          StateHistory(
-            lines: history,
+        if (history case (:final chat, :final block))
+          ItemHistory(
+            chat: chat,
+            block: block,
             now: now,
             titleAt: StateMarker.size + _gap,
           ),

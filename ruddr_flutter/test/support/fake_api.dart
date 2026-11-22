@@ -5,6 +5,23 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/server_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// Chat [chat]'s model as the server tells it, its turn [turn], with its
+/// [map] or none, and no decision, page, draft, state or thread.
+wire.ChatModel wireModelOf(
+  int chat, {
+  required wire.ChatTurn turn,
+  wire.ChatMap? map,
+}) => wire.ChatModel(
+  chatId: chat,
+  turn: turn,
+  decisions: [],
+  pages: [],
+  draft: wire.ChatDraft(text: '', at: DateTime.utc(2026), version: 0),
+  map: map ?? wire.ChatMap(first: 0, stretches: [], days: []),
+  state: wire.ChatState(blocks: [], units: []),
+  threads: [],
+);
+
 /// A server for the backend's own tests: each stream the backend opens is
 /// one the test drives, each page it reads is one the test set, and each
 /// call it makes stays on record.
@@ -12,7 +29,10 @@ class FakeApi implements ServerApi {
   /// Each opening of the rail's rows, in order.
   final lists = <StreamController<wire.ChatListEvent>>[];
 
-  /// Each opening of each chat's stream, in order.
+  /// Each chat's stream, in order: one for each time the models' stream
+  /// told its model whole, which [watchModels] tells what's added to it
+  /// as the server tells a chat's model's changes (S154), and each the
+  /// backend opened itself.
   final chats = <int, List<StreamController<wire.ChatEvent>>>{};
 
   /// The page each chat's [page] reads, by where it ends.
@@ -41,7 +61,9 @@ class FakeApi implements ServerApi {
 
   @override
   Stream<wire.ChatListEvent> watchList() {
-    final stream = StreamController<wire.ChatListEvent>();
+    // The models' stream hears the rows too, as the server's lists them.
+    final stream = StreamController<wire.ChatListEvent>.broadcast();
+    stream.stream.listen(_heardRows, onError: (Object _) {});
     lists.add(stream);
     final opened = _listOpened;
     _listOpened = null;
@@ -59,6 +81,335 @@ class FakeApi implements ServerApi {
     final stream = StreamController<wire.ChatEvent>();
     (chats[chatId] ??= []).add(stream);
     return stream.stream;
+  }
+
+  /// The chats' models' streams opened, in order (S154).
+  final modelStreams = <StreamController<wire.ChatModelEvent>>[];
+
+  /// The chats listed now, as the rows told them, and each one's turn as
+  /// the models' stream holds it: its newest page, with what its stream
+  /// brought since.
+  List<int>? _listed;
+  final _turns = <int, wire.ChatTurn>{};
+
+  /// Serves the chats' models as the server does: as each opens, the
+  /// chats listed and each one's model whole, those the rows told, or
+  /// before any row, those it has a newest page of; then what the rows and
+  /// each chat's stream tell ([chats]).
+  ///
+  /// While [modelsHeld] is set, one opened then answers once it completes,
+  /// as a server slow to answer a reconnect does.
+  @override
+  Stream<wire.ChatModelEvent> watchModels() {
+    final stream = StreamController<wire.ChatModelEvent>();
+    modelStreams.add(stream);
+    void answer() {
+      if (stream.isClosed) return;
+      final listed = _listed ??= [
+        for (final (chat, before) in pages.keys)
+          if (before == null) chat,
+      ];
+      // Each opening reads every turn anew, as the server does.
+      _turns.clear();
+      if (listed.isNotEmpty) _list(stream, listed);
+    }
+
+    if (modelsHeld case final held?) {
+      unawaited(held.future.then((_) => answer()));
+    } else {
+      answer();
+    }
+    return stream.stream;
+  }
+
+  /// While set, the models' streams opened answer only once it completes.
+  Completer<void>? modelsHeld;
+
+  /// The chats whose stream each models' stream opened.
+  final _following = <(StreamController<wire.ChatModelEvent>, int)>{};
+
+  /// What the rows tell, the models' stream tells as the server does: the
+  /// chats listed and their models whole, then each chat that comes into
+  /// the list or leaves it.
+  void _heardRows(wire.ChatListEvent event) {
+    final rows = [...?event.rows, ?event.row];
+    switch (event.kind) {
+      case wire.ChatListEventKind.snapshot:
+        final listed = [
+          for (final row in rows)
+            if (row.archivedAt == null) row.chatId,
+        ];
+        _listed = listed;
+        if (modelStreams.lastOrNull case final stream?) _list(stream, listed);
+      case wire.ChatListEventKind.added || wire.ChatListEventKind.changed:
+        final listed = _listed;
+        final stream = modelStreams.lastOrNull;
+        if (listed == null || stream == null) return;
+        for (final row in rows) {
+          final shown = row.archivedAt == null;
+          if (shown && !listed.contains(row.chatId)) {
+            listed.add(row.chatId);
+            _tellModel(stream, row.chatId);
+          } else if (!shown && listed.remove(row.chatId)) {
+            stream.add(
+              wire.ChatModelEvent(
+                kind: wire.ChatModelEventKind.gone,
+                chatId: row.chatId,
+              ),
+            );
+          }
+        }
+      case wire.ChatListEventKind.removed:
+        final gone = event.chatId ?? event.row?.chatId;
+        if (gone != null && (_listed?.remove(gone) ?? false)) {
+          modelStreams.lastOrNull?.add(
+            wire.ChatModelEvent(
+              kind: wire.ChatModelEventKind.gone,
+              chatId: gone,
+            ),
+          );
+        }
+      case wire.ChatListEventKind.unknown:
+    }
+  }
+
+  void _list(StreamController<wire.ChatModelEvent> stream, List<int> listed) {
+    stream.add(
+      wire.ChatModelEvent(
+        kind: wire.ChatModelEventKind.listed,
+        chatIds: [...listed],
+      ),
+    );
+    for (final chat in listed) {
+      _tellModel(stream, chat);
+    }
+  }
+
+  /// Tells [chat]'s model whole on [stream], its turn its newest page with
+  /// what its stream brought since, and opens its stream, whose events the
+  /// models' stream tells as the server does.
+  void _tellModel(StreamController<wire.ChatModelEvent> stream, int chat) {
+    final turn = _turns[chat] ??= switch (pages[(chat, null)]) {
+      final page? => wire.ChatTurn(
+        items: page.items,
+        before: page.before,
+        lead: page.lead,
+      ),
+      null => wire.ChatTurn(items: []),
+    };
+    stream.add(
+      wire.ChatModelEvent(
+        kind: wire.ChatModelEventKind.model,
+        chatId: chat,
+        model: wireModelOf(chat, turn: turn, map: chatMapOf[chat]),
+      ),
+    );
+    if (!_following.add((stream, chat))) return;
+    final events = StreamController<wire.ChatEvent>(sync: true);
+    (chats[chat] ??= []).add(events);
+    events.stream.listen(
+      (event) => _heardChat(stream, chat, event),
+      onError: (Object error, StackTrace trace) {
+        if (!stream.isClosed) stream.addError(error, trace);
+      },
+    );
+  }
+
+  /// What [chat]'s stream told, as the models' stream tells it: its items,
+  /// its draft, its map, its screen and its history's expiry; the rest
+  /// comes with the rows.
+  void _heardChat(
+    StreamController<wire.ChatModelEvent> stream,
+    int chat,
+    wire.ChatEvent event,
+  ) {
+    if (stream.isClosed) return;
+    switch (event.kind) {
+      // Its stream starting over is its model whole again, its turn with
+      // the messages queued now.
+      case wire.ChatEventKind.resync:
+        final turn = _turns[chat] ?? wire.ChatTurn(items: []);
+        final items = [
+          for (final item in turn.items)
+            if (item.queued != true) item,
+        ];
+        // The lines of Allow?s that went meanwhile are in the turn where
+        // they went, as the server keeps them; one older than the turn
+        // isn't.
+        for (final line in event.approvalLines ?? const <wire.ChatItem>[]) {
+          if (items.isNotEmpty && line.at.isBefore(items.first.at)) continue;
+          if (items.any((item) => item.id == line.id)) continue;
+          final at = items.indexWhere((item) => item.at.isAfter(line.at));
+          items.insert(at < 0 ? items.length : at, line);
+        }
+        _turns[chat] = turn.copyWith(items: [...items, ...?event.items]);
+        _tellModel(stream, chat);
+        if (event.screenText case final screen?) {
+          stream.add(
+            wire.ChatModelEvent(
+              kind: wire.ChatModelEventKind.screen,
+              chatId: chat,
+              screenText: screen,
+            ),
+          );
+        }
+        if (event.draft case final draft?) {
+          stream.add(
+            wire.ChatModelEvent(
+              kind: wire.ChatModelEventKind.draft,
+              chatId: chat,
+              draft: draft,
+            ),
+          );
+        }
+      // A went Allow?'s line comes among the turn's items, as the server's
+      // model tells it.
+      case wire.ChatEventKind.items || wire.ChatEventKind.approvalResolved:
+        final items = event.items ?? const <wire.ChatItem>[];
+        final gone = {...?event.removedIds, ...?event.pulledIds};
+        final turn = _turns[chat];
+        if (turn != null) {
+          final kept = [
+            for (final item in turn.items)
+              if (!gone.contains(item.id)) item,
+          ];
+          for (final item in items) {
+            final at = kept.indexWhere((each) => each.id == item.id);
+            if (at >= 0) {
+              kept[at] = item;
+            } else {
+              kept.add(item);
+            }
+          }
+          _turns[chat] = turn.copyWith(items: kept);
+        }
+        if (items.isNotEmpty || gone.isNotEmpty) {
+          stream.add(
+            wire.ChatModelEvent(
+              kind: wire.ChatModelEventKind.items,
+              chatId: chat,
+              items: items,
+              removedIds: event.removedIds,
+              pulledIds: event.pulledIds,
+            ),
+          );
+        }
+        if (event.screenText case final screen?) {
+          stream.add(
+            wire.ChatModelEvent(
+              kind: wire.ChatModelEventKind.screen,
+              chatId: chat,
+              screenText: screen,
+            ),
+          );
+        }
+        if (event.draft case final draft?) {
+          stream.add(
+            wire.ChatModelEvent(
+              kind: wire.ChatModelEventKind.draft,
+              chatId: chat,
+              draft: draft,
+            ),
+          );
+        }
+      // Its transcript switched, its turn is the new one's newest page.
+      case wire.ChatEventKind.transcriptSwitched:
+        final page = pages[(chat, null)] ?? wire.ChatPage(items: []);
+        final turn = _turns[chat] = wire.ChatTurn(
+          items: page.items,
+          before: page.before,
+          lead: page.lead,
+        );
+        stream.add(
+          wire.ChatModelEvent(
+            kind: wire.ChatModelEventKind.turn,
+            chatId: chat,
+            turn: turn,
+          ),
+        );
+      case wire.ChatEventKind.draft:
+        stream.add(
+          wire.ChatModelEvent(
+            kind: wire.ChatModelEventKind.draft,
+            chatId: chat,
+            draft: event.draft,
+          ),
+        );
+      case wire.ChatEventKind.map:
+        stream.add(
+          wire.ChatModelEvent(
+            kind: wire.ChatModelEventKind.map,
+            chatId: chat,
+            map: event.map,
+          ),
+        );
+      case wire.ChatEventKind.historyExpiry:
+        stream.add(
+          wire.ChatModelEvent(
+            kind: wire.ChatModelEventKind.historyExpiry,
+            chatId: chat,
+            historyExpiresAt: event.historyExpiresAt,
+          ),
+        );
+      default:
+    }
+  }
+
+  /// Sends [event] on the chats' models' stream opened last, and lets it
+  /// arrive.
+  Future<void> tellModels(wire.ChatModelEvent event) async {
+    modelStreams.last.add(event);
+    await pumpEventQueue();
+  }
+
+  /// Each chat's model whole, by the chat, which [model] gives.
+  final wholeModels = <int, wire.ChatModel>{};
+
+  @override
+  Future<wire.ChatModel> model(int chatId) async {
+    calls.add(['model', chatId]);
+    return wholeModels[chatId] ??
+        (throw StateError('no model of chat $chatId'));
+  }
+
+  /// The pages of each chat's history, by the chat and the cursor each
+  /// ends at, which [history] gives.
+  final histories = <(int, String), wire.ChatHistory>{};
+
+  /// One no history holds is the page that ends there, as [page] reads it.
+  @override
+  Future<wire.ChatHistory> history(int chatId, String before) async {
+    calls.add(['history', chatId, before]);
+    if (histories[(chatId, before)] case final history?) return history;
+    final page = await this.page(chatId, before: before);
+    return wire.ChatHistory(
+      items: page.items,
+      before: page.before,
+      lead: page.lead,
+      decisions: [],
+      pages: [],
+    );
+  }
+
+  /// Each item whole, by its chat and where it is, which [item] gives.
+  final wholeItems = <(int, String), wire.ChatItem>{};
+
+  @override
+  Future<wire.ChatItem> item(int chatId, String wholeAt) async {
+    calls.add(['item', chatId, wholeAt]);
+    return wholeItems[(chatId, wholeAt)] ??
+        (throw StateError('no item at $wholeAt'));
+  }
+
+  /// Each state block whole, by its chat and its id, which [stateBlock]
+  /// gives.
+  final wholeBlocks = <(int, String), wire.StateBlockView>{};
+
+  @override
+  Future<wire.StateBlockView> stateBlock(int chatId, String block) async {
+    calls.add(['stateBlock', chatId, block]);
+    return wholeBlocks[(chatId, block)] ??
+        (throw StateError('no block $block'));
   }
 
   @override
@@ -1591,7 +1942,13 @@ class FakeApi implements ServerApi {
   }
 
   /// Sends [event] on [chatId]'s stream opened last, and lets it arrive.
+  /// A chat no row told, and no newest page, the server lists as it first
+  /// tells of it, with an empty turn.
   Future<void> tell(int chatId, wire.ChatEvent event) async {
+    if (chats[chatId] == null && modelStreams.isNotEmpty) {
+      final listed = _listed = [...?_listed, chatId];
+      _list(modelStreams.last, listed);
+    }
     chats[chatId]!.last.add(event);
     await pumpEventQueue();
   }
@@ -1609,6 +1966,7 @@ class FakeApi implements ServerApi {
     for (final stream in <StreamController<Object>>[
       ...lists,
       for (final each in chats.values) ...each,
+      ...modelStreams,
       ...decisionLists,
       for (final each in decisionViews.values) ...each,
       ...pageLists,

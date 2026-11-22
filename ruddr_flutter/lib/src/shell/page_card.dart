@@ -3,6 +3,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart' show chatsProvider;
 import '../model/chat.dart';
+import '../model/chat_model.dart';
 import '../model/page.dart';
 import '../model/review.dart';
 import '../model/thread.dart';
@@ -14,6 +15,7 @@ import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
+import 'chat_models.dart';
 import 'decision_card.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
@@ -37,15 +39,22 @@ import 'time.dart';
 /// line in its place, as round 3 of design page 4 draws it: Its work, its
 /// folders, how many of your notes wait to be sent on it, and that it
 /// opened beside the chat, which a click on it does.
+/// folders, how many of your notes wait to be sent on it, and that it
+/// opened beside the chat, which a click on it does.
 class PageCardView extends ConsumerWidget {
   const PageCardView({
     super.key,
     required this.card,
+    required this.chat,
     required this.now,
     this.ringed = false,
   });
 
   final PageCard card;
+
+  /// The chat whose thread holds it.
+  final ChatId chat;
+
   final DateTime now;
 
   /// Whether it is ringed, as its page's title went back to it
@@ -54,23 +63,23 @@ class PageCardView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final page = ref.watch(agentPageProvider(card.page));
-    if (page == null) return const SizedBox.shrink();
-    // A review's card (A101) reads what it reviews from the review itself,
-    // as the server sends it, and waits for it, which says whether it's a
-    // chat's work; one the server refuses keeps its card. Meanwhile the
-    // review is read as its page draws it, its colours too, so that it
-    // opens from the card at once (A129).
-    final read = page.review ? ref.watch(reviewSentProvider(card.page)) : null;
+    final held = ref.watch(chatPageProvider((chat, card.page)));
+    if (held == null) return const SizedBox.shrink();
+    final page = held.page;
+    // A review's card (A101) draws its head as the model holds it, which
+    // says whether it's a chat's work; one git can't read keeps its card.
+    // Meanwhile the review is read as its page draws it, its colours too,
+    // so that it opens from the card at once (A129).
     if (page.review) ref.listen(reviewProvider(card.page), (_, _) {});
-    if (read != null && !read.hasValue && !read.hasError) {
-      return const SizedBox.shrink();
-    }
-    final review = read?.value;
+    final review = held.review;
     final palette = Palette.of(context);
+    final questions = [
+      for (final id in held.questions)
+        ?ref.watch(chatDecisionProvider((chat, id))),
+    ];
     final waiting = [
-      for (final question in ref.watch(pageQuestionsProvider(card.page)))
-        if (question.needsYou) question,
+      for (final ChatDecision(:decision) in questions)
+        if (decision.open && decision.needsYou) decision,
     ];
     final meta = TextStyle(
       fontSize: FontSizes.xs,
@@ -92,7 +101,10 @@ class PageCardView extends ConsumerWidget {
           );
     }
 
-    final toSend = ref.watch(pageNotesToSendProvider(card.page));
+    final toSend = notesToSendOn(page, held.view, [
+      for (final ChatDecision(:decision, :view) in questions)
+        (decision, view.thread),
+    ]);
     if (review != null && review.ofWork) {
       return MouseRegion(
         cursor: SystemMouseCursors.click,
@@ -104,7 +116,7 @@ class PageCardView extends ConsumerWidget {
             what: reviewTitleOf(review),
             detail: InfoDetail.plain(
               [
-                foldersLabel(review.folders.length),
+                foldersLabel(review.folderCount),
                 if (toSend > 0) notesToSendLabel(toSend),
                 'opened beside the chat',
               ].join(' · '),

@@ -56,9 +56,8 @@ void main() {
   );
 
   testWidgets(
-    'Given Retry fix in a turn of yours whose calls fill one page after your '
-    "message, open at the chat's start, "
-    'when you turn the wheel up over the thread, '
+    "Given Retry fix in a turn of yours whose calls fill one page after your message, the page before its newest the chat's start, open on its newest, "
+    'when you turn the wheel up over the thread and it reads that page, '
     "then the thread's scrollbar shows no thumb.",
     (tester) async {
       final api = longTurn(pages: 1, lead: inYourTurn);
@@ -66,8 +65,7 @@ void main() {
       await readOn(tester);
 
       await turnWheel(tester, tester.getCenter(find.byType(ThreadView)), -120);
-      await tester.pump(midMotion);
-      await tester.pump(motionLimit);
+      await readOn(tester);
 
       expect(thumbShare(tester), 0);
     },

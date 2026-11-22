@@ -142,11 +142,6 @@ class DraftSync {
     });
   }
 
-  /// [chat] opens again, its thread kept with its stream, which says
-  /// nothing new as it opens (L194): what you typed that no write holds is
-  /// written now, as when its stream answers.
-  void opened(ChatId chat) => _writesUnwritten(chat);
-
   /// Writes what you typed in [chat]'s composer that no write holds, since
   /// its write failed or its new chat hadn't started, when nothing is on
   /// its way or waits to go; whether it did.

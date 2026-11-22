@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
-import 'package:ruddr_flutter/src/shell/newest_pages.dart' show fetchAfter;
 import 'package:ruddr_flutter/src/widgets/window_shots.dart';
 
 import '../support/app.dart';
@@ -16,15 +15,14 @@ import '../support/pages.dart';
 import '../support/motion.dart';
 import 'warm_chat_test.dart' show rowOf;
 
-// L194: every chat opens from memory, at once: read ahead to its turn's
-// start, and kept whole once opened, its stream with it.
+// L194, A131: every chat opens at once, as its model stands, with nothing
+// read for it.
 
-/// Starts the window on Search, and lets it read every chat's page ahead,
-/// as slow as [backend] is.
+/// Starts the window on Search, and lets every chat's model come, as slow
+/// as [backend] is.
 Future<void> startOnSearch(WidgetTester tester, FakeBackend backend) async {
   await pumpApp(tester, backend: backend);
   await showChat(tester, ChatState.search.id);
-  await tester.pump(fetchAfter);
   await tester.pump(const Duration(seconds: 10));
   await settle(tester);
 }
@@ -265,7 +263,7 @@ void main() {
 
   group(
     'Given Marketing in chat 29\'s shape, Payments and Search, each with its turns, a server that takes a second over each page, '
-    'and the window started on Search, every chat read ahead,',
+    "and the window started on Search, every chat's model in,",
     () {
       late FakeBackend backend;
 
@@ -306,6 +304,21 @@ void main() {
 
         expect(drawn, everyElement(isTrue));
       });
+
+      testWidgets(
+        'when you switch between them ten times, '
+        'then the server is asked for none of their pages, history or models.',
+        (tester) async {
+          await startOnSearch(tester, backend);
+
+          await switchThrough(tester, tenSwitches, (_) => null);
+
+          expect(
+            [backend.pagesAsked, backend.historyRead, backend.modelsRead],
+            [isEmpty, isEmpty, isEmpty],
+          );
+        },
+      );
     },
   );
 }

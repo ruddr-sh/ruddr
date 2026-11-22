@@ -98,6 +98,7 @@ void main() {
       final first = YourMessage(id: 'one', at: at, text: 'One');
       final last = YourMessage(id: 'two', at: at, text: 'Two');
       final backend = HeldThreadPages(
+        threads: const {chat: []},
         newest: ThreadPage(items: [last], before: 'older'),
         older: ThreadPage(items: [first, first, last]),
       );
@@ -214,7 +215,7 @@ void main() {
     unawaited(container.read(threadProvider(chat).notifier).loadOlder());
     await pumpEventQueue();
 
-    expect(backend.asked, 1);
+    expect(backend.asked, 0);
   });
 
   group('Given an open chat with the page before on its way,', () {
@@ -239,7 +240,7 @@ void main() {
       });
 
       test('then it is read once.', () {
-        expect(backend.asked, 2);
+        expect(backend.asked, 1);
       });
 
       test('then its messages come in once.', () {
@@ -323,38 +324,6 @@ void main() {
           ],
           [LiveLines.secondStopped],
         );
-      });
-    });
-  });
-
-  group('Given an opening chat whose newest page is on its way,', () {
-    const chat = ChatId(2);
-    final at = DateTime(2026, 11, 6, 14);
-
-    late SlowPages backend;
-    late ProviderContainer container;
-
-    setUp(() async {
-      backend = SlowPages(threads: {chat: messages(2, at)});
-      container = openThread(backend, chat);
-      await pumpEventQueue();
-    });
-
-    group('when an item arrives before the page,', () {
-      setUp(() async {
-        backend.write(chat, [
-          ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'cmdr agent ls'),
-        ]);
-        await pumpEventQueue();
-        await backend.letThrough();
-      });
-
-      test('then the thread holds the page, then the item, each once.', () {
-        expect(idsIn(container, chat), ['m1', 'm2', 'ls']);
-      });
-
-      test('then the item comes with the thread instead of opening in.', () {
-        expect(threadIn(container, chat).arrived, isEmpty);
       });
     });
   });

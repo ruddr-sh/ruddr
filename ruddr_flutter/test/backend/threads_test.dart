@@ -221,7 +221,8 @@ void main() {
         addTearDown(container.dispose);
         container.listen(threadProvider(const ChatId(3)), (_, _) {});
         await pumpEventQueue();
-        api.chats[3]!.single.add(
+        await api.tell(
+          3,
           wire.ChatEvent(
             kind: wire.ChatEventKind.resync,
             items: [queuedInThread],
@@ -258,7 +259,8 @@ void main() {
       addTearDown(container.dispose);
       container.listen(chatThreadItemsProvider(thread1), (_, _) {});
       await pumpEventQueue();
-      api.chats[3]!.single.add(
+      await api.tell(
+        3,
         wire.ChatEvent(
           kind: wire.ChatEventKind.items,
           items: [
@@ -277,7 +279,8 @@ void main() {
 
     test('when its own result refuses the call, '
         'then its line in the thread carries the refusal.', () async {
-      api.chats[3]!.single.add(
+      await api.tell(
+        3,
         wire.ChatEvent(
           kind: wire.ChatEventKind.items,
           items: [

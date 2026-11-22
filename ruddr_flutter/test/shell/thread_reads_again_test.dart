@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/thread_state.dart';
@@ -9,7 +11,9 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/thread_fixtures.dart';
 import '../support/thread_pages.dart';
+import '../support/threads.dart';
 
 /// Your messages to Search, `Message 1` to `Message 60`, a minute apart: a
 /// newest page of 40 and one before it.
@@ -22,21 +26,38 @@ final _messages = [
     ),
 ];
 
-/// Search's pages, of 40 messages each, failing as [newestFails] and
-/// [olderFails] say.
-FailingPages _searchFailing({int newestFails = 0, int olderFails = 0}) =>
-    FailingPages(
-      chats: ChatState.atRest,
-      threads: {ChatState.search.id: _messages},
-      pageSize: 40,
-      chat: ChatState.search.id,
-      newestFails: newestFails,
-      olderFails: olderFails,
-    );
+/// Search's pages, of 40 messages each, those before its newest failing
+/// as [olderFails] says.
+FailingPages _searchFailing({int olderFails = 0}) => FailingPages(
+  chats: ChatState.atRest,
+  threads: {ChatState.search.id: _messages},
+  pageSize: 40,
+  chat: ChatState.search.id,
+  olderFails: olderFails,
+);
 
-/// Finds [text] in the open chat's thread.
-Finder _inThread(String text) =>
-    find.descendant(of: find.byType(ThreadView), matching: find.text(text));
+/// A context with no window's latest reply on its newest page.
+const _latestReply = 'The same: 212k beside Send, and its sheet says it.';
+
+/// Finds [text] in A context with no window's card.
+Finder _inContext(String text) => find.descendant(
+  of: cardOf(Threaded.context),
+  matching: find.text(text, findRichText: true),
+);
+
+/// Opens A context with no window from its line in Design pages, on
+/// [backend], and gives back what its first read threw, if it did.
+Future<Object?> _openContext(
+  WidgetTester tester,
+  ThreadedBackend backend,
+) async {
+  await startThreaded(tester, backend);
+  await tester.tap(lineOf(Threaded.context));
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await deliver(tester);
+  return tester.takeException();
+}
 
 /// The open chat's thread, as it scrolls.
 ScrollPosition _positionOf(WidgetTester tester) => tester
@@ -65,108 +86,87 @@ Future<void> _scrollToTop(WidgetTester tester) async {
 
 void main() {
   group(
-    'Given Search open, its newest page failing twice before it answers,',
+    'Given A context with no window opened in Design pages, its newest page failing once and waiting to be asked for again,',
     () {
-      testWidgets('when 1 s and then 1 s more pass, '
-          'then its thread still shows none of its messages.', (tester) async {
-        final backend = _searchFailing(newestFails: 2);
-        await pumpApp(tester, backend: backend);
-        await showChat(tester, ChatState.search.id);
-        // The first failure of the run is reported.
-        tester.takeException();
+      testWidgets('when half a second passes, '
+          'then the thread shows none of its replies.', (tester) async {
+        final backend = ThreadedBackend()..newestFails[Threaded.context.id] = 1;
+        final failed = await _openContext(tester, backend);
 
-        await tester.pump(const Duration(seconds: 1));
-        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(milliseconds: 500));
         await deliver(tester);
 
-        expect(_inThread('Message 60'), findsNothing);
+        expect(
+          (
+            failed: failed is TimeoutException,
+            latest: _inContext(_latestReply).evaluate().length,
+          ),
+          (failed: true, latest: 0),
+        );
       });
 
-      testWidgets('when 1 s and then 2 s more pass, '
-          'then its thread shows its latest message.', (tester) async {
-        final backend = _searchFailing(newestFails: 2);
-        await pumpApp(tester, backend: backend);
-        await showChat(tester, ChatState.search.id);
-        tester.takeException();
+      testWidgets("when the chat's stream drops and comes back, "
+          'then the thread shows its latest reply at once.', (tester) async {
+        final backend = ThreadedBackend()..newestFails[Threaded.context.id] = 1;
+        final failed = await _openContext(tester, backend);
 
-        await tester.pump(const Duration(seconds: 1));
-        await tester.pump(const Duration(seconds: 2));
+        await backend.dropModels();
         await deliver(tester);
 
-        expect(_inThread('Message 60'), findsOneWidget);
+        expect(
+          (
+            failed: failed is TimeoutException,
+            latest: _inContext(_latestReply).evaluate().length,
+          ),
+          (failed: true, latest: 1),
+        );
       });
 
-      testWidgets('when its thread came in and you scroll to its top, '
-          'then the thread holds the page before it.', (tester) async {
-        final backend = _searchFailing(newestFails: 2);
-        await pumpApp(tester, backend: backend);
-        await showChat(tester, ChatState.search.id);
-        tester.takeException();
-        await tester.pump(const Duration(seconds: 1));
-        await tester.pump(const Duration(seconds: 2));
+      testWidgets('when a reply comes in the thread, '
+          'then the thread shows its latest reply before it at once.', (
+        tester,
+      ) async {
+        final backend = ThreadedBackend()..newestFails[Threaded.context.id] = 1;
+        final failed = await _openContext(tester, backend);
+
+        backend.writeToThread(Threaded.context.id, [Threaded.laterReply]);
         await deliver(tester);
 
-        await _scrollToTop(tester);
-
-        expect(_searchHolds(tester).first, 'm1');
+        expect(
+          (
+            failed: failed is TimeoutException,
+            latest: _inContext(_latestReply).evaluate().length,
+          ),
+          (failed: true, latest: 1),
+        );
       });
     },
   );
 
-  group('Given Search open, its newest page failing once and waiting to be '
-      'asked for again,', () {
-    testWidgets('when its stream reconnects, '
-        'then its thread shows its latest message at once.', (tester) async {
-      final backend = _searchFailing(newestFails: 1);
-      await pumpApp(tester, backend: backend);
-      await showChat(tester, ChatState.search.id);
-      tester.takeException();
+  testWidgets(
+    'Given A context with no window opened in Design pages, its newest page failing each time, '
+    'when you close the panel and a minute passes, '
+    'then its newest page is asked for no more.',
+    (tester) async {
+      final backend = ThreadedBackend()
+        ..newestFails[Threaded.context.id] = 1000;
+      final failed = await _openContext(tester, backend);
 
-      backend.tell(ChatState.search.id, const ThreadChange(reread: true));
-      await deliver(tester);
+      await tester.tap(iconNamed('Close the panel'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+      final asked = backend.newestAsked[Threaded.context.id];
+      await tester.pump(const Duration(minutes: 1));
 
-      expect(_inThread('Message 60'), findsOneWidget);
-    });
-
-    testWidgets('when its stream brings a message, '
-        'then its thread shows its latest message at once.', (tester) async {
-      final backend = _searchFailing(newestFails: 1);
-      await pumpApp(tester, backend: backend);
-      await showChat(tester, ChatState.search.id);
-      tester.takeException();
-
-      backend.tell(
-        ChatState.search.id,
-        ThreadChange(
-          items: [
-            AgentMessage(
-              id: 'reply',
-              at: DateTime(2026, 11, 6, 14, 1),
-              text: 'Back up.',
-            ),
-          ],
+      expect(
+        (
+          failed: failed is TimeoutException,
+          asked: backend.newestAsked[Threaded.context.id],
         ),
+        (failed: true, asked: asked),
       );
-      await deliver(tester);
-
-      expect(_inThread('Message 60'), findsOneWidget);
-    });
-  });
-
-  testWidgets('Given Search open, its newest page failing each time, '
-      'when you open Design pages and a minute passes, '
-      'then Search\'s newest page is asked for no more.', (tester) async {
-    final backend = _searchFailing(newestFails: 1000);
-    await pumpApp(tester, backend: backend);
-    await showChat(tester, ChatState.search.id);
-    tester.takeException();
-
-    await showChat(tester, ChatState.designPages.id);
-    final asked = backend.newestAsked;
-    await tester.pump(const Duration(minutes: 1));
-
-    expect(backend.newestAsked, asked);
-  });
+    },
+  );
 
   group('Given Search open at its newest page, the page before it failing '
       'once,', () {

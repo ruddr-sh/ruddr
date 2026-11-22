@@ -17,47 +17,29 @@ import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
+import 'chat_models.dart';
 import 'message_text.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
 import 'team.dart';
 
-/// Chat [chat]'s state, as its stream gives it (quiet.md, *The state*);
-/// null until the first comes.
-final stateViewProvider = NotifierProvider.autoDispose
-    .family<StateWatch, StateView?, ChatId>(StateWatch.new);
+/// Chat [chat]'s state (quiet.md, *The state*), as its model holds it
+/// (A131), which the store keeps current: each block's newest line, and
+/// the units. Null for a chat the store holds no model of.
+final stateViewProvider = Provider.autoDispose.family<StateView?, ChatId>(
+  (ref, chat) =>
+      ref.watch(chatModelProvider(chat).select((model) => model?.state)),
+);
 
-/// Hears a chat's state from the server. Its stream goes on while all that
-/// shows it is out of sight, as a member's chat covers its coordinator's on
-/// the phone, where Riverpod would pause it, so that the chat comes back to
-/// its state as it is now.
-class StateWatch extends Notifier<StateView?> {
-  StateWatch(this.chat);
-
-  final ChatId chat;
-
-  @override
-  StateView? build() {
-    final heard = ref
-        .watch(backendProvider)
-        .watchState(chat)
-        .listen(
-          (view) => state = view,
-          onError: (Object error, StackTrace stack) {
-            FlutterError.reportError(
-              FlutterErrorDetails(
-                exception: error,
-                stack: stack,
-                library: 'ruddr',
-                context: ErrorDescription("while hearing a chat's state"),
-              ),
-            );
-          },
-        );
-    ref.onDispose(heard.cancel);
-    return null;
-  }
-}
+/// [ChatId]'s state's block [String] whole, its lines and its thread, which
+/// its model leaves out (S154): read as its history opens, and again as the
+/// model's block changes.
+final stateBlockProvider = FutureProvider.autoDispose
+    .family<StateBlock, (ChatId, String)>((ref, of) {
+      final (chat, id) = of;
+      ref.watch(stateViewProvider(chat).select((state) => state?.blockOf(id)));
+      return ref.read(backendProvider).stateBlock(chat, id);
+    }, retry: (_, _) => null);
 
 /// The chat whose state shows open over its thread, if any: one at a time,
 /// closed as its chat's view is left (quiet.md, *The state under the

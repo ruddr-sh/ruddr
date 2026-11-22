@@ -47,57 +47,6 @@ Future<ProviderContainer> openThread(FakeApi api, ChatId chat) async {
 }
 
 void main() {
-  test('Given a newest-page reread still pending, '
-      'when a newer reply arrives before that page returns, '
-      'then the reply stays after the page.', () async {
-    const chat = ChatId(2);
-    final page = wire.ChatPage(items: [message(1)]);
-    final api = WaitingPages()..pages[(2, null)] = page;
-    final container = await openThread(api, chat);
-    api.hold = true;
-    await api.drop();
-    await api.tell(2, wire.ChatEvent(kind: wire.ChatEventKind.resync));
-
-    await api.tell(
-      2,
-      wire.ChatEvent(kind: wire.ChatEventKind.items, items: [message(2)]),
-    );
-    api.pending.single.complete(page);
-    await pumpEventQueue();
-
-    expect(container.read(threadProvider(chat)).items.map((item) => item.id), [
-      'm1',
-      'm2',
-    ]);
-  });
-
-  test('Given a newest-page reread holding an older take of a reply, '
-      'when the stream updates the reply before that page returns, '
-      'then the latest take stays in the thread.', () async {
-    const chat = ChatId(2);
-    final page = wire.ChatPage(items: [message(1, text: 'Starting.')]);
-    final api = WaitingPages()..pages[(2, null)] = page;
-    final container = await openThread(api, chat);
-    api.hold = true;
-    await api.drop();
-    await api.tell(2, wire.ChatEvent(kind: wire.ChatEventKind.resync));
-
-    await api.tell(
-      2,
-      wire.ChatEvent(
-        kind: wire.ChatEventKind.items,
-        items: [message(1, text: 'Finished.')],
-      ),
-    );
-    api.pending.single.complete(page);
-    await pumpEventQueue();
-
-    expect(
-      (container.read(threadProvider(chat)).items.single as AgentMessage).text,
-      'Finished.',
-    );
-  });
-
   test('Given a live-only notice before more than a page of offline replies, '
       'when the stream resyncs onto a nonoverlapping newest page, '
       'then the live-only notice is retained.', () async {
@@ -222,22 +171,19 @@ void main() {
       container = await openThread(api, chat);
       api.hold = true;
       older = container.read(threadProvider(chat).notifier).loadOlder();
-      await api.drop();
-      await api.tell(2, wire.ChatEvent(kind: wire.ChatEventKind.resync));
     });
 
     group(
-      'when the new page replaces a gap before that older request returns,',
+      'when the new turn replaces a gap before that older request returns,',
       () {
         late List<String> shown;
 
         setUpAll(() async {
-          api.pending[1].complete(
-            wire.ChatPage(
-              items: [message(10), message(11)],
-              before: 'before-10',
-            ),
+          api.pages[(2, null)] = wire.ChatPage(
+            items: [message(10), message(11)],
+            before: 'before-10',
           );
+          await api.drop();
           await pumpEventQueue();
           api.pending[0].complete(
             wire.ChatPage(items: [message(2), message(3)], before: 'before-2'),

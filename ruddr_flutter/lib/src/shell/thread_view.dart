@@ -35,6 +35,7 @@ import '../widgets/tip.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
+import 'chat_models.dart';
 import 'chat_map_state.dart';
 import 'chat_threads.dart';
 import 'decisions_state.dart' show sidePanelProvider;
@@ -58,18 +59,12 @@ import 'read_selection.dart';
 import 'staged.dart';
 import 'staged_tab.dart';
 import 'thread_state.dart';
-import 'warm_chat.dart';
 import 'whole_chat.dart';
 import 'time.dart';
 import 'window_keys.dart' show Keys;
 
 /// How near the top of what's read the page before it is read.
 const _reach = 600.0;
-
-/// How many pages in a row that add no height a short thread reads on
-/// through, toward the turn's start or the chat's, before the fill holds
-/// (L100).
-const _readsOn = 20;
 
 /// How much longer than its window a thread with older history scrolls, at
 /// the least: about the room the history's line takes above what's drawn,
@@ -188,7 +183,11 @@ class ThreadView extends HookConsumerWidget {
     // (round 2 of design page 2, rnext 4).
     bool shows(ThreadItem item) =>
         !(item is DecisionCard &&
-            ref.watch(pageQuestionProvider(item.decision)));
+            (ref
+                    .watch(chatDecisionProvider((chat.id, item.decision)))
+                    ?.decision
+                    .onPage ??
+                ref.watch(pageQuestionProvider(item.decision))));
     final items = [
       for (final item in thread.items.take(drawnEnd))
         if (shows(item)) item,
@@ -243,7 +242,6 @@ class ThreadView extends HookConsumerWidget {
       underway: underway.value && !farHere,
       interrupted: interrupted.value && !farHere,
       fromStart: thread.atStart,
-      waitsForStart: thread.waitsForStart,
       lead: thread.lead,
       untold: thread.untold,
       command: chat.command,
@@ -381,29 +379,15 @@ class ThreadView extends HookConsumerWidget {
     };
     // The pages read and the items held as this build has them, and whether
     // a piece leaves; as the last frame laid them out, with how tall what it
-    // drew was and whether it rested; as the fill asked for the page before
-    // them, with the item first then and that height; and while a page that
-    // added no height holds the fill, the item first and the height then.
+    // drew was and whether it rested.
     final building = useRef((0, 0, false))
       ..value = (thread.pages, thread.items.length, leaving.isNotEmpty);
     final drew = useRef<(int, int, double, bool)?>(null);
-    final asked = useRef<(int, String?, double)?>(null);
-    final held = useRef<(String?, double)?>(null);
-    // How many pages in a row the fill read that added no height while
-    // what's drawn is short, as the calls of a long turn folded into its
-    // run do; and whether that says the thread reads back now, which the
-    // line where its history will stand says (L100).
-    final bare = useRef(0);
-    final readsBack = useState(false);
-    // And whether it reads the page before what it holds for you, scrolled
-    // up to its top (L104).
+    // Whether it reads the page before what it holds for you, scrolled up
+    // to its top (L104), which the line where its history will stand says.
     final readsOlder = useState(false);
     final onItsWay = useOnItsWay(
-      historyWaitOf(
-        thread,
-        readsBack: readsBack.value,
-        readsOlder: readsOlder.value,
-      ),
+      historyWaitOf(thread, readsOlder: readsOlder.value),
     );
     void say(ValueNotifier<bool> says, bool reads) {
       if (says.value == reads) return;
@@ -414,7 +398,6 @@ class ThreadView extends HookConsumerWidget {
       });
     }
 
-    void sayReadsBack(bool reads) => say(readsBack, reads);
     void sayReadsOlder(bool reads) => say(readsOlder, reads);
 
     // After a frame: what it laid out, and whether that rests, with no piece
@@ -449,95 +432,35 @@ class ThreadView extends HookConsumerWidget {
           drawn.$2 != now.items.length) {
         return;
       }
-      final (_, _, height, rests) = drawn;
-      final first = now.items.firstOrNull?.id;
+      final (_, _, height, _) = drawn;
       final position = scroll.position;
-      // Whether what's drawn is shorter than the window: only then does a
-      // page that adds nothing to it hold the fill (A64). Once it fills the
-      // window, scrolling up reads through runs as before, as you scroll
-      // back through a chat.
       final short = height < position.viewportDimension;
-      // Once the page the fill asked for came and what's drawn rests: a page
-      // that brought items before those drawn but no height, as lines that
-      // join a folded run, reads on while what's drawn is short, toward the
-      // turn's start or the chat's, so that a chat opened in a long turn
-      // shows where it began (L100); after [_readsOn] of them in a row, the
-      // run shows from the oldest it read, and the fill holds (A64). While
-      // K2 waits, what it holds back draws nothing, and the fill reads on.
-      // What fills the window waits for nothing: the page before is asked
-      // for at once, as before.
-      if (asked.value case (
-        final pages,
-        final from,
-        final was,
-      ) when now.pages > pages) {
-        if (!rests && short) return;
-        asked.value = null;
-        final added =
-            !short ||
-            height > was ||
-            now.waits ||
-            now.items.indexWhere((item) => item.id == from) <= 0;
-        bare.value = added ? 0 : bare.value + 1;
-        if (bare.value >= _readsOn) held.value = (first, height);
-      }
-      // Scrolled up off its foot, as only you scroll it while what's drawn
-      // is short, into the room above it, the thread reads on whatever the
-      // pages before brought: nothing holds the fill (L104).
+      // Older history loads only as you scroll above the chat's turn, off
+      // its foot, into the room above what's drawn when that's short:
+      // never as the chat opens, short or not (A131). Up there, the thread
+      // reads on whatever the pages before brought, as lines that join a
+      // folded run (L104).
       final up = position.pixels > position.minScrollExtent + .5;
-      if (short && up) {
-        bare.value = 0;
-        held.value = null;
-      }
+      final top = position.maxScrollExtent - position.pixels < _reach;
       // Said once it knows whether it asks for the page before, after the
       // ask: a page that comes is drawn and the next asked for in one frame,
       // so that the line where its history will stand holds between the
-      // pages the fill or your scroll reads one after another (L145).
+      // pages your scroll reads one after another (L145), in the line's own
+      // words (L104).
       void tell() {
         final reading = ref.read(threadProvider(chat.id));
-        final reads = !reading.atStart && reading.loadingOlder;
-        // It reads back while what's drawn is short and, before a page that
-        // brought nothing, while it reads the page before what it holds,
-        // which begins inside a turn of yours, as the oldest page read says,
-        // the agent's words between its calls or not, or in a turn longer
-        // than the server reads back to say.
-        sayReadsBack(
-          short &&
-              !reading.atStart &&
-              bare.value < _readsOn &&
-              (bare.value > 0 || (reads && reading.lead?.yours != false)),
-        );
-        // So does any other page it reads while what's drawn is short, and
-        // a page you scrolled up to the top for, in the line's own words
-        // (L104).
         sayReadsOlder(
-          (short || up) &&
-              reads &&
-              position.maxScrollExtent - position.pixels < _reach,
+          (short || up) && !reading.atStart && reading.loadingOlder && top,
         );
       }
 
-      // Held, the fill goes on once more height comes and rests, as when you
-      // open the run the page's lines joined, once what's drawn fills the
-      // window, or once the thread starts again from its newest page, after
-      // a drop.
-      if (held.value case (final from, final at)) {
-        if (first == from && (!rests || (height <= at && short))) {
-          tell();
-          return;
-        }
-        held.value = null;
-      }
       // While a piece leaves, as after a drop, what's drawn isn't yet what
       // the thread holds: a short thread asks for nothing until it's gone.
       if (building.value.$3 && short) {
         tell();
         return;
       }
-      if (position.maxScrollExtent - position.pixels < _reach) {
-        if (now.loaded && !now.atStart && !now.loadingOlder) {
-          asked.value = (now.pages, first, height);
-        }
+      if (up && top) {
         // A page that fails is read again once its wait ends, as the thread
         // builds again, while the view still stands here.
         ref.read(threadProvider(chat.id).notifier).loadOlder().ignore();
@@ -583,19 +506,6 @@ class ThreadView extends HookConsumerWidget {
         if (!rests) afterFrame();
         readOlder();
         readNewer();
-        // Warm, out of sight, it tells once what it read stands still:
-        // drawn and resting, reading nothing more (chat/p3, A; A65), even
-        // while K2 waits for a turn's start the fill no longer reads toward,
-        // as what's drawn fills the window.
-        final warm = WarmScope.here(context);
-        final now = ref.read(threadProvider(chat.id));
-        if (warm != null &&
-            rests &&
-            now.loaded &&
-            !now.loadingOlder &&
-            !now.opening) {
-          ref.read(warmChatProvider.notifier).threadStands(warm);
-        }
       });
     }
 
@@ -611,16 +521,12 @@ class ThreadView extends HookConsumerWidget {
       scroll.addListener(scrolled);
       return () => scroll.removeListener(scrolled);
     }, [scroll]);
-    // Until what's read fills the window, or the history ends, read the
-    // page before it, even after one that brought nothing new. One that
-    // brought items but no height holds the fill until height comes (A64):
-    // else a chat whose turns are all another agent's, one run, reads its
-    // whole history. What's drawn is measured after each frame the thread
-    // builds in, as what it builds can change its height outside the list,
-    // as the history's notice does.
+    // Scrolled up to the top of what's read, the page before it, even after
+    // one that brought nothing new. What's drawn is measured after each
+    // frame the thread builds in, as what it builds can change its height
+    // outside the list, as the history's notice does.
     afterFrame(build: true);
-    // Height that comes as what's drawn changes, as when a run opens, lets a
-    // held fill go on.
+    // And as what's drawn changes height, as when a run opens.
     useEffect(() {
       list.extentsChangedListenable.addListener(afterFrame);
       return () => list.extentsChangedListenable.removeListener(afterFrame);
@@ -1721,7 +1627,14 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
           // The decision its agent opened here, kept current.
           DecisionCardPiece(:final item) => DecisionCardView(
             card: item,
+            chat: widget.chat.id,
             now: widget.now,
+            ringed: widget.ringed,
+          ),
+          // Your answer or note on a decision, as its compact card (L196).
+          DecisionAnswerPiece(:final item) => DecisionAnswerCard(
+            line: item,
+            chat: widget.chat.id,
             ringed: widget.ringed,
           ),
           // A thread's line, under what it started from (threads.md).
@@ -1734,6 +1647,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
           // The page its agent put here, kept current.
           PageCardPiece(:final item) => PageCardView(
             card: item,
+            chat: widget.chat.id,
             now: widget.now,
             ringed: widget.ringed,
           ),

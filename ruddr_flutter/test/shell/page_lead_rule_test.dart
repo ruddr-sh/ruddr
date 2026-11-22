@@ -277,7 +277,6 @@ Map<String, String> drawnOf(Thread thread) => shapesOf(
   entriesOf(
     thread.items,
     fromStart: thread.atStart,
-    waitsForStart: thread.waitsForStart,
     lead: thread.lead,
     untold: thread.untold,
   ),
@@ -295,12 +294,21 @@ Future<String?> broken(Plan plan) async {
   final container = await openSearch(api);
   try {
     // The pages the thread read that said where their turns stand, by their
-    // ids, since it last started over.
+    // ids, since it last started over, with the chat's turn its model told
+    // (A131) when it said.
     final told = <List<String>>[];
+    void noteTurn() {
+      if (api.pages[(search.value, null)] case final page?
+          when page.lead != null) {
+        told.add([for (final item in page.items) item.id]);
+      }
+    }
+
+    noteTurn();
     var reads = 0;
     void noteReads() {
       for (final call in api.calls.skip(reads)) {
-        if (call case ['page', 2, final String? before]) {
+        if (call case ['history', 2, final String before]) {
           final page = api.pages[(search.value, before)];
           if (page?.lead != null) {
             told.add([for (final item in page!.items) item.id]);
@@ -410,6 +418,7 @@ Future<String?> broken(Plan plan) async {
           // One that doesn't reach what the thread holds starts it again.
           fresh = !page.items.any((item) => held.contains(item.id));
           if (fresh) told.clear();
+          noteTurn();
           await startOver(api);
       }
       if (check('step ${index + 1}, $step', fresh: fresh) case final broke?) {

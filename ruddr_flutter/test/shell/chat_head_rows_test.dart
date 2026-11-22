@@ -1,6 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/decision.dart' show DecisionState;
 import 'package:ruddr_flutter/src/shell/chat_doors.dart';
 import 'package:ruddr_flutter/src/shell/chat_name.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
@@ -17,8 +18,9 @@ import '../support/phone_head_fixtures.dart';
 // then its team's faces and doors in a row under it (phone.md, *A chat's
 // head, in two rows*; L188). It goes back to one line once the name fits
 // there with a little room to spare. Conflict resolution v2 has a team of
-// eight and its three doors; on one line, its name needs a chat area about
-// 700 wide, which a window 1070 wide gives it.
+// eight and its three doors; on one line, its name needs the room all three
+// doors leave at their widest counts (A131), which a window 1100 wide gives
+// it.
 
 /// Starts the desktop app in a window [width] wide on [backend], and opens
 /// Conflict resolution v2.
@@ -54,6 +56,28 @@ RenderParagraph headName(WidgetTester tester, String name) =>
 /// doors.
 FakeBackend teamOfEight() =>
     PhoneHead.backend(team: 8, doors: PhoneHead.allDoors);
+
+/// The head's form in each of the next [frames] frames: whether it stands
+/// in two rows, and its doors, in their order.
+Future<List<({bool two, String doors})>> formsIn(
+  WidgetTester tester, {
+  required int frames,
+}) async => [
+  for (var frame = 0; frame < frames; frame++)
+    await tester
+        .pump(const Duration(milliseconds: 16))
+        .then(
+          (_) => (
+            two: twoRows(),
+            doors: [
+              for (final door in tester.widgetList<ChatDoor>(
+                find.byType(ChatDoor),
+              ))
+                door.kind.label,
+            ].join(', '),
+          ),
+        ),
+];
 
 void main() {
   testWidgets(
@@ -123,13 +147,13 @@ void main() {
   );
 
   testWidgets(
-    "Given Conflict resolution v2's head in two rows in a window 1058 wide, just short of one line's room, "
-    'when the window widens to 1074, past the room by less than its margin, '
+    "Given Conflict resolution v2's head in two rows in a window 1088 wide, just short of one line's room, "
+    'when the window widens to 1104, past the room by less than its margin, '
     'then the head keeps its two rows.',
     (tester) async {
-      await openInWindow(tester, teamOfEight(), width: 1058);
+      await openInWindow(tester, teamOfEight(), width: 1088);
 
-      resizeWindow(tester, 1074);
+      resizeWindow(tester, 1104);
       await tester.pump();
       await tester.pump();
 
@@ -138,11 +162,11 @@ void main() {
   );
 
   testWidgets(
-    'Given Conflict resolution v2 with a team of eight and three doors, in a window 1074 wide, '
+    'Given Conflict resolution v2 with a team of eight and three doors, in a window 1104 wide, '
     'when it opens, '
     'then its head keeps one line, and its whole name reads.',
     (tester) async {
-      await openInWindow(tester, teamOfEight(), width: 1074);
+      await openInWindow(tester, teamOfEight(), width: 1104);
 
       expect(
         (
@@ -150,6 +174,50 @@ void main() {
           cut: headName(tester, PhoneHead.alone.name).didExceedMaxLines,
         ),
         (two: false, cut: false),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Conflict resolution v2 with a team of eight and three doors, in a window 1000 wide, the decisions read, '
+    'when it opens, '
+    'then every frame from the first draws its head in two rows, with Pages, Decisions and Threads.',
+    (tester) async {
+      resizeWindow(tester, 1000);
+      await pumpApp(tester, backend: teamOfEight(), frame: FakeFrame());
+      await readDecisions(tester);
+
+      openChat(tester, PhoneHead.alone.id);
+      final forms = await formsIn(tester, frames: 30);
+
+      expect(forms.toSet(), {(two: true, doors: 'Pages, Decisions, Threads')});
+    },
+  );
+
+  testWidgets(
+    'Given Conflict resolution v2 with a team of eight and three doors, its decision settled, in a window 1060 wide, the decisions read, '
+    'when it opens and its decision then comes to wait on you, '
+    'then every frame draws its head in two rows, as its width alone says, its Decisions door counting the decision in the end.',
+    (tester) async {
+      final backend = teamOfEight()
+        ..decisions = [
+          PhoneHead.restart.copyWith(state: DecisionState.settled),
+        ];
+      resizeWindow(tester, 1060);
+      await pumpApp(tester, backend: backend, frame: FakeFrame());
+      await readDecisions(tester);
+
+      openChat(tester, PhoneHead.alone.id);
+      final before = await formsIn(tester, frames: 10);
+      backend.decisions = [PhoneHead.restart];
+      final after = await formsIn(tester, frames: 30);
+
+      expect(
+        (
+          everyTwo: [...before, ...after].every((form) => form.two),
+          waiting: tester.widget<ChatDoor>(doorTo(PanelKind.decisions)).waiting,
+        ),
+        (everyTwo: true, waiting: 1),
       );
     },
   );

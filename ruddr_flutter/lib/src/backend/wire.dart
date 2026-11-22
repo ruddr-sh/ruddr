@@ -7,6 +7,7 @@ import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
 import '../model/chat_map.dart';
+import '../model/chat_model.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/files.dart';
@@ -1430,12 +1431,18 @@ ThreadItem? itemOf(wire.ChatItem item) {
       text: text ?? '',
       messageId: item.messageId,
     ),
-    wire.ChatItemKind.thinking => Thinking(id: id, at: at, text: text ?? ''),
+    wire.ChatItemKind.thinking => Thinking(
+      id: id,
+      at: at,
+      text: text ?? '',
+      wholeAt: item.wholeAt,
+    ),
     // Running until its result comes, by its call's id (SPEC §9.4), or, for
     // a Codex call's line, until it goes (§9.5).
     wire.ChatItemKind.toolCall => ToolCall(
       id: id,
       at: at,
+      wholeAt: item.wholeAt,
       name: item.toolName ?? '',
       summary: item.toolSummary,
       callId: item.toolCallId,
@@ -1457,6 +1464,7 @@ ThreadItem? itemOf(wire.ChatItem item) {
     wire.ChatItemKind.notice => Notice(
       id: id,
       at: at,
+      wholeAt: item.wholeAt,
       text: text ?? '',
       live: id.startsWith('live:'),
       callId: item.toolCallId,
@@ -1466,6 +1474,7 @@ ThreadItem? itemOf(wire.ChatItem item) {
     wire.ChatItemKind.fromAgent => FromAgent(
       id: id,
       at: at,
+      wholeAt: item.wholeAt,
       text: text ?? '',
       terminal: item.fromTerminal ?? '',
       name: item.fromName,
@@ -1526,6 +1535,7 @@ ThreadItem? itemOf(wire.ChatItem item) {
       TeamCall(
         id: id,
         at: at,
+        wholeAt: item.wholeAt,
         kind: switch (item.kind) {
           wire.ChatItemKind.startedAgent => TeamCallKind.started,
           wire.ChatItemKind.toAgent => TeamCallKind.sent,
@@ -1731,6 +1741,207 @@ byThreadOf(List<wire.ChatItem>? items) {
 List<ThreadItem> itemsOf(List<wire.ChatItem>? items) => [
   for (final item in items ?? const <wire.ChatItem>[]) ?itemOf(item),
 ];
+
+/// [model], a chat as the server keeps it for the window (S154), as the
+/// window holds it: its turn, the chat's own, of which its threads'
+/// items leave; the decisions and pages it holds, each one the app can
+/// draw; its draft, its map, its state, its threads and its history's
+/// expiry.
+ChatModel chatModelOf(wire.ChatModel model) => ChatModel(
+  chat: ChatId(model.chatId),
+  turn: chatTurnOf(model.turn),
+  decisions: {
+    for (final held in [
+      for (final decision in model.decisions) ?chatDecisionOf(decision),
+    ])
+      held.decision.id: held,
+  },
+  pages: {
+    for (final held in [for (final page in model.pages) ?chatPageStateOf(page)])
+      held.page.id: held,
+  },
+  draft: draftOf(model.draft),
+  map: chatMapOf(model.map),
+  state: chatStateOf(model.state),
+  threads: List.unmodifiable([
+    for (final thread in model.threads) chatThreadOf(thread),
+  ]),
+  expiry: HistoryExpiry(model.historyExpiresAt),
+);
+
+/// [turn], a chat's foot, as a page of its thread: the chat's own items,
+/// its threads' left out (S94), with what its results answered their
+/// calls with, where its turns stand as it begins and where the page above
+/// it ends.
+ThreadPage chatTurnOf(wire.ChatTurn turn) {
+  final drawn = drawnOf(byThreadOf(turn.items).chat);
+  return ThreadPage(
+    items: drawn.items,
+    before: turn.before,
+    answers: drawn.answers,
+    lead: pageLeadOf(turn.lead),
+  );
+}
+
+/// [lead], where the turns stand as a page begins (S74), as the thread
+/// draws by it; null from a server that can't tell.
+PageLead? pageLeadOf(wire.ChatPageLead? lead) => switch (lead) {
+  final lead? => PageLead(
+    yours: lead.yours,
+    turnEnded: lead.turnEnded,
+    yourCalls: {...lead.yourCalls},
+  ),
+  null => null,
+};
+
+/// [held], a decision a chat's turn or its history holds, as its card and
+/// its lines draw it; null for one the app can't draw.
+ChatDecision? chatDecisionOf(wire.ChatDecision held) =>
+    switch (decisionOf(held.decision)) {
+      final decision? => ChatDecision(
+        decision,
+        decisionViewOf(held.version, held.thread),
+      ),
+      null => null,
+    };
+
+/// [held], a page a chat's turn or its history holds, as its card draws
+/// it: a review's with its head, which has no version; null for one the
+/// app can't draw.
+ChatPageState? chatPageStateOf(wire.ChatPageState held) {
+  final page = agentPageOf(held.page);
+  if (page == null) return null;
+  return ChatPageState(
+    page,
+    view: switch (held.version) {
+      final version? => agentPageViewOf(
+        version,
+        held.thread,
+        unread: held.unread,
+      ),
+      null => reviewPageViewOf(page.id, held.thread, unread: held.unread),
+    },
+    questions: List.unmodifiable([
+      for (final question in held.questions) DecisionId(question),
+    ]),
+    review: switch (held.review) {
+      final review? => ChatReview(
+        source: switch (review.source) {
+          wire.ReviewSource.pr => ReviewSource.pr,
+          wire.ReviewSource.team => ReviewSource.team,
+          _ => ReviewSource.branch,
+        },
+        title: review.title,
+        branch: review.branch,
+        baseBranch: review.baseBranch,
+        head: review.head,
+        folderCount: review.folders,
+        fileCount: review.files,
+        unitCount: review.units,
+        commitCount: review.commits,
+      ),
+      null => null,
+    },
+  );
+}
+
+/// [state], a chat's state as its model holds it: each block with its
+/// newest line, the mark, and its team's units.
+StateView chatStateOf(wire.ChatState state) => StateView(
+  blocks: List.unmodifiable([
+    for (final block in state.blocks) stateBlockOf(block),
+  ]),
+  seenAt: state.seenAt,
+  units: List.unmodifiable([for (final unit in state.units) stateUnitOf(unit)]),
+);
+
+/// [view] after [event], a change of a chat's state as its stream or its
+/// model's tell it: a snapshot whole; a block or a unit whole, in its place
+/// or last when it's new; a block gone; the mark moved. Null for an event
+/// that changes nothing, as one before any view, or of a kind the app
+/// doesn't know.
+StateView? stateAfter(StateView? view, wire.StateEvent event) {
+  switch (event.kind) {
+    case wire.StateEventKind.snapshot:
+      return StateView(
+        blocks: List.unmodifiable([
+          for (final block in event.blocks ?? const <wire.StateBlockView>[])
+            stateBlockOf(block),
+        ]),
+        seenAt: event.seenAt,
+        units: List.unmodifiable([
+          for (final unit in event.units ?? const <wire.StateUnit>[])
+            stateUnitOf(unit),
+        ]),
+      );
+    // A unit stepped or moved.
+    case wire.StateEventKind.unit:
+      final unit = event.unit;
+      if (view == null || unit == null) return null;
+      final changed = stateUnitOf(unit);
+      final known = view.units.any((each) => each.name == changed.name);
+      return view.copyWith(
+        units: List.unmodifiable([
+          for (final each in view.units)
+            each.name == changed.name ? changed : each,
+          if (!known) changed,
+        ]),
+      );
+    // A block written, a question or an answer on it, or its drop.
+    case wire.StateEventKind.changed:
+      final block = event.block;
+      if (view == null || block == null) return null;
+      final changed = stateBlockOf(block);
+      final known = view.blocks.any((each) => each.id == changed.id);
+      return view.copyWith(
+        blocks: List.unmodifiable([
+          for (final each in view.blocks)
+            each.id == changed.id ? changed : each,
+          if (!known) changed,
+        ]),
+      );
+    case wire.StateEventKind.gone:
+      final gone = event.gone;
+      if (view == null || gone == null) return null;
+      return view.copyWith(
+        blocks: List.unmodifiable([
+          for (final each in view.blocks)
+            if (each.id != gone) each,
+        ]),
+      );
+    case wire.StateEventKind.seen:
+      if (view == null) return null;
+      return view.copyWith(seenAt: event.seenAt);
+    default:
+      return null;
+  }
+}
+
+/// [history], a page of a chat's history as a scroll reads it (S154),
+/// with the decisions and pages its items hold.
+ChatHistory chatHistoryOf(wire.ChatHistory history) {
+  final drawn = drawnOf(byThreadOf(history.items).chat);
+  return ChatHistory(
+    ThreadPage(
+      items: drawn.items,
+      before: history.before,
+      answers: drawn.answers,
+      lead: pageLeadOf(history.lead),
+    ),
+    decisions: {
+      for (final held in [
+        for (final decision in history.decisions) ?chatDecisionOf(decision),
+      ])
+        held.decision.id: held,
+    },
+    pages: {
+      for (final held in [
+        for (final page in history.pages) ?chatPageStateOf(page),
+      ])
+        held.page.id: held,
+    },
+  );
+}
 
 /// [page] as a page of the thread, with what its results answered their
 /// calls with: each page answers what its own results do, whatever another

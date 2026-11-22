@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/fake_api.dart';
 import 'composer_test.dart' as composer;
 import 'queue_test.dart' as queue;
-import 'thread_end_test.dart' as ended;
+import '../support/retry_fix.dart' as ended;
 
 /// A server whose hc types nothing into the agent yet, as while its launch
 /// settles (SPEC §9.6): it reports each send as not sent.

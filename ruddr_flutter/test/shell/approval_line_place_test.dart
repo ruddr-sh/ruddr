@@ -105,8 +105,8 @@ void main() {
   });
 
   test(
-    "Given Search open on its newest page alone, the push's call and the reply, "
-    'when its stream starts over with the line of an Allow? older than that page, '
+    "Given Search open on its turn alone, your message, the push's call and the reply, "
+    'when its stream starts over with the line of an Allow? older than that turn, '
     'then the thread holds no line, which comes with its page.',
     () async {
       final backend = RestartingBackend(
@@ -128,7 +128,7 @@ void main() {
         ThreadChange(lines: [older], resync: true, reread: true),
       );
 
-      expect(idsIn(container, search), ['push-call', 'reply']);
+      expect(idsIn(container, search), ['m2', 'push-call', 'reply']);
     },
   );
 

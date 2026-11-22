@@ -587,10 +587,75 @@ class ReviewState {
   );
 }
 
+/// What a review's head says of it, as its card in the chat and its bar
+/// draw it: what it reads, its title and branch, its head, and how many
+/// folders, files, units and commits it holds.
+abstract interface class ReviewHead {
+  ReviewSource get source;
+  String? get title;
+  String get branch;
+  String get baseBranch;
+  String get head;
+  int get folderCount;
+
+  /// Its files but generated code's (S160).
+  int get fileCount;
+  int get unitCount;
+  int get commitCount;
+
+  /// Whether it is a chat's work in its folders (S130).
+  bool get ofWork;
+
+  /// Whether it is a coordinator's team's work (S131).
+  bool get ofTeam;
+}
+
+/// A review's head as a chat's model holds it for its card (S154), read
+/// without opening the review.
+@immutable
+class ChatReview implements ReviewHead {
+  const ChatReview({
+    required this.source,
+    this.title,
+    required this.branch,
+    required this.baseBranch,
+    required this.head,
+    this.folderCount = 0,
+    this.fileCount = 0,
+    this.unitCount = 0,
+    this.commitCount = 0,
+  });
+
+  @override
+  final ReviewSource source;
+  @override
+  final String? title;
+  @override
+  final String branch;
+  @override
+  final String baseBranch;
+  @override
+  final String head;
+  @override
+  final int folderCount;
+  @override
+  final int fileCount;
+  @override
+  final int unitCount;
+  @override
+  final int commitCount;
+
+  @override
+  bool get ofWork => source == ReviewSource.branch && folderCount > 0;
+
+  @override
+  bool get ofTeam => source == ReviewSource.team;
+}
+
 /// A review as its page draws it: what it reads, the commits its changes run
 /// between, its files and commits, and where it stands.
 @immutable
-class Review {
+class Review implements ReviewHead {
   const Review({
     required this.page,
     required this.branch,
@@ -609,6 +674,7 @@ class Review {
   });
 
   final PageId page;
+  @override
   final ReviewSource source;
 
   /// A chat's work's folders (S130), the one it started in first, each a
@@ -623,9 +689,24 @@ class Review {
 
   /// Whether it is a chat's work in its folders (S130; review.md, *Round
   /// 3*), as its list, its bar and its line in the chat say.
+  @override
   bool get ofWork => source == ReviewSource.branch && folders.isNotEmpty;
 
+  @override
+  int get folderCount => folders.length;
+
+  /// Its files but generated code's, which stand apart (S160).
+  @override
+  int get fileCount => files.where((file) => !file.generated).length;
+
+  @override
+  int get unitCount => units.length;
+
+  @override
+  int get commitCount => commits.length;
+
   /// Whether it is a coordinator's team's work (S131), by its units.
+  @override
   bool get ofTeam => source == ReviewSource.team;
 
   /// Its unit keyed [key]; null for none.
@@ -643,14 +724,18 @@ class Review {
 
   /// A PR's URL and title; null for a chat's branch.
   final String? url;
+  @override
   final String? title;
 
   /// The branch it follows, and the one it's against.
+  @override
   final String branch;
+  @override
   final String baseBranch;
 
   /// Where its changes start and the commit its branch is at.
   final String base;
+  @override
   final String head;
   final List<ReviewFile> files;
 

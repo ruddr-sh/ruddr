@@ -5,7 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'phone/phone_shell.dart';
 import 'shell.dart';
 import 'shell/calls.dart';
-import 'shell/newest_pages.dart';
+import 'shell/chat_models.dart';
 import 'shell/page_web.dart';
 import 'shell/window_frame.dart';
 import 'shell/window_keys.dart';
@@ -59,9 +59,9 @@ class _Frame extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Each active chat's newest page, kept while the window lasts, so that
-    // opening one draws it at once (L186).
-    ref.listen(newestPagesProvider, (_, _) {});
+    // Every listed chat's model, kept current from the window's start, so
+    // that opening one draws it as it stands, reading nothing (A131).
+    ref.listen(chatModelsProvider, (_, _) {});
     final frame = switch (FormFactor.of(context)) {
       FormFactor.phone => const PhoneShell(),
       FormFactor.desktop => const Shell(),

@@ -37,6 +37,7 @@ import '../widgets/wheel_glide.dart';
 import 'composer.dart';
 import 'decisions_state.dart';
 import 'find_field.dart';
+import 'chat_models.dart';
 import 'history_wait.dart';
 import 'info_run.dart';
 import 'list_groups.dart';
@@ -57,12 +58,16 @@ import 'read_selection.dart';
 // as a page's notes are, its box the chat's (A70), what comes in it the
 // chat's thread in another place (AGENTS.md, Code, one core).
 
-/// Chat [ChatId]'s threads, in the order they were started, as the server
-/// tells them, kept current (S94).
-final chatThreadsProvider = StreamProvider.autoDispose
+/// Chat [ChatId]'s threads, in the order they were started (S94), as its
+/// model holds them (A131), which the store keeps current; none for a chat
+/// the store holds no model of.
+final chatThreadsProvider = Provider.autoDispose
     .family<List<ChatThread>, ChatId>(
-      (ref, chat) => ref.watch(backendProvider).watchThreads(chat),
-      retry: (_, _) => null,
+      (ref, chat) => ref.watch(
+        chatModelProvider(
+          chat,
+        ).select((model) => model?.threads ?? const <ChatThread>[]),
+      ),
     );
 
 /// A chat's thread, by the chat and the thread, as [chatThreadsProvider]
@@ -71,8 +76,7 @@ final chatThreadProvider = Provider.autoDispose
     .family<ChatThread?, (ChatId, ChatThreadId)>(
       (ref, of) => ref.watch(
         chatThreadsProvider(of.$1).select(
-          (threads) =>
-              threads.value?.where((each) => each.id == of.$2).firstOrNull,
+          (threads) => threads.where((each) => each.id == of.$2).firstOrNull,
         ),
       ),
     );
@@ -114,8 +118,8 @@ class HeldWaiting extends Notifier<Set<ChatThreadId>> {
       ),
     );
     if (!showing) return const {};
-    Set<ChatThreadId> waitingIn(AsyncValue<List<ChatThread>> threads) => {
-      for (final thread in threads.value ?? const <ChatThread>[])
+    Set<ChatThreadId> waitingIn(List<ChatThread> threads) => {
+      for (final thread in threads)
         if (threadStanding(thread) == Standing.waiting) thread.id,
     };
     ref.listen(chatThreadsProvider(chat), (_, threads) {
@@ -150,9 +154,7 @@ class KeptTitles extends Notifier<Map<ChatThreadId, String>> {
 
   @override
   Map<ChatThreadId, String> build() {
-    ref.listen(chatThreadsProvider(chat), (_, threads) {
-      if (threads.value case final rows?) _brought(rows);
-    });
+    ref.listen(chatThreadsProvider(chat), (_, rows) => _brought(rows));
     return const {};
   }
 
@@ -181,8 +183,7 @@ class KeptTitles extends Notifier<Map<ChatThreadId, String>> {
 
   String? _topicOf(ChatThreadId thread) => ref
       .read(chatThreadsProvider(chat))
-      .value
-      ?.where((each) => each.id == thread)
+      .where((each) => each.id == thread)
       .firstOrNull
       ?.topic;
 
@@ -632,8 +633,7 @@ class ChatThreads extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final shows = ref.watch(sidePanelProvider.select((p) => p.threadShows));
-    final threads =
-        ref.watch(chatThreadsProvider(chat)).value ?? const <ChatThread>[];
+    final threads = ref.watch(chatThreadsProvider(chat));
     final phone = FormFactor.of(context) == FormFactor.phone;
     // An @ in them names its team first, wherever its panel shows.
     if (shows case ThreadFocus(:final thread, panel: true)) {
@@ -738,8 +738,7 @@ class ThreadsFind extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final find = ref.watch(threadsFindProvider(chat));
-    final threads =
-        ref.watch(chatThreadsProvider(chat)).value ?? const <ChatThread>[];
+    final threads = ref.watch(chatThreadsProvider(chat));
     return FindField(
       hint: 'Find a thread',
       text: find,
@@ -1538,9 +1537,7 @@ bool _isTitle(ThreadEntry? entry, String title) => switch (entry) {
 Widget? useThreadOnItsWay(WidgetRef ref, ChatId chat, ChatThreadId thread) {
   final items = ref.watch(chatThreadItemsProvider((chat, thread)));
   // It reads back until it reaches its start, between its pages too.
-  final wait = useOnItsWay(
-    historyWaitOf(items, readsBack: false, readsOlder: !items.atStart),
-  );
+  final wait = useOnItsWay(historyWaitOf(items, readsOlder: !items.atStart));
   final row = ref.watch(
     chatsProvider.select(
       (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -35,9 +33,29 @@ Finder rowOf(ChatId chat) => find.byWidgetPredicate(
   (widget) => widget is ChatRow && widget.chat.id == chat,
 );
 
-/// [chat]'s thread, drawn in sight or out of it.
-Finder threadOf(ChatId chat) => find.byWidgetPredicate(
-  (widget) => widget is ThreadView && widget.chat.id == chat,
+/// Whether [element] is drawn warm, out of sight or in its preview, or in
+/// sight: not kept out of sight as you left its chat (A131).
+bool _warmOrInSight(Element element) {
+  var kept = false;
+  var warm = false;
+  element.visitAncestorElements((above) {
+    if (above.widget is WarmScope) {
+      warm = true;
+      return false;
+    }
+    if (above.widget case Offstage(offstage: true)) kept = true;
+    return true;
+  });
+  return warm || !kept;
+}
+
+/// [chat]'s thread, drawn warm out of sight or in sight.
+Finder threadOf(ChatId chat) => find.byElementPredicate(
+  (element) => switch (element.widget) {
+    ThreadView(chat: Chat(id: final id)) =>
+      id == chat && _warmOrInSight(element),
+    _ => false,
+  },
   skipOffstage: false,
 );
 
@@ -46,10 +64,14 @@ Finder threadInSight(ChatId chat) => find.byWidgetPredicate(
   (widget) => widget is ThreadView && widget.chat.id == chat,
 );
 
-/// [chat]'s composer's field, in sight or out of it.
+/// [chat]'s composer's field, warm out of sight or in sight.
 Finder fieldOf(ChatId chat) => find.descendant(
-  of: find.byWidgetPredicate(
-    (widget) => widget is ChatBody && widget.chat.id == chat,
+  of: find.byElementPredicate(
+    (element) => switch (element.widget) {
+      ChatBody(chat: Chat(id: final id)) =>
+        id == chat && _warmOrInSight(element),
+      _ => false,
+    },
     skipOffstage: false,
   ),
   matching: find.byType(EditableText),
@@ -649,52 +671,27 @@ void main() {
       );
 
       group(
-        "when Ctrl is held, the pointer rests on Design pages' row until its preview shows, then on Observações's while its thread is still read,",
+        "when Ctrl is held, the pointer rests on Design pages' row until its preview shows, and next on Observações's,",
         () {
           /// Rests [mouse] on Observações's row, Ctrl held, from Design
-          /// pages' preview, for [warmRest] and a few frames after, its
-          /// thread still read until what it returns completes, which the
-          /// test's own clock runs.
-          Future<Completer<void>> onObservacoes(
+          /// pages' preview, for [warmRest]: its preview draws its model,
+          /// reading nothing (A131).
+          Future<void> onObservacoes(
             WidgetTester tester,
             TestGesture mouse,
           ) async {
-            final read = Completer<void>();
-            backend.threadReadsWait[_observacoes] = read.future;
             await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
             await previewOf(tester, mouse, _designPages);
             await mouse.moveTo(tester.getCenter(rowOf(_observacoes)));
             await tester.pump(warmRest);
-            await settle(tester);
-            return read;
           }
 
           testWidgets(
-            "then Design pages' preview stays whole in Search's place.",
-            (tester) async {
-              final mouse = await searchOverDesignPages(tester, backend, web);
-
-              await onObservacoes(tester, mouse);
-
-              expect(
-                (
-                  preview: find.text('Preview').evaluate().length,
-                  view: opacityOf(tester, threadOf(_designPages)),
-                  search: opacityOf(tester, threadOf(_search)),
-                ),
-                (preview: 1, view: 1.0, search: 0.0),
-              );
-            },
-          );
-
-          testWidgets(
-            "and its thread is then read, "
             "then halfway through Design pages' preview and Observações's both show, each in part.",
             (tester) async {
               final mouse = await searchOverDesignPages(tester, backend, web);
-              final read = await onObservacoes(tester, mouse);
+              await onObservacoes(tester, mouse);
 
-              read.complete();
               await pumpUntil(tester, threadInSight(_observacoes));
               await tester.pump(midMotion);
 
@@ -706,13 +703,11 @@ void main() {
           );
 
           testWidgets(
-            "and its thread is then read, "
             "then by motion.md's limit Observações's preview stands whole in Search's place, Search showing at no frame on the way.",
             (tester) async {
               final mouse = await searchOverDesignPages(tester, backend, web);
-              final read = await onObservacoes(tester, mouse);
+              await onObservacoes(tester, mouse);
 
-              read.complete();
               // Search's view at each frame, as Observações's comes in sight
               // and then for as long as anything moves.
               final search = <double>[];

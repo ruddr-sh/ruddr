@@ -8,6 +8,7 @@ import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
 import '../model/chat_map.dart';
+import '../model/chat_model.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/files.dart';
@@ -115,6 +116,26 @@ final class ServerBackend implements Backend {
     var listed = false;
     // A snapshot waiting for the projects, which its listing tells.
     var relisted = false;
+    // Each chat as it was made comes again while it is made from the same
+    // row, screen and project, so that what draws a chat whose row didn't
+    // change builds none of it anew (A131).
+    final made = <int, (wire.ChatListRow, String?, Project?, Chat)>{};
+    Chat chatFor(wire.ChatListRow row) {
+      final screen = _screens[row.chatId];
+      final project = _projectOf(row.projectId);
+      if (made[row.chatId] case (
+        final from,
+        final on,
+        final into,
+        final chat,
+      ) when identical(from, row) && on == screen && identical(into, project)) {
+        return chat;
+      }
+      final chat = chatOf(row, screen: screen, project: project);
+      made[row.chatId] = (row, screen, project, chat);
+      return chat;
+    }
+
     void list({bool resync = false}) {
       if (!listed) return;
       if (!_projectsRead) {
@@ -123,14 +144,10 @@ final class ServerBackend implements Backend {
       }
       final again = resync || relisted;
       relisted = false;
+      made.removeWhere((chat, _) => !rows.containsKey(chat));
       listener.add(
         ChatListing([
-          for (final row in rows.values)
-            chatOf(
-              row,
-              screen: _screens[row.chatId],
-              project: _projectOf(row.projectId),
-            ),
+          for (final row in rows.values) chatFor(row),
         ], resync: again),
       );
     }
@@ -436,6 +453,184 @@ final class ServerBackend implements Backend {
   Future<ThreadPage> page(ChatId chat, {String? before}) async =>
       pageOf(await _api.page(chat.value, before: before));
 
+  /// After a drop, the stream opens again with the list and every model
+  /// whole, which take the place of those held (S154). A kind the server
+  /// adds later changes nothing.
+  @override
+  Stream<ChatModelChange> watchModels() {
+    // Each chat's state as it last stood, which its changes fold into, and
+    // what each chat's results answered their calls with, which a team
+    // line the stream brings after them reads.
+    final states = <int, StateView>{};
+    final answers = <int, Map<String, CliAnswer>>{};
+    return reconnecting<ChatModelChange>(
+      () => _api.watchModels().expand(
+        (event) => _modelChangesOf(event, states: states, answers: answers),
+      ),
+      wait: wait,
+      dropped: () => const ChatModelsDropped(),
+    );
+  }
+
+  /// What [event] of the chats' models' stream changes, with each chat's
+  /// [states] as they last stood and what its results [answers]ed.
+  List<ChatModelChange> _modelChangesOf(
+    wire.ChatModelEvent event, {
+    required Map<int, StateView> states,
+    required Map<int, Map<String, CliAnswer>> answers,
+  }) {
+    final chat = event.chatId;
+    switch (event.kind) {
+      case wire.ChatModelEventKind.listed:
+        states.clear();
+        answers.clear();
+        return [
+          ChatsListed(
+            List.unmodifiable([
+              for (final id in event.chatIds ?? const <int>[]) ChatId(id),
+            ]),
+          ),
+        ];
+      case wire.ChatModelEventKind.model:
+        final model = event.model;
+        if (model == null) return const <ChatModelChange>[];
+        _screen(model.chatId, model.screenText);
+        final mapped = chatModelOf(model);
+        if (mapped.state case final state?) states[model.chatId] = state;
+        answers[model.chatId] = {...mapped.turn.answers};
+        return [
+          ChatModelWhole(mapped),
+          // What its turn holds of its threads (S94), which the chat leaves
+          // out, goes to them.
+          ?_threadsInTurn(model.chatId, model.turn, answers),
+        ];
+      case wire.ChatModelEventKind.gone when chat != null:
+        states.remove(chat);
+        answers.remove(chat);
+        return [ChatModelGone(ChatId(chat))];
+      case wire.ChatModelEventKind.items when chat != null:
+        // The chat's threads' apart (S94), which the chat leaves out.
+        final heard = answers.putIfAbsent(chat, () => {});
+        final split = byThreadOf(event.items);
+        final drawn = _heardOf(split.chat, heard);
+        final threaded = _threadedOf(split.threads, heard);
+        return [
+          ChatThreadChanged(
+            ChatId(chat),
+            ThreadChange(
+              items: drawn.items,
+              threaded: threaded.items,
+              answers: {...drawn.answers, ...threaded.answers},
+              gone: event.removedIds ?? const [],
+              pulled: event.pulledIds ?? const [],
+            ),
+          ),
+        ];
+      case wire.ChatModelEventKind.turn when chat != null:
+        final turn = event.turn;
+        if (turn == null) return const <ChatModelChange>[];
+        final moved = chatTurnOf(turn);
+        answers[chat] = {...moved.answers};
+        return [
+          ChatTurnMoved(ChatId(chat), moved),
+          ?_threadsInTurn(chat, turn, answers),
+        ];
+      case wire.ChatModelEventKind.decision when chat != null:
+        return [
+          if (event.decision case final decision?)
+            if (chatDecisionOf(decision) case final held?)
+              ChatDecisionChanged(ChatId(chat), held),
+        ];
+      case wire.ChatModelEventKind.page when chat != null:
+        return [
+          if (event.page case final page?)
+            if (chatPageStateOf(page) case final held?)
+              ChatPageChanged(ChatId(chat), held),
+        ];
+      case wire.ChatModelEventKind.draft when chat != null:
+        return [
+          if (event.draft case final draft?)
+            ChatThreadChanged(
+              ChatId(chat),
+              ThreadChange(draft: draftOf(draft)),
+            ),
+        ];
+      case wire.ChatModelEventKind.map when chat != null:
+        return [
+          if (event.map case final map?)
+            ChatThreadChanged(
+              ChatId(chat),
+              ThreadChange(
+                map: ChatMapChange(first: map.first, map: chatMapOf(map)),
+              ),
+            ),
+        ];
+      case wire.ChatModelEventKind.historyExpiry when chat != null:
+        return [
+          ChatThreadChanged(
+            ChatId(chat),
+            ThreadChange(expiry: HistoryExpiry(event.historyExpiresAt)),
+          ),
+        ];
+      case wire.ChatModelEventKind.state when chat != null:
+        final change = event.stateChange;
+        if (change == null) return const <ChatModelChange>[];
+        final next = stateAfter(states[chat] ?? const StateView(), change);
+        if (next == null) return const <ChatModelChange>[];
+        states[chat] = next;
+        return [ChatStateChanged(ChatId(chat), next)];
+      case wire.ChatModelEventKind.threads when chat != null:
+        return [
+          ChatThreadsChanged(
+            ChatId(chat),
+            List.unmodifiable([
+              for (final thread in event.threads ?? const <wire.ChatThread>[])
+                chatThreadOf(thread),
+            ]),
+          ),
+        ];
+      // Its screen's words go to the rail's rows, as the chat's stream's
+      // did.
+      case wire.ChatModelEventKind.screen when chat != null:
+        _screen(chat, event.screenText);
+        return const <ChatModelChange>[];
+      default:
+        return const <ChatModelChange>[];
+    }
+  }
+
+  /// One the server refuses comes as [Refused], in its words.
+  @override
+  Future<ChatModel> model(ChatId chat) async {
+    final wire.ChatModel model;
+    try {
+      model = await _api.model(chat.value);
+    } on wire.AgentException catch (error) {
+      throw Refused(error.message);
+    }
+    _screen(model.chatId, model.screenText);
+    return chatModelOf(model);
+  }
+
+  @override
+  Future<ChatHistory> history(ChatId chat, String before) async =>
+      chatHistoryOf(await _api.history(chat.value, before));
+
+  /// One the server refuses comes as [Refused], in its words; one it can't
+  /// draw, as of a kind the app doesn't know yet, fails it.
+  @override
+  Future<ThreadItem> item(ChatId chat, String wholeAt) async {
+    final wire.ChatItem whole;
+    try {
+      whole = await _api.item(chat.value, wholeAt);
+    } on wire.AgentException catch (error) {
+      throw Refused(error.message);
+    }
+    final item = itemOf(whole);
+    if (item == null) throw StateError('item at $wholeAt draws nothing');
+    return item;
+  }
+
   /// The server's answer that ends the stream, such as that it has no such
   /// chat, comes as the stream's last change, then as its error.
   @override
@@ -469,6 +664,22 @@ final class ServerBackend implements Backend {
           sink.addError(error, stack);
         },
       ),
+    );
+  }
+
+  /// What [turn], [chat]'s turn as its model tells it whole, holds of the
+  /// chat's threads, for them; null when it holds none.
+  ChatThreadChanged? _threadsInTurn(
+    int chat,
+    wire.ChatTurn turn,
+    Map<int, Map<String, CliAnswer>> answers,
+  ) {
+    final split = byThreadOf(turn.items);
+    if (split.threads.isEmpty) return null;
+    final threaded = _threadedOf(split.threads, answers[chat] ??= {});
+    return ChatThreadChanged(
+      ChatId(chat),
+      ThreadChange(threaded: threaded.items, answers: threaded.answers),
     );
   }
 
@@ -1523,66 +1734,15 @@ final class ServerBackend implements Backend {
     return reconnecting(() => _api.watchState(chat.value), wait: wait).expand((
       event,
     ) {
-      final shown = view;
-      switch (event.kind) {
-        case wire.StateEventKind.snapshot:
-          view = StateView(
-            blocks: List.unmodifiable([
-              for (final block in event.blocks ?? const <wire.StateBlockView>[])
-                stateBlockOf(block),
-            ]),
-            seenAt: event.seenAt,
-            units: List.unmodifiable([
-              for (final unit in event.units ?? const <wire.StateUnit>[])
-                stateUnitOf(unit),
-            ]),
-          );
-        // A unit stepped or moved: the unit whole, in its place, or last
-        // when it's new.
-        case wire.StateEventKind.unit:
-          final unit = event.unit;
-          if (shown == null || unit == null) return const <StateView>[];
-          final changed = stateUnitOf(unit);
-          final known = shown.units.any((each) => each.name == changed.name);
-          view = shown.copyWith(
-            units: List.unmodifiable([
-              for (final each in shown.units)
-                each.name == changed.name ? changed : each,
-              if (!known) changed,
-            ]),
-          );
-        // A block written, a question or an answer on it, or its drop: the
-        // block whole, in its place, or last when it's new.
-        case wire.StateEventKind.changed:
-          final block = event.block;
-          if (shown == null || block == null) return const <StateView>[];
-          final changed = stateBlockOf(block);
-          final known = shown.blocks.any((each) => each.id == changed.id);
-          view = shown.copyWith(
-            blocks: List.unmodifiable([
-              for (final each in shown.blocks)
-                each.id == changed.id ? changed : each,
-              if (!known) changed,
-            ]),
-          );
-        case wire.StateEventKind.gone:
-          final gone = event.gone;
-          if (shown == null || gone == null) return const <StateView>[];
-          view = shown.copyWith(
-            blocks: List.unmodifiable([
-              for (final each in shown.blocks)
-                if (each.id != gone) each,
-            ]),
-          );
-        case wire.StateEventKind.seen:
-          if (shown == null) return const <StateView>[];
-          view = shown.copyWith(seenAt: event.seenAt);
-        default:
-          return const <StateView>[];
-      }
-      return [view!];
+      final next = stateAfter(view, event);
+      if (next == null) return const <StateView>[];
+      return [view = next];
     });
   }
+
+  @override
+  Future<StateBlock> stateBlock(ChatId chat, String id) async =>
+      stateBlockOf(await _api.stateBlock(chat.value, id));
 
   @override
   Future<void> seeState(ChatId chat, DateTime at, {required bool opened}) =>

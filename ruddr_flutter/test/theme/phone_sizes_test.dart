@@ -1,7 +1,5 @@
 import 'package:clock/clock.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/model/chat.dart';
-import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
@@ -64,16 +62,6 @@ double sizeOf(WidgetTester tester, Finder text) {
     span = children.first;
   }
   return style!.fontSize!;
-}
-
-/// A backend that ends each chat's stream as it starts, as the server does
-/// for a chat it doesn't have.
-class EndingStreams extends FakeBackend {
-  EndingStreams({super.chats, super.threads});
-
-  @override
-  Stream<ThreadChange> watchThread(ChatId chat) =>
-      Stream.value(const ThreadChange(ended: 'The server has no such chat'));
 }
 
 /// Starts the phone's list on the page's chats, at rest.
@@ -439,37 +427,6 @@ void main() {
                 .getRect(
                   find.ancestor(
                     of: find.textContaining("deletes this chat's history"),
-                    matching: find.byType(InfoLineRow),
-                  ),
-                )
-                .top -
-            tester.getRect(messageOf(ChatState.searchReply)).bottom,
-        moreOrLessEquals(phone.threadGap),
-      );
-    },
-  );
-
-  testWidgets(
-    'Given Search\'s chat on the phone, whose stream the server ends, '
-    'when it shows, '
-    'then the server\'s line stands the phone\'s thread gap under the newest piece.',
-    (tester) async {
-      setPhoneDrawingSize(tester);
-      await pumpFrame(
-        tester,
-        PhoneChat(chat: ChatState.search.id),
-        backend: EndingStreams(
-          chats: ChatState.atRest,
-          threads: {ChatState.search.id: ChatState.searchThread},
-        ),
-      );
-      await settle(tester);
-
-      expect(
-        tester
-                .getRect(
-                  find.ancestor(
-                    of: find.text('The server has no such chat'),
                     matching: find.byType(InfoLineRow),
                   ),
                 )

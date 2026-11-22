@@ -1,19 +1,24 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/project.dart';
 import '../shell/agent_card.dart';
 import '../shell/bring_in.dart';
+import '../shell/chat_models.dart';
 import '../shell/chat_name.dart';
 import '../shell/context_donut.dart';
 import '../shell/decisions_state.dart';
 import '../shell/files_state.dart';
 import '../shell/input_while_shown.dart';
+import '../shell/kept_views.dart';
 import '../shell/new_chat.dart';
 import '../shell/open_chat.dart';
 import '../shell/news.dart';
@@ -130,6 +135,134 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   static const _history = ValueKey(DecisionHistoryScreen);
   static const _version = ValueKey(DecisionVersionScreen);
 
+  /// The chats shown as it last built, by what each is known by, the one on
+  /// top last, with the page each showed in.
+  var _shown = <Object?, PhonePage>{};
+
+  /// The chats Back took off, still sliding out, by what each is known by.
+  final _going = <Object?, PhonePage>{};
+
+  /// The chats left last, whose screens stay in the stack, hidden where they
+  /// stand (A131), each in the page it showed in.
+  final _kept = KeptChats();
+  final _keptPages = <Object?, PhonePage>{};
+
+  /// Each chat's screen as it was built last, which comes again while its
+  /// chat stands as it did, so that none of it is built anew (A131).
+  final _screens = <Object?, ChatScreen>{};
+
+  ChatScreen _screenOf(Object? known, Chat chat) => switch (_screens[known]) {
+    final last? when identical(last.chat, chat) && last.draft == null => last,
+    _ => _screens[known] = ChatScreen(known: known, chat: chat),
+  };
+
+  /// The model of each kept chat as its screen left it, by what the chat is
+  /// known by.
+  final _models = <Object?, (ChatId, Object?)>{};
+
+  /// Whether the chat known by [known] has a model other than the one its
+  /// screen left.
+  bool _moved(Object? known) => switch (_models[known]) {
+    (final chat, final model) => !identical(
+      model,
+      ref.read(chatModelsProvider)[chat],
+    ),
+    null => true,
+  };
+
+  /// How many times each chat's screen was drawn anew, which its page's key
+  /// carries, so that one drawn anew is a page of its own.
+  final _drawn = <Object?, int>{};
+
+  /// The key of the page of the chat known by [known].
+  _ChatPageKey _pageKey(Object? known) =>
+      _ChatPageKey((known, _drawn[known] ?? 0));
+
+  /// Each chat of [showing] whose screen is kept from a model that moved
+  /// since, as a working agent's does, is drawn anew from it, as any chat
+  /// opens, so that nothing in it changes after its first frame (A131).
+  void _comeBack(Map<Object?, ChatId> showing) {
+    for (final known in showing.keys) {
+      if (_shown.containsKey(known)) continue;
+      if (!_keptPages.containsKey(known) && !_going.containsKey(known)) {
+        continue;
+      }
+      if (!_moved(known)) continue;
+      _keptPages.remove(known);
+      _going.remove(known);
+      _screens.remove(known);
+      _drawn[known] = (_drawn[known] ?? 0) + 1;
+    }
+  }
+
+  /// Keeps the chats [shown] no longer shows, the last of them showed on
+  /// top: one Back took off, showing what's under it, slides out first; one
+  /// another took the place of, at once. [opened] is what's open now, and
+  /// [chats] the chat of each shown.
+  void _keep(
+    Map<Object?, PhonePage> shown, {
+    required Map<Object?, ChatId> chats,
+    required Object? opened,
+  }) {
+    final top = _shown.keys.lastOrNull;
+    for (final MapEntry(key: known, value: page) in _shown.entries) {
+      if (shown.containsKey(known)) continue;
+      if (_chats[known] case final chat?) {
+        _models[known] = (chat, ref.read(chatModelsProvider)[chat]);
+      }
+      if (known == top && (opened == null || _shown.containsKey(opened))) {
+        _going[known] = page.hide(
+          slides: true,
+          onHidden: () => setState(() => _gone(known)),
+        );
+      } else {
+        _kept.leaves(known);
+        _keptPages[known] = page.hide(slides: false);
+      }
+    }
+    for (final known in shown.keys) {
+      _kept.shows(known);
+      _keptPages.remove(known);
+      _going.remove(known);
+    }
+    final listed = {
+      for (final chat in ref.read(chatsProvider).value ?? const <Chat>[])
+        _keyOf(chat),
+    };
+    // A screen kept hidden whose chat's model moved, as a working agent's
+    // does, goes: the chat opens anew from it.
+    _keptPages.removeWhere(
+      (known, _) =>
+          !_kept.keeps(known) || !listed.contains(known) || _moved(known),
+    );
+    bool held(Object? known) =>
+        shown.containsKey(known) ||
+        _going.containsKey(known) ||
+        _keptPages.containsKey(known);
+    _screens.removeWhere((known, _) => !held(known));
+    _models.removeWhere((known, _) => !held(known));
+    _shown = shown;
+    _chats = chats;
+  }
+
+  /// The chat of each shown, by what it is known by.
+  var _chats = <Object?, ChatId>{};
+
+  /// [known]'s screen has slid out of sight: it is kept, hidden where it
+  /// stands, now under what shows.
+  void _gone(Object? known) {
+    final page = _going.remove(known);
+    if (page == null) return;
+    _kept.leaves(known);
+    _keptPages[known] = page.hide(slides: false);
+    _keptPages.removeWhere((known, _) => !_kept.keeps(known));
+  }
+
+  Object? _keyOf(Chat chat) => ref.read(chatKeysProvider)[chat.id] ?? chat.id;
+
+  /// Whether Back that nothing in the app takes leaves it, as Android's does.
+  bool _leavesApp() => defaultTargetPlatform == TargetPlatform.android;
+
   @override
   Widget build(BuildContext context) {
     final frame = ref.watch(windowFrameProvider);
@@ -230,7 +363,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
       ),
       (null, final chat?) => (
         known: keys[chat.id] ?? chat.id,
-        screen: ChatScreen(known: keys[chat.id] ?? chat.id, chat: chat),
+        screen: _screenOf(keys[chat.id] ?? chat.id, chat),
       ),
       (null, null) => null,
     };
@@ -260,6 +393,65 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
             .firstOrNull,
       _ => null,
     };
+    // The chats shown, by what each is known by, the one on top last.
+    final showing = <Object?, ChatId>{
+      if (under != null) keys[under.id] ?? under.id: under.id,
+      if (open != null && draft == null && chat != null) open.known: chat.id,
+    };
+    _comeBack(showing);
+    final underPage = under == null
+        ? null
+        : PhonePage(
+            key: _pageKey(keys[under.id] ?? under.id),
+            duration: Motion.of(context).long,
+            onBack: _closed,
+            child: BetweenBars(
+              // It takes nothing while its member's chat is over it, and as
+              // much as any chat once Back shows it.
+              child: InputWhileShown(
+                shows: (ref) =>
+                    uncovered(ref) &&
+                    chatAreaShows(ref, keys[under.id] ?? under.id),
+                child: _KeyboardBack(
+                  child: ThreadCover(
+                    covered: true,
+                    child: _screenOf(keys[under.id] ?? under.id, under),
+                  ),
+                ),
+              ),
+            ),
+          );
+    final openPage = open == null
+        ? null
+        : PhonePage(
+            key: _pageKey(open.known),
+            duration: Motion.of(context).long,
+            // A new chat's goes as Back takes it off; a chat's is kept.
+            onBack: draft == null ? _closed : null,
+            child: BetweenBars(
+              // Nothing typed or tapped reaches its chat once it leaves: with
+              // Back, for another chat or a new one, for its agent's screen,
+              // as its chat goes from the list, or as it takes its new chat's
+              // key.
+              child: InputWhileShown(
+                shows: (ref) =>
+                    uncovered(ref) && chatAreaShows(ref, open.known),
+                child: _KeyboardBack(
+                  child: ThreadCover(covered: chatCovered, child: open.screen),
+                ),
+              ),
+            ),
+          );
+    _keep(
+      {
+        if (under != null && underPage != null)
+          keys[under.id] ?? under.id: underPage,
+        if (open != null && openPage != null && draft == null)
+          open.known: openPage,
+      },
+      chats: showing,
+      opened: open?.known,
+    );
     return ColoredBox(
       color: palette.page,
       child: DefaultTextStyle(
@@ -272,7 +464,15 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
               child: Zoom(
                 factor: PhoneShell.zoom,
                 child: NavigatorPopHandler<void>(
-                  onPopWithResult: (_) => _navigator.currentState?.maybePop(),
+                  // Back on Home, over the chats kept hidden in the stack
+                  // (A131), leaves the app, as it did over Home alone.
+                  onPopWithResult: (_) async {
+                    final taken =
+                        await _navigator.currentState?.maybePop() ?? false;
+                    if (!taken && _leavesApp()) {
+                      unawaited(SystemNavigator.pop());
+                    }
+                  },
                   child: Navigator(
                     key: _navigator,
                     pages: [
@@ -295,55 +495,14 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                             ),
                           ),
                         ),
-                      if (under != null)
-                        PhonePage(
-                          key: ValueKey<Object?>(keys[under.id] ?? under.id),
-                          duration: Motion.of(context).long,
-                          child: BetweenBars(
-                            // It takes nothing while its member's chat is
-                            // over it, and as much as any chat once Back
-                            // shows it.
-                            child: InputWhileShown(
-                              shows: (ref) =>
-                                  uncovered(ref) &&
-                                  chatAreaShows(
-                                    ref,
-                                    keys[under.id] ?? under.id,
-                                  ),
-                              child: _KeyboardBack(
-                                child: ThreadCover(
-                                  covered: true,
-                                  child: ChatScreen(
-                                    known: keys[under.id] ?? under.id,
-                                    chat: under,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (open != null)
-                        PhonePage(
-                          key: ValueKey<Object?>(open.known),
-                          duration: Motion.of(context).long,
-                          child: BetweenBars(
-                            // Nothing typed or tapped reaches its chat once it
-                            // leaves: with Back, for another chat or a new
-                            // one, for its agent's screen, as its chat goes
-                            // from the list, or as it takes its new chat's key.
-                            child: InputWhileShown(
-                              shows: (ref) =>
-                                  uncovered(ref) &&
-                                  chatAreaShows(ref, open.known),
-                              child: _KeyboardBack(
-                                child: ThreadCover(
-                                  covered: chatCovered,
-                                  child: open.screen,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
+                      // The chats left last, hidden where they stand
+                      // (A131).
+                      for (final known in _kept.left.reversed)
+                        ?_keptPages[known],
+                      ?underPage,
+                      ?openPage,
+                      // Those Back took off, sliding out over what shows.
+                      ..._going.values,
                       if (chat != null && screenOver)
                         PhonePage(
                           key: _screen,
@@ -594,6 +753,9 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// none open.
   void _closed(Page<Object?> page) {
     if (page.key == _home) return;
+    // A chat's screen kept hidden, which went from the stack as it was
+    // kept no longer.
+    if (page is PhonePage && page.hidden) return;
     if (page.key == _bringIn) {
       ref.read(bringInProvider.notifier).leave();
       return;
@@ -645,7 +807,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
       ref.read(newChatProvider.notifier).leave();
     } else if (chat != null &&
         coordinator != null &&
-        page.key == ValueKey<Object?>(keys[chat.id] ?? chat.id) &&
+        page.key == _pageKey(keys[chat.id] ?? chat.id) &&
         (ref.read(chatsProvider).value ?? const []).any(
           (each) => each.id == coordinator,
         )) {
@@ -672,6 +834,12 @@ bool _overProjectPages(SidePanel panel, Object? owner) =>
     panel.pagesOf == null &&
     owner is (Object?, ProjectPage) &&
     (owner.$2 == ProjectPage.pages || owner.$2 == ProjectPage.code);
+
+/// The page of a chat's screen, by what the chat is known by and how many
+/// times its screen was drawn anew (A131).
+class _ChatPageKey extends ValueKey<(Object?, int)> {
+  const _ChatPageKey(super.value);
+}
 
 /// The page of decision [value] over what opened it: one at most.
 class _DecisionKey extends ValueKey<DecisionId> {

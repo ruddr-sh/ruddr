@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
-import 'package:ruddr_flutter/src/shell/newest_pages.dart' show fetchAfter;
 
 import '../shell/warm_chat_test.dart' show rowOf;
 import '../support/app.dart';
@@ -13,15 +12,14 @@ import '../support/kept_chats.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 
-// L194 on the phone: every chat opens from memory, at once: read ahead to
-// its turn's start, and kept whole once opened, its stream with it.
+// L194, A131 on the phone: every chat opens at once, as its model stands,
+// with nothing read for it.
 
-/// Starts the phone on Home, and lets it read every chat's page ahead, as
-/// slow as [backend] is.
+/// Starts the phone on Home, and lets every chat's model come, as slow as
+/// [backend] is.
 Future<void> startOnHome(WidgetTester tester, FakeBackend backend) async {
   setPhoneDrawingSize(tester);
   await pumpApp(tester, backend: backend);
-  await tester.pump(fetchAfter);
   await tester.pump(const Duration(seconds: 10));
   await settle(tester);
 }
@@ -147,7 +145,7 @@ void main() {
 
   group(
     'Given Marketing in chat 29\'s shape, Payments and Search on the phone, each with its turns, a server that takes a second over each page, '
-    'and the phone started on Home, every chat read ahead,',
+    "and the phone started on Home, every chat's model in,",
     () {
       late FakeBackend backend;
 
@@ -192,6 +190,21 @@ void main() {
           );
 
           expect(drawn, everyElement(isTrue));
+        },
+      );
+
+      testWidgets(
+        'when you open them from Home ten times, going back each time, '
+        'then the server is asked for none of their pages, history or models.',
+        (tester) async {
+          await startOnHome(tester, backend);
+
+          await switchThrough(tester, tenSwitches, (_) => null);
+
+          expect(
+            [backend.pagesAsked, backend.historyRead, backend.modelsRead],
+            [isEmpty, isEmpty, isEmpty],
+          );
         },
       );
     },
