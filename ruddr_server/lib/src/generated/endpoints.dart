@@ -4897,6 +4897,42 @@ class Endpoints extends _is.EndpointDispatch {
                 params['role'],
               ),
         ),
+        'pick': _is.MethodConnector(
+          name: 'pick',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'model': _is.ParameterDescription(
+              name: 'model',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'effort': _is.ParameterDescription(
+              name: 'effort',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['team'] as _i0haph79.TeamEndpoint).pick(
+                session,
+                params['token'],
+                params['name'],
+                params['model'],
+                params['effort'],
+              ),
+        ),
         'addWorktree': _is.MethodConnector(
           name: 'addWorktree',
           params: {

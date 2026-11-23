@@ -192,6 +192,7 @@ team:
   - detach:
   - fresh:
   - role:
+  - pick:
   - addWorktree:
 threads:
   - watch:

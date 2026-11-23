@@ -244,6 +244,21 @@ const commandHelps = [
       next idle moment, chat <id>`.''',
   ),
   CommandHelp(
+    'agent',
+    'pick',
+    'Has a member of yours run on another model and effort.',
+    '''
+  $cliName agent pick <name> <model> [<effort>]
+      Has a member of yours run on the model, by its name in its agent's
+      list, such as sol or opus, at the effort, or at its own effort when
+      you leave it out, as the owner's pick on its card does: an idle one
+      switches at once, compacted first, a working one at its turn's end,
+      a paused one at its resume, and every resume keeps it. A model or
+      effort its agent's lists don't have is refused with the lists:
+      `<name> runs on <model> · <effort> from its next idle moment, chat
+      <id>`. Only a coordinator picks for its members.''',
+  ),
+  CommandHelp(
     'worktree',
     'add',
     'Makes a branch\'s worktree beside the repository.',

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:test/test.dart';
@@ -18,6 +17,7 @@ import 'support/compaction_world.dart'
         codexSettings,
         codexTurnContext;
 import 'support/pause_world.dart';
+import 'support/pick_fixtures.dart';
 import 'support/relaunch_fixtures.dart';
 
 /// Claude's Haiku and Opus, at low, high and max; Codex's luna and terra,
@@ -34,55 +34,6 @@ codex:
     terra: gpt-6.1-terra
   efforts: [low, high, xhigh]
 ''';
-
-/// How long a pick waits in these tests: for its compaction, and for its
-/// agent to name what it runs on after each command.
-const picking = (
-  compactWait: Duration(milliseconds: 300),
-  takeWithin: Duration(milliseconds: 300),
-);
-
-/// The server's lists, [text], in a scratch file of their own.
-Future<ModelLists> listing(String text) async {
-  final path = '${(await scratchFolder()).path}/models.yaml';
-  await File(path).writeAsString(text);
-  return ModelLists(path: path);
-}
-
-/// Labels [agent]'s terminal as Claude's status line does, with what it
-/// runs on, [model] at [effort], and waits for its row to say it.
-Future<void> statusLine(
-  PauseWorld world,
-  AgentView agent, {
-  required String model,
-  required String effort,
-}) async {
-  world.terminals.label(agent.id, {
-    'ruddr.model': model,
-    'ruddr.effort': effort,
-  });
-  await until(() => world.chatOf(agent.chatId).model == model);
-}
-
-/// The work of [agent]'s compaction once the server typed `/compact` and
-/// its row says it compacts: hc tells it working, then idle, as Claude's
-/// and Codex's do (mechanics only).
-Future<void> compacting(PauseWorld world, AgentView agent) async {
-  await until(
-    () => world.list.rowOf(agent.chatId)?.compactingSince != null,
-  );
-  world.terminals.status(agent.id, 'working');
-  await until(
-    () => world.agents.agents[agent.id]?.status?.state == AgentState.working,
-  );
-  world.terminals.status(agent.id, 'idle');
-}
-
-/// [lines] as (kind, model, effort).
-List<(ChatItemKind, String?, String?)> said(List<ChatItem> lines) => [
-  for (final line in lines)
-    (line.kind, line.runsOn?.model, line.runsOn?.effort),
-];
 
 /// A chat's model and effort, picked and kept (S85; picker.md, When a pick
 /// applies, p9 D; docs/probes/s85-probe.txt): `agents.pick` waits for an

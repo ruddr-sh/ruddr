@@ -673,6 +673,8 @@ Future<Serverpod> run(List<String> args) async {
     compactor: compactor,
     logLine: (message) => stderr.writeln('pick: $message'),
   );
+  // A coordinator's picks for its members go through the same (L213).
+  team.picks = picks;
   // A unit's member rests, compacts and has its context by the compactor's
   // reading, and its item is the coordinator's state's (S79); a parked
   // one's release reads its ruling from the decisions (L205).

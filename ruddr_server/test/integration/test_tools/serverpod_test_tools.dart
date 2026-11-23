@@ -6780,6 +6780,45 @@ class _TeamEndpoint {
     });
   }
 
+  _ida.Future<String> pick(
+    _ist.TestSessionBuilder sessionBuilder,
+    String token,
+    String name,
+    String model,
+    String? effort,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'team',
+            method: 'pick',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'team',
+          methodName: 'pick',
+          parameters: _ist.testObjectToJson({
+            'token': token,
+            'name': name,
+            'model': model,
+            'effort': effort,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<String> addWorktree(
     _ist.TestSessionBuilder sessionBuilder,
     String token,

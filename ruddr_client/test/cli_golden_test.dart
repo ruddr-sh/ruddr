@@ -937,6 +937,132 @@ void main() {
   );
 
   test(
+    "Given a member to run on sol at xhigh, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "pick", "reviewer", "sol", "xhigh"],
+        replies: [
+          "reviewer runs on sol · xhigh from its next idle moment, chat 12",
+        ],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out":
+            "reviewer runs on sol · xhigh from its next idle moment, chat 12\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/pick",
+            "body": {
+              "token": "test-token",
+              "name": "reviewer",
+              "model": "sol",
+              "effort": "xhigh",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a member to run on sol with no effort, when its command succeeds, then its request carries no effort, and its printed result matches the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "pick", "reviewer", "sol"],
+        replies: [
+          "reviewer runs on sol · high from its next idle moment, chat 12",
+        ],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out":
+            "reviewer runs on sol · high from its next idle moment, chat 12\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/pick",
+            "body": {
+              "token": "test-token",
+              "name": "reviewer",
+              "model": "sol",
+              "effort": null,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given agent pick with a name, a model, an effort and one word more, when the command line is invalid, then the help of agent pick is printed with exit code 2.",
+    () async {
+      final result = await cli.run(
+        ["agent", "pick", "reviewer", "sol", "xhigh", "now"],
+        replies: [],
+      );
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "pick"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given agent pick with a name and no model, when the command line is invalid, then the help of agent pick is printed with exit code 2.",
+    () async {
+      final result = await cli.run(["agent", "pick", "reviewer"], replies: []);
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "pick"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given a pick of a model its member's agent doesn't list, when the server refuses it, then the refusal, with the agent's models, is printed with exit code 1.",
+    () async {
+      final result = await cli.run(
+        ["agent", "pick", "reviewer", "sonnet"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "sonnet isn't one of codex's models: luna, terra, sol",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out":
+            "refused: sonnet isn't one of codex's models: luna, terra, sol\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/pick",
+            "body": {
+              "token": "test-token",
+              "name": "reviewer",
+              "model": "sonnet",
+              "effort": null,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
     "Given a worktree branch, when its command succeeds, then its request and printed result match the golden.",
     () async {
       final result = await cli.run(

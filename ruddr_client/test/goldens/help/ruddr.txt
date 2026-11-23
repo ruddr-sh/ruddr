@@ -10,6 +10,7 @@ Usage: ruddr <group> <command> …, a line each below.
   agent detach      Makes a member of yours a chat of its own.
   agent fresh       Starts a member of yours fresh, in a new session.
   agent role        Gives a member of yours another role.
+  agent pick        Has a member of yours run on another model and effort.
   worktree add      Makes a branch's worktree beside the repository.
   unit add          Adds a unit for your member from the brief you pipe in.
   unit move         Moves a unit not started yet in a queue.

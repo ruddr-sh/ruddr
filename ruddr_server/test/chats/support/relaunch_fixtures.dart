@@ -6,8 +6,15 @@ import 'package:test/test.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../transcripts/support/fixtures.dart';
+import '../../team/support/team_support.dart' show tokenOf;
 import 'compaction_world.dart'
-    show claudeReply, claudeTurnEnd, codexPrompt, codexReply, codexTurnEnd;
+    show
+        claudePrompt,
+        claudeReply,
+        claudeTurnEnd,
+        codexPrompt,
+        codexReply,
+        codexTurnEnd;
 import 'pause_world.dart';
 
 /// Launches Claude with [model] and [effort], in [role] when given, in a
@@ -139,4 +146,45 @@ Future<void> asLaunchedBefore(
     ),
     columns: (t) => [t.tokenHash, t.launchKept, t.model, t.effort],
   );
+}
+
+/// Starts [coordinator]'s member in [role] in its folder, named [name]
+/// when given, else after its role, its [task] typed in and in its
+/// transcript, its turn ended, reporting [session], idle (mechanics only).
+/// Returns its agent.
+Future<AgentView> memberIn(
+  PauseWorld world,
+  AgentView coordinator, {
+  required String role,
+  required String task,
+  required String session,
+  String? name,
+}) async {
+  final named = await world.team.start(
+    tokenOf(world.core, coordinator.chatId),
+    role: role,
+    task: task,
+    name: name,
+  );
+  final chat = world.agents.chats.values.singleWhere(
+    (chat) =>
+        chat.coordinatorChatId == coordinator.chatId &&
+        chat.memberName == named,
+  );
+  await until(() => world.agentOf(chat.id!) != null);
+  final member = world.agentOf(chat.id!)!;
+  await world.status(member.id, 'idle');
+  await until(() => world.agents.waitingCount(chat.id!) == 0);
+  final path = '${(await scratchFolder()).path}/$session.jsonl';
+  await writeLines(path, []);
+  await world.labelSession(member.id, sessionId: session, path: path);
+  final at = DateTime.now().toUtc();
+  await appendLines(path, [
+    claudePrompt('task-$session', task, at),
+    claudeReply('reply-$session', 'Done.', at, tokens: 40000),
+    claudeTurnEnd('end-$session', at),
+  ]);
+  await until(() => world.list.rowOf(chat.id!)?.lastTurnEndedAt == at);
+  await until(() => world.agents.heldOf(chat.id!).isEmpty);
+  return member;
 }

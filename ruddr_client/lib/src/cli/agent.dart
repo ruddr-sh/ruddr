@@ -126,6 +126,20 @@ final class AgentCommand extends RuddrFamily {
       const ArgumentShape(positional: ['name', 'role']),
       (client, token, args) => client.team.role(token, args[0], args[1]),
     );
+    action(
+      'pick',
+      ArgumentShape(
+        positional: const ['name', 'model'],
+        rest: 'effort',
+        validate: (raw, args) => requireArguments(args.tail(2).length <= 1),
+      ),
+      (client, token, args) => client.team.pick(
+        token,
+        args[0],
+        args[1],
+        args.tail(2).firstOrNull,
+      ),
+    );
   }
 
   @override

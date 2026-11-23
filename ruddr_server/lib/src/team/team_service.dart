@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../agents/agent_service.dart';
+import '../chats/picks.dart';
 import '../generated/protocol.dart';
 import '../roles/roles.dart';
 import '../transcripts/team_calls.dart' show chatNumberOf;
@@ -25,6 +26,10 @@ final class TeamService {
   final AgentService agents;
   final Worktrees worktrees;
   final void Function(String message) _log;
+
+  /// The picks of what an agent runs on, the owner's card's (S85), which
+  /// [pick] goes through; set once they're made, after the team.
+  Picks? picks;
 
   /// The name a member gives its coordinator.
   static const coordinator = 'coordinator';
@@ -452,6 +457,45 @@ final class TeamService {
     return agents.chat(member.id!)?.takesRole == null
         ? '$name is in $role already, chat ${member.id}'
         : '$name takes $role at its next idle moment, chat ${member.id}';
+  }
+
+  /// `ruddr agent pick`: has the caller's member [name] run on [model], by
+  /// its name in its agent's list (config/models.yaml), at [effort], or
+  /// with none given at the effort it's picked for or runs at (L213). It
+  /// goes through [picks], as the owner's pick on its card does: an idle
+  /// agent switches at once, a working one at its turn's end, a paused one
+  /// at its resume, and every resume keeps it. Returns the CLI's line, as
+  /// `reviewer runs on sol · xhigh from its next idle moment, chat 18`.
+  ///
+  /// Throws [AgentException]: `invalid` for a caller that's a member, or a
+  /// member whose effort isn't known and none given; `notFound` for no
+  /// member [name]; and what [Picks.pick] throws, `invalid` for a model or
+  /// effort its agent's lists don't have, naming the lists.
+  Future<String> pick(
+    String token,
+    String name,
+    String model, {
+    String? effort,
+  }) async {
+    final caller = await _caller(token);
+    if (caller.chat.coordinatorChatId != null) {
+      throw _invalid('only your coordinator picks what members run on');
+    }
+    final member = _memberNamed(caller.chat.id!, name);
+    if (member == null) throw _notFound(name);
+    final chatId = member.id!;
+    final at =
+        effort ??
+        agents.pickWaiting(chatId)?.effort ??
+        agents.runsOnOf(chatId)?.effort;
+    if (at == null) {
+      throw _invalid('$name runs at no effort known yet: give its effort');
+    }
+    final picks = this.picks;
+    if (picks == null) throw _invalid('this server takes no picks');
+    await picks.pick(chatId, model: model, effort: at);
+    return '$name runs on $model · $at from its next idle moment, '
+        'chat $chatId';
   }
 
   /// Starts [template]'s team in [cwd] (S101; agents.md, Templates), as

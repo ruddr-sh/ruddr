@@ -3098,6 +3098,27 @@ class EndpointTeam extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr agent pick`: has the caller's member [name] run on [model], by
+  /// its name in its agent's list, at [effort], or at its own effort when
+  /// that's left out (L213), as the owner's pick on its card does. Returns
+  /// the CLI's line, as `reviewer runs on sol · xhigh from its next idle
+  /// moment, chat 18`.
+  _ida.Future<String> pick(
+    String token,
+    String name,
+    String model,
+    String? effort,
+  ) => caller.callServerEndpoint<String>(
+    'team',
+    'pick',
+    {
+      'token': token,
+      'name': name,
+      'model': model,
+      'effort': effort,
+    },
+  );
+
   /// The worktree of [branch] beside the caller's repository, made when
   /// missing. Returns its path.
   _ida.Future<String> addWorktree(

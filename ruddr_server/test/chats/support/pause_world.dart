@@ -203,6 +203,8 @@ final class PauseWorld {
             ),
       logLines,
     );
+    // A coordinator's picks for its members go through the same (L213).
+    team.picks = world.picks;
     transcripts.start();
     await log.start();
     await agents.start();
