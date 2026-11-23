@@ -3387,6 +3387,88 @@ class _FilesEndpoint {
     });
   }
 
+  _ida.Future<List<_ii08vbso.ReviewPlace>> usages(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'usages',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'usages',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'worktree': worktree,
+            'path': path,
+            'line': line,
+            'start': start,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_ii08vbso.ReviewPlace>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_ii08vbso.ReviewPlace>> implementations(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'implementations',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'implementations',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'worktree': worktree,
+            'path': path,
+            'line': line,
+            'start': start,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_ii08vbso.ReviewPlace>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<_iiyy9j30.FilesNames> findByName(
     _ist.TestSessionBuilder sessionBuilder,
     int projectId,
@@ -5261,6 +5343,88 @@ class _ReviewsEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'reviews',
           methodName: 'definition',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'path': path,
+            'side': side,
+            'line': line,
+            'start': start,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_ii08vbso.ReviewPlace>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_ii08vbso.ReviewPlace>> usages(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String path,
+    _ikbun945.ReviewSide side,
+    int line,
+    int start,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'usages',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'usages',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'path': path,
+            'side': side,
+            'line': line,
+            'start': start,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_ii08vbso.ReviewPlace>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_ii08vbso.ReviewPlace>> implementations(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String path,
+    _ikbun945.ReviewSide side,
+    int line,
+    int start,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'implementations',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'implementations',
           parameters: _ist.testObjectToJson({
             'pageId': pageId,
             'path': path,

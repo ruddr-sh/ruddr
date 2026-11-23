@@ -1,5 +1,7 @@
 ### Where something a review's code uses is defined (S116), as
-### `reviews.definition` gives it.
+### `reviews.definition` gives it, or used or implemented, as
+### `reviews.usages` and `reviews.implementations` give it (S162); Files'
+### asks give them too.
 class: ReviewPlace
 fields:
   ### Its file: from the review's folder's top, as a review's files are,
@@ -15,3 +17,9 @@ fields:
   length: int
   ### Its line's text.
   text: String
+  ### Whether its line is one the review changes: added, at the head, or
+  ### removed, at the base. Never in Files.
+  changed: bool, default=false
+  ### Whether its file is generated code (S160), as the review sets it
+  ### apart: by its repository's rules or its generator's header.
+  generated: bool, default=false

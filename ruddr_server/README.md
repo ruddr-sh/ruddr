@@ -1355,10 +1355,11 @@ review's commits, has every device told the review read again.
 A review's code is read by its languages' servers over LSP (S116;
 `lib/src/languages/`): one `LanguageServer` the review asks, whichever the
 language, for a document's semantic tokens, its symbols, and a position's
-definition and hover, spoken to by `LspClient`, JSON-RPC over the server's
-stdin and stdout. `Languages` maps a file's extension to its server's
-command and initialization options: Dart's `dart language-server
---protocol=lsp` first, analyzing only the packages of the files open;
+definition, hover, usages and implementations, spoken to by `LspClient`,
+JSON-RPC over the server's stdin and stdout. `Languages` maps a file's
+extension to its server's command and initialization options: Dart's
+`dart language-server --protocol=lsp` first, analyzing only the packages
+of the files open;
 another language is one entry more, and a file of none gets nothing.
 Files and the reviews ask one pool of servers (`LanguageServers`, S161),
 one for each language and worktree, started the first time it's needed
@@ -1388,7 +1389,32 @@ written there through Files, or its package configuration, as Dart's
 `pubspec.lock`, written). Until its base is written, a file's base lines
 take the grammar's colours, and a removal's symbol is the head's where its
 lines went.
-`reviews.definition` and `reviews.hover` ask a position of either end.
+`reviews.definition` and `reviews.hover` ask a position of either end, and
+so do `reviews.usages`, a declaration's usages, its own place left out
+(`textDocument/references`), and `reviews.implementations`, a class's or a
+method's (`textDocument/implementation`), by their paths, lines and
+columns (S162). Files asks the same of a worktree's files as they stand
+(`files.definition`, `files.hover`, `files.usages` and
+`files.implementations`). Each place carries its line's text, whether the
+review changes that line, added at the head or removed at the base, and
+whether its file is generated, as S160 sets a file apart, a generated
+file's change read from its diff. The review never asks about a generated
+file, while Files does, as you edit there. Dart's server finds the usages
+in files not open only in a package it resolves, its
+`.dart_tool/package_config.json` written by `pub get`. A head folder the
+review makes of its own, as a PR's worktree in the server's clone or a
+unit's round, gets it as it's prepared: a language's entry names the
+command that writes its configuration (`Configuring`), and Dart's,
+`dart pub get --offline`, runs once at the package root of each file the
+review changes, unless that root holds its configuration itself. Then the
+head is put back as it was prepared, the PR's commit or the round's
+patches, taken before the first run: every file git tracks or doesn't
+ignore that the runs changed or removed is written back, and every one they
+made is removed, so only what git ignores stays, which the server reads.
+Nothing guesses where Pub writes. It uses no network, and a failure, or a
+run past two minutes, is logged, the server answering from the files it
+opens. A head that can't be put back isn't used: it's made again as
+prepared, with nothing run there.
 `reviews.lines` gives a file's lines at either end, as git holds them
 there and never the working tree, a range past its end cut at it (S117):
 the lines folded between two changes, or those around a definition, with

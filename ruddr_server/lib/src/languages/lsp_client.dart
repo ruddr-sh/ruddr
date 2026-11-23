@@ -102,6 +102,8 @@ final class LspClient {
         'hierarchicalDocumentSymbolSupport': true,
       },
       'definition': {'dynamicRegistration': false, 'linkSupport': true},
+      'references': {'dynamicRegistration': false},
+      'implementation': {'dynamicRegistration': false, 'linkSupport': true},
       'hover': {
         'dynamicRegistration': false,
         'contentFormat': ['markdown', 'plaintext'],

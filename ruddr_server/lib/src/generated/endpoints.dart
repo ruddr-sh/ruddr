@@ -2306,6 +2306,91 @@ class Endpoints extends _is.EndpointDispatch {
                     params['start'],
                   ),
         ),
+        'usages': _is.MethodConnector(
+          name: 'usages',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'line': _is.ParameterDescription(
+              name: 'line',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'start': _is.ParameterDescription(
+              name: 'start',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['files'] as _idx8vriz.FilesEndpoint).usages(
+                session,
+                params['projectId'],
+                params['worktree'],
+                params['path'],
+                params['line'],
+                params['start'],
+              ),
+        ),
+        'implementations': _is.MethodConnector(
+          name: 'implementations',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'line': _is.ParameterDescription(
+              name: 'line',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'start': _is.ParameterDescription(
+              name: 'start',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['files'] as _idx8vriz.FilesEndpoint)
+                  .implementations(
+                    session,
+                    params['projectId'],
+                    params['worktree'],
+                    params['path'],
+                    params['line'],
+                    params['start'],
+                  ),
+        ),
         'findByName': _is.MethodConnector(
           name: 'findByName',
           params: {
@@ -3622,6 +3707,92 @@ class Endpoints extends _is.EndpointDispatch {
                 Map<String, dynamic> params,
               ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
                   .definition(
+                    session,
+                    params['pageId'],
+                    params['path'],
+                    params['side'],
+                    params['line'],
+                    params['start'],
+                  ),
+        ),
+        'usages': _is.MethodConnector(
+          name: 'usages',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'side': _is.ParameterDescription(
+              name: 'side',
+              type: _is.getType<_ikbun945.ReviewSide>(),
+              nullable: false,
+            ),
+            'line': _is.ParameterDescription(
+              name: 'line',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'start': _is.ParameterDescription(
+              name: 'start',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).usages(
+                    session,
+                    params['pageId'],
+                    params['path'],
+                    params['side'],
+                    params['line'],
+                    params['start'],
+                  ),
+        ),
+        'implementations': _is.MethodConnector(
+          name: 'implementations',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'side': _is.ParameterDescription(
+              name: 'side',
+              type: _is.getType<_ikbun945.ReviewSide>(),
+              nullable: false,
+            ),
+            'line': _is.ParameterDescription(
+              name: 'line',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'start': _is.ParameterDescription(
+              name: 'start',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .implementations(
                     session,
                     params['pageId'],
                     params['path'],

@@ -89,6 +89,30 @@ class ReviewsEndpoint extends Endpoint {
     int start,
   ) => RuddrServices.reviews.definition(pageId, path, side, line, start);
 
+  /// Where what's declared at [start] of line [line], from 1, of the file
+  /// at [path] is used in review [pageId], at its [side], its declaration
+  /// left out (S162): none for a file of no language, or a generated one.
+  Future<List<ReviewPlace>> usages(
+    Session session,
+    int pageId,
+    String path,
+    ReviewSide side,
+    int line,
+    int start,
+  ) => RuddrServices.reviews.usages(pageId, path, side, line, start);
+
+  /// Where the class or the method at [start] of line [line], from 1, of
+  /// the file at [path] is implemented in review [pageId], at its [side]
+  /// (S162), as [usages] says.
+  Future<List<ReviewPlace>> implementations(
+    Session session,
+    int pageId,
+    String path,
+    ReviewSide side,
+    int line,
+    int start,
+  ) => RuddrServices.reviews.implementations(pageId, path, side, line, start);
+
   /// What the language server of the file at [path] says of what's at
   /// [start] of its line [line], from 1, at review [pageId]'s [side], as
   /// Markdown (S116); null for nothing.

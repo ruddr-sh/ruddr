@@ -14,7 +14,9 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../reviews/review_side.dart' as _ixl038y9;
 
 /// Where something a review's code uses is defined (S116), as
-/// `reviews.definition` gives it.
+/// `reviews.definition` gives it, or used or implemented, as
+/// `reviews.usages` and `reviews.implementations` give it (S162); Files'
+/// asks give them too.
 abstract class ReviewPlace
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   ReviewPlace._({
@@ -24,7 +26,10 @@ abstract class ReviewPlace
     required this.start,
     required this.length,
     required this.text,
-  });
+    bool? changed,
+    bool? generated,
+  }) : changed = changed ?? false,
+       generated = generated ?? false;
 
   factory ReviewPlace({
     required String path,
@@ -33,6 +38,8 @@ abstract class ReviewPlace
     required int start,
     required int length,
     required String text,
+    bool? changed,
+    bool? generated,
   }) = _ReviewPlaceImpl;
 
   factory ReviewPlace.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -45,6 +52,12 @@ abstract class ReviewPlace
       start: jsonSerialization['start'] as int,
       length: jsonSerialization['length'] as int,
       text: jsonSerialization['text'] as String,
+      changed: jsonSerialization['changed'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['changed']),
+      generated: jsonSerialization['generated'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['generated']),
     );
   }
 
@@ -67,6 +80,14 @@ abstract class ReviewPlace
   /// Its line's text.
   String text;
 
+  /// Whether its line is one the review changes: added, at the head, or
+  /// removed, at the base. Never in Files.
+  bool changed;
+
+  /// Whether its file is generated code (S160), as the review sets it
+  /// apart: by its repository's rules or its generator's header.
+  bool generated;
+
   /// Returns a shallow copy of this [ReviewPlace]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -77,6 +98,8 @@ abstract class ReviewPlace
     int? start,
     int? length,
     String? text,
+    bool? changed,
+    bool? generated,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -88,6 +111,8 @@ abstract class ReviewPlace
       'start': start,
       'length': length,
       'text': text,
+      'changed': changed,
+      'generated': generated,
     };
   }
 
@@ -101,6 +126,8 @@ abstract class ReviewPlace
       'start': start,
       'length': length,
       'text': text,
+      'changed': changed,
+      'generated': generated,
     };
   }
 
@@ -118,6 +145,8 @@ class _ReviewPlaceImpl extends ReviewPlace {
     required int start,
     required int length,
     required String text,
+    bool? changed,
+    bool? generated,
   }) : super._(
          path: path,
          side: side,
@@ -125,6 +154,8 @@ class _ReviewPlaceImpl extends ReviewPlace {
          start: start,
          length: length,
          text: text,
+         changed: changed,
+         generated: generated,
        );
 
   /// Returns a shallow copy of this [ReviewPlace]
@@ -138,6 +169,8 @@ class _ReviewPlaceImpl extends ReviewPlace {
     int? start,
     int? length,
     String? text,
+    bool? changed,
+    bool? generated,
   }) {
     return ReviewPlace(
       path: path ?? this.path,
@@ -146,6 +179,8 @@ class _ReviewPlaceImpl extends ReviewPlace {
       start: start ?? this.start,
       length: length ?? this.length,
       text: text ?? this.text,
+      changed: changed ?? this.changed,
+      generated: generated ?? this.generated,
     );
   }
 }

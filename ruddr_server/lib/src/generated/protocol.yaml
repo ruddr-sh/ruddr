@@ -90,6 +90,8 @@ files:
   - tokens:
   - hover:
   - definition:
+  - usages:
+  - implementations:
   - findByName:
   - findWords:
   - note:
@@ -149,6 +151,8 @@ reviews:
   - markCommit:
   - seen:
   - definition:
+  - usages:
+  - implementations:
   - hover:
   - generatedChange:
   - lines:

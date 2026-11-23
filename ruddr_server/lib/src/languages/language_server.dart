@@ -122,6 +122,18 @@ abstract interface class LanguageServer {
   /// Where what's at [position] of the document at [uri] is defined.
   Future<List<CodePlace>> definitionAt(String uri, CodePosition position);
 
+  /// Where what's at [position] of the document at [uri] is used (S162),
+  /// its declaration left out: by their documents' URIs, then their lines
+  /// and columns.
+  Future<List<CodePlace>> usagesAt(String uri, CodePosition position);
+
+  /// Where what's at [position] of the document at [uri], a class or a
+  /// method, is implemented (S162), in [usagesAt]'s order.
+  Future<List<CodePlace>> implementationsAt(
+    String uri,
+    CodePosition position,
+  );
+
   /// What its server says of what's at [position] of the document at
   /// [uri], as Markdown; null for nothing.
   Future<String?> hoverAt(String uri, CodePosition position);
@@ -353,9 +365,32 @@ final class LspLanguageServer implements LanguageServer {
       'textDocument/definition',
       _at(uri, position),
     );
-    return [
-      for (final item in answer is List ? answer : [answer]) ?_placeOf(item),
-    ];
+    return _placesIn(answer);
+  }
+
+  @override
+  Future<List<CodePlace>> usagesAt(String uri, CodePosition position) async {
+    final client = await _readyFor(uri);
+    if (!_provides(client, 'referencesProvider')) return const [];
+    final answer = await client.request('textDocument/references', {
+      ..._at(uri, position),
+      'context': {'includeDeclaration': false},
+    });
+    return _placesIn(answer)..sort(_byPlace);
+  }
+
+  @override
+  Future<List<CodePlace>> implementationsAt(
+    String uri,
+    CodePosition position,
+  ) async {
+    final client = await _readyFor(uri);
+    if (!_provides(client, 'implementationProvider')) return const [];
+    final answer = await client.request(
+      'textDocument/implementation',
+      _at(uri, position),
+    );
+    return _placesIn(answer)..sort(_byPlace);
   }
 
   @override
@@ -537,6 +572,23 @@ final class LspLanguageServer implements LanguageServer {
           for (final child in children) ?_symbolOf(child),
       ],
     );
+  }
+
+  /// The places of an answer of `Location`s or `LocationLink`s, one of
+  /// them alone, or none.
+  static List<CodePlace> _placesIn(Object? answer) => [
+    for (final item in answer is List ? answer : [answer]) ?_placeOf(item),
+  ];
+
+  /// [a] before [b] by their documents' URIs, then their lines and
+  /// columns.
+  static int _byPlace(CodePlace a, CodePlace b) {
+    final byUri = a.uri.compareTo(b.uri);
+    if (byUri != 0) return byUri;
+    final (start: at, end: _) = a.range;
+    final (start: other, end: _) = b.range;
+    final byLine = at.line.compareTo(other.line);
+    return byLine != 0 ? byLine : at.character.compareTo(other.character);
   }
 
   /// A `Location`, or a `LocationLink` by its name's span.

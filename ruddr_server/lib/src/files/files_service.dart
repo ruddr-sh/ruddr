@@ -12,6 +12,7 @@ import '../generated/protocol.dart';
 import '../languages/language_server.dart';
 import '../languages/languages.dart';
 import '../projects/repositories.dart';
+import '../reviews/review_generated.dart';
 import '../reviews/review_git.dart';
 import '../languages/language_servers.dart';
 import '../reviews/review_tokens.dart';
@@ -376,6 +377,66 @@ final class FilesService {
     String path,
     int line,
     int start,
+  ) => _placesAt(
+    projectId,
+    worktree,
+    path,
+    'definition',
+    (server, uri) =>
+        server.definitionAt(uri, (line: line - 1, character: start)),
+  );
+
+  /// Where what's declared at [start] of line [line], from 1, of the file
+  /// at [path] of [worktree] is used (S162), its declaration left out, as
+  /// [definition] gives its places, in order ([LanguageServer.usagesAt]).
+  /// A generated file is asked too, as you edit there.
+  ///
+  /// Throws [AgentException] as [file] does.
+  Future<List<ReviewPlace>> usages(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) => _placesAt(
+    projectId,
+    worktree,
+    path,
+    'usages',
+    (server, uri) => server.usagesAt(uri, (line: line - 1, character: start)),
+  );
+
+  /// Where the class or the method at [start] of line [line], from 1, of
+  /// the file at [path] of [worktree] is implemented (S162), as [usages]
+  /// gives its places.
+  ///
+  /// Throws [AgentException] as [file] does.
+  Future<List<ReviewPlace>> implementations(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) => _placesAt(
+    projectId,
+    worktree,
+    path,
+    'implementations',
+    (server, uri) =>
+        server.implementationsAt(uri, (line: line - 1, character: start)),
+  );
+
+  /// The places [ask] answers of the file at [path] of [worktree], as it
+  /// stands, in their order, as the app shows them ([_placeOf]): each
+  /// marked generated as a review would set its file apart (S160), by the
+  /// worktree's rules and its generator's header. None for a file of no
+  /// language, or when its server can't answer, logged as no [what].
+  Future<List<ReviewPlace>> _placesAt(
+    int projectId,
+    String worktree,
+    String path,
+    String what,
+    Future<List<CodePlace>> Function(LanguageServer server, String uri) ask,
   ) async {
     final top = await _worktreeOf(projectId, worktree);
     final local = _local(path);
@@ -383,21 +444,33 @@ final class FilesService {
     if (text == null || languages.of(local) == null) return const [];
     final List<CodePlace>? places;
     try {
-      places = await _asking(
-        top,
-        local,
-        text,
-        (server, uri) =>
-            server.definitionAt(uri, (line: line - 1, character: start)),
-      );
+      places = await _asking(top, local, text, ask);
     } on LspException catch (error) {
-      _log('$top: no definition in $local: ${error.message}');
+      _log('$top: no $what in $local: ${error.message}');
       return const [];
     }
+    if (places == null || places.isEmpty) return const [];
+    final generated = await _generatedIn(top);
+    final files = <String, Future<({String? text, List<String> lines})>>{
+      '$top/$local': Future.value((text: text, lines: linesIn(text))),
+    };
     return [
-      for (final place in places ?? const <CodePlace>[])
-        ?await _placeOf(top, local, text, place),
+      for (final place in places) ?await _placeOf(top, place, generated, files),
     ];
+  }
+
+  /// What worktree [top] sets apart as generated code (S160), as a review
+  /// of it would: by its files and its `.review.yaml` as they stand.
+  Future<GeneratedCode> _generatedIn(String top) async {
+    String? review;
+    try {
+      review = await File('$top/.review.yaml').readAsString();
+    } on FileSystemException {
+      review = null;
+    } on FormatException {
+      review = null;
+    }
+    return GeneratedCode.of((await _keptOf(top)).files, review: review);
   }
 
   /// The files of [worktree] whose names hold [words], case aside, those
@@ -705,27 +778,28 @@ final class FilesService {
 
   /// [place] as the app shows it: one in [top] by its path from there,
   /// one outside it by its full path, its line's text the file's as it
-  /// stands, [text] for [path]'s own; null for no file's.
+  /// stands, each file read and split into lines once into [files], the
+  /// asked one's given; generated in a file [generated] holds, or one
+  /// whose generator's header it carries. Null for no file's.
   Future<ReviewPlace?> _placeOf(
     String top,
-    String path,
-    String text,
     CodePlace place,
+    GeneratedCode generated,
+    Map<String, Future<({String? text, List<String> lines})>> files,
   ) async {
     final uri = Uri.tryParse(place.uri);
     if (uri == null || !uri.isScheme('file')) return null;
     final full = uri.toFilePath();
     final inside = full.startsWith('$top/');
     final local = inside ? full.substring(top.length + 1) : full;
-    String? its = local == path ? text : null;
-    if (its == null) {
+    final (text: its, :lines) = await (files[full] ??= () async {
       try {
-        its = await File(full).readAsString();
+        final read = await File(full).readAsString();
+        return (text: read, lines: linesIn(read));
       } on FileSystemException {
-        its = null;
+        return (text: null, lines: const <String>[]);
       }
-    }
-    final lines = its == null ? const <String>[] : linesIn(its);
+    }());
     final (:start, :end) = place.range;
     return ReviewPlace(
       path: local,
@@ -734,6 +808,8 @@ final class FilesService {
       start: start.character,
       length: end.line == start.line ? end.character - start.character : 0,
       text: start.line < lines.length ? lines[start.line] : '',
+      generated:
+          generated.holds(local) || (its != null && GeneratedCode.headed(its)),
     );
   }
 

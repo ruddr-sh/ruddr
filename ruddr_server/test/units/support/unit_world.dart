@@ -6,6 +6,7 @@ import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/state/state_service.dart';
@@ -46,6 +47,7 @@ final class UnitWorld {
     this._git,
     this._gitEnvironment,
     this._landGit,
+    this._languages,
   );
 
   /// Starts the services; [team] is the team's settings, team.yaml, when
@@ -53,8 +55,9 @@ final class UnitWorld {
   /// come with them, [now] the units' clock, the wall clock's unless
   /// given, and [timers] their timers, held until the test fires them,
   /// when given; the decisions run [git] with [gitEnvironment] too, as a
-  /// HeldGit's script and its folder (S131); a land runs [landGit], as a
-  /// script that holds one of its steps (S164).
+  /// HeldGit's script and its folder (S131), and read a review's code in
+  /// [languages] (S162); a land runs [landGit], as a script that holds one
+  /// of its steps (S164).
   static Future<UnitWorld> start(
     TestSessionBuilder sessionBuilder, {
     String? team,
@@ -64,6 +67,7 @@ final class UnitWorld {
     String git = 'git',
     Map<String, String> gitEnvironment = const {},
     String landGit = 'git',
+    Languages languages = Languages.none,
   }) async {
     final roles = await Directory.systemTemp.createTemp('roles.');
     addTearDown(() => roles.delete(recursive: true));
@@ -120,6 +124,7 @@ final class UnitWorld {
       git,
       gitEnvironment,
       landGit,
+      languages,
     );
     await world._startUnits();
     return world;
@@ -163,6 +168,7 @@ final class UnitWorld {
   /// configuration.
   final String _git;
   final Map<String, String> _gitEnvironment;
+  final Languages _languages;
 
   /// The git a land runs.
   final String _landGit;
@@ -226,6 +232,7 @@ final class UnitWorld {
       wakes: wakes,
       git: _git,
       environment: {...scratchGit, ..._gitEnvironment},
+      languages: _languages,
     );
     // A parked unit's release reads its ruling from them (L205).
     units.rulingOf = decisions.ruling;

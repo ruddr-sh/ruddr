@@ -95,6 +95,18 @@ final class HeldServer implements LanguageServer {
   ) async => const [];
 
   @override
+  Future<List<CodePlace>> usagesAt(
+    String uri,
+    CodePosition position,
+  ) async => const [];
+
+  @override
+  Future<List<CodePlace>> implementationsAt(
+    String uri,
+    CodePosition position,
+  ) async => const [];
+
+  @override
   Future<String?> hoverAt(String uri, CodePosition position) async => null;
 
   @override

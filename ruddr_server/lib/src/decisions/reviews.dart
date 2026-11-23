@@ -53,6 +53,10 @@ final class ReviewService {
 
   final DecisionService _decisions;
 
+  /// How long a language's configuring runs in a head folder of the
+  /// review's own before it's stopped (S162; [_configure]).
+  static const configureWithin = Duration(minutes: 2);
+
   /// The rows, by their pages' ids.
   final _rows = <int, Review>{};
 
@@ -515,10 +519,11 @@ final class ReviewService {
     }
     final worktree = await _inClone(
       folder,
-      () => _worktrees.prepareAt(
+      () => _prepareHead(
         folder,
         'review-$topic',
         head,
+        base: base,
         what: ReviewWorktrees.reviewOf(const []),
       ),
     );
@@ -724,24 +729,84 @@ final class ReviewService {
     ReviewSide side,
     int line,
     int start,
+  ) => _placesAt(
+    pageId,
+    path,
+    side,
+    'definition',
+    (server, uri) =>
+        server.definitionAt(uri, (line: line - 1, character: start)),
+  );
+
+  /// Where what's declared at [start] of line [line], from 1, of the file
+  /// at [path] is used, at the review's [side] (S162), its declaration
+  /// left out, as [definition] asks it, in order ([LanguageServer.usagesAt]).
+  ///
+  /// Throws [AgentException] `notFound` for no such review.
+  Future<List<ReviewPlace>> usages(
+    int pageId,
+    String path,
+    ReviewSide side,
+    int line,
+    int start,
+  ) => _placesAt(
+    pageId,
+    path,
+    side,
+    'usages',
+    (server, uri) => server.usagesAt(uri, (line: line - 1, character: start)),
+  );
+
+  /// Where the class or the method at [start] of line [line], from 1, of
+  /// the file at [path] is implemented, at the review's [side] (S162), as
+  /// [usages] gives its places.
+  ///
+  /// Throws [AgentException] `notFound` for no such review.
+  Future<List<ReviewPlace>> implementations(
+    int pageId,
+    String path,
+    ReviewSide side,
+    int line,
+    int start,
+  ) => _placesAt(
+    pageId,
+    path,
+    side,
+    'implementations',
+    (server, uri) =>
+        server.implementationsAt(uri, (line: line - 1, character: start)),
+  );
+
+  /// The places [ask] answers of the file at [path] at [side]
+  /// ([_askingAt]), in their order, as the app shows them ([_placeOf]).
+  /// None for a file of no language, one that end doesn't have or one
+  /// that's generated, or when its server can't answer, logged as no
+  /// [what].
+  Future<List<ReviewPlace>> _placesAt(
+    int pageId,
+    String path,
+    ReviewSide side,
+    String what,
+    Future<List<CodePlace>> Function(LanguageServer server, String uri) ask,
   ) async {
     try {
-      final asked = await _askingAt(
-        pageId,
-        path,
-        side,
-        (server, uri) =>
-            server.definitionAt(uri, (line: line - 1, character: start)),
-      );
+      final asked = await _askingAt(pageId, path, side, ask);
       if (asked == null) return const [];
+      final files = <String, Future<_PlaceFile>>{};
+      final generated = <String, Future<List<ReviewLine>>>{};
       return [
         for (final place in asked.answer)
-          ?await _placeOf(asked.source, asked.folders, place),
+          ?await _placeOf(
+            pageId,
+            asked.source,
+            asked.folders,
+            place,
+            files: files,
+            generated: generated,
+          ),
       ];
     } on LspException catch (error) {
-      _decisions._log(
-        'review $pageId: no definition in $path: ${error.message}',
-      );
+      _decisions._log('review $pageId: no $what in $path: ${error.message}');
       return const [];
     }
   }
@@ -1584,11 +1649,12 @@ final class ReviewService {
       );
       if (round == null) return null;
       final (:at, :base, :head, :patches) = round;
-      final worktree = await _worktrees.prepareAt(
+      final worktree = await _prepareHead(
         row.folder,
         _unitTree(row.pageId, unit.name),
         at,
         patches: patches,
+        base: base,
         what: ReviewWorktrees.reviewOf([unit.name]),
       );
       final read = ReviewUnit(
@@ -2237,10 +2303,11 @@ final class ReviewService {
       final page = _pages._rows[pageId]!;
       await _inClone(
         row.folder,
-        () => _worktrees.prepareAt(
+        () => _prepareHead(
           row.folder,
           'review-${page.topic}',
           head,
+          base: base,
           what: ReviewWorktrees.reviewOf(const []),
         ),
       );
@@ -2543,41 +2610,184 @@ final class ReviewService {
           'the review holds no generated file $path',
         );
       }
-      String localOf(String path) =>
-          source.key.isEmpty ? path : path.substring(source.key.length + 1);
-      final local = localOf(file.path);
-      final List<DiffFile> diff;
       try {
-        diff = await _git.diff(
-          source.folder,
-          source.base,
-          source.at,
-          paths: [
-            for (final each in [
-              local,
-              if (file.from case final from?) localOf(from),
-            ])
-              ':(top,literal)$each',
-          ],
+        return file.changes.single.copyWith(
+          lines: await _generatedLinesOf(source, file),
         );
       } on ReviewGitException catch (error) {
         throw DecisionService._invalid('$path can\'t be read: $error');
       }
-      return file.changes.single.copyWith(
-        lines: [
-          for (final hunk
-              in diff.where((each) => each.path == local).firstOrNull?.hunks ??
-                  const <DiffHunk>[])
-            for (final line in hunk.lines)
-              ReviewLine(
-                kind: line.kind,
-                oldLine: line.oldLine,
-                newLine: line.newLine,
-                text: line.text,
-              ),
-        ],
-      );
     });
+  }
+
+  /// Head folder [name] of [folder]'s repository, prepared at [at] with
+  /// [patches] ([ReviewWorktrees.prepareAt]) and configured for its
+  /// languages' servers ([_configure]). One whose put-back failed isn't
+  /// used: it's made again as prepared, with nothing run there, and its
+  /// servers answer from the files they open, as after a failed run.
+  Future<String> _prepareHead(
+    String folder,
+    String name,
+    String at, {
+    List<String> patches = const [],
+    required String base,
+    required FolderWorkView what,
+  }) async {
+    final made = await _worktrees.prepareAt(
+      folder,
+      name,
+      at,
+      patches: patches,
+      what: what,
+    );
+    if (await _configure(made, base)) return made;
+    await _worktrees.removeAt(folder, name, what: what);
+    return _worktrees.prepareAt(
+      folder,
+      name,
+      at,
+      patches: patches,
+      what: what,
+    );
+  }
+
+  /// Writes the configuration each language's server reads in
+  /// [worktree], a head folder the review made of its own, as its entry
+  /// says ([Language.configuring]; S162): its command runs once, offline,
+  /// at the package root of each file the review changes since [base]
+  /// whose language has one, unless that root holds the configuration
+  /// itself. Then the head is put back as it was prepared
+  /// ([ReviewGit.putBack]): what git tracks or doesn't ignore, as the
+  /// commit or the round's patches left it, taken before the first run.
+  /// Only what git ignores stays, which the servers read. A failed run, or
+  /// one past [configureWithin], is logged, and its server answers from
+  /// the files it opens. False when the head couldn't be put back,
+  /// logged: it isn't used ([_prepareHead]).
+  Future<bool> _configure(String worktree, String base) async {
+    final List<String> changed;
+    try {
+      changed = await _git.changedSince(worktree, base);
+    } on ReviewGitException catch (error) {
+      _decisions._log('$worktree: its changes not read: ${error.message}');
+      return true;
+    }
+    final roots = <String, Language>{};
+    for (final path in changed) {
+      final language = _decisions.languages.of(path);
+      final configuring = language?.configuring;
+      if (language == null || configuring == null) continue;
+      for (var dir = _folderOf(path); ; dir = _folderOf(dir)) {
+        if (await File(
+          '$worktree/${_inFolder(dir, configuring.root)}',
+        ).exists()) {
+          if (!await File(
+            '$worktree/${_inFolder(dir, configuring.writes)}',
+          ).exists()) {
+            roots[dir] ??= language;
+          }
+          break;
+        }
+        if (dir.isEmpty) break;
+      }
+    }
+    if (roots.isEmpty) return true;
+    final String head;
+    final String prepared;
+    try {
+      head = (await _git.commitOf(worktree, 'HEAD'))!;
+      prepared = await _git.notCommitted(worktree, head, store: _store) ?? head;
+    } on Object catch (error) {
+      // Nothing runs where nothing could put it back.
+      _decisions._log('$worktree: its head not taken, nothing run: $error');
+      return true;
+    }
+    for (final MapEntry(key: dir, value: language) in roots.entries) {
+      final configuring = language.configuring!;
+      final root = dir.isEmpty ? worktree : '$worktree/$dir';
+      final words = [language.command.first, ...configuring.arguments].join(
+        ' ',
+      );
+      try {
+        final run = await Process.start(
+          language.command.first,
+          configuring.arguments,
+          workingDirectory: root,
+          environment: language.environment,
+        );
+        final said = run.stderr.transform(systemEncoding.decoder).join();
+        unawaited(run.stdout.drain<void>());
+        final code = await run.exitCode.timeout(
+          configureWithin,
+          onTimeout: () {
+            run.kill();
+            return -1;
+          },
+        );
+        if (code != 0) {
+          _decisions._log(
+            '$root: `$words` ${code == -1 ? 'took too long' : 'failed: ${(await said).trim()}'}',
+          );
+        }
+      } on ProcessException catch (error) {
+        _decisions._log('$root: `$words` didn\'t run: ${error.message}');
+      }
+    }
+    try {
+      await _git.putBack(worktree, prepared, head, store: _store);
+      return true;
+    } on Object catch (error) {
+      _decisions._log('$worktree: not put back as prepared: $error');
+      return false;
+    }
+  }
+
+  /// The folder holding [path], by its path from the same root; empty for
+  /// the root's own.
+  static String _folderOf(String path) =>
+      path.contains('/') ? path.substring(0, path.lastIndexOf('/')) : '';
+
+  /// [name] in folder [dir], both by their paths from the same root.
+  static String _inFolder(String dir, String name) =>
+      dir.isEmpty ? name : '$dir/$name';
+
+  /// The lines of [file], generated code of [source]'s, at the ends the
+  /// review was read at (S160): its diff read now, its hunks' lines in
+  /// order, each with the three lines around it, never blamed. What its
+  /// fold shows ([generatedChange]), and what a place in it is changed by
+  /// ([_changedAt]).
+  ///
+  /// Throws [ReviewGitException] when git can't read it.
+  Future<List<ReviewLine>> _generatedLinesOf(
+    _Source source,
+    ReviewFile file,
+  ) async {
+    String localOf(String path) =>
+        source.key.isEmpty ? path : path.substring(source.key.length + 1);
+    final local = localOf(file.path);
+    final diff = await _git.diff(
+      source.folder,
+      source.base,
+      source.at,
+      paths: [
+        for (final each in [
+          local,
+          if (file.from case final from?) localOf(from),
+        ])
+          ':(top,literal)$each',
+      ],
+    );
+    return [
+      for (final hunk
+          in diff.where((each) => each.path == local).firstOrNull?.hunks ??
+              const <DiffHunk>[])
+        for (final line in hunk.lines)
+          ReviewLine(
+            kind: line.kind,
+            oldLine: line.oldLine,
+            newLine: line.newLine,
+            text: line.text,
+          ),
+    ];
   }
 
   /// The lines [from] to [to], from 1, of the file at [path] in review
@@ -2678,12 +2888,12 @@ final class ReviewService {
     );
   }
 
-  /// What [ask] asks, for [definition] and [hover], of the file at [path],
-  /// a path carrying its folder, at [side], its text there read in its
-  /// server at its path in that end's folder ([_readingAt]), a renamed
-  /// file's base by its old path; with the folder and the folders it was
-  /// read in. Null for a file of no language, or one that end doesn't
-  /// have.
+  /// What [ask] asks, for [definition], [hover], [usages] and
+  /// [implementations], of the file at [path], a path carrying its folder,
+  /// at [side], its text there read in its server at its path in that
+  /// end's folder ([_readingAt]), a renamed file's base by its old path;
+  /// with the folder and the folders it was read in. Null for a file of
+  /// no language, or one that end doesn't have.
   ///
   /// Throws [LspException] when its server can't answer.
   Future<({_Source source, _Folders folders, T answer})?> _askingAt<T>(
@@ -2909,13 +3119,20 @@ final class ReviewService {
   /// [place] as the app shows it: one in [folders]' base as its file at
   /// the base, one in their head as its file at the head, each by its path
   /// carrying [source]'s key; one outside both, as an SDK's, by its full
-  /// path. Its line's text is its file's at that end, else on disk. Null
-  /// for no file's.
+  /// path. Its line's text is its file's at that end, else on disk, each
+  /// file read and split into lines once into [files]. It's changed on a
+  /// line review [pageId] adds, at the head, or removes, at the base, a
+  /// generated file's read from its diff once into [generated], and
+  /// generated in a file the review sets apart (S160, S162). Null for no
+  /// file's.
   Future<ReviewPlace?> _placeOf(
+    int pageId,
     _Source source,
     _Folders folders,
-    CodePlace place,
-  ) async {
+    CodePlace place, {
+    required Map<String, Future<_PlaceFile>> files,
+    required Map<String, Future<List<ReviewLine>>> generated,
+  }) async {
     final uri = Uri.tryParse(place.uri);
     if (uri == null || !uri.isScheme('file')) return null;
     final full = uri.toFilePath();
@@ -2926,6 +3143,44 @@ final class ReviewService {
         : atHead
         ? full.substring(folders.head.length + 1)
         : full;
+    final (:text, :lines) = await (files[full] ??=
+        _placeTextOf(
+          source,
+          full,
+          local,
+          atHead: atHead,
+        ).then(
+          (text) => (
+            text: text,
+            lines: text == null ? const <String>[] : _linesIn(text),
+          ),
+        ));
+    final side = atBase ? ReviewSide.base : ReviewSide.head;
+    final (:start, :end) = place.range;
+    final path = atBase || atHead ? source.pathOf(local) : full;
+    return ReviewPlace(
+      path: path,
+      side: side,
+      line: start.line + 1,
+      start: start.character,
+      length: end.line == start.line ? end.character - start.character : 0,
+      text: start.line < lines.length ? lines[start.line] : '',
+      changed:
+          (atBase || atHead) &&
+          await _changedAt(pageId, source, path, side, start.line, generated),
+      generated: _generatedAt(pageId, source, path, local, text ?? ''),
+    );
+  }
+
+  /// The text of the file at [full], [local] in [source]: at its head as
+  /// git holds it, for one [atHead], else, or when git lacks it, on disk.
+  /// Null for none.
+  Future<String?> _placeTextOf(
+    _Source source,
+    String full,
+    String local, {
+    required bool atHead,
+  }) async {
     String? text;
     if (atHead) {
       try {
@@ -2934,24 +3189,55 @@ final class ReviewService {
         text = null;
       }
     }
-    if (text == null) {
-      try {
-        text = await File(full).readAsString();
-      } on FileSystemException {
-        text = null;
-      }
+    if (text != null) return text;
+    try {
+      return await File(full).readAsString();
+    } on FileSystemException {
+      return null;
     }
-    final side = atBase ? ReviewSide.base : ReviewSide.head;
-    final lines = text == null ? const <String>[] : _linesIn(text);
-    final (:start, :end) = place.range;
-    return ReviewPlace(
-      path: atBase || atHead ? source.pathOf(local) : full,
-      side: side,
-      line: start.line + 1,
-      start: start.character,
-      length: end.line == start.line ? end.character - start.character : 0,
-      text: start.line < lines.length ? lines[start.line] : '',
-    );
+  }
+
+  /// Whether line [line], from 0, of the file at [path] of review
+  /// [pageId], a path carrying its folder, is one of its changes' lines at
+  /// [side]: one added, at the head, or one removed, at the base. A
+  /// generated file's change holds no lines (S160): its diff, in
+  /// [source], gives them, read once into [generated]; unchanged when git
+  /// can't read it, logged.
+  Future<bool> _changedAt(
+    int pageId,
+    _Source source,
+    String path,
+    ReviewSide side,
+    int line,
+    Map<String, Future<List<ReviewLine>>> generated,
+  ) async {
+    final atBase = side == ReviewSide.base;
+    for (final file in _read[pageId]?.view.files ?? const <ReviewFile>[]) {
+      if ((atBase ? file.from ?? file.path : file.path) != path) continue;
+      final List<ReviewLine> lines;
+      if (file.generated &&
+          file.changes.every((change) => change.lines.isEmpty)) {
+        try {
+          lines = await (generated[file.path] ??= _generatedLinesOf(
+            source,
+            file,
+          ));
+        } on ReviewGitException catch (error) {
+          _decisions._log(
+            'review $pageId: $path\'s changes not read: ${error.message}',
+          );
+          return false;
+        }
+      } else {
+        lines = [for (final change in file.changes) ...change.lines];
+      }
+      return lines.any(
+        (at) => atBase
+            ? at.kind == ReviewLineKind.removed && at.oldLine == line + 1
+            : at.kind == ReviewLineKind.added && at.newLine == line + 1,
+      );
+    }
+    return false;
   }
 
   /// The folder of review [pageId]'s bases' files, in the server's data
@@ -4717,3 +5003,8 @@ typedef _RoundRead = ({
   String head,
   List<String> patches,
 });
+
+/// A file a place of a review's language is in, as its text is read once
+/// for every place in it (S162): its text, none for a file git and the
+/// disk lack, and its lines.
+typedef _PlaceFile = ({String? text, List<String> lines});

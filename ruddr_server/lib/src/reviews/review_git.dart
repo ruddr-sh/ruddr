@@ -376,6 +376,62 @@ final class ReviewGit {
     'index',
   ])).trim();
 
+  /// The paths [folder]'s working tree changes since commit [base], each
+  /// from its top (S162): those git tracks that differ, and those it
+  /// doesn't track and doesn't ignore.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<List<String>> changedSince(String folder, String base) async => {
+    for (final listed in [
+      await _out(folder, ['diff', '--name-only', '-z', base]),
+      await _out(folder, ['ls-files', '-z', '--others', '--exclude-standard']),
+    ])
+      for (final path in listed.split('\x00'))
+        if (path.isNotEmpty) path,
+  }.toList();
+
+  /// Puts [folder]'s working tree back as [kept] holds it (S162): a
+  /// commit [notCommitted] made of it over [head], in [store], or [head]
+  /// itself. What git doesn't ignore and differs from it is written back
+  /// from it, or removed where [kept] doesn't hold it; what git ignores
+  /// stays. Neither the index nor the repository's objects are written.
+  ///
+  /// Throws [ReviewGitException] with what git said, or
+  /// [FileSystemException] for a file that can't be removed.
+  Future<void> putBack(
+    String folder,
+    String kept,
+    String head, {
+    required String store,
+  }) async {
+    final now = await notCommitted(folder, head, store: store) ?? head;
+    if (now == kept) return;
+    final listed = (await _out(folder, [
+      'diff',
+      '--name-status',
+      '-z',
+      '--no-renames',
+      kept,
+      now,
+    ])).split('\x00');
+    final restored = <String>[];
+    for (var at = 0; at + 1 < listed.length; at += 2) {
+      final (status, path) = (listed[at], listed[at + 1]);
+      if (status == 'A') {
+        await File('$folder/$path').delete();
+      } else {
+        restored.add(path);
+      }
+    }
+    if (restored.isEmpty) return;
+    await _out(
+      folder,
+      ['restore', '--source=$kept', '--worktree', '--', ...restored],
+      // Each path as written, never a pattern.
+      adding: {'GIT_LITERAL_PATHSPECS': '1'},
+    );
+  }
+
   /// Whether [folder]'s working tree ignores [path], a path in it (S130),
   /// as its `.gitignore` files and its repository's exclude say.
   Future<bool> ignores(String folder, String path) async =>

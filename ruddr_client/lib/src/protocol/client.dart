@@ -1535,6 +1535,46 @@ class EndpointFiles extends _isc.EndpointRef {
     },
   );
 
+  /// Where what's declared at [start] of line [line], from 1, of the file
+  /// at [path] of [worktree] is used, its declaration left out (S162).
+  _ida.Future<List<_icxckvz5.ReviewPlace>> usages(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) => caller.callServerEndpoint<List<_icxckvz5.ReviewPlace>>(
+    'files',
+    'usages',
+    {
+      'projectId': projectId,
+      'worktree': worktree,
+      'path': path,
+      'line': line,
+      'start': start,
+    },
+  );
+
+  /// Where the class or the method at [start] of line [line], from 1, of
+  /// the file at [path] of [worktree] is implemented (S162).
+  _ida.Future<List<_icxckvz5.ReviewPlace>> implementations(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) => caller.callServerEndpoint<List<_icxckvz5.ReviewPlace>>(
+    'files',
+    'implementations',
+    {
+      'projectId': projectId,
+      'worktree': worktree,
+      'path': path,
+      'line': line,
+      'start': start,
+    },
+  );
+
   /// Find: the files of [worktree] whose names hold [words].
   _ida.Future<_ij728cla.FilesNames> findByName(
     int projectId,
@@ -2381,6 +2421,48 @@ class EndpointReviews extends _isc.EndpointRef {
   ) => caller.callServerEndpoint<List<_icxckvz5.ReviewPlace>>(
     'reviews',
     'definition',
+    {
+      'pageId': pageId,
+      'path': path,
+      'side': side,
+      'line': line,
+      'start': start,
+    },
+  );
+
+  /// Where what's declared at [start] of line [line], from 1, of the file
+  /// at [path] is used in review [pageId], at its [side], its declaration
+  /// left out (S162): none for a file of no language, or a generated one.
+  _ida.Future<List<_icxckvz5.ReviewPlace>> usages(
+    int pageId,
+    String path,
+    _i959two0.ReviewSide side,
+    int line,
+    int start,
+  ) => caller.callServerEndpoint<List<_icxckvz5.ReviewPlace>>(
+    'reviews',
+    'usages',
+    {
+      'pageId': pageId,
+      'path': path,
+      'side': side,
+      'line': line,
+      'start': start,
+    },
+  );
+
+  /// Where the class or the method at [start] of line [line], from 1, of
+  /// the file at [path] is implemented in review [pageId], at its [side]
+  /// (S162), as [usages] says.
+  _ida.Future<List<_icxckvz5.ReviewPlace>> implementations(
+    int pageId,
+    String path,
+    _i959two0.ReviewSide side,
+    int line,
+    int start,
+  ) => caller.callServerEndpoint<List<_icxckvz5.ReviewPlace>>(
+    'reviews',
+    'implementations',
     {
       'pageId': pageId,
       'path': path,

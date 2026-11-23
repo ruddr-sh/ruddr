@@ -79,6 +79,34 @@ class FilesEndpoint extends Endpoint {
     int start,
   ) => RuddrServices.files.definition(projectId, worktree, path, line, start);
 
+  /// Where what's declared at [start] of line [line], from 1, of the file
+  /// at [path] of [worktree] is used, its declaration left out (S162).
+  Future<List<ReviewPlace>> usages(
+    Session session,
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) => RuddrServices.files.usages(projectId, worktree, path, line, start);
+
+  /// Where the class or the method at [start] of line [line], from 1, of
+  /// the file at [path] of [worktree] is implemented (S162).
+  Future<List<ReviewPlace>> implementations(
+    Session session,
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) => RuddrServices.files.implementations(
+    projectId,
+    worktree,
+    path,
+    line,
+    start,
+  );
+
   /// Find: the files of [worktree] whose names hold [words].
   Future<FilesNames> findByName(
     Session session,

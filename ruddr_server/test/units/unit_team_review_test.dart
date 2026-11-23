@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -22,7 +23,8 @@ void main() {
   withServerpod('A team\'s review', (sessionBuilder, _) {
     /// A world of its own with [settings] as team.yaml, its coordinator in
     /// app named [name], with its server-implementer and server-reviewer;
-    /// its decisions running [git] when given.
+    /// its decisions running [git] when given, and reading a review's code
+    /// in [languages], none unless given.
     Future<
       ({
         UnitWorld world,
@@ -31,12 +33,18 @@ void main() {
         Teammate reviewer,
       })
     >
-    teamNamed(String name, {required String settings, HeldGit? git}) async {
+    teamNamed(
+      String name, {
+      required String settings,
+      HeldGit? git,
+      Languages languages = Languages.none,
+    }) async {
       final world = await UnitWorld.start(
         sessionBuilder,
         team: settings,
         git: git?.git ?? 'git',
         gitEnvironment: git?.environment ?? const {},
+        languages: languages,
       );
       final coordinator = await world.coordinator();
       await world.chats.agents.rename(coordinator.chatId, name);
@@ -1363,6 +1371,115 @@ void main() {
             );
           },
         );
+      },
+    );
+
+    group(
+      'Given Payments\'s team, its server-implementer\'s S1 handed in with a patch writing notes.txt as "first", "S1 round 1", .gitignore as ".dart_tool/", pkg/pubspec.yaml as "name: pkg" and pkg/lib/a.dart as "int a() => 1;", '
+      'its review reading .dart files in a language whose configuring command, at pkg, writes pkg/.dart_tool/package_config.json, rewrites notes.txt and pkg/lib/a.dart, removes pkg/pubspec.yaml and makes pkg/made.txt,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+
+        setUpAll(() async {
+          final team = await teamNamed(
+            'Payments',
+            settings: quietTeam,
+            languages: const Languages([
+              Language(
+                id: 'dart',
+                extensions: ['.dart'],
+                command: ['sh', '-c', 'exit 1'],
+                configuring: Configuring(
+                  root: 'pubspec.yaml',
+                  writes: '.dart_tool/package_config.json',
+                  arguments: [
+                    '-c',
+                    'mkdir -p .dart_tool && '
+                        'echo {} > .dart_tool/package_config.json && '
+                        'echo rewritten > ../notes.txt && '
+                        'echo rewritten > lib/a.dart && '
+                        'rm pubspec.yaml && echo made > made.txt',
+                  ],
+                ),
+              ),
+            ]),
+          );
+          final Teammate implementer;
+          (:world, :coordinator, :implementer, reviewer: _) = team;
+          await world.units.add(
+            coordinator.token,
+            member: 'server-implementer',
+            brief: briefOf('S1', 'Write a'),
+          );
+          await world.watchWith(implementer, 'unit S1 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S1',
+            await world.patchWriting(coordinator, {
+              'notes.txt': 'first\nS1 round 1\n',
+              '.gitignore': '.dart_tool/\n',
+              'pkg/pubspec.yaml': 'name: pkg\n',
+              'pkg/lib/a.dart': 'int a() => 1;\n',
+            }),
+          );
+        });
+
+        group('when its review is opened from Payments\'s chat,', () {
+          late String status;
+          late Map<String, String?> files;
+
+          setUpAll(() async {
+            final pageId = (await world.decisions.reviews.openForChat(
+              coordinator.chatId,
+            )).id!;
+            final events = await following(world, pageId);
+            await until(
+              () => viewOf(events).files.length == 4,
+              within: const Duration(seconds: 30),
+            );
+            final worktree =
+                '${world.repositoryOf(coordinator)}/.ruddr/team-$pageId-s1';
+            status = (await Process.run('git', [
+              'status',
+              '--porcelain',
+              '--untracked-files=all',
+            ], workingDirectory: worktree)).stdout.toString();
+            files = {
+              for (final path in [
+                'notes.txt',
+                'pkg/pubspec.yaml',
+                'pkg/lib/a.dart',
+                'pkg/made.txt',
+                'pkg/.dart_tool/package_config.json',
+              ])
+                path: File('$worktree/$path').existsSync()
+                    ? File('$worktree/$path').readAsStringSync()
+                    : null,
+            };
+          });
+
+          test(
+            'then S1\'s worktree holds what its patch wrote, as it wrote it, and nothing its command made but its configuration.',
+            () {
+              expect(
+                status,
+                ' M notes.txt\n'
+                '?? .gitignore\n'
+                '?? pkg/lib/a.dart\n'
+                '?? pkg/pubspec.yaml\n',
+              );
+              expect(files, {
+                'notes.txt': 'first\nS1 round 1\n',
+                'pkg/pubspec.yaml': 'name: pkg\n',
+                'pkg/lib/a.dart': 'int a() => 1;\n',
+                'pkg/made.txt': null,
+                'pkg/.dart_tool/package_config.json': '{}\n',
+              });
+            },
+          );
+        });
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);

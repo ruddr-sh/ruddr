@@ -226,6 +226,21 @@ final class _NotedServer implements LanguageServer {
   }
 
   @override
+  Future<List<CodePlace>> usagesAt(String uri, CodePosition position) {
+    _noted('usages', uri);
+    return _server.usagesAt(uri, position);
+  }
+
+  @override
+  Future<List<CodePlace>> implementationsAt(
+    String uri,
+    CodePosition position,
+  ) {
+    _noted('implementations', uri);
+    return _server.implementationsAt(uri, position);
+  }
+
+  @override
   Future<String?> hoverAt(String uri, CodePosition position) {
     _noted('hover', uri);
     return _server.hoverAt(uri, position);

@@ -13,6 +13,31 @@ typedef Untracked =
       required String base,
     });
 
+/// How a language's configuration is written in a head folder Ruddr makes
+/// of its own (S162), as a PR's review worktree is, where no `pub get` or
+/// alike ever ran: at each package root, the folder holding [root], that
+/// lacks [writes] there, the language's own executable (its
+/// [Language.command]'s first word) runs once with [arguments], offline.
+/// Whatever it changes besides what git ignores is put back after it, so
+/// the head stays as it was prepared, whatever the command writes.
+final class Configuring {
+  const Configuring({
+    required this.root,
+    required this.writes,
+    required this.arguments,
+  });
+
+  /// The file a package's root holds, as Dart's `pubspec.yaml`.
+  final String root;
+
+  /// What a run at a package's root writes there, by its path from it, as
+  /// Dart's `.dart_tool/package_config.json`: a root holding it runs
+  /// nothing.
+  final String writes;
+
+  final List<String> arguments;
+}
+
 /// A language a review's code may be in (S116; SPEC §27, D15): its id, as
 /// LSP names it to its server, its files' extensions, and its server: the
 /// command that starts it, spoken to over its stdin and stdout, the
@@ -29,6 +54,7 @@ final class Language {
     this.initializationOptions = const {},
     this.untracked = const {},
     this.configuration = const [],
+    this.configuring,
   });
 
   /// Its id, as the settings file's `languages` names it, and as LSP names
@@ -64,6 +90,10 @@ final class Language {
   /// tokens kept from before are read again once one of them moved.
   final List<String> configuration;
 
+  /// How its configuration is written in a head folder Ruddr makes of its
+  /// own that lacks it (S162); none for a language that needs none.
+  final Configuring? configuring;
+
   /// The id LSP names the file at [path] by: its ending's in
   /// [documentIds], else [id].
   String documentIdOf(String path) {
@@ -89,6 +119,7 @@ final class Language {
     initializationOptions: initializationOptions,
     untracked: untracked,
     configuration: configuration ?? this.configuration,
+    configuring: configuring,
   );
 }
 
@@ -108,7 +139,8 @@ final class Languages {
   /// it: it analyzes only the packages of the files a review opens, not
   /// every one under the review's folder, and sends none of the outlines
   /// and labels an editor draws. A package's imports resolve by the
-  /// package config `pub get` wrote.
+  /// package config `pub get` wrote, which a folder Ruddr made gets from
+  /// `dart pub get --offline` (S162).
   static const dart = Language(
     id: 'dart',
     extensions: ['.dart'],
@@ -122,6 +154,11 @@ final class Languages {
     },
     untracked: {'.dart_tool/package_config.json': movedPackageConfig},
     configuration: ['pubspec.lock', '.dart_tool/package_config.json'],
+    configuring: Configuring(
+      root: 'pubspec.yaml',
+      writes: '.dart_tool/package_config.json',
+      arguments: ['pub', 'get', '--offline'],
+    ),
   );
 
   /// A Dart package config ([text], read at [from]) as a review's base
