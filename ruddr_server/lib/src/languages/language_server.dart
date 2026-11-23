@@ -3,7 +3,7 @@ import 'dart:async';
 import 'languages.dart';
 import 'lsp_client.dart';
 
-export 'lsp_client.dart' show LspException;
+export 'lsp_client.dart' show LspCancel, LspCancelled, LspException;
 
 /// A position in a document: its line and its character, both from 0, the
 /// character in UTF-16 code units, as LSP and Dart's strings count them.
@@ -62,6 +62,14 @@ final class CodeSymbol {
 /// one text at a time, and the server reads every other document through
 /// the texts open, so who reads one at a text of their own reads it in
 /// [reading], and says what it holds after.
+///
+/// **One queue** (S172): its opens, readings, keeps and closes, and the
+/// folders it serves or leaves, take their turns one at a time, whatever
+/// their document, so no document changes while another's ask is
+/// answered. They go in the order they came, but an ask, a reading that
+/// isn't a code read ([reading]'s `code`), goes before the code reads that
+/// haven't begun ahead of it, and only those: never before an earlier ask
+/// or change.
 abstract interface class LanguageServer {
   /// The pid of its process while one runs: null before its first need,
   /// and once it ended.
@@ -79,29 +87,41 @@ abstract interface class LanguageServer {
 
   /// Opens the document at [uri] holding [text], or gives an open one
   /// [text] in its place; a server is started for it when none runs. It
-  /// waits for the document's readings before it ([reading]).
+  /// waits for the turns before it.
   Future<void> open(String uri, String text);
 
-  /// Runs [read] once the document at [uri] holds [text], opened as
-  /// [open] opens it, and puts no other text there until [read] ends: so
-  /// what [read] asks of the document is of [text], and never of a text
-  /// opened meanwhile, as a review's later head. Then, before any other
-  /// turn, the document holds what [leaving] gives, or is closed for
-  /// null, when given: so a reader of a text no longer current, as an
-  /// older head's, leaves the current one, for the documents that read
-  /// it. A document's opens, readings, keeps and close take their turns
-  /// in the order they came.
+  /// Runs [read] in its turn, once the document at [uri] holds [text],
+  /// opened as [open] opens it, and puts no other text in any document
+  /// until [read] ends: so what [read] asks of the document is of [text],
+  /// and never of a text opened meanwhile, as a review's later head. Then,
+  /// before any other turn, the document holds what [leaving] gives, or is
+  /// closed for null, when given: so a reader of a text no longer current,
+  /// as an older head's, leaves the current one, for the documents that
+  /// read it. A document that held [text] already as the turn began is
+  /// sent none (S172), and stays as it was after, [leaving] never read.
   ///
   /// When [current] is given, it's asked in [read]'s turn, as [text]
   /// would go in, after all it awaited: no puts nothing there, runs no
   /// [read], and answers null, so a text that went stale while it waited,
   /// as an older head's, never goes in for the documents that read it.
+  ///
+  /// With [code], it's a code read, a file's tokens and symbols, which
+  /// lets the asks after it go first while it hasn't begun, and no
+  /// change; without, it's an ask, which goes before the code reads
+  /// waiting ahead of it. Once [cancel] is cancelled, it answers null: one
+  /// waiting for its turn runs no [read] when it comes, and one under way
+  /// runs none if it hasn't yet, its calls given [cancel] failing
+  /// ([LspClient.request]). A caller that stops waiting as it's
+  /// cancelled waits for [LspCancel.whenCancelled] beside it, as a
+  /// review's read-ahead does.
   Future<T?> reading<T>(
     String uri,
     String text,
     Future<T> Function() read, {
     Future<String?> Function()? leaving,
     bool Function()? current,
+    bool code = false,
+    LspCancel? cancel,
   });
 
   /// In its turn, gives the document at [uri] the text [text] gives then,
@@ -119,8 +139,13 @@ abstract interface class LanguageServer {
   /// The symbols the document at [uri] declares, each with those it holds.
   Future<List<CodeSymbol>> symbolsOf(String uri);
 
-  /// Where what's at [position] of the document at [uri] is defined.
-  Future<List<CodePlace>> definitionAt(String uri, CodePosition position);
+  /// Where what's at [position] of the document at [uri] is defined;
+  /// given up once [cancel] is cancelled, failing with [LspCancelled].
+  Future<List<CodePlace>> definitionAt(
+    String uri,
+    CodePosition position, {
+    LspCancel? cancel,
+  });
 
   /// Where what's at [position] of the document at [uri] is used (S162),
   /// its declaration left out: by their documents' URIs, then their lines
@@ -135,15 +160,21 @@ abstract interface class LanguageServer {
   );
 
   /// What its server says of what's at [position] of the document at
-  /// [uri], as Markdown; null for nothing.
-  Future<String?> hoverAt(String uri, CodePosition position);
+  /// [uri], as Markdown; null for nothing. Given up once [cancel] is
+  /// cancelled, failing with [LspCancelled].
+  Future<String?> hoverAt(
+    String uri,
+    CodePosition position, {
+    LspCancel? cancel,
+  });
 
   /// Serves [folder] too, in its workspace, from now on (S161), as a
   /// review's base once it's exported: told to the server running, and to
-  /// each it starts after. Nothing for one it serves already.
+  /// each it starts after, in its turn. Nothing for one it serves already.
   Future<void> serveFolder(String folder);
 
-  /// Serves [folder] no more, as a review's base no longer its own.
+  /// Serves [folder] no more, as a review's base no longer its own, in
+  /// its turn.
   Future<void> leaveFolder(String folder);
 
   /// Stops it, by its pid; every call after fails.
@@ -195,13 +226,13 @@ final class LspLanguageServer implements LanguageServer {
     return client == null || client.ended ? null : client.pid;
   }
 
-  /// Each document's last turn, by URI: its opens, readings and close take
-  /// theirs one after another, in the order they came ([reading]).
-  final _turns = <String, Future<void>>{};
+  /// The turns waiting, in the order they came ([LanguageServer]'s one
+  /// queue), and whether one is under way.
+  final _waiting = <_Turn>[];
+  var _turning = false;
 
   @override
-  Future<void> open(String uri, String text) =>
-      _inTurn(uri, () => _open(uri, text));
+  Future<void> open(String uri, String text) => _inTurn(() => _open(uri, text));
 
   @override
   List<String> get opened => [..._documents.keys];
@@ -217,18 +248,28 @@ final class LspLanguageServer implements LanguageServer {
     Future<T> Function() read, {
     Future<String?> Function()? leaving,
     bool Function()? current,
-  }) => _inTurn(uri, () async {
-    try {
-      if (!await _open(uri, text, current: current)) return null;
-      return await read();
-    } finally {
-      if (leaving != null) await _leave(uri, leaving);
-    }
-  });
+    bool code = false,
+    LspCancel? cancel,
+  }) {
+    bool cancelled() => cancel?.cancelled ?? false;
+    return _inTurn<T?>(() async {
+      if (cancelled()) return null;
+      final held = holds(uri, text);
+      try {
+        if (!await _open(uri, text, current: current, cancel: cancel)) {
+          return null;
+        }
+        if (cancelled()) return null;
+        return await read();
+      } finally {
+        if (leaving != null && !held) await _leave(uri, leaving);
+      }
+    }, kind: code ? _TurnKind.code : _TurnKind.ask);
+  }
 
   @override
   Future<void> keep(String uri, Future<String?> Function() text) =>
-      _inTurn(uri, () => _leave(uri, text));
+      _inTurn(() => _leave(uri, text));
 
   /// Gives the document at [uri], when open, the text [text] gives, or
   /// closes it for null.
@@ -242,33 +283,62 @@ final class LspLanguageServer implements LanguageServer {
     }
   }
 
-  /// Runs [work] once the document at [uri]'s turns before it ended, its
-  /// own failing it alone.
-  Future<T> _inTurn<T>(String uri, Future<T> Function() work) {
-    final done = (_turns[uri] ?? Future<void>.value()).then((_) => work());
-    final ended = done.then<void>((_) {}, onError: (Object _) {});
-    _turns[uri] = ended;
-    unawaited(
-      ended.then((_) {
-        if (_turns[uri] == ended) _turns.remove(uri);
+  /// Runs [work] in its turn ([LanguageServer]'s one queue), its own
+  /// failing it alone: as [kind], a change unless said, which [_turnNext]
+  /// orders by.
+  Future<T> _inTurn<T>(
+    Future<T> Function() work, {
+    _TurnKind kind = _TurnKind.change,
+  }) {
+    final done = Completer<T>();
+    _waiting.add(
+      _Turn(kind, () async {
+        try {
+          done.complete(await work());
+        } on Object catch (error, stack) {
+          done.completeError(error, stack);
+        }
       }),
     );
-    return done;
+    _turnNext();
+    return done.future;
+  }
+
+  /// Starts the next turn, unless one is under way: the first waiting,
+  /// but for an ask right after the code reads at the head of the queue,
+  /// which goes before them. A change never goes before a code read, as
+  /// a close before the read that opens its document again.
+  void _turnNext() {
+    if (_turning || _waiting.isEmpty) return;
+    final after = _waiting.indexWhere(
+      (turn) => turn.kind != _TurnKind.code,
+    );
+    final next = after > 0 && _waiting[after].kind == _TurnKind.ask ? after : 0;
+    final turn = _waiting.removeAt(next);
+    _turning = true;
+    unawaited(
+      Future<void>.value().then((_) => turn.run()).whenComplete(() {
+        _turning = false;
+        _turnNext();
+      }),
+    );
   }
 
   /// Gives the document at [uri] [text], opened when it isn't, unless
   /// [current] says no once its server runs: false then, with the
-  /// document untouched.
+  /// document untouched. Its analysis is waited for until [cancel] is
+  /// cancelled.
   Future<bool> _open(
     String uri,
     String text, {
     bool Function()? current,
+    LspCancel? cancel,
   }) async {
     final client = await _running();
     if (current != null && !current()) return false;
     final had = _documents[uri];
     if (had?.text == text) {
-      await _ready[uri];
+      await _until(_ready[uri], cancel);
       return true;
     }
     final version = (had?.version ?? 0) + 1;
@@ -278,7 +348,7 @@ final class LspLanguageServer implements LanguageServer {
       client.notify('textDocument/didOpen', _opening(uri));
       // A document of a project it had none open of yet is analyzed in
       // the background: a call before it ends may find no project.
-      await (_ready[uri] = client.settled(since));
+      await _until(_ready[uri] = client.settled(since), cancel);
     } else {
       client.notify('textDocument/didChange', {
         'textDocument': {'uri': uri, 'version': version},
@@ -290,8 +360,15 @@ final class LspLanguageServer implements LanguageServer {
     return true;
   }
 
+  /// [ready], awaited until [cancel] is cancelled.
+  static Future<void> _until(Future<void>? ready, LspCancel? cancel) async {
+    if (ready == null) return;
+    if (cancel == null) return ready;
+    await Future.any([ready, cancel.whenCancelled]);
+  }
+
   @override
-  Future<void> close(String uri) => _inTurn(uri, () async => _close(uri));
+  Future<void> close(String uri) => _inTurn(() async => _close(uri));
 
   void _close(String uri) {
     _ready.remove(uri)?.ignore();
@@ -357,13 +434,16 @@ final class LspLanguageServer implements LanguageServer {
   @override
   Future<List<CodePlace>> definitionAt(
     String uri,
-    CodePosition position,
-  ) async {
+    CodePosition position, {
+    LspCancel? cancel,
+  }) async {
     final client = await _readyFor(uri);
     if (!_provides(client, 'definitionProvider')) return const [];
     final answer = await client.request(
       'textDocument/definition',
       _at(uri, position),
+      null,
+      cancel,
     );
     return _placesIn(answer);
   }
@@ -394,12 +474,18 @@ final class LspLanguageServer implements LanguageServer {
   }
 
   @override
-  Future<String?> hoverAt(String uri, CodePosition position) async {
+  Future<String?> hoverAt(
+    String uri,
+    CodePosition position, {
+    LspCancel? cancel,
+  }) async {
     final client = await _readyFor(uri);
     if (!_provides(client, 'hoverProvider')) return null;
     final answer = await client.request(
       'textDocument/hover',
       _at(uri, position),
+      null,
+      cancel,
     );
     if (answer is! Map<String, Object?>) return null;
     final text = _markdownOf(answer['contents']).trim();
@@ -407,17 +493,17 @@ final class LspLanguageServer implements LanguageServer {
   }
 
   @override
-  Future<void> serveFolder(String folder) async {
+  Future<void> serveFolder(String folder) => _inTurn(() async {
     if (folder == root || _folders.contains(folder)) return;
     _folders.add(folder);
     _foldersMoved(_client, added: [folder]);
-  }
+  });
 
   @override
-  Future<void> leaveFolder(String folder) async {
+  Future<void> leaveFolder(String folder) => _inTurn(() async {
     if (!_folders.remove(folder)) return;
     _foldersMoved(_client, removed: [folder]);
-  }
+  });
 
   /// Tells [client], its server when one runs, that its workspace's
   /// folders moved.
@@ -612,4 +698,26 @@ final class LspLanguageServer implements LanguageServer {
     ].where((text) => text.isNotEmpty).join('\n\n'),
     _ => '',
   };
+}
+
+/// A turn of a [LspLanguageServer]'s one queue: its kind, and what it
+/// runs, which never fails.
+final class _Turn {
+  _Turn(this.kind, this.run);
+
+  final _TurnKind kind;
+  final Future<void> Function() run;
+}
+
+/// What a turn of a [LspLanguageServer]'s one queue is, which orders it.
+enum _TurnKind {
+  /// A code read: a file's tokens and symbols.
+  code,
+
+  /// A reading that isn't a code read: a definition, a hover, usages.
+  ask,
+
+  /// An open, a keep or a close of a document, or a folder served or
+  /// left.
+  change,
 }

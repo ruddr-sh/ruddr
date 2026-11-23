@@ -1,0 +1,10 @@
+### A text of a review's file at one of its ends (S172), by its blob, as
+### `reviews.texts` gives it: the app keeps it by its blob, and shows the
+### file's lines from it before their colours come.
+class: ReviewText
+fields:
+  ### Its blob, as [ReviewFile.oldBlob] or [ReviewFile.newBlob] names it.
+  blob: String
+  ### Its text, as git holds it, read as UTF-8, a malformed byte as
+  ### U+FFFD.
+  text: String

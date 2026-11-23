@@ -10,6 +10,8 @@ import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/decisions/ref_follow.dart' show FolderWatch;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/github/github_client.dart';
+import 'package:ruddr_server/src/languages/language_server.dart';
+import 'package:ruddr_server/src/languages/language_servers.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:ruddr_server/src/machine/this_machine.dart' show Tool;
 import 'package:ruddr_server/src/pages/page_pictures.dart';
@@ -67,7 +69,7 @@ final class DecisionWorld {
   /// a page has no pictures. A PR's review reads [github] (S115), its PR
   /// read again every [pullEvery] when given; with none, there are no PR
   /// reviews. A review's code is read in [languages] (S116), none by
-  /// default. The decisions run [git], with [gitEnvironment] beside the
+  /// default, by servers [serve] makes when given (S172). The decisions run [git], with [gitEnvironment] beside the
   /// scratch git's, as a test's that holds a read (S117), and their
   /// reviews' follows watch folders with [watch] when given (S130). The
   /// chats keep what their records told of links and work as [links] and
@@ -103,6 +105,7 @@ final class DecisionWorld {
     FakeTerminals? terminals,
     String? directory,
     Future<void> Function()? recordedLinesWait,
+    LanguageServer Function(Language language, String root)? serve,
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
@@ -133,22 +136,25 @@ final class DecisionWorld {
         ];
       },
     );
-    world = DecisionWorld._(
-      chats,
-      projects,
-      data,
-      images,
-      sessionBuilder,
-      now,
-      typesNotes,
-      mainEvery,
-      github,
-      pullEvery,
-      languages,
-      git,
-      gitEnvironment,
-      watch,
-    ).._pictures = pictures;
+    world =
+        DecisionWorld._(
+            chats,
+            projects,
+            data,
+            images,
+            sessionBuilder,
+            now,
+            typesNotes,
+            mainEvery,
+            github,
+            pullEvery,
+            languages,
+            git,
+            gitEnvironment,
+            watch,
+          )
+          .._pictures = pictures
+          .._serve = serve;
     world.decisions = await world._decisionsOn(
       decisionSessions ?? <T>(action) => action(sessionBuilder.build()),
     );
@@ -189,6 +195,9 @@ final class DecisionWorld {
   final GitHubClient? _github;
   final Duration? _pullEvery;
   final Languages _languages;
+
+  /// What makes its language servers, when given (S172).
+  LanguageServer Function(Language language, String root)? _serve;
   final String _git;
   final Map<String, String> _gitEnvironment;
   final FolderWatch? _watch;
@@ -218,6 +227,10 @@ final class DecisionWorld {
       github: _github,
       pullEvery: _pullEvery,
       languages: _languages,
+      servers: switch (_serve) {
+        final serve? => LanguageServers(languages: _languages, serve: serve),
+        null => null,
+      },
       folderWatch: _watch,
       now: _now,
       log: logLines.add,

@@ -104,10 +104,17 @@ final class HeldGit {
     await script.writeAsString(
       '#!/bin/sh\n'
       '# git, but the first call whose last argument "armed" names, as a\n'
-      '# blob\'s read or an archive\'s commit, waits for "go".\n'
+      '# blob\'s read or an archive\'s commit, or a listing of the blobs\n'
+      '# of the commit it names as list:<commit>, waits for "go".\n'
       'for last; do :; done\n'
+      'listed=\n'
+      'case " \$* " in\n'
+      '  *" --name-only "*) ;;\n'
+      '  *" ls-tree "*) listed="list:\$last" ;;\n'
+      'esac\n'
       'held=\$(cat "\$RUDDR_HOLD/armed" 2>/dev/null)\n'
-      'if [ -n "\$held" ] && [ "\$last" = "\$held" ] &&\n'
+      'if [ -n "\$held" ] &&\n'
+      '    { [ "\$last" = "\$held" ] || [ "\$listed" = "\$held" ]; } &&\n'
       '    mv "\$RUDDR_HOLD/armed" "\$RUDDR_HOLD/taken" 2>/dev/null; then\n'
       '  : > "\$RUDDR_HOLD/held"\n'
       '  while [ -d "\$RUDDR_HOLD" ] && [ ! -e "\$RUDDR_HOLD/go" ]; do\n'
@@ -127,9 +134,15 @@ final class HeldGit {
   /// What it runs with, beside git's own.
   Map<String, String> get environment => {'RUDDR_HOLD': _folder};
 
-  /// Holds the next read of [path]'s text at [commit].
+  /// Holds the next read of [path]'s text at [commit], as `git show`
+  /// reads it.
   Future<void> hold(String commit, String path) =>
       File('$_folder/armed').writeAsString('$commit:$path');
+
+  /// Holds the next listing of [commit]'s blobs (S172), as a review reads
+  /// the first text it needs at that commit, a fold's or an ask's.
+  Future<void> holdListing(String commit) =>
+      File('$_folder/armed').writeAsString('list:$commit');
 
   /// Holds the next export of [commit]'s files, as a review's base folder
   /// is written (`git archive`, its last argument the commit).

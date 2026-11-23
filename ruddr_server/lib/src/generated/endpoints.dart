@@ -3722,6 +3722,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int>(),
               nullable: false,
             ),
+            'ahead': _is.ParameterDescription(
+              name: 'ahead',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -3735,6 +3740,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['side'],
                     params['line'],
                     params['start'],
+                    ahead: params['ahead'],
                   ),
         ),
         'usages': _is.MethodConnector(
@@ -3851,6 +3857,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int>(),
               nullable: false,
             ),
+            'ahead': _is.ParameterDescription(
+              name: 'ahead',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -3864,6 +3875,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['side'],
                     params['line'],
                     params['start'],
+                    ahead: params['ahead'],
                   ),
         ),
         'generatedChange': _is.MethodConnector(
@@ -3932,6 +3944,31 @@ class Endpoints extends _is.EndpointDispatch {
                     params['side'],
                     params['from'],
                     params['to'],
+                  ),
+        ),
+        'texts': _is.MethodConnector(
+          name: 'texts',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'blobs': _is.ParameterDescription(
+              name: 'blobs',
+              type: _is.getType<List<String>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).texts(
+                    session,
+                    params['pageId'],
+                    params['blobs'],
                   ),
         ),
         'code': _is.MethodConnector(

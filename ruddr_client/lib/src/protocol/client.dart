@@ -106,6 +106,8 @@ import 'package:ruddr_client/src/protocol/reviews/review_place.dart'
     as _icxckvz5;
 import 'package:ruddr_client/src/protocol/reviews/review_side.dart'
     as _i959two0;
+import 'package:ruddr_client/src/protocol/reviews/review_text.dart'
+    as _i0jico3z;
 import 'package:ruddr_client/src/protocol/reviews/review_token.dart'
     as _ixlkkxto;
 import 'package:ruddr_client/src/protocol/reviews/work_event.dart' as _ir1gyqf1;
@@ -2428,14 +2430,17 @@ class EndpointReviews extends _isc.EndpointRef {
 
   /// Where what's at [start] of line [line], from 1, of the file at [path]
   /// is defined in review [pageId], at its [side], as its language's
-  /// server says (S116): none for a file of no language.
+  /// server says (S116): none for a file of no language. With [ahead],
+  /// it's read ahead, as Ctrl+hover reads it (S172): a newer read-ahead of
+  /// the review gives up this one, which answers none.
   _ida.Future<List<_icxckvz5.ReviewPlace>> definition(
     int pageId,
     String path,
     _i959two0.ReviewSide side,
     int line,
-    int start,
-  ) => caller.callServerEndpoint<List<_icxckvz5.ReviewPlace>>(
+    int start, {
+    bool? ahead,
+  }) => caller.callServerEndpoint<List<_icxckvz5.ReviewPlace>>(
     'reviews',
     'definition',
     {
@@ -2444,6 +2449,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'side': side,
       'line': line,
       'start': start,
+      'ahead': ahead,
     },
   );
 
@@ -2491,14 +2497,16 @@ class EndpointReviews extends _isc.EndpointRef {
 
   /// What the language server of the file at [path] says of what's at
   /// [start] of its line [line], from 1, at review [pageId]'s [side], as
-  /// Markdown (S116); null for nothing.
+  /// Markdown (S116); null for nothing. With [ahead], it's read ahead, as
+  /// [definition] says.
   _ida.Future<String?> hover(
     int pageId,
     String path,
     _i959two0.ReviewSide side,
     int line,
-    int start,
-  ) => caller.callServerEndpoint<String?>(
+    int start, {
+    bool? ahead,
+  }) => caller.callServerEndpoint<String?>(
     'reviews',
     'hover',
     {
@@ -2507,6 +2515,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'side': side,
       'line': line,
       'start': start,
+      'ahead': ahead,
     },
   );
 
@@ -2545,6 +2554,24 @@ class EndpointReviews extends _isc.EndpointRef {
       'side': side,
       'from': from,
       'to': to,
+    },
+  );
+
+  /// The texts of [blobs] in review [pageId] (S172), as its files name them
+  /// at their ends ([ReviewFile.oldBlob], [ReviewFile.newBlob]), so a
+  /// device shows a file's lines before their colours come: those the
+  /// review holds now, in the order asked, each read from git once, then
+  /// from memory, and never waiting for a language server. Any other, as
+  /// an older head's, is left out.
+  _ida.Future<List<_i0jico3z.ReviewText>> texts(
+    int pageId,
+    List<String> blobs,
+  ) => caller.callServerEndpoint<List<_i0jico3z.ReviewText>>(
+    'reviews',
+    'texts',
+    {
+      'pageId': pageId,
+      'blobs': blobs,
     },
   );
 

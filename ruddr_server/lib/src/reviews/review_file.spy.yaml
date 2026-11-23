@@ -26,6 +26,11 @@ fields:
   generated: bool
   ### Whether git reads it as binary: its one change has no lines.
   binary: bool
+  ### Its blobs at the base and at the head (S172), as `reviews.texts`
+  ### gives their texts: null at an end it isn't at, and for a binary
+  ### file. A renamed file's base blob is its old path's.
+  oldBlob: String?
+  newBlob: String?
   ### Its changes, in order: a hunk each, or one with no lines for a
   ### change git shows none of, as a binary file's or a bare rename's.
   changes: List<ReviewChange>

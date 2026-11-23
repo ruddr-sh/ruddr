@@ -66,6 +66,8 @@ final class HeldServer implements LanguageServer {
     Future<T> Function() read, {
     Future<String?> Function()? leaving,
     bool Function()? current,
+    bool code = false,
+    LspCancel? cancel,
   }) async {
     _live();
     if (current != null && !current()) return null;
@@ -91,8 +93,9 @@ final class HeldServer implements LanguageServer {
   @override
   Future<List<CodePlace>> definitionAt(
     String uri,
-    CodePosition position,
-  ) async => const [];
+    CodePosition position, {
+    LspCancel? cancel,
+  }) async => const [];
 
   @override
   Future<List<CodePlace>> usagesAt(
@@ -107,7 +110,11 @@ final class HeldServer implements LanguageServer {
   ) async => const [];
 
   @override
-  Future<String?> hoverAt(String uri, CodePosition position) async => null;
+  Future<String?> hoverAt(
+    String uri,
+    CodePosition position, {
+    LspCancel? cancel,
+  }) async => null;
 
   @override
   Future<void> serveFolder(String folder) async {

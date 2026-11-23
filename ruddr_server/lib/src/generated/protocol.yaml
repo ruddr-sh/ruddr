@@ -157,6 +157,7 @@ reviews:
   - hover:
   - generatedChange:
   - lines:
+  - texts:
   - code:
 roles:
   - list:

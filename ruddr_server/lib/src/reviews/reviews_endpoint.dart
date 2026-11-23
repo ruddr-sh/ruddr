@@ -79,15 +79,25 @@ class ReviewsEndpoint extends Endpoint {
 
   /// Where what's at [start] of line [line], from 1, of the file at [path]
   /// is defined in review [pageId], at its [side], as its language's
-  /// server says (S116): none for a file of no language.
+  /// server says (S116): none for a file of no language. With [ahead],
+  /// it's read ahead, as Ctrl+hover reads it (S172): a newer read-ahead of
+  /// the review gives up this one, which answers none.
   Future<List<ReviewPlace>> definition(
     Session session,
     int pageId,
     String path,
     ReviewSide side,
     int line,
-    int start,
-  ) => RuddrServices.reviews.definition(pageId, path, side, line, start);
+    int start, {
+    bool? ahead,
+  }) => RuddrServices.reviews.definition(
+    pageId,
+    path,
+    side,
+    line,
+    start,
+    ahead: ahead ?? false,
+  );
 
   /// Where what's declared at [start] of line [line], from 1, of the file
   /// at [path] is used in review [pageId], at its [side], its declaration
@@ -115,15 +125,24 @@ class ReviewsEndpoint extends Endpoint {
 
   /// What the language server of the file at [path] says of what's at
   /// [start] of its line [line], from 1, at review [pageId]'s [side], as
-  /// Markdown (S116); null for nothing.
+  /// Markdown (S116); null for nothing. With [ahead], it's read ahead, as
+  /// [definition] says.
   Future<String?> hover(
     Session session,
     int pageId,
     String path,
     ReviewSide side,
     int line,
-    int start,
-  ) => RuddrServices.reviews.hover(pageId, path, side, line, start);
+    int start, {
+    bool? ahead,
+  }) => RuddrServices.reviews.hover(
+    pageId,
+    path,
+    side,
+    line,
+    start,
+    ahead: ahead ?? false,
+  );
 
   /// Generated file [path]'s one change in review [pageId], with its lines
   /// (S160), as its fold opens: the review's first view carries none of
@@ -147,6 +166,18 @@ class ReviewsEndpoint extends Endpoint {
     int from,
     int to,
   ) => RuddrServices.reviews.lines(pageId, path, side, from, to);
+
+  /// The texts of [blobs] in review [pageId] (S172), as its files name them
+  /// at their ends ([ReviewFile.oldBlob], [ReviewFile.newBlob]), so a
+  /// device shows a file's lines before their colours come: those the
+  /// review holds now, in the order asked, each read from git once, then
+  /// from memory, and never waiting for a language server. Any other, as
+  /// an older head's, is left out.
+  Future<List<ReviewText>> texts(
+    Session session,
+    int pageId,
+    List<String> blobs,
+  ) => RuddrServices.reviews.texts(pageId, blobs);
 
   /// The code of the file at [path] in review [pageId] (S161): the tokens
   /// of the lines its changes show at each end, and each change's

@@ -99,6 +99,14 @@ final class ReviewService {
   /// The language servers the reviews ask, Files' too (S161).
   LanguageServers get _servers => _decisions.servers;
 
+  /// The texts of the reviews' files at their ends, by blob, each read
+  /// from git once (S172).
+  late final _texts = BlobTexts(_git);
+
+  /// Each review's newest read-ahead (S172; [definition], [hover]), by its
+  /// page's id: a newer one cancels it.
+  final _aheads = <int, LspCancel>{};
+
   /// How many of [get]'s streams follow each review, by its page's id.
   final _viewers = <int, int>{};
 
@@ -720,7 +728,9 @@ final class ReviewService {
   /// Where what's at [start] of line [line], from 1, of the file at [path]
   /// is defined, at the review's [side]: as its language's server says,
   /// started for it when none runs. None for a file of no language, or
-  /// one that end doesn't have.
+  /// one that end doesn't have. With [ahead], it's a read-ahead, as
+  /// Ctrl+hover's ([_askAhead]): a newer one of the review answers it
+  /// with none.
   ///
   /// Throws [AgentException] `notFound` for no such review.
   Future<List<ReviewPlace>> definition(
@@ -728,15 +738,63 @@ final class ReviewService {
     String path,
     ReviewSide side,
     int line,
-    int start,
-  ) => _placesAt(
+    int start, {
+    bool ahead = false,
+  }) => _askAhead(
     pageId,
-    path,
-    side,
-    'definition',
-    (server, uri) =>
-        server.definitionAt(uri, (line: line - 1, character: start)),
+    ahead: ahead,
+    none: const [],
+    (cancel) => _placesAt(
+      pageId,
+      path,
+      side,
+      'definition',
+      (server, uri) => server.definitionAt(
+        uri,
+        (line: line - 1, character: start),
+        cancel: cancel,
+      ),
+      cancel: cancel,
+    ),
   );
+
+  /// What [ask] answers of review [pageId], given the read-ahead's cancel
+  /// when [ahead] ([_readAhead]); [none] at once as a newer read-ahead of
+  /// the review cancels it, wherever it is then: reading a text in git,
+  /// waiting for its server's turn or answered there, or reading its
+  /// places' lines. What it still does after goes unanswered.
+  Future<T> _askAhead<T>(
+    int pageId,
+    Future<T> Function(LspCancel? cancel) ask, {
+    required bool ahead,
+    required T none,
+  }) {
+    final cancel = _readAhead(pageId, ahead: ahead);
+    final asked = ask(cancel).whenComplete(
+      () => _readAheadEnded(pageId, cancel),
+    );
+    if (cancel == null) return asked;
+    return Future.any([asked, cancel.whenCancelled.then((_) => none)]);
+  }
+
+  /// A read-ahead of review [pageId] when [ahead] (S172), as Ctrl+hover
+  /// asks one: its order is its arrival's, set here, before any wait, and
+  /// it cancels the review's read-ahead before it, which answers none
+  /// ([_askAhead]): one still waiting for its server's turn is never
+  /// asked, and one asked is told to the server to cancel
+  /// ([LspClient.request]). An ask not ahead has none, and cancels none.
+  LspCancel? _readAhead(int pageId, {required bool ahead}) {
+    if (!ahead) return null;
+    _aheads[pageId]?.cancel();
+    return _aheads[pageId] = LspCancel();
+  }
+
+  /// Read-ahead [cancel] of review [pageId] ended, its newest no more.
+  void _readAheadEnded(int pageId, LspCancel? cancel) {
+    if (cancel != null && identical(_aheads[pageId], cancel)) {
+      _aheads.remove(pageId);
+    }
+  }
 
   /// Where what's declared at [start] of line [line], from 1, of the file
   /// at [path] is used, at the review's [side] (S162), its declaration
@@ -780,17 +838,18 @@ final class ReviewService {
   /// The places [ask] answers of the file at [path] at [side]
   /// ([_askingAt]), in their order, as the app shows them ([_placeOf]).
   /// None for a file of no language, one that end doesn't have or one
-  /// that's generated, or when its server can't answer, logged as no
-  /// [what].
+  /// that's generated, one [cancel] cancelled, or when its server can't
+  /// answer, logged as no [what].
   Future<List<ReviewPlace>> _placesAt(
     int pageId,
     String path,
     ReviewSide side,
     String what,
-    Future<List<CodePlace>> Function(LanguageServer server, String uri) ask,
-  ) async {
+    Future<List<CodePlace>> Function(LanguageServer server, String uri) ask, {
+    LspCancel? cancel,
+  }) async {
     try {
-      final asked = await _askingAt(pageId, path, side, ask);
+      final asked = await _askingAt(pageId, path, side, ask, cancel: cancel);
       if (asked == null) return const [];
       final files = <String, Future<_PlaceFile>>{};
       final generated = <String, Future<List<ReviewLine>>>{};
@@ -805,6 +864,8 @@ final class ReviewService {
             generated: generated,
           ),
       ];
+    } on LspCancelled {
+      return const [];
     } on LspException catch (error) {
       _decisions._log('review $pageId: no $what in $path: ${error.message}');
       return const [];
@@ -813,7 +874,8 @@ final class ReviewService {
 
   /// What the language server of the file at [path] says of what's at
   /// [start] of its line [line], from 1, at the review's [side], as
-  /// Markdown, as [definition] asks it; null for nothing.
+  /// Markdown, as [definition] asks it, a read-ahead with [ahead] too;
+  /// null for nothing.
   ///
   /// Throws [AgentException] `notFound` for no such review.
   Future<String?> hover(
@@ -821,22 +883,29 @@ final class ReviewService {
     String path,
     ReviewSide side,
     int line,
-    int start,
-  ) async {
+    int start, {
+    bool ahead = false,
+  }) => _askAhead(pageId, ahead: ahead, none: null, (cancel) async {
     try {
       final asked = await _askingAt(
         pageId,
         path,
         side,
-        (server, uri) =>
-            server.hoverAt(uri, (line: line - 1, character: start)),
+        (server, uri) => server.hoverAt(
+          uri,
+          (line: line - 1, character: start),
+          cancel: cancel,
+        ),
+        cancel: cancel,
       );
       return asked?.answer;
+    } on LspCancelled {
+      return null;
     } on LspException catch (error) {
       _decisions._log('review $pageId: no hover in $path: ${error.message}');
       return null;
     }
-  }
+  });
 
   /// Marks [changes] of review [pageId] reviewed, or with [marked] false
   /// takes their marks back, for every device, by their ids at its head.
@@ -1527,7 +1596,6 @@ final class ReviewService {
         childOf: read.childOf,
         sources: read.sources,
         generated: read.generated,
-        blobs: read.blobs,
       );
       _tell(
         pageId,
@@ -2394,7 +2462,7 @@ final class ReviewService {
       return null;
     }
     try {
-      return await _codeOf(pageId, source, file, read.blobs[file.path]);
+      return await _codeOf(pageId, source, file);
     } on LspException catch (error) {
       _decisions._log('review $pageId: $path\'s code can\'t be read: $error');
       return null;
@@ -2404,13 +2472,55 @@ final class ReviewService {
     }
   }
 
+  /// The texts of [blobs] in review [pageId] (S172; review-speed/p1, 5),
+  /// as its files name them at their ends ([ReviewFile.oldBlob],
+  /// [ReviewFile.newBlob]): those its last read holds, in the order asked,
+  /// each once; any other, as an older head's, is left out unread, the
+  /// next view naming the new ones. Each is read from git once, then from
+  /// memory, together with the others missing ([BlobTexts]). It waits for
+  /// the review's read alone: never for its language servers, a code read,
+  /// a base's export, its head's keep, nor Pause all. None when git can't
+  /// read them, logged.
+  ///
+  /// Throws [AgentException] `notFound` for no such review.
+  Future<List<ReviewText>> texts(int pageId, List<String> blobs) async {
+    await _reviewOf(pageId);
+    // The read as it stands, never waiting behind the review's other work,
+    // as its counts; read first when there's none yet.
+    final read =
+        _read[pageId] ??
+        await _inReview<_ReadReview>(pageId, () => _readOf(pageId));
+    final held = <String, String>{};
+    for (final file in read.view.files) {
+      final source = read.sources
+          .where((source) => source.key == file.folder)
+          .firstOrNull;
+      if (source == null) continue;
+      for (final blob in [?file.oldBlob, ?file.newBlob]) {
+        held[blob] ??= source.folder;
+      }
+    }
+    final asked = {for (final blob in blobs) blob: ?held[blob]};
+    final Map<String, String> texts;
+    try {
+      texts = await _texts.textsOf(asked);
+    } on ReviewGitException catch (error) {
+      _decisions._log('review $pageId: its texts can\'t be read: $error');
+      return const [];
+    }
+    // In the order asked, as [BlobTexts.textsOf] gives them.
+    return [
+      for (final MapEntry(key: blob, value: text) in texts.entries)
+        ReviewText(blob: blob, text: text),
+    ];
+  }
+
   /// [file]'s code at both ends of [source], review [pageId]'s folder it's
-  /// in, its ends' blobs [blobs], as [code] reads it.
+  /// in, as [code] reads it.
   Future<ReviewCode?> _codeOf(
     int pageId,
     _Source source,
     ReviewFile file,
-    _Blobs? blobs,
   ) async {
     final local = _localIn(source, file.path);
     final basePath = _localIn(source, file.from ?? file.path);
@@ -2427,7 +2537,6 @@ final class ReviewService {
             source,
             ReviewSide.head,
             local,
-            blob: blobs?.head,
             symbols: true,
           );
     final atOld = file.status == ReviewFileStatus.added
@@ -2438,7 +2547,6 @@ final class ReviewService {
             source,
             ReviewSide.base,
             basePath,
-            blob: blobs?.base,
             symbols: !file.changes.every(adds),
           )
         : null;
@@ -2481,14 +2589,14 @@ final class ReviewService {
   }
 
   /// The code of the file at [path] in [source], review [pageId]'s folder,
-  /// at its [side], [text] there when given, else as git holds it, its
-  /// version [blob], else its text's hash; its symbols too with
-  /// [symbols]: as the pool keeps it ([LanguageServers.codeOf]), else read
-  /// now in its server for [source]'s folder, the document at its path in
-  /// that end's folder holding its text as it's read, and the working
-  /// tree's after ([_leftAt]). Null for an end with no such file, a base
-  /// not written yet ([_baseWritten]), or a read [source] left as it
-  /// waited.
+  /// at its [side], its text and its version, its blob, there as git holds
+  /// it ([_textAt]); its symbols too with [symbols]: as the pool keeps it
+  /// ([LanguageServers.codeOf]), else read now in its server for
+  /// [source]'s folder, a code read of its one queue, the document at its
+  /// path in that end's folder holding its text as it's read, and the
+  /// working tree's after ([_leftAt]). Null for an end with no such file,
+  /// a base not written yet ([_baseWritten]), or a read [source] left as
+  /// it waited.
   ///
   /// Throws [LspException] when its server can't read it, and
   /// [ReviewGitException] when git can't.
@@ -2497,8 +2605,6 @@ final class ReviewService {
     _Source source,
     ReviewSide side,
     String path, {
-    String? blob,
-    String? text,
     required bool symbols,
   }) async {
     await _keeping[pageId];
@@ -2517,18 +2623,16 @@ final class ReviewService {
       folder = source.root;
     }
     try {
-      var its = text;
-      final version =
-          blob ??
-          'text:${sha256.convert(utf8.encode(its ??= await _git.show(source.folder, commit, path) ?? ''))}';
+      // Kept by its blob, its text read only for a read.
+      final blob = await _texts.blobAt(source.folder, commit, path);
+      if (blob == null) return null;
       return await _servers.codeOf(
         folder,
         path,
-        version,
+        blob,
         symbols: symbols,
         read: () async {
-          its ??= await _git.show(source.folder, commit, path);
-          final read = its;
+          final read = await _texts.textOf(source.folder, blob);
           if (read == null) return null;
           final uri = Uri.file('$folder/$path').toString();
           return _servers.asking<CodeRead?>(
@@ -2548,6 +2652,7 @@ final class ReviewService {
               leaving: () =>
                   _leftAt(pageId, source.key, side, path, commit, read),
               current: () => _isNow(pageId, source.key, source.base, source.at),
+              code: true,
             ),
           );
         },
@@ -2836,7 +2941,7 @@ final class ReviewService {
     final (:source, :local) = found;
     final atBase = side == ReviewSide.base;
     final commit = atBase ? source.base : source.at;
-    final text = await _git.show(source.folder, commit, local);
+    final text = (await _textAt(source, commit, local))?.text;
     if (text == null) {
       throw DecisionService._invalid(
         '$path isn\'t a file at the review\'s ${side.name}, ${_short(commit)}',
@@ -2851,21 +2956,13 @@ final class ReviewService {
     if (shown.isNotEmpty &&
         _decisions.languages.of(path) != null &&
         !_generatedAt(pageId, source, path, local, text)) {
-      // Kept by its blob when it's one of the review's files at that end
-      // (S161); a base not written yet has none.
-      final blobs = [
-        for (final file in _read[pageId]?.view.files ?? const <ReviewFile>[])
-          if ((atBase ? file.from ?? file.path : file.path) == path)
-            _read[pageId]!.blobs[file.path],
-      ].firstOrNull;
+      // Kept by its blob (S161, S172); a base not written yet has none.
       try {
         final read = await _endCode(
           pageId,
           source,
           side,
           local,
-          blob: atBase ? blobs?.base : blobs?.head,
-          text: text,
           symbols: false,
         );
         if (read != null) {
@@ -2890,18 +2987,20 @@ final class ReviewService {
 
   /// What [ask] asks, for [definition], [hover], [usages] and
   /// [implementations], of the file at [path], a path carrying its folder,
-  /// at [side], its text there read in its server at its path in that
-  /// end's folder ([_readingAt]), a renamed file's base by its old path;
-  /// with the folder and the folders it was read in. Null for a file of
-  /// no language, or one that end doesn't have.
+  /// at [side], its text there ([_textAt]), from memory once read, in its
+  /// server at its path in that end's folder ([_readingAt]), a renamed
+  /// file's base by its old path; with the folder and the folders it was
+  /// read in. Null for a file of no language, one that end doesn't have,
+  /// or a read-ahead [cancel] cancelled.
   ///
   /// Throws [LspException] when its server can't answer.
   Future<({_Source source, _Folders folders, T answer})?> _askingAt<T>(
     int pageId,
     String path,
     ReviewSide side,
-    Future<T> Function(LanguageServer server, String uri) ask,
-  ) async {
+    Future<T> Function(LanguageServer server, String uri) ask, {
+    LspCancel? cancel,
+  }) async {
     await _reviewOf(pageId);
     final atBase = side == ReviewSide.base;
     final named = atBase
@@ -2917,18 +3016,26 @@ final class ReviewService {
     final (:source, :local) = found;
     final String? text;
     try {
-      text = await _git.show(
-        source.folder,
+      text = (await _textAt(
+        source,
         atBase ? source.base : source.at,
         local,
-      );
+      ))?.text;
     } on ReviewGitException {
       return null;
     }
     if (text == null) return null;
     // A generated file's server is never asked about it (S160).
     if (_generatedAt(pageId, source, named, local, text)) return null;
-    final read = await _readingAt(pageId, source, local, side, text, ask);
+    final read = await _readingAt(
+      pageId,
+      source,
+      local,
+      side,
+      text,
+      ask,
+      cancel: cancel,
+    );
     if (read == null) return null;
     return (source: source, folders: read.folders, answer: read.answer);
   }
@@ -2969,7 +3076,9 @@ final class ReviewService {
   /// through. That's asked in the document's turn, as its text would go
   /// in, whatever the read awaited before ([LanguageServer.reading]'s
   /// `current`); asked first too, the base folder's guard, so a read at a
-  /// base that moved before it began writes none ([_baseFolder]).
+  /// base that moved before it began writes none ([_baseFolder]). A
+  /// read-ahead [cancel] cancelled answers null, asked of no server once
+  /// that came first ([LanguageServer.reading]).
   ///
   /// Throws [LspException] when its server can't read it or answer.
   Future<({_Folders folders, T answer})?> _readingAt<T>(
@@ -2978,10 +3087,12 @@ final class ReviewService {
     String path,
     ReviewSide side,
     String text,
-    Future<T> Function(LanguageServer server, String uri) ask,
-  ) async {
+    Future<T> Function(LanguageServer server, String uri) ask, {
+    LspCancel? cancel,
+  }) async {
     await _keeping[pageId];
     if (!_isNow(pageId, source.key, source.base, source.at)) return null;
+    if (cancel?.cancelled ?? false) return null;
     final atBase = side == ReviewSide.base;
     String? written;
     if (atBase) {
@@ -3018,9 +3129,10 @@ final class ReviewService {
           leaving: () => _leftAt(pageId, source.key, side, path, commit, text),
           current: () =>
               current = _isNow(pageId, source.key, source.base, source.at),
+          cancel: cancel,
         ),
       );
-      if (!current || !asked) return null;
+      if (!current || !asked || (cancel?.cancelled ?? false)) return null;
       return (folders: folders, answer: answer as T);
     } finally {
       if (written != null) _leftBase(pageId, source.key, written);
@@ -3053,6 +3165,20 @@ final class ReviewService {
     if (side == ReviewSide.base) return now.base == commit ? text : null;
     return _treeTextNow(pageId, key, path);
   }
+
+  /// The blob and the text of the file at [path] in [source], from its
+  /// folder's top, at [commit], its base or its head (S172): every text of
+  /// a review's end comes from here, its asks', its places', its folds'
+  /// and its code reads', so each commit's blobs are listed once and each
+  /// blob is read once, then kept ([BlobTexts]). Null for a commit that
+  /// holds no such file.
+  ///
+  /// Throws [ReviewGitException] when git can't read it.
+  Future<({String blob, String text})?> _textAt(
+    _Source source,
+    String commit,
+    String path,
+  ) => _texts.textAt(source.folder, commit, path);
 
   /// The text of [path] in review [pageId]'s folder [key]'s working tree
   /// now (S161), as Files reads it; null for a file it lacks, or one that
@@ -3173,8 +3299,8 @@ final class ReviewService {
   }
 
   /// The text of the file at [full], [local] in [source]: at its head as
-  /// git holds it, for one [atHead], else, or when git lacks it, on disk.
-  /// Null for none.
+  /// git holds it, for one [atHead] ([_textAt]), else, or when git lacks
+  /// it, on disk. Null for none.
   Future<String?> _placeTextOf(
     _Source source,
     String full,
@@ -3184,7 +3310,7 @@ final class ReviewService {
     String? text;
     if (atHead) {
       try {
-        text = await _git.show(source.folder, source.at, local);
+        text = (await _textAt(source, source.at, local))?.text;
       } on ReviewGitException {
         text = null;
       }
@@ -3618,11 +3744,9 @@ final class ReviewService {
     final pathOf = <String, String>{};
     final childOf = <String, Map<String, String>>{};
     final generated = <String, GeneratedCode>{};
-    final blobs = <String, _Blobs>{};
     for (final source in sources) {
       final read = await _computeIn(pageId, row, source);
       files.addAll(read.files);
-      blobs.addAll(read.blobs);
       commits.addAll(read.commits);
       pathOf.addAll(read.pathOf);
       childOf[source.key] = read.childOf;
@@ -3666,7 +3790,6 @@ final class ReviewService {
       childOf: childOf,
       sources: sources,
       generated: generated,
-      blobs: blobs,
     );
   }
 
@@ -3684,7 +3807,6 @@ final class ReviewService {
       Map<String, String> pathOf,
       Map<String, String> childOf,
       GeneratedCode generated,
-      Map<String, _Blobs> blobs,
     })
   >
   _computeIn(int pageId, Review row, _Source source) async {
@@ -3784,7 +3906,6 @@ final class ReviewService {
       );
     }
     final reviewFiles = <ReviewFile>[];
-    final blobs = <String, _Blobs>{};
     final pathOf = <String, String>{};
     for (final (index, file) in files.indexed) {
       final path = source.pathOf(file.path);
@@ -3842,7 +3963,7 @@ final class ReviewService {
         pathOf[change.id] = path;
       }
       final uncommitted = source.uncommitted;
-      blobs[path] = (
+      final ends = (
         base: _noBlob.hasMatch(file.oldBlob) ? null : file.oldBlob,
         head: _noBlob.hasMatch(file.newBlob) ? null : file.newBlob,
       );
@@ -3863,13 +3984,15 @@ final class ReviewService {
           from: file.status == 'R' ? source.pathOf(file.from!) : null,
           generated: generatedFiles.containsKey(file.path),
           binary: file.binary,
+          // A binary file's have no text to give (S172).
+          oldBlob: file.binary ? null : ends.base,
+          newBlob: file.binary ? null : ends.head,
           changes: changes,
         ),
       );
     }
     return (
       files: reviewFiles,
-      blobs: blobs,
       // Where another chat's files are left out, so are the commits that
       // wrote nothing of this one's.
       commits: [
@@ -4814,7 +4937,6 @@ final class _ReadReview {
     required this.childOf,
     required this.sources,
     required this.generated,
-    required this.blobs,
   });
 
   final ReviewView view;
@@ -4833,14 +4955,7 @@ final class _ReadReview {
   /// What each folder's repository sets apart as generated code (S160), by
   /// the folder's key.
   final Map<String, GeneratedCode> generated;
-
-  /// Each file's blobs at its ends (S161), by its path carrying its folder;
-  /// none at an end it isn't at.
-  final Map<String, _Blobs> blobs;
 }
-
-/// A file's blobs at a review's base and head; null at an end without it.
-typedef _Blobs = ({String? base, String? head});
 
 /// git's id of no blob: zeros.
 final _noBlob = RegExp(r'^0+$');

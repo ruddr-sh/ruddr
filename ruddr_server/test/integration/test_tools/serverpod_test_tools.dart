@@ -111,6 +111,8 @@ import 'package:ruddr_server/src/generated/reviews/review_place.dart'
     as _ii08vbso;
 import 'package:ruddr_server/src/generated/reviews/review_side.dart'
     as _ikbun945;
+import 'package:ruddr_server/src/generated/reviews/review_text.dart'
+    as _ibmyhy2k;
 import 'package:ruddr_server/src/generated/reviews/review_token.dart'
     as _ikrgcnie;
 import 'package:ruddr_server/src/generated/reviews/work_event.dart'
@@ -5365,8 +5367,9 @@ class _ReviewsEndpoint {
     String path,
     _ikbun945.ReviewSide side,
     int line,
-    int start,
-  ) async {
+    int start, {
+    bool? ahead,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -5384,6 +5387,7 @@ class _ReviewsEndpoint {
             'side': side,
             'line': line,
             'start': start,
+            'ahead': ahead,
           }),
           serializationManager: _serializationManager,
         );
@@ -5488,8 +5492,9 @@ class _ReviewsEndpoint {
     String path,
     _ikbun945.ReviewSide side,
     int line,
-    int start,
-  ) async {
+    int start, {
+    bool? ahead,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -5507,6 +5512,7 @@ class _ReviewsEndpoint {
             'side': side,
             'line': line,
             'start': start,
+            'ahead': ahead,
           }),
           serializationManager: _serializationManager,
         );
@@ -5592,6 +5598,41 @@ class _ReviewsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_inhllwl4.ReviewLines>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_ibmyhy2k.ReviewText>> texts(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    List<String> blobs,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'texts',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'texts',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'blobs': blobs,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_ibmyhy2k.ReviewText>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

@@ -30,6 +30,8 @@ import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
 import 'package:ruddr_client/src/protocol/reviews/review_place.dart'
     as _icxckvz5;
+import 'package:ruddr_client/src/protocol/reviews/review_text.dart'
+    as _i0jico3z;
 import 'package:ruddr_client/src/protocol/reviews/review_token.dart'
     as _ixlkkxto;
 import 'package:ruddr_client/src/protocol/roles/agent_role.dart' as _ikkvequ9;
@@ -197,6 +199,7 @@ import 'reviews/review_row.dart' as _ihqrywpl;
 import 'reviews/review_side.dart' as _iwnzkj03;
 import 'reviews/review_source.dart' as _ighdrvox;
 import 'reviews/review_state.dart' as _ijvy3j7o;
+import 'reviews/review_text.dart' as _i3vt4tuk;
 import 'reviews/review_token.dart' as _igzuigd5;
 import 'reviews/review_token_kind.dart' as _iqz0giyj;
 import 'reviews/review_unit_view.dart' as _if1pg745;
@@ -409,6 +412,7 @@ export 'reviews/review_row.dart';
 export 'reviews/review_side.dart';
 export 'reviews/review_source.dart';
 export 'reviews/review_state.dart';
+export 'reviews/review_text.dart';
 export 'reviews/review_token.dart';
 export 'reviews/review_token_kind.dart';
 export 'reviews/review_unit_view.dart';
@@ -636,6 +640,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iwnzkj03.ReviewSide>,
           _isc.getType<_ighdrvox.ReviewSource>,
           _isc.getType<_ijvy3j7o.ReviewState>,
+          _isc.getType<_i3vt4tuk.ReviewText>,
           _isc.getType<_igzuigd5.ReviewToken>,
           _isc.getType<_iqz0giyj.ReviewTokenKind>,
           _isc.getType<_if1pg745.ReviewUnitView>,
@@ -848,6 +853,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iwnzkj03.ReviewSide?>,
           _isc.getType<_ighdrvox.ReviewSource?>,
           _isc.getType<_ijvy3j7o.ReviewState?>,
+          _isc.getType<_i3vt4tuk.ReviewText?>,
           _isc.getType<_igzuigd5.ReviewToken?>,
           _isc.getType<_iqz0giyj.ReviewTokenKind?>,
           _isc.getType<_if1pg745.ReviewUnitView?>,
@@ -1001,6 +1007,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_ijf67sg8.ProjectView>>,
           _isc.getType<List<_i5uuxpii.ArtifactLink>>,
           _isc.getType<List<_izorrmay.ProjectFolder>>,
+          _isc.getType<List<_i0jico3z.ReviewText>>,
           _isc.getType<List<_ikkvequ9.AgentRole>>,
           _isc.getType<List<_iw9hxjwp.TeamTemplate>>,
           _isc.getType<List<String>?>,
@@ -1165,6 +1172,7 @@ class Protocol extends _isc.SerializationManager
           'ReviewSide',
           'ReviewSource',
           'ReviewState',
+          'ReviewText',
           'ReviewToken',
           'ReviewTokenKind',
           'ReviewUnitView',
@@ -1717,6 +1725,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _ijvy3j7o.ReviewState) {
       return _ijvy3j7o.ReviewState.fromJson(data) as T;
+    }
+    if (t == _i3vt4tuk.ReviewText) {
+      return _i3vt4tuk.ReviewText.fromJson(data) as T;
     }
     if (t == _igzuigd5.ReviewToken) {
       return _igzuigd5.ReviewToken.fromJson(data) as T;
@@ -2418,6 +2429,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_ijvy3j7o.ReviewState?>()) {
       return (data != null ? _ijvy3j7o.ReviewState.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i3vt4tuk.ReviewText?>()) {
+      return (data != null ? _i3vt4tuk.ReviewText.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_igzuigd5.ReviewToken?>()) {
       return (data != null ? _igzuigd5.ReviewToken.fromJson(data) : null) as T;
@@ -3227,6 +3241,12 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i0jico3z.ReviewText>) {
+      return (data as List)
+              .map((e) => deserialize<_i0jico3z.ReviewText>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_ikkvequ9.AgentRole>) {
       return (data as List)
               .map((e) => deserialize<_ikkvequ9.AgentRole>(e))
@@ -3413,6 +3433,7 @@ class Protocol extends _isc.SerializationManager
       _iwnzkj03.ReviewSide => 'ReviewSide',
       _ighdrvox.ReviewSource => 'ReviewSource',
       _ijvy3j7o.ReviewState => 'ReviewState',
+      _i3vt4tuk.ReviewText => 'ReviewText',
       _igzuigd5.ReviewToken => 'ReviewToken',
       _iqz0giyj.ReviewTokenKind => 'ReviewTokenKind',
       _if1pg745.ReviewUnitView => 'ReviewUnitView',
@@ -3796,6 +3817,8 @@ class Protocol extends _isc.SerializationManager
         return 'ReviewSource';
       case _ijvy3j7o.ReviewState():
         return 'ReviewState';
+      case _i3vt4tuk.ReviewText():
+        return 'ReviewText';
       case _igzuigd5.ReviewToken():
         return 'ReviewToken';
       case _iqz0giyj.ReviewTokenKind():
@@ -4386,6 +4409,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ReviewState') {
       return deserialize<_ijvy3j7o.ReviewState>(data['data']);
+    }
+    if (dataClassName == 'ReviewText') {
+      return deserialize<_i3vt4tuk.ReviewText>(data['data']);
     }
     if (dataClassName == 'ReviewToken') {
       return deserialize<_igzuigd5.ReviewToken>(data['data']);

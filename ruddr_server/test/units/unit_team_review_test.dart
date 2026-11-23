@@ -2,10 +2,12 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
+import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../languages/support/fake_languages.dart';
 import '../reviews/support/review_repos.dart' show HeldGit;
 import '../reviews/support/work_events.dart';
 import '../team/support/team_support.dart';
@@ -20,7 +22,7 @@ import 'support/unit_world.dart';
 /// notes on a unit's lines going to the coordinator; and the team's row of
 /// its project's work.
 void main() {
-  withServerpod('A team\'s review', (sessionBuilder, _) {
+  withServerpod('A team\'s review', (sessionBuilder, endpoints) {
     /// A world of its own with [settings] as team.yaml, its coordinator in
     /// app named [name], with its server-implementer and server-reviewer;
     /// its decisions running [git] when given, and reading a review's code
@@ -1480,6 +1482,155 @@ void main() {
             },
           );
         });
+      },
+    );
+
+    group(
+      'Given Payments\'s team, its server-implementer\'s S1 handed in with a patch writing lib/a.sled, whose "brake" returns 1, and notes.txt as "first", "S1 round 1", then its S2 with one writing lib/b.sled, whose "slow" returns 2, '
+      'and their review read in sled, served by the fake server, which writes each call on a document to its log, opened from Payments\'s chat, a device following it, and both files\' code read as it shows them,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+        late Teammate implementer;
+        late Teammate reviewer;
+        late String log;
+        late int pageId;
+        late List<ReviewEvent> events;
+        const aSled = 'fn brake(speed) {\n  return 1\n}\n';
+
+        /// How many times the fake server was asked the tokens of the file
+        /// at [path] in unit [unit]'s worktree.
+        int tokensAsked(String unit, String path) => serverLines(log)
+            .where(
+              (line) =>
+                  line.startsWith('asked ') &&
+                  line.contains(' textDocument/semanticTokens/full ') &&
+                  line.endsWith('/.ruddr/team-$pageId-$unit/$path'),
+            )
+            .length;
+
+        setUpAll(() async {
+          final scratch = await Directory.systemTemp.createTemp('sled.');
+          addTearDown(() => scratch.delete(recursive: true));
+          log = '${scratch.path}/server.log';
+          final team = await teamNamed(
+            'Payments',
+            settings: quietTeam,
+            languages: Languages([sledLanguage(log, logAsks: true)]),
+          );
+          (:world, :coordinator, :implementer, :reviewer) = team;
+          RuddrServices.decisions = world.decisions;
+          addTearDown(() => RuddrServices.decisions = null);
+          await world.units.add(
+            coordinator.token,
+            member: 'server-implementer',
+            brief: briefOf('S1', 'Write a'),
+          );
+          await world.units.add(
+            coordinator.token,
+            member: 'server-implementer',
+            brief: briefOf('S2', 'Write b'),
+          );
+          await world.watchWith(implementer, 'unit S1 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S1',
+            await world.patchWriting(coordinator, {
+              'lib/a.sled': aSled,
+              'notes.txt': 'first\nS1 round 1\n',
+            }),
+          );
+          await world.watchWith(implementer, 'unit S2 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S2',
+            await world.patchWriting(coordinator, {
+              'lib/b.sled': 'fn slow(grip) {\n  return 2\n}\n',
+            }),
+          );
+          pageId = (await endpoints.reviews.open(
+            sessionBuilder,
+            coordinator.chatId,
+          )).id!;
+          events = [];
+          final watch = endpoints.reviews
+              .get(sessionBuilder, pageId)
+              .listen(events.add);
+          addTearDown(watch.cancel);
+          await until(
+            () => events.isNotEmpty && viewOf(events).files.length == 3,
+            within: const Duration(seconds: 30),
+          );
+          for (final path in ['S1/lib/a.sled', 'S2/lib/b.sled']) {
+            await endpoints.reviews.code(sessionBuilder, pageId, path);
+          }
+        });
+
+        group(
+          'when S1 is given findings, its round 2, writing notes.txt as "first", "S1 round 2" and lib/a.sled as before, is handed in, the device is told it, and shows both files again,',
+          () {
+            late ({int a, int b}) before;
+            late ({int a, int b}) after;
+            late List<bool> coded;
+
+            setUpAll(() async {
+              before = (
+                a: tokensAsked('s1', 'lib/a.sled'),
+                b: tokensAsked('s2', 'lib/b.sled'),
+              );
+              await world.watchWith(reviewer, 'unit S1 to review, round 1');
+              await world.units.findings(
+                reviewer.token,
+                'S1',
+                'fix: notes.txt:2 — name its round.',
+              );
+              await world.endTurn(reviewer);
+              await world.watchWith(implementer, 'unit S1 findings, round 1');
+              await handIn(
+                world,
+                implementer,
+                'S1',
+                await world.patchWriting(coordinator, {
+                  'lib/a.sled': aSled,
+                  'notes.txt': 'first\nS1 round 2\n',
+                }),
+              );
+              await until(
+                () => unitsOf(events).contains(('S1', 2)),
+                within: const Duration(seconds: 30),
+              );
+              coded = [
+                for (final path in ['S1/lib/a.sled', 'S2/lib/b.sled'])
+                  await endpoints.reviews.code(sessionBuilder, pageId, path) !=
+                      null,
+              ];
+              after = (
+                a: tokensAsked('s1', 'lib/a.sled'),
+                b: tokensAsked('s2', 'lib/b.sled'),
+              );
+            });
+
+            test('then both files\' code comes.', () {
+              expect(coded, [true, true]);
+            });
+
+            test(
+              'then S1\'s lib/a.sled is read by its server again, S1\'s folder having moved, though its text is the same.',
+              () {
+                expect(after.a - before.a, 1);
+              },
+            );
+
+            test(
+              'then S2\'s lib/b.sled comes from what was kept, its folder not having moved.',
+              () {
+                expect(after.b - before.b, 0);
+              },
+            );
+          },
+        );
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);

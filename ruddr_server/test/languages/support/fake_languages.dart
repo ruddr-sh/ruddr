@@ -10,15 +10,20 @@ import 'package:ruddr_server/src/languages/languages.dart';
 /// that file is there; with [tokensHeld], one that answers a document's
 /// tokens, asked while it holds that text, once the gate file is there;
 /// with [logCloses], one that writes each document it closes to [log]; with
-/// [logAsks], one that writes each call on a document to it (S160).
+/// [logAsks], one that writes each call on a document to it (S160); with
+/// [hoversHeld], one that answers a hover on that word once the gate file
+/// is there, and with [logCancels], one that writes each call cancelled to
+/// [log] (S172).
 List<String> fakeServerCommand(
   String log, {
   bool logCloses = false,
   bool logAsks = false,
+  bool logCancels = false,
   bool deafToShutdown = false,
   Duration? analyzes,
   String? analysisGate,
   ({String text, String gate})? tokensHeld,
+  ({String word, String gate})? hoversHeld,
 }) => [
   Platform.resolvedExecutable,
   File('test/languages/support/fake_language_server.dart').absolute.path,
@@ -34,6 +39,12 @@ List<String> fakeServerCommand(
     tokensHeld.text,
     tokensHeld.gate,
   ],
+  if (hoversHeld != null) ...[
+    '--hovers-held',
+    hoversHeld.word,
+    hoversHeld.gate,
+  ],
+  if (logCancels) '--log-cancels',
 ];
 
 /// Sled, the tests' language: its `.sled` files served by the fake server,
@@ -44,15 +55,18 @@ List<String> fakeServerCommand(
 /// that answers a document's tokens, asked while it holds that text, once
 /// the gate file is there; with [logCloses], one that writes each document
 /// it closes to [log]; with [logAsks], one that writes each call on a
-/// document to it (S160).
+/// document to it (S160); with [hoversHeld] and [logCancels], as
+/// [fakeServerCommand] says (S172).
 Language sledLanguage(
   String log, {
   bool logCloses = false,
   bool logAsks = false,
+  bool logCancels = false,
   bool deafToShutdown = false,
   Duration? analyzes,
   String? analysisGate,
   ({String text, String gate})? tokensHeld,
+  ({String word, String gate})? hoversHeld,
 }) => Language(
   id: 'sled',
   extensions: const ['.sled'],
@@ -60,10 +74,12 @@ Language sledLanguage(
     log,
     logCloses: logCloses,
     logAsks: logAsks,
+    logCancels: logCancels,
     deafToShutdown: deafToShutdown,
     analyzes: analyzes,
     analysisGate: analysisGate,
     tokensHeld: tokensHeld,
+    hoversHeld: hoversHeld,
   ),
 );
 

@@ -27,6 +27,8 @@ abstract class ReviewFile
     this.from,
     required this.generated,
     required this.binary,
+    this.oldBlob,
+    this.newBlob,
     required this.changes,
   }) : folder = folder ?? '',
        uncommitted = uncommitted ?? false;
@@ -40,6 +42,8 @@ abstract class ReviewFile
     String? from,
     required bool generated,
     required bool binary,
+    String? oldBlob,
+    String? newBlob,
     required List<_i3h7w6ml.ReviewChange> changes,
   }) = _ReviewFileImpl;
 
@@ -57,6 +61,8 @@ abstract class ReviewFile
       from: jsonSerialization['from'] as String?,
       generated: _is.BoolJsonExtension.fromJson(jsonSerialization['generated']),
       binary: _is.BoolJsonExtension.fromJson(jsonSerialization['binary']),
+      oldBlob: jsonSerialization['oldBlob'] as String?,
+      newBlob: jsonSerialization['newBlob'] as String?,
       changes: _i9eg9cwp.Protocol().deserialize<List<_i3h7w6ml.ReviewChange>>(
         jsonSerialization['changes'],
       ),
@@ -96,6 +102,13 @@ abstract class ReviewFile
   /// Whether git reads it as binary: its one change has no lines.
   bool binary;
 
+  /// Its blobs at the base and at the head (S172), as `reviews.texts`
+  /// gives their texts: null at an end it isn't at, and for a binary
+  /// file. A renamed file's base blob is its old path's.
+  String? oldBlob;
+
+  String? newBlob;
+
   /// Its changes, in order: a hunk each, or one with no lines for a
   /// change git shows none of, as a binary file's or a bare rename's.
   List<_i3h7w6ml.ReviewChange> changes;
@@ -112,6 +125,8 @@ abstract class ReviewFile
     String? from,
     bool? generated,
     bool? binary,
+    String? oldBlob,
+    String? newBlob,
     List<_i3h7w6ml.ReviewChange>? changes,
   });
   @override
@@ -126,6 +141,8 @@ abstract class ReviewFile
       if (from != null) 'from': from,
       'generated': generated,
       'binary': binary,
+      if (oldBlob != null) 'oldBlob': oldBlob,
+      if (newBlob != null) 'newBlob': newBlob,
       'changes': changes.toJson(valueToJson: (v) => v.toJson()),
     };
   }
@@ -142,6 +159,8 @@ abstract class ReviewFile
       if (from != null) 'from': from,
       'generated': generated,
       'binary': binary,
+      if (oldBlob != null) 'oldBlob': oldBlob,
+      if (newBlob != null) 'newBlob': newBlob,
       'changes': changes.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
@@ -164,6 +183,8 @@ class _ReviewFileImpl extends ReviewFile {
     String? from,
     required bool generated,
     required bool binary,
+    String? oldBlob,
+    String? newBlob,
     required List<_i3h7w6ml.ReviewChange> changes,
   }) : super._(
          path: path,
@@ -174,6 +195,8 @@ class _ReviewFileImpl extends ReviewFile {
          from: from,
          generated: generated,
          binary: binary,
+         oldBlob: oldBlob,
+         newBlob: newBlob,
          changes: changes,
        );
 
@@ -190,6 +213,8 @@ class _ReviewFileImpl extends ReviewFile {
     Object? from = _Undefined,
     bool? generated,
     bool? binary,
+    Object? oldBlob = _Undefined,
+    Object? newBlob = _Undefined,
     List<_i3h7w6ml.ReviewChange>? changes,
   }) {
     return ReviewFile(
@@ -201,6 +226,8 @@ class _ReviewFileImpl extends ReviewFile {
       from: from is String? ? from : this.from,
       generated: generated ?? this.generated,
       binary: binary ?? this.binary,
+      oldBlob: oldBlob is String? ? oldBlob : this.oldBlob,
+      newBlob: newBlob is String? ? newBlob : this.newBlob,
       changes: changes ?? this.changes.map((e0) => e0.copyWith()).toList(),
     );
   }

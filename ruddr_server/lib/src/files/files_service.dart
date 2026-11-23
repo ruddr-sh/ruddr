@@ -642,19 +642,39 @@ final class FilesService {
   /// its language's server for that worktree, started for it when none
   /// runs. The document stays open after, holding [text], one of the
   /// worktree's [mostOpen] latest, and takes its file's text as that
-  /// changes ([_keepTree]): one its server holds with this text now is
-  /// asked at once, outside its turns, with no wait for its analysis nor
-  /// for a reading before (S148); any other in its turn, once the text
-  /// went in. The worktree's quiet stops as it starts, so no server stops
-  /// under a call, and starts again once none is under way. Null for a
-  /// file of no language, or once [close]d.
+  /// changes ([_keepTree]). It's asked in its turn of its server's one
+  /// queue (S172), so no other document changes meanwhile, a review's
+  /// reading among them: one its server holds with this text now is sent
+  /// none, as S148 asked it, and waits for its analysis no more; any other
+  /// once the text went in. As a [code] read, its tokens, it lets the asks
+  /// after it go first while it hasn't begun. The worktree's quiet stops
+  /// as it starts, so no server stops under a call, and starts again once
+  /// none is under way. Null for a file of no language, or once [close]d.
   ///
   /// Throws [LspException] when its server can't read it or answer.
   Future<T?> _asking<T>(
     String top,
     String path,
     String text,
-    Future<T> Function(LanguageServer server, String uri) ask,
+    Future<T> Function(LanguageServer server, String uri) ask, {
+    bool code = false,
+  }) => _inServer(
+    top,
+    path,
+    (server, uri) =>
+        server.reading(uri, text, () => ask(server, uri), code: code),
+  );
+
+  /// What [work] does with the document of [path] in worktree [top], in
+  /// its language's server for that worktree, started for it when none
+  /// runs, the document one of the worktree's [mostOpen] latest from then
+  /// on ([_opened]): an ask's reading ([_asking]), or an open that asks
+  /// nothing ([_reopen]). The worktree's quiet stops as it starts and
+  /// starts again once none is under way. Null for a file of no language.
+  Future<T?> _inServer<T>(
+    String top,
+    String path,
+    Future<T?> Function(LanguageServer server, String uri) work,
   ) async {
     _busy[top] = (_busy[top] ?? 0) + 1;
     _quiets.remove(top)?.cancel();
@@ -664,10 +684,7 @@ final class FilesService {
         server,
       ) async {
         _opened(top, path, server);
-        // As its server holds it, not as it was last asked: a reading of
-        // this text may still wait for its turn behind one of an older.
-        if (server.holds(uri, text)) return await ask(server, uri);
-        return await server.reading(uri, text, () => ask(server, uri));
+        return await work(server, uri);
       });
     } finally {
       final left = _busy[top]! - 1;
@@ -750,6 +767,7 @@ final class FilesService {
             tokens: await server.tokensOf(uri),
             symbols: const <CodeSymbol>[],
           ),
+          code: true,
         );
       },
     );
@@ -767,10 +785,11 @@ final class FilesService {
   }
 
   /// Opens [text], the file at [path] of worktree [top], in its language's
-  /// server again, asking nothing of it.
+  /// server again, asking nothing of it: a change of its one queue, never
+  /// an ask, so it takes its turn after the code reads before it (S172).
   Future<void> _reopen(String top, String path, String text) async {
     try {
-      await _asking(top, path, text, (_, _) async {});
+      await _inServer(top, path, (server, uri) => server.open(uri, text));
     } on LspException catch (error) {
       _log('$top: $path not opened again: ${error.message}');
     }

@@ -30,7 +30,10 @@
 // With `--tokens-held <text> <gate>`, a document's tokens, asked while it
 // holds <text>, are answered only once the file <gate> is there, as they
 // were when asked: it writes `held tokens <pid> <uri>` to the log as it
-// holds them.
+// holds them. With `--hovers-held <word> <gate>`, a hover on <word> is
+// answered only once the file <gate> is there: it writes
+// `held hover <pid> <uri>` to the log as it holds it (S172). With
+// `--log-cancels`, each call the client cancels, `cancel <pid> <id>`.
 //
 // A definition is looked for in the workspace folder of the document
 // asked, as a real server resolves within its project: the document
@@ -47,6 +50,8 @@ late final bool _logAsks;
 late final int? _analyzes;
 late final String? _analysisGate;
 late final ({String text, String gate})? _tokensHeld;
+late final ({String word, String gate})? _hoversHeld;
+late final bool _logCancels;
 final _documents = <String, String>{};
 
 /// The documents opened whose analysis hasn't ended yet.
@@ -70,6 +75,11 @@ Future<void> main(List<String> args) async {
   _analysisGate = gate >= 0 ? args[gate + 1] : null;
   final held = args.indexOf('--tokens-held');
   _tokensHeld = held >= 0 ? (text: args[held + 1], gate: args[held + 2]) : null;
+  final hovers = args.indexOf('--hovers-held');
+  _hoversHeld = hovers >= 0
+      ? (word: args[hovers + 1], gate: args[hovers + 2])
+      : null;
+  _logCancels = args.contains('--log-cancels');
   var bytes = Uint8List(0);
   await for (final chunk in stdin) {
     bytes =
@@ -225,8 +235,17 @@ Future<void> _handle(Map<String, Object?> message) async {
       _answer(id, _symbolsOf(_textOf(params!)));
     case 'textDocument/definition':
       _answer(id, _analyzed(params!) ? _definitionOf(params) : const []);
+    case r'$/cancelRequest':
+      if (_logCancels) _logged('cancel $pid ${params!['id']}');
     case 'textDocument/hover':
       final word = _wordAt(params!);
+      if (_hoversHeld case final held? when word == held.word) {
+        final uri = (params['textDocument'] as Map<String, Object?>)['uri'];
+        _logged('held hover $pid $uri');
+        while (!File(held.gate).existsSync()) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      }
       _answer(
         id,
         word == null ||

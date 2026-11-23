@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'review_diff.dart';
 
@@ -352,6 +353,93 @@ final class ReviewGit {
   }
 
   static const _pathsAtOnce = 2000;
+
+  /// The blob of each file [commit] holds, by its path from the
+  /// repository's top (S172): a submodule's commit and a folder are none.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<Map<String, String>> blobsAt(String folder, String commit) async {
+    final blobs = <String, String>{};
+    // Each entry: <mode> SP <type> SP <object> TAB <path>, NUL.
+    for (final entry in (await _out(folder, [
+      'ls-tree',
+      '-r',
+      '-z',
+      '--full-tree',
+      commit,
+    ])).split('\x00')) {
+      final tab = entry.indexOf('\t');
+      if (tab < 0) continue;
+      final fields = entry.substring(0, tab).split(' ');
+      if (fields.length == 3 && fields[1] == 'blob') {
+        blobs[entry.substring(tab + 1)] = fields[2];
+      }
+    }
+    return blobs;
+  }
+
+  /// The texts of [blobs] (S172), by their ids, read at once
+  /// (`git cat-file --batch`), each as UTF-8, a malformed byte read as
+  /// U+FFFD, as [show] reads one; one [folder]'s repository lacks, or
+  /// that isn't a blob, is left out.
+  ///
+  /// Throws [ReviewGitException] when git can't read them.
+  Future<Map<String, String>> blobTexts(
+    String folder,
+    List<String> blobs,
+  ) async {
+    if (blobs.isEmpty) return const {};
+    final Process process;
+    try {
+      process = await Process.start(
+        git,
+        ['-C', folder, 'cat-file', '--batch'],
+        environment: {
+          ...?environment,
+          'GIT_TERMINAL_PROMPT': '0',
+          'GIT_OPTIONAL_LOCKS': '0',
+        },
+      );
+    } on ProcessException catch (error) {
+      throw ReviewGitException('git cat-file: ${error.message}');
+    }
+    final out = BytesBuilder(copy: false);
+    final err = BytesBuilder(copy: false);
+    final read = Future.wait([
+      process.stdout.forEach(out.add),
+      process.stderr.forEach(err.add),
+    ]);
+    process.stdin.write(blobs.map((blob) => '$blob\n').join());
+    await process.stdin.close();
+    await read;
+    final code = await process.exitCode;
+    if (code != 0) {
+      throw ReviewGitException(
+        'git cat-file: ${_text.decode(err.takeBytes()).trim()}',
+      );
+    }
+    final bytes = out.takeBytes();
+    final texts = <String, String>{};
+    var at = 0;
+    // Each object: <id> SP <type> SP <size> LF <its bytes> LF, or
+    // <name> SP missing LF.
+    while (at < bytes.length) {
+      var end = at;
+      while (end < bytes.length && bytes[end] != 10) {
+        end++;
+      }
+      final header = _text.decode(bytes.sublist(at, end)).split(' ');
+      at = end + 1;
+      if (header.length != 3) continue;
+      final size = int.tryParse(header[2]);
+      if (size == null || at + size > bytes.length) break;
+      if (header[1] == 'blob') {
+        texts[header[0]] = _text.decode(bytes.sublist(at, at + size));
+      }
+      at += size + 1;
+    }
+    return texts;
+  }
 
   /// [path]'s text at [commit]; null for a commit or file it lacks, and
   /// for a folder's path, whose listing `git show` would print.

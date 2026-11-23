@@ -1384,9 +1384,18 @@ Files stops nothing. At most four run, the least recently used idle one
 stopped beside a new one, never waited for; with every one busy the pool
 goes one over, and an ask beyond that waits for the first to go idle. Each
 is stopped by its pid, its shutdown and exit asked first, and one that
-died starts again at the next need. A review's base is written only once a definition or a
-hover is asked there: the base's files as git has them, by `git archive`
-into `reviews/bases/<page>/<base>` in the data directory, with what the
+died starts again at the next need. Each server takes what it's told in
+one queue (S172): its documents' opens, readings, keeps and closes, and
+the folders it serves or leaves, one at a time, whatever their document,
+so no document changes while another's ask is answered. They go in the
+order they came, but an ask goes before the code reads, a file's tokens
+and symbols, that haven't begun ahead of it, and only those: never before
+an earlier ask or change, and a change never goes before a code read, as a
+document's close before the read that opens it again. A reading of the
+text its document holds already sends none and leaves it as it was. A
+review's base is written only once a definition or a hover is asked there:
+the base's files as git has them, by `git archive` into
+`reviews/bases/<page>/<base>` in the data directory, with what the
 language reads that git keeps none of, as Dart's
 `.dart_tool/package_config.json`, taken from the head's folder, its roots
 in the repository moved to the base's and every other named whole, so the
@@ -1402,11 +1411,24 @@ written there through Files, or its package configuration, as Dart's
 `pubspec.lock`, written). Until its base is written, a file's base lines
 take the grammar's colours, and a removal's symbol is the head's where its
 lines went.
+Every text of a review's end, an ask's, a place's line, a fold's and a
+code read's, comes from one store (`BlobTexts`, S172): each commit's blobs
+listed once (`git ls-tree`), each blob's text read once
+(`git cat-file --batch`, together with the others missing), then kept by
+blob, the least recently asked going past 32 MB, so an ask reads no git
+once its text was read. A review's files name their blobs at both ends
+(`oldBlob`, `newBlob`; none for a binary file), and `reviews.texts` gives
+their texts by blob, those the review holds, for the app to show a file's
+lines before their colours: it waits for the review's read alone, never
+for a language's server.
 `reviews.definition` and `reviews.hover` ask a position of either end, and
 so do `reviews.usages`, a declaration's usages, its own place left out
 (`textDocument/references`), and `reviews.implementations`, a class's or a
 method's (`textDocument/implementation`), by their paths, lines and
-columns (S162). Files asks the same of a worktree's files as they stand
+columns (S162). A definition or a hover with `ahead` is a read-ahead, as
+Ctrl+hover's (S172): a newer one of the review cancels the one before it,
+which answers none, never asked when it still waited for its server's
+turn, else cancelled there (`$/cancelRequest`). Files asks the same of a worktree's files as they stand
 (`files.definition`, `files.hover`, `files.usages` and
 `files.implementations`). Each place carries its line's text, whether the
 review changes that line, added at the head or removed at the base, and

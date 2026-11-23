@@ -817,7 +817,7 @@ void main() {
     );
 
     group(
-      'Given the review of the branch "shift", whose commit makes "slow" in lib/b.sled return 2, slow being called by "brake" in lib/a.sled, sled served by the fake server and git holding a read when asked, a device following it showing lib/b.sled, its code read,',
+      'Given the review of the branch "shift", whose commit makes "slow" in lib/b.sled return 2, slow being called by "brake" in lib/a.sled, sled served by the fake server and git holding a read when asked, a device following it,',
       () {
         late HeldGit git;
         late DecisionWorld world;
@@ -857,18 +857,19 @@ void main() {
           final coordinator = await world.coordinatorInRepository(repository);
           pageId = (await world.reviews.openForChat(coordinator.chatId)).id!;
           following = await world.reviewViewing(pageId);
-          await world.reviews.code(pageId, 'lib/b.sled');
         });
 
         group(
-          'when the app asks for lib/b.sled\'s line 1 at the head, its read held at git, a commit moving slow to line 3 lands, the review reads it and the device shows lib/b.sled again, and the held read then goes on,',
+          'when the app asks for lib/b.sled\'s line 1 at the head, its read held at git, a commit moving slow to line 3 lands, the review reads it and the device shows lib/b.sled, and the held read then goes on,',
           () {
             late String moved;
             late ReviewLines held;
             late List<ReviewPlace> places;
 
             setUpAll(() async {
-              await git.hold(shift, 'lib/b.sled');
+              // Its first text at the head, read from its blobs' listing
+              // (S172).
+              await git.holdListing(shift);
               final asked = world.reviews.lines(
                 pageId,
                 'lib/b.sled',

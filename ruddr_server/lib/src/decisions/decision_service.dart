@@ -17,6 +17,7 @@ import '../languages/languages.dart';
 import '../projects/project_feed.dart';
 import '../pages/markdown_page.dart';
 import '../pages/page_pictures.dart';
+import '../reviews/blob_texts.dart';
 import '../reviews/review_diff.dart';
 import '../reviews/review_generated.dart';
 import '../reviews/review_git.dart';
@@ -95,12 +96,14 @@ final class DecisionService {
     this.environment,
     this.github,
     this.languages = Languages.none,
+    LanguageServers? servers,
     this.folderWatch,
     Duration? mainEvery,
     Duration? pullEvery,
     DateTime Function()? now,
     void Function(String message)? log,
-  }) : mainEvery = mainEvery ?? const Duration(minutes: 1),
+  }) : servers = servers ?? LanguageServers(languages: languages),
+       mainEvery = mainEvery ?? const Duration(minutes: 1),
        pullEvery = pullEvery ?? const Duration(minutes: 1),
        _now = now ?? DateTime.now,
        _log = log ?? ((_) {});
@@ -189,8 +192,9 @@ final class DecisionService {
   final Languages languages;
 
   /// The language servers the reviews ask, and Files with them (S161):
-  /// one pool, stopped as the reviews close.
-  late final servers = LanguageServers(languages: languages);
+  /// one pool, stopped as the reviews close; [languages]' own unless given,
+  /// as a test's that notes what they're given (S172).
+  final LanguageServers servers;
 
   /// What the reviews' follows watch a folder with, an index's or a ref's
   /// (S130; [RefFollow]): [Directory.watch] unless given, as by a test

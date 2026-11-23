@@ -74,7 +74,7 @@ void main() {
           );
           final coordinator = await world.coordinatorInRepository(repository);
           pageId = (await world.reviews.openForChat(coordinator.chatId)).id!;
-          await git.hold(shift, 'lib/b.sled');
+          await git.holdListing(shift);
         });
 
         group(

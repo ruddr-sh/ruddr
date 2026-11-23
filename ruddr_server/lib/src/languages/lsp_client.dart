@@ -20,6 +20,31 @@ final class LspException implements Exception {
   String toString() => message;
 }
 
+/// A call given up because its [LspCancel] was cancelled (S172): never
+/// made when that came first, else told to the server to cancel, its
+/// answer dropped.
+final class LspCancelled extends LspException {
+  const LspCancelled(super.message);
+}
+
+/// What gives up a call (S172), as a newer read-ahead gives up an older
+/// one: once [cancel]led, a call not made yet is never made, and one made
+/// is cancelled ([LspClient.request]).
+final class LspCancel {
+  final _cancelled = Completer<void>();
+
+  /// Whether it was cancelled.
+  bool get cancelled => _cancelled.isCompleted;
+
+  /// Completes once it's cancelled.
+  Future<void> get whenCancelled => _cancelled.future;
+
+  /// Cancels what it gives up; nothing once it did.
+  void cancel() {
+    if (!_cancelled.isCompleted) _cancelled.complete();
+  }
+}
+
 /// A language server's process (S116; SPEC §27, D15), spoken to by
 /// JSON-RPC 2.0 over its stdin and stdout, each message framed by its
 /// `Content-Length` header, as LSP's base protocol says.
@@ -186,13 +211,23 @@ final class LspClient {
   Future<void> get done => _ended.future;
 
   /// Asks [method] with [params], and completes with its answer's result,
-  /// within [within], else [deadline].
+  /// within [within], else [deadline]. Once [cancel] is cancelled, it's
+  /// never asked, or, asked already, the server is told to cancel it and
+  /// it fails at once, its answer dropped (S172).
   ///
   /// Throws [LspException] for an error it answered with, a deadline
-  /// passed, or a server that ended.
-  Future<Object?> request(String method, [Object? params, Duration? within]) {
+  /// passed, or a server that ended; [LspCancelled] once [cancel] was.
+  Future<Object?> request(
+    String method, [
+    Object? params,
+    Duration? within,
+    LspCancel? cancel,
+  ]) {
     final why = _endedBecause;
     if (why != null) return Future.error(LspException(why));
+    if (cancel?.cancelled ?? false) {
+      return Future.error(LspCancelled('$method was cancelled'));
+    }
     final id = ++_next;
     final wait = within ?? deadline;
     final answer = Completer<Object?>();
@@ -204,6 +239,17 @@ final class LspClient {
       notify(r'$/cancelRequest', {'id': id});
     });
     _pending[id] = _Call(method, answer, timer);
+    if (cancel != null) {
+      unawaited(
+        cancel.whenCancelled.then((_) {
+          final call = _pending.remove(id);
+          if (call == null) return;
+          call.timer.cancel();
+          notify(r'$/cancelRequest', {'id': id});
+          call.answer.completeError(LspCancelled('$method was cancelled'));
+        }),
+      );
+    }
     _send({
       'jsonrpc': '2.0',
       'id': id,
