@@ -148,7 +148,7 @@ String ordinal(int n) {
 
 /// The chats whose agents are interrupted, as the status bar's end and the
 /// Pause all panel count them: each with an interruption it shows
-/// ([Chat.interrupted]), members too.
+/// ([Chat.interrupted]), one that waits for its next try, members too.
 final interruptedProvider = Provider<List<Chat>>((ref) {
   final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
   return [

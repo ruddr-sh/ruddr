@@ -677,11 +677,16 @@ class Chat {
   /// row tells it; null for none.
   final Interruption? interruption;
 
-  /// Its [interruption] as the chat shows it: none while its agent is
-  /// paused, pausing or held by Pause all, or its chat archived, which
-  /// calls every resume off.
+  /// Its [interruption] as the chat shows it, while it waits for its next
+  /// try: none while its agent is paused, pausing or held by Pause all, or
+  /// its chat archived, which calls every resume off; nor while its turn
+  /// runs, the one a resume started, which the server keeps the
+  /// interruption open for until it ends (L212). A command it left running
+  /// in the background is no such turn: it still waits for its try.
   Interruption? get interrupted =>
-      paused || pausing || inPauseAll || archived ? null : interruption;
+      paused || pausing || inPauseAll || archived || state == AgentState.working
+      ? null
+      : interruption;
 
   /// Whether it is archived.
   bool get archived => archivedAt != null;

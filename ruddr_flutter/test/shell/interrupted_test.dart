@@ -373,4 +373,141 @@ void main() {
       expect(backend.pauseAlls, [false]);
     });
   });
+
+  group("Given Design pages at capacity, its next try at 14:36, "
+      "and Search's implementer on a lost connection, its next try at 14:33,", () {
+    late FakeBackend backend;
+
+    setUp(() {
+      backend = FakeBackend(chats: TeamState.atRest, projects: Projects.all)
+        ..endsShort(
+          ChatState.designPages.id,
+          Interruption(
+            cause: InterruptionCause.capacity,
+            since: at(14, 30),
+            nextTryAt: at(14, 36),
+          ),
+        )
+        ..endsShort(
+          TeamState.implementer.id,
+          Interruption(
+            cause: InterruptionCause.connection,
+            since: at(14, 28),
+            attempt: 1,
+            nextTryAt: at(14, 33),
+          ),
+        );
+    });
+
+    testWidgets('when the bar\'s count is clicked, '
+        'then the panel names the implementer by its name in its team, '
+        'and Design pages by its title, each with its next try.', (
+      tester,
+    ) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: backend);
+      await deliver(tester);
+
+      await tester.tap(
+        barSays('2 interrupted · next try 14:33'),
+        kind: PointerDeviceKind.mouse,
+      );
+      await opens(tester);
+
+      expect(sheetRows(tester), [
+        'implementer · Larch | trying again at 14:33 (2nd)',
+        'Design pages · herdr | trying again at 14:36',
+      ]);
+    });
+
+    testWidgets(
+      "when the implementer's resume sets it to work again, its interruption kept while that turn runs, "
+      'then the status bar says 1 interrupted, next try 14:36.',
+      (tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: backend);
+        await deliver(tester);
+
+        worksAgain(backend, TeamState.implementer.id);
+        await deliver(tester);
+
+        expect(barSays('1 interrupted · next try 14:36'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      "when the bar's count is clicked, "
+      "and the implementer's resume then sets it to work again, its interruption kept while that turn runs, "
+      'then the panel lists Design pages alone, with its next try.',
+      (tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: backend);
+        await deliver(tester);
+        await tester.tap(
+          barSays('2 interrupted · next try 14:33'),
+          kind: PointerDeviceKind.mouse,
+        );
+        await opens(tester);
+
+        worksAgain(backend, TeamState.implementer.id);
+        await deliver(tester);
+
+        expect(sheetRows(tester), [
+          'Design pages · herdr | trying again at 14:36',
+        ]);
+      },
+    );
+
+    testWidgets(
+      "when the implementer's background command runs on, its turn still ended short, "
+      'then the status bar says 2 interrupted, next try 14:33.',
+      (tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: backend);
+        await deliver(tester);
+
+        runsInBackground(backend, TeamState.implementer.id);
+        await deliver(tester);
+
+        expect(barSays('2 interrupted · next try 14:33'), findsOneWidget);
+      },
+    );
+
+    testWidgets("when the bar's count is clicked, "
+        "and the implementer's background command then runs on, its turn still ended short, "
+        'then the panel lists both, each with its next try.', (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: backend);
+      await deliver(tester);
+      await tester.tap(
+        barSays('2 interrupted · next try 14:33'),
+        kind: PointerDeviceKind.mouse,
+      );
+      await opens(tester);
+
+      runsInBackground(backend, TeamState.implementer.id);
+      await deliver(tester);
+
+      expect(sheetRows(tester), [
+        'implementer · Larch | trying again at 14:33 (2nd)',
+        'Design pages · herdr | trying again at 14:36',
+      ]);
+    });
+  });
 }
+
+/// [chat]'s agent with a command it left running in the background, its
+/// turn over: at rest as hc says, its interruption still waiting.
+void runsInBackground(FakeBackend backend, ChatId chat) => backend.chats = [
+  for (final each in backend.chats)
+    each.id == chat ? each.copyWith(running: true) : each,
+];
+
+/// [chat]'s agent at work again, as the server's row reads on the turn a
+/// resume started, its interruption still set until that turn ends.
+void worksAgain(FakeBackend backend, ChatId chat) => backend.chats = [
+  for (final each in backend.chats)
+    each.id == chat
+        ? each.copyWith(state: AgentState.working, word: 'working')
+        : each,
+];

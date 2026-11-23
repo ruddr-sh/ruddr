@@ -761,13 +761,16 @@ class PausingRow extends HookConsumerWidget {
       ),
       _ => const SizedBox.shrink(),
     };
+    // A member is named by its name in its team, wherever its row stands,
+    // a chat of its own by its title (L212).
+    final named = teamNameOf(chat, coordinator);
     final name = Text.rich(
       coordinator != null
-          ? TextSpan(text: teamNameOf(chat, coordinator))
+          ? TextSpan(text: named)
           : TextSpan(
               children: [
                 TextSpan(
-                  text: chat.name,
+                  text: named,
                   style: TextStyle(
                     fontWeight: FontWeight.w500,
                     color: palette.ink,
