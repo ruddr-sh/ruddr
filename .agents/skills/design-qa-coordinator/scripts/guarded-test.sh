@@ -17,6 +17,9 @@
 #      GUARD_CACHE_DAYS (default 3) - after each run, the Flutter test cache files of its working directory that no run
 #        used for this many days are deleted (see below).
 #      GUARD_TMP_ROOT (default <repo>/.ruddr/scratch, or /dev/shm/guarded-test-<uid> for server) - parent of the TMPDIR.
+#      GUARD_CPU_WEIGHT (default 20) - the run's cgroup CPU weight among the other guarded runs; a land's check takes 100
+#        (team.yaml's guard), so under load the members' and reviewers' runs yield to it and its tests' waits hold
+#        (2026-11-23: three test/chats waits ran out at a load of 15 to 25 in two land checks, each passing alone).
 #      GUARD_STATE (default /tmp/guarded-test-<uid>) - the ledger of the guarded runs going on the machine and the
 #        history of their memory and disk peaks, shared by every guarded run of this user.
 #      GUARD_IMAGE (default ~/.config/guarded-test/image) - a file whose one line, `<max bytes> <path>`, names the disk
@@ -388,7 +391,7 @@ trap 'exit 143' TERM
 printf 'time\tavailable_mb\ttester_rss_mb\ttesters\trun_tmp_mb\tload1\trun_mb\tcpu_cap\tdisk_mb\tdisk_room_mb\n' > "$mem_log"
 cap=()
 if systemd-run --user --scope --quiet true 2>/dev/null; then
-  cap=(systemd-run --user --scope --quiet --unit="$scope" -p TimeoutStopSec=5s -p KillMode=control-group -p "MemoryMax=${max_memory}" -p MemorySwapMax=0 -p "CPUQuota=$((cpu_cap * 100))%" -p CPUWeight=20)
+  cap=(systemd-run --user --scope --quiet --unit="$scope" -p TimeoutStopSec=5s -p KillMode=control-group -p "MemoryMax=${max_memory}" -p MemorySwapMax=0 -p "CPUQuota=$((cpu_cap * 100))%" -p "CPUWeight=${GUARD_CPU_WEIGHT:-20}")
   echo "GUARD: ${profile} run, hard memory cap ${max_memory} (cgroup, no swap), expecting ${expect_mb} MB; CPU cap ${cpu_cap} of ${cpus} on ${cores}; expecting ${expect_disk_mb} MB of disk; waited ${waited} s" | tee -a "$log" >&2
 else
   echo "GUARD: systemd user scopes unavailable; refusing to start an uncontained run" | tee -a "$log" >&2
