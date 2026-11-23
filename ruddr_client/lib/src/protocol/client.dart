@@ -94,6 +94,8 @@ import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
 import 'package:ruddr_client/src/protocol/reviews/review_change.dart'
     as _i2v66n7j;
+import 'package:ruddr_client/src/protocol/reviews/review_code.dart'
+    as _itlfgrmt;
 import 'package:ruddr_client/src/protocol/reviews/review_event.dart'
     as _ishh68tx;
 import 'package:ruddr_client/src/protocol/reviews/review_lines.dart'
@@ -2444,6 +2446,24 @@ class EndpointReviews extends _isc.EndpointRef {
       'side': side,
       'from': from,
       'to': to,
+    },
+  );
+
+  /// The code of the file at [path] in review [pageId] (S161): the tokens
+  /// of the lines its changes show at each end, and each change's
+  /// enclosing symbol, read by its language's server as a device shows
+  /// the file, and kept by its blobs, so one shown again is read from
+  /// memory. Null for a binary or generated file, one of no language, or
+  /// one its server can't read.
+  _ida.Future<_itlfgrmt.ReviewCode?> code(
+    int pageId,
+    String path,
+  ) => caller.callServerEndpoint<_itlfgrmt.ReviewCode?>(
+    'reviews',
+    'code',
+    {
+      'pageId': pageId,
+      'path': path,
     },
   );
 }

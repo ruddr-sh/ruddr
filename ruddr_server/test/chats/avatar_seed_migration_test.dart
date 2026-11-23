@@ -1,12 +1,12 @@
 @Timeout(Duration(minutes: 4))
 library;
 
-import 'dart:async';
 import 'dart:io';
 
 import 'package:test/test.dart';
 
 import '../support/server_process.dart';
+import '../support/sqlite_shell.dart';
 
 /// The avatar seed's migration (SPEC §6) on a database from before it: the
 /// server applies it at start, and the chats it had keep the seed the app
@@ -27,28 +27,28 @@ void main() {
         scratch = await Directory.systemTemp.createTemp('migration.');
         addTearDown(() => scratch.delete(recursive: true));
         database = '${scratch.path}/ruddr_dev.db';
-        await _sqlite(
+        await sqliteRun(
           database,
           File(
             'migrations/20261107071451965/definition.sql',
           ).readAsStringSync(),
         );
-        await _sqlite(database, '''
+        await sqliteRun(database, '''
 INSERT INTO "chat" ("agentKind", "cwd", "createdAt")
 VALUES ('claude', '/work/a', 1794031258000), ('codex', '/work/b', 1794031259000);
 ''');
-        ids = (await _sqlite(
+        ids = (await sqliteRun(
           database,
           'SELECT "id" FROM "chat" ORDER BY "id";',
         )).trim().split('\n');
-        await _sqlite(database, '''
+        await sqliteRun(database, '''
 INSERT INTO "chat_transcript" ("id", "chatId", "sessionId", "path", "source", "at")
 VALUES (11, ${ids[0]}, 'session-a', '/scratch/a.jsonl', 'startup', 1794031258001),
        (17, ${ids[0]}, 'session-a-resumed', '/scratch/a-resumed.jsonl', 'resume', 1794031258002),
        (29, ${ids[1]}, 'session-b', '/scratch/b.jsonl', 'startup', 1794031259001);
 ''');
-        oldChats = await _sqlite(database, _chatFields);
-        oldTranscripts = await _sqlite(database, _transcriptFields);
+        oldChats = await sqliteRun(database, _chatFields);
+        oldTranscripts = await sqliteRun(database, _transcriptFields);
         final fresh = '${scratch.path}/fresh.db';
         // The latest migration's schema, which the server migrates to.
         final latest = File('migrations/migration_registry.txt')
@@ -57,11 +57,11 @@ VALUES (11, ${ids[0]}, 'session-a', '/scratch/a.jsonl', 'startup', 1794031258001
               (line) => line.trim().isNotEmpty && !line.startsWith('#'),
             )
             .trim();
-        await _sqlite(
+        await sqliteRun(
           fresh,
           File('migrations/$latest/definition.sql').readAsStringSync(),
         );
-        expectedColumns = await _sqlite(fresh, _columns);
+        expectedColumns = await sqliteRun(fresh, _columns);
       });
 
       group('when the server starts on it and applies its migrations,', () {
@@ -75,17 +75,17 @@ VALUES (11, ${ids[0]}, 'session-a', '/scratch/a.jsonl', 'startup', 1794031258001
 
         setUpAll(() async {
           (readyz, output) = await startAndStop(scratch.path);
-          seeds = await _sqlite(
+          seeds = await sqliteRun(
             database,
             'SELECT "id", "avatarSeed" FROM "chat" ORDER BY "id";',
           );
-          chats = await _sqlite(database, _chatFields);
-          transcripts = await _sqlite(database, _transcriptFields);
-          foreignKeyErrors = await _sqlite(
+          chats = await sqliteRun(database, _chatFields);
+          transcripts = await sqliteRun(database, _transcriptFields);
+          foreignKeyErrors = await sqliteRun(
             database,
             'PRAGMA foreign_key_check;',
           );
-          columns = await _sqlite(database, _columns);
+          columns = await sqliteRun(database, _columns);
         });
 
         test('then every pre-existing chat field survives unchanged.', () {
@@ -123,25 +123,8 @@ VALUES (11, ${ids[0]}, 'session-a', '/scratch/a.jsonl', 'startup', 1794031258001
         );
       });
     },
-    skip: _sqlite3 == null ? 'no sqlite3 here' : false,
+    skip: sqlite3Here == null ? 'no sqlite3 here' : false,
   );
-}
-
-final String? _sqlite3 = [
-  '/usr/bin/sqlite3',
-  '/bin/sqlite3',
-].where((path) => File(path).existsSync()).firstOrNull;
-
-/// Runs [sql] on the database at [path]; returns what it printed.
-Future<String> _sqlite(String path, String sql) async {
-  final process = await Process.start(_sqlite3!, [path]);
-  final stdout = process.stdout.transform(systemEncoding.decoder).join();
-  final stderr = process.stderr.transform(systemEncoding.decoder).join();
-  process.stdin.write('PRAGMA foreign_keys=ON;\n$sql');
-  await process.stdin.close();
-  final code = await process.exitCode;
-  if (code != 0) throw StateError('sqlite3 failed: ${await stderr}');
-  return stdout;
 }
 
 const _chatFields = '''

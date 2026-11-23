@@ -475,7 +475,8 @@ void main() {
 
             setUpAll(() async {
               final ended = <Chat>[];
-              final changes = world.agents.chatChanges.listen((chat) {
+              final changes = world.agents.chatChanges.listen((change) {
+                final chat = change.chat;
                 if (chat.id == chatId && chat.endedAt != null) ended.add(chat);
               });
               addTearDown(changes.cancel);

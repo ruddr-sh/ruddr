@@ -57,7 +57,7 @@ void main() {
         late DecisionWorld world;
         late int pageId;
 
-        setUpAll(() async {
+        setUp(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
             languages: const Languages([Languages.dart]),
@@ -103,7 +103,7 @@ void main() {
             late ({int first, int last}) between;
             late ReviewLines lines;
 
-            setUpAll(() async {
+            setUp(() async {
               final events = await world.reviewViewing(pageId);
               final changes = events.first.view!.files
                   .singleWhere(
@@ -165,8 +165,39 @@ void main() {
 
         test(
           'when the app asks for the base\'s lines 5 to 18, between the changes, '
+          'then they are numbered from 5, with no tokens, the base\'s folder not written by any ask there.',
+          () async {
+            final lines = await world.reviews.lines(
+              pageId,
+              'lib/recorder_context.dart',
+              ReviewSide.base,
+              5,
+              18,
+            );
+
+            expect(
+              [lines.first, lines.lines, lines.tokens],
+              [
+                5,
+                baseLines(5, 18),
+                isEmpty,
+              ],
+            );
+          },
+          skip: noDartHere,
+        );
+
+        test(
+          'when a hover on lockUserClock is asked at the base, which writes its folder, and the app asks for the base\'s lines 5 to 18, '
           'then they are numbered from 5, now\'s line 13 holding the methods now and lockUserClock.',
           () async {
+            await world.reviews.hover(
+              pageId,
+              'lib/recorder_context.dart',
+              ReviewSide.base,
+              13,
+              20,
+            );
             final lines = await world.reviews.lines(
               pageId,
               'lib/recorder_context.dart',

@@ -476,8 +476,8 @@ void main() {
         );
         announced = [];
         final watch = world.agents.chatChanges
-            .where((chat) => chat.id == chatId)
-            .listen((chat) => announced.add(chat.name));
+            .where((change) => change.chat.id == chatId)
+            .listen((change) => announced.add(change.chat.name));
         addTearDown(watch.cancel);
       });
 

@@ -119,7 +119,7 @@ final class ChatList {
   final _untold = <ChatListEvent>[];
   var _telling = false;
   StreamSubscription<FleetEvent>? _fleet;
-  StreamSubscription<Chat>? _chatChanges;
+  StreamSubscription<ChatChange>? _chatChanges;
   StreamSubscription<int>? _headlines;
   StreamSubscription<int>? _asked;
   var _summarizing = false;
@@ -351,7 +351,11 @@ final class ChatList {
   /// (S82), its news (S89), pausing, paused or resumed (§21), detached
   /// from its team (S67), or a launch whose answer hc lost keeps its chat,
   /// which then gets its terminal or ends (§12.3).
-  void _onChat(Chat chat) {
+  /// A deleted chat's row goes by [forgetChats], which [ChatDeletes] calls
+  /// as it deletes it: taken as a change, it would come back.
+  void _onChat(ChatChange change) {
+    if (change.gone) return;
+    final chat = change.chat;
     final chatId = chat.id!;
     final row = _rows[chatId];
     if (row == null) {

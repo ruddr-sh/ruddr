@@ -1508,6 +1508,21 @@ class FakeApi implements ServerApi {
         (throw StateError('no generated file $path in review $pageId'));
   }
 
+  /// Each review file's code, as `reviews.code` answers it (S161), by the
+  /// review's page and the file's path: none for one not given.
+  final reviewCodes = <(int, String), wire.ReviewCode>{};
+
+  /// Code responses whose delivery is controlled by the scenario, by page
+  /// and path. Removing one lets later requests read [reviewCodes] again.
+  final reviewCodeAnswers = <(int, String), Future<wire.ReviewCode?>>{};
+
+  @override
+  Future<wire.ReviewCode?> reviewCode(int pageId, String path) async {
+    calls.add(['reviewCode', pageId, path]);
+    if (reviewCodeAnswers[(pageId, path)] case final answer?) return answer;
+    return reviewCodes[(pageId, path)];
+  }
+
   @override
   Future<wire.ReviewLines> reviewLines(
     int pageId,

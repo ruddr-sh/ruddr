@@ -20,3 +20,9 @@ fields:
   ### Your notes on lines whose lines a later head changed, by id, as
   ### `n3`: each says changed since its commit.
   changed: List<String>
+  ### The bases exported now, each by its folder's commit key, as
+  ### [since]'s are (`<folder>@<sha>`, or the sha alone in the first
+  ### folder), read from the disk (S161, rule A): a file's code read with
+  ### its base unresolved goes stale once its base is named here. Null
+  ### from a server before S161, as none.
+  resolvedBases: List<String>?

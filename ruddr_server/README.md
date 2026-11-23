@@ -1140,14 +1140,25 @@ them, then answers. Its rows tell the steps: `pausing`, `compactingSince`
 and `pausedAt`, and `sessionSince`, the first time its newest transcript
 tells, for how long it ran. With `now`, each turn is interrupted, and a Pause all that waits
 joins in. Another agent's message to a chat it holds waits and wakes
-nobody, a relaunch (§8.6) leaves such a chat to its resume, and a restart
-pauses each running agent whose chat it still holds. `agents.resumeAll()`,
-which is also Pause all's Cancel, calls off each pause short of its mark,
-whose agent runs on, no longer held, and resumes every agent it stopped, a
-coordinator before its members, each once its pause has ended, a restart's
-end of one marked before it included. It answers those chats at once, for
-the app to reopen their panels. The mark goes once an agent is back, however
-it resumes.
+nobody, and a relaunch (§8.6) leaves such a chat to its resume.
+`agents.resumeAll()`, which is also Pause all's Cancel, lets go of every
+chat it holds at once, calls off each pause short of its mark, whose agent
+runs on, and resumes every agent it stopped, a coordinator before its
+members, each once its pause has ended, a restart's end of one marked
+before it included; one that can't come back stays paused. It answers those
+chats at once, for the app to reopen their panels. A chat's own resume lets
+go of it once its agent is back.
+
+Each Pause all, Resume all, and pause or resume of one chat (yours, an
+auto-pause, a waking message's) is an operation on the chats' marks
+(S161): it takes the mark of each chat it acts on, `pauseMarkBy`, owed
+(`pauseMarkOwed`) until its step there ends, paused, back, called off or
+failed for good, and acts only while it still owns it, so the latest wins:
+an older Resume all leaves a chat a newer Pause all took, and a chat you
+paused after Resume all brought it back stays paused. A restart takes up
+only the steps still owed: each pause marked before it finishes first, a
+Pause all's pause goes on for each chat still running, and each owed resume
+comes back once its pause has ended, a coordinator before its members.
 
 What comes for an agent that isn't ready waits in the `held_message` table:
 a new chat's first message, or one hc refuses as still starting, which
@@ -1348,25 +1359,35 @@ definition and hover, spoken to by `LspClient`, JSON-RPC over the server's
 stdin and stdout. `Languages` maps a file's extension to its server's
 command and initialization options: Dart's `dart language-server
 --protocol=lsp` first, analyzing only the packages of the files open;
-another language is one entry more, and a file of none gets nothing. Each
-review has its own server for each language (`ReviewServers`), started the
-first time it's needed, serving the review's head's folder (a PR's
-worktree, or the chat's folder) and its base's: the base's files as git
-has them, written by `git archive` into `reviews/bases/<page>/<base>` in the
-data directory, with what the language reads that git keeps none of, as
-Dart's `.dart_tool/package_config.json`, taken from the head's folder, its
-roots in the repository moved to the base's and every other named whole, so
-the base's imports resolve to the base's files and its dependencies stay
-where they are. Nothing is written in the
-review's repository. A server is stopped by its pid, its shutdown and exit
-asked first, as its chat pauses or ends, the app closes the review (its
-last `reviews.get` ends) or its agent drops it, whose base's folder goes
-then; at most three run at once, the least recently used stopped first and
-a new one started only once it ended, and a server that died starts again
-at the next need. While `reviews.get` follows a review, each file of a
-language has its `code` event at each base and head: the tokens of the
-lines its changes show, at both ends, as the app's highlight kinds, and each
-change's enclosing symbol, the innermost holding its changed lines.
+another language is one entry more, and a file of none gets nothing.
+Files and the reviews ask one pool of servers (`LanguageServers`, S161),
+one for each language and worktree, started the first time it's needed
+and kept warm whoever asked: a server stops once nothing was asked of it
+for ten minutes, as a chat it alone served pauses, or as Pause all holds,
+none starting while any chat is held by it, read from the chats' marks at
+every change of a chat, its deletion included, and at a restart; closing a review or leaving
+Files stops nothing. At most four run, the least recently used idle one
+stopped beside a new one, never waited for; with every one busy the pool
+goes one over, and an ask beyond that waits for the first to go idle. Each
+is stopped by its pid, its shutdown and exit asked first, and one that
+died starts again at the next need. A review's base is written only once a definition or a
+hover is asked there: the base's files as git has them, by `git archive`
+into `reviews/bases/<page>/<base>` in the data directory, with what the
+language reads that git keeps none of, as Dart's
+`.dart_tool/package_config.json`, taken from the head's folder, its roots
+in the repository moved to the base's and every other named whole, so the
+base's imports resolve to the base's files; that folder joins its
+worktree's server's workspace then (`didChangeWorkspaceFolders`), and leaves
+it as it goes. Nothing is written in the review's repository.
+`reviews.code` gives a file's code as the app shows it: the tokens of the
+lines its changes show at each end, as the app's highlight kinds, and each
+change's enclosing symbol, the innermost holding its changed lines. It's
+kept by the pool per folder, generation, path and blob, so a file shown
+again is read from memory, until its folder moves (a new head, a file
+written there through Files, or its package configuration, as Dart's
+`pubspec.lock`, written). Until its base is written, a file's base lines
+take the grammar's colours, and a removal's symbol is the head's where its
+lines went.
 `reviews.definition` and `reviews.hover` ask a position of either end.
 `reviews.lines` gives a file's lines at either end, as git holds them
 there and never the working tree, a range past its end cut at it (S117):
@@ -1380,10 +1401,10 @@ until it ends, one after another (`LanguageServer.reading`): a read at an
 older head never gives a later one's its tokens. And since a server reads
 every other file through the documents open, those in the head's folder
 hold the head's text: a read at a base or head no longer the review's
-never reaches its servers, one whose head moved as it read leaves the
-head's text now, and a new head gives each document open its text, or
-closes one it lacks (`LanguageServer.keep`), before the next read, so a
-file's imports resolve to the head's. The service's unit names the Dart its install built it with as
+never reaches its servers, a head's document is left holding the working
+tree's text, as Files' are, and a new head gives each document open the
+tree's text, or closes one it lacks (`LanguageServer.keep`), before the
+next read, so a file's imports resolve to the head's. The service's unit names the Dart its install built it with as
 `RUDDR_DART`, systemd's PATH having no SDK's; run from a shell, the server
 takes `dart` on its PATH.
 

@@ -146,11 +146,12 @@ fields:
   pickEffort: String?
   ### Whether Pause all holds it (SPEC §21; shell.md, A handbrake): set as
   ### Pause all starts, for each chat whose agent runs then, and kept while
-  ### it pauses and once it's paused; cleared once its agent is back,
-  ### however it resumes (Resume all, Cancel, its own Resume, your message),
-  ### and when Cancel calls its pause off before its mark. A restart pauses
-  ### each live agent whose chat it holds. Another agent's message to it
-  ### waits and wakes nobody.
+  ### it pauses and once it's paused; cleared as Resume all or Cancel is
+  ### pulled, for every chat it holds at once (S161, rule B), and once its
+  ### agent is back by its own Resume or your message. A restart pauses
+  ### each live agent whose chat it holds while its Pause all's step is
+  ### owed ([pauseMarkOwed]). Another agent's message to it waits and wakes
+  ### nobody.
   inPauseAll: bool, default=false
   ### How its session, brought in, is coming (S100; SPEC §8.5): it waits
   ### where it runs, its agent stopped there once idle or once its turn
@@ -205,11 +206,24 @@ fields:
   ### only from its next compaction: what comes for its agent waits until
   ### that compaction went in (Relaunches), across a restart too. Null for
   ### none owed: a Claude's, a fresh start's, or once it went in. Last but
-  ### one, as a migration adds its column.
+  ### three, as a migration adds its column.
   compactsForRole: DateTime?, scope=serverOnly
   ### Its agent's turn that ended short on a cause Ruddr resumes (S146;
   ### AutoResume): written as it ends, as each resume goes in and as Ruddr
   ### plans the next, and cleared once a later turn gets through, or the
   ### chat is paused, archived or ended. A restart takes it up again. Null
-  ### for none. Last, as a migration adds its column.
+  ### for none. Last but two, as a migration adds its column.
   interruption: Interruption?
+  ### The operation that owns its pause mark (S161, rule B), as
+  ### `<kind>:<id>`, the kind `pause-all`, `resume-all`, `pause` or
+  ### `resume`: the latest Pause all or Resume all that set or cleared
+  ### [inPauseAll], or the latest pause or resume of this chat alone.
+  ### Each step of an operation acts only while it owns the mark. Null
+  ### before any. Last but one, as a migration adds its column.
+  pauseMarkBy: String?
+  ### Whether [pauseMarkBy]'s step for this chat is still owed: from the
+  ### operation taking the mark until the chat is paused, or resumed with
+  ### its terminal adopted or replayed, or its step called off or failed
+  ### for good. A restart takes each owed step up again, and only those.
+  ### Last, as a migration adds its column.
+  pauseMarkOwed: bool, default=false

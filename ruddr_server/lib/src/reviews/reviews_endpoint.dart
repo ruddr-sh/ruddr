@@ -123,4 +123,13 @@ class ReviewsEndpoint extends Endpoint {
     int from,
     int to,
   ) => RuddrServices.reviews.lines(pageId, path, side, from, to);
+
+  /// The code of the file at [path] in review [pageId] (S161): the tokens
+  /// of the lines its changes show at each end, and each change's
+  /// enclosing symbol, read by its language's server as a device shows
+  /// the file, and kept by its blobs, so one shown again is read from
+  /// memory. Null for a binary or generated file, one of no language, or
+  /// one its server can't read.
+  Future<ReviewCode?> code(Session session, int pageId, String path) =>
+      RuddrServices.reviews.code(pageId, path);
 }

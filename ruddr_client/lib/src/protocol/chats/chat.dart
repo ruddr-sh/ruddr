@@ -60,6 +60,8 @@ abstract class Chat
     this.staged,
     this.takesRole,
     this.interruption,
+    this.pauseMarkBy,
+    bool? pauseMarkOwed,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
@@ -68,7 +70,8 @@ abstract class Chat
        launchKept = launchKept ?? false,
        relaunching = relaunching ?? false,
        inPauseAll = inPauseAll ?? false,
-       freshing = freshing ?? false;
+       freshing = freshing ?? false,
+       pauseMarkOwed = pauseMarkOwed ?? false;
 
   factory Chat({
     int? id,
@@ -108,6 +111,8 @@ abstract class Chat
     List<_ib7n3y56.StagedMessage>? staged,
     _ip9uheh9.TakenRole? takesRole,
     _ihnyul6m.Interruption? interruption,
+    String? pauseMarkBy,
+    bool? pauseMarkOwed,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -199,6 +204,10 @@ abstract class Chat
           : _iiuo4gst.Protocol().deserialize<_ihnyul6m.Interruption>(
               jsonSerialization['interruption'],
             ),
+      pauseMarkBy: jsonSerialization['pauseMarkBy'] as String?,
+      pauseMarkOwed: jsonSerialization['pauseMarkOwed'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['pauseMarkOwed']),
     );
   }
 
@@ -347,11 +356,12 @@ abstract class Chat
 
   /// Whether Pause all holds it (SPEC §21; shell.md, A handbrake): set as
   /// Pause all starts, for each chat whose agent runs then, and kept while
-  /// it pauses and once it's paused; cleared once its agent is back,
-  /// however it resumes (Resume all, Cancel, its own Resume, your message),
-  /// and when Cancel calls its pause off before its mark. A restart pauses
-  /// each live agent whose chat it holds. Another agent's message to it
-  /// waits and wakes nobody.
+  /// it pauses and once it's paused; cleared as Resume all or Cancel is
+  /// pulled, for every chat it holds at once (S161, rule B), and once its
+  /// agent is back by its own Resume or your message. A restart pauses
+  /// each live agent whose chat it holds while its Pause all's step is
+  /// owed ([pauseMarkOwed]). Another agent's message to it waits and wakes
+  /// nobody.
   bool inPauseAll;
 
   /// How its session, brought in, is coming (S100; SPEC §8.5): it waits
@@ -391,8 +401,23 @@ abstract class Chat
   /// AutoResume): written as it ends, as each resume goes in and as Ruddr
   /// plans the next, and cleared once a later turn gets through, or the
   /// chat is paused, archived or ended. A restart takes it up again. Null
-  /// for none. Last, as a migration adds its column.
+  /// for none. Last but two, as a migration adds its column.
   _ihnyul6m.Interruption? interruption;
+
+  /// The operation that owns its pause mark (S161, rule B), as
+  /// `<kind>:<id>`, the kind `pause-all`, `resume-all`, `pause` or
+  /// `resume`: the latest Pause all or Resume all that set or cleared
+  /// [inPauseAll], or the latest pause or resume of this chat alone.
+  /// Each step of an operation acts only while it owns the mark. Null
+  /// before any. Last but one, as a migration adds its column.
+  String? pauseMarkBy;
+
+  /// Whether [pauseMarkBy]'s step for this chat is still owed: from the
+  /// operation taking the mark until the chat is paused, or resumed with
+  /// its terminal adopted or replayed, or its step called off or failed
+  /// for good. A restart takes each owed step up again, and only those.
+  /// Last, as a migration adds its column.
+  bool pauseMarkOwed;
 
   /// Returns a shallow copy of this [Chat]
   /// with some or all fields replaced by the given arguments.
@@ -436,6 +461,8 @@ abstract class Chat
         const _isc.$UndefinedList<_ib7n3y56.StagedMessage>(),
     _ip9uheh9.TakenRole? takesRole = const _UndefinedChat$takesRole(),
     _ihnyul6m.Interruption? interruption = const _UndefinedChat$interruption(),
+    String? pauseMarkBy,
+    bool? pauseMarkOwed,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -479,6 +506,8 @@ abstract class Chat
         'staged': staged?.toJson(valueToJson: (v) => v.toJson()),
       if (takesRole != null) 'takesRole': takesRole?.toJson(),
       if (interruption != null) 'interruption': interruption?.toJson(),
+      if (pauseMarkBy != null) 'pauseMarkBy': pauseMarkBy,
+      'pauseMarkOwed': pauseMarkOwed,
     };
   }
 
@@ -525,6 +554,8 @@ abstract class Chat
       if (takesRole != null) 'takesRole': takesRole?.toJsonForProtocol(),
       if (interruption != null)
         'interruption': interruption?.toJsonForProtocol(),
+      if (pauseMarkBy != null) 'pauseMarkBy': pauseMarkBy,
+      'pauseMarkOwed': pauseMarkOwed,
     };
   }
 
@@ -585,6 +616,8 @@ class _ChatImpl extends Chat {
     List<_ib7n3y56.StagedMessage>? staged,
     _ip9uheh9.TakenRole? takesRole,
     _ihnyul6m.Interruption? interruption,
+    String? pauseMarkBy,
+    bool? pauseMarkOwed,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -623,6 +656,8 @@ class _ChatImpl extends Chat {
          staged: staged,
          takesRole: takesRole,
          interruption: interruption,
+         pauseMarkBy: pauseMarkBy,
+         pauseMarkOwed: pauseMarkOwed,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -668,6 +703,8 @@ class _ChatImpl extends Chat {
         const _isc.$UndefinedList<_ib7n3y56.StagedMessage>(),
     _ip9uheh9.TakenRole? takesRole = const _UndefinedChat$takesRole(),
     _ihnyul6m.Interruption? interruption = const _UndefinedChat$interruption(),
+    Object? pauseMarkBy = _Undefined,
+    bool? pauseMarkOwed,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -719,6 +756,8 @@ class _ChatImpl extends Chat {
       interruption: interruption is _isc.UndefinedSentinel
           ? this.interruption?.copyWith()
           : interruption,
+      pauseMarkBy: pauseMarkBy is String? ? pauseMarkBy : this.pauseMarkBy,
+      pauseMarkOwed: pauseMarkOwed ?? this.pauseMarkOwed,
     );
   }
 }

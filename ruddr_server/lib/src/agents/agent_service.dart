@@ -40,9 +40,18 @@ typedef LiveLine = ({int chatId, ChatItem line});
 
 /// Runs [action] with a database session, and closes it if it opened one.
 typedef WithSession =
-    Future<T> Function<T>(
-      Future<T> Function(Session session) action,
-    );
+    Future<T> Function<T>(Future<T> Function(Session session) action);
+
+/// A chat's row as it changed ([AgentService.chatChanges]), or, [gone],
+/// its last row as it was deleted (S161).
+final class ChatChange {
+  const ChatChange(this.chat, {this.gone = false});
+
+  final Chat chat;
+
+  /// Whether the chat was deleted: it's no longer in [AgentService.chats].
+  final bool gone;
+}
 
 /// The chats' agents (SPEC §5.3, §8, §9.6): launch, send, interrupt and stop
 /// through hc, the chat rows, and the fleet as the apps see it.
@@ -201,8 +210,9 @@ final class AgentService {
   final _adopting = <int>{};
 
   /// Each chat row as it changes outside the fleet: kept by a launch hc
-  /// lost the answer to, given its terminal, or ended.
-  final _chatChanges = StreamController<Chat>.broadcast(sync: true);
+  /// lost the answer to, given its terminal, or ended; and each chat
+  /// deleted, as gone (S161).
+  final _chatChanges = StreamController<ChatChange>.broadcast(sync: true);
 
   /// Each chat's messages waiting for its agent (§6, §21), oldest first, as
   /// their rows keep them: a new chat's first message, typed once its
@@ -1616,10 +1626,8 @@ final class AgentService {
 
   /// Stores [text] as [chatId]'s draft once the chat's writes before it
   /// are done, as [setDraft] says.
-  Future<ChatDraft> _writeDraft(int chatId, String text) => _changeBox(
-    chatId,
-    (chat, _, _) => (text: text, staged: chat.staged),
-  );
+  Future<ChatDraft> _writeDraft(int chatId, String text) =>
+      _changeBox(chatId, (chat, _, _) => (text: text, staged: chat.staged));
 
   /// Changes chat [chatId]'s box, its draft and its staged messages (§6;
   /// S118), once the chat's changes before it are stored: [change] gives
@@ -1787,13 +1795,14 @@ final class AgentService {
   }
 
   void _announce(Chat chat) {
-    if (!_chatChanges.isClosed) _chatChanges.add(chat);
+    if (!_chatChanges.isClosed) _chatChanges.add(ChatChange(chat));
   }
 
   /// Each chat row as it changes outside the fleet: kept by a launch whose
   /// answer hc lost, given its terminal, or ended (§12.3), or detached
-  /// from its team (S67).
-  Stream<Chat> get chatChanges => _chatChanges.stream;
+  /// from its team (S67); and each chat deleted ([forget]), as gone, its
+  /// last row, once it's out of [chats] (S161).
+  Stream<ChatChange> get chatChanges => _chatChanges.stream;
 
   /// Creates the chat row and starts its agent (§8). Returns once hc runs it;
   /// readiness follows on the fleet.
@@ -2399,12 +2408,7 @@ final class AgentService {
     if (session != null) {
       final failure = await _loadOf(terminal, request.kind, session);
       if (failure != null) {
-        await _notLoaded(
-          chat,
-          terminal.address,
-          failure,
-          shown: shown,
-        );
+        await _notLoaded(chat, terminal.address, failure, shown: shown);
         throw failure;
       }
     }
@@ -3482,10 +3486,8 @@ final class AgentService {
 
   /// A wait's next look, [sessionPoll] from now, or at once as the server
   /// stops.
-  Future<void> _poll() => Future.any([
-    Future<void>.delayed(sessionPoll),
-    _stopping.future,
-  ]);
+  Future<void> _poll() =>
+      Future.any([Future<void>.delayed(sessionPoll), _stopping.future]);
 
   /// Waits until [member]'s coordinator's agent is in (S100), the member
   /// coming in to [chatId] meanwhile.
@@ -3740,6 +3742,13 @@ final class AgentService {
         compactsForRole: owed,
       );
       _announce(_chats[chatId]!);
+      // A resume's step ends as its terminal joins (S161, rule B).
+      if (resumed) {
+        if (_chats[chatId]?.pauseMarkBy case final by?
+            when isResumeOperation(by)) {
+          await retirePauseMark(chatId, by);
+        }
+      }
       if (resumed) await _resumedNow(chatId);
       if (fresh) await _freshNow(chatId);
       // A terminal that ended meanwhile ends the chat again: the row's end
@@ -3835,11 +3844,7 @@ final class AgentService {
         : null;
     // Both calls go to hc now, the key first; then their answers.
     final stopped = interrupt
-        ? _inLane(
-            agentId,
-            startsTurn: false,
-            () => gateway.interrupt(agentId),
-          )
+        ? _inLane(agentId, startsTurn: false, () => gateway.interrupt(agentId))
         : null;
     final typed = _inLane(
       agentId,
@@ -3996,11 +4001,8 @@ final class AgentService {
     final done = chat.copyWith(compactsForRole: null);
     try {
       await withSession(
-        (db) => Chat.db.updateRow(
-          db,
-          done,
-          columns: (t) => [t.compactsForRole],
-        ),
+        (db) =>
+            Chat.db.updateRow(db, done, columns: (t) => [t.compactsForRole]),
       );
     } on Object catch (error) {
       // Owed on disk still: a restart compacts it again, which does no
@@ -4014,11 +4016,8 @@ final class AgentService {
       // on disk too.
       try {
         await withSession(
-          (db) => Chat.db.updateRow(
-            db,
-            now,
-            columns: (t) => [t.compactsForRole],
-          ),
+          (db) =>
+              Chat.db.updateRow(db, now, columns: (t) => [t.compactsForRole]),
         );
       } on Object catch (error) {
         _log('could not keep chat $chatId\'s role compaction: $error');
@@ -4906,6 +4905,9 @@ final class AgentService {
       }
       _log('forgot chat ${chat.id}');
       _typeWaitingOn(chat.id!);
+      if (!_chatChanges.isClosed) {
+        _chatChanges.add(ChatChange(chat, gone: true));
+      }
     }
   }
 
@@ -4974,22 +4976,18 @@ final class AgentService {
           where: (t) => t.chatId.inSet(ids),
           transaction: tx,
         );
-        await Chat.db.update(
-          db,
-          [
-            for (final chat in chats)
-              Chat(
-                id: chat.id,
-                agentKind: chat.agentKind,
-                cwd: chat.cwd,
-                createdAt: chat.createdAt,
-                projectId: chat.projectId,
-                endedAt: chat.endedAt ?? at,
-                deletedAt: at,
-              ),
-          ],
-          transaction: tx,
-        );
+        await Chat.db.update(db, [
+          for (final chat in chats)
+            Chat(
+              id: chat.id,
+              agentKind: chat.agentKind,
+              cwd: chat.cwd,
+              createdAt: chat.createdAt,
+              projectId: chat.projectId,
+              endedAt: chat.endedAt ?? at,
+              deletedAt: at,
+            ),
+        ], transaction: tx);
       }),
     );
   }
@@ -5244,11 +5242,7 @@ final class AgentService {
   /// transcript tells them. From then on its resumes and relaunches pass
   /// them (§8.5), and its row says them. What a session started with its
   /// model or its effort unnamed first names is its agent's own (S98).
-  void runsOnRead(
-    int chatId, {
-    required String model,
-    required String effort,
-  }) {
+  void runsOnRead(int chatId, {required String model, required String effort}) {
     final chat = _chats[chatId];
     if (chat == null || chat.endedAt != null) return;
     _toldOwn(chat, model: model, effort: effort);
@@ -5584,10 +5578,38 @@ final class AgentService {
   /// When hc's answer is lost, the chat stays paused until hc reports its
   /// terminal, as a launch's does (§12.3).
   ///
+  ///
+  /// It's an operation on the chat's pause mark (S161, rule B;
+  /// Chat.pauseMarkBy): [by]'s step, Resume all's, which took the mark
+  /// already; else one of its own, which takes it, calling off any pause
+  /// Pause all has under way there. Pause all's hold on the chat ends once
+  /// its agent is back (SPEC §21), at once for one still running; one that
+  /// fails for good stays paused and held. The mark is retired as the
+  /// resume ends, back or failed for good, while [by] still owns it. One
+  /// whose answer hc lost goes on, owed, until its terminal joins.
+  ///
   /// Throws [AgentException]: `notFound` for a chat that isn't this
-  /// server's; `stopped` for one that ended, or has no session to resume;
-  /// and what hc refuses.
-  Future<AgentView> resume(int chatId) {
+  /// server's; `stopped` for one that ended, or has no session to resume,
+  /// or whose mark a pause took meanwhile; and what hc refuses.
+  Future<AgentView> resume(int chatId, {String? by}) async {
+    final operation = by ?? newPauseOperation('resume');
+    final taken = by == null ? takePauseMarks([chatId], by: operation) : null;
+    final resumed = _resumeOnce(chatId);
+    try {
+      await taken;
+      final agent = await resumed;
+      await retirePauseMark(chatId, operation);
+      return agent;
+    } on Object {
+      if (!(_chats[chatId]?.resuming ?? false)) {
+        await retirePauseMark(chatId, operation);
+      }
+      rethrow;
+    }
+  }
+
+  /// [chatId]'s resume, shared with the one under way.
+  Future<AgentView> _resumeOnce(int chatId) {
     if (_resumes[chatId] case final going?) return going;
     final resumed = _resume(chatId);
     _resumes[chatId] = resumed;
@@ -5615,15 +5637,35 @@ final class AgentService {
         message: 'no chat $chatId',
       );
     }
+    // Its mark as it starts: a pause taking it later stops it (S161).
+    final since = chat.pauseMarkBy;
     if (chat.pausing) {
-      // Its pause ends first.
+      // Its pause ends first, or its chat goes (S161).
       await chatChanges
-          .where((changed) => changed.id == chatId && !changed.pausing)
+          .where(
+            (changed) =>
+                changed.chat.id == chatId &&
+                (changed.gone || !changed.chat.pausing),
+          )
           .first
-          .timeout(stopWait * 3, onTimeout: () => _chats[chatId]!);
-      chat = _chats[chatId]!;
+          .timeout(
+            stopWait * 3,
+            onTimeout: () => ChatChange(_chats[chatId] ?? chat!),
+          );
+      final now = _chats[chatId];
+      if (now == null) {
+        throw AgentException(
+          kind: AgentErrorKind.notFound,
+          message: 'no chat $chatId',
+        );
+      }
+      chat = now;
     }
-    if (agentOf(chatId) case final agent? when agent.live) return agent;
+    if (agentOf(chatId) case final agent? when agent.live) {
+      // Back already: Pause all no longer holds it (SPEC §21; S161).
+      await _letGoOfPauseAll(chatId);
+      return agent;
+    }
     final session = chat.sessionId;
     // Started fresh, it needs no session, and an ended chat starts too
     // (S101).
@@ -5634,8 +5676,9 @@ final class AgentService {
         message: 'chat $chatId isn\'t paused: nothing to resume',
       );
     }
+    checkPauseMark(chatId, since, resuming: true);
     // One resume runs: a mark that stands is replayed (§21, §8.5).
-    if (chat.resuming) return _replayResume(chat, session);
+    if (chat.resuming) return _replayResume(chat, session, since);
     _launching.add(chatId);
     final marked = chat.copyWith(resuming: true);
     try {
@@ -5658,7 +5701,11 @@ final class AgentService {
   /// shows none, and for Claude no live process's record names [session],
   /// the same launch runs again. Throws [AgentException] `running` for a
   /// Claude session a process may still run.
-  Future<AgentView> _replayResume(Chat chat, String? session) async {
+  Future<AgentView> _replayResume(
+    Chat chat,
+    String? session,
+    String? since,
+  ) async {
     final chatId = chat.id!;
     HcTerminal? reported() =>
         _reportedFor(chatId) ??
@@ -5682,6 +5729,7 @@ final class AgentService {
     }
     // Read again with nothing awaited before the run.
     if (reported() case final terminal?) return _joined(terminal, chatId);
+    checkPauseMark(chatId, since, resuming: true);
     _log('chat $chatId\'s resume had no terminal in hc: running it again');
     _launching.add(chatId);
     return _runResume(chatId, session);
@@ -5886,11 +5934,8 @@ final class AgentService {
     final resumed = pause.copyWith(resumedAt: _now().toUtc());
     try {
       await withSession(
-        (db) => ChatPause.db.updateRow(
-          db,
-          resumed,
-          columns: (t) => [t.resumedAt],
-        ),
+        (db) =>
+            ChatPause.db.updateRow(db, resumed, columns: (t) => [t.resumedAt]),
       );
     } on Object catch (error) {
       _log('could not record chat $chatId\'s resume: $error');
@@ -5940,12 +5985,7 @@ final class AgentService {
       );
     }
     if (caller == null) {
-      if (_holdWaking(
-            chatId,
-            text,
-            images: images,
-            keepsDraft: keepsDraft,
-          )
+      if (_holdWaking(chatId, text, images: images, keepsDraft: keepsDraft)
           case final held?) {
         return held;
       }
@@ -6355,28 +6395,122 @@ final class AgentService {
     }
   }
 
-  /// Marks the chats [chatIds] held by Pause all, or with [on] false no
-  /// longer (S95; Chat.inPauseAll): each row written, then told.
-  Future<void> holdInPauseAll(
+  /// Pause all no longer holds chat [chatId] (Chat.inPauseAll), its agent
+  /// back: its row written, then told.
+  Future<void> _letGoOfPauseAll(int chatId) async {
+    final chat = _chats[chatId];
+    if (chat == null || !chat.inPauseAll) return;
+    await withSession(
+      (db) => Chat.db.updateRow(
+        db,
+        chat.copyWith(inPauseAll: false),
+        columns: (t) => [t.inPauseAll],
+      ),
+    );
+    // Only the mark: any other write may have changed the row meanwhile.
+    if (_chats[chatId] case final current?) {
+      _chats[chatId] = current.copyWith(inPauseAll: false);
+      _announce(_chats[chatId]!);
+    }
+  }
+
+  /// A new operation on the chats' pause marks (S161, rule B;
+  /// Chat.pauseMarkBy), as `<kind>:<id>`: [kind] `pause-all`,
+  /// `resume-all`, `pause` or `resume`, its id unique across restarts.
+  String newPauseOperation(String kind) =>
+      '$kind:${_secure.nextInt(1 << 32).toRadixString(36)}'
+      '${_secure.nextInt(1 << 32).toRadixString(36)}';
+
+  /// Whether [operation] resumes: Resume all's, or a chat's own resume.
+  static bool isResumeOperation(String operation) =>
+      operation.startsWith('resume:') || operation.startsWith('resume-all:');
+
+  /// Whether operation [by] owns chat [chatId]'s pause mark, its step there
+  /// still owed (S161, rule B).
+  bool owesPause(int chatId, String by) {
+    final chat = _chats[chatId];
+    return chat != null && chat.pauseMarkBy == by && chat.pauseMarkOwed;
+  }
+
+  /// Throws [AgentException] `stopped` once an operation of the other kind
+  /// took chat [chatId]'s pause mark since it stood at [since] (S161, rule
+  /// B): a pause under way, or with [resuming] a resume, stops before its
+  /// next effect. One of its own kind shares it, and it goes on.
+  void checkPauseMark(int chatId, String? since, {required bool resuming}) {
+    if (pauseMarkTurned(chatId, since, resuming: resuming)) {
+      throw AgentException(
+        kind: AgentErrorKind.stopped,
+        message:
+            'chat $chatId\'s ${resuming ? 'resume' : 'pause'} was called off '
+            'by ${_chats[chatId]?.pauseMarkBy}',
+      );
+    }
+  }
+
+  /// Whether an operation of the other kind took chat [chatId]'s pause
+  /// mark since it stood at [since], as [checkPauseMark] reads it.
+  bool pauseMarkTurned(int chatId, String? since, {required bool resuming}) {
+    final owner = _chats[chatId]?.pauseMarkBy;
+    if (owner == null || owner == since) return false;
+    return isResumeOperation(owner) != resuming;
+  }
+
+  /// Operation [by] takes the pause marks of the chats [chatIds], its step
+  /// owed on each (S161, rule B; Chat.pauseMarkBy), in one write; with
+  /// [held], Pause all's hold too (Chat.inPauseAll). Each row is told.
+  Future<void> takePauseMarks(
     Iterable<int> chatIds, {
-    required bool on,
+    required String by,
+    bool? held,
   }) async {
     await _readBoth();
-    for (final chatId in chatIds) {
-      final chat = _chats[chatId];
-      if (chat == null || chat.inPauseAll == on) continue;
-      await withSession(
-        (db) => Chat.db.updateRow(
-          db,
-          chat.copyWith(inPauseAll: on),
-          columns: (t) => [t.inPauseAll],
-        ),
-      );
-      // Only the mark: any other write may have changed the row meanwhile.
+    final ids = {
+      for (final chatId in chatIds)
+        if (_chats.containsKey(chatId)) chatId,
+    };
+    if (ids.isEmpty) return;
+    await withSession(
+      (db) => Chat.db.updateWhere(
+        db,
+        columnValues: (t) => [
+          t.pauseMarkBy(by),
+          t.pauseMarkOwed(true),
+          if (held != null) t.inPauseAll(held),
+        ],
+        where: (t) => t.id.inSet(ids),
+      ),
+    );
+    // Only the marks: any other write may have changed the rows meanwhile.
+    for (final chatId in ids) {
       if (_chats[chatId] case final current?) {
-        _chats[chatId] = current.copyWith(inPauseAll: on);
+        _chats[chatId] = current.copyWith(
+          pauseMarkBy: by,
+          pauseMarkOwed: true,
+          inPauseAll: held ?? current.inPauseAll,
+        );
         _announce(_chats[chatId]!);
       }
+    }
+  }
+
+  /// Retires operation [by]'s pause mark on chat [chatId], its step there
+  /// ended (S161, rule B): only while [by] owns it, in the write too, so a
+  /// newer operation's mark always stands. The row is told. Once the
+  /// service stops, none is: a step its stop cut short stays owed, for the
+  /// next start to take up.
+  Future<void> retirePauseMark(int chatId, String by) async {
+    if (_closed || !owesPause(chatId, by)) return;
+    await withSession(
+      (db) => Chat.db.updateWhere(
+        db,
+        columnValues: (t) => [t.pauseMarkOwed(false)],
+        where: (t) => t.id.equals(chatId) & t.pauseMarkBy.equals(by),
+      ),
+    );
+    if (_chats[chatId] case final current?
+        when current.pauseMarkBy == by && current.pauseMarkOwed) {
+      _chats[chatId] = current.copyWith(pauseMarkOwed: false);
+      _announce(_chats[chatId]!);
     }
   }
 
@@ -6384,11 +6518,7 @@ final class AgentService {
   /// under [to] (S129; a project's rename, its folder moved): the rows
   /// written in one transaction, then told; [only], when given, limits it
   /// to those chats. Returns the chats it moved.
-  Future<List<int>> moveFolder(
-    String from,
-    String to, {
-    Set<int>? only,
-  }) async {
+  Future<List<int>> moveFolder(String from, String to, {Set<int>? only}) async {
     await _readBoth();
     bool inside(String folder) =>
         folder == from || folder.startsWith(from == '/' ? '/' : '$from/');
@@ -6815,9 +6945,7 @@ final class AgentService {
                 '$error',
               );
             } else {
-              _log(
-                'lost hc\'s answer to chat $chatId\'s held message: $error',
-              );
+              _log('lost hc\'s answer to chat $chatId\'s held message: $error');
             }
             if (unsent) {
               await _setHeld(message, HeldState.waiting);
@@ -7306,9 +7434,7 @@ final class AgentService {
     final chatId = place.chatId;
     final HeldMessage message;
     try {
-      message = await withSession(
-        (db) => HeldMessage.db.insertRow(db, place),
-      );
+      message = await withSession((db) => HeldMessage.db.insertRow(db, place));
     } on Object {
       _leave(place);
       rethrow;
@@ -7820,10 +7946,7 @@ final class AgentService {
     return [
       (chatId: chatId, line: line()),
       if (chat?.coordinatorChatId case final coordinator?)
-        (
-          chatId: coordinator,
-          line: line(name: chat!.memberName, to: chatId),
-        ),
+        (chatId: coordinator, line: line(name: chat!.memberName, to: chatId)),
     ];
   }
 
@@ -7841,10 +7964,8 @@ final class AgentService {
               if (shown.chatId == chatId) shown.line,
   ]..sort((a, b) => a.at.compareTo(b.at));
 
-  FleetEvent _snapshot() => FleetEvent(
-    kind: FleetEventKind.snapshot,
-    agents: _views.values.toList(),
-  );
+  FleetEvent _snapshot() =>
+      FleetEvent(kind: FleetEventKind.snapshot, agents: _views.values.toList());
 
   static bool _same(AgentView a, AgentView b) =>
       jsonEncode(a.toJson()) == jsonEncode(b.toJson());

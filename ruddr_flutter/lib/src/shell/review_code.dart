@@ -697,6 +697,7 @@ class ReviewCode extends StatefulWidget {
     this.taken,
     this.noting = false,
     this.onRinged,
+    this.onShown,
     this.language = CodeLanguage.none,
     this.onName,
     this.onLink,
@@ -730,6 +731,10 @@ class ReviewCode extends StatefulWidget {
   final List<double> offsets;
 
   /// What the code's language reads of it: its tokens and its symbols.
+  /// Each row's file's path as the row is built, shown (S161): a review
+  /// asks its code then, as the server reads it only for files shown.
+  final ValueChanged<String>? onShown;
+
   final CodeLanguage language;
   final ScrollController scroll;
   final Set<String> marked;
@@ -1264,10 +1269,13 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
                   // go.
                   findChildIndexCallback: (key) =>
                       key is ValueKey<Object> ? places[key.value] : null,
-                  itemBuilder: (context, index) => KeyedSubtree(
-                    key: ValueKey<Object>(rows[index].id),
-                    child: _drawnRow(rows[index], taken),
-                  ),
+                  itemBuilder: (context, index) {
+                    widget.onShown?.call(rows[index].file.path);
+                    return KeyedSubtree(
+                      key: ValueKey<Object>(rows[index].id),
+                      child: _drawnRow(rows[index], taken),
+                    );
+                  },
                 ),
               ),
               // The name the hover is on, which it floats under (A102).
@@ -2052,12 +2060,17 @@ class ReviewPhoneCode extends StatelessWidget {
     this.bright,
     this.taken,
     this.list,
+    this.onShown,
     this.language = CodeLanguage.none,
   });
 
   /// What the code's language reads of it: its tokens and its symbols, as
   /// the desktop's code takes them.
   final CodeLanguage language;
+
+  /// Each row's file's path as the row is built, shown (S161): a review
+  /// asks its code then, as the server reads it only for files shown.
+  final ValueChanged<String>? onShown;
 
   final List<CodeRow> rows;
   final ScrollController scroll;
@@ -2134,10 +2147,13 @@ class ReviewPhoneCode extends StatelessWidget {
           // Each row's element follows it as rows above it come and go.
           findChildIndexCallback: (key) =>
               key is ValueKey<Object> ? places[key.value] : null,
-          itemBuilder: (context, index) => KeyedSubtree(
-            key: ValueKey<Object>(rows[index].id),
-            child: _drawnRow(rows[index], indent),
-          ),
+          itemBuilder: (context, index) {
+            onShown?.call(rows[index].file.path);
+            return KeyedSubtree(
+              key: ValueKey<Object>(rows[index].id),
+              child: _drawnRow(rows[index], indent),
+            );
+          },
         ),
       ),
     );

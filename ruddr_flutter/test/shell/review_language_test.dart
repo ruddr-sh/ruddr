@@ -74,6 +74,19 @@ void main() {
 
       testWidgets(
         "when it opens, "
+        "then the review tells the backend the picker is shown, for its language's code to be read (S161).",
+        (tester) async {
+          await openPicker(tester, backend);
+
+          expect(
+            backend.reviewFilesShown,
+            contains('${ReviewPage.id.value} ${ReviewPage.picker}'),
+          );
+        },
+      );
+
+      testWidgets(
+        "when it opens, "
         "then line 12 draws its keyword in the keywords' colour already, as Dart's grammar reads it.",
         (tester) async {
           await openPicker(tester, backend);

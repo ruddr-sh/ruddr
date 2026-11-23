@@ -28,6 +28,7 @@ final class Language {
     this.environment = const {},
     this.initializationOptions = const {},
     this.untracked = const {},
+    this.configuration = const [],
   });
 
   /// Its id, as the settings file's `languages` names it, and as LSP names
@@ -57,6 +58,12 @@ final class Language {
   /// head's do.
   final Map<String, Untracked> untracked;
 
+  /// What its server analyzes a package again by when it changes, each a
+  /// file's name in a file's folder or one above it, as Dart's
+  /// `pubspec.lock` and `.dart_tool/package_config.json` (S161): a file's
+  /// tokens kept from before are read again once one of them moved.
+  final List<String> configuration;
+
   /// The id LSP names the file at [path] by: its ending's in
   /// [documentIds], else [id].
   String documentIdOf(String path) {
@@ -66,12 +73,13 @@ final class Language {
     return id;
   }
 
-  /// This language with its files' [extensions], its server's [command]
-  /// or its [environment] instead, each when given.
+  /// This language with its files' [extensions], its server's [command],
+  /// its [environment] or its [configuration] instead, each when given.
   Language copyWith({
     List<String>? extensions,
     List<String>? command,
     Map<String, String>? environment,
+    List<String>? configuration,
   }) => Language(
     id: id,
     extensions: extensions ?? this.extensions,
@@ -80,6 +88,7 @@ final class Language {
     environment: environment ?? this.environment,
     initializationOptions: initializationOptions,
     untracked: untracked,
+    configuration: configuration ?? this.configuration,
   );
 }
 
@@ -112,6 +121,7 @@ final class Languages {
       'flutterOutline': false,
     },
     untracked: {'.dart_tool/package_config.json': movedPackageConfig},
+    configuration: ['pubspec.lock', '.dart_tool/package_config.json'],
   );
 
   /// A Dart package config ([text], read at [from]) as a review's base
@@ -190,6 +200,7 @@ final class Languages {
       '.cjs': 'javascript',
       '.jsx': 'javascriptreact',
     },
+    configuration: ['package-lock.json', 'tsconfig.json'],
   );
 
   /// Python, by Pyright's server.
@@ -197,16 +208,23 @@ final class Languages {
     id: 'python',
     extensions: ['.py', '.pyi'],
     command: ['pyright-langserver', '--stdio'],
+    configuration: ['pyproject.toml', 'pyrightconfig.json'],
   );
 
   /// Go, by its own server, as `go install` puts it in `~/go/bin`.
-  static const go = Language(id: 'go', extensions: ['.go'], command: ['gopls']);
+  static const go = Language(
+    id: 'go',
+    extensions: ['.go'],
+    command: ['gopls'],
+    configuration: ['go.mod', 'go.sum'],
+  );
 
   /// Rust, by rust-analyzer, as rustup puts it in `~/.cargo/bin`.
   static const rust = Language(
     id: 'rust',
     extensions: ['.rs'],
     command: ['rust-analyzer'],
+    configuration: ['Cargo.lock'],
   );
 
   /// C, C++ and Objective-C, by clangd, which reads each by its id.
@@ -226,6 +244,7 @@ final class Languages {
     ],
     command: ['clangd'],
     documentIds: {'.c': 'c', '.m': 'objective-c', '.mm': 'objective-cpp'},
+    configuration: ['compile_commands.json'],
   );
 
   /// Swift, by its toolchain's server, as Xcode's puts it in `/usr/bin`.

@@ -546,6 +546,7 @@ class ReviewState {
     this.files = const [],
     this.commits = const [],
     this.changed = const {},
+    this.resolvedBases = const {},
   });
 
   final String head;
@@ -564,6 +565,11 @@ class ReviewState {
   /// Your notes whose lines a later head changed, by id, as `n3`.
   final Set<String> changed;
 
+  /// The bases the server has exported now, by their folders' commit keys
+  /// (S161, rule A): a file's code read with its base unresolved goes
+  /// stale once its base is named here.
+  final Set<String> resolvedBases;
+
   @override
   bool operator ==(Object other) =>
       other is ReviewState &&
@@ -573,7 +579,8 @@ class ReviewState {
       listEquals(other.since, since) &&
       listEquals(other.files, files) &&
       listEquals(other.commits, commits) &&
-      setEquals(other.changed, changed);
+      setEquals(other.changed, changed) &&
+      setEquals(other.resolvedBases, resolvedBases);
 
   @override
   int get hashCode => Object.hash(
@@ -584,6 +591,7 @@ class ReviewState {
     Object.hashAll(files),
     Object.hashAll(commits),
     Object.hashAllUnordered(changed),
+    Object.hashAllUnordered(resolvedBases),
   );
 }
 

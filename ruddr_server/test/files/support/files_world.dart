@@ -4,6 +4,7 @@ import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/files/files_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/languages/language_server.dart';
+import 'package:ruddr_server/src/languages/language_servers.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/reviews/review_git.dart';
@@ -20,14 +21,15 @@ import '../../units/support/unit_world.dart' show HeldTimers;
 /// and Files (S132), as `run` wires them: who works in a worktree from the
 /// chats' transcripts (S130), its notes threads of its chats, their images
 /// kept in [images], each saved at 10:00 UTC on 2026-11-20. Files' quiet
-/// timers are held until the test fires them. Stopped after the test or
-/// group that started it.
+/// timers, and its language servers' (S161), are held until the test fires
+/// them. Stopped after the test or group that started it.
 final class FilesWorld {
   FilesWorld._(
     this.chats,
     this.threads,
     this.files,
     this.timers,
+    this.serverTimers,
     this.images,
   );
 
@@ -37,6 +39,9 @@ final class FilesWorld {
 
   /// Files' timers: each worktree's quiet.
   final HeldTimers timers;
+
+  /// Its language servers' timers: each server's quiet (S161).
+  final HeldTimers serverTimers;
 
   /// The folder your messages' images are kept in.
   final String images;
@@ -83,13 +88,21 @@ final class FilesWorld {
     );
     addTearDown(() => threads!.close());
     final timers = HeldTimers();
+    final serverTimers = HeldTimers();
+    // Files' and the reviews' one pool, stopped after Files.
+    final servers = LanguageServers(
+      languages: languages,
+      timer: serverTimers.create,
+      serve: serve == null ? null : (language, root) => serve(language, [root]),
+    );
+    addTearDown(servers.close);
     late final FilesWorld world;
     final files = FilesService(
       withSession: chats.withSession,
       agents: chats.agents,
       threads: threads!,
       languages: languages,
-      serve: serve,
+      servers: servers,
       chatWork: chats.transcripts.work,
       wslDistro: wslDistro,
       git: ReviewGit(environment: scratchGit),
@@ -97,7 +110,14 @@ final class FilesWorld {
       log: (line) => world.logLines.add(line),
     );
     addTearDown(files.close);
-    return world = FilesWorld._(chats, threads!, files, timers, images);
+    return world = FilesWorld._(
+      chats,
+      threads!,
+      files,
+      timers,
+      serverTimers,
+      images,
+    );
   }
 
   /// A chat started in [cwd], in its folder's project, its agent idle.
@@ -210,6 +230,12 @@ final class _NotedServer implements LanguageServer {
     _noted('hover', uri);
     return _server.hoverAt(uri, position);
   }
+
+  @override
+  Future<void> serveFolder(String folder) => _server.serveFolder(folder);
+
+  @override
+  Future<void> leaveFolder(String folder) => _server.leaveFolder(folder);
 
   @override
   Future<void> stop() => _server.stop();

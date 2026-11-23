@@ -99,6 +99,8 @@ import 'package:ruddr_server/src/generated/projects/project_view.dart'
     as _i5opgst2;
 import 'package:ruddr_server/src/generated/reviews/review_change.dart'
     as _ivs132f8;
+import 'package:ruddr_server/src/generated/reviews/review_code.dart'
+    as _i2y0rml6;
 import 'package:ruddr_server/src/generated/reviews/review_event.dart'
     as _ivwqees2;
 import 'package:ruddr_server/src/generated/reviews/review_lines.dart'
@@ -5391,6 +5393,41 @@ class _ReviewsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_inhllwl4.ReviewLines>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i2y0rml6.ReviewCode?> code(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String path,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'code',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'code',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'path': path,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i2y0rml6.ReviewCode?>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

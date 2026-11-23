@@ -29,16 +29,20 @@ void main() {
 
     /// A Files world on Files' endpoint, its language sled, served by the
     /// fake server writing its lines to [log], holding a document's tokens
-    /// as [tokensHeld] says when given; and app, its commit on main holding
-    /// [files], in a chat's project. Returns app and its project.
+    /// as [tokensHeld] says when given, each call on a document logged with
+    /// [logAsks]; and app, its commit on main holding [files], in a chat's
+    /// project. Returns app and its project.
     Future<(String, int)> filesOn(
       String log, {
       required Map<String, String> files,
       ({String text, String gate})? tokensHeld,
+      bool logAsks = false,
     }) async {
       final world = await FilesWorld.start(
         sessionBuilder,
-        languages: Languages([sledLanguage(log, tokensHeld: tokensHeld)]),
+        languages: Languages([
+          sledLanguage(log, tokensHeld: tokensHeld, logAsks: logAsks),
+        ]),
       );
       RuddrServices.files = world.files;
       addTearDown(() => RuddrServices.files = null);
@@ -74,6 +78,85 @@ void main() {
       addTearDown(() => scratch.delete(recursive: true));
       return '${scratch.path}/$name';
     }
+
+    group(
+      'Given app, its lib/a.sled and lib/b.sled, sled served by the fake server, logging what it\'s asked, the app watching app\'s tree, and both files\' tokens read once (S161),',
+      () {
+        late String log;
+        late String app;
+        late int projectId;
+        late String aHash;
+
+        /// [path]'s tokens by [hash], as the app asks them.
+        Future<void> tokensOf(String path, String hash) =>
+            endpoints.files.tokens(sessionBuilder, projectId, app, path, hash);
+
+        setUpAll(() async {
+          log = await scratchFile('server.log');
+          (app, projectId) = await filesOn(
+            log,
+            files: {
+              'lib/a.sled': 'fn brake(speed) {\n  return slow(speed)\n}\n',
+              'lib/b.sled': 'fn slow(grip) {\n  return 1\n}\n',
+            },
+            logAsks: true,
+          );
+          final events = <FilesTreeEvent>[];
+          final watching = endpoints.files
+              .watchFilesTree(sessionBuilder, projectId, app)
+              .listen(events.add);
+          addTearDown(watching.cancel);
+          await until(() => events.isNotEmpty);
+          for (final path in ['lib/a.sled', 'lib/b.sled']) {
+            final file = await endpoints.files.file(
+              sessionBuilder,
+              projectId,
+              app,
+              path,
+            );
+            if (path == 'lib/a.sled') aHash = file.hash!;
+            await tokensOf(path, file.hash!);
+          }
+        });
+
+        group(
+          'when lib/b.sled is written anew, its server given its new text, and the app asks lib/a.sled\'s tokens again by its hash,',
+          () {
+            late int asked;
+
+            setUpAll(() async {
+              final b = Uri.file('$app/lib/b.sled').toString();
+              await File(
+                '$app/lib/b.sled',
+              ).writeAsString('fn slow(grip) {\n  return 2\n}\n');
+              await until(
+                () => serverLines(log).any(
+                  (line) =>
+                      line.startsWith('open ') &&
+                      line.split(' ')[2] == b &&
+                      line.split(' ')[3] == '2',
+                ),
+                within: const Duration(seconds: 30),
+              );
+              await tokensOf('lib/a.sled', aHash);
+              asked = [
+                for (final line in serverLines(log))
+                  if (line.contains(' textDocument/semanticTokens/full ') &&
+                      line.endsWith('/lib/a.sled'))
+                    line,
+              ].length;
+            });
+
+            test(
+              'then its server is asked for lib/a.sled\'s tokens again, its worktree having moved, its text not.',
+              () {
+                expect(asked, 2);
+              },
+            );
+          },
+        );
+      },
+    );
 
     group(
       'Given app, its lib/held.sled holding HOLD, whose tokens its sled server, the fake one, holds until the gate is there,',

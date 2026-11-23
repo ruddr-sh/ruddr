@@ -641,8 +641,15 @@ abstract interface class Backend {
 
   /// Review [page] as its page draws it (S115's reviews.get): its files,
   /// changes and commits with where it stands, then again after each new
-  /// head and each move of its marks, notes or Seen.
+  /// head and each move of its marks, notes or Seen, and as each file's
+  /// code comes, once it's shown ([showReviewFile]).
   Stream<Review> watchReview(PageId page);
+
+  /// Review [page]'s file at [path] is shown (S161): its code, which the
+  /// server reads only for files shown, is asked once for its ends
+  /// (reviews.code), and comes in [watchReview]'s stream; nothing for one
+  /// held, or asked already.
+  void showReviewFile(PageId page, String path);
 
   /// Project [project]'s work, as its Code lists it (S130's reviews.work):
   /// a row for each chat's work, each team's and each PR's review a chat

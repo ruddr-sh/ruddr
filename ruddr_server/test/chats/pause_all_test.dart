@@ -1,11 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/languages/language_servers.dart';
+import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/held_messages.dart';
 import '../hc/support/waits.dart';
+import '../languages/support/fake_languages.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show teamRoles;
 import '../transcripts/support/fixtures.dart';
@@ -439,6 +443,268 @@ void main() {
                 (stored.pausedAt != null, stored.sessionId, stored.inPauseAll),
                 (true, 'pa-restart', true),
               );
+            });
+          });
+        },
+      );
+
+      group(
+        'Given no chat held by Pause all, an idle Claude chat with its session, and what Pause all tells the language servers followed (S161),',
+        () {
+          late PauseWorld world;
+          late List<bool> told;
+
+          setUp(() async {
+            await holdNoChat(builder);
+            world = await PauseWorld.start(builder);
+            await idleChat(world, 'pa-servers');
+            told = [];
+            final moves = world.pauses.allMoves.listen(told.add);
+            addTearDown(moves.cancel);
+          });
+
+          test(
+            'when you pull Pause all and Resume all, '
+            'then the servers are told it holds, then that it ended.',
+            () async {
+              await world.pauses.pauseAll();
+              await world.pauses.resumeAll();
+
+              expect(told, [true, false]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given an idle Claude chat with its session, paused by Pause all as the server stopped,',
+        () {
+          late PauseWorld before;
+
+          setUpAll(() async {
+            before = await PauseWorld.start(builder);
+            final (agent, _) = await idleChat(before, 'pa-servers-restart');
+            await before.pauses.pauseAll();
+            await until(() => before.chatOf(agent.chatId).pausedAt != null);
+            await before.close();
+          });
+
+          group('when the server starts again,', () {
+            final told = <bool>[];
+
+            setUpAll(() async {
+              await PauseWorld.start(
+                builder,
+                core: before.core,
+                terminals: before.terminals,
+                allMoved: told.add,
+              );
+            });
+
+            test(
+              'then the language servers are told Pause all holds still (S161).',
+              () {
+                expect(told, [true]);
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given only two idle Claude chats held by Pause all and the language-server pool following its hold,',
+        () {
+          late PauseWorld before;
+          late LanguageServers servers;
+          late AgentView first;
+          late AgentView last;
+          late String folder;
+          late Languages languages;
+
+          setUpAll(() async {
+            // The chats Pause all held in the scenarios before let go: the
+            // hold comes from every chat it holds.
+            await holdNoChat(builder);
+            final scratch = await Directory.systemTemp.createTemp('s161-held.');
+            addTearDown(() => scratch.delete(recursive: true));
+            folder = scratch.path;
+            languages = Languages([sledLanguage('$folder/server.log')]);
+            servers = LanguageServers(languages: languages);
+            addTearDown(servers.close);
+            before = await PauseWorld.start(
+              builder,
+              allMoved: (held) =>
+                  held ? unawaited(servers.pauseAll()) : servers.resumeAll(),
+            );
+            (first, _) = await idleChat(before, 'pa-first-individual');
+            (last, _) = await idleChat(before, 'pa-last-individual');
+            await before.pauses.pauseAll();
+            await until(
+              () =>
+                  before.chatOf(first.chatId).pausedAt != null &&
+                  before.chatOf(last.chatId).pausedAt != null,
+            );
+          });
+
+          group(
+            'when the first chat resumes alone, the last chat resumes alone, and the server restarts,',
+            () {
+              late bool heldWithOne;
+              late bool? admittedWithOne;
+              late bool heldWithNone;
+              late bool? admittedWithNone;
+              late bool heldAfterRestart;
+              late bool? admittedAfterRestart;
+
+              setUpAll(() async {
+                await before.agents.resume(first.chatId);
+                await before.readyResumed(first);
+                await until(() => !before.chatOf(first.chatId).inPauseAll);
+                heldWithOne = servers.pausedAll;
+                admittedWithOne = await servers.asking(
+                  folder,
+                  'sample.sled',
+                  (_) async => true,
+                  holder: 'files',
+                );
+                await before.agents.resume(last.chatId);
+                await before.readyResumed(last);
+                await until(() => !before.chatOf(last.chatId).inPauseAll);
+                heldWithNone = servers.pausedAll;
+                admittedWithNone = await servers.asking(
+                  folder,
+                  'sample.sled',
+                  (_) async => true,
+                  holder: 'files',
+                );
+                await before.close();
+                await servers.close();
+                final restarted = LanguageServers(languages: languages);
+                addTearDown(restarted.close);
+                await PauseWorld.start(
+                  builder,
+                  core: before.core,
+                  terminals: before.terminals,
+                  allMoved: (held) => held
+                      ? unawaited(restarted.pauseAll())
+                      : restarted.resumeAll(),
+                );
+                heldAfterRestart = restarted.pausedAll;
+                admittedAfterRestart = await restarted.asking(
+                  folder,
+                  'sample.sled',
+                  (_) async => true,
+                  holder: 'files',
+                );
+              });
+
+              test(
+                'then language asks stay held while one chat remains in Pause all.',
+                () {
+                  expect([heldWithOne, admittedWithOne], [true, null]);
+                },
+              );
+
+              test(
+                'then language asks are admitted as soon as the last chat leaves Pause all.',
+                () {
+                  expect([heldWithNone, admittedWithNone], [false, true]);
+                },
+              );
+
+              test(
+                'then a restart keeps language asks admitted with no chat held.',
+                () {
+                  expect(
+                    [heldAfterRestart, admittedAfterRestart],
+                    [false, true],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given only one idle Claude chat held by Pause all and the language-server pool following that hold,',
+        () {
+          late PauseWorld before;
+          late LanguageServers servers;
+          late AgentView agent;
+          late String folder;
+          late Languages languages;
+
+          setUpAll(() async {
+            await holdNoChat(builder);
+            final scratch = await Directory.systemTemp.createTemp(
+              's161-delete.',
+            );
+            addTearDown(() => scratch.delete(recursive: true));
+            folder = scratch.path;
+            languages = Languages([sledLanguage('$folder/server.log')]);
+            servers = LanguageServers(languages: languages);
+            addTearDown(servers.close);
+            before = await PauseWorld.start(
+              builder,
+              allMoved: (held) =>
+                  held ? unawaited(servers.pauseAll()) : servers.resumeAll(),
+            );
+            (agent, _) = await idleChat(before, 'pa-delete-last');
+            await before.pauses.pauseAll();
+            await until(() => before.chatOf(agent.chatId).pausedAt != null);
+          });
+
+          group('when the last held chat is deleted and the server restarts,', () {
+            late List<Object?> beforeRestart;
+            late List<Object?> afterRestart;
+
+            setUpAll(() async {
+              // ChatDeletes.delete calls this real service before the other
+              // services forget their per-chat data; Pauses is not among them.
+              await before.agents.forget([agent.chatId]);
+              beforeRestart = [
+                before.agents.chats.values.any((chat) => chat.inPauseAll),
+                servers.pausedAll,
+                await servers.asking(
+                  folder,
+                  'sample.sled',
+                  (_) async => true,
+                  holder: 'files',
+                ),
+              ];
+              await before.close();
+              await servers.close();
+              final restarted = LanguageServers(languages: languages);
+              addTearDown(restarted.close);
+              await PauseWorld.start(
+                builder,
+                core: before.core,
+                terminals: before.terminals,
+                allMoved: (held) => held
+                    ? unawaited(restarted.pauseAll())
+                    : restarted.resumeAll(),
+              );
+              afterRestart = [
+                restarted.pausedAll,
+                await restarted.asking(
+                  folder,
+                  'sample.sled',
+                  (_) async => true,
+                  holder: 'files',
+                ),
+              ];
+            });
+
+            test(
+              'then no held chat remains and language requests are admitted before restart.',
+              () {
+                expect(beforeRestart, [false, false, true]);
+              },
+            );
+
+            test('then a restart keeps language requests admitted.', () {
+              expect(afterRestart, [false, true]);
             });
           });
         },

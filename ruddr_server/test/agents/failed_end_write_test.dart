@@ -91,7 +91,8 @@ void main() {
 
             setUpAll(() async {
               final shown = agents.chatChanges.firstWhere(
-                (row) => row.id == chat.id && row.endedAt != null,
+                (change) =>
+                    change.chat.id == chat.id && change.chat.endedAt != null,
               );
               await agents.start();
               list.start();
@@ -124,7 +125,8 @@ void main() {
               );
               addTearDown(restarted.close);
               final written = restarted.chatChanges.firstWhere(
-                (row) => row.id == chat.id && row.endedAt != null,
+                (change) =>
+                    change.chat.id == chat.id && change.chat.endedAt != null,
               );
               await restarted.start();
               await written.timeout(hangAfter);

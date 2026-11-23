@@ -520,6 +520,8 @@ Future<Serverpod> run(List<String> args) async {
     agents: agents,
     threads: threads,
     languages: decisions.languages,
+    // The reviews' language servers, one pool (S161).
+    servers: decisions.servers,
     chatWork: transcripts.work,
     wslDistro: wslDistro,
     git: reviewGit,
@@ -598,6 +600,13 @@ Future<Serverpod> run(List<String> args) async {
     compactor: compactor,
     team: team,
     logLine: (message) => stderr.writeln('pause: $message'),
+  );
+  // Pause all stops every language server, and none starts until its hold
+  // ends: Resume all, or the last chat it held resuming on its own (S161).
+  pauses.allMoves.listen(
+    (held) => held
+        ? unawaited(decisions.servers.pauseAll())
+        : decisions.servers.resumeAll(),
   );
   // An agent whose turn ended short resumes on its own (S146): a lost
   // connection, capacity, a usage limit by the reset the Providers panel

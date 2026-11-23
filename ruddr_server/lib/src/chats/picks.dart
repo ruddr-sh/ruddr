@@ -86,7 +86,7 @@ final class Picks {
       return;
     }
     _subscriptions
-      ..add(agents.chatChanges.listen((chat) => _soon(chat.id!)))
+      ..add(agents.chatChanges.listen((change) => _soon(change.chat.id!)))
       ..add(
         compactor.list.changes.listen((event) {
           if (event.row case final row?) _soon(row.chatId);

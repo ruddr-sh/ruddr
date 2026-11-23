@@ -123,7 +123,11 @@ void main() {
         group('when Pause all holds it at 17:00:30,', () {
           setUpAll(() async {
             world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 0, 30));
-            await world.chats.agents.holdInPauseAll([agent.chatId], on: true);
+            await world.chats.agents.takePauseMarks(
+              [agent.chatId],
+              by: world.chats.agents.newPauseOperation('pause-all'),
+              held: true,
+            );
             await until(() => world.interruptionOf(agent.chatId) == null);
           });
 
@@ -305,9 +309,11 @@ void main() {
           'when Pause all holds it before the check\'s write goes through, and auto resume stops, after what it was doing,',
           () {
             setUpAll(() async {
-              await world.chats.agents.holdInPauseAll([
-                agent.chatId,
-              ], on: true);
+              await world.chats.agents.takePauseMarks(
+                [agent.chatId],
+                by: world.chats.agents.newPauseOperation('pause-all'),
+                held: true,
+              );
               sessions.release();
               await world.resume.close();
             });

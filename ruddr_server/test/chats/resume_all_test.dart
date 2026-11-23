@@ -230,14 +230,9 @@ void main() {
             setUpAll(() async {
               answered = await after.pauses.resumeAll();
               letEnd.complete();
-              // Back, its hold gone as it joins its chat; or left paused
-              // where Resume all no longer finds it.
-              await until(() {
-                final chat = after.chatOf(agent.chatId);
-                return !chat.inPauseAll &&
-                    (chat.pausedAt != null ||
-                        after.runsOf(agent.chatId).length == 2);
-              });
+              // Its step for it ended, back or left paused: Resume all lets
+              // go of it as it's pulled (S161, rule B).
+              await until(() => !after.chatOf(agent.chatId).pauseMarkOwed);
               runs = after.runsOf(agent.chatId);
               chat = after.chatOf(agent.chatId);
             });

@@ -21,3 +21,8 @@ fields:
   ### for one that adds lines, else at the base. A change in none has
   ### none.
   symbols: Map<String, String>
+  ### Whether the base it was read against, [base], was exported as its
+  ### read began (S161, rule A): its base tokens and symbols are the
+  ### base's own only then. The app keeps it as current while the
+  ### review's state says the same of that base ([ReviewState.resolvedBases]).
+  baseResolved: bool, default=false

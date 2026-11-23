@@ -6,7 +6,8 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:serverpod/serverpod.dart' show Column;
 
-import '../agents/agent_service.dart' show AgentService, WithSession;
+import '../agents/agent_service.dart'
+    show AgentService, ChatChange, WithSession;
 import '../agents/owner_voice.dart';
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
@@ -19,7 +20,7 @@ import '../reviews/review_diff.dart';
 import '../reviews/review_generated.dart';
 import '../reviews/review_git.dart';
 import '../reviews/review_tokens.dart';
-import '../reviews/review_servers.dart';
+import '../languages/language_servers.dart';
 import '../units/review_worktrees.dart';
 import '../units/team_units.dart';
 import '../team/member_asks.dart';
@@ -185,6 +186,10 @@ final class DecisionService {
   /// The languages a review's code is read in, each by its server (S116);
   /// with none, a review has no tokens, symbols, definitions or hovers.
   final Languages languages;
+
+  /// The language servers the reviews ask, and Files with them (S161):
+  /// one pool, stopped as the reviews close.
+  late final servers = LanguageServers(languages: languages);
 
   /// What the reviews' follows watch a folder with, an index's or a ref's
   /// (S130; [RefFollow]): [Directory.watch] unless given, as by a test

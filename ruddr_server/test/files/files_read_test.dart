@@ -395,6 +395,7 @@ void main() {
         group('when Files is quiet for app a while,', () {
           setUpAll(() async {
             world.timers.fire();
+            world.serverTimers.fire();
             await until(
               () => serverLines(log).any((line) => line.startsWith('exit ')),
             );

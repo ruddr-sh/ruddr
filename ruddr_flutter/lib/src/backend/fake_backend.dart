@@ -4529,6 +4529,14 @@ class FakeBackend implements Backend {
     return row.id;
   }
 
+  /// Each review file shown ([showReviewFile]), as `<page> <path>`, in
+  /// order: the reviews the fake tells carry their code already.
+  final reviewFilesShown = <String>[];
+
+  @override
+  void showReviewFile(PageId page, String path) =>
+      reviewFilesShown.add('${page.value} $path');
+
   /// A page this backend has no review of ends its watch with an error, as
   /// the server's refusal does.
   @override

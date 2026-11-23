@@ -1,6 +1,7 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
 
 import '../../hc/support/waits.dart';
+import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../team/support/team_support.dart' show tokenOf;
 import '../../transcripts/support/fixtures.dart';
 import 'compaction_world.dart' show claudePrompt, claudeReply, claudeTurnEnd;
@@ -128,3 +129,13 @@ Future<Chat> idleMember(
   await until(() => world.agents.heldOf(chatId).isEmpty);
   return world.chatOf(chatId);
 }
+
+/// Lets go of each chat the scenarios before left held by Pause all, or
+/// owed a step of a pause or a resume (S161, rule B), so that none is: the
+/// hold, and a restart's recovery, read every chat's mark. Call it before
+/// the scenario's server starts.
+Future<void> holdNoChat(TestSessionBuilder builder) => Chat.db.updateWhere(
+  builder.build(),
+  columnValues: (t) => [t.inPauseAll(false), t.pauseMarkOwed(false)],
+  where: (t) => t.inPauseAll.equals(true) | t.pauseMarkOwed.equals(true),
+);

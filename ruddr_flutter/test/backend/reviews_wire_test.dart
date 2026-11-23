@@ -87,26 +87,30 @@ wire.ReviewView viewAt(String head, {List<wire.ReviewFile>? files}) =>
     );
 
 /// Where it stands at [head], with [marked] reviewed.
-wire.ReviewState stateAt(String head, {List<String> marked = const []}) =>
-    wire.ReviewState(
-      pageId: reviewPage,
-      head: head,
-      seenHead: first,
-      marked: marked,
-      since: [],
-      files: [
-        wire.ReviewRow(
-          key: picker,
-          group: marked.isEmpty
-              ? wire.ReviewGroup.toReview
-              : wire.ReviewGroup.reviewed,
-          changes: 1,
-          marked: marked.length,
-        ),
-      ],
-      commits: [],
-      changed: [],
-    );
+wire.ReviewState stateAt(
+  String head, {
+  List<String> marked = const [],
+  List<String>? resolvedBases,
+}) => wire.ReviewState(
+  pageId: reviewPage,
+  head: head,
+  resolvedBases: resolvedBases,
+  seenHead: first,
+  marked: marked,
+  since: [],
+  files: [
+    wire.ReviewRow(
+      key: picker,
+      group: marked.isEmpty
+          ? wire.ReviewGroup.toReview
+          : wire.ReviewGroup.reviewed,
+      changes: 1,
+      marked: marked.length,
+    ),
+  ],
+  commits: [],
+  changed: [],
+);
 
 /// The review's snapshot at [head].
 wire.ReviewEvent snapshotAt(String head) => wire.ReviewEvent(

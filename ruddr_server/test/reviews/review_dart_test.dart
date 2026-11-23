@@ -5,7 +5,6 @@ import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart';
-import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../languages/support/dart_here.dart';
 import '../team/support/team_support.dart';
@@ -76,20 +75,17 @@ void main() {
           pageId = (await world.reviews.openForChat(first.chatId)).id!;
         });
 
-        group('when the app reads it, and its code is told,', () {
+        group('when the app reads it, and shows lib/recorder_context.dart,', () {
           late ReviewView view;
           late ReviewCode code;
 
           setUpAll(() async {
             final events = await world.reviewViewing(pageId);
-            await until(
-              () => events.any((event) => event.kind == ReviewEventKind.code),
-              within: const Duration(seconds: 90),
-            );
             view = events.first.view!;
-            code = events
-                .firstWhere((event) => event.kind == ReviewEventKind.code)
-                .code!;
+            code = (await world.reviews.code(
+              pageId,
+              'lib/recorder_context.dart',
+            ))!;
           });
 
           test(

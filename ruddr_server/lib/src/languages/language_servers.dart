@@ -1,0 +1,325 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'language_server.dart';
+import 'languages.dart';
+
+/// A document's code as its language's server reads it: its tokens, and
+/// the symbols it declares.
+typedef CodeRead = ({List<CodeToken> tokens, List<CodeSymbol> symbols});
+
+/// The language servers Files and the reviews ask, one pool of them
+/// (S161; review-speed/p1, 5; SPEC §27, D15): one for each language and
+/// folder it serves, a worktree's top, whoever asks, made at its first
+/// need. A review's base joins its worktree's server as a folder of its
+/// workspace ([asking]'s `also`).
+///
+/// **Admission.** At most [most] run. A new one starts at once while
+/// there's room, or in place of the least recently used with nothing
+/// asked of it now, which stops beside it, never waited for. With every
+/// one busy, the pool goes one over, and no further: an ask beyond that
+/// waits for the first to go idle, which then goes for it.
+///
+/// **What keeps one.** It stops once nothing was asked of it for [quiet],
+/// whatever holds it. Its holders are who asked it, as a chat's review or
+/// Files: none stops it by leaving, but a chat's pause stops at once each
+/// one only that chat holds ([pause]), and Pause all stops them all, none
+/// starting until its hold ends ([pauseAll], [resumeAll]), as the chats it
+/// holds say (Pauses.allMoves): meanwhile every ask answers nothing. Each
+/// is stopped by its own pid.
+///
+/// **Code.** A document's tokens and symbols are kept per folder, its
+/// generation ([generationOf]), path and version ([codeOf]), the [mostRead]
+/// latest, so a file read again in a folder that didn't move since is
+/// read from memory.
+final class LanguageServers {
+  LanguageServers({
+    required this.languages,
+    this.most = 4,
+    this.quiet = const Duration(minutes: 10),
+    this.mostRead = 400,
+    LanguageServer Function(Language language, String root)? serve,
+    Timer Function(Duration after, void Function() then)? timer,
+  }) : _serve =
+           serve ??
+           ((language, root) => LspLanguageServer(language, root: root)),
+       _timer = timer ?? Timer.new;
+
+  final Languages languages;
+
+  /// The most servers run at once, but one over while every one is busy.
+  final int most;
+
+  /// How long a server runs with nothing asked of it.
+  final Duration quiet;
+
+  /// The most documents' code kept.
+  final int mostRead;
+
+  final LanguageServer Function(Language language, String root) _serve;
+  final Timer Function(Duration after, void Function() then) _timer;
+
+  /// The servers held, by their language's id and the folder each serves,
+  /// the least recently used first.
+  final _held = <(String, String), _Held>{};
+
+  /// The stops of the servers no longer held, until each ended.
+  final _stopping = <Future<void>>{};
+
+  /// Each time a server goes idle, for an ask waiting for room.
+  final _idled = StreamController<void>.broadcast(sync: true);
+
+  /// Each folder's moves told ([moved]), by its path.
+  final _moves = <String, int>{};
+
+  /// The code kept, the least recently asked first.
+  final _codes = <_CodeKey, Future<CodeRead?>>{};
+
+  var _pausedAll = false;
+  var _closed = false;
+
+  /// What [ask] asks of the server of [path]'s language serving [folder],
+  /// held from then on by [holder], with [also] in its workspace too: the
+  /// one running, else one started, admitted as the class says. Its quiet
+  /// starts again once the ask ends. Null for a file of no language, while
+  /// Pause all holds, or once [close]d.
+  ///
+  /// Throws what [ask] throws, as [LspException] once its server stopped.
+  Future<T?> asking<T>(
+    String folder,
+    String path,
+    Future<T> Function(LanguageServer server) ask, {
+    required String holder,
+    List<String> also = const [],
+  }) async {
+    final language = languages.of(path);
+    if (language == null) return null;
+    final held = await _take(language, folder);
+    if (held == null) return null;
+    try {
+      held.holders.add(holder);
+      for (final folder in also) {
+        await held.server.serveFolder(folder);
+      }
+      return await ask(held.server);
+    } finally {
+      _rest(held);
+    }
+  }
+
+  /// The servers serving [folder] now, none started for it.
+  List<LanguageServer> serving(String folder) => [
+    for (final MapEntry(key: (_, served), :value) in _held.entries)
+      if (served == folder) value.server,
+  ];
+
+  /// No server serves [folder] any more, as a review's base going: each
+  /// document open in it closes, and it leaves each workspace it joined
+  /// ([asking]'s `also`).
+  Future<void> leave(String folder) async {
+    for (final held in [..._held.values]) {
+      final server = held.server;
+      for (final uri in [...server.opened]) {
+        if (Uri.parse(uri).toFilePath().startsWith('$folder/')) {
+          await server.close(uri);
+        }
+      }
+      await server.leaveFolder(folder);
+    }
+  }
+
+  /// Whether Pause all holds ([pauseAll]): every ask answers nothing.
+  bool get pausedAll => _pausedAll;
+
+  /// [folder] moved, as a head moving or a file written there: the code
+  /// kept of its documents is read again at its next need.
+  void moved(String folder) => _moves[folder] = (_moves[folder] ?? 0) + 1;
+
+  /// The generation of the file at [path] in [folder]: its moves told,
+  /// and when each of its language's configuration files in the file's
+  /// folder or one above it, up to [folder], was last written, so one
+  /// moving reads the code kept again.
+  String generationOf(String folder, String path) {
+    final language = languages.of(path);
+    final stamps = <String>[];
+    if (language != null && language.configuration.isNotEmpty) {
+      var dir = path.contains('/')
+          ? path.substring(0, path.lastIndexOf('/'))
+          : '';
+      while (true) {
+        final at = dir.isEmpty ? folder : '$folder/$dir';
+        for (final name in language.configuration) {
+          final stat = FileStat.statSync('$at/$name');
+          if (stat.type != FileSystemEntityType.notFound) {
+            stamps.add('$dir/$name@${stat.modified.microsecondsSinceEpoch}');
+          }
+        }
+        if (dir.isEmpty) break;
+        dir = dir.contains('/') ? dir.substring(0, dir.lastIndexOf('/')) : '';
+      }
+    }
+    return [_moves[folder] ?? 0, ...stamps].join(' ');
+  }
+
+  /// The code of the file at [path] in [folder] whose version is
+  /// [version] (its blob, or Files' hash), its symbols too with [symbols]:
+  /// kept while [folder]'s generation for it stays ([generationOf]), else
+  /// what [read] reads now, as a document's turn in its server, kept for
+  /// the next need. None is kept for a read that answers null or throws,
+  /// read again next time.
+  Future<CodeRead?> codeOf(
+    String folder,
+    String path,
+    String version, {
+    bool symbols = true,
+    required Future<CodeRead?> Function() read,
+  }) {
+    final key = (
+      folder: folder,
+      generation: generationOf(folder, path),
+      path: path,
+      version: version,
+      symbols: symbols,
+    );
+    final kept = _codes.remove(key);
+    if (kept != null) return _codes[key] = kept;
+    final reading = read();
+    _codes[key] = reading;
+    while (_codes.length > mostRead) {
+      _codes.remove(_codes.keys.first);
+    }
+    void drop() {
+      if (identical(_codes[key], reading)) _codes.remove(key);
+    }
+
+    unawaited(
+      reading.then((code) {
+        if (code == null) drop();
+      }, onError: (Object _) => drop()),
+    );
+    return reading;
+  }
+
+  /// [holder] holds no server now (S161; review.md: pausing the chat gives
+  /// back the memory), as a chat that paused: each it alone held stops at
+  /// once, what's asked of it failing.
+  Future<void> pause(String holder) => Future.wait([
+    for (final held in [..._held.values])
+      if (held.holders.remove(holder) && held.holders.isEmpty) _evict(held),
+  ]);
+
+  /// [holder] holds no server now, as Files left: none stops for it.
+  void release(String holder) {
+    for (final held in _held.values) {
+      held.holders.remove(holder);
+    }
+  }
+
+  /// Pause all holds: every server stops at once, one starting as soon as
+  /// it's up, and none starts until [resumeAll]; meanwhile every ask
+  /// answers nothing.
+  Future<void> pauseAll() async {
+    _pausedAll = true;
+    final all = [..._held.values];
+    // Those waiting for room give up.
+    if (!_idled.isClosed) _idled.add(null);
+    await Future.wait([for (final held in all) _evict(held)]);
+  }
+
+  /// Pause all's hold ended, by Resume all or the last chat it held
+  /// resuming on its own: the next ask starts its server as usual.
+  void resumeAll() => _pausedAll = false;
+
+  /// Stops every server, those stopping already waited for, as the server
+  /// stops.
+  Future<void> close() async {
+    _closed = true;
+    if (!_idled.isClosed) _idled.add(null);
+    await Future.wait([
+      for (final held in [..._held.values]) _evict(held),
+    ]);
+    await Future.wait([..._stopping]);
+    if (!_idled.isClosed) await _idled.close();
+  }
+
+  /// The server of [language] serving [folder], held for an ask, which
+  /// [_rest] lets go of: as the class's admission says.
+  Future<_Held?> _take(Language language, String folder) async {
+    final key = (language.id, folder);
+    while (true) {
+      if (_closed || _pausedAll) return null;
+      if (_held.remove(key) case final held?) {
+        // The most recently used now.
+        _held[key] = held;
+        return held..take();
+      }
+      if (_held.length >= most) {
+        for (final idle in [
+          for (final held in _held.values)
+            if (held.busy == 0) held,
+        ]) {
+          if (_held.length < most) break;
+          unawaited(_evict(idle));
+        }
+      }
+      // Room, or every one busy and the pool not over yet: one over.
+      if (_held.length <= most) {
+        final held = _held[key] = _Held(key, _serve(language, folder));
+        return held..take();
+      }
+      await _idled.stream.first;
+    }
+  }
+
+  /// [held]'s ask ended: once none is under way, its quiet starts, and an
+  /// ask waiting for room is told.
+  void _rest(_Held held) {
+    if (--held.busy > 0) return;
+    if (identical(_held[held.key], held)) {
+      held.quiet = _timer(quiet, () {
+        if (held.busy == 0 && identical(_held[held.key], held)) {
+          unawaited(_evict(held));
+        }
+      });
+    }
+    if (!_idled.isClosed) _idled.add(null);
+  }
+
+  /// Stops [held]'s server, no longer held, by its pid, kept among those
+  /// [_stopping] until it ended.
+  Future<void> _evict(_Held held) {
+    if (identical(_held[held.key], held)) _held.remove(held.key);
+    held.quiet?.cancel();
+    final stopped = held.server.stop().catchError((Object _) {});
+    _stopping.add(stopped);
+    unawaited(stopped.whenComplete(() => _stopping.remove(stopped)));
+    return stopped;
+  }
+}
+
+/// A server the pool holds: who held it, and how many asks it has under
+/// way, its quiet waiting while none has.
+final class _Held {
+  _Held(this.key, this.server);
+
+  final (String, String) key;
+  final LanguageServer server;
+  final holders = <String>{};
+  var busy = 0;
+  Timer? quiet;
+
+  void take() {
+    busy++;
+    quiet?.cancel();
+    quiet = null;
+  }
+}
+
+/// What a document's code is kept by.
+typedef _CodeKey = ({
+  String folder,
+  String generation,
+  String path,
+  String version,
+  bool symbols,
+});

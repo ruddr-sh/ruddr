@@ -468,8 +468,10 @@ final class AutoResume {
 
   /// A chat that changed: paused, archived, held by Pause all, started
   /// fresh, or gone drops its interruption; any other may be ready now.
-  void _onChat(Chat chat) {
-    if (_closed || chat.interruption == null) return;
+  /// A deleted chat is no longer its: [ChatDeletes] forgets its row.
+  void _onChat(ChatChange change) {
+    final chat = change.chat;
+    if (_closed || change.gone || chat.interruption == null) return;
     if (_dropsIt(chat)) {
       unawaited(
         _inTurn(() async {

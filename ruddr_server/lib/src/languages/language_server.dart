@@ -126,6 +126,14 @@ abstract interface class LanguageServer {
   /// [uri], as Markdown; null for nothing.
   Future<String?> hoverAt(String uri, CodePosition position);
 
+  /// Serves [folder] too, in its workspace, from now on (S161), as a
+  /// review's base once it's exported: told to the server running, and to
+  /// each it starts after. Nothing for one it serves already.
+  Future<void> serveFolder(String folder);
+
+  /// Serves [folder] no more, as a review's base no longer its own.
+  Future<void> leaveFolder(String folder);
+
   /// Stops it, by its pid; every call after fails.
   Future<void> stop();
 }
@@ -141,14 +149,17 @@ final class LspLanguageServer implements LanguageServer {
   LspLanguageServer(
     this.language, {
     required this.root,
-    this.folders = const [],
+    List<String> folders = const [],
     this.deadline = const Duration(seconds: 60),
-  });
+  }) : _folders = [...folders];
 
   final Language language;
   final String root;
-  final List<String> folders;
   final Duration deadline;
+
+  /// The other folders it serves, in its workspace beside [root].
+  List<String> get folders => [..._folders];
+  final List<String> _folders;
 
   LspClient? _client;
   Future<LspClient>? _starting;
@@ -361,6 +372,40 @@ final class LspLanguageServer implements LanguageServer {
   }
 
   @override
+  Future<void> serveFolder(String folder) async {
+    if (folder == root || _folders.contains(folder)) return;
+    _folders.add(folder);
+    _foldersMoved(_client, added: [folder]);
+  }
+
+  @override
+  Future<void> leaveFolder(String folder) async {
+    if (!_folders.remove(folder)) return;
+    _foldersMoved(_client, removed: [folder]);
+  }
+
+  /// Tells [client], its server when one runs, that its workspace's
+  /// folders moved.
+  void _foldersMoved(
+    LspClient? client, {
+    List<String> added = const [],
+    List<String> removed = const [],
+  }) {
+    if (client == null || client.ended) return;
+    if (added.isEmpty && removed.isEmpty) return;
+    Map<String, Object?> named(String folder) => {
+      'uri': Uri.directory(folder).toString(),
+      'name': folder.substring(folder.lastIndexOf('/') + 1),
+    };
+    client.notify('workspace/didChangeWorkspaceFolders', {
+      'event': {
+        'added': [for (final folder in added) named(folder)],
+        'removed': [for (final folder in removed) named(folder)],
+      },
+    });
+  }
+
+  @override
   Future<void> stop() async {
     _stopped = true;
     final starting = _starting;
@@ -386,10 +431,11 @@ final class LspLanguageServer implements LanguageServer {
 
   /// Starts its server, and opens in it each document open.
   Future<LspClient> _start() async {
+    final served = [..._folders];
     final client = await LspClient.start(
       language.command,
       root: root,
-      folders: folders,
+      folders: served,
       environment: language.environment,
       initializationOptions: language.initializationOptions,
       deadline: deadline,
@@ -404,6 +450,18 @@ final class LspLanguageServer implements LanguageServer {
     };
     _types = [...?(legend['tokenTypes'] as List?)?.cast<String>()];
     _modifiers = [...?(legend['tokenModifiers'] as List?)?.cast<String>()];
+    // Folders served or left while it started.
+    _foldersMoved(
+      client,
+      added: [
+        for (final folder in _folders)
+          if (!served.contains(folder)) folder,
+      ],
+      removed: [
+        for (final folder in served)
+          if (!_folders.contains(folder)) folder,
+      ],
+    );
     final since = client.begun;
     for (final uri in _documents.keys) {
       client.notify('textDocument/didOpen', _opening(uri));

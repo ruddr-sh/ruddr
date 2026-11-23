@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/languages/language_server.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:test/test.dart';
 
@@ -26,14 +27,12 @@ void main() {
     ];
 
     group(
-      'Given the review of the branch "shift", whose commit makes "slow" in lib/b.sled return 2, slow being called by "brake" in lib/a.sled, '
-      'sled served by the fake server holding the tokens of a text returning 2, and git holding the export of the review\'s base,',
+      'Given the review of the branch "shift", whose commit makes "slow" in lib/b.sled return 2, slow being called by "brake" in lib/a.sled, sled served by the fake server holding the tokens of a text returning 2, and git holding a read of lib/b.sled at the head,',
       () {
         late Directory scratch;
         late HeldGit git;
         late DecisionWorld world;
         late String repository;
-        late String main;
         late String shift;
         late int pageId;
 
@@ -56,7 +55,7 @@ void main() {
             gitEnvironment: git.environment,
           );
           repository = await gitRepository(name: 'sled');
-          main = await commitChanges(
+          await commitChanges(
             repository,
             'chore: Lay the sled out',
             branch: 'main',
@@ -75,13 +74,11 @@ void main() {
           );
           final coordinator = await world.coordinatorInRepository(repository);
           pageId = (await world.reviews.openForChat(coordinator.chatId)).id!;
-          await git.holdExport(main);
+          await git.hold(shift, 'lib/b.sled');
         });
 
         group(
-          'when the app asks for lib/b.sled\'s line 1 at the head, its read held at the base\'s export, '
-          'a device follows the review, a commit moving slow to line 3 lands and the device is told it, '
-          'the held read goes on, and the app asks for slow\'s definition from lib/a.sled at the head while that read waits,',
+          'when the app asks for lib/b.sled\'s line 1 at the head, its read held at git, a device follows the review, a commit moving slow to line 3 lands and the device is told it, the held read goes on, and the app asks for slow\'s definition from lib/a.sled at the head while that read waits,',
           () {
             late String moved;
             late List<ReviewPlace> places;
@@ -195,8 +192,7 @@ void main() {
     );
 
     group(
-      'Given the review of the branch "shift", two commits beyond main, "feat: Return 2" then "feat: Move slow down", each changing lib/b.sled, '
-      'sled served by the fake server, and git holding the export of the review\'s base,',
+      'Given the review of the branch "shift", two commits beyond main, "feat: Return 2" then "feat: Move slow down", each changing lib/b.sled, sled served by the fake server, and git holding the export of the review\'s base,',
       () {
         late Directory scratch;
         late HeldGit git;
@@ -246,21 +242,20 @@ void main() {
         });
 
         group(
-          'when the app asks for lib/b.sled\'s line 1 at the base, its read held at the base\'s export, '
-          'a device follows the review, main takes "feat: Return 2" and the device is told the new base, '
-          'the held read goes on, and the app asks for that line at the base again,',
+          'when the app asks for a hover on "slow" at the base, its read held at the base\'s export, a device follows the review, main takes "feat: Return 2" and the device is told the new base, the held read goes on, and the app asks for a hover there again, then for lib/b.sled\'s line 1 at the base,',
           () {
-            late ReviewLines held;
+            late String? held;
             late ReviewLines current;
             late List<String> folders;
+            late List<String> served;
 
             setUpAll(() async {
-              final asked = world.reviews.lines(
+              final asked = world.reviews.hover(
                 pageId,
                 'lib/b.sled',
                 ReviewSide.base,
                 1,
-                1,
+                3,
               );
               await until(() => git.held);
               final following = await world.reviewViewing(pageId);
@@ -275,6 +270,13 @@ void main() {
               );
               await git.release();
               held = await asked;
+              await world.reviews.hover(
+                pageId,
+                'lib/b.sled',
+                ReviewSide.base,
+                1,
+                3,
+              );
               current = await world.reviews.lines(
                 pageId,
                 'lib/b.sled',
@@ -296,18 +298,20 @@ void main() {
                 for (final folder in bases.listSync())
                   folder.path.substring(bases.path.length + 1),
               ];
+              final server =
+                  world.decisions.servers.serving(repository).single
+                      as LspLanguageServer;
+              served = [
+                for (final folder in server.folders)
+                  if (folder.startsWith('${bases.path}/'))
+                    folder.substring(bases.path.length + 1),
+              ];
             });
 
             test(
-              'then the held read is answered with its line at the base it was read at.',
+              'then the held hover answers nothing, asked at a base no longer the review\'s.',
               () {
-                expect(
-                  [held.base, held.lines],
-                  [
-                    main,
-                    ['fn slow(grip) {'],
-                  ],
-                );
+                expect(held, isNull);
               },
             );
 
@@ -332,6 +336,13 @@ void main() {
             test('then the new base\'s folder alone stays.', () {
               expect(folders, [returned]);
             });
+
+            test(
+              'then the new base\'s folder alone is in its server\'s workspace, the older one\'s left as it went.',
+              () {
+                expect(served, [returned]);
+              },
+            );
           },
         );
       },

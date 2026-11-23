@@ -399,7 +399,9 @@ void main() {
             'lib/sled.sled',
             file.hash!,
           );
+          // Files' quiet, then its server's (S161).
           world.timers.fireAll();
+          world.serverTimers.fireAll();
           await until(
             () => serverLines(log).any((line) => line.startsWith('exit ')),
           );
@@ -511,8 +513,8 @@ void main() {
     );
 
     group(
-      'Given app and its worktrees one, two and three beside it, lib/sled.sled read with its tokens in each, app\'s first, sled served by the fake server, '
-      'so that app\'s server was stopped, three run at most,',
+      'Given app and its worktrees one, two, three and four beside it, lib/sled.sled read with its tokens in each, app\'s first, sled served by the fake server, '
+      'so that app\'s server was stopped, four run at most, the pool the reviews\' too,',
       () {
         late String log;
         late String app;
@@ -527,7 +529,7 @@ void main() {
             files: {'lib/sled.sled': sled},
           );
           final worktrees = [app];
-          for (final branch in ['one', 'two', 'three']) {
+          for (final branch in ['one', 'two', 'three', 'four']) {
             final path = '${Directory(app).parent.path}/$branch';
             await gitIn(app, ['worktree', 'add', '-q', '-b', branch, path]);
             worktrees.add(path);
@@ -567,16 +569,16 @@ void main() {
               'lib/sled.sled',
             );
             await until(
-              () => starts() == 5 && versionsOf(log, uri).length == 2,
+              () => starts() == 6 && versionsOf(log, uri).length == 2,
             );
             opened = [starts(), versionsOf(log, uri)];
           });
 
           test(
-            'then a fifth server starts, and it\'s opened there: its tokens kept, it stays open while it\'s shown.',
+            'then a sixth server starts, and it\'s opened there: its tokens kept, it stays open while it\'s shown.',
             () {
               expect(opened, [
-                5,
+                6,
                 ['1', '1'],
               ]);
             },

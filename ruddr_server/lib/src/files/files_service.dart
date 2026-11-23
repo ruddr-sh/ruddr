@@ -13,7 +13,7 @@ import '../languages/language_server.dart';
 import '../languages/languages.dart';
 import '../projects/repositories.dart';
 import '../reviews/review_git.dart';
-import '../reviews/review_servers.dart';
+import '../languages/language_servers.dart';
 import '../reviews/review_tokens.dart';
 import '../threads/thread_service.dart';
 import '../transcripts/chat_work.dart';
@@ -27,9 +27,11 @@ import '../transcripts/chat_work.dart';
 /// and a note on any lines, a thread of the chat working in that worktree,
 /// or of one you name.
 ///
-/// A worktree's language servers ([ReviewServers], Files' own beside the
-/// reviews') start at its first need and stop once it was quiet for
-/// [quiet]. Every call names its worktree by its full path, one of its
+/// A worktree's language servers are the pool's the reviews ask too
+/// ([LanguageServers], S161), started at its first need, held by Files
+/// while it watches the worktree's tree; once nothing was asked of it for
+/// [quiet], its documents are closed there and its kept files let go of
+/// while no one watches its tree. Every call names its worktree by its full path, one of its
 /// project's repository's worktrees, and a file by its path from there,
 /// never outside it, through `..` or a link out, nor one git ignores.
 /// Errors are [AgentException]s.
@@ -54,12 +56,23 @@ final class FilesService {
     ReviewGit? git,
     this.quiet = const Duration(minutes: 10),
     Timer Function(Duration after, void Function() then)? timer,
+    LanguageServers? servers,
     LanguageServer Function(Language language, List<String> folders)? serve,
     void Function(String message)? log,
   }) : _git = git ?? ReviewGit(),
        _timer = timer ?? Timer.new,
        _log = log ?? ((_) {}),
-       _servers = ReviewServers(languages: languages, serve: serve);
+       _ownServers = servers == null,
+       _servers =
+           servers ??
+           LanguageServers(
+             languages: languages,
+             quiet: quiet,
+             timer: timer,
+             serve: serve == null
+                 ? null
+                 : (language, root) => serve(language, [root]),
+           );
 
   final WithSession withSession;
   final AgentService agents;
@@ -84,10 +97,11 @@ final class FilesService {
   final ReviewGit _git;
   final Timer Function(Duration after, void Function() then) _timer;
   final void Function(String message) _log;
-  final ReviewServers _servers;
 
-  /// Each worktree's number among its servers, by its full path.
-  final _numbers = <String, int>{};
+  /// The language servers, the reviews' too when given ([servers]), else
+  /// Files' own, which it stops as it closes.
+  final LanguageServers _servers;
+  final bool _ownServers;
 
   /// Each worktree's quiet timer, by its full path.
   final _quiets = <String, Timer>{};
@@ -112,11 +126,6 @@ final class FilesService {
   /// server.
   final _open = <String, Map<String, LanguageServer>>{};
 
-  /// The tokens asked of each file, by its worktree and path, the least
-  /// recently asked first: its text's hash, and its tokens.
-  final _tokens =
-      <(String, String), ({String hash, Future<List<ReviewToken>> tokens})>{};
-
   var _closed = false;
 
   /// The most files [findByName] gives, the most lines [findWords] gives,
@@ -128,10 +137,8 @@ final class FilesService {
   /// The most bytes of a file read with its text.
   static const mostBytes = 4 * 1024 * 1024;
 
-  /// The most documents a worktree keeps open in its servers, and the most
-  /// files whose tokens are kept.
+  /// The most documents a worktree keeps open in its servers.
   static const mostOpen = 20;
-  static const mostTokens = 100;
 
   /// How long a worktree's folders' changes settle before its files are
   /// listed again.
@@ -316,7 +323,11 @@ final class FilesService {
       onCancel: () async {
         kept.watchers--;
         await changes?.cancel();
-        if (kept.watchers == 0 && !_busy.containsKey(top)) _forgetQuiet(top);
+        if (kept.watchers == 0) {
+          // Left: Files holds its servers no more, none stopping for it.
+          _servers.release(_filesHolder(top));
+          if (!_busy.containsKey(top)) _forgetQuiet(top);
+        }
       },
     );
     return out.stream;
@@ -548,8 +559,11 @@ final class FilesService {
       await tree.close();
     }
     _open.clear();
-    await _servers.close();
+    if (_ownServers) await _servers.close();
   }
+
+  /// Who Files is among the holders of worktree [top]'s servers.
+  static String _filesHolder(String top) => 'files:$top';
 
   /// What [ask] asks of [text], the file at [path] of worktree [top], in
   /// its language's server for that worktree, started for it when none
@@ -569,25 +583,19 @@ final class FilesService {
     String text,
     Future<T> Function(LanguageServer server, String uri) ask,
   ) async {
-    final number = _numbers[top] ??= _numbers.length + 1;
     _busy[top] = (_busy[top] ?? 0) + 1;
     _quiets.remove(top)?.cancel();
     try {
-      final server = await _servers.of(number, path, root: top);
-      if (server == null) return null;
       final uri = Uri.file('$top/$path').toString();
-      final open = _open[top] ??= {};
-      open.remove(path);
-      open[path] = server;
-      while (open.length > mostOpen) {
-        final MapEntry(key: oldest, value: its) = open.entries.first;
-        open.remove(oldest);
-        unawaited(its.close(Uri.file('$top/$oldest').toString()));
-      }
-      // As its server holds it, not as it was last asked: a reading of
-      // this text may still wait for its turn behind one of an older.
-      if (server.holds(uri, text)) return await ask(server, uri);
-      return await server.reading(uri, text, () => ask(server, uri));
+      return await _servers.asking<T?>(top, path, holder: _filesHolder(top), (
+        server,
+      ) async {
+        _opened(top, path, server);
+        // As its server holds it, not as it was last asked: a reading of
+        // this text may still wait for its turn behind one of an older.
+        if (server.holds(uri, text)) return await ask(server, uri);
+        return await server.reading(uri, text, () => ask(server, uri));
+      });
     } finally {
       final left = _busy[top]! - 1;
       if (left > 0) {
@@ -599,21 +607,32 @@ final class FilesService {
     }
   }
 
+  /// The document of [path] in worktree [top] is open in [server] now,
+  /// the most recently asked of the worktree's [mostOpen] kept open: the
+  /// oldest beyond them is closed.
+  void _opened(String top, String path, LanguageServer server) {
+    final open = _open[top] ??= {};
+    open.remove(path);
+    open[path] = server;
+    while (open.length > mostOpen) {
+      final MapEntry(key: oldest, value: its) = open.entries.first;
+      open.remove(oldest);
+      unawaited(its.close(Uri.file('$top/$oldest').toString()));
+    }
+  }
+
   /// Starts worktree [top]'s quiet again: once nothing was asked of it
-  /// for [quiet], its servers stop, its documents closed with them, and
-  /// its kept files are let go of while no one watches its tree.
+  /// for [quiet], its documents are closed in their servers, which stop by
+  /// their own quiet ([LanguageServers]), and its kept files are let go of
+  /// while no one watches its tree.
   void _quietFrom(String top) {
     _quiets.remove(top)?.cancel();
     if (_closed) return;
     _quiets[top] = _timer(quiet, () {
       _quiets.remove(top);
-      _open.remove(top);
-      if (_numbers[top] case final number?) {
-        unawaited(
-          _servers.stop(number).catchError((Object error) {
-            _log('$top: its servers didn\'t stop: $error');
-          }),
-        );
+      for (final MapEntry(key: path, value: server)
+          in (_open.remove(top) ?? const <String, LanguageServer>{}).entries) {
+        unawaited(server.close(Uri.file('$top/$path').toString()));
       }
       if ((_kept[top]?.watchers ?? 0) == 0) _forgetQuiet(top);
     });
@@ -630,48 +649,48 @@ final class FilesService {
   }
 
   /// The tokens of [text], the file at [path] of worktree [top] whose hash
-  /// is [hash]: those kept for it, else read now from its language's
-  /// server, kept while they're its text's (S148). None when its server
-  /// can't read it, which is asked again next time. A file whose tokens
-  /// are kept is opened again in its server when it's no longer open
-  /// there, as after its worktree's quiet, so it stays open while it's
-  /// shown.
+  /// is [hash]: those the pool keeps for it ([LanguageServers.codeOf]),
+  /// else read now from its language's server (S148, S161). None when its
+  /// server can't read it, which is asked again next time. A file whose
+  /// tokens are kept is opened again in its server when it's no longer
+  /// open there, as after its worktree's quiet, so it stays open while
+  /// it's shown.
   Future<List<ReviewToken>> _tokensOf(
     String top,
     String path,
     String text,
     String hash,
-  ) {
-    final key = (top, path);
-    final had = _tokens.remove(key);
-    if (had != null && had.hash == hash) {
-      _tokens[key] = had;
-      final uri = Uri.file('$top/$path').toString();
-      if (_open[top]?[path]?.holds(uri, text) != true) {
-        unawaited(_reopen(top, path, text));
-      }
-      return had.tokens;
-    }
-    final read = () async {
-      try {
-        final read = await _asking(
+  ) async {
+    var reading = false;
+    final read = _servers.codeOf(
+      top,
+      path,
+      hash,
+      symbols: false,
+      read: () {
+        reading = true;
+        return _asking(
           top,
           path,
           text,
-          (server, uri) => server.tokensOf(uri),
+          (server, uri) async => (
+            tokens: await server.tokensOf(uri),
+            symbols: const <CodeSymbol>[],
+          ),
         );
-        return read == null ? const <ReviewToken>[] : reviewTokensOf(read);
-      } on LspException catch (error) {
-        _log('$top: no tokens in $path: ${error.message}');
-        if (_tokens[key]?.hash == hash) _tokens.remove(key);
-        return const <ReviewToken>[];
-      }
-    }();
-    _tokens[key] = (hash: hash, tokens: read);
-    while (_tokens.length > mostTokens) {
-      _tokens.remove(_tokens.keys.first);
+      },
+    );
+    final uri = Uri.file('$top/$path').toString();
+    if (!reading && _open[top]?[path]?.holds(uri, text) != true) {
+      unawaited(_reopen(top, path, text));
     }
-    return read;
+    try {
+      final code = await read;
+      return code == null ? const <ReviewToken>[] : reviewTokensOf(code.tokens);
+    } on LspException catch (error) {
+      _log('$top: no tokens in $path: ${error.message}');
+      return const <ReviewToken>[];
+    }
   }
 
   /// Opens [text], the file at [path] of worktree [top], in its language's
@@ -897,6 +916,8 @@ final class FilesService {
   /// its text as it stands now, or closes it there when it's gone or holds
   /// none.
   void _fileChanged(String top, String path) {
+    // Its documents' code is read again at its next need (S161).
+    _servers.moved(top);
     final server = _open[top]?[path];
     if (server == null) return;
     final uri = Uri.file('$top/$path').toString();

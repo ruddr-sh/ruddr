@@ -347,7 +347,8 @@ void main() {
             // Whether its coordinator was back, in a terminal and no
             // longer resuming, as its member's resume began.
             leadBackAtMembersResume = null;
-            final marks = world.chats.agents.chatChanges.listen((chat) {
+            final marks = world.chats.agents.chatChanges.listen((change) {
+              final chat = change.chat;
               if (chat.id == member.chatId && chat.resuming) {
                 final lead = world.chats.chatOf(coordinator.chatId);
                 leadBackAtMembersResume ??=

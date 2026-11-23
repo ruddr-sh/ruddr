@@ -101,7 +101,7 @@ final class Wakes implements OwedLines {
     }
 
     _subscriptions
-      ..add(agents.chatChanges.listen((chat) => moved(chat.id)))
+      ..add(agents.chatChanges.listen((change) => moved(change.chat.id)))
       ..add(agents.watchFleet().listen((event) => moved(event.agent?.chatId)))
       ..add(
         agents.lanesAnswered.listen(

@@ -272,7 +272,7 @@ final class Units implements OwedLines, TeamUnits {
     }
     if (_closed) return;
     _subscriptions
-      ..add(agents.chatChanges.listen((chat) => _soon(chat.id!)))
+      ..add(agents.chatChanges.listen((change) => _soon(change.chat.id!)))
       ..add(
         agents.watchFleet().listen((event) {
           if (event.agent?.chatId case final chatId?) _soon(chatId);

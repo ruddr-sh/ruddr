@@ -28,6 +28,7 @@ abstract class ReviewState
     required this.files,
     required this.commits,
     required this.changed,
+    this.resolvedBases,
   });
 
   factory ReviewState({
@@ -39,6 +40,7 @@ abstract class ReviewState
     required List<_ioryf38l.ReviewRow> files,
     required List<_ioryf38l.ReviewRow> commits,
     required List<String> changed,
+    List<String>? resolvedBases,
   }) = _ReviewStateImpl;
 
   factory ReviewState.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -61,6 +63,11 @@ abstract class ReviewState
       changed: _i9eg9cwp.Protocol().deserialize<List<String>>(
         jsonSerialization['changed'],
       ),
+      resolvedBases: jsonSerialization['resolvedBases'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['resolvedBases'],
+            ),
     );
   }
 
@@ -89,6 +96,13 @@ abstract class ReviewState
   /// `n3`: each says changed since its commit.
   List<String> changed;
 
+  /// The bases exported now, each by its folder's commit key, as
+  /// [since]'s are (`<folder>@<sha>`, or the sha alone in the first
+  /// folder), read from the disk (S161, rule A): a file's code read with
+  /// its base unresolved goes stale once its base is named here. Null
+  /// from a server before S161, as none.
+  List<String>? resolvedBases;
+
   /// Returns a shallow copy of this [ReviewState]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -101,6 +115,7 @@ abstract class ReviewState
     List<_ioryf38l.ReviewRow>? files,
     List<_ioryf38l.ReviewRow>? commits,
     List<String>? changed,
+    List<String>? resolvedBases = const _is.$UndefinedList<String>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -114,6 +129,7 @@ abstract class ReviewState
       'files': files.toJson(valueToJson: (v) => v.toJson()),
       'commits': commits.toJson(valueToJson: (v) => v.toJson()),
       'changed': changed.toJson(),
+      if (resolvedBases != null) 'resolvedBases': resolvedBases?.toJson(),
     };
   }
 
@@ -129,6 +145,7 @@ abstract class ReviewState
       'files': files.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'commits': commits.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'changed': changed.toJson(),
+      if (resolvedBases != null) 'resolvedBases': resolvedBases?.toJson(),
     };
   }
 
@@ -150,6 +167,7 @@ class _ReviewStateImpl extends ReviewState {
     required List<_ioryf38l.ReviewRow> files,
     required List<_ioryf38l.ReviewRow> commits,
     required List<String> changed,
+    List<String>? resolvedBases,
   }) : super._(
          pageId: pageId,
          head: head,
@@ -159,6 +177,7 @@ class _ReviewStateImpl extends ReviewState {
          files: files,
          commits: commits,
          changed: changed,
+         resolvedBases: resolvedBases,
        );
 
   /// Returns a shallow copy of this [ReviewState]
@@ -174,6 +193,7 @@ class _ReviewStateImpl extends ReviewState {
     List<_ioryf38l.ReviewRow>? files,
     List<_ioryf38l.ReviewRow>? commits,
     List<String>? changed,
+    List<String>? resolvedBases = const _is.$UndefinedList<String>(),
   }) {
     return ReviewState(
       pageId: pageId ?? this.pageId,
@@ -184,6 +204,9 @@ class _ReviewStateImpl extends ReviewState {
       files: files ?? this.files.map((e0) => e0.copyWith()).toList(),
       commits: commits ?? this.commits.map((e0) => e0.copyWith()).toList(),
       changed: changed ?? this.changed.map((e0) => e0).toList(),
+      resolvedBases: resolvedBases is _is.UndefinedSentinel
+          ? this.resolvedBases?.map((e0) => e0).toList()
+          : resolvedBases,
     );
   }
 }

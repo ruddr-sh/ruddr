@@ -1788,6 +1788,19 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: true,
           dartType: 'protocol:Interruption?',
         ),
+        _isp.ColumnDefinition(
+          name: 'pauseMarkBy',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'pauseMarkOwed',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+          columnDefault: 'false',
+        ),
       ],
       foreignKeys: [
         _isp.ForeignKeyDefinition(

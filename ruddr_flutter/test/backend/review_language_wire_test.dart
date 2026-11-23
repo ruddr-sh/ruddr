@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
@@ -9,7 +10,15 @@ import 'package:ruddr_flutter/src/model/review.dart';
 import '../support/fake_api.dart';
 import '../support/heard.dart';
 import 'reviews_wire_test.dart'
-    show first, picker, reviewPage, snapshotAt, third;
+    show
+        first,
+        pickChange,
+        picker,
+        reviewPage,
+        snapshotAt,
+        stateAt,
+        third,
+        viewAt;
 import 'server_backend_test.dart' show backendOver;
 
 // A review's language on the wire (A102; S116's `code` events,
@@ -72,6 +81,464 @@ List<String> tokensOf(ReviewFileCode? code, CodeSide side) => [
 ];
 
 void main() {
+  group(
+    "Given the server watching the review, its snapshot come, and the picker's code read by the server as it's shown (S161),",
+    () {
+      late FakeApi api;
+      late ServerBackend backend;
+      late StreamController<wire.ReviewEvent> stream;
+      late Heard<Review> reviews;
+
+      /// The server's `reviews.code` calls, each as its page and path.
+      List<List<Object?>> codesAsked() => [
+        for (final call in api.calls)
+          if (call.first == 'reviewCode') call.sublist(1),
+      ];
+
+      setUp(() async {
+        api = FakeApi()
+          ..reviewCodes[(reviewPage, picker)] = codeAt(first).code!;
+        backend = backendOver(api);
+        reviews = Heard(backend.watchReview(const PageId(reviewPage)));
+        await pumpEventQueue();
+        stream = api.reviewStreams[reviewPage]!.last..add(snapshotAt(first));
+        await reviews.next;
+      });
+
+      group('when the review shows the picker twice,', () {
+        late Review shown;
+        late List<List<Object?>> calls;
+
+        setUp(() async {
+          backend
+            ..showReviewFile(const PageId(reviewPage), picker)
+            ..showReviewFile(const PageId(reviewPage), picker);
+          shown = await reviews.next;
+          calls = codesAsked();
+        });
+
+        test('then the server is asked for its code once.', () {
+          expect(calls, [
+            [reviewPage, picker],
+          ]);
+        });
+
+        test('then the app has its tokens at the head.', () {
+          expect(tokensOf(shown.code[picker], CodeSide.head), [
+            '11 keyword 4+6, type 11+9',
+          ]);
+        });
+      });
+
+      group(
+        'when the review shows the picker, its code comes, its head moves, and the review shows it again,',
+        () {
+          late List<List<Object?>> calls;
+
+          setUp(() async {
+            backend.showReviewFile(const PageId(reviewPage), picker);
+            await reviews.next;
+            stream.add(
+              wire.ReviewEvent(
+                kind: wire.ReviewEventKind.head,
+                view: viewAt(third),
+                state: stateAt(third),
+              ),
+            );
+            await reviews.next;
+            backend.showReviewFile(const PageId(reviewPage), picker);
+            await pumpEventQueue();
+            calls = codesAsked();
+          });
+
+          test(
+            'then the server is asked for its code again at the new head.',
+            () {
+              expect(calls, [
+                [reviewPage, picker],
+                [reviewPage, picker],
+              ]);
+            },
+          );
+        },
+      );
+
+      test('when the review shows a file the review doesn\'t hold, '
+          'then the server is asked for no code.', () async {
+        backend.showReviewFile(const PageId(reviewPage), 'lib/elsewhere.dart');
+        await pumpEventQueue();
+
+        expect(codesAsked(), isEmpty);
+      });
+    },
+  );
+
+  group(
+    "Given the server watching the review, its snapshot come, and the picker's code not read by the server yet, the review showing the picker, which got none (S161),",
+    () {
+      late FakeApi api;
+      late ServerBackend backend;
+      late Heard<Review> reviews;
+
+      setUp(() async {
+        api = FakeApi();
+        backend = backendOver(api);
+        reviews = Heard(backend.watchReview(const PageId(reviewPage)));
+        await pumpEventQueue();
+        api.reviewStreams[reviewPage]!.last.add(snapshotAt(first));
+        await reviews.next;
+        backend.showReviewFile(const PageId(reviewPage), picker);
+        await pumpEventQueue();
+      });
+
+      group(
+        "when the server reads the picker's code then, and the review shows the picker again,",
+        () {
+          late Review shown;
+          late int asked;
+
+          setUp(() async {
+            api.reviewCodes[(reviewPage, picker)] = codeAt(first).code!;
+            backend.showReviewFile(const PageId(reviewPage), picker);
+            shown = await reviews.next;
+            asked = api.calls
+                .where((call) => call.first == 'reviewCode')
+                .length;
+          });
+
+          test('then the server is asked for its code again.', () {
+            expect(asked, 2);
+          });
+
+          test('then the app has its tokens at the head.', () {
+            expect(tokensOf(shown.code[picker], CodeSide.head), [
+              '11 keyword 4+6, type 11+9',
+            ]);
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the server watching the review, its snapshot come with lib/picker.g.dart, generated, and lib/logo.png, binary (S161),',
+    () {
+      late FakeApi api;
+      late ServerBackend backend;
+
+      setUp(() async {
+        api = FakeApi();
+        backend = backendOver(api);
+        final reviews = Heard(backend.watchReview(const PageId(reviewPage)));
+        await pumpEventQueue();
+        api.reviewStreams[reviewPage]!.last.add(
+          wire.ReviewEvent(
+            kind: wire.ReviewEventKind.snapshot,
+            view: viewAt(
+              first,
+              files: [
+                wire.ReviewFile(
+                  path: 'lib/picker.g.dart',
+                  status: wire.ReviewFileStatus.changed,
+                  generated: true,
+                  binary: false,
+                  changes: [pickChange()],
+                ),
+                wire.ReviewFile(
+                  path: 'lib/logo.png',
+                  status: wire.ReviewFileStatus.changed,
+                  generated: false,
+                  binary: true,
+                  changes: [],
+                ),
+              ],
+            ),
+            state: wire.ReviewState(
+              pageId: reviewPage,
+              head: first,
+              seenHead: first,
+              marked: [],
+              since: [],
+              files: [
+                wire.ReviewRow(
+                  key: 'lib/picker.g.dart',
+                  group: wire.ReviewGroup.generated,
+                  changes: 1,
+                  marked: 0,
+                ),
+                wire.ReviewRow(
+                  key: 'lib/logo.png',
+                  group: wire.ReviewGroup.toReview,
+                  changes: 0,
+                  marked: 0,
+                ),
+              ],
+              commits: [],
+              changed: [],
+            ),
+          ),
+        );
+        await reviews.next;
+      });
+
+      test(
+        'when the review shows both, '
+        'then the server is asked for no code, neither file having any.',
+        () async {
+          backend
+            ..showReviewFile(const PageId(reviewPage), 'lib/picker.g.dart')
+            ..showReviewFile(const PageId(reviewPage), 'lib/logo.png');
+          await pumpEventQueue();
+
+          expect(
+            api.calls.where((call) => call.first == 'reviewCode'),
+            isEmpty,
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given the server watching the review, its snapshot come, and the picker shown, its code read with its base unresolved and none of the base's tokens, the server's code then read resolved (S161, rule A),",
+    () {
+      late FakeApi api;
+      late ServerBackend backend;
+      late StreamController<wire.ReviewEvent> stream;
+      late Heard<Review> reviews;
+
+      /// The server's `reviews.code` calls.
+      int codesAsked() =>
+          api.calls.where((call) => call.first == 'reviewCode').length;
+
+      setUp(() async {
+        api = FakeApi()
+          ..reviewCodes[(reviewPage, picker)] = codeAt(
+            first,
+          ).code!.copyWith(oldTokens: [], baseResolved: false);
+        backend = backendOver(api);
+        reviews = Heard(backend.watchReview(const PageId(reviewPage)));
+        await pumpEventQueue();
+        stream = api.reviewStreams[reviewPage]!.last..add(snapshotAt(first));
+        await reviews.next;
+        backend.showReviewFile(const PageId(reviewPage), picker);
+        await reviews.next;
+        api.reviewCodes[(reviewPage, picker)] = codeAt(
+          first,
+        ).code!.copyWith(baseResolved: true);
+      });
+
+      group(
+        'when the server announces its base exported, and the review shows the picker again,',
+        () {
+          late List<String> tokens;
+          late int asked;
+
+          setUp(() async {
+            stream.add(
+              wire.ReviewEvent(
+                kind: wire.ReviewEventKind.state,
+                state: stateAt(first, resolvedBases: [base]),
+              ),
+            );
+            await reviews.next;
+            backend.showReviewFile(const PageId(reviewPage), picker);
+            tokens = tokensOf((await reviews.next).code[picker], CodeSide.base);
+            asked = codesAsked();
+          });
+
+          test('then its code is asked again.', () {
+            expect(asked, 2);
+          });
+
+          test("then its removed line has the base's tokens.", () {
+            expect(tokens, ['11 keyword 4+6']);
+          });
+        },
+      );
+
+      test(
+        'when a hover asked at the base answers nothing, the server announcing no export, and the review shows the picker again, '
+        'then its code is not asked again, the answer proving nothing.',
+        () async {
+          await backend.reviewHover(
+            const PageId(reviewPage),
+            picker,
+            CodeSide.base,
+            11,
+            4,
+          );
+          backend.showReviewFile(const PageId(reviewPage), picker);
+          await pumpEventQueue();
+
+          expect(codesAsked(), 1);
+        },
+      );
+    },
+  );
+
+  group(
+    "Given the server watching the review, its snapshot come, and the picker shown, its code with none of the base's tokens read unresolved, and read resolved as alike after its export (S161, rule A),",
+    () {
+      late FakeApi api;
+      late ServerBackend backend;
+      late StreamController<wire.ReviewEvent> stream;
+      late Heard<Review> reviews;
+
+      setUp(() async {
+        api = FakeApi()
+          ..reviewCodes[(reviewPage, picker)] = codeAt(
+            first,
+          ).code!.copyWith(oldTokens: [], baseResolved: false);
+        backend = backendOver(api);
+        reviews = Heard(backend.watchReview(const PageId(reviewPage)));
+        await pumpEventQueue();
+        stream = api.reviewStreams[reviewPage]!.last..add(snapshotAt(first));
+        await reviews.next;
+        backend.showReviewFile(const PageId(reviewPage), picker);
+        await reviews.next;
+        api.reviewCodes[(reviewPage, picker)] = codeAt(
+          first,
+        ).code!.copyWith(oldTokens: [], baseResolved: true);
+      });
+
+      test(
+        'when the server announces its base exported, then announces its state again unchanged, and the review shows the picker after each, '
+        'then its code is asked again once.',
+        () async {
+          final resolved = wire.ReviewEvent(
+            kind: wire.ReviewEventKind.state,
+            state: stateAt(first, resolvedBases: [base]),
+          );
+          stream.add(resolved);
+          await reviews.next;
+          backend.showReviewFile(const PageId(reviewPage), picker);
+          await reviews.next;
+          stream.add(resolved);
+          await reviews.next;
+          backend.showReviewFile(const PageId(reviewPage), picker);
+          await pumpEventQueue();
+
+          expect(
+            api.calls.where((call) => call.first == 'reviewCode').length,
+            2,
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given the server watching the review, its snapshot come naming no base exported, and the server reading the picker's code with its base resolved, ahead of any announcement naming it (S161, review-speed/p3 A),",
+    () {
+      late FakeApi api;
+      late ServerBackend backend;
+      late StreamController<wire.ReviewEvent> stream;
+      late Heard<Review> reviews;
+
+      setUp(() async {
+        api = FakeApi()
+          ..reviewCodes[(reviewPage, picker)] = codeAt(
+            first,
+          ).code!.copyWith(baseResolved: true);
+        backend = backendOver(api);
+        reviews = Heard(backend.watchReview(const PageId(reviewPage)));
+        await pumpEventQueue();
+        stream = api.reviewStreams[reviewPage]!.last..add(snapshotAt(first));
+        await reviews.next;
+      });
+
+      test(
+        'when the review shows the picker and its read comes, '
+        'then the app keeps no code for the picker, its evidence ahead of what the server said.',
+        () async {
+          backend.showReviewFile(const PageId(reviewPage), picker);
+          await pumpEventQueue();
+
+          expect(reviews.said.last.code.containsKey(picker), isFalse);
+        },
+      );
+
+      group(
+        'when the review shows the picker and its read comes, the server then announces its base exported, and the review shows the picker again,',
+        () {
+          late int asked;
+          late List<String> tokens;
+
+          setUp(() async {
+            backend.showReviewFile(const PageId(reviewPage), picker);
+            await pumpEventQueue();
+            stream.add(
+              wire.ReviewEvent(
+                kind: wire.ReviewEventKind.state,
+                state: stateAt(first, resolvedBases: [base]),
+              ),
+            );
+            await reviews.next;
+            backend.showReviewFile(const PageId(reviewPage), picker);
+            tokens = tokensOf((await reviews.next).code[picker], CodeSide.base);
+            asked = api.calls
+                .where((call) => call.first == 'reviewCode')
+                .length;
+          });
+
+          test('then its code is asked again.', () {
+            expect(asked, 2);
+          });
+
+          test("then its removed line has the base's tokens.", () {
+            expect(tokens, ['11 keyword 4+6']);
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the server watching the review, its snapshot come, and the picker shown, its code read still under way at its base (S161, rule A),',
+    () {
+      late FakeApi api;
+      late ServerBackend backend;
+      late StreamController<wire.ReviewEvent> stream;
+      late Heard<Review> reviews;
+      late Completer<wire.ReviewCode?> pending;
+
+      setUp(() async {
+        pending = Completer<wire.ReviewCode?>();
+        api = FakeApi()
+          ..reviewCodeAnswers[(reviewPage, picker)] = pending.future;
+        backend = backendOver(api);
+        reviews = Heard(backend.watchReview(const PageId(reviewPage)));
+        await pumpEventQueue();
+        stream = api.reviewStreams[reviewPage]!.last..add(snapshotAt(first));
+        await reviews.next;
+        backend.showReviewFile(const PageId(reviewPage), picker);
+      });
+
+      test(
+        "when the folder's base moves, as main takes a commit, and the old base's response then arrives, "
+        'then the app keeps no code for the picker, that base no longer its.',
+        () async {
+          final moved = viewAt(third);
+          stream.add(
+            wire.ReviewEvent(
+              kind: wire.ReviewEventKind.head,
+              view: moved.copyWith(
+                base: 'c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2',
+              ),
+              state: stateAt(third),
+            ),
+          );
+          await reviews.next;
+          pending.complete(codeAt(first).code!);
+          await pumpEventQueue();
+
+          expect(reviews.said.last.code.containsKey(picker), isFalse);
+        },
+      );
+    },
+  );
+
   group('Given the server watching the review, its snapshot come,', () {
     late FakeApi api;
     late StreamController<wire.ReviewEvent> stream;
@@ -115,7 +582,7 @@ void main() {
     });
 
     test(
-      "when the picker's code read at another head comes, then its state moves, "
+      "when the picker's code read at another head comes and its state moves, "
       'then the app has no code for it.',
       () async {
         stream
@@ -150,7 +617,7 @@ void main() {
       },
     );
 
-    test("when the picker's code comes, then a new head, "
+    test("when the picker's code comes and a new head arrives, "
         'then the app has no code for it.', () async {
       stream.add(codeAt(first));
       await reviews.next;
@@ -245,4 +712,143 @@ void main() {
       });
     });
   });
+
+  group(
+    'Given a shown picker awaiting its initial code response, read before its base was exported,',
+    () {
+      late FakeApi api;
+      late ServerBackend backend;
+      late StreamController<wire.ReviewEvent> stream;
+      late Heard<Review> reviews;
+      late Completer<wire.ReviewCode?> pending;
+
+      setUp(() async {
+        pending = Completer<wire.ReviewCode?>();
+        api = FakeApi()
+          ..reviewCodeAnswers[(reviewPage, picker)] = pending.future;
+        backend = backendOver(api);
+        reviews = Heard(backend.watchReview(const PageId(reviewPage)));
+        await pumpEventQueue();
+        stream = api.reviewStreams[reviewPage]!.last..add(snapshotAt(first));
+        await reviews.next;
+        backend.showReviewFile(const PageId(reviewPage), picker);
+      });
+
+      group(
+        'when the server announces its base exported, the earlier response arrives read unresolved without base tokens, and the picker is shown again,',
+        () {
+          late List<String> tokens;
+
+          setUp(() async {
+            api.reviewCodes[(reviewPage, picker)] = codeAt(
+              first,
+            ).code!.copyWith(baseResolved: true);
+            stream.add(
+              wire.ReviewEvent(
+                kind: wire.ReviewEventKind.state,
+                state: stateAt(first, resolvedBases: [base]),
+              ),
+            );
+            await reviews.next;
+            api.reviewCodeAnswers.remove((reviewPage, picker));
+            pending.complete(
+              codeAt(first).code!.copyWith(oldTokens: [], baseResolved: false),
+            );
+            // Kept nowhere, it says nothing (review-speed/p3 A).
+            await pumpEventQueue();
+            backend.showReviewFile(const PageId(reviewPage), picker);
+            await pumpEventQueue();
+            tokens = tokensOf(reviews.said.last.code[picker], CodeSide.base);
+          });
+
+          test('then the shown removal receives the exported base tokens.', () {
+            expect(tokens, ['11 keyword 4+6']);
+          });
+        },
+      );
+
+      group(
+        'when its base is announced exported, a fresh resolved read arrives before the initial unresolved response, and the picker is shown again,',
+        () {
+          late List<String> beforeLateResponse;
+          late List<String> afterShowingAgain;
+
+          setUp(() async {
+            api.reviewCodes[(reviewPage, picker)] = codeAt(
+              first,
+            ).code!.copyWith(baseResolved: true);
+            api.reviewCodeAnswers.remove((reviewPage, picker));
+            stream.add(
+              wire.ReviewEvent(
+                kind: wire.ReviewEventKind.state,
+                state: stateAt(first, resolvedBases: [base]),
+              ),
+            );
+            await reviews.next;
+            backend.showReviewFile(const PageId(reviewPage), picker);
+            beforeLateResponse = tokensOf(
+              (await reviews.next).code[picker],
+              CodeSide.base,
+            );
+            pending.complete(
+              codeAt(first).code!.copyWith(oldTokens: [], baseResolved: false),
+            );
+            // Kept nowhere, it says nothing (review-speed/p3 A).
+            await pumpEventQueue();
+            backend.showReviewFile(const PageId(reviewPage), picker);
+            await pumpEventQueue();
+            afterShowingAgain = tokensOf(
+              reviews.said.last.code[picker],
+              CodeSide.base,
+            );
+          });
+
+          test('then the removal has its exported base tokens again.', () {
+            expect(beforeLateResponse, ['11 keyword 4+6']);
+            expect(afterShowingAgain, ['11 keyword 4+6']);
+          });
+        },
+      );
+
+      group(
+        'when its base is announced exported, the picker is shown again, and the initial unresolved response arrives before the fresh resolved read,',
+        () {
+          late bool heldAfterLateResponse;
+          late List<String> tokens;
+
+          setUp(() async {
+            final fresh = Completer<wire.ReviewCode?>();
+            api.reviewCodeAnswers[(reviewPage, picker)] = fresh.future;
+            stream.add(
+              wire.ReviewEvent(
+                kind: wire.ReviewEventKind.state,
+                state: stateAt(first, resolvedBases: [base]),
+              ),
+            );
+            await reviews.next;
+            backend.showReviewFile(const PageId(reviewPage), picker);
+            await pumpEventQueue();
+            pending.complete(
+              codeAt(first).code!.copyWith(oldTokens: [], baseResolved: false),
+            );
+            await pumpEventQueue();
+            heldAfterLateResponse = reviews.said.last.code.containsKey(picker);
+            fresh.complete(codeAt(first).code!.copyWith(baseResolved: true));
+            tokens = tokensOf((await reviews.next).code[picker], CodeSide.base);
+          });
+
+          test('then the late unresolved response is kept nowhere.', () {
+            expect(heldAfterLateResponse, isFalse);
+          });
+
+          test(
+            'then the fresh resolved read gives the removal its exported base tokens.',
+            () {
+              expect(tokens, ['11 keyword 4+6']);
+            },
+          );
+        },
+      );
+    },
+  );
 }

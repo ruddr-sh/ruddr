@@ -1288,6 +1288,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             rows: rows,
             offsets: _offsets,
             language: _language,
+            // The server reads a file's code as it's shown (S161).
+            onShown: (path) =>
+                ref.read(backendProvider).showReviewFile(widget.page, path),
             scroll: _scroll,
             marked: marked,
             bright: review == null || shows == null
@@ -1626,6 +1629,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             scroll: _scroll,
             list: _phoneList,
             language: _language,
+            // The server reads a file's code as it's shown (S161).
+            onShown: (path) =>
+                ref.read(backendProvider).showReviewFile(widget.page, path),
             marked: marked,
             bright: review == null || shows == null
                 ? null

@@ -90,7 +90,7 @@ final class _WorkRows {
         sync: true,
       );
 
-  StreamSubscription<Chat>? _chats;
+  StreamSubscription<ChatChange>? _chats;
   StreamSubscription<FleetEvent>? _turns;
 
   /// Whether the server stops: no read and no follow starts from then on.
@@ -176,7 +176,9 @@ final class _WorkRows {
   void _listen() {
     final agents = _decisions.agents;
     if (agents == null || _chats != null) return;
-    _chats = agents.chatChanges.listen((chat) {
+    _chats = agents.chatChanges.listen((change) {
+      // A deleted chat's rows stay until its project's next read.
+      final chat = change.chat;
       // Its project, its team, or its archive or delete: its row and its
       // coordinators', before and now.
       final shape = _shapeOf(chat);

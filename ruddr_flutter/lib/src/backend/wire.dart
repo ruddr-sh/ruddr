@@ -902,6 +902,7 @@ ReviewState reviewStateOf(wire.ReviewState state) {
     files: List.unmodifiable([for (final row in state.files) rowOf(row)]),
     commits: List.unmodifiable([for (final row in state.commits) rowOf(row)]),
     changed: Set.unmodifiable(state.changed),
+    resolvedBases: Set.unmodifiable(state.resolvedBases ?? const <String>[]),
   );
 }
 

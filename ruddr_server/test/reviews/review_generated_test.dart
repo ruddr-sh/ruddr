@@ -128,7 +128,7 @@ void main() {
           pageId = (await world.reviews.openForChat(first.chatId)).id!;
         });
 
-        group('when the app reads it, and its code is told,', () {
+        group('when the app reads it, and shows each of its files,', () {
           late ReviewView view;
           late ReviewState state;
           late List<ReviewCode> codes;
@@ -136,14 +136,11 @@ void main() {
 
           setUpAll(() async {
             final events = await world.reviewViewing(pageId);
-            await until(
-              () => events.any((event) => event.kind == ReviewEventKind.code),
-            );
             view = events.first.view!;
             state = events.first.state!;
             codes = [
-              for (final event in events)
-                if (event.kind == ReviewEventKind.code) event.code!,
+              for (final file in view.files)
+                ?await world.reviews.code(pageId, file.path),
             ];
             calls = gitFrom(0);
           });
@@ -251,7 +248,7 @@ void main() {
           );
 
           test(
-            'then its code is told of lib/sled.sled alone, and the language server is asked about no other document.',
+            'then its code comes of lib/sled.sled alone, and the language server is asked about no other document.',
             () {
               expect(
                 [

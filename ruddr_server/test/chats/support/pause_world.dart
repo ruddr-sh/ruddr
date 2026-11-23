@@ -71,6 +71,8 @@ final class PauseWorld {
   /// by default. With [waitForCore] false, startup can finish while hc is
   /// unavailable, as the real server's can.
   /// [hooksDirectory] is the folder whose settings and plugins launches load.
+  /// [allMoved] is told Pause all's moves ([Pauses.allMoves]) from before
+  /// its pauses start, as the server's language servers are (S161).
   /// [models] are the lists a chat's agent can be picked to run on (S85);
   /// with [picking], your picks go into the agents as the server types them
   /// (Picks), a compaction waited for its [compactWait] at most and each
@@ -83,6 +85,7 @@ final class PauseWorld {
     String hooksDirectory = '/srv/ruddr/hooks',
     DateTime Function()? now,
     DateTime Function()? pausesNow,
+    void Function(bool held)? allMoved,
     Duration settleAfter = const Duration(seconds: 10),
     Duration sessionWithin = const Duration(minutes: 1),
     Duration autoAfter = const Duration(days: 7),
@@ -207,6 +210,10 @@ final class PauseWorld {
     compactor.start();
     addTearDown(world.close);
     if (waitForCore) await until(() => gateway.connected);
+    if (allMoved != null) {
+      final moves = pauses.allMoves.listen(allMoved);
+      addTearDown(moves.cancel);
+    }
     await pauses.start();
     await world.relaunches?.start();
     await world.picks?.start();

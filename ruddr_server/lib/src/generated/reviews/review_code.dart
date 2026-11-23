@@ -27,7 +27,8 @@ abstract class ReviewCode
     required this.oldTokens,
     required this.newTokens,
     required this.symbols,
-  });
+    bool? baseResolved,
+  }) : baseResolved = baseResolved ?? false;
 
   factory ReviewCode({
     required String base,
@@ -36,6 +37,7 @@ abstract class ReviewCode
     required List<_i1rmwhk5.ReviewToken> oldTokens,
     required List<_i1rmwhk5.ReviewToken> newTokens,
     required Map<String, String> symbols,
+    bool? baseResolved,
   }) = _ReviewCodeImpl;
 
   factory ReviewCode.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -52,6 +54,9 @@ abstract class ReviewCode
       symbols: _i9eg9cwp.Protocol().deserialize<Map<String, String>>(
         jsonSerialization['symbols'],
       ),
+      baseResolved: jsonSerialization['baseResolved'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['baseResolved']),
     );
   }
 
@@ -78,6 +83,12 @@ abstract class ReviewCode
   /// none.
   Map<String, String> symbols;
 
+  /// Whether the base it was read against, [base], was exported as its
+  /// read began (S161, rule A): its base tokens and symbols are the
+  /// base's own only then. The app keeps it as current while the
+  /// review's state says the same of that base ([ReviewState.resolvedBases]).
+  bool baseResolved;
+
   /// Returns a shallow copy of this [ReviewCode]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -88,6 +99,7 @@ abstract class ReviewCode
     List<_i1rmwhk5.ReviewToken>? oldTokens,
     List<_i1rmwhk5.ReviewToken>? newTokens,
     Map<String, String>? symbols,
+    bool? baseResolved,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -99,6 +111,7 @@ abstract class ReviewCode
       'oldTokens': oldTokens.toJson(valueToJson: (v) => v.toJson()),
       'newTokens': newTokens.toJson(valueToJson: (v) => v.toJson()),
       'symbols': symbols.toJson(),
+      'baseResolved': baseResolved,
     };
   }
 
@@ -112,6 +125,7 @@ abstract class ReviewCode
       'oldTokens': oldTokens.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'newTokens': newTokens.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'symbols': symbols.toJson(),
+      'baseResolved': baseResolved,
     };
   }
 
@@ -129,6 +143,7 @@ class _ReviewCodeImpl extends ReviewCode {
     required List<_i1rmwhk5.ReviewToken> oldTokens,
     required List<_i1rmwhk5.ReviewToken> newTokens,
     required Map<String, String> symbols,
+    bool? baseResolved,
   }) : super._(
          base: base,
          head: head,
@@ -136,6 +151,7 @@ class _ReviewCodeImpl extends ReviewCode {
          oldTokens: oldTokens,
          newTokens: newTokens,
          symbols: symbols,
+         baseResolved: baseResolved,
        );
 
   /// Returns a shallow copy of this [ReviewCode]
@@ -149,6 +165,7 @@ class _ReviewCodeImpl extends ReviewCode {
     List<_i1rmwhk5.ReviewToken>? oldTokens,
     List<_i1rmwhk5.ReviewToken>? newTokens,
     Map<String, String>? symbols,
+    bool? baseResolved,
   }) {
     return ReviewCode(
       base: base ?? this.base,
@@ -169,6 +186,7 @@ class _ReviewCodeImpl extends ReviewCode {
               value0,
             ),
           ),
+      baseResolved: baseResolved ?? this.baseResolved,
     );
   }
 }

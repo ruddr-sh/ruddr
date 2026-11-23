@@ -1590,9 +1590,45 @@ final class ServerBackend implements Backend {
   @override
   Stream<Review> watchReview(PageId page) {
     Review? review;
-    return reconnecting(() => _api.watchReview(page.value), wait: wait).expand((
-      event,
-    ) {
+    // Each file's last ask of its code, by its ends and the state of its
+    // base announced then.
+    final asked = <String, String>{};
+    // Each file's code held, with its evidence: the base it was read
+    // against and whether that base was exported as its read began (S161,
+    // rule A).
+    final evidence = <String, ({String base, bool resolved})>{};
+    late final StreamController<Review> out;
+    StreamSubscription<wire.ReviewEvent>? events;
+
+    // Whether the server last announced the base of [path]'s file in [at]
+    // exported ([ReviewState.resolvedBases]).
+    bool announced(Review at, String path) {
+      final file = at.files
+          .where((file) => file.path == path || file.from == path)
+          .firstOrNull;
+      return file != null &&
+          at.state.resolvedBases.contains(file.commitKey(at.endsOf(path).base));
+    }
+
+    // The one way a read of a file's code enters the store (S161,
+    // review-speed/p3 A), whichever path brought it: kept only while its
+    // ends are its file's and its evidence, the base it was read against
+    // and whether that base was exported then, is what the server last
+    // announced for that base. Any other read is kept nowhere and shown
+    // nowhere. Whether it was kept.
+    bool keep(wire.ReviewCode code) {
+      final shown = review;
+      if (shown == null ||
+          shown.endsOf(code.path) != (base: code.base, head: code.head) ||
+          code.baseResolved != announced(shown, code.path)) {
+        return false;
+      }
+      review = shown.withCode(code.path, reviewCodeOf(code));
+      evidence[code.path] = (base: code.base, resolved: code.baseResolved);
+      return true;
+    }
+
+    void told(wire.ReviewEvent event) {
       final shown = review;
       switch (event) {
         case wire.ReviewEvent(
@@ -1604,16 +1640,79 @@ final class ServerBackend implements Backend {
         case wire.ReviewEvent(kind: wire.ReviewEventKind.state, :final state?)
             when shown != null:
           review = shown.standing(reviewStateOf(state));
-        // A file's code at its own folder's ends, in a chat's work (S130).
-        case wire.ReviewEvent(kind: wire.ReviewEventKind.code, :final code?)
-            when shown != null &&
-                shown.endsOf(code.path) == (base: code.base, head: code.head):
-          review = shown.withCode(code.path, reviewCodeOf(code));
+        // A file's code at its own folder's ends, in a chat's work (S130),
+        // through the one check.
+        case wire.ReviewEvent(kind: wire.ReviewEventKind.code, :final code?):
+          if (!keep(code)) return;
         default:
-          return const <Review>[];
+          return;
       }
-      return [review!];
-    });
+      if (!out.isClosed) out.add(review!);
+    }
+
+    // A file shown: its code asked at its ends until it comes, the
+    // review's own stream taking it as a code event. A binary or generated
+    // file has none (S160). Code held is current only while its base is the
+    // file's and the state announces that base as its evidence says: one
+    // read before its base was exported goes stale once the state names it,
+    // and the next show asks again (S161, rule A).
+    void show(String path) {
+      final now = review;
+      if (now == null) return;
+      final file = now.files.where((file) => file.path == path).firstOrNull;
+      if (file == null || file.binary || file.generated) return;
+      final (:base, :head) = now.endsOf(path);
+      final resolved = announced(now, path);
+      if (now.code.containsKey(path) &&
+          evidence[path] == (base: base, resolved: resolved)) {
+        return;
+      }
+      // Asked once for these ends and this announcement: a response that
+      // came for them, current or not, is asked again only once they move.
+      final at = '$base..$head $resolved';
+      if (asked[path] == at) return;
+      asked[path] = at;
+      void forget() {
+        if (asked[path] == at) asked.remove(path);
+      }
+
+      unawaited(
+        _api.reviewCode(page.value, path).then((code) {
+          // None yet, or none: asked again the next time it's shown. One
+          // the check refuses waits for the announcement to move.
+          if (code == null) return forget();
+          told(wire.ReviewEvent(kind: wire.ReviewEventKind.code, code: code));
+        }, onError: (Object _) => forget()),
+      );
+    }
+
+    out = StreamController<Review>(
+      onListen: () {
+        (_reviewShows[page] ??= {}).add(show);
+        events = reconnecting(
+          () => _api.watchReview(page.value),
+          wait: wait,
+        ).listen(told, onError: out.addError, onDone: out.close);
+      },
+      onCancel: () {
+        _reviewShows[page]?.remove(show);
+        if (_reviewShows[page]?.isEmpty ?? false) _reviewShows.remove(page);
+
+        return events?.cancel();
+      },
+    );
+    return out.stream;
+  }
+
+  /// Each review's streams' shows of a file ([showReviewFile]), by its
+  /// page.
+  final _reviewShows = <PageId, Set<void Function(String path)>>{};
+
+  @override
+  void showReviewFile(PageId page, String path) {
+    for (final show in [...?_reviewShows[page]]) {
+      show(path);
+    }
   }
 
   /// By their keys: a changed row keeps its place, and a new one comes

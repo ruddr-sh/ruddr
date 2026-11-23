@@ -152,8 +152,10 @@ final class Relaunches {
   /// its coordinator go; a chat given a role is looked at itself, and one
   /// whose launch owes its role's compaction compacts (S133). Looked at
   /// once the change is told, not within it.
-  void _onChat(Chat chat) {
-    if (chat.relaunching) return;
+  /// A deleted chat has nothing left to relaunch (S161).
+  void _onChat(ChatChange change) {
+    final chat = change.chat;
+    if (change.gone || chat.relaunching) return;
     if (chat.takesRole != null) {
       scheduleMicrotask(() => unawaited(_consider(chat.id!)));
     }
