@@ -13,12 +13,14 @@
 import 'package:serverpod/serverpod.dart' as _is;
 
 /// Why a compaction ran (SPEC §22): the idle rule, you (Compact now, or
-/// `/compact` typed in the terminal), Pause, or the agent's own at its full
-/// window (Claude's `trigger: auto`).
+/// `/compact` typed in the terminal), Pause, the agent's ask (`ruddr agent
+/// compact`, its own or its coordinator's; S165), or the agent's own at its
+/// full window (Claude's `trigger: auto`).
 enum CompactionCause implements _is.SerializableModel {
   idle,
   you,
   pause,
+  agent,
   fullWindow,
   unknown;
 
@@ -30,6 +32,8 @@ enum CompactionCause implements _is.SerializableModel {
         return CompactionCause.you;
       case 'pause':
         return CompactionCause.pause;
+      case 'agent':
+        return CompactionCause.agent;
       case 'fullWindow':
         return CompactionCause.fullWindow;
       case 'unknown':

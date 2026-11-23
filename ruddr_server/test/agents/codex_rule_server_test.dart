@@ -45,7 +45,7 @@ void main() {
         });
 
         test(
-          'then ruddr.rules holds the members\' rules, for next, show, done, ask, findings and pass, and for agent send to any target.',
+          'then ruddr.rules holds the members\' rules, for next, show, done, ask, findings and pass, for agent send to any target, and for agent compact.',
           () {
             expect(
               rule,
@@ -53,6 +53,8 @@ void main() {
               '["next", "show", "done", "ask", "findings", "pass"]], '
               'decision="allow")\n'
               'prefix_rule(pattern=["ruddr", "agent", "send"], '
+              'decision="allow")\n'
+              'prefix_rule(pattern=["ruddr", "agent", "compact"], '
               'decision="allow")\n',
             );
           },
@@ -87,6 +89,8 @@ void main() {
           '["next", "show", "done", "ask", "findings", "pass"]], '
           'decision="allow")\n'
           'prefix_rule(pattern=["ruddr", "agent", "send"], '
+          'decision="allow")\n'
+          'prefix_rule(pattern=["ruddr", "agent", "compact"], '
           'decision="allow")\n',
         );
       },

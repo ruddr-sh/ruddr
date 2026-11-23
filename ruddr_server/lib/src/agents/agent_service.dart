@@ -1111,16 +1111,19 @@ final class AgentService {
   /// and hc didn't refuse; null for none.
   DateTime? typedAt(String agentId) => _typings[agentId]?.lastOrNull?.at;
 
-  /// Types [text] into [agentId] if [ready] says so, as it does just before
-  /// and once [before] has run: the way `/compact` goes in (§22), recorded
-  /// first, and starting no turn. When it doesn't go in after [before] ran,
-  /// as [ready] says no then or hc refuses it, [undo] runs. Returns whether
-  /// it went in.
+  /// Types what [text] gives into [agentId] if [ready] says so, as it does
+  /// just before and once [before] has run: the way `/compact` goes in
+  /// (§22), recorded first, and starting no turn. [text] gives it as it's
+  /// handed to hc, after both looks, and [sending] runs right then, with
+  /// nothing between (S165). When it doesn't go in after [before] ran, as
+  /// [ready] says no then or hc refuses it, [undo] runs. Returns whether it
+  /// went in.
   Future<bool> typeWhenReady(
     String agentId,
-    String text, {
+    String Function() text, {
     required bool Function() ready,
     Future<void> Function()? before,
+    void Function()? sending,
     Future<void> Function()? undo,
   }) async {
     _agent(agentId);
@@ -1132,11 +1135,11 @@ final class AgentService {
       return false;
     }
     try {
-      await _inLane(
-        agentId,
-        startsTurn: false,
-        () => gateway.send(agentId, text),
-      );
+      await _inLane(agentId, startsTurn: false, () {
+        final typed = text();
+        sending?.call();
+        return gateway.send(agentId, typed);
+      });
     } on Object catch (error) {
       // A lost answer may have typed it: only a refusal undoes.
       if (_refused(error)) await undo?.call();
@@ -3877,9 +3880,12 @@ final class AgentService {
   /// [typeFor] does, may go in now (§21): its agent is live, and nothing
   /// waits for it in the database, its chat neither marked pausing,
   /// paused nor resuming. A paused agent, or one with no terminal, takes
-  /// it once it's back and ready ([readyChats]).
-  bool takesTyping(int chatId) =>
-      _liveAgentOf(chatId) != null && !_waitsFor(chatId);
+  /// it once it's back and ready ([readyChats]). What [resumes] a failed
+  /// turn, as AutoResume's note, goes ahead of the compaction its agent
+  /// asked for (S165; [holdForCompaction]), which waits for that turn's
+  /// end.
+  bool takesTyping(int chatId, {bool resumes = false}) =>
+      _liveAgentOf(chatId) != null && !_waitsFor(chatId, resumes: resumes);
 
   /// Types [text], the server's own, into [chatId]'s agent as [send]
   /// types yours, in its lane (§22): at once, mid-turn too, after what
@@ -3891,9 +3897,13 @@ final class AgentService {
   /// Throws [AgentException] for what hc doesn't take: a refusal, as for
   /// a blocked agent or one still starting, or an hc it can't reach; one
   /// whose answer was lost too, as hc may not have taken it.
-  Future<bool> typeFor(int chatId, String text) async {
+  Future<bool> typeFor(
+    int chatId,
+    String text, {
+    bool resumes = false,
+  }) async {
     // Nothing awaited from the check to the lane: no mark gets between.
-    if (!takesTyping(chatId)) return false;
+    if (!takesTyping(chatId, resumes: resumes)) return false;
     final agentId = _liveAgentOf(chatId)!.id;
     await _hc(() => _inLane(agentId, () => gateway.send(agentId, text)));
     return true;
@@ -5187,6 +5197,134 @@ final class AgentService {
     _tellReady(chatId);
   }
 
+  /// The holds of the compactions an agent asked for (S165;
+  /// Compactor.compactAsked), by chat, each by its compaction's key, from
+  /// the held line's seq at its ask: what comes for the agent from then
+  /// waits in the database, held by that compaction, and the server types
+  /// nothing else into it, so its own mail doesn't keep a busy chat from
+  /// compacting.
+  final _compactHolds = <int, Map<String, int>>{};
+
+  /// Whether what comes for [chatId]'s agent waits behind a compaction its
+  /// agent asked for (S165; [holdForCompaction]).
+  bool holdsForCompaction(int chatId) =>
+      _compactHolds[chatId]?.isNotEmpty ?? false;
+
+  /// The held line's first seq a compaction's hold holds in [chatId]'s
+  /// line, or null for none (S165).
+  int? _heldFrom(int chatId) => _compactHolds[chatId]?.values.fold<int?>(
+    null,
+    (low, from) => low == null || from < low ? from : low,
+  );
+
+  /// Holds what comes for [chatId]'s agent behind the compaction [key] its
+  /// agent asked for (S165; Compactor.compactAsked), as a pick holds it
+  /// (S85), until [releaseCompaction] lets it go: from now, or from [from],
+  /// a hold the compaction's row kept, put back as the server starts,
+  /// before anything is typed. What came before is not its. Returns the
+  /// seq it holds from, which its row keeps.
+  int holdForCompaction(int chatId, String key, {int? from}) =>
+      (_compactHolds[chatId] ??= {}).putIfAbsent(key, () => from ?? _nextSeq);
+
+  /// Joins compaction [from]'s hold for [chatId]'s agent into [into]'s, as
+  /// the one folds into the other (S165): it holds from the lower of their
+  /// seqs, which it returns, or null when neither holds.
+  int? foldHold(int chatId, {required String into, required String from}) {
+    final holds = _compactHolds[chatId];
+    if (holds == null) return null;
+    final theirs = holds.remove(from);
+    final ours = holds[into];
+    final low = [?ours, ?theirs].fold<int?>(
+      null,
+      (low, seq) => low == null || seq < low ? seq : low,
+    );
+    if (low != null) holds[into] = low;
+    if (holds.isEmpty) _compactHolds.remove(chatId);
+    return low;
+  }
+
+  /// Lets go what compaction [key] held for [chatId]'s agent (S165), once
+  /// it completed or closed; a later compaction's hold still holds what
+  /// came after its own ask. Then it tells the chat ready again.
+  void releaseCompaction(int chatId, String key) {
+    final holds = _compactHolds[chatId];
+    if (holds?.remove(key) == null) return;
+    if (holds!.isEmpty) _compactHolds.remove(chatId);
+    _typeHeldOf(chatId);
+    _tellReady(chatId);
+  }
+
+  /// Keeps [notes], the server's own, first in what waits for [chatId]'s
+  /// live agent, in their order (S165): on disk and never shown, as a
+  /// message hc refused is kept ([typeBack]), so they go in ahead of what
+  /// waits, once and whole, a refusal or a restart between. [also] is
+  /// written in the same transaction, as a compaction's completion is with
+  /// its notes, so a restart never finds one without the other. With no
+  /// live agent, [also] alone is written.
+  Future<void> keepFirstWith(
+    int chatId,
+    List<String> notes,
+    Future<void> Function(Session session, Transaction transaction) also,
+  ) async {
+    final live = _liveAgentOf(chatId) != null;
+    // Nothing goes past them until they're stored, then they go first:
+    // the last taken first, each ahead of the one before.
+    final places = live
+        ? [
+            for (final text in notes.reversed)
+              _takePlace(
+                chatId,
+                text,
+                wakes: false,
+                pulledBack: true,
+                first: true,
+              ),
+          ].reversed.toList()
+        : const <HeldMessage>[];
+    final List<HeldMessage> stored;
+    try {
+      stored = await withSession(
+        (session) => session.db.transaction((transaction) async {
+          final rows = [
+            for (final place in places)
+              await HeldMessage.db.insertRow(
+                session,
+                place,
+                transaction: transaction,
+              ),
+          ];
+          await also(session, transaction);
+          return rows;
+        }),
+      );
+    } on Object {
+      for (final place in places) {
+        _leave(place);
+      }
+      rethrow;
+    }
+    for (final (index, place) in places.indexed) {
+      final held = _held[chatId];
+      final at = held?.indexWhere((each) => identical(each, place)) ?? -1;
+      if (at < 0) {
+        // Dropped while it was written: its chat ended.
+        unawaited(_unhold(stored[index]));
+      } else {
+        held![at] = stored[index];
+      }
+    }
+    _typeHeldOf(chatId);
+  }
+
+  /// Types what waits for [chatId]'s live agent, if it takes it now.
+  void _typeHeldOf(int chatId) {
+    if (_liveAgentOf(chatId) case final agent?) {
+      if (gateway.terminals[agent.id] case final terminal?) {
+        _typeHeld(terminal);
+      }
+    }
+  }
+
   /// Takes [chatId]'s pick [taken] where its session took it (S85): its
   /// agent took the commands the server typed for it (Picks), or its resume
   /// came back on it. The pick waiting goes, unless you made another since,
@@ -6092,18 +6230,25 @@ final class AgentService {
 
   /// Whether what comes for [chatId]'s agent waits in the database (§21):
   /// its chat is marked pausing, paused or resuming, its pick goes in
-  /// (S85), its role's compaction is owed (S133), or a message waits for
-  /// it there already, or is going in.
-  bool _waitsFor(int chatId) {
+  /// (S85), its role's compaction is owed (S133), its agent's asked one
+  /// hasn't gone in (S165), unless what's typed [resumes] the turn that
+  /// one waits for, or a message waits for it there already, or is going
+  /// in.
+  bool _waitsFor(int chatId, {bool resumes = false}) {
     final chat = _chats[chatId];
     if (chat == null) return false;
+    // What waits behind that compaction waits behind the resume too.
+    final holding = holdsForCompaction(chatId);
+    final behind = resumes && holding;
     return chat.pausing ||
         _picking.contains(chatId) ||
         _holdsForRole(chatId) ||
+        (!resumes && holding) ||
         chat.pausedAt != null ||
         chat.resuming ||
         _resumes.containsKey(chatId) ||
-        (_held[chatId]?.any((m) => m.state != HeldState.typed) ?? false);
+        (!behind &&
+            (_held[chatId]?.any((m) => m.state != HeldState.typed) ?? false));
   }
 
   /// Keeps [text] for [chatId]'s agent, on disk, tells its watchers, and
@@ -6982,6 +7127,8 @@ final class AgentService {
     if (_picking.contains(chatId)) return null;
     // Its role's compaction goes in first (S133).
     if (_holdsForRole(chatId)) return null;
+    // What came after a compaction its agent asked for waits for it (S165).
+    final heldFrom = _heldFrom(chatId);
     for (final message in _held[chatId] ?? const <HeldMessage>[]) {
       // Its insert hasn't landed: nothing goes past it.
       if (message.id == null) return null;
@@ -6991,6 +7138,7 @@ final class AgentService {
         case HeldState.going:
           return null;
         case HeldState.waiting:
+          if (heldFrom != null && message.seq >= heldFrom) return null;
           // It and what came after it wait for the member its @ named.
           if (message.forChatId case final named? when !_namedReady(named)) {
             return null;
@@ -7406,7 +7554,9 @@ final class AgentService {
 
   /// Takes a place for [text] in [chatId]'s line, as the server receives
   /// it (§21): what comes after it goes in after it, and nothing goes past
-  /// it until it is stored ([_store]) or leaves ([_leave]).
+  /// it until it is stored ([_store]) or leaves ([_leave]). [first] takes
+  /// the place ahead of all the line holds, as a compaction's focus does
+  /// (S165).
   HeldMessage _takePlace(
     int chatId,
     String text, {
@@ -7414,18 +7564,33 @@ final class AgentService {
     bool wakes = true,
     int? forChatId,
     bool pulledBack = false,
+    bool first = false,
   }) {
+    final held = _held[chatId] ??= [];
     final place = HeldMessage(
       chatId: chatId,
       text: text,
       caller: caller,
       at: _now().toUtc(),
-      seq: _nextSeq++,
+      // [first], ahead of all its chat holds and of every compaction's hold,
+      // after a restart too (S165).
+      seq: first
+          ? [
+                  for (final each in held) each.seq,
+                  ...?_compactHolds[chatId]?.values,
+                  _nextSeq,
+                ].reduce(min) -
+                1
+          : _nextSeq++,
       wakes: wakes,
       forChatId: forChatId,
       pulledBack: pulledBack,
     );
-    (_held[chatId] ??= []).add(place);
+    if (first) {
+      held.insert(0, place);
+    } else {
+      held.add(place);
+    }
     return place;
   }
 

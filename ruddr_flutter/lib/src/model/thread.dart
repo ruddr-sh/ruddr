@@ -248,6 +248,9 @@ enum CompactionCause {
   /// Pause, which compacts what it pauses.
   pause,
 
+  /// An agent's ask, `ruddr agent compact`: its own, or its coordinator's.
+  agent,
+
   /// The agent's own, as the context filled its window.
   fullWindow,
 }

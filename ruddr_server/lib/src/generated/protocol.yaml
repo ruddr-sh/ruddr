@@ -191,6 +191,7 @@ team:
   - stop:
   - detach:
   - fresh:
+  - compact:
   - role:
   - pick:
   - addWorktree:

@@ -95,10 +95,6 @@ final class ChatList {
   /// Each chat's thread with its news (S94), as the threads told it.
   final _newsThreads = <int, ChatThread>{};
 
-  /// The chats whose agent worked on the `/compact` the server typed, its
-  /// row's compactingSince, since it went in (S50).
-  final _compactWorked = <int>{};
-
   /// The chats whose session's start is being read now (S95).
   final _sessionReads = <int>{};
 
@@ -110,6 +106,15 @@ final class ChatList {
   var _artifactReads = Future<void>.value();
 
   final _changes = StreamController<ChatListEvent>.broadcast(sync: true);
+
+  /// Each compaction line its chats' transcripts tell, with its time
+  /// ([compactionLines]).
+  final _compactionLines =
+      StreamController<({int chatId, DateTime at})>.broadcast(sync: true);
+
+  /// Each reading of its chats' context ([contextReadings]).
+  final _contextReadings =
+      StreamController<({int chatId, int tokens})>.broadcast(sync: true);
 
   /// What each chat's live tail tells, as it tells it ([tailEvents]).
   final _tailEvents =
@@ -206,6 +211,28 @@ final class ChatList {
     _tails.clear();
     await _changes.close();
     await _tailEvents.close();
+    await _compactionLines.close();
+    await _contextReadings.close();
+  }
+
+  /// Each compaction line a chat's transcripts tell, as they tell it, with
+  /// the line's time: what completes the compaction it belongs to (S165;
+  /// Compactor).
+  Stream<({int chatId, DateTime at})> get compactionLines =>
+      _compactionLines.stream;
+
+  /// Each reading of a chat's context its transcripts tell, as the server
+  /// reads it, a read of the transcript's end's included: a drop between
+  /// two completes the compaction sent before both (S165; Compactor).
+  Stream<({int chatId, int tokens})> get contextReadings =>
+      _contextReadings.stream;
+
+  /// Tells [chatId]'s context as just read, when it has one.
+  void _contextRead(int chatId) {
+    final tokens = _context[chatId]?.tokens;
+    if (tokens != null && !_contextReadings.isClosed) {
+      _contextReadings.add((chatId: chatId, tokens: tokens));
+    }
   }
 
   /// The rows now, the most recently active first, then each change. While
@@ -477,7 +504,6 @@ final class ChatList {
         stopped: agent == null ? _stopWithoutAgent(chat) : _stopOf(chat, agent),
         pendingApprovals: _forwarded(chatId, agent?.pendingApprovals ?? []),
         stopForward: asks?.stopForwardOf(chatId),
-        compactingSince: _compactingWith(chatId, row.compactingSince, agent),
       ),
       announce: announce,
     );
@@ -669,11 +695,13 @@ final class ChatList {
                 at: item.at,
               );
               next = _withContext(chatId, next);
-              // Its line ends the `/compact` the server typed before it.
-              if (next.compactingSince case final since?
-                  when !item.at.isBefore(since)) {
-                _compactWorked.remove(chatId);
-                next = next.copyWith(compactingSince: null);
+              // The Compactor's: which of its `/compact`s it completes, as
+              // the row then says.
+              if (!_compactionLines.isClosed) {
+                _compactionLines.add((chatId: chatId, at: item.at));
+                next = next.copyWith(
+                  compactingSince: _rows[chatId]?.compactingSince,
+                );
               }
             // Never one older than the row's, as a read of the chat's end
             // may have told a later one first (S96), nor a thread's (S94).
@@ -742,6 +770,7 @@ final class ChatList {
           window: reading.window,
         );
         _update(chatId, _withContext(chatId, row));
+        _contextRead(chatId);
       case TailTitle(:final title):
         _titles[chatId] = (_titles[chatId] ?? 0) + 1;
         _title[chatId] = title;
@@ -920,6 +949,7 @@ final class ChatList {
           answeredAt: _later(row.answeredAt, summary.answeredAt),
         ),
       );
+      if (summary.contextRead) _contextRead(chat.id!);
       _answersRead(
         chat.id!,
         readTo: summary.answersReadTo,
@@ -1003,37 +1033,14 @@ final class ChatList {
     _update(chatId, row.copyWith(compactsAt: at));
   }
 
-  /// Puts on [chatId]'s row that a `/compact` the server typed went in
-  /// at [at] (Compactor; S50), whatever its cause, until its compaction
-  /// line, its agent's status back to idle or done after it worked on it,
-  /// or its terminal's end, as a pause's end is.
-  void compactingFrom(int chatId, DateTime at) {
+  /// Puts on [chatId]'s row that a `/compact` the server typed went to hc
+  /// at [at], whatever its cause, or with [at] null that none is under way
+  /// (S50): as the Compactor's records say, which alone tell whether a
+  /// compaction has ended (S165).
+  void compactingFrom(int chatId, DateTime? at) {
     final row = _rows[chatId];
     if (row == null) return;
-    _compactWorked.remove(chatId);
-    _update(
-      chatId,
-      row.copyWith(
-        compactingSince: _compactingWith(chatId, at, agents.agentOf(chatId)),
-      ),
-    );
-  }
-
-  /// [chatId]'s compactingSince with [agent] now: [since], the `/compact`
-  /// that went in then still under way; null once its terminal ended, or
-  /// once its status came back to idle or done after it worked. hc may tell
-  /// it working before the server hears that it went in.
-  DateTime? _compactingWith(int chatId, DateTime? since, AgentView? agent) {
-    if (since == null) return null;
-    if (agent == null || !agent.live) {
-      _compactWorked.remove(chatId);
-      return null;
-    }
-    if (!AgentService.turnEnded(agent.status?.state)) {
-      _compactWorked.add(chatId);
-      return since;
-    }
-    return _compactWorked.remove(chatId) ? null : since;
+    _update(chatId, row.copyWith(compactingSince: at));
   }
 
   void _update(int chatId, ChatListRow next, {bool announce = true}) {
@@ -1153,7 +1160,6 @@ final class ChatList {
       _title.remove(chatId);
       _context.remove(chatId);
       _newsThreads.remove(chatId);
-      _compactWorked.remove(chatId);
       _sessionReads.remove(chatId);
       await _tails.remove(chatId)?.close();
       if (row == null) continue;

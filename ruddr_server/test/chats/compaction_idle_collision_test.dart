@@ -47,9 +47,12 @@ void main() {
             addTearDown(() {
               if (!release.isCompleted) release.complete();
             });
+            // Your Compact's ask writes its row first (S165); the write of
+            // its frozen record waits.
+            var writes = 0;
             final log = CompactionLog(
               withSession: <T>(Future<T> Function(Session) action) async {
-                if (!writing.isCompleted) {
+                if (++writes == 2 && !writing.isCompleted) {
                   writing.complete();
                   await release.future;
                 }
@@ -64,11 +67,12 @@ void main() {
             );
             addTearDown(due.close);
             due.start();
-            await due.compact(agent.chatId);
+            final asked = due.compact(agent.chatId);
             await writing.future;
             // The overdue timer runs while the requested Compact's write waits.
             await pumpEventQueue();
             release.complete();
+            await asked;
             await until(() => before.typedInto(agent.id).contains('/compact'));
             await until(() => before.agents.unansweredIn(agent.id) == 0);
             await pumpEventQueue();

@@ -62,6 +62,7 @@ String compactionLabel(CompactionCause? cause) => switch (cause) {
     'Compacted after ${AgentContext.idle.inMinutes} min idle',
   CompactionCause.pause => 'Compacted as it paused',
   CompactionCause.you => 'Compacted by you',
+  CompactionCause.agent => "Compacted at the agent's ask",
   CompactionCause.fullWindow => 'Compacted as the window filled',
   null => 'Compacted',
 };

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../agents/agent_service.dart';
+import '../chats/compactions.dart';
 import '../chats/picks.dart';
 import '../generated/protocol.dart';
 import '../roles/roles.dart';
@@ -30,6 +31,10 @@ final class TeamService {
   /// The picks of what an agent runs on, the owner's card's (S85), which
   /// [pick] goes through; set once they're made, after the team.
   Picks? picks;
+
+  /// What compacts an agent at `agent compact` (S165), once `run` has made
+  /// it, after the team.
+  Compactor? compactor;
 
   /// The name a member gives its coordinator.
   static const coordinator = 'coordinator';
@@ -435,6 +440,38 @@ final class TeamService {
     if (member == null) throw _notFound(name);
     await agents.startFresh(member.id!);
     return 'started $name fresh, chat ${member.id}';
+  }
+
+  /// `ruddr agent compact`: compacts the caller's agent, with no [name] or
+  /// its own, or its member [name], at its turn's end, keeping [focus]
+  /// (S165; Compactor.compactAsked): what comes for that agent from now
+  /// goes in after its `/compact`. Returns the CLI's line, as `you compact
+  /// at this turn's end, chat 5` or `review compacts at its turn's end,
+  /// chat 18`.
+  ///
+  /// Throws [AgentException]: `unauthorized` as [start]; `invalid` for a
+  /// member naming another than itself; `notFound` for no member [name];
+  /// `unavailable` for a server with nothing to compact; and what
+  /// Compactor.compactAsked throws.
+  Future<String> compact(String token, String? name, String focus) async {
+    final caller = await _caller(token);
+    final own = name == null || name == caller.chat.memberName;
+    if (!own && caller.chat.coordinatorChatId != null) {
+      throw _invalid('only your coordinator compacts another of your team');
+    }
+    final target = own
+        ? caller.chat
+        : _memberNamed(caller.chat.id!, name) ?? (throw _notFound(name));
+    final compactor =
+        this.compactor ??
+        (throw AgentException(
+          kind: AgentErrorKind.unavailable,
+          message: 'this server compacts no agents',
+        ));
+    await compactor.compactAsked(target.id!, focus: focus);
+    return own
+        ? 'you compact at this turn\'s end, chat ${target.id}'
+        : '$name compacts at its turn\'s end, chat ${target.id}';
   }
 
   /// `ruddr agent role`: gives the caller's member [name] [role] (S133;

@@ -172,23 +172,28 @@ final class LaunchRecipe {
   /// ask to be woken once a unit's land ends or another agent rests,
   /// `ruddr wake land` and `ruddr wake rest`, in place of a held call or
   /// loop (S157), which changes Claude's launch: an agent that waits on
-  /// either knows no call that wakes it, as no line names one.
-  static const version = 24;
+  /// either knows no call that wakes it, as no line names one; 25 an
+  /// agent's own compaction, `ruddr agent compact` with its focus, in the
+  /// CLI's skill, and its `--file` in the members' rule (S165), which
+  /// changes both kinds' launches: an agent knows no call that compacts it,
+  /// and Codex reads its rule only as it starts.
+  static const version = 25;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
-  /// launched under an older one is behind (§8.6). Codex's is 22, the
-  /// members' rule for their sends (L161), as 18 was for their `ruddr unit`
-  /// verbs (S107): 4 to 17, 21, 23 and 24 changed only Claude's plugins
-  /// and settings, and Codex's taught copy of the skills follows their
-  /// hash (S45) with no relaunch. Claude's is 24, the CLI's skill's ask to
-  /// be woken (S157), as 23 was the skill a core (S122) and 21 a review's
+  /// launched under an older one is behind (§8.6). Codex's is 25, the
+  /// members' rule for their compaction (S165), as 22 was for their sends
+  /// (L161) and 18 for their `ruddr unit` verbs (S107): 4 to 17, 21, 23 and
+  /// 24 changed only Claude's plugins and settings, and Codex's taught copy
+  /// of the skills follows their hash (S45) with no relaunch. Claude's is
+  /// 25, the CLI's skill's own compaction (S165), as 24 was its ask to be
+  /// woken (S157), 23 the skill a core (S122) and 21 a review's
   /// calls (S115): 18's and 22's `--file` only add a
   /// way its here-documents already have, its settings allowing
   /// `ruddr agent` already, and 19's and 20's sentences come with the lines
   /// that need them (S110, L131b).
   static int latestFor(AgentKind kind) => switch (kind) {
-    AgentKind.codex => 22,
-    AgentKind.claude || AgentKind.unknown => 24,
+    AgentKind.codex => 25,
+    AgentKind.claude || AgentKind.unknown => 25,
   };
 
   /// The label that carries the version an agent was launched under.

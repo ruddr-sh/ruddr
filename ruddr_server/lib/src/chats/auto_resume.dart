@@ -496,14 +496,21 @@ final class AutoResume {
       chat.deletedAt != null;
 
   /// Whether chat [chatId]'s agent takes a resume now: live, its turn
-  /// ended, and nothing waits.
+  /// ended, and nothing waits, but what waits behind the compaction its
+  /// agent asked for, which waits for the turn the resume takes up
+  /// (S165).
   bool _ready(int chatId) {
     final chat = agents.chat(chatId);
     if (chat == null) return false;
     if (chat.relaunching || chat.resuming || chat.comingIn != null) {
       return false;
     }
-    return compactor.settled(chatId, byTurn: false, failed: true);
+    return compactor.settled(
+      chatId,
+      byTurn: false,
+      failed: true,
+      held: agents.holdsForCompaction(chatId),
+    );
   }
 
   /// Tries each due chat whose agent is ready now: [chatId]'s, or every
@@ -568,7 +575,7 @@ final class AutoResume {
     try {
       tried = await _inTurn(() => _goesIn(chatId));
       if (tried == null) return;
-      if (!await agents.typeFor(chatId, resumeNote)) {
+      if (!await agents.typeFor(chatId, resumeNote, resumes: true)) {
         await _notTyped(chatId, tried);
       }
     } on Object catch (error) {
@@ -637,7 +644,8 @@ final class AutoResume {
 
   /// Whether chat [chatId]'s agent takes its resume now: ready, and hc's
   /// lane takes typing.
-  bool _takesItNow(int chatId) => _ready(chatId) && agents.takesTyping(chatId);
+  bool _takesItNow(int chatId) =>
+      _ready(chatId) && agents.takesTyping(chatId, resumes: true);
 
   /// Chat [chatId]'s try didn't go in: unless what came meanwhile changed
   /// it, its interruption is as it was, tried again once something changes.

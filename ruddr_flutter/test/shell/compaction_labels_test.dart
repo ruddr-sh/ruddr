@@ -50,6 +50,15 @@ void main() {
     expect(compactionLabel(CompactionCause.you), 'Compacted by you');
   });
 
+  test("Given a compaction an agent asked for, its own or its coordinator's, "
+      'when its line says why, '
+      "then it says Compacted at the agent's ask.", () {
+    expect(
+      compactionLabel(CompactionCause.agent),
+      "Compacted at the agent's ask",
+    );
+  });
+
   test("Given a compaction of the agent's own, at its full window, "
       'when its line says why, '
       'then it says Compacted as the window filled.', () {

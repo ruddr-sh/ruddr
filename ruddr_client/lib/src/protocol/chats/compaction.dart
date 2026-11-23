@@ -15,7 +15,9 @@ import '../transcripts/compaction_cause.dart' as _i2r63wp3;
 
 /// A `/compact` the server sent a chat's agent (SPEC §22), recorded before
 /// it goes in: the chat's compaction line takes its cause. A row with no
-/// content.
+/// content. Since S165, each compaction from its ask, or its freeze when
+/// none asked, to its end: what it answers, what it types, and its hold,
+/// so a restart takes it up as it stood.
 abstract class Compaction
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   Compaction._({

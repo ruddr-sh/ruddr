@@ -140,6 +140,26 @@ final class AgentCommand extends RuddrFamily {
         args.tail(2).firstOrNull,
       ),
     );
+    // compact names whom it compacts, itself with no name, and takes its
+    // focus piped in, if any, or from --file, as send takes its message
+    // (S165).
+    action(
+      'compact',
+      ArgumentShape(
+        rest: 'name',
+        intermixed: true,
+        options: const {'file': CliOption.value},
+        validate: (raw, args) => requireArguments(args.tail(0).length <= 1),
+      ),
+      (client, token, args) async => client.team.compact(
+        token,
+        args.tail(0).firstOrNull,
+        switch (args.value('file')) {
+          final file? => await context.textOf(file),
+          null => await context.pipedIfAny(),
+        },
+      ),
+    );
   }
 
   @override

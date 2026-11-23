@@ -210,19 +210,21 @@ void main() {
               if (!writeRecord.isCompleted) writeRecord.complete();
               if (!removeRecord.isCompleted) removeRecord.complete();
             });
+            // Your Compact's ask writes its row first (S165), then its
+            // frozen record, then, as it didn't go in, its frozen state.
             var operation = 0;
             final log = CompactionLog(
               withSession: <T>(Future<T> Function(Session) action) async {
                 final current = ++operation;
-                if (current == 1) {
+                if (current == 2) {
                   writing.complete();
                   await writeRecord.future;
-                } else if (current == 2) {
+                } else if (current == 3) {
                   removing.complete();
                   await removeRecord.future;
                 }
                 final result = await action(builder.build());
-                if (current == 2) removed.complete();
+                if (current == 3) removed.complete();
                 return result;
               },
             );
@@ -236,15 +238,16 @@ void main() {
             );
             addTearDown(compactor.close);
             compactor.start();
-            await compactor.compact(agent.chatId);
+            final asked = compactor.compact(agent.chatId);
             await writing.future;
             await world.status(agent.id, 'working');
             writeRecord.complete();
+            await asked;
             await removing.future;
           });
 
           group(
-            'when its turn ends and it becomes idle before that unused record is deleted,',
+            'when its turn ends and it becomes idle before its record is written back as frozen,',
             () {
               late List<String> calls;
 

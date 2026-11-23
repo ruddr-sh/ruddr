@@ -99,9 +99,15 @@ void main() {
             );
           });
 
-          test('then no record of it stays, to name a later compaction.', () {
-            expect(records, isEmpty);
-          });
+          test(
+            'then no record of it stays as handed to hc, to name a later compaction: it\'s asked for again.',
+            () {
+              expect(
+                records.map((row) => (row.state, row.handedAt)).toList(),
+                [(CompactionState.asked, null)],
+              );
+            },
+          );
         });
       },
     );

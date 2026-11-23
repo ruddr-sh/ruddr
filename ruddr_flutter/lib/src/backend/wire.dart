@@ -1495,6 +1495,7 @@ ThreadItem? itemOf(wire.ChatItem item) {
         wire.CompactionCause.idle => CompactionCause.idle,
         wire.CompactionCause.you => CompactionCause.you,
         wire.CompactionCause.pause => CompactionCause.pause,
+        wire.CompactionCause.agent => CompactionCause.agent,
         wire.CompactionCause.fullWindow => CompactionCause.fullWindow,
         wire.CompactionCause.unknown => null,
         null => switch (text) {

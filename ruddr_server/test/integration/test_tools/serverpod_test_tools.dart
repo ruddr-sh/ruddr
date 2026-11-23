@@ -6743,6 +6743,43 @@ class _TeamEndpoint {
     });
   }
 
+  _ida.Future<String> compact(
+    _ist.TestSessionBuilder sessionBuilder,
+    String token,
+    String? name,
+    String focus,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'team',
+            method: 'compact',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'team',
+          methodName: 'compact',
+          parameters: _ist.testObjectToJson({
+            'token': token,
+            'name': name,
+            'focus': focus,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<String> role(
     _ist.TestSessionBuilder sessionBuilder,
     String token,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -34,16 +35,21 @@ final class CompactionWorld {
     this.log,
     this.compactor,
     this.logLines,
+    this._logGate,
   );
 
   /// Starts the services on a new fake core, or on [core] and its
   /// [terminals] as another server left them; [settingsPath] is Claude's
-  /// settings file, which gives its windows, and [idleAfter] how long the
-  /// idle rule waits after a turn's end.
+  /// settings file, which gives its windows, [idleAfter] how long the
+  /// idle rule waits after a turn's end, and [settleAfter] how long a send
+  /// whose answer was lost waits to settle (§21); [now] is the
+  /// compactor's clock.
   static Future<CompactionWorld> start(
     TestSessionBuilder sessionBuilder, {
     String? settingsPath,
     Duration idleAfter = const Duration(minutes: 50),
+    Duration settleAfter = const Duration(seconds: 10),
+    DateTime Function()? now,
     FakeHcCore? core,
     FakeTerminals? terminals,
   }) async {
@@ -64,8 +70,15 @@ final class CompactionWorld {
       gateway: gateway,
       hooksDirectory: '/srv/ruddr/hooks',
       withSession: withSession,
+      settleAfter: settleAfter,
     );
-    final log = CompactionLog(withSession: withSession);
+    final logGate = _LogGate();
+    final log = CompactionLog(
+      withSession: <T>(Future<T> Function(Session) action) async {
+        await logGate.pass();
+        return action(sessionBuilder.build());
+      },
+    );
     final transcripts = TranscriptService(
       gateway: gateway,
       withSession: withSession,
@@ -91,11 +104,15 @@ final class CompactionWorld {
         list: list,
         log: log,
         idleAfter: idleAfter,
+        now: now,
         logLine: logLines.add,
       ),
       logLines,
+      logGate,
     );
     await log.start();
+    // As `run` does: before the agents start (S165).
+    await world.compactor.restore();
     transcripts.start();
     await agents.start();
     list.start();
@@ -189,6 +206,39 @@ final class CompactionWorld {
 
   /// [chatId]'s row now.
   ChatListRow rowOf(int chatId) => list.rowOf(chatId)!;
+
+  final _LogGate _logGate;
+
+  /// Holds the compaction log's next write, such as a `/compact`'s record,
+  /// once [passing] more have gone, until [release] completes; the
+  /// returned future completes once it waits there.
+  Future<void> holdLogWrite(Future<void> release, {int passing = 0}) =>
+      _logGate.hold(release, passing: passing);
+}
+
+/// The compaction log's way to the database, which a test can hold once.
+final class _LogGate {
+  Future<void>? _release;
+  Completer<void>? _reached;
+  var _passing = 0;
+
+  Future<void> hold(Future<void> release, {required int passing}) {
+    _release = release;
+    _passing = passing;
+    return (_reached = Completer<void>()).future;
+  }
+
+  Future<void> pass() async {
+    final release = _release;
+    if (release == null) return;
+    if (_passing > 0) {
+      _passing--;
+      return;
+    }
+    _release = null;
+    _reached?.complete();
+    await release;
+  }
 }
 
 /// Writes Claude's `settings.json` with [settings] in a scratch folder, and

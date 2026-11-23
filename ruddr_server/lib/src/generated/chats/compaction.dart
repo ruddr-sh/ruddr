@@ -11,12 +11,16 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../chats/compaction_state.dart' as _i4xcf3l2;
 import '../transcripts/compaction_cause.dart' as _i2r63wp3;
 
 /// A `/compact` the server sent a chat's agent (SPEC §22), recorded before
 /// it goes in: the chat's compaction line takes its cause. A row with no
-/// content.
+/// content. Since S165, each compaction from its ask, or its freeze when
+/// none asked, to its end: what it answers, what it types, and its hold,
+/// so a restart takes it up as it stood.
 abstract class Compaction
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
   Compaction._({
@@ -25,7 +29,17 @@ abstract class Compaction
     required this.cause,
     required this.at,
     bool? dropped,
-  }) : dropped = dropped ?? false;
+    _i4xcf3l2.CompactionState? state,
+    this.key,
+    this.after,
+    this.command,
+    this.foci,
+    this.typed,
+    this.asks,
+    this.holdsFrom,
+    this.handedAt,
+  }) : dropped = dropped ?? false,
+       state = state ?? _i4xcf3l2.CompactionState.done;
 
   factory Compaction({
     int? id,
@@ -33,6 +47,15 @@ abstract class Compaction
     required _i2r63wp3.CompactionCause cause,
     required DateTime at,
     bool? dropped,
+    _i4xcf3l2.CompactionState? state,
+    String? key,
+    String? after,
+    String? command,
+    List<String>? foci,
+    int? typed,
+    _i2r63wp3.CompactionCause? asks,
+    int? holdsFrom,
+    DateTime? handedAt,
   }) = _CompactionImpl;
 
   factory Compaction.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -46,6 +69,29 @@ abstract class Compaction
       dropped: jsonSerialization['dropped'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['dropped']),
+      state: jsonSerialization['state'] == null
+          ? null
+          : _i4xcf3l2.CompactionState.fromJson(
+              (jsonSerialization['state'] as String),
+            ),
+      key: jsonSerialization['key'] as String?,
+      after: jsonSerialization['after'] as String?,
+      command: jsonSerialization['command'] as String?,
+      foci: jsonSerialization['foci'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['foci'],
+            ),
+      typed: jsonSerialization['typed'] as int?,
+      asks: jsonSerialization['asks'] == null
+          ? null
+          : _i2r63wp3.CompactionCause.fromJson(
+              (jsonSerialization['asks'] as String),
+            ),
+      holdsFrom: jsonSerialization['holdsFrom'] as int?,
+      handedAt: jsonSerialization['handedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['handedAt']),
     );
   }
 
@@ -68,6 +114,35 @@ abstract class Compaction
   /// stretch has had its turn, before a restart too.
   bool dropped;
 
+  /// Where it stands (S165).
+  _i4xcf3l2.CompactionState? state;
+
+  /// Its own key, random and never reused (S165); null before S165.
+  String? key;
+
+  /// The key of the compaction whose completion answers it (S165): one
+  /// asked while that one was frozen or handed to hc.
+  String? after;
+
+  /// What it types, fixed at its freeze (S165).
+  String? command;
+
+  /// The focus of each agent's ask it answers, in order (S165).
+  List<String>? foci;
+
+  /// How many of [foci] its command took as its instructions (S165).
+  int? typed;
+
+  /// The ask it answers, an agent's over yours, or null for none (S165).
+  _i2r63wp3.CompactionCause? asks;
+
+  /// The held line's seq from which what comes for its agent waits
+  /// behind it (S165); null for none.
+  int? holdsFrom;
+
+  /// When it was handed to hc (S165): its lines and their cause go by it.
+  DateTime? handedAt;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -80,6 +155,15 @@ abstract class Compaction
     _i2r63wp3.CompactionCause? cause,
     DateTime? at,
     bool? dropped,
+    _i4xcf3l2.CompactionState? state,
+    String? key,
+    String? after,
+    String? command,
+    List<String>? foci = const _is.$UndefinedList<String>(),
+    int? typed,
+    _i2r63wp3.CompactionCause? asks,
+    int? holdsFrom,
+    DateTime? handedAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -90,6 +174,15 @@ abstract class Compaction
       'cause': cause.toJson(),
       'at': at.toJson(),
       'dropped': dropped,
+      if (state != null) 'state': state?.toJson(),
+      if (key != null) 'key': key,
+      if (after != null) 'after': after,
+      if (command != null) 'command': command,
+      if (foci != null) 'foci': foci?.toJson(),
+      if (typed != null) 'typed': typed,
+      if (asks != null) 'asks': asks?.toJson(),
+      if (holdsFrom != null) 'holdsFrom': holdsFrom,
+      if (handedAt != null) 'handedAt': handedAt?.toJson(),
     };
   }
 
@@ -142,12 +235,30 @@ class _CompactionImpl extends Compaction {
     required _i2r63wp3.CompactionCause cause,
     required DateTime at,
     bool? dropped,
+    _i4xcf3l2.CompactionState? state,
+    String? key,
+    String? after,
+    String? command,
+    List<String>? foci,
+    int? typed,
+    _i2r63wp3.CompactionCause? asks,
+    int? holdsFrom,
+    DateTime? handedAt,
   }) : super._(
          id: id,
          chatId: chatId,
          cause: cause,
          at: at,
          dropped: dropped,
+         state: state,
+         key: key,
+         after: after,
+         command: command,
+         foci: foci,
+         typed: typed,
+         asks: asks,
+         holdsFrom: holdsFrom,
+         handedAt: handedAt,
        );
 
   /// Returns a shallow copy of this [Compaction]
@@ -160,6 +271,15 @@ class _CompactionImpl extends Compaction {
     _i2r63wp3.CompactionCause? cause,
     DateTime? at,
     bool? dropped,
+    Object? state = _Undefined,
+    Object? key = _Undefined,
+    Object? after = _Undefined,
+    Object? command = _Undefined,
+    List<String>? foci = const _is.$UndefinedList<String>(),
+    Object? typed = _Undefined,
+    Object? asks = _Undefined,
+    Object? holdsFrom = _Undefined,
+    DateTime? handedAt = const _is.$UndefinedDateTime(),
   }) {
     return Compaction(
       id: id is int? ? id : this.id,
@@ -167,6 +287,17 @@ class _CompactionImpl extends Compaction {
       cause: cause ?? this.cause,
       at: at ?? this.at,
       dropped: dropped ?? this.dropped,
+      state: state is _i4xcf3l2.CompactionState? ? state : this.state,
+      key: key is String? ? key : this.key,
+      after: after is String? ? after : this.after,
+      command: command is String? ? command : this.command,
+      foci: foci is _is.UndefinedSentinel
+          ? this.foci?.map((e0) => e0).toList()
+          : foci,
+      typed: typed is int? ? typed : this.typed,
+      asks: asks is _i2r63wp3.CompactionCause? ? asks : this.asks,
+      holdsFrom: holdsFrom is int? ? holdsFrom : this.holdsFrom,
+      handedAt: handedAt is _is.UndefinedSentinel ? this.handedAt : handedAt,
     );
   }
 }
@@ -195,6 +326,57 @@ class CompactionUpdateTable extends _is.UpdateTable<CompactionTable> {
     table.dropped,
     value,
   );
+
+  _is.ColumnValue<_i4xcf3l2.CompactionState, _i4xcf3l2.CompactionState> state(
+    _i4xcf3l2.CompactionState? value,
+  ) => _is.ColumnValue(
+    table.state,
+    value,
+  );
+
+  _is.ColumnValue<String, String> key(String? value) => _is.ColumnValue(
+    table.key,
+    value,
+  );
+
+  _is.ColumnValue<String, String> after(String? value) => _is.ColumnValue(
+    table.after,
+    value,
+  );
+
+  _is.ColumnValue<String, String> command(String? value) => _is.ColumnValue(
+    table.command,
+    value,
+  );
+
+  _is.ColumnValue<List<String>, List<String>> foci(List<String>? value) =>
+      _is.ColumnValue(
+        table.foci,
+        value,
+      );
+
+  _is.ColumnValue<int, int> typed(int? value) => _is.ColumnValue(
+    table.typed,
+    value,
+  );
+
+  _is.ColumnValue<_i2r63wp3.CompactionCause, _i2r63wp3.CompactionCause> asks(
+    _i2r63wp3.CompactionCause? value,
+  ) => _is.ColumnValue(
+    table.asks,
+    value,
+  );
+
+  _is.ColumnValue<int, int> holdsFrom(int? value) => _is.ColumnValue(
+    table.holdsFrom,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> handedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.handedAt,
+        value,
+      );
 }
 
 class CompactionTable extends _is.Table<int?> {
@@ -218,6 +400,45 @@ class CompactionTable extends _is.Table<int?> {
       this,
       hasDefault: true,
     );
+    state = _is.ColumnEnum(
+      'state',
+      this,
+      _is.EnumSerialization.byName,
+      hasDefault: true,
+    );
+    key = _is.ColumnString(
+      'key',
+      this,
+    );
+    after = _is.ColumnString(
+      'after',
+      this,
+    );
+    command = _is.ColumnString(
+      'command',
+      this,
+    );
+    foci = _is.ColumnSerializable<List<String>>(
+      'foci',
+      this,
+    );
+    typed = _is.ColumnInt(
+      'typed',
+      this,
+    );
+    asks = _is.ColumnEnum(
+      'asks',
+      this,
+      _is.EnumSerialization.byName,
+    );
+    holdsFrom = _is.ColumnInt(
+      'holdsFrom',
+      this,
+    );
+    handedAt = _is.ColumnDateTime(
+      'handedAt',
+      this,
+    );
   }
 
   late final CompactionUpdateTable updateTable;
@@ -234,6 +455,35 @@ class CompactionTable extends _is.Table<int?> {
   /// stretch has had its turn, before a restart too.
   late final _is.ColumnBool dropped;
 
+  /// Where it stands (S165).
+  late final _is.ColumnEnum<_i4xcf3l2.CompactionState> state;
+
+  /// Its own key, random and never reused (S165); null before S165.
+  late final _is.ColumnString key;
+
+  /// The key of the compaction whose completion answers it (S165): one
+  /// asked while that one was frozen or handed to hc.
+  late final _is.ColumnString after;
+
+  /// What it types, fixed at its freeze (S165).
+  late final _is.ColumnString command;
+
+  /// The focus of each agent's ask it answers, in order (S165).
+  late final _is.ColumnSerializable<List<String>> foci;
+
+  /// How many of [foci] its command took as its instructions (S165).
+  late final _is.ColumnInt typed;
+
+  /// The ask it answers, an agent's over yours, or null for none (S165).
+  late final _is.ColumnEnum<_i2r63wp3.CompactionCause> asks;
+
+  /// The held line's seq from which what comes for its agent waits
+  /// behind it (S165); null for none.
+  late final _is.ColumnInt holdsFrom;
+
+  /// When it was handed to hc (S165): its lines and their cause go by it.
+  late final _is.ColumnDateTime handedAt;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -241,6 +491,15 @@ class CompactionTable extends _is.Table<int?> {
     cause,
     at,
     dropped,
+    state,
+    key,
+    after,
+    command,
+    foci,
+    typed,
+    asks,
+    holdsFrom,
+    handedAt,
   ];
 }
 

@@ -297,33 +297,77 @@ void main() {
       },
     );
 
-    group('Given an idle Claude chat you compacted,', () {
-      late CompactionWorld world;
-      late AgentView agent;
+    group(
+      'Given an idle Claude chat you compacted, its compaction done as its agent worked on it and rested,',
+      () {
+        late CompactionWorld world;
+        late AgentView agent;
 
-      setUp(() async {
-        world = await CompactionWorld.start(sessionBuilder);
-        (agent, _) = await claudeIn(
-          world,
-          turnEnded(const Duration(seconds: 1), tokens: 40000),
-        );
-        await world.status(agent.id, 'idle');
-        await untilTurnEnded(world, agent.chatId);
-        await world.compactor.compact(agent.chatId);
-        await until(() => world.typedInto(agent.id).isNotEmpty);
-      });
-
-      test(
-        'when you compact it again, '
-        'then /compact goes in again.',
-        () async {
+        setUp(() async {
+          world = await CompactionWorld.start(sessionBuilder);
+          (agent, _) = await claudeIn(
+            world,
+            turnEnded(const Duration(seconds: 1), tokens: 40000),
+          );
+          await world.status(agent.id, 'idle');
+          await untilTurnEnded(world, agent.chatId);
           await world.compactor.compact(agent.chatId);
-          await until(() => world.typedInto(agent.id).length > 1);
+          await until(() => world.typedInto(agent.id).isNotEmpty);
+          await until(() => world.agents.unansweredIn(agent.id) == 0);
+          await world.status(agent.id, 'working');
+          await world.status(agent.id, 'idle');
+          await until(() => !world.compactor.going(agent.chatId));
+        });
 
-          expect(world.typedInto(agent.id), ['/compact', '/compact']);
-        },
-      );
-    });
+        test(
+          'when you compact it again, '
+          'then /compact goes in again.',
+          () async {
+            await world.compactor.compact(agent.chatId);
+            await until(() => world.typedInto(agent.id).length > 1);
+
+            expect(world.typedInto(agent.id), ['/compact', '/compact']);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given an idle Claude chat you compacted, its /compact taken by hc and its compaction under way,',
+      () {
+        late CompactionWorld world;
+        late AgentView agent;
+
+        setUp(() async {
+          world = await CompactionWorld.start(sessionBuilder);
+          (agent, _) = await claudeIn(
+            world,
+            turnEnded(const Duration(seconds: 1), tokens: 40000),
+          );
+          await world.status(agent.id, 'idle');
+          await untilTurnEnded(world, agent.chatId);
+          await world.compactor.compact(agent.chatId);
+          await until(() => world.typedInto(agent.id).isNotEmpty);
+          await until(() => world.agents.unansweredIn(agent.id) == 0);
+        });
+
+        test(
+          'when you compact it again, and its agent then works on the first and rests, '
+          'then the first answers you: no second /compact goes in.',
+          () async {
+            await world.compactor.compact(agent.chatId);
+            await world.status(agent.id, 'working');
+            await world.status(agent.id, 'idle');
+            // Yours is done with the first, its row too.
+            await until(
+              () => !world.log.open.any((row) => row.chatId == agent.chatId),
+            );
+
+            expect(world.typedInto(agent.id), ['/compact']);
+          },
+        );
+      },
+    );
 
     group(
       'Given an idle Claude chat whose last turn ended with a message of yours in Claude\'s own queue,',

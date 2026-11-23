@@ -299,7 +299,7 @@ final class Picks {
     if (_overtaken(chatId, pick)) return _Typed.overtaken;
     final typed = await agents.typeWhenReady(
       agentId,
-      command,
+      () => command,
       ready: () => _live(chatId),
     );
     if (!typed) return _Typed.refused;

@@ -4867,6 +4867,36 @@ class Endpoints extends _is.EndpointDispatch {
                 params['name'],
               ),
         ),
+        'compact': _is.MethodConnector(
+          name: 'compact',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'focus': _is.ParameterDescription(
+              name: 'focus',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['team'] as _i0haph79.TeamEndpoint).compact(
+                session,
+                params['token'],
+                params['name'],
+                params['focus'],
+              ),
+        ),
         'role': _is.MethodConnector(
           name: 'role',
           params: {

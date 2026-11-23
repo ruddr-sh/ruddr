@@ -744,6 +744,21 @@ void main() {
     );
 
     test(
+      "when the app maps a compaction the server says an agent asked for, which Claude's trigger calls manual, "
+      "then it is a compaction at the agent's ask.",
+      () {
+        final item = itemOf(
+          itemOfKind(
+            wire.ChatItemKind.compaction,
+            text: 'manual',
+          ).copyWith(compactionCause: wire.CompactionCause.agent),
+        );
+
+        expect((item as Compaction).cause, CompactionCause.agent);
+      },
+    );
+
+    test(
       "when the app maps a compaction the server says filled the window, with no trigger of Claude's, as Codex's, "
       'then it is a compaction of the full window.',
       () {

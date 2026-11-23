@@ -204,10 +204,16 @@ void main() {
               typed = world.typedInto(agent.id);
             });
 
-            test('then no /compact is recorded or typed after the mark.', () {
-              expect(records, isEmpty);
-              expect(typed, isEmpty);
-            });
+            test(
+              'then no /compact is recorded or typed after the mark: yours waits, asked (S165).',
+              () {
+                expect(
+                  records.map((row) => (row.state, row.handedAt)).toList(),
+                  [(CompactionState.asked, null)],
+                );
+                expect(typed, isEmpty);
+              },
+            );
           });
         },
       );

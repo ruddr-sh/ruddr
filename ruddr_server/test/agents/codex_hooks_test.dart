@@ -336,7 +336,7 @@ void main() {
       });
 
       test(
-        'then ruddr.rules beside it holds two rules, for a member\'s verbs of `ruddr unit`: next, show, done, ask, findings and pass, and for `ruddr agent send` to any target.',
+        'then ruddr.rules beside it holds three rules, for a member\'s verbs of `ruddr unit`: next, show, done, ask, findings and pass, for `ruddr agent send` to any target, and for `ruddr agent compact`.',
         () {
           expect(
             (changed, rule),
@@ -346,6 +346,8 @@ void main() {
                   '["next", "show", "done", "ask", "findings", "pass"]], '
                   'decision="allow")\n'
                   'prefix_rule(pattern=["ruddr", "agent", "send"], '
+                  'decision="allow")\n'
+                  'prefix_rule(pattern=["ruddr", "agent", "compact"], '
                   'decision="allow")\n',
             ),
           );
@@ -396,6 +398,8 @@ void main() {
                   '["next", "show", "done", "ask", "findings", "pass"]], '
                   'decision="allow")\n'
                   'prefix_rule(pattern=["ruddr", "agent", "send"], '
+                  'decision="allow")\n'
+                  'prefix_rule(pattern=["ruddr", "agent", "compact"], '
                   'decision="allow")\n',
             ),
           );
@@ -422,7 +426,7 @@ void main() {
 
       test(
         'when the members\' rules are installed, '
-        'then the file holds both rules, the send\'s with no target after it.',
+        'then the file holds the three rules, the send\'s with no target after it.',
         () async {
           final changed = await installCodexUnitRule(
             codexHome: codexHome.path,
@@ -439,6 +443,55 @@ void main() {
                   '["next", "show", "done", "ask", "findings", "pass"]], '
                   'decision="allow")\n'
                   'prefix_rule(pattern=["ruddr", "agent", "send"], '
+                  'decision="allow")\n'
+                  'prefix_rule(pattern=["ruddr", "agent", "compact"], '
+                  'decision="allow")\n',
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Codex home whose ruddr.rules holds the rules from before compact, for the members\' verbs of `ruddr unit` and `ruddr agent send`,',
+    () {
+      late Directory codexHome;
+
+      setUpAll(() async {
+        codexHome = await Directory.systemTemp.createTemp('codex.');
+        addTearDown(() => codexHome.delete(recursive: true));
+        await Directory('${codexHome.path}/rules').create();
+        await File('${codexHome.path}/rules/ruddr.rules').writeAsString(
+          'prefix_rule(pattern=["ruddr", "unit", '
+          '["next", "show", "done", "ask", "findings", "pass"]], '
+          'decision="allow")\n'
+          'prefix_rule(pattern=["ruddr", "agent", "send"], '
+          'decision="allow")\n',
+        );
+      });
+
+      test(
+        'when the members\' rules are installed, '
+        'then the file holds the three rules, `ruddr agent compact`\'s last.',
+        () async {
+          final changed = await installCodexUnitRule(
+            codexHome: codexHome.path,
+          );
+          final rule = await File(
+            '${codexHome.path}/rules/ruddr.rules',
+          ).readAsString();
+
+          expect(
+            (changed, rule),
+            (
+              true,
+              'prefix_rule(pattern=["ruddr", "unit", '
+                  '["next", "show", "done", "ask", "findings", "pass"]], '
+                  'decision="allow")\n'
+                  'prefix_rule(pattern=["ruddr", "agent", "send"], '
+                  'decision="allow")\n'
+                  'prefix_rule(pattern=["ruddr", "agent", "compact"], '
                   'decision="allow")\n',
             ),
           );
@@ -463,6 +516,8 @@ void main() {
           '["next", "show", "done", "ask", "findings", "pass"]], '
           'decision="allow")\n'
           'prefix_rule(pattern=["ruddr", "agent", "send"], '
+          'decision="allow")\n'
+          'prefix_rule(pattern=["ruddr", "agent", "compact"], '
           'decision="allow")\n',
         );
         await file.setLastModified(dated);

@@ -1,0 +1,11 @@
+### Where a compaction the server keeps stands (S165): asked for, frozen
+### with what it types, handed to hc (or being handed), or done, completed
+### or closed. Every compaction from before S165 is done.
+enum: CompactionState
+serverOnly: true
+serialized: byName
+values:
+  - asked
+  - frozen
+  - handing
+  - done

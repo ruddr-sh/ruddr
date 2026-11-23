@@ -562,6 +562,8 @@ Future<Serverpod> run(List<String> args) async {
     log: compactions,
     logLine: (message) => stderr.writeln('compaction: $message'),
   );
+  // An agent compacts itself, or its member, through the team (S165).
+  team.compactor = compactor;
   // What needs you, told once per item where you are (§24): pushed as the
   // owner's Firebase service account, once its file is there (calls/c1),
   // and told gone to the phones it reached once it no longer waits (S112).
@@ -731,6 +733,9 @@ Future<Serverpod> run(List<String> args) async {
   disk.start();
   // Before the chats load, whose sessions' words it takes (S98).
   await own.start();
+  // Before the agents start: what waits behind a compaction an agent asked
+  // for stays held, and the compactions a stop left go on (S165).
+  await compactor.restore();
   await agents.start();
   // Before the rows' tails, whose first lines find their threads.
   await threads.start();
