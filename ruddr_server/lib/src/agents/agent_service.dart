@@ -20,6 +20,8 @@ import '../transcripts/chat_links.dart' show linkKey;
 import '../transcripts/launch_reads.dart';
 import '../transcripts/thread_routing.dart'
     show ThreadIndex, markedWithThread, untagged;
+import 'agent_machine.dart' show Asker, Cause;
+import 'agent_rows.dart';
 import 'agent_views.dart';
 import 'codex_skills.dart';
 import 'launch_recipe.dart';
@@ -184,6 +186,9 @@ final class AgentService {
   final WithSession withSession;
   final DateTime Function() _now;
   final void Function(String message) _log;
+
+  /// Every write of a chat's state columns, with its record (S167).
+  late final _rows = AgentRows(_now, _log);
   final _random = Random();
   final _secure = Random.secure();
   final _chats = <int, Chat>{};
@@ -467,10 +472,13 @@ final class AgentService {
   Future<void> start() async {
     final List<Chat> chats;
     try {
-      // A deleted chat's row is its id's alone (S101): never read.
+      // A deleted chat's row is its id's alone (S101): never read. A row
+      // from before its record gets the one its columns make (S167).
       final rows = await withSession(
-        (session) =>
-            Chat.db.find(session, where: (t) => t.deletedAt.equals(null)),
+        (session) async => _rows.fill(
+          session,
+          await Chat.db.find(session, where: (t) => t.deletedAt.equals(null)),
+        ),
       );
       final secretless = [
         for (final chat in rows)
@@ -521,7 +529,9 @@ final class AgentService {
       rethrow;
     }
     for (final chat in chats) {
-      _chats[chat.id!] = chat;
+      // Its record stays on disk, where each write reads it (AgentRows):
+      // what's kept here is its projection, the columns.
+      _chats[chat.id!] = chat.copyWith(agentRecord: null);
     }
     await _keepPauseRecords();
     await _giveProjects();
@@ -659,19 +669,26 @@ final class AgentService {
       sessionId: ended ? session : chat.sessionId,
       hcAddress: ended ? null : chat.hcAddress,
     );
-    await withSession(
-      (db) => Chat.db.updateRow(
+    List<Column> columns(ChatTable t) => [
+      t.coordinatorChatId,
+      t.memberName,
+      t.projectId,
+      if (ended) ...[t.endedAt, t.pausedAt, t.sessionId, t.hcAddress],
+    ];
+    final stored = await withSession(
+      (db) => _writeState(
         db,
         detached(chat),
-        columns: (t) => [
-          t.coordinatorChatId,
-          t.memberName,
-          t.projectId,
-          if (ended) ...[t.endedAt, t.pausedAt, t.sessionId, t.hcAddress],
-        ],
+        columns: columns,
+        move: 'detach',
+        cause: const Cause(Asker.you, 'a chat of its own'),
       ),
     );
-    final now = detached(_chats[chatId]!);
+    final now = AgentRows.withWritten(
+      detached(_chats[chatId]!),
+      stored,
+      columns,
+    );
     _chats[chatId] = now;
     _log(
       'chat $chatId left chat ${chat.coordinatorChatId}\'s team: '
@@ -680,6 +697,19 @@ final class AgentService {
     _announce(now);
     return now;
   }
+
+  /// Writes [row]'s [columns] of its chat's row, and with a state column
+  /// among them the record its state columns make, its projection as those
+  /// columns, and its log's row of [move], asked by [cause], in one
+  /// transaction (S167; AgentRows.write). Returns the row as stored: what's
+  /// kept of the write is its ([AgentRows.withWritten]).
+  Future<Chat> _writeState(
+    Session db,
+    Chat row, {
+    required List<Column> Function(ChatTable t) columns,
+    required String move,
+    required Cause cause,
+  }) => _rows.write(db, row, columns: columns, move: move, cause: cause);
 
   /// Stops following hc, and ends the fleet streams, once what was read of
   /// the chats' answers is written (S82).
@@ -718,6 +748,9 @@ final class AgentService {
     _settles.clear();
     _held.clear();
     await gateway.stop();
+    // Once nothing from hc starts one, each state write under way is
+    // stored, with its record (S167).
+    await _rows.idle;
     await _fleet.close();
     await _liveLines.close();
     await _heldGone.close();
@@ -829,17 +862,29 @@ final class AgentService {
     final written = previous.then((_) async {
       final chat = _chats[chatId];
       if (chat == null) return;
-      await withSession(
-        (db) => Chat.db.updateRow(
+      final stored = await withSession(
+        (db) => _writeState(
           db,
           chat.copyWith(interruption: interruption),
           columns: (t) => [t.interruption],
+          move: interruption == null ? 'interruptionGone' : 'interruption',
+          cause: Cause(
+            Asker.server,
+            switch (interruption?.cause) {
+              final cause? => 'auto resume: ${cause.name}',
+              null => 'auto resume',
+            },
+          ),
         ),
       );
       // Only the interruption: any other write may have changed the row
       // meanwhile.
       if (_chats[chatId] case final current?) {
-        _chats[chatId] = current.copyWith(interruption: interruption);
+        _chats[chatId] = AgentRows.withWritten(
+          current.copyWith(interruption: interruption),
+          stored,
+          (t) => [t.interruption],
+        );
         _announce(_chats[chatId]!);
       }
     });
@@ -1205,13 +1250,18 @@ final class AgentService {
   /// what it leaves out, on the chat's own agent, model and effort: a
   /// role's own mean something only to a chat that starts in it. Its name,
   /// face, team and place stay. The role it runs in already calls off one
-  /// waiting. Returns once its row is written.
+  /// waiting. Returns once its row is written. [by] asked it: you, or its
+  /// coordinator's agent, for its log.
   ///
   /// Throws [AgentException]: `notFound` for a chat this server doesn't
   /// have; `running` for one on its way, pausing, resuming, coming in or
   /// starting fresh; `stopped` for one that has ended; `invalid` for a role
   /// neither its project nor you have, or a server that keeps no roles.
-  Future<void> setRole(int chatId, String? role) async {
+  Future<void> setRole(
+    int chatId,
+    String? role, {
+    Asker by = Asker.you,
+  }) async {
     await _readBoth();
     final chat = _chats[chatId];
     if (chat == null) {
@@ -1244,17 +1294,23 @@ final class AgentService {
     if (now == null) return;
     _checkStands(now, 'give it a role');
     final takes = name == now.role ? null : TakenRole(role: name);
-    await withSession(
-      (db) => Chat.db.updateRow(
+    final stored = await withSession(
+      (db) => _writeState(
         db,
         now.copyWith(takesRole: takes),
         columns: (t) => [t.takesRole],
+        move: 'takeRole',
+        cause: Cause(by, 'role ${name ?? 'none'}'),
       ),
     );
     // Only its role to take: any other write may have changed the row
     // meanwhile.
     if (_chats[chatId] case final current?) {
-      _chats[chatId] = current.copyWith(takesRole: takes);
+      _chats[chatId] = AgentRows.withWritten(
+        current.copyWith(takesRole: takes),
+        stored,
+        (t) => [t.takesRole],
+      );
       _announce(_chats[chatId]!);
     }
     _log(
@@ -1889,13 +1945,15 @@ final class AgentService {
   /// (S120): typed as from [parent], as `ruddr agent send` types one (§20),
   /// so its chat draws it as the coordinator's and its answer is none to
   /// you; without it, the task is yours. Otherwise as [launch], whose
-  /// refusals it shares.
+  /// refusals it shares. [by] asked it: you, or its coordinator's agent,
+  /// for its log.
   Future<AgentView> launchMember(
     LaunchRequest request, {
     required int coordinatorChatId,
     required String name,
     required String parent,
     bool asMail = false,
+    Asker by = Asker.you,
   }) async => (await _launch(
     request,
     member: (
@@ -1905,6 +1963,7 @@ final class AgentService {
       role: null,
     ),
     taskFrom: asMail ? parent : null,
+    by: by,
   )).agent;
 
   /// Brings [request]'s session in as a member of [coordinatorChatId]'s
@@ -1920,6 +1979,7 @@ final class AgentService {
     required String name,
     required String role,
     required String parent,
+    Asker by = Asker.you,
   }) async {
     if (_given(request.session) == null) {
       throw AgentException(
@@ -1935,6 +1995,7 @@ final class AgentService {
         parent: parent,
         role: role,
       ),
+      by: by,
     );
     return BringInResult(outcome: outcome, agent: agent);
   }
@@ -2097,6 +2158,7 @@ final class AgentService {
     _OnChat? onChat,
     bool waiting = false,
     String? taskFrom,
+    Asker by = Asker.you,
   }) async {
     await _readBoth();
     if (request.kind == AgentKind.unknown) {
@@ -2219,7 +2281,7 @@ final class AgentService {
       final projectId = await _projectFor(cwd, member?.coordinatorChatId);
       final made = _now();
       chat = await withSession(
-        (db) => Chat.db.insertRow(
+        (db) => _rows.insert(
           db,
           Chat(
             agentKind: request.kind,
@@ -2253,12 +2315,18 @@ final class AgentService {
                 : null,
             leftOutHash: leaving.leftOut.hash,
           ),
+          move: wait == null ? 'launch' : 'bringIn',
+          cause: Cause(
+            by,
+            member == null ? 'a chat' : 'member ${member.name}',
+          ),
         ),
       );
     } finally {
       if (session != null) _bringing.remove(session);
     }
-    _chats[chat.id!] = chat;
+    // Its projection, as [start] keeps each row.
+    _chats[chat.id!] = chat.copyWith(agentRecord: null);
     _launching.add(chat.id!);
     // What its process ran with, which the wait reads while it runs
     // (S48): a session running outside always waits.
@@ -2418,26 +2486,38 @@ final class AgentService {
     _launching.remove(chat.id);
     // Only the address: the terminal may have ended already, and its end
     // writes endedAt on its own. In, its session comes no longer (S100).
+    List<Column> launched(ChatTable t) => [
+      t.hcAddress,
+      t.launchUnanswered,
+      t.comingIn,
+    ];
+    final Chat stored;
     try {
-      await withSession(
-        (db) => Chat.db.updateRow(
+      stored = await withSession(
+        (db) => _writeState(
           db,
           chat.copyWith(
             hcAddress: terminal.address,
             launchUnanswered: false,
             comingIn: null,
           ),
-          columns: (t) => [t.hcAddress, t.launchUnanswered, t.comingIn],
+          columns: launched,
+          move: 'launched',
+          cause: const Cause(Asker.hc, 'its terminal'),
         ),
       );
     } on Object {
       _loading.remove(chat.id);
       rethrow;
     }
-    _chats[chat.id!] = _chats[chat.id!]!.copyWith(
-      hcAddress: terminal.address,
-      launchUnanswered: false,
-      comingIn: null,
+    _chats[chat.id!] = AgentRows.withWritten(
+      _chats[chat.id!]!.copyWith(
+        hcAddress: terminal.address,
+        launchUnanswered: false,
+        comingIn: null,
+      ),
+      stored,
+      launched,
     );
     // Loaded, its agent joins the fleet as hc reports it now.
     final joined = _loading.remove(chat.id);
@@ -2474,12 +2554,17 @@ final class AgentService {
   Future<void> _setUnanswered(int chatId, bool unanswered) async {
     final chat = _chats[chatId];
     if (chat == null) return;
+    final Chat stored;
     try {
-      await withSession(
-        (db) => Chat.db.updateRow(
+      stored = await withSession(
+        (db) => _writeState(
           db,
           chat.copyWith(launchUnanswered: unanswered),
           columns: (t) => [t.launchUnanswered],
+          move: unanswered ? 'launchSent' : 'launchAnswered',
+          cause: unanswered
+              ? const Cause(Asker.server, 'its launch')
+              : const Cause(Asker.hc, 'its answer'),
         ),
       );
     } on Object catch (error) {
@@ -2487,7 +2572,11 @@ final class AgentService {
       _log('could not clear chat $chatId\'s unanswered launch: $error');
       return;
     }
-    _chats[chatId] = _chats[chatId]!.copyWith(launchUnanswered: unanswered);
+    _chats[chatId] = AgentRows.withWritten(
+      _chats[chatId]!.copyWith(launchUnanswered: unanswered),
+      stored,
+      (t) => [t.launchUnanswered],
+    );
   }
 
   /// Waits for [launched]'s agent to load [session] (§8.5, In only once
@@ -2947,15 +3036,25 @@ final class AgentService {
   Future<void> _forgetTerminal(int chatId) async {
     final chat = _chats[chatId];
     if (chat == null) return;
-    _chats[chatId] = chat.copyWith(hcAddress: null);
+    final asked = _chats[chatId] = chat.copyWith(hcAddress: null);
     try {
-      await withSession(
-        (db) => Chat.db.updateRow(
+      final stored = await withSession(
+        (db) => _writeState(
           db,
-          _chats[chatId]!,
+          asked,
           columns: (t) => [t.hcAddress],
+          move: 'terminalForgotten',
+          cause: const Cause(Asker.server, 'its session never loaded'),
         ),
       );
+      if (_chats[chatId] case final now?) {
+        _chats[chatId] = AgentRows.withWritten(
+          now,
+          stored,
+          (t) => [t.hcAddress],
+          asked: asked,
+        );
+      }
     } on Object catch (error) {
       _log('could not clear chat $chatId\'s terminal: $error');
     }
@@ -3148,13 +3247,16 @@ final class AgentService {
     // while hc ran this one, is written and shows first: the chat comes
     // back after it, in its row as in what shows (§12.3).
     _unclaimed.remove(chatId)?.cancel();
+    final Chat stored;
     try {
       if (_endWrites[chatId] case final ending?) await ending;
-      await withSession(
-        (db) => Chat.db.updateRow(
+      stored = await withSession(
+        (db) => _writeState(
           db,
           revived(_chats[chatId]!, terminal.address),
           columns: (t) => [...columns(t), t.tokenHash],
+          move: 'revived',
+          cause: const Cause(Asker.hc, 'its terminal'),
         ),
       );
     } finally {
@@ -3162,7 +3264,11 @@ final class AgentService {
       unawaited(ends.cancel());
     }
     // Merged into the row as it is now: a rename may have landed meanwhile.
-    _chats[chatId] = revived(_chats[chatId]!, terminal.address);
+    _chats[chatId] = AgentRows.withWritten(
+      revived(_chats[chatId]!, terminal.address),
+      stored,
+      columns,
+    );
     _announce(_chats[chatId]!);
     await joined?.call(terminal);
     // A terminal that ended or went before the revival was written, its
@@ -3564,15 +3670,25 @@ final class AgentService {
   Future<void> _setComing(int chatId, ComingIn? coming) async {
     final chat = _chats[chatId];
     if (chat == null || chat.comingIn == coming) return;
-    _chats[chatId] = chat.copyWith(comingIn: coming);
+    final asked = _chats[chatId] = chat.copyWith(comingIn: coming);
     try {
-      await withSession(
-        (db) => Chat.db.updateRow(
+      final stored = await withSession(
+        (db) => _writeState(
           db,
-          _chats[chatId]!,
+          asked,
           columns: (t) => [t.comingIn],
+          move: coming == null ? 'cameIn' : 'comingIn',
+          cause: Cause(Asker.agent, coming?.name ?? 'in'),
         ),
       );
+      if (_chats[chatId] case final now?) {
+        _chats[chatId] = AgentRows.withWritten(
+          now,
+          stored,
+          (t) => [t.comingIn],
+          asked: asked,
+        );
+      }
     } on Object catch (error) {
       _log('could not write how chat $chatId\'s session is coming: $error');
     }
@@ -3687,9 +3803,20 @@ final class AgentService {
       final owed = resumed || fresh
           ? _owedBy(chat, took: taking != null, fresh: fresh)
           : chat.compactsForRole;
+      List<Column> adopted(ChatTable t) => [
+        t.hcAddress,
+        t.launchUnanswered,
+        t.comingIn,
+        if (revived) t.endedAt,
+        if (resumed) ...[t.pausedAt, t.resuming, t.relaunching, t.inPauseAll],
+        if (fresh) t.freshing,
+        if (taking != null) ...[t.role, t.takesRole, t.roleBody],
+        if (resumed || fresh) t.compactsForRole,
+      ];
+      final Chat stored;
       try {
-        await withSession(
-          (session) => Chat.db.updateRow(
+        stored = await withSession(
+          (session) => _writeState(
             session,
             chat.copyWith(
               hcAddress: terminal.address,
@@ -3706,21 +3833,9 @@ final class AgentService {
               takesRole: taking == null ? chat.takesRole : null,
               compactsForRole: owed,
             ),
-            columns: (t) => [
-              t.hcAddress,
-              t.launchUnanswered,
-              t.comingIn,
-              if (revived) t.endedAt,
-              if (resumed) ...[
-                t.pausedAt,
-                t.resuming,
-                t.relaunching,
-                t.inPauseAll,
-              ],
-              if (fresh) t.freshing,
-              if (taking != null) ...[t.role, t.takesRole, t.roleBody],
-              if (resumed || fresh) t.compactsForRole,
-            ],
+            columns: adopted,
+            move: 'adopted',
+            cause: const Cause(Asker.hc, 'its terminal'),
           ),
         );
       } on Object catch (error) {
@@ -3730,19 +3845,23 @@ final class AgentService {
       final current = _chats[chatId];
       if (current == null || has(current)) return;
       _unclaimed.remove(chatId)?.cancel();
-      _chats[chatId] = current.copyWith(
-        hcAddress: terminal.address,
-        endedAt: revived ? null : current.endedAt,
-        launchUnanswered: false,
-        pausedAt: resumed ? null : current.pausedAt,
-        resuming: resumed ? false : current.resuming,
-        relaunching: resumed ? false : current.relaunching,
-        inPauseAll: resumed ? false : current.inPauseAll,
-        freshing: fresh ? false : current.freshing,
-        comingIn: null,
-        role: taking == null ? current.role : taking.role,
-        takesRole: taking == null ? current.takesRole : null,
-        compactsForRole: owed,
+      _chats[chatId] = AgentRows.withWritten(
+        current.copyWith(
+          hcAddress: terminal.address,
+          endedAt: revived ? null : current.endedAt,
+          launchUnanswered: false,
+          pausedAt: resumed ? null : current.pausedAt,
+          resuming: resumed ? false : current.resuming,
+          relaunching: resumed ? false : current.relaunching,
+          inPauseAll: resumed ? false : current.inPauseAll,
+          freshing: fresh ? false : current.freshing,
+          comingIn: null,
+          role: taking == null ? current.role : taking.role,
+          takesRole: taking == null ? current.takesRole : null,
+          compactsForRole: owed,
+        ),
+        stored,
+        adopted,
       );
       _announce(_chats[chatId]!);
       // A resume's step ends as its terminal joins (S161, rule B).
@@ -4009,10 +4128,16 @@ final class AgentService {
       return;
     }
     final done = chat.copyWith(compactsForRole: null);
+    Chat? stored;
     try {
-      await withSession(
-        (db) =>
-            Chat.db.updateRow(db, done, columns: (t) => [t.compactsForRole]),
+      stored = await withSession(
+        (db) => _writeState(
+          db,
+          done,
+          columns: (t) => [t.compactsForRole],
+          move: 'roleCompacted',
+          cause: const Cause(Asker.agent, 'its role\'s compaction went in'),
+        ),
       );
     } on Object catch (error) {
       // Owed on disk still: a restart compacts it again, which does no
@@ -4025,16 +4150,36 @@ final class AgentService {
       // Another launch came in as it was written: what it owes stands,
       // on disk too.
       try {
-        await withSession(
-          (db) =>
-              Chat.db.updateRow(db, now, columns: (t) => [t.compactsForRole]),
+        final owed = await withSession(
+          (db) => _writeState(
+            db,
+            now,
+            columns: (t) => [t.compactsForRole],
+            move: 'roleCompactionOwed',
+            cause: const Cause(Asker.hc, 'another launch came in'),
+          ),
         );
+        if (_chats[chatId] case final current?) {
+          _chats[chatId] = AgentRows.withWritten(
+            current,
+            owed,
+            (t) => [t.compactsForRole],
+            asked: now,
+          );
+        }
       } on Object catch (error) {
         _log('could not keep chat $chatId\'s role compaction: $error');
       }
       return;
     }
-    _chats[chatId] = now.copyWith(compactsForRole: null);
+    _chats[chatId] = switch (stored) {
+      final Chat stored => AgentRows.withWritten(
+        now.copyWith(compactsForRole: null),
+        stored,
+        (t) => [t.compactsForRole],
+      ),
+      null => now.copyWith(compactsForRole: null),
+    };
     if (_liveAgentOf(chatId) case final agent?) {
       if (gateway.terminals[agent.id] case final terminal?) {
         _typeHeld(terminal);
@@ -4346,12 +4491,20 @@ final class AgentService {
       sessionId: session,
       relaunching: relaunching,
     );
+    List<Column> marked(ChatTable t) => [t.pausing, t.sessionId, t.relaunching];
+    final asked = _chats[chatId]!;
+    final Chat stored;
     try {
-      await withSession(
-        (db) => Chat.db.updateRow(
+      stored = await withSession(
+        (db) => _writeState(
           db,
-          _chats[chatId]!,
-          columns: (t) => [t.pausing, t.sessionId, t.relaunching],
+          asked,
+          columns: marked,
+          move: 'mark',
+          cause: Cause(
+            Asker.server,
+            relaunching ? 'its relaunch' : 'its pause',
+          ),
         ),
       );
     } on Object {
@@ -4360,6 +4513,12 @@ final class AgentService {
       }
       rethrow;
     }
+    _chats[chatId] = AgentRows.withWritten(
+      _chats[chatId]!,
+      stored,
+      marked,
+      asked: asked,
+    );
     _announce(_chats[chatId]!);
     return true;
   }
@@ -4487,6 +4646,10 @@ final class AgentService {
       (chat) =>
           chat.copyWith(freshing: true, freshFrom: byRole ? null : earlier),
       (t) => [t.freshing, t.freshFrom],
+      move: 'startFresh',
+      cause: byRole
+          ? const Cause(Asker.server, 'its role starts fresh')
+          : const Cause(Asker.you, 'Start fresh'),
     );
     _log(
       byRole
@@ -4505,6 +4668,8 @@ final class AgentService {
           chatId,
           (chat) => chat.copyWith(freshing: false, freshFrom: kept),
           (t) => [t.freshing, t.freshFrom],
+          move: 'freshCalledOff',
+          cause: const Cause(Asker.agent, 'a turn began'),
         );
         _log('chat $chatId didn\'t rest to start fresh: it goes on');
         return null;
@@ -4558,6 +4723,8 @@ final class AgentService {
       (chat) =>
           chat.copyWith(freshFrom: null, sessionId: earlier, freshing: false),
       (t) => [t.freshFrom, t.sessionId, t.freshing],
+      move: 'undoFresh',
+      cause: const Cause(Asker.you, 'Undo'),
     );
     _log('undoing chat $chatId\'s Start fresh: resuming $earlier');
     if (fresh != null) await _forgetFresh(chatId, fresh);
@@ -4692,16 +4859,27 @@ final class AgentService {
     return now.leftOut.hash != kept;
   }
 
-  /// Writes [change] of [chatId]'s row, its [columns], then keeps it.
+  /// Writes [change] of [chatId]'s row, its [columns], as [move] for
+  /// [cause], then keeps it.
   Future<void> _keepFreshMark(
     int chatId,
     Chat Function(Chat chat) change,
-    List<Column> Function(ChatTable t) columns,
-  ) async {
-    await withSession(
-      (db) => Chat.db.updateRow(db, change(_chats[chatId]!), columns: columns),
+    List<Column> Function(ChatTable t) columns, {
+    required String move,
+    required Cause cause,
+  }) async {
+    final stored = await withSession(
+      (db) => _writeState(
+        db,
+        change(_chats[chatId]!),
+        columns: columns,
+        move: move,
+        cause: cause,
+      ),
     );
-    if (_chats[chatId] case final now?) _chats[chatId] = change(now);
+    if (_chats[chatId] case final now?) {
+      _chats[chatId] = AgentRows.withWritten(change(now), stored, columns);
+    }
   }
 
   /// Records [chatId]'s Start fresh, its agent in, and tells its watchers,
@@ -4844,11 +5022,21 @@ final class AgentService {
       final chat = _chats[chatId];
       if (chat == null) continue;
       final marked = chat.copyWith(archivedAt: at?.toUtc());
-      await withSession(
-        (db) => Chat.db.updateRow(db, marked, columns: (t) => [t.archivedAt]),
+      final stored = await withSession(
+        (db) => _writeState(
+          db,
+          marked,
+          columns: (t) => [t.archivedAt],
+          move: at == null ? 'reopen' : 'archive',
+          cause: Cause(Asker.you, at == null ? 'Reopen' : 'Archive'),
+        ),
       );
       if (_chats[chatId] case final now?) {
-        _chats[chatId] = now.copyWith(archivedAt: at?.toUtc());
+        _chats[chatId] = AgentRows.withWritten(
+          now.copyWith(archivedAt: at?.toUtc()),
+          stored,
+          (t) => [t.archivedAt],
+        );
         _announce(_chats[chatId]!);
       }
     }
@@ -4986,6 +5174,12 @@ final class AgentService {
           where: (t) => t.chatId.inSet(ids),
           transaction: tx,
         );
+        // Its log (S167); the row's record goes with the rest of it.
+        await AgentLog.db.deleteWhere(
+          db,
+          where: (t) => t.chatId.inSet(ids),
+          transaction: tx,
+        );
         await Chat.db.update(db, [
           for (final chat in chats)
             Chat(
@@ -5091,6 +5285,7 @@ final class AgentService {
     int chatId, {
     required String model,
     required String effort,
+    Asker by = Asker.you,
   }) async {
     await loaded;
     final asked = _chats[chatId];
@@ -5138,7 +5333,13 @@ final class AgentService {
     final picked = same
         ? chat.copyWith(pickModel: null, pickEffort: null)
         : chat.copyWith(pickModel: id, pickEffort: effort);
-    await _keepPick(chatId, picked, was: chat);
+    await _keepPick(
+      chatId,
+      picked,
+      was: chat,
+      move: same ? 'dropPick' : 'pick',
+      cause: Cause(by, '$model $effort'),
+    );
     _log(
       same
           ? 'chat $chatId\'s pick taken away: it runs on $model · $effort'
@@ -5149,16 +5350,32 @@ final class AgentService {
   /// Keeps [picked], [chatId]'s row with its pick as it is now, in memory,
   /// then on its row, and tells its watchers; one that isn't written puts
   /// back the pick it had, [was]'s, and rethrows.
-  Future<void> _keepPick(int chatId, Chat picked, {required Chat was}) async {
+  Future<void> _keepPick(
+    int chatId,
+    Chat picked, {
+    required Chat was,
+    required String move,
+    required Cause cause,
+  }) async {
     _chats[chatId] = picked;
     try {
-      await withSession(
-        (db) => Chat.db.updateRow(
+      final stored = await withSession(
+        (db) => _writeState(
           db,
           picked,
           columns: (t) => [t.pickModel, t.pickEffort],
+          move: move,
+          cause: cause,
         ),
       );
+      if (_chats[chatId] case final now?) {
+        _chats[chatId] = AgentRows.withWritten(
+          now,
+          stored,
+          (t) => [t.pickModel, t.pickEffort],
+          asked: picked,
+        );
+      }
     } on Object {
       if (_chats[chatId] case final now?) {
         _chats[chatId] = now.copyWith(
@@ -5368,6 +5585,8 @@ final class AgentService {
         chatId,
         chat.copyWith(pickModel: null, pickEffort: null),
         was: chat,
+        move: 'pickGone',
+        cause: Cause(Asker.agent, '${pick.model} ${pick.effort}'),
       );
     } on Object catch (error) {
       _log('could not take chat $chatId\'s pick away: $error');
@@ -5819,15 +6038,30 @@ final class AgentService {
     if (chat.resuming) return _replayResume(chat, session, since);
     _launching.add(chatId);
     final marked = chat.copyWith(resuming: true);
+    final Chat stored;
     try {
-      await withSession(
-        (db) => Chat.db.updateRow(db, marked, columns: (t) => [t.resuming]),
+      stored = await withSession(
+        (db) => _writeState(
+          db,
+          marked,
+          columns: (t) => [t.resuming],
+          move: 'resume',
+          cause: marked.relaunching
+              ? const Cause(Asker.server, 'its relaunch')
+              : marked.freshing
+              ? const Cause(Asker.you, 'Start fresh')
+              : const Cause(Asker.you, 'Resume'),
+        ),
       );
     } on Object {
       _launching.remove(chatId);
       rethrow;
     }
-    _chats[chatId] = _chats[chatId]!.copyWith(resuming: true);
+    _chats[chatId] = AgentRows.withWritten(
+      _chats[chatId]!.copyWith(resuming: true),
+      stored,
+      (t) => [t.resuming],
+    );
     // Every device shows it resuming until a terminal joins (§21).
     _announce(_chats[chatId]!);
     return _runResume(chatId, session);
@@ -6012,13 +6246,24 @@ final class AgentService {
           _chats[chatId] = now.copyWith(tokenHash: before, resuming: false);
         }
         try {
-          await withSession(
-            (db) => Chat.db.updateRow(
+          final asked = _chats[chatId]!;
+          final stored = await withSession(
+            (db) => _writeState(
               db,
-              _chats[chatId]!,
+              asked,
               columns: (t) => [t.resuming],
+              move: 'launchRefused',
+              cause: const Cause(Asker.hc, 'hc ran nothing'),
             ),
           );
+          if (_chats[chatId] case final now?) {
+            _chats[chatId] = AgentRows.withWritten(
+              now,
+              stored,
+              (t) => [t.resuming],
+              asked: asked,
+            );
+          }
         } on Object catch (writeError) {
           _log('could not clear chat $chatId\'s resume: $writeError');
         }
@@ -6545,16 +6790,22 @@ final class AgentService {
   Future<void> _letGoOfPauseAll(int chatId) async {
     final chat = _chats[chatId];
     if (chat == null || !chat.inPauseAll) return;
-    await withSession(
-      (db) => Chat.db.updateRow(
+    final stored = await withSession(
+      (db) => _writeState(
         db,
         chat.copyWith(inPauseAll: false),
         columns: (t) => [t.inPauseAll],
+        move: 'pauseAllGone',
+        cause: const Cause(Asker.server, 'its agent is back'),
       ),
     );
     // Only the mark: any other write may have changed the row meanwhile.
     if (_chats[chatId] case final current?) {
-      _chats[chatId] = current.copyWith(inPauseAll: false);
+      _chats[chatId] = AgentRows.withWritten(
+        current.copyWith(inPauseAll: false),
+        stored,
+        (t) => [t.inPauseAll],
+      );
       _announce(_chats[chatId]!);
     }
   }
@@ -6614,25 +6865,50 @@ final class AgentService {
         if (_chats.containsKey(chatId)) chatId,
     };
     if (ids.isEmpty) return;
-    await withSession(
-      (db) => Chat.db.updateWhere(
-        db,
-        columnValues: (t) => [
-          t.pauseMarkBy(by),
-          t.pauseMarkOwed(true),
-          if (held != null) t.inPauseAll(held),
-        ],
-        where: (t) => t.id.inSet(ids),
-      ),
+    final stored = await withSession(
+      (db) => held == null
+          ? Chat.db.updateWhere(
+              db,
+              columnValues: (t) => [t.pauseMarkBy(by), t.pauseMarkOwed(true)],
+              where: (t) => t.id.inSet(ids),
+            )
+          // Pause all's hold is the state's: each row with its record
+          // (S167), all or none, as in one write.
+          : _rows.writeAll(
+              db,
+              [
+                for (final chatId in ids)
+                  _chats[chatId]!.copyWith(
+                    pauseMarkBy: by,
+                    pauseMarkOwed: true,
+                    inPauseAll: held,
+                  ),
+              ],
+              columns: (t) => [t.pauseMarkBy, t.pauseMarkOwed, t.inPauseAll],
+              move: held ? 'pauseAllHolds' : 'pauseAllLetsGo',
+              cause: Cause(
+                Asker.you,
+                isResumeOperation(by) ? 'Resume all' : 'Pause all',
+              ),
+            ),
     );
     // Only the marks: any other write may have changed the rows meanwhile.
+    final kept = {for (final it in stored) it.id: it};
     for (final chatId in ids) {
       if (_chats[chatId] case final current?) {
-        _chats[chatId] = current.copyWith(
+        final marked = current.copyWith(
           pauseMarkBy: by,
           pauseMarkOwed: true,
           inPauseAll: held ?? current.inPauseAll,
         );
+        _chats[chatId] = switch (kept[chatId]) {
+          final Chat row when held != null => AgentRows.withWritten(
+            marked,
+            row,
+            (t) => [t.inPauseAll],
+          ),
+          _ => marked,
+        };
         _announce(_chats[chatId]!);
       }
     }
@@ -7958,13 +8234,18 @@ final class AgentService {
           if (_chats[chatId]?.hcAddress != null) _dropHeld(chatId!);
           // Its queue went with its terminal: no dequeued line comes.
           queueLeft(chatId!);
+          Chat? stored;
           try {
-            await withSession(
+            stored = await withSession(
               // Only the end: a launch may still be writing the address.
-              (session) => Chat.db.updateRow(
+              (session) => _writeState(
                 session,
                 chat.copyWith(endedAt: at),
                 columns: (t) => [t.endedAt],
+                move: gone ? 'terminalLost' : 'processEnded',
+                cause: gone
+                    ? const Cause(Asker.hc, 'hc lost its terminal')
+                    : const Cause(Asker.agent, 'its process ended'),
               ),
             );
           } on Object catch (error) {
@@ -7972,7 +8253,14 @@ final class AgentService {
           }
           final current = _chats[chatId];
           if (current == null || current.endedAt != null) return;
-          final ended = current.copyWith(endedAt: at);
+          final ended = switch (stored) {
+            final Chat stored => AgentRows.withWritten(
+              current.copyWith(endedAt: at),
+              stored,
+              (t) => [t.endedAt],
+            ),
+            null => current.copyWith(endedAt: at),
+          };
           _chats[chatId] = ended;
           _announce(ended);
           // What waited for it to be ready waits no more (§21).
@@ -8023,19 +8311,25 @@ final class AgentService {
       hcAddress: null,
       endedAt: null,
     );
+    List<Column> columns(ChatTable t) => [
+      t.pausing,
+      t.pausedAt,
+      t.sessionId,
+      t.hcAddress,
+      t.endedAt,
+    ];
     ChatPause? pause;
+    Chat? stored;
     try {
-      await withSession(
-        (db) => Chat.db.updateRow(
+      stored = await withSession(
+        (db) => _writeState(
           db,
           paused,
-          columns: (t) => [
-            t.pausing,
-            t.pausedAt,
-            t.sessionId,
-            t.hcAddress,
-            t.endedAt,
-          ],
+          columns: columns,
+          move: 'paused',
+          cause: chat.relaunching
+              ? const Cause(Asker.agent, 'its terminal ended for its relaunch')
+              : const Cause(Asker.agent, 'its terminal ended'),
         ),
       );
       // A relaunch is no pause of yours: no line (§8.6).
@@ -8054,13 +8348,17 @@ final class AgentService {
     await _backToWaiting(chatId);
     final current = _chats[chatId];
     if (current == null) return;
-    _chats[chatId] = current.copyWith(
+    final now = current.copyWith(
       pausing: false,
       pausedAt: at,
       sessionId: session,
       hcAddress: null,
       endedAt: null,
     );
+    _chats[chatId] = switch (stored) {
+      final Chat stored => AgentRows.withWritten(now, stored, columns),
+      null => now,
+    };
     // Its terminal, ended, is its own no longer, so its row reads paused
     // (S104).
     _dropEndedOf(chatId);

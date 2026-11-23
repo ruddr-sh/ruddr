@@ -47,6 +47,7 @@ import 'package:serverpod/serverpod.dart' as _is;
 import 'agents/agent_error_kind.dart' as _itog65rr;
 import 'agents/agent_exception.dart' as _i5njomxk;
 import 'agents/agent_kind.dart' as _izkpm8ig;
+import 'agents/agent_log.dart' as _ijrovelc;
 import 'agents/agent_models.dart' as _ii2fywgk;
 import 'agents/agent_session.dart' as _iy8n6kxv;
 import 'agents/agent_state.dart' as _iqpmy2uf;
@@ -273,6 +274,7 @@ import 'units/wake_kind.dart' as _ikwwsa28;
 export 'agents/agent_error_kind.dart';
 export 'agents/agent_exception.dart';
 export 'agents/agent_kind.dart';
+export 'agents/agent_log.dart';
 export 'agents/agent_models.dart';
 export 'agents/agent_session.dart';
 export 'agents/agent_state.dart';
@@ -513,6 +515,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_itog65rr.AgentErrorKind>,
           _is.getType<_i5njomxk.AgentException>,
           _is.getType<_izkpm8ig.AgentKind>,
+          _is.getType<_ijrovelc.AgentLog>,
           _is.getType<_ii2fywgk.AgentModels>,
           _is.getType<_iy8n6kxv.AgentSession>,
           _is.getType<_iqpmy2uf.AgentState>,
@@ -739,6 +742,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_itog65rr.AgentErrorKind?>,
           _is.getType<_i5njomxk.AgentException?>,
           _is.getType<_izkpm8ig.AgentKind?>,
+          _is.getType<_ijrovelc.AgentLog?>,
           _is.getType<_ii2fywgk.AgentModels?>,
           _is.getType<_iy8n6kxv.AgentSession?>,
           _is.getType<_iqpmy2uf.AgentState?>,
@@ -1075,6 +1079,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'AgentErrorKind',
           'AgentException',
           'AgentKind',
+          'AgentLog',
           'AgentModels',
           'AgentSession',
           'AgentState',
@@ -1302,6 +1307,91 @@ class Protocol extends _is.DatabaseSerializationManager
       );
 
   static List<_isp.TableDefinition> get targetTableDefinitions => [
+    _isp.TableDefinition(
+      name: 'agent_log',
+      dartName: 'AgentLog',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'move',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'who',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'why',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'fromState',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'toState',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'agent_log_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'agent_log_chat_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
     _isp.TableDefinition(
       name: 'approval_line',
       dartName: 'ApprovalLine',
@@ -1839,6 +1929,12 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: false,
           dartType: 'bool',
           columnDefault: 'false',
+        ),
+        _isp.ColumnDefinition(
+          name: 'agentRecord',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
         ),
       ],
       foreignKeys: [
@@ -4734,6 +4830,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _izkpm8ig.AgentKind) {
       return _izkpm8ig.AgentKind.fromJson(data) as T;
     }
+    if (t == _ijrovelc.AgentLog) {
+      return _ijrovelc.AgentLog.fromJson(data) as T;
+    }
     if (t == _ii2fywgk.AgentModels) {
       return _ii2fywgk.AgentModels.fromJson(data) as T;
     }
@@ -5413,6 +5512,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_izkpm8ig.AgentKind?>()) {
       return (data != null ? _izkpm8ig.AgentKind.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ijrovelc.AgentLog?>()) {
+      return (data != null ? _ijrovelc.AgentLog.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_ii2fywgk.AgentModels?>()) {
       return (data != null ? _ii2fywgk.AgentModels.fromJson(data) : null) as T;
@@ -6873,6 +6975,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _itog65rr.AgentErrorKind => 'AgentErrorKind',
       _i5njomxk.AgentException => 'AgentException',
       _izkpm8ig.AgentKind => 'AgentKind',
+      _ijrovelc.AgentLog => 'AgentLog',
       _ii2fywgk.AgentModels => 'AgentModels',
       _iy8n6kxv.AgentSession => 'AgentSession',
       _iqpmy2uf.AgentState => 'AgentState',
@@ -7116,6 +7219,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'AgentException';
       case _izkpm8ig.AgentKind():
         return 'AgentKind';
+      case _ijrovelc.AgentLog():
+        return 'AgentLog';
       case _ii2fywgk.AgentModels():
         return 'AgentModels';
       case _iy8n6kxv.AgentSession():
@@ -7584,6 +7689,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'AgentKind') {
       return deserialize<_izkpm8ig.AgentKind>(data['data']);
+    }
+    if (dataClassName == 'AgentLog') {
+      return deserialize<_ijrovelc.AgentLog>(data['data']);
     }
     if (dataClassName == 'AgentModels') {
       return deserialize<_ii2fywgk.AgentModels>(data['data']);
@@ -8272,6 +8380,8 @@ class Protocol extends _is.DatabaseSerializationManager
       }
     }
     switch (t) {
+      case _ijrovelc.AgentLog:
+        return _ijrovelc.AgentLog.t;
       case _iuz2xkt3.ChatFresh:
         return _iuz2xkt3.ChatFresh.t;
       case _iz0ttvim.ChatPause:

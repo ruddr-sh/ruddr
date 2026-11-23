@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../agents/agent_machine.dart' show Asker;
 import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
 import 'compactions.dart';
@@ -120,13 +121,15 @@ final class Picks {
   /// idle moment. Returns once its row says the pick waiting, or none for
   /// one of what it runs on; its agent takes it after.
   ///
-  /// Throws what AgentService.pick throws.
+  /// Throws what AgentService.pick throws. [by] asked it: you, or its
+  /// coordinator's agent, for its log.
   Future<void> pick(
     int chatId, {
     required String model,
     required String effort,
+    Asker by = Asker.you,
   }) async {
-    await agents.pick(chatId, model: model, effort: effort);
+    await agents.pick(chatId, model: model, effort: effort, by: by);
     _soon(chatId);
   }
 

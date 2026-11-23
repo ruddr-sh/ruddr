@@ -1,0 +1,26 @@
+### One row of an agent's log (S156, S167): a move that wrote its chat's
+### state, with who asked it and why, when, and where the agent stood
+### before and after it, as its record reads ([AgentStand]: `starting`,
+### `running`, `pausing` and the rest). Kept while its chat is, and gone
+### with what else is kept beside a chat you delete. Server-only: no device
+### reads it.
+class: AgentLog
+serverOnly: true
+table: agent_log
+fields:
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  ### The move, as `pause` or `launched`.
+  move: String
+  ### Who asked it ([Asker]): `you`, `server`, `agent` or `hc`.
+  who: String
+  ### Why, in a few words.
+  why: String
+  ### When, in UTC.
+  at: DateTime
+  ### Where it stood before: null for its first move.
+  fromState: String?
+  ### Where it stood after.
+  toState: String
+indexes:
+  agent_log_chat_idx:
+    fields: chatId

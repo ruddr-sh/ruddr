@@ -503,6 +503,7 @@ final class CompactionRec extends AgentRec {
     this.typedAt,
     this.reportsAt = 0,
     this.deadline,
+    this.owedAt,
   });
 
   final int attempt;
@@ -524,6 +525,9 @@ final class CompactionRec extends AgentRec {
 
   /// A role's `RoleCompactSkipped`.
   final Deadline? deadline;
+
+  /// A role's: since when its launch owes it (S133's `compactsForRole`).
+  final DateTime? owedAt;
 
   @override
   bool get open =>
@@ -551,6 +555,7 @@ final class CompactionRec extends AgentRec {
     deadline: identical(deadline, _keep)
         ? this.deadline
         : deadline as Deadline?,
+    owedAt: owedAt,
   );
 
   @override
@@ -564,6 +569,7 @@ final class CompactionRec extends AgentRec {
     'typedAt': ?typedAt?.toIso8601String(),
     if (reportsAt != 0) 'reportsAt': reportsAt,
     'deadline': ?deadline?.toJson(),
+    'owedAt': ?owedAt?.toUtc().toIso8601String(),
   };
 
   static CompactionRec fromJson(Map<String, Object?> json) => CompactionRec(
@@ -576,6 +582,7 @@ final class CompactionRec extends AgentRec {
     typedAt: _time(json['typedAt']),
     reportsAt: json['reportsAt'] as int? ?? 0,
     deadline: _deadline(json['deadline']),
+    owedAt: _time(json['owedAt']),
   );
 }
 
@@ -598,12 +605,18 @@ final class MoveRec extends AgentRec {
     this.phase = MovePhase.open,
     this.stops,
     this.took,
+    this.unmarked = false,
   });
 
   final int attempt;
   final MoveKind kind;
   final AgentStand from;
   final MoveStep step;
+
+  /// Whether its stop waits for its mark, nothing ended yet: a Start fresh
+  /// on a running agent, as the old path writes it before its idle moment
+  /// (S167; the migration's `freshing`, `hcAddress`).
+  final bool unmarked;
 
   /// Whether its terminal went with hc while it joined: it waits for a
   /// resume's replay.
@@ -641,6 +654,7 @@ final class MoveRec extends AgentRec {
     phase: phase ?? this.phase,
     stops: stops,
     took: took ?? this.took,
+    unmarked: unmarked,
   );
 
   @override
@@ -656,6 +670,7 @@ final class MoveRec extends AgentRec {
     'phase': phase.name,
     'stops': ?stops,
     'took': ?took,
+    if (unmarked) 'unmarked': true,
   };
 
   static MoveRec fromJson(Map<String, Object?> json) => MoveRec(
@@ -670,6 +685,7 @@ final class MoveRec extends AgentRec {
     phase: MovePhase.values.byName(json['phase']! as String),
     stops: json['stops'] as String?,
     took: json['took'] as int?,
+    unmarked: json['unmarked'] == true,
   );
 }
 

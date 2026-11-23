@@ -773,12 +773,14 @@ final class AgentRecord {
   LaunchRec? launchOf(int attempt) =>
       launches.where((it) => it.attempt == attempt).lastOrNull;
 
-  /// Its first launch or bring-in while it hasn't joined: Starting.
+  /// Its first launch or bring-in while it hasn't joined: Starting. One
+  /// waiting for hc that's over, as an end after its lost answer, is no
+  /// longer.
   LaunchRec? get starting {
     final first = launches.where((it) => it.first).lastOrNull;
     if (first == null) return null;
     return switch (first.phase) {
-      LaunchPhase.sent || LaunchPhase.lost => first,
+      LaunchPhase.sent || LaunchPhase.lost when !first.over => first,
       // Expired, it's no longer starting: its expiry is.
       LaunchPhase.launched
           when terminalAt(first.terminal)?.firstStatus != true =>

@@ -409,14 +409,14 @@ abstract class Chat
   /// `resume`: the latest Pause all or Resume all that set or cleared
   /// [inPauseAll], or the latest pause or resume of this chat alone.
   /// Each step of an operation acts only while it owns the mark. Null
-  /// before any. Last but one, as a migration adds its column.
+  /// before any. Last but two, as a migration adds its column.
   String? pauseMarkBy;
 
   /// Whether [pauseMarkBy]'s step for this chat is still owed: from the
   /// operation taking the mark until the chat is paused, or resumed with
   /// its terminal adopted or replayed, or its step called off or failed
   /// for good. A restart takes each owed step up again, and only those.
-  /// Last, as a migration adds its column.
+  /// Last but one, as a migration adds its column.
   bool pauseMarkOwed;
 
   /// Returns a shallow copy of this [Chat]

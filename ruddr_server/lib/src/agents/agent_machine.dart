@@ -28,6 +28,7 @@ import '../generated/protocol.dart'
         InterruptionCause,
         RunsOn;
 
+part 'agent_machine_columns.dart';
 part 'agent_machine_commands.dart';
 part 'agent_machine_moves.dart';
 part 'agent_machine_record.dart';
@@ -183,6 +184,27 @@ abstract final class AgentMachine {
     _Rules.run(step);
     return step.finish(reported);
   }
+
+  /// The record a chat row's state columns make (S167; the migration, by
+  /// combination): [rowOf] gives them back. Its since and cause are [at]'s
+  /// and [cause]; [session] is whether the row holds a session.
+  static AgentRecord recordOf(
+    AgentColumns columns, {
+    required AgentKind kind,
+    required bool session,
+    required DateTime at,
+    required Cause cause,
+  }) => _Columns.recordOf(
+    columns,
+    kind: kind,
+    session: session,
+    at: at,
+    cause: cause,
+  );
+
+  /// The state columns of a chat's row, from [record] alone (S167): its
+  /// projection, as today's writers write them.
+  static AgentColumns rowOf(AgentRecord record) => _Columns.rowOf(record);
 
   /// The state's fields on the wire, from [record] alone.
   static AgentWire wireOf(AgentRecord record) {

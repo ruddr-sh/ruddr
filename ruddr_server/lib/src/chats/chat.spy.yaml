@@ -219,11 +219,18 @@ fields:
   ### `resume`: the latest Pause all or Resume all that set or cleared
   ### [inPauseAll], or the latest pause or resume of this chat alone.
   ### Each step of an operation acts only while it owns the mark. Null
-  ### before any. Last but one, as a migration adds its column.
+  ### before any. Last but two, as a migration adds its column.
   pauseMarkBy: String?
   ### Whether [pauseMarkBy]'s step for this chat is still owed: from the
   ### operation taking the mark until the chat is paused, or resumed with
   ### its terminal adopted or replayed, or its step called off or failed
   ### for good. A restart takes each owed step up again, and only those.
-  ### Last, as a migration adds its column.
+  ### Last but one, as a migration adds its column.
   pauseMarkOwed: bool, default=false
+  ### Its agent's record (S156, S167; AgentMachine), as JSON: the records
+  ### its state's columns give ([AgentMachine.recordOf]), whose projection
+  ### ([AgentMachine.rowOf]) they are. Written with them, in the same row
+  ### write, by every write of them (AgentRows); null only for a row
+  ### deleted, or from before it until the server's start fills it. Last,
+  ### as a migration adds its column.
+  agentRecord: String?, scope=serverOnly

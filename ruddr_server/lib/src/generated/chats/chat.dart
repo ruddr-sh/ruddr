@@ -76,6 +76,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.interruption,
     this.pauseMarkBy,
     bool? pauseMarkOwed,
+    this.agentRecord,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
@@ -140,6 +141,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     _ihnyul6m.Interruption? interruption,
     String? pauseMarkBy,
     bool? pauseMarkOwed,
+    String? agentRecord,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -268,6 +270,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       pauseMarkOwed: jsonSerialization['pauseMarkOwed'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['pauseMarkOwed']),
+      agentRecord: jsonSerialization['agentRecord'] as String?,
     );
   }
 
@@ -543,15 +546,23 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// `resume`: the latest Pause all or Resume all that set or cleared
   /// [inPauseAll], or the latest pause or resume of this chat alone.
   /// Each step of an operation acts only while it owns the mark. Null
-  /// before any. Last but one, as a migration adds its column.
+  /// before any. Last but two, as a migration adds its column.
   String? pauseMarkBy;
 
   /// Whether [pauseMarkBy]'s step for this chat is still owed: from the
   /// operation taking the mark until the chat is paused, or resumed with
   /// its terminal adopted or replayed, or its step called off or failed
   /// for good. A restart takes each owed step up again, and only those.
-  /// Last, as a migration adds its column.
+  /// Last but one, as a migration adds its column.
   bool pauseMarkOwed;
+
+  /// Its agent's record (S156, S167; AgentMachine), as JSON: the records
+  /// its state's columns give ([AgentMachine.recordOf]), whose projection
+  /// ([AgentMachine.rowOf]) they are. Written with them, in the same row
+  /// write, by every write of them (AgentRows); null only for a row
+  /// deleted, or from before it until the server's start fills it. Last,
+  /// as a migration adds its column.
+  String? agentRecord;
 
   @override
   _is.Table<int?> get table => t;
@@ -615,6 +626,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     _ihnyul6m.Interruption? interruption = const _UndefinedChat$interruption(),
     String? pauseMarkBy,
     bool? pauseMarkOwed,
+    String? agentRecord,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -675,6 +687,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (interruption != null) 'interruption': interruption?.toJson(),
       if (pauseMarkBy != null) 'pauseMarkBy': pauseMarkBy,
       'pauseMarkOwed': pauseMarkOwed,
+      if (agentRecord != null) 'agentRecord': agentRecord,
     };
   }
 
@@ -820,6 +833,7 @@ class _ChatImpl extends Chat {
     _ihnyul6m.Interruption? interruption,
     String? pauseMarkBy,
     bool? pauseMarkOwed,
+    String? agentRecord,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -873,6 +887,7 @@ class _ChatImpl extends Chat {
          interruption: interruption,
          pauseMarkBy: pauseMarkBy,
          pauseMarkOwed: pauseMarkOwed,
+         agentRecord: agentRecord,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -935,6 +950,7 @@ class _ChatImpl extends Chat {
     _ihnyul6m.Interruption? interruption = const _UndefinedChat$interruption(),
     Object? pauseMarkBy = _Undefined,
     bool? pauseMarkOwed,
+    Object? agentRecord = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -1021,6 +1037,7 @@ class _ChatImpl extends Chat {
           : interruption,
       pauseMarkBy: pauseMarkBy is String? ? pauseMarkBy : this.pauseMarkBy,
       pauseMarkOwed: pauseMarkOwed ?? this.pauseMarkOwed,
+      agentRecord: agentRecord is String? ? agentRecord : this.agentRecord,
     );
   }
 }
@@ -1306,6 +1323,11 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     table.pauseMarkOwed,
     value,
   );
+
+  _is.ColumnValue<String, String> agentRecord(String? value) => _is.ColumnValue(
+    table.agentRecord,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -1526,6 +1548,10 @@ class ChatTable extends _is.Table<int?> {
       'pauseMarkOwed',
       this,
       hasDefault: true,
+    );
+    agentRecord = _is.ColumnString(
+      'agentRecord',
+      this,
     );
   }
 
@@ -1796,15 +1822,23 @@ class ChatTable extends _is.Table<int?> {
   /// `resume`: the latest Pause all or Resume all that set or cleared
   /// [inPauseAll], or the latest pause or resume of this chat alone.
   /// Each step of an operation acts only while it owns the mark. Null
-  /// before any. Last but one, as a migration adds its column.
+  /// before any. Last but two, as a migration adds its column.
   late final _is.ColumnString pauseMarkBy;
 
   /// Whether [pauseMarkBy]'s step for this chat is still owed: from the
   /// operation taking the mark until the chat is paused, or resumed with
   /// its terminal adopted or replayed, or its step called off or failed
   /// for good. A restart takes each owed step up again, and only those.
-  /// Last, as a migration adds its column.
+  /// Last but one, as a migration adds its column.
   late final _is.ColumnBool pauseMarkOwed;
+
+  /// Its agent's record (S156, S167; AgentMachine), as JSON: the records
+  /// its state's columns give ([AgentMachine.recordOf]), whose projection
+  /// ([AgentMachine.rowOf]) they are. Written with them, in the same row
+  /// write, by every write of them (AgentRows); null only for a row
+  /// deleted, or from before it until the server's start fills it. Last,
+  /// as a migration adds its column.
+  late final _is.ColumnString agentRecord;
 
   @override
   List<_is.Column> get columns => [
@@ -1860,6 +1894,7 @@ class ChatTable extends _is.Table<int?> {
     interruption,
     pauseMarkBy,
     pauseMarkOwed,
+    agentRecord,
   ];
 }
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../agents/agent_machine.dart' show Asker;
 import '../agents/agent_service.dart';
 import '../chats/compactions.dart';
 import '../chats/picks.dart';
@@ -148,6 +149,7 @@ final class TeamService {
         parent: caller.agent.id,
         // Your coordinator's words, as `agent send` types them (S120).
         asMail: true,
+        by: Asker.agent,
       );
       return (name: chosen, chatId: member.chatId);
     } finally {
@@ -233,6 +235,7 @@ final class TeamService {
         name: name,
         role: role,
         parent: caller.agent.id,
+        by: Asker.agent,
       );
       return (
         outcome: brought.outcome,
@@ -490,7 +493,7 @@ final class TeamService {
     }
     final member = _memberNamed(caller.chat.id!, name);
     if (member == null) throw _notFound(name);
-    await agents.setRole(member.id!, role);
+    await agents.setRole(member.id!, role, by: Asker.agent);
     return agents.chat(member.id!)?.takesRole == null
         ? '$name is in $role already, chat ${member.id}'
         : '$name takes $role at its next idle moment, chat ${member.id}';
@@ -530,7 +533,7 @@ final class TeamService {
     }
     final picks = this.picks;
     if (picks == null) throw _invalid('this server takes no picks');
-    await picks.pick(chatId, model: model, effort: at);
+    await picks.pick(chatId, model: model, effort: at, by: Asker.agent);
     return '$name runs on $model · $at from its next idle moment, '
         'chat $chatId';
   }
