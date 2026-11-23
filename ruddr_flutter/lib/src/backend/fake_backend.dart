@@ -1315,23 +1315,59 @@ class FakeBackend implements Backend {
     return artifactPictures[(chat, url, dark)];
   }
 
+  /// Each watch of a project's artifacts, by the project, in order.
+  final artifactsWatched = <ProjectId>[];
+
+  /// The projects whose artifacts [tellArtifacts] told anew.
+  final _artifactsTold = StreamController<ProjectId>.broadcast(sync: true);
+
   /// Every artifact the project's chats list in [chatLinks], each naming its
-  /// chat, the newest first, as the server gathers them.
+  /// chat, the newest first, as the server keeps them: then again each time
+  /// that changes, as a chat comes or goes, or [tellArtifacts] tells it.
   @override
-  Future<List<ArtifactLink>> projectArtifacts(ProjectId project) async => [
-    for (final chat in _chats)
-      if (chat.projectId == project)
-        for (final artifact
-            in chatLinks[chat.id]?.artifacts ?? const <ArtifactLink>[])
-          ArtifactLink(
-            url: artifact.url,
-            at: artifact.at,
-            title: artifact.title,
-            path: artifact.path,
-            version: artifact.version,
-            chat: chat.id,
-          ),
-  ]..sort((a, b) => b.at.compareTo(a.at));
+  Stream<List<ArtifactLink>> watchProjectArtifacts(ProjectId project) =>
+      Stream.multi((listener) {
+        artifactsWatched.add(project);
+        List<ArtifactLink> now() => List.unmodifiable(
+          <ArtifactLink>[
+            for (final chat in _chats)
+              if (chat.projectId == project)
+                for (final artifact
+                    in chatLinks[chat.id]?.artifacts ?? const <ArtifactLink>[])
+                  ArtifactLink(
+                    url: artifact.url,
+                    at: artifact.at,
+                    title: artifact.title,
+                    path: artifact.path,
+                    version: artifact.version,
+                    chat: chat.id,
+                  ),
+          ]..sort(newestArtifactFirst),
+        );
+        var told = now();
+        listener.add(told);
+        void tell() {
+          final artifacts = now();
+          if (listEquals(artifacts, told)) return;
+          listener.add(told = artifacts);
+        }
+
+        final changes = [
+          _changes.stream.listen((_) => tell()),
+          _artifactsTold.stream
+              .where((told) => told == project)
+              .listen((_) => tell()),
+        ];
+        listener.onCancel = () async {
+          for (final change in changes) {
+            await change.cancel();
+          }
+        };
+      });
+
+  /// Tells each watch of [project]'s artifacts what [chatLinks] lists now,
+  /// as the server tells a chat's change.
+  void tellArtifacts(ProjectId project) => _artifactsTold.add(project);
 
   /// [link] goes by in [chat] again, as the server reads it from its agent's
   /// record: first among its links, once, removed or not before; and the

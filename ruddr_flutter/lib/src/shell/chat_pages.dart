@@ -695,9 +695,9 @@ PagesInList pagesIn(WidgetRef ref, {ChatId? chat, ProjectId? project}) {
     projectArtifacts: projectId == null
         ? const []
         : [
-            for (final artifact in ref.watch(
-              projectArtifactsProvider(projectId),
-            ))
+            for (final artifact
+                in ref.watch(projectArtifactsProvider(projectId)).value ??
+                    const <ArtifactLink>[])
               if (chat == null || artifact.chat != chat) artifact,
           ],
     links: links,

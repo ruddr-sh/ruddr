@@ -83,6 +83,8 @@ import 'package:ruddr_client/src/protocol/pages/page_notes.dart' as _i8wvsg95;
 import 'package:ruddr_client/src/protocol/pages/page_view_event.dart'
     as _immulhsm;
 import 'package:ruddr_client/src/protocol/pages/pages_style.dart' as _i2mgvgpu;
+import 'package:ruddr_client/src/protocol/projects/artifacts_event.dart'
+    as _inw4y115;
 import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
 import 'package:ruddr_client/src/protocol/projects/posted_issue.dart'
     as _i85zhc66;
@@ -2189,13 +2191,28 @@ class EndpointProjects extends _isc.EndpointRef {
   /// Project [projectId]'s artifacts (S113; pages/p2 A): every one its
   /// chats' records tell, as each chat's Pages lists them, each naming its
   /// chat, the newest first, for the project's Pages and for the fold of
-  /// the project's others under a chat's Pages. None for a project with no
-  /// chat.
+  /// the project's others under a chat's Pages, answered from what the
+  /// server keeps (S171). None for a project with no chat.
   _ida.Future<List<_i5uuxpii.ArtifactLink>> artifacts(int projectId) =>
       caller.callServerEndpoint<List<_i5uuxpii.ArtifactLink>>(
         'projects',
         'artifacts',
         {'projectId': projectId},
+      );
+
+  /// Project [projectId]'s artifacts, as [artifacts] answers them, at once,
+  /// then each chat's as they change (S171): as its record tells a new one
+  /// or another version, as it joins the project or leaves it, and as it's
+  /// deleted. Nothing for a line that tells none.
+  _ida.Stream<_inw4y115.ArtifactsEvent> watchArtifacts(int projectId) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_inw4y115.ArtifactsEvent>,
+        _inw4y115.ArtifactsEvent
+      >(
+        'projects',
+        'watchArtifacts',
+        {'projectId': projectId},
+        {},
       );
 
   /// Every project, in the order they were made, then each one made and

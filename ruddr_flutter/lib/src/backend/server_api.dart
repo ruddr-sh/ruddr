@@ -207,9 +207,10 @@ abstract interface class ServerApi {
   /// `projects.list()`.
   Future<List<wire.ProjectView>> projects();
 
-  /// `projects.artifacts(projectId)`: every artifact its chats list, each
-  /// with its chat, the newest first.
-  Future<List<wire.ArtifactLink>> projectArtifacts(int projectId);
+  /// `projects.watchArtifacts(projectId)`: every artifact its chats list,
+  /// each with its chat, the newest first, then each chat's as they change
+  /// (S171).
+  Stream<wire.ArtifactsEvent> watchProjectArtifacts(int projectId);
 
   /// `projects.watch()`: every project, then each one made and each colour
   /// picked (S106).
@@ -905,8 +906,8 @@ class ClientApi implements ServerApi {
   Future<List<wire.ProjectView>> projects() => client.projects.list();
 
   @override
-  Future<List<wire.ArtifactLink>> projectArtifacts(int projectId) =>
-      client.projects.artifacts(projectId);
+  Stream<wire.ArtifactsEvent> watchProjectArtifacts(int projectId) =>
+      _watched(() => client.projects.watchArtifacts(projectId));
 
   @override
   Stream<wire.ProjectEvent> watchProjects() =>

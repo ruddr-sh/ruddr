@@ -1125,12 +1125,51 @@ final class ServerBackend implements Backend {
     return bytes?.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
   }
 
-  /// One whose address isn't on the web is left out, as from a chat's.
+  /// By chat: a snapshot gives them all anew, and a change one chat's,
+  /// whole, none once it has none in the project (S171). One whose address
+  /// isn't on the web is left out, as from a chat's, and an event of a
+  /// kind the server adds later changes nothing. After a drop, the
+  /// server's snapshot gives them again, whole, opened again as every
+  /// watch is ([_watched]), Try now too.
   @override
-  Future<List<ArtifactLink>> projectArtifacts(ProjectId project) async => [
-    for (final artifact in await _api.projectArtifacts(project.value))
-      ?_artifactOf(artifact),
-  ];
+  Stream<List<ArtifactLink>> watchProjectArtifacts(
+    ProjectId project,
+  ) => Stream.multi((listener) {
+    final byChat = <int?, List<ArtifactLink>>{};
+    final changes = _watched(() => _api.watchProjectArtifacts(project.value))
+        .listen((event) {
+          switch (event) {
+            case wire.ArtifactsEvent(
+              kind: wire.ArtifactsEventKind.snapshot,
+              :final artifacts,
+            ):
+              byChat.clear();
+              for (final artifact in artifacts ?? const <wire.ArtifactLink>[]) {
+                if (_artifactOf(artifact) case final shown?) {
+                  (byChat[artifact.chatId] ??= []).add(shown);
+                }
+              }
+            case wire.ArtifactsEvent(
+              kind: wire.ArtifactsEventKind.changed,
+              :final chatId?,
+              :final artifacts,
+            ):
+              byChat[chatId] = [
+                for (final artifact in artifacts ?? const <wire.ArtifactLink>[])
+                  ?_artifactOf(artifact),
+              ];
+            default:
+              return;
+          }
+          listener.add(
+            List.unmodifiable(
+              <ArtifactLink>[for (final each in byChat.values) ...each]
+                ..sort(newestArtifactFirst),
+            ),
+          );
+        }, onError: listener.addError);
+    listener.onCancel = changes.cancel;
+  });
 
   @override
   Future<List<AgentModels>> agentModels() async => [

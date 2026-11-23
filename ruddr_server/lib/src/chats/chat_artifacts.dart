@@ -1,0 +1,182 @@
+import 'dart:async';
+import 'dart:convert';
+
+import '../agents/agent_service.dart';
+import '../generated/protocol.dart';
+import '../projects/project_feed.dart';
+
+/// Every chat's artifacts, kept as its record told them (S171), for each
+/// project's Pages and the fold of the project's others under a chat's
+/// Pages: read from the chat's links ([links]; S103, S113), each chat once,
+/// then again only as its record may tell more, which [read] is called
+/// for, and moved with their chat as it joins a project or leaves it. A
+/// watch of a project sends them all at once, then each chat's change. A
+/// restart builds them once from what each chat's links reading kept on
+/// disk, reading on only what was added since.
+final class ChatArtifacts {
+  ChatArtifacts({
+    required this.agents,
+    required this.links,
+    void Function(String message)? log,
+  }) : _log = log ?? ((_) {});
+
+  final AgentService agents;
+
+  /// Chat `chatId`'s artifacts and links, as its Pages reads them.
+  final Future<ChatLinks> Function(int chatId) links;
+
+  final void Function(String message) _log;
+
+  /// Each chat's artifacts as last read, and the project they were told
+  /// in, by its id.
+  final _kept = <int, ({int? projectId, List<ArtifactLink> artifacts})>{};
+
+  /// Each chat's read under way, and the one waiting after it, at most.
+  final _running = <int, Future<void>>{};
+  final _waiting = <int, Future<List<ArtifactLink>?>>{};
+
+  final _feed = ProjectFeed<ArtifactsEvent>();
+
+  StreamSubscription<ChatChange>? _chats;
+  var _closed = false;
+
+  /// Follows the chats, which move their artifacts with them.
+  void start() {
+    _chats = agents.chatChanges.listen(_moved);
+  }
+
+  /// Stops following the chats, once the reads under way end, and ends
+  /// every watch.
+  Future<void> close() async {
+    _closed = true;
+    await _chats?.cancel();
+    await Future.wait(_running.values);
+    await _feed.close();
+  }
+
+  /// Reads chat [chatId]'s artifacts again, after its read under way, one
+  /// for all that ask meanwhile, and tells its project's watches when they
+  /// changed: its artifacts as they are now, or null for a chat this
+  /// server doesn't have, or whose read failed, which is logged.
+  Future<List<ArtifactLink>?> read(int chatId) {
+    if (_waiting[chatId] case final waiting?) return waiting;
+    late final Future<List<ArtifactLink>?> next;
+    next = (_running[chatId] ?? Future<void>.value()).then((_) {
+      if (identical(_waiting[chatId], next)) _waiting.remove(chatId);
+      final running = _readNow(chatId);
+      final done = _running[chatId] = running.then<void>((_) {});
+      unawaited(
+        done.whenComplete(() {
+          if (identical(_running[chatId], done)) _running.remove(chatId);
+        }),
+      );
+      return running;
+    });
+    return _waiting[chatId] = next;
+  }
+
+  Future<List<ArtifactLink>?> _readNow(int chatId) async {
+    if (_closed || agents.chat(chatId) == null) return null;
+    final ChatLinks read;
+    try {
+      read = await links(chatId);
+    } on Object catch (error) {
+      _log('could not read chat $chatId\'s artifacts: $error');
+      return null;
+    }
+    // The project as the chat is in it now, which a move meanwhile told.
+    final chat = agents.chat(chatId);
+    if (chat == null) return null;
+    _keep(chatId, chat.projectId, read.artifacts);
+    return read.artifacts;
+  }
+
+  /// Keeps [artifacts] as chat [chatId]'s, in project [projectId], and
+  /// tells each project whose artifacts that changes.
+  void _keep(int chatId, int? projectId, List<ArtifactLink> artifacts) {
+    final was = _kept[chatId];
+    _kept[chatId] = (projectId: projectId, artifacts: artifacts);
+    if (was == null) {
+      if (artifacts.isNotEmpty) _tell(projectId, chatId, artifacts);
+    } else if (was.projectId != projectId) {
+      if (was.artifacts.isNotEmpty) _tell(was.projectId, chatId, []);
+      if (artifacts.isNotEmpty) _tell(projectId, chatId, artifacts);
+    } else if (!_same(was.artifacts, artifacts)) {
+      _tell(projectId, chatId, artifacts);
+    }
+  }
+
+  /// Chat [change]'s artifacts go with it: into its project as it joins
+  /// one, out of the one it leaves, and out as it's deleted. A chat never
+  /// read is read once asked.
+  void _moved(ChatChange change) {
+    final chatId = change.chat.id!;
+    final was = _kept[chatId];
+    if (was == null) return;
+    if (change.gone) {
+      _kept.remove(chatId);
+      if (was.artifacts.isNotEmpty) _tell(was.projectId, chatId, []);
+      return;
+    }
+    _keep(chatId, change.chat.projectId, was.artifacts);
+  }
+
+  void _tell(int? projectId, int chatId, List<ArtifactLink> artifacts) {
+    if (projectId == null) return;
+    _feed.tell(
+      projectId,
+      ArtifactsEvent(
+        kind: ArtifactsEventKind.changed,
+        chatId: chatId,
+        artifacts: artifacts,
+      ),
+    );
+  }
+
+  static bool _same(List<ArtifactLink> a, List<ArtifactLink> b) =>
+      jsonEncode(a) == jsonEncode(b);
+
+  /// Project [projectId]'s artifacts (S113; pages.md, The rows keep their
+  /// groups): every one of its chats', each naming its chat, the newest
+  /// first, from what's kept, a chat never read read first. An artifact
+  /// two chats tell comes once for each. None for a project with no chat
+  /// here. While the server starts, it waits for the chat rows.
+  Future<List<ArtifactLink>> of(int projectId) async {
+    await _read(projectId);
+    return _listOf(projectId);
+  }
+
+  /// Project [projectId]'s artifacts as `projects.watchArtifacts` streams
+  /// them (S171): all of them at once, as [of] gives them, then each
+  /// chat's whose change, its artifacts in the project whole.
+  Stream<ArtifactsEvent> watch(int projectId) => _feed.watch(
+    projectId,
+    before: () => _read(projectId),
+    snapshot: () => ArtifactsEvent(
+      kind: ArtifactsEventKind.snapshot,
+      artifacts: _listOf(projectId),
+    ),
+  );
+
+  /// Reads each chat of project [projectId] never read, once the chat
+  /// rows are.
+  Future<void> _read(int projectId) async {
+    if (!agents.isLoaded) await agents.loaded;
+    await Future.wait([
+      for (final chat in agents.chats.values)
+        if (chat.projectId == projectId && !_kept.containsKey(chat.id))
+          read(chat.id!),
+    ]);
+  }
+
+  List<ArtifactLink> _listOf(int projectId) =>
+      [
+        for (final chat in agents.chats.values)
+          if (chat.projectId == projectId) ...?_kept[chat.id]?.artifacts,
+      ]..sort((a, b) {
+        final byTime = b.at.compareTo(a.at);
+        if (byTime != 0) return byTime;
+        final byUrl = a.url.compareTo(b.url);
+        return byUrl != 0 ? byUrl : (a.chatId ?? 0).compareTo(b.chatId ?? 0);
+      });
+}

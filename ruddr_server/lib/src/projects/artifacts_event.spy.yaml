@@ -1,0 +1,13 @@
+### What `projects.watchArtifacts` streams of a project's artifacts (S171;
+### SPEC §12.1): a snapshot of all of them first, as the server keeps them,
+### then each chat's whose change, as its record tells one or it joins the
+### project or leaves it.
+class: ArtifactsEvent
+fields:
+  kind: ArtifactsEventKind
+  ### A snapshot's: every artifact of the project's chats, each naming its
+  ### chat, the newest first. A change's: chat [chatId]'s, all of them as
+  ### they are now in this project, none once it has none there.
+  artifacts: List<ArtifactLink>?
+  ### A change's: the chat whose artifacts these are.
+  chatId: int?

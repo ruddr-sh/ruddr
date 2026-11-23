@@ -18,6 +18,7 @@ import '../widgets/wheel_glide.dart';
 import 'chat_avatar.dart';
 import 'chat_menu.dart' show chatActionsProvider;
 import 'find_field.dart';
+import 'kept_follow.dart';
 import 'list_groups.dart';
 import 'on_its_way.dart';
 import 'team.dart' show hasEnded;
@@ -43,32 +44,17 @@ final projectWorkProvider = NotifierProvider.autoDispose
       ProjectWorkRows.new,
     );
 
-/// Follows project [project]'s work while something reads it, from the
-/// rows it last told ([workKeptProvider]), keeping each it tells. An error
-/// stands only while it has told none: what it told stays meanwhile.
-class ProjectWorkRows extends Notifier<AsyncValue<WorkRows>> {
-  ProjectWorkRows(this.project);
-
-  final ProjectId project;
+/// Follows project [key]'s work while something reads it, from the rows
+/// it last told ([workKeptProvider]), keeping each it tells, as a project's
+/// artifacts are followed (S171; [KeptFollow]).
+class ProjectWorkRows extends KeptFollow<ProjectId, WorkRows> {
+  ProjectWorkRows(super.key);
 
   @override
-  AsyncValue<WorkRows> build() {
-    final kept = ref.read(workKeptProvider);
-    final told = ref
-        .watch(backendProvider)
-        .watchWork(project)
-        .listen(
-          (rows) => state = AsyncData(kept[project] = rows),
-          onError: (Object error, StackTrace stack) {
-            if (!state.hasValue) state = AsyncError(error, stack);
-          },
-        );
-    ref.onDispose(told.cancel);
-    return switch (kept[project]) {
-      final rows? => AsyncData(rows),
-      null => const AsyncLoading(),
-    };
-  }
+  Map<ProjectId, WorkRows> get kept => ref.read(workKeptProvider);
+
+  @override
+  Stream<WorkRows> follow() => ref.watch(backendProvider).watchWork(key);
 }
 
 /// How many rows of project [id]'s work wait on you, as Code's row in the

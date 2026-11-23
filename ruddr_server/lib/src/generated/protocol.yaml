@@ -135,6 +135,7 @@ notes:
 projects:
   - list:
   - artifacts:
+  - watchArtifacts:
   - watch:
   - make:
   - setColor:

@@ -87,6 +87,8 @@ import 'package:ruddr_server/src/generated/pages/page_notes.dart' as _if0v2oxw;
 import 'package:ruddr_server/src/generated/pages/page_view_event.dart'
     as _im05syic;
 import 'package:ruddr_server/src/generated/pages/pages_style.dart' as _izv4c110;
+import 'package:ruddr_server/src/generated/projects/artifacts_event.dart'
+    as _i45toe5o;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
     as _i0g739lz;
 import 'package:ruddr_server/src/generated/projects/posted_issue.dart'
@@ -4838,6 +4840,39 @@ class _ProjectsEndpoint {
         await _localUniqueSession.close();
       }
     });
+  }
+
+  _ida.Stream<_i45toe5o.ArtifactsEvent> watchArtifacts(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_i45toe5o.ArtifactsEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'projects',
+              method: 'watchArtifacts',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'projects',
+              methodName: 'watchArtifacts',
+              arguments: {'projectId': projectId},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
   }
 
   _ida.Stream<_i7kvaj6h.ProjectEvent> watch(

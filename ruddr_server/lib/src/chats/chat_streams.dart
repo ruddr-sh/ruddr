@@ -173,27 +173,6 @@ final class ChatStreams {
     r'^https://claude\.ai/((?:code/)?artifact)/([A-Za-z0-9_-]+)(?=$|[/?#])',
   );
 
-  /// Project [projectId]'s artifacts (S113; pages.md, The rows keep their
-  /// groups): every one of its chats' as [links] lists them, each naming
-  /// its chat, the newest first, for the project's Pages and for the fold
-  /// of the project's others under a chat's Pages. An artifact two chats
-  /// tell comes once for each. None for a project with no chat here.
-  ///
-  /// While the server starts, it waits for the chat rows.
-  Future<List<ArtifactLink>> projectArtifacts(int projectId) async {
-    if (!agents.isLoaded) await agents.loaded;
-    final listed = await Future.wait([
-      for (final chat in agents.chats.values)
-        if (chat.projectId == projectId) transcripts.links(chat.id!),
-    ]);
-    return [for (final links in listed) ...links.artifacts]..sort((a, b) {
-      final byTime = b.at.compareTo(a.at);
-      if (byTime != 0) return byTime;
-      final byUrl = a.url.compareTo(b.url);
-      return byUrl != 0 ? byUrl : (a.chatId ?? 0).compareTo(b.chatId ?? 0);
-    });
-  }
-
   /// [chatId]'s live stream. Its `resync` holds the agent's status, its
   /// pending approvals and the messages in Claude's queue now, as its
   /// transcript records them (§9.4); items come as the

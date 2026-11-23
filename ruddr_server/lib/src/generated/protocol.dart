@@ -170,6 +170,8 @@ import 'pages/page_view_event.dart' as _ifc85y26;
 import 'pages/page_view_event_kind.dart' as _iz9rjmps;
 import 'pages/pages_style.dart' as _iv05v7cv;
 import 'pages/pages_style_choice.dart' as _ixninb5k;
+import 'projects/artifacts_event.dart' as _i3vc1mrf;
+import 'projects/artifacts_event_kind.dart' as _ild5ak9t;
 import 'projects/folder_work_kind.dart' as _i36s2wkv;
 import 'projects/folder_work_view.dart' as _iarn4dbw;
 import 'projects/note.dart' as _iiahb00e;
@@ -393,6 +395,8 @@ export 'pages/page_view_event.dart';
 export 'pages/page_view_event_kind.dart';
 export 'pages/pages_style.dart';
 export 'pages/pages_style_choice.dart';
+export 'projects/artifacts_event.dart';
+export 'projects/artifacts_event_kind.dart';
 export 'projects/folder_work_kind.dart';
 export 'projects/folder_work_view.dart';
 export 'projects/note.dart';
@@ -630,6 +634,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iz9rjmps.PageViewEventKind>,
           _is.getType<_iv05v7cv.PagesStyle>,
           _is.getType<_ixninb5k.PagesStyleChoice>,
+          _is.getType<_i3vc1mrf.ArtifactsEvent>,
+          _is.getType<_ild5ak9t.ArtifactsEventKind>,
           _is.getType<_i36s2wkv.FolderWorkKind>,
           _is.getType<_iarn4dbw.FolderWorkView>,
           _is.getType<_iiahb00e.Note>,
@@ -853,6 +859,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iz9rjmps.PageViewEventKind?>,
           _is.getType<_iv05v7cv.PagesStyle?>,
           _is.getType<_ixninb5k.PagesStyleChoice?>,
+          _is.getType<_i3vc1mrf.ArtifactsEvent?>,
+          _is.getType<_ild5ak9t.ArtifactsEventKind?>,
           _is.getType<_i36s2wkv.FolderWorkKind?>,
           _is.getType<_iarn4dbw.FolderWorkView?>,
           _is.getType<_iiahb00e.Note?>,
@@ -1007,6 +1015,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ig0e5iww.Page>>,
           _is.getType<List<_ig0e5iww.Page>?>,
           _is.getType<List<_i9jqdasl.PageEntry>?>,
+          _is.getType<List<_i8luflfn.ArtifactLink>>,
+          _is.getType<List<_i8luflfn.ArtifactLink>?>,
           _is.getType<List<_i9095ikn.ProjectView>>,
           _is.getType<List<_i9095ikn.ProjectView>?>,
           _is.getType<List<_inq9r5xv.ReviewLine>>,
@@ -1029,7 +1039,6 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ifyec8zy.StateBlockView>?>,
           _is.getType<List<_i87ijajv.StateUnit>?>,
           _is.getType<List<_ilhkkugp.UnitStep>>,
-          _is.getType<List<_i8luflfn.ArtifactLink>>,
           _is.getType<List<_i2iyzbpy.ChatLink>>,
           _is.getType<List<_i39r3be9.MapStretch>>,
           _is.getType<List<_i5wtag5m.MapDay>>,
@@ -1184,6 +1193,8 @@ class Protocol extends _is.DatabaseSerializationManager
           'PageViewEventKind',
           'PagesStyle',
           'PagesStyleChoice',
+          'ArtifactsEvent',
+          'ArtifactsEventKind',
           'FolderWorkKind',
           'FolderWorkView',
           'Note',
@@ -5090,6 +5101,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ixninb5k.PagesStyleChoice) {
       return _ixninb5k.PagesStyleChoice.fromJson(data) as T;
     }
+    if (t == _i3vc1mrf.ArtifactsEvent) {
+      return _i3vc1mrf.ArtifactsEvent.fromJson(data) as T;
+    }
+    if (t == _ild5ak9t.ArtifactsEventKind) {
+      return _ild5ak9t.ArtifactsEventKind.fromJson(data) as T;
+    }
     if (t == _i36s2wkv.FolderWorkKind) {
       return _i36s2wkv.FolderWorkKind.fromJson(data) as T;
     }
@@ -5815,6 +5832,14 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _ixninb5k.PagesStyleChoice.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_i3vc1mrf.ArtifactsEvent?>()) {
+      return (data != null ? _i3vc1mrf.ArtifactsEvent.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ild5ak9t.ArtifactsEventKind?>()) {
+      return (data != null ? _ild5ak9t.ArtifactsEventKind.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_i36s2wkv.FolderWorkKind?>()) {
       return (data != null ? _i36s2wkv.FolderWorkKind.fromJson(data) : null)
           as T;
@@ -6518,6 +6543,20 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_i8luflfn.ArtifactLink>) {
+      return (data as List)
+              .map((e) => deserialize<_i8luflfn.ArtifactLink>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i8luflfn.ArtifactLink>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i8luflfn.ArtifactLink>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_i9095ikn.ProjectView>) {
       return (data as List)
               .map((e) => deserialize<_i9095ikn.ProjectView>(e))
@@ -6659,12 +6698,6 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == List<_ilhkkugp.UnitStep>) {
       return (data as List)
               .map((e) => deserialize<_ilhkkugp.UnitStep>(e))
-              .toList()
-          as T;
-    }
-    if (t == List<_i8luflfn.ArtifactLink>) {
-      return (data as List)
-              .map((e) => deserialize<_i8luflfn.ArtifactLink>(e))
               .toList()
           as T;
     }
@@ -6945,6 +6978,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _iz9rjmps.PageViewEventKind => 'PageViewEventKind',
       _iv05v7cv.PagesStyle => 'PagesStyle',
       _ixninb5k.PagesStyleChoice => 'PagesStyleChoice',
+      _i3vc1mrf.ArtifactsEvent => 'ArtifactsEvent',
+      _ild5ak9t.ArtifactsEventKind => 'ArtifactsEventKind',
       _i36s2wkv.FolderWorkKind => 'FolderWorkKind',
       _iarn4dbw.FolderWorkView => 'FolderWorkView',
       _iiahb00e.Note => 'Note',
@@ -7310,6 +7345,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'PagesStyle';
       case _ixninb5k.PagesStyleChoice():
         return 'PagesStyleChoice';
+      case _i3vc1mrf.ArtifactsEvent():
+        return 'ArtifactsEvent';
+      case _ild5ak9t.ArtifactsEventKind():
+        return 'ArtifactsEventKind';
       case _i36s2wkv.FolderWorkKind():
         return 'FolderWorkKind';
       case _iarn4dbw.FolderWorkView():
@@ -7897,6 +7936,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'PagesStyleChoice') {
       return deserialize<_ixninb5k.PagesStyleChoice>(data['data']);
+    }
+    if (dataClassName == 'ArtifactsEvent') {
+      return deserialize<_i3vc1mrf.ArtifactsEvent>(data['data']);
+    }
+    if (dataClassName == 'ArtifactsEventKind') {
+      return deserialize<_ild5ak9t.ArtifactsEventKind>(data['data']);
     }
     if (dataClassName == 'FolderWorkKind') {
       return deserialize<_i36s2wkv.FolderWorkKind>(data['data']);

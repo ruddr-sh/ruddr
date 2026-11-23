@@ -851,13 +851,16 @@ class FakeApi implements ServerApi {
     return artifactPictures[(chatId, url, dark)];
   }
 
-  /// Each project's artifacts, by its id, which [projectArtifacts] gives;
-  /// none where none is set.
-  final projectArtifactsOf = <int, List<wire.ArtifactLink>>{};
+  /// Each opening of each project's artifacts' stream, by its id, in
+  /// order (S171).
+  final artifactsStreams = <int, List<StreamController<wire.ArtifactsEvent>>>{};
 
   @override
-  Future<List<wire.ArtifactLink>> projectArtifacts(int projectId) async =>
-      projectArtifactsOf[projectId] ?? const [];
+  Stream<wire.ArtifactsEvent> watchProjectArtifacts(int projectId) {
+    final stream = StreamController<wire.ArtifactsEvent>();
+    (artifactsStreams[projectId] ??= []).add(stream);
+    return stream.stream;
+  }
 
   /// The projects, in the order they were made, which [projects] lists.
   var projectViews = <wire.ProjectView>[];

@@ -1,0 +1,8 @@
+### What a project's artifacts' event tells (S171).
+enum: ArtifactsEventKind
+serialized: byName
+default: unknown
+values:
+  - snapshot
+  - changed
+  - unknown

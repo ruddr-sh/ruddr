@@ -14,6 +14,7 @@ import '../generated/protocol.dart';
 import '../github/github_client.dart';
 import '../languages/language_server.dart';
 import '../languages/languages.dart';
+import '../projects/project_feed.dart';
 import '../pages/markdown_page.dart';
 import '../pages/page_pictures.dart';
 import '../reviews/review_diff.dart';

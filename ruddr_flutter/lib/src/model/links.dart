@@ -52,6 +52,17 @@ class ArtifactLink {
   int get hashCode => Object.hash(url, at, title, path, version, chat);
 }
 
+/// The order of a project's artifacts, as the server lists them (S113):
+/// the newest first, then by address, then by chat.
+int newestArtifactFirst(ArtifactLink a, ArtifactLink b) {
+  final byTime = b.at.compareTo(a.at);
+  if (byTime != 0) return byTime;
+  final byUrl = '${a.url}'.compareTo('${b.url}');
+  return byUrl != 0
+      ? byUrl
+      : (a.chat?.value ?? 0).compareTo(b.chat?.value ?? 0);
+}
+
 /// A link that went by in a chat: in a message, in a call its agent made,
 /// or as an address one of its commands printed.
 @immutable

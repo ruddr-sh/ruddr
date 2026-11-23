@@ -202,6 +202,12 @@ final class _HeldFile implements File {
   Future<RandomAccessFile> open({FileMode mode = FileMode.read}) async =>
       _HeldHandle(await file.open(mode: mode), beforeRead);
 
+  /// A stretch read whole, as a chat's links read their record (S171):
+  /// it goes on, as only the handles' reads are held.
+  @override
+  Stream<List<int>> openRead([int? start, int? end]) =>
+      file.openRead(start, end);
+
   @override
   Stream<FileSystemEvent> watch({
     int events = FileSystemEvent.all,

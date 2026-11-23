@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/links.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/chat_pages.dart';
 import 'package:ruddr_flutter/src/shell/live_pages.dart';
@@ -26,7 +27,8 @@ import 'projects_rail_test.dart' show projectView;
 // your theme, one whose file has gone its mark on a plain tile, a tile its
 // version and claude.ai; the project's other chats' under each chat's name
 // in the fold at the list's foot, and every chat's at the foot of the
-// project's Pages.
+// project's Pages, as the server tells each chat's change, never asked
+// again for a new line (S171).
 
 /// The artifacts' pictures the list of pages shows.
 Finder get artifactPictures =>
@@ -582,6 +584,77 @@ void main() {
             'Nov 3',
             'retry-states.html',
           ]);
+        },
+      );
+    },
+  );
+
+  group(
+    "Given pebble_sync's chats with their artifacts, and pebble_sync's Pages open from Projects on the desktop,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = Artifacts.backend());
+
+      testWidgets(
+        "when the server tells Retry fix's new artifact, Retry budget, v1, from yesterday at 18:00, newer than its two, and no chat's row changes, "
+        "then it heads Retry fix's part, which counts three.",
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+          await showPebbleSyncsPages(tester);
+
+          backend.chatLinks[ChatState.retryFix.id] = ChatLinks(
+            artifacts: [
+              ArtifactLink(
+                url: Uri.parse('https://claude.ai/code/artifact/retry-budget'),
+                at: DateTime(2026, 11, 5, 18),
+                title: 'Retry budget',
+                path: 'retry-budget.html',
+                version: 1,
+              ),
+              ...Artifacts.retries,
+            ],
+          );
+          backend.tellArtifacts(Projects.pebbleSync.id);
+          await deliver(tester);
+          await settle(tester);
+
+          expect(
+            pagesListed(
+              tester,
+            ).skipWhile((text) => text != 'Retry fix').take(5).toList(),
+            [
+              'Retry fix',
+              '3',
+              'Retry budget · v1',
+              'Yesterday',
+              'retry-budget.html',
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        'when Retry fix\'s agent writes a new line, with no link, '
+        "then the app asks for pebble_sync's artifacts no more: its watch stands as it was.",
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+          await showPebbleSyncsPages(tester);
+          final watched = [...backend.artifactsWatched];
+
+          backend.chats = [
+            for (final chat in backend.chats)
+              chat.id == ChatState.retryFix.id
+                  ? chat.copyWith(
+                      latest: 'The backoff caps at a minute now.',
+                      latestAt: DateTime(2026, 11, 6, 10, 30),
+                    )
+                  : chat,
+          ];
+          await deliver(tester);
+          await settle(tester);
+
+          expect(backend.artifactsWatched, watched);
         },
       );
     },

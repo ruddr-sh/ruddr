@@ -370,9 +370,11 @@ abstract interface class Backend {
   });
 
   /// Every artifact [project]'s chats list, each naming its chat, the
-  /// newest first (S113's projects.artifacts): for the project's Pages and
-  /// the fold of its others under a chat's Pages.
-  Future<List<ArtifactLink>> projectArtifacts(ProjectId project);
+  /// newest first (S113): for the project's Pages and the fold of its
+  /// others under a chat's Pages, as the server keeps them, at once, then
+  /// again as a chat's change, as its record tells one or it joins the
+  /// project or leaves it (S171's projects.watchArtifacts).
+  Stream<List<ArtifactLink>> watchProjectArtifacts(ProjectId project);
 
   /// Every project, in the order they were made (SPEC §19): the list now,
   /// then the list again each time it changes, as when a chat starts in a

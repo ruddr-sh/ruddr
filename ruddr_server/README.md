@@ -967,7 +967,8 @@ its rail row's `hasArtifacts` says whether its record holds one, from that
 same reading. After a start, the rail reads every chat's record once in the
 background, the most recently active first, one chat at a time, and each
 chat made or brought in after it, and again as a chat's tail starts or
-moves to another transcript, whose earlier lines a tail never tells
+moves to another transcript, whose earlier lines a tail never tells, or
+ends with its agent, whose last lines it may not have read (S171)
 (`ChatList.readArtifacts`), so a kept reading reads only what was added;
 then a row turns true, told as a `changed`, as its first artifact goes by
 in its tail, read by the same rules (`tellsArtifact`), a queued message
@@ -980,7 +981,19 @@ own files are, light and dark at 1,280 by 800; kept in
 `artifacts/<its address's path>/v<N>/` in the server's folder, taken the
 first time it's asked for; null once its file has gone, and for one that
 can't be pictured. `projects.artifacts(projectId)` is every artifact the
-project's chats list, each with its `chatId`, the newest first.
+project's chats list, each with its `chatId`, the newest first, answered
+from what the server keeps (S171; `ChatArtifacts`): each chat's artifacts
+as the rail's reads above last read them, a chat never read read first, and
+read again, that chat's alone, as its tail tells one. A chat's go with it,
+out of the project it leaves and into the one it joins, and out as it's
+deleted; an Undo of a Start fresh takes the fresh session's out as its tail
+starts on the earlier one. A restart builds them once from what each chat's
+reading kept. `projects.watchArtifacts(projectId)` sends a `snapshot` of
+them at once, then a `changed` for each chat whose artifacts change, its
+`chatId` with all of them in the project, none once it has none there; a
+line that tells none sends nothing. The app follows it, never asking again
+as a chat's line comes (S113 asked on every one, 12 to 55 times a minute in
+a busy project, each reading every chat: a p95 of 66 s).
 
 The server keeps no queue for a live agent with nothing waiting (§9.6):
 `agents.send` types the message at once with `terminal.send`, and with

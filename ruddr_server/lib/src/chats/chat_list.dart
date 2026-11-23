@@ -13,6 +13,7 @@ import '../transcripts/launch_reads.dart' show BackgroundCommand;
 import '../transcripts/pager.dart';
 import '../transcripts/summary.dart';
 import '../transcripts/transcript_service.dart';
+import 'chat_artifacts.dart';
 import 'claude_windows.dart';
 
 /// The rail's rows (SPEC §12.3; shell.md, One list by activity, Quiet
@@ -22,7 +23,8 @@ import 'claude_windows.dart';
 /// something for you (S89), and whether its record holds an artifact
 /// (S113). Read from the transcripts' end, then kept up by a live tail per
 /// live agent, in memory only (§6); its artifacts from what its Pages keeps
-/// of the record ([readArtifacts]).
+/// of the record ([readArtifacts]), which each project's are kept from too
+/// ([artifacts]; S171).
 ///
 /// A row is read from its transcripts once, then kept current by its tail.
 /// A snapshot reads again only the chats whose transcripts changed since
@@ -105,6 +107,14 @@ final class ChatList {
   /// at a time, the next after the last.
   var _artifactReads = Future<void>.value();
 
+  /// Every chat's artifacts, kept for its project's (S171): read as the
+  /// rows' are ([readArtifacts]), and again as a tail tells one.
+  late final artifacts = ChatArtifacts(
+    agents: agents,
+    links: transcripts.links,
+    log: _log,
+  );
+
   final _changes = StreamController<ChatListEvent>.broadcast(sync: true);
 
   /// Each compaction line its chats' transcripts tell, with its time
@@ -147,6 +157,7 @@ final class ChatList {
     for (final chat in agents.chats.values) {
       _rows[chat.id!] = _emptyRow(chat, _membersOf(chat.id!));
     }
+    artifacts.start();
     _fleet = agents.watchFleet().listen(_onFleet);
     _chatChanges = agents.chatChanges.listen(_onChat);
     _headlines = state?.headlineChanges.listen(_onHeadline);
@@ -156,7 +167,8 @@ final class ChatList {
   /// Reads every chat's record once for its artifacts (S113;
   /// ChatListRow.hasArtifacts), and each chat made or brought in from then
   /// on, and again as a chat's tail starts or moves to another transcript,
-  /// whose earlier lines it never tells: in the background, after hc's
+  /// whose earlier lines it never tells, or ends with its agent, its last
+  /// lines maybe unread (S171): in the background, after hc's
   /// first snapshot, the most
   /// recently active first, one chat at a time, as its Pages reads it
   /// (S103), so a chat whose reading is kept reads only what was added
@@ -181,18 +193,12 @@ final class ChatList {
 
   Future<void> _readArtifacts(int chatId) async {
     if (_closed || !_rows.containsKey(chatId)) return;
-    try {
-      final links = await transcripts.links(chatId);
-      final row = _rows[chatId];
-      // Never false again once true: its tail may have told one meanwhile.
-      if (row == null || row.hasArtifacts == true) return;
-      _update(
-        chatId,
-        row.copyWith(hasArtifacts: links.artifacts.isNotEmpty),
-      );
-    } on Object catch (error) {
-      _log('could not read chat $chatId\'s artifacts: $error');
-    }
+    // Kept for its project's too (S171); one that failed is logged there.
+    final read = await artifacts.read(chatId);
+    final row = _rows[chatId];
+    // Never false again once true: its tail may have told one meanwhile.
+    if (read == null || row == null || row.hasArtifacts == true) return;
+    _update(chatId, row.copyWith(hasArtifacts: read.isNotEmpty));
   }
 
   Future<void> close() async {
@@ -201,6 +207,7 @@ final class ChatList {
     if (!_summarized.isCompleted) _summarized.complete();
     // A record being read for its artifacts keeps what it read first.
     await _artifactReads;
+    await artifacts.close();
     await _fleet?.cancel();
     await _chatChanges?.cancel();
     await _headlines?.cancel();
@@ -513,7 +520,11 @@ final class ChatList {
     if (live) {
       _follow(chatId);
     } else {
-      unawaited(_tails.remove(chatId)?.close());
+      final tail = _tails.remove(chatId);
+      unawaited(tail?.close());
+      // What its record holds past where its tail read as its agent ended,
+      // its last artifact among it, which no tail tells now (S171).
+      if (tail != null) _readArtifactsOf(chatId);
       _running.remove(chatId);
       _background.remove(chatId);
       _setRunning(chatId, announce: announce);
@@ -725,9 +736,14 @@ final class ChatList {
           }
         }
         removedIds.forEach(running.remove);
-        // Its first artifact, as its Pages reads the record (S113).
-        if (next.hasArtifacts != true && items.any(tellsArtifact)) {
-          next = next.copyWith(hasArtifacts: true);
+        // An artifact, as its Pages reads the record (S113): its row says
+        // so from the first, and its project's are read again from its
+        // links, its own alone (S171).
+        if (items.any(tellsArtifact)) {
+          if (next.hasArtifacts != true) {
+            next = next.copyWith(hasArtifacts: true);
+          }
+          unawaited(artifacts.read(chatId));
         }
         _update(chatId, next);
         _setRunning(chatId);

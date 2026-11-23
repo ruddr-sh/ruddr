@@ -85,10 +85,9 @@ final class _WorkRows {
   /// keys, a chat's with no row yet among them, and when it last moved.
   final _follows = <String, _Follow>{};
 
-  final _events =
-      StreamController<({int projectId, WorkEvent event})>.broadcast(
-        sync: true,
-      );
+  /// What each project's watches are told: its rows held, then each one
+  /// read again (S171's lift of S159's).
+  final _feed = ProjectFeed<WorkEvent>();
 
   StreamSubscription<ChatChange>? _chats;
   StreamSubscription<FleetEvent>? _turns;
@@ -100,50 +99,36 @@ final class _WorkRows {
   /// of the rows it holds, at once, then each row as it changes or goes,
   /// and `read` once each was read again since the first watch (S159).
   Stream<WorkEvent> watch(int projectId) {
-    StreamSubscription<WorkEvent>? changes;
-    var cancelled = false;
     var watching = false;
-    late final StreamController<WorkEvent> controller;
-    controller = StreamController<WorkEvent>(
-      onListen: () async {
-        try {
-          await _decisions._read.future;
-          _listen();
-          watching = true;
-          if ((_watchers[projectId] = (_watchers[projectId] ?? 0) + 1) == 1) {
-            // Its first watch since none: its rows are read again behind
-            // what it sends.
-            _readings[projectId] = _loaded(projectId)
-                .then((_) => _readAll(projectId))
-                .catchError((Object error) {
-                  _decisions._log(
-                    'could not read project $projectId\'s work: $error',
-                  );
-                });
-          }
-          final reading = _readings[projectId]!;
-          final rows = await _loaded(projectId);
-          if (cancelled) return;
-          controller.add(
-            WorkEvent(kind: WorkEventKind.snapshot, rows: rows.values.toList()),
-          );
-          changes = _events.stream
-              .where((told) => told.projectId == projectId)
-              .map((told) => told.event)
-              .listen(controller.add, onDone: controller.close);
-          await reading;
-          if (!cancelled && !controller.isClosed) {
-            controller.add(WorkEvent(kind: WorkEventKind.read));
-          }
-        } on Object catch (error, stack) {
-          if (cancelled || controller.isClosed) return;
-          controller.addError(error, stack);
-          await controller.close();
+    Future<void>? reading;
+    late Map<String, WorkRow> rows;
+    return _feed.watch(
+      projectId,
+      before: () async {
+        await _decisions._read.future;
+        _listen();
+        watching = true;
+        if ((_watchers[projectId] = (_watchers[projectId] ?? 0) + 1) == 1) {
+          // Its first watch since none: its rows are read again behind
+          // what it sends.
+          _readings[projectId] = _loaded(projectId)
+              .then((_) => _readAll(projectId))
+              .catchError((Object error) {
+                _decisions._log(
+                  'could not read project $projectId\'s work: $error',
+                );
+              });
         }
+        reading = _readings[projectId]!;
+        rows = await _loaded(projectId);
       },
-      onCancel: () async {
-        cancelled = true;
-        await changes?.cancel();
+      snapshot: () =>
+          WorkEvent(kind: WorkEventKind.snapshot, rows: rows.values.toList()),
+      after: () async {
+        await reading;
+        return WorkEvent(kind: WorkEventKind.read);
+      },
+      left: () async {
         if (!watching) return;
         if ((_watchers[projectId] = _watchers[projectId]! - 1) == 0) {
           _watchers.remove(projectId);
@@ -151,7 +136,6 @@ final class _WorkRows {
         }
       },
     );
-    return controller.stream;
   }
 
   Future<void> close() async {
@@ -169,7 +153,7 @@ final class _WorkRows {
     }
     // What's kept is written before the database goes.
     await Future.wait([..._saving.values]);
-    await _events.close();
+    await _feed.close();
   }
 
   /// Follows the chats and the agents' turns, once.
@@ -362,7 +346,7 @@ final class _WorkRows {
   /// Tells [event] to the project's streams, and keeps its rows as they
   /// are now.
   void _tell(int projectId, WorkEvent event) {
-    if (!_events.isClosed) _events.add((projectId: projectId, event: event));
+    _feed.tell(projectId, event);
     _save(projectId);
   }
 

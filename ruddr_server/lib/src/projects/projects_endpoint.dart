@@ -15,10 +15,17 @@ class ProjectsEndpoint extends Endpoint {
   /// Project [projectId]'s artifacts (S113; pages/p2 A): every one its
   /// chats' records tell, as each chat's Pages lists them, each naming its
   /// chat, the newest first, for the project's Pages and for the fold of
-  /// the project's others under a chat's Pages. None for a project with no
-  /// chat.
+  /// the project's others under a chat's Pages, answered from what the
+  /// server keeps (S171). None for a project with no chat.
   Future<List<ArtifactLink>> artifacts(Session session, int projectId) =>
-      RuddrServices.chats.projectArtifacts(projectId);
+      RuddrServices.chatList.artifacts.of(projectId);
+
+  /// Project [projectId]'s artifacts, as [artifacts] answers them, at once,
+  /// then each chat's as they change (S171): as its record tells a new one
+  /// or another version, as it joins the project or leaves it, and as it's
+  /// deleted. Nothing for a line that tells none.
+  Stream<ArtifactsEvent> watchArtifacts(Session session, int projectId) =>
+      RuddrServices.chatList.artifacts.watch(projectId);
 
   /// Every project, in the order they were made, then each one made and
   /// each colour picked, on every device at once (S106).
