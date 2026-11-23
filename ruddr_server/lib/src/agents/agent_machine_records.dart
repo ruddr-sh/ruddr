@@ -1,0 +1,845 @@
+part of 'agent_machine.dart';
+
+/// The records an agent's record is made of (S156 round 7, the agreed model
+/// in `.fidelity/s156-wt/.fidelity/s156-model.md`, A1). Each has an id from
+/// the agent's one counter, a phase, and a deadline where it waits. A report
+/// finds its own record by its id and changes only that one; the rules
+/// carry on from the records; the stand is worked out from them
+/// ([AgentRecord.stand]). A closed record stays, with its facts, until a
+/// newer one of its kind takes its place.
+sealed class AgentRec {
+  const AgentRec(this.id);
+
+  final int id;
+
+  /// Whether it's still open by its own phase.
+  bool get open;
+
+  Map<String, Object?> toJson();
+
+  @override
+  bool operator ==(Object other) =>
+      other is AgentRec &&
+      other.runtimeType == runtimeType &&
+      jsonEncode(other.toJson()) == jsonEncode(toJson());
+
+  @override
+  int get hashCode => jsonEncode(toJson()).hashCode;
+
+  @override
+  String toString() => '$runtimeType${jsonEncode(toJson())}';
+}
+
+// Launches.
+
+enum LaunchPhase { sent, lost, launched, joined, refused, ended, expired }
+
+/// A launch: the record's first, a bring-in's, or a move's (A1).
+final class LaunchRec extends AgentRec {
+  const LaunchRec(
+    super.id, {
+    required this.attempt,
+    this.kind = LaunchKind.first,
+    this.first = false,
+    this.comingIn,
+    this.phase = LaunchPhase.sent,
+    this.terminal,
+    this.deadline,
+    this.expiredSeq,
+    this.over = false,
+    this.session = false,
+  });
+
+  /// The attempt it launches, as `ruddr.attempt` labels its terminal.
+  final int attempt;
+
+  /// What it launches: a fresh start's terminal runs a new session.
+  final LaunchKind kind;
+
+  /// Whether it's the record's own first launch or bring-in: Starting.
+  final bool first;
+
+  /// A bring-in's wait where it runs, until its terminal comes.
+  final ComingIn? comingIn;
+  final LaunchPhase phase;
+
+  /// Its terminal, once hc answered.
+  final String? terminal;
+
+  /// Its wait: `NoTerminal` once lost, `NoStatus` from launched to joined.
+  final Deadline? deadline;
+
+  /// When `NoStatus` expired it, dated by the counter.
+  final int? expiredSeq;
+
+  /// Whether a newer attempt took over while it waited: its reports
+  /// find nothing, its wait went.
+  final bool over;
+
+  /// Whether its terminal runs on the session the agent had, as the move
+  /// that sent it knew: a fresh start's, and a first launch's, runs on its
+  /// own once its agent names it.
+  final bool session;
+
+  /// Whether it waits for hc, or for its terminal's first report.
+  bool get waits =>
+      !over &&
+      (phase == LaunchPhase.sent ||
+          phase == LaunchPhase.lost ||
+          phase == LaunchPhase.launched);
+
+  @override
+  bool get open => waits;
+
+  LaunchRec copyWith({
+    LaunchPhase? phase,
+    Object? terminal = _keep,
+    Object? comingIn = _keep,
+    Object? deadline = _keep,
+    int? expiredSeq,
+    bool? over,
+  }) => LaunchRec(
+    id,
+    attempt: attempt,
+    kind: kind,
+    first: first,
+    comingIn: identical(comingIn, _keep)
+        ? this.comingIn
+        : comingIn as ComingIn?,
+    phase: phase ?? this.phase,
+    terminal: identical(terminal, _keep) ? this.terminal : terminal as String?,
+    deadline: identical(deadline, _keep)
+        ? this.deadline
+        : deadline as Deadline?,
+    expiredSeq: expiredSeq ?? this.expiredSeq,
+    over: over ?? this.over,
+    session: session,
+  );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'attempt': attempt,
+    'kind': kind.name,
+    if (first) 'first': true,
+    'comingIn': ?comingIn?.name,
+    'phase': phase.name,
+    'terminal': ?terminal,
+    'deadline': ?deadline?.toJson(),
+    'expiredSeq': ?expiredSeq,
+    if (over) 'over': true,
+    if (session) 'session': true,
+  };
+
+  static LaunchRec fromJson(Map<String, Object?> json) => LaunchRec(
+    json['id']! as int,
+    attempt: json['attempt']! as int,
+    kind: LaunchKind.values.byName(json['kind']! as String),
+    first: json['first'] == true,
+    comingIn: switch (json['comingIn']) {
+      final String step => ComingIn.values.byName(step),
+      _ => null,
+    },
+    phase: LaunchPhase.values.byName(json['phase']! as String),
+    terminal: json['terminal'] as String?,
+    deadline: _deadline(json['deadline']),
+    expiredSeq: json['expiredSeq'] as int?,
+    over: json['over'] == true,
+    session: json['session'] == true,
+  );
+}
+
+// Terminals.
+
+/// A terminal's phases: dropped once the agent ended it itself, its
+/// reports no longer taken.
+enum TerminalPhase { live, ended, lost, dropped }
+
+/// A terminal the agent runs in (A1): what its reports tell of it. hc's word,
+/// [status] and [asks], isn't stored: hc tells it again after a restart.
+final class TerminalRec extends AgentRec {
+  const TerminalRec(
+    super.id, {
+    required this.address,
+    this.label,
+    this.phase = TerminalPhase.live,
+    this.session = false,
+    this.queued = false,
+    this.tasks = const {},
+    this.closedTasks = const {},
+    this.reports = 0,
+    this.readies = 0,
+    this.lastWorking = 0,
+    this.lastReady = 0,
+    this.errorSeq,
+    this.firstStatus = false,
+    this.closedSeq,
+    this.status = AgentState.unknown,
+    this.asks = false,
+  });
+
+  final String address;
+
+  /// Its label, `ruddr.attempt`.
+  final int? label;
+  final TerminalPhase phase;
+
+  /// Whether its agent named its session.
+  final bool session;
+  final bool queued;
+  final Set<String> tasks;
+  final Set<String> closedTasks;
+
+  /// How many status reports it gave, in order: [lastWorking] and
+  /// [lastReady] are the latest working and ready ones among them.
+  final int reports;
+
+  /// Its ready count: each idle or done report adds one (A5).
+  final int readies;
+  final int lastWorking;
+  final int lastReady;
+
+  /// While hc says error: when that word came, dated by the counter.
+  final int? errorSeq;
+
+  /// Whether it has reported a status: its launch joined.
+  final bool firstStatus;
+
+  /// When it closed, dated by the counter.
+  final int? closedSeq;
+  final AgentState status;
+  final bool asks;
+
+  bool get live => phase == TerminalPhase.live;
+
+  @override
+  bool get open => live;
+
+  TerminalRec copyWith({
+    TerminalPhase? phase,
+    bool? session,
+    bool? queued,
+    Set<String>? tasks,
+    Set<String>? closedTasks,
+    int? reports,
+    int? readies,
+    int? lastWorking,
+    int? lastReady,
+    Object? errorSeq = _keep,
+    bool? firstStatus,
+    int? closedSeq,
+    AgentState? status,
+    bool? asks,
+  }) => TerminalRec(
+    id,
+    address: address,
+    label: label,
+    phase: phase ?? this.phase,
+    session: session ?? this.session,
+    queued: queued ?? this.queued,
+    tasks: tasks ?? this.tasks,
+    closedTasks: closedTasks ?? this.closedTasks,
+    reports: reports ?? this.reports,
+    readies: readies ?? this.readies,
+    lastWorking: lastWorking ?? this.lastWorking,
+    lastReady: lastReady ?? this.lastReady,
+    errorSeq: identical(errorSeq, _keep) ? this.errorSeq : errorSeq as int?,
+    firstStatus: firstStatus ?? this.firstStatus,
+    closedSeq: closedSeq ?? this.closedSeq,
+    status: status ?? this.status,
+    asks: asks ?? this.asks,
+  );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'address': address,
+    'label': ?label,
+    'phase': phase.name,
+    if (session) 'session': true,
+    if (queued) 'queued': true,
+    if (tasks.isNotEmpty) 'tasks': [...tasks],
+    if (closedTasks.isNotEmpty) 'closedTasks': [...closedTasks],
+    if (reports != 0) 'reports': reports,
+    if (readies != 0) 'readies': readies,
+    if (lastWorking != 0) 'lastWorking': lastWorking,
+    if (lastReady != 0) 'lastReady': lastReady,
+    'errorSeq': ?errorSeq,
+    if (firstStatus) 'firstStatus': true,
+    'closedSeq': ?closedSeq,
+  };
+
+  /// With hc's word too.
+  Map<String, Object?> toFullJson() => {
+    ...toJson(),
+    'status': status.name,
+    if (asks) 'asks': true,
+  };
+
+  static TerminalRec fromJson(Map<String, Object?> json) => TerminalRec(
+    json['id']! as int,
+    address: json['address']! as String,
+    label: json['label'] as int?,
+    phase: TerminalPhase.values.byName(json['phase']! as String),
+    session: json['session'] == true,
+    queued: json['queued'] == true,
+    tasks: {...?(json['tasks'] as List?)?.cast<String>()},
+    closedTasks: {...?(json['closedTasks'] as List?)?.cast<String>()},
+    reports: json['reports'] as int? ?? 0,
+    readies: json['readies'] as int? ?? 0,
+    lastWorking: json['lastWorking'] as int? ?? 0,
+    lastReady: json['lastReady'] as int? ?? 0,
+    errorSeq: json['errorSeq'] as int?,
+    firstStatus: json['firstStatus'] == true,
+    closedSeq: json['closedSeq'] as int?,
+  );
+}
+
+// Turns.
+
+enum TurnPhase { working, ended, failed, lost }
+
+/// A turn on a terminal (A1): begun by a turn ask's typing, a typing that
+/// came another way, or hc going to work; closed by its end or failure, or
+/// with its terminal.
+final class TurnRec extends AgentRec {
+  const TurnRec(
+    super.id, {
+    required this.terminal,
+    this.phase = TurnPhase.working,
+    this.typed = true,
+  });
+
+  final String terminal;
+  final TurnPhase phase;
+
+  /// Whether a typing began it: it holds Resting off until it ends. One hc
+  /// began doesn't.
+  final bool typed;
+
+  @override
+  bool get open => phase == TurnPhase.working;
+
+  TurnRec copyWith({TurnPhase? phase}) =>
+      TurnRec(id, terminal: terminal, phase: phase ?? this.phase, typed: typed);
+
+  @override
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'terminal': terminal,
+    'phase': phase.name,
+    if (!typed) 'typed': false,
+  };
+
+  static TurnRec fromJson(Map<String, Object?> json) => TurnRec(
+    json['id']! as int,
+    terminal: json['terminal']! as String,
+    phase: TurnPhase.values.byName(json['phase']! as String),
+    typed: json['typed'] != false,
+  );
+}
+
+// Asks.
+
+enum AskPhase { asked, typed, answered, refused, lost }
+
+/// A typing asked of the lane (A1), by its id: asked, typed once the lane
+/// told it went in, closed by its final report or with its terminal.
+final class AskRec extends AgentRec {
+  const AskRec(
+    super.id, {
+    required this.what,
+    required this.terminal,
+    this.attempt,
+    this.pick,
+    this.superseded = false,
+    this.batch,
+    this.phase = AskPhase.asked,
+  });
+
+  final Typing what;
+  final String terminal;
+
+  /// The attempt a try's note or a pick answers, as `TypeFailed` names it.
+  final int? attempt;
+
+  /// A pick's choice, as its failure puts it back.
+  final RunsOn? pick;
+
+  /// Whether a newer choice came while a pick's ask was open.
+  final bool superseded;
+
+  /// The held batch a held typing types.
+  final int? batch;
+  final AskPhase phase;
+
+  /// Whether it begins a turn: a message, the held ones, the try's note.
+  bool get isTurn =>
+      what == Typing.message ||
+      what == Typing.held ||
+      what == Typing.resumeNote;
+
+  @override
+  bool get open => phase == AskPhase.asked || phase == AskPhase.typed;
+
+  AskRec copyWith({AskPhase? phase, bool? superseded}) => AskRec(
+    id,
+    what: what,
+    terminal: terminal,
+    attempt: attempt,
+    pick: pick,
+    superseded: superseded ?? this.superseded,
+    batch: batch,
+    phase: phase ?? this.phase,
+  );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'what': what.name,
+    'terminal': terminal,
+    'attempt': ?attempt,
+    'pick': ?pick?.toJson(),
+    if (superseded) 'superseded': true,
+    'batch': ?batch,
+    'phase': phase.name,
+  };
+
+  static AskRec fromJson(Map<String, Object?> json) => AskRec(
+    json['id']! as int,
+    what: Typing.values.byName(json['what']! as String),
+    terminal: json['terminal']! as String,
+    attempt: json['attempt'] as int?,
+    pick: _runsOn(json['pick']),
+    superseded: json['superseded'] == true,
+    batch: json['batch'] as int?,
+    phase: AskPhase.values.byName(json['phase']! as String),
+  );
+}
+
+// Held batches.
+
+enum BatchPhase { collecting, asked, waiting, gone }
+
+/// Messages held for the agent (A1, A5): the first held while none collects
+/// opens it, later ones join it until it's typed. Refused, it waits for the
+/// ready count after the one it was refused at; `HeldGone(batch)` closes it.
+final class HeldBatch extends AgentRec {
+  const HeldBatch(
+    super.id, {
+    this.messages = 1,
+    this.phase = BatchPhase.collecting,
+    this.ask,
+    this.waitsOn,
+    this.waitsAfter = 0,
+  });
+
+  final int messages;
+  final BatchPhase phase;
+
+  /// The held typing that types it, while one does.
+  final int? ask;
+
+  /// Refused: the terminal, and its ready count, it was refused at.
+  final String? waitsOn;
+  final int waitsAfter;
+
+  @override
+  bool get open => phase != BatchPhase.gone;
+
+  HeldBatch copyWith({
+    int? messages,
+    BatchPhase? phase,
+    Object? ask = _keep,
+    Object? waitsOn = _keep,
+    int? waitsAfter,
+  }) => HeldBatch(
+    id,
+    messages: messages ?? this.messages,
+    phase: phase ?? this.phase,
+    ask: identical(ask, _keep) ? this.ask : ask as int?,
+    waitsOn: identical(waitsOn, _keep) ? this.waitsOn : waitsOn as String?,
+    waitsAfter: waitsAfter ?? this.waitsAfter,
+  );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'messages': messages,
+    'phase': phase.name,
+    'ask': ?ask,
+    'waitsOn': ?waitsOn,
+    if (waitsAfter != 0) 'waitsAfter': waitsAfter,
+  };
+
+  static HeldBatch fromJson(Map<String, Object?> json) => HeldBatch(
+    json['id']! as int,
+    messages: json['messages']! as int,
+    phase: BatchPhase.values.byName(json['phase']! as String),
+    ask: json['ask'] as int?,
+    waitsOn: json['waitsOn'] as String?,
+    waitsAfter: json['waitsAfter'] as int? ?? 0,
+  );
+}
+
+// Compactions.
+
+enum CompactionPhase { owed, asked, typed, compacted, refused, skipped }
+
+/// Whose compaction it is: [CompactCause]'s, or a pause's own.
+enum CompactionFor { you, idle, role, pause }
+
+/// A compaction (A1): owed until its moment, asked with its `/compact`,
+/// typed once the lane told it went in, closed by its line, its refusal,
+/// or a role's skip.
+final class CompactionRec extends AgentRec {
+  const CompactionRec(
+    super.id, {
+    required this.attempt,
+    required this.cause,
+    this.phase = CompactionPhase.owed,
+    this.terminal,
+    this.ask,
+    this.typedAt,
+    this.reportsAt = 0,
+    this.deadline,
+  });
+
+  final int attempt;
+  final CompactionFor cause;
+  final CompactionPhase phase;
+
+  /// The terminal it compacts: null for a role's owed by its launch.
+  final String? terminal;
+
+  /// Its `/compact`'s ask.
+  final int? ask;
+
+  /// When its `/compact` went in.
+  final DateTime? typedAt;
+
+  /// Its terminal's report count when its `/compact` went in: the agent
+  /// worked on it once a working report came after.
+  final int reportsAt;
+
+  /// A role's `RoleCompactSkipped`.
+  final Deadline? deadline;
+
+  @override
+  bool get open =>
+      phase == CompactionPhase.owed ||
+      phase == CompactionPhase.asked ||
+      phase == CompactionPhase.typed;
+
+  CompactionRec copyWith({
+    int? attempt,
+    CompactionPhase? phase,
+    Object? terminal = _keep,
+    int? ask,
+    DateTime? typedAt,
+    int? reportsAt,
+    Object? deadline = _keep,
+  }) => CompactionRec(
+    id,
+    attempt: attempt ?? this.attempt,
+    cause: cause,
+    phase: phase ?? this.phase,
+    terminal: identical(terminal, _keep) ? this.terminal : terminal as String?,
+    ask: ask ?? this.ask,
+    typedAt: typedAt ?? this.typedAt,
+    reportsAt: reportsAt ?? this.reportsAt,
+    deadline: identical(deadline, _keep)
+        ? this.deadline
+        : deadline as Deadline?,
+  );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'attempt': attempt,
+    'cause': cause.name,
+    'phase': phase.name,
+    'terminal': ?terminal,
+    'ask': ?ask,
+    'typedAt': ?typedAt?.toIso8601String(),
+    if (reportsAt != 0) 'reportsAt': reportsAt,
+    'deadline': ?deadline?.toJson(),
+  };
+
+  static CompactionRec fromJson(Map<String, Object?> json) => CompactionRec(
+    json['id']! as int,
+    attempt: json['attempt']! as int,
+    cause: CompactionFor.values.byName(json['cause']! as String),
+    phase: CompactionPhase.values.byName(json['phase']! as String),
+    terminal: json['terminal'] as String?,
+    ask: json['ask'] as int?,
+    typedAt: _time(json['typedAt']),
+    reportsAt: json['reportsAt'] as int? ?? 0,
+    deadline: _deadline(json['deadline']),
+  );
+}
+
+// Moves.
+
+enum MovePhase { open, done, failed, over }
+
+/// A move (A1): its steps carried on by its launch's and its asks'
+/// records; [from] where its refusal sends it back.
+final class MoveRec extends AgentRec {
+  const MoveRec(
+    super.id, {
+    required this.attempt,
+    required this.kind,
+    required this.from,
+    required this.step,
+    this.lost = false,
+    this.pick,
+    this.role,
+    this.phase = MovePhase.open,
+    this.stops,
+    this.took,
+  });
+
+  final int attempt;
+  final MoveKind kind;
+  final AgentStand from;
+  final MoveStep step;
+
+  /// Whether its terminal went with hc while it joined: it waits for a
+  /// resume's replay.
+  final bool lost;
+  final RunsOn? pick;
+  final RoleChoice? role;
+  final MovePhase phase;
+
+  /// The terminal it ends at its stopping step.
+  final String? stops;
+
+  /// The latest terminal whose end it took, by its record's id: it was
+  /// open, stopping that terminal or joining on it, as the terminal closed.
+  final int? took;
+
+  @override
+  bool get open => phase == MovePhase.open;
+
+  MoveRec copyWith({
+    MoveStep? step,
+    bool? lost,
+    Object? pick = _keep,
+    Object? role = _keep,
+    MovePhase? phase,
+    int? took,
+  }) => MoveRec(
+    id,
+    attempt: attempt,
+    kind: kind,
+    from: from,
+    step: step ?? this.step,
+    lost: lost ?? this.lost,
+    pick: identical(pick, _keep) ? this.pick : pick as RunsOn?,
+    role: identical(role, _keep) ? this.role : role as RoleChoice?,
+    phase: phase ?? this.phase,
+    stops: stops,
+    took: took ?? this.took,
+  );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'attempt': attempt,
+    'kind': kind.name,
+    'from': from.toJson(),
+    'step': step.name,
+    if (lost) 'lost': true,
+    'pick': ?pick?.toJson(),
+    if (role != null) 'role': {'role': role!.role},
+    'phase': phase.name,
+    'stops': ?stops,
+    'took': ?took,
+  };
+
+  static MoveRec fromJson(Map<String, Object?> json) => MoveRec(
+    json['id']! as int,
+    attempt: json['attempt']! as int,
+    kind: MoveKind.values.byName(json['kind']! as String),
+    from: AgentStand.fromJson((json['from']! as Map).cast()),
+    step: MoveStep.values.byName(json['step']! as String),
+    lost: json['lost'] == true,
+    pick: _runsOn(json['pick']),
+    role: _role(json['role']),
+    phase: MovePhase.values.byName(json['phase']! as String),
+    stops: json['stops'] as String?,
+    took: json['took'] as int?,
+  );
+}
+
+// Pauses.
+
+/// A pause's phases: done is Paused; ended, it ended its agent for want
+/// of a session.
+enum PausePhase { open, done, cancelled, ended }
+
+/// A pause (A1): its turn's end, its check, its compaction, its stop; once
+/// done, Paused for its cause until a Resume that succeeds takes its place.
+final class PauseRec extends AgentRec {
+  const PauseRec(
+    super.id, {
+    required this.attempt,
+    required this.cause,
+    required this.goal,
+    this.step = PauseStep.turnEnd,
+    this.compacts,
+    this.compaction,
+    this.compacted = false,
+    this.phase = PausePhase.open,
+    this.deadline,
+    this.took,
+  });
+
+  final int attempt;
+  final PauseCause cause;
+  final PauseGoal goal;
+  final PauseStep step;
+
+  /// Its check's answer, `PauseCompacts`, while its step asks it.
+  final bool? compacts;
+
+  /// Its own compaction's id.
+  final int? compaction;
+
+  /// Whether its compaction ran: at its turn's end, it marks.
+  final bool compacted;
+  final PausePhase phase;
+
+  /// `NoSession` while it has none.
+  final Deadline? deadline;
+
+  /// The latest terminal whose end it took, by its record's id: it was
+  /// open as the terminal closed.
+  final int? took;
+
+  bool get marked => step == PauseStep.stop;
+
+  /// Paused for: an archive's goal reads Archive.
+  PauseCause get pausedFor =>
+      goal == PauseGoal.archived ? PauseCause.archive : cause;
+
+  @override
+  bool get open => phase == PausePhase.open;
+
+  PauseRec copyWith({
+    PauseGoal? goal,
+    PauseStep? step,
+    Object? compacts = _keep,
+    Object? compaction = _keep,
+    bool? compacted,
+    PausePhase? phase,
+    Object? deadline = _keep,
+    int? took,
+  }) => PauseRec(
+    id,
+    attempt: attempt,
+    cause: cause,
+    goal: goal ?? this.goal,
+    step: step ?? this.step,
+    compacts: identical(compacts, _keep) ? this.compacts : compacts as bool?,
+    compaction: identical(compaction, _keep)
+        ? this.compaction
+        : compaction as int?,
+    compacted: compacted ?? this.compacted,
+    phase: phase ?? this.phase,
+    deadline: identical(deadline, _keep)
+        ? this.deadline
+        : deadline as Deadline?,
+    took: took ?? this.took,
+  );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'attempt': attempt,
+    'cause': cause.name,
+    'goal': goal.name,
+    'step': step.name,
+    'compacts': ?compacts,
+    'compaction': ?compaction,
+    if (compacted) 'compacted': true,
+    'phase': phase.name,
+    'deadline': ?deadline?.toJson(),
+    'took': ?took,
+  };
+
+  static PauseRec fromJson(Map<String, Object?> json) => PauseRec(
+    json['id']! as int,
+    attempt: json['attempt']! as int,
+    cause: PauseCause.values.byName(json['cause']! as String),
+    goal: PauseGoal.values.byName(json['goal']! as String),
+    step: PauseStep.values.byName(json['step']! as String),
+    compacts: json['compacts'] as bool?,
+    compaction: json['compaction'] as int?,
+    compacted: json['compacted'] == true,
+    phase: PausePhase.values.byName(json['phase']! as String),
+    deadline: _deadline(json['deadline']),
+    took: json['took'] as int?,
+  );
+}
+
+// Interruptions.
+
+enum InterruptionPhase { trying, waiting, closed }
+
+/// An interruption (A1): opened by a turn's failure, or a lost terminal's
+/// with its session kept; waiting for you once given up; closed when a
+/// later turn ends, a pause takes it, or you resume.
+final class InterruptionRec extends AgentRec {
+  const InterruptionRec(
+    super.id, {
+    required this.interruption,
+    this.phase = InterruptionPhase.trying,
+  });
+
+  final Interruption interruption;
+  final InterruptionPhase phase;
+
+  @override
+  bool get open => phase != InterruptionPhase.closed;
+
+  InterruptionRec copyWith({
+    Interruption? interruption,
+    InterruptionPhase? phase,
+  }) => InterruptionRec(
+    id,
+    interruption: interruption ?? this.interruption,
+    phase: phase ?? this.phase,
+  );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'interruption': interruption.toJson(),
+    'phase': phase.name,
+  };
+
+  static InterruptionRec fromJson(Map<String, Object?> json) => InterruptionRec(
+    json['id']! as int,
+    interruption: Interruption.fromJson(
+      (json['interruption']! as Map).cast(),
+    ),
+    phase: InterruptionPhase.values.byName(json['phase']! as String),
+  );
+}
+
+Deadline? _deadline(Object? json) => switch (json) {
+  final Map<Object?, Object?> deadline => Deadline.fromJson(deadline.cast()),
+  _ => null,
+};
+
+RunsOn? _runsOn(Object? json) => switch (json) {
+  final Map<Object?, Object?> pick => RunsOn.fromJson(pick.cast()),
+  _ => null,
+};
+
+RoleChoice? _role(Object? json) => switch (json) {
+  final Map<Object?, Object?> role => RoleChoice(role['role'] as String?),
+  _ => null,
+};

@@ -1,0 +1,1052 @@
+import 'package:ruddr_server/src/agents/agent_machine.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:test/test.dart';
+
+import 'support/agent_run.dart';
+
+/// The brief's race cases, and the agreed design's (S156 v2, v3 and its
+/// addendum), as sequences of moves.
+void main() {
+  group('Given an agent starting fresh while its old terminal still runs,', () {
+    late AgentRun run;
+
+    setUpAll(() {
+      run = AgentRun.workingOn('t1')..ask(const StartFresh());
+    });
+
+    group(
+      'when a unit notification arrives and the fresh terminal becomes ready,',
+      () {
+        late List<AgentEffect> accepted;
+        late List<TypeIn> beforeReady;
+        late List<TypeIn> typed;
+
+        setUpAll(() {
+          final mark = run.effects.length;
+          accepted = (run.ask(const TheirMessage()) as Moved).effects;
+          run.askAll([
+            const ProcessEnded('t1'),
+            Launched(run.attempt, 't2'),
+          ]);
+          beforeReady = run.effects.sublist(mark).whereType<TypeIn>().toList();
+          run.ask(const Reported('t2', AgentState.idle));
+          final held = run.lastAsk;
+          run.askAll([
+            HeldGone(run.lastBatch),
+            LaneAnswered('t2', ask: held),
+            const Reported('t2', AgentState.working),
+            const Reported('t2', AgentState.idle),
+            const TurnEnded('t2'),
+          ]);
+          typed = run.effects.sublist(mark).whereType<TypeIn>().toList();
+        });
+
+        test(
+          'then the notification is held while the old session is being replaced.',
+          () {
+            expect(accepted, [const Hold()]);
+            expect(beforeReady, isEmpty);
+          },
+        );
+
+        test(
+          'then the notification is typed once into the fresh terminal.',
+          () {
+            expect(typed, [
+              TypeIn('t2', Typing.held, ask: run.lastAsk, batch: run.lastBatch),
+            ]);
+          },
+        );
+
+        test(
+          'then its completed turn leaves no held notification and the agent at rest.',
+          () {
+            expect([run.record.held, run.phase], [0, AgentPhase.resting]);
+          },
+        );
+      },
+    );
+  });
+
+  group(
+    'Given an agent paused from "t1" that the restart resumes, its launch awaiting hc\'s answer,',
+    () {
+      late AgentRun run;
+      late int attempt;
+
+      setUp(() {
+        run = AgentRun.pausedFrom('t1')
+          ..ask(const Resume(why: ResumeCause.restart));
+        attempt = run.attempt;
+      });
+
+      test(
+        'when its new process ends before hc answers, '
+        'then it is Paused, never Ended (S147 r3).',
+        () {
+          run.ask(AttemptEnded(attempt));
+
+          expect(
+            [run.record.stand, run.record.endedAt],
+            [const Paused(PauseCause.you), null],
+          );
+        },
+      );
+
+      test(
+        'when its new process ends and hc\'s answer comes after, '
+        'then the late answer\'s terminal is ended and it stays Paused.',
+        () {
+          run.ask(AttemptEnded(attempt));
+          final asked = run.ask(Launched(attempt, 't2'));
+
+          expect(
+            [(asked as Moved).effects, run.phase],
+            [
+              [const EndTerminal('t2')],
+              AgentPhase.paused,
+            ],
+          );
+        },
+      );
+
+      test(
+        'when its old terminal\'s end comes again, '
+        'then it is refused as stale and the move goes on.',
+        () {
+          final asked = run.ask(const ProcessEnded('t1'));
+
+          expect(
+            [(asked as Refused).kind, run.phase],
+            [Refusal.stale, AgentPhase.moving],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an agent paused from "t1" that you resume, hc\'s answer lost,',
+    () {
+      late AgentRun run;
+      late int attempt;
+
+      setUp(() {
+        run = AgentRun.pausedFrom('t1')..ask(const Resume());
+        attempt = run.attempt;
+        run.ask(LaunchLost(attempt));
+      });
+
+      test(
+        'when hc comes back with its terminal "t2" of that attempt, '
+        'then it joins and is Resting on it.',
+        () {
+          run.ask(
+            Recovered([
+              HcTerminal(
+                't2',
+                attempt: attempt,
+                createdAt: run.now,
+                status: AgentState.idle,
+              ),
+            ]),
+          );
+
+          expect(
+            [run.phase, run.record.live?.terminal],
+            [AgentPhase.resting, 't2'],
+          );
+        },
+      );
+
+      test(
+        'when you resume it again, '
+        'then it replays the same attempt, and launches nothing new.',
+        () {
+          final mark = run.effects.length;
+          run.ask(const Resume());
+
+          expect(run.effects.sublist(mark), [Replay(attempt)]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an agent paused from "t1" that you resume, the server closing as its process starts,',
+    () {
+      late AgentRun run;
+      late int attempt;
+
+      setUp(() {
+        run = AgentRun.pausedFrom('t1')..ask(const Resume());
+        attempt = run.attempt;
+      });
+
+      test(
+        'when the server starts again and hc runs nothing of it, '
+        'then the same attempt launches again.',
+        () {
+          final mark = run.effects.length;
+          run.restart(const []);
+
+          expect(
+            [run.phase, run.effects.sublist(mark)],
+            [
+              AgentPhase.moving,
+              [Launch(attempt, LaunchKind.resume)],
+            ],
+          );
+        },
+      );
+
+      test(
+        'when the server starts again and a process holds its session, '
+        'then it launches nothing and waits for hc to tell its terminal.',
+        () {
+          final mark = run.effects.length;
+          run.restart(const [], sessionHeld: true);
+
+          expect(
+            [(run.record.stand as Moving).lost, run.effects.sublist(mark)],
+            [true, isEmpty],
+          );
+        },
+      );
+
+      test(
+        'when the server starts again and hc runs its unlabelled terminal "t2", made after the pause, '
+        'then it joins on it.',
+        () {
+          run.restart([
+            HcTerminal(
+              't2',
+              createdAt: run.now.add(const Duration(seconds: 1)),
+              status: AgentState.idle,
+            ),
+          ]);
+
+          expect(run.record.live?.terminal, 't2');
+        },
+      );
+
+      test(
+        'when the server starts again and hc runs only an unlabelled terminal "t0" made before the pause, '
+        'then it isn\'t taken, and the attempt launches again.',
+        () {
+          final mark = run.effects.length;
+          run.restart([
+            HcTerminal(
+              't0',
+              createdAt: run.now.subtract(const Duration(hours: 1)),
+              status: AgentState.idle,
+            ),
+          ]);
+
+          expect(
+            [run.record.live, run.effects.sublist(mark)],
+            [
+              null,
+              [Launch(attempt, LaunchKind.resume)],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an agent on "t1" whose Allow? waits, which Pause all takes,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.blockedOn('t1')
+          ..ask(const Pause(why: PauseCause.pauseAll));
+      });
+
+      test(
+        'when you answer it and its turn ends, '
+        'then its pause goes on to its stop, and it is Paused by Pause all, its row held by it.',
+        () {
+          run.askAll([
+            const Reported('t1', AgentState.working),
+            const Reported('t1', AgentState.idle),
+            const TurnEnded('t1'),
+          ]);
+          run.askAll([
+            PauseCompacts(run.attempt, compacts: false),
+            const ProcessEnded('t1'),
+          ]);
+
+          expect(
+            [run.record.stand, AgentMachine.wireOf(run.record).inPauseAll],
+            [const Paused(PauseCause.pauseAll), true],
+          );
+        },
+      );
+
+      test(
+        'when nobody answers it, '
+        'then its pause waits at its turn\'s end.',
+        () {
+          expect(
+            [run.phase, (run.record.stand as Pausing).step],
+            [AgentPhase.pausing, PauseStep.turnEnd],
+          );
+        },
+      );
+    },
+  );
+
+  group('Given an agent paused from "t1",', () {
+    late AgentRun run;
+
+    setUp(() {
+      run = AgentRun.pausedFrom('t1');
+    });
+
+    test(
+      'when you press Resume twice, '
+      'then one launch goes.',
+      () {
+        final mark = run.effects.length;
+        run.askAll([const Resume(), const Resume()]);
+
+        expect(run.effects.sublist(mark).whereType<Launch>(), hasLength(1));
+      },
+    );
+  });
+
+  group(
+    'Given an agent resting on "t1" whose terminal went with hc,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.restingOn('t1')..ask(const TerminalLost('t1'));
+      });
+
+      test(
+        'when you resume it as auto resume\'s next try comes, '
+        'then one launch goes, and the try shares it.',
+        () {
+          final mark = run.effects.length;
+          run.ask(const Resume());
+          final tried = run.ask(const NextTry());
+
+          expect(
+            [
+              run.effects.sublist(mark).whereType<Launch>().length,
+              (tried as Refused).kind,
+            ],
+            [1, Refusal.shares],
+          );
+        },
+      );
+
+      test(
+        'when its next try relaunches it and its terminal "t2" reports idle, '
+        'then it is Resting with nothing typed, its interruption gone.',
+        () {
+          run.ask(const NextTry());
+          final mark = run.effects.length;
+          run.askAll([
+            Launched(run.attempt, 't2'),
+            const Reported('t2', AgentState.idle),
+          ]);
+
+          expect(
+            [
+              run.phase,
+              run.effects.sublist(mark).whereType<TypeIn>(),
+              run.record.interruption,
+            ],
+            [AgentPhase.resting, isEmpty, null],
+          );
+        },
+      );
+
+      test(
+        'when hc refuses its next try, '
+        'then it is Interrupted again with its cause, never Paused.',
+        () {
+          final cause = run.record.interruption?.cause;
+          run.ask(const NextTry());
+          run.ask(LaunchRefused(run.attempt, 'hc is starting'));
+
+          expect(
+            [run.phase, run.record.interruption?.cause],
+            [AgentPhase.interrupted, cause],
+          );
+        },
+      );
+
+      test(
+        'when hc refuses its next try, '
+        'then the try after it launches again.',
+        () {
+          run.ask(const NextTry());
+          run.ask(LaunchRefused(run.attempt, 'hc is starting'));
+          final mark = run.effects.length;
+          run.ask(const NextTry());
+
+          expect(
+            run.effects.sublist(mark),
+            [Launch(run.attempt, LaunchKind.resume)],
+          );
+        },
+      );
+    },
+  );
+
+  group('Given an agent working on "t1" whose terminal went with hc,', () {
+    late AgentRun run;
+
+    setUp(() {
+      run = AgentRun.workingOn('t1')..ask(const TerminalLost('t1'));
+    });
+
+    test(
+      'when its next try relaunches it and its terminal "t2" reports idle, '
+      'then "Continue where you stopped." is typed into it.',
+      () {
+        run.ask(const NextTry());
+        run.askAll([
+          Launched(run.attempt, 't2'),
+          const Reported('t2', AgentState.idle),
+        ]);
+
+        expect(
+          run.effects.last,
+          TypeIn(
+            't2',
+            Typing.resumeNote,
+            attempt: run.attempt,
+            ask: run.lastAsk,
+          ),
+        );
+      },
+    );
+
+    test(
+      'when its try\'s note goes in, '
+      'then it is Working.',
+      () {
+        run.ask(const NextTry());
+        run.askAll([
+          Launched(run.attempt, 't2'),
+          const Reported('t2', AgentState.idle),
+        ]);
+        run.ask(LaneAnswered('t2', ask: run.lastAsk));
+
+        expect(run.phase, AgentPhase.working);
+      },
+    );
+  });
+
+  group(
+    'Given one agent resting on "t1", one working on "t2" and one paused from "t3",',
+    () {
+      late AgentRun resting;
+      late AgentRun working;
+      late AgentRun paused;
+
+      setUp(() {
+        resting = AgentRun.restingOn('t1');
+        working = AgentRun.workingOn('t2');
+        paused = AgentRun.pausedFrom('t3');
+      });
+
+      group(
+        'when hc and the server restart with none of their terminals,',
+        () {
+          setUp(() {
+            for (final run in [resting, working, paused]) {
+              run.restart(const []);
+            }
+          });
+
+          test(
+            'then the resting and the working one are Interrupted, for auto resume to bring back, and the paused one stays Paused.',
+            () {
+              expect(
+                [resting.phase, working.phase, paused.phase],
+                [
+                  AgentPhase.interrupted,
+                  AgentPhase.interrupted,
+                  AgentPhase.paused,
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'when hc and the server restart with none of their terminals, and their next tries relaunch the two on "n1" and "n2", which report idle,',
+        () {
+          setUp(() {
+            for (final run in [resting, working, paused]) {
+              run.restart(const []);
+            }
+            for (final (run, terminal) in [(resting, 'n1'), (working, 'n2')]) {
+              run.ask(const NextTry());
+              run.askAll([
+                Launched(run.attempt, terminal),
+                Reported(terminal, AgentState.idle),
+              ]);
+            }
+          });
+
+          test(
+            'then the resting one is back at rest with nothing typed, the working one back to work with its note, and the paused one still Paused.',
+            () {
+              expect(
+                [
+                  resting.phase,
+                  resting.effects.whereType<TypeIn>(),
+                  working.effects.last,
+                  paused.phase,
+                ],
+                [
+                  AgentPhase.resting,
+                  isEmpty,
+                  TypeIn(
+                    'n2',
+                    Typing.resumeNote,
+                    attempt: working.attempt,
+                    ask: working.lastAsk,
+                  ),
+                  AgentPhase.paused,
+                ],
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an agent interrupted on "t1" on capacity, its process still running,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.interruptedOn(
+          't1',
+          interruptionOf(InterruptionCause.capacity, machineEpoch),
+        );
+      });
+
+      test(
+        'when its process exits, '
+        'then it is Ended, its interruption gone.',
+        () {
+          run.ask(const ProcessEnded('t1'));
+
+          expect(
+            [run.phase, run.record.interruption],
+            [AgentPhase.ended, null],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an agent paused from "t1" by a rename that holds its project,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.pausedFrom('t1', why: PauseCause.rename)
+          ..projectHeld = true;
+      });
+
+      group(
+        'when you write to it during the rename and the rename resumes it after moving the folder,',
+        () {
+          late AgentPhase duringMove;
+
+          setUp(() {
+            run.ask(const YourMessage());
+            duringMove = run.phase;
+            run.ask(const Resume(why: ResumeCause.rename));
+            run.projectHeld = false;
+            run.askAll([
+              Launched(run.attempt, 't2'),
+              const Reported('t2', AgentState.idle),
+            ]);
+          });
+
+          test('then it stays paused until the rename resumes it.', () {
+            expect(duringMove, AgentPhase.paused);
+          });
+
+          test(
+            'then your held message goes into the new terminal and it is Working.',
+            () {
+              expect(
+                [run.effects.last, run.phase],
+                [
+                  TypeIn(
+                    't2',
+                    Typing.held,
+                    ask: run.lastAsk,
+                    batch: run.lastBatch,
+                  ),
+                  AgentPhase.working,
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      test(
+        'when you start it fresh, '
+        'then it is refused while the rename holds.',
+        () {
+          final asked = run.ask(const StartFresh());
+
+          expect((asked as Refused).reason, AgentMachine.heldByRename);
+        },
+      );
+    },
+  );
+
+  group('Given an agent working on "t1",', () {
+    late AgentRun run;
+
+    setUp(() {
+      run = AgentRun.workingOn('t1');
+    });
+
+    test(
+      'when you pick opus high and its turn ends, '
+      'then the pick is typed in, through Moving.',
+      () {
+        run.ask(Pick(RunsOn(model: 'opus', effort: 'high')));
+        run.askAll([
+          const Reported('t1', AgentState.idle),
+          const TurnEnded('t1'),
+        ]);
+
+        expect(
+          [
+            run.record.stand.toJson()['kind'],
+            run.effects.last,
+            run.record.pending.pick,
+          ],
+          [
+            'pick',
+            TypeIn(
+              't1',
+              Typing.pick,
+              attempt: run.attempt,
+              ask: run.lastAsk,
+            ),
+            null,
+          ],
+        );
+      },
+    );
+
+    test(
+      'when you pick opus high and sonnet low after it, '
+      'then only sonnet low waits.',
+      () {
+        run.askAll([
+          Pick(RunsOn(model: 'opus', effort: 'high')),
+          Pick(RunsOn(model: 'sonnet', effort: 'low')),
+        ]);
+
+        expect(
+          [run.record.pending.pick?.model, run.record.pending.pick?.effort],
+          ['sonnet', 'low'],
+        );
+      },
+    );
+
+    test('when you pick opus high and drop it, '
+        'then nothing waits.', () {
+      run.askAll([
+        Pick(RunsOn(model: 'opus', effort: 'high')),
+        const DropPick(),
+      ]);
+
+      expect(run.record.pending.pick, isNull);
+    });
+
+    test(
+      'when you pick what it runs on, '
+      'then the pending pick goes.',
+      () {
+        run.askAll([
+          Pick(RunsOn(model: 'opus', effort: 'high')),
+          Pick(RunsOn(model: 'sonnet', effort: 'low'), runsOnIt: true),
+        ]);
+
+        expect(run.record.pending.pick, isNull);
+      },
+    );
+
+    test(
+      'when you give it the role "coordinator" and its turn ends, '
+      'then it relaunches for the role.',
+      () {
+        run.ask(const TakeRole('coordinator'));
+        run.askAll([
+          const Reported('t1', AgentState.idle),
+          const TurnEnded('t1'),
+        ]);
+
+        expect(
+          [run.record.stand.toJson()['kind'], run.effects.last],
+          ['relaunch', const EndTerminal('t1')],
+        );
+      },
+    );
+  });
+
+  group(
+    'Given an agent resting on "t1" with a background task running, its role\'s left-out read relaunching it,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.restingOn('t1')
+          ..askAll([
+            const BackgroundStarted('t1', task: 'b1'),
+            const Relaunch(RelaunchCause.leftOut),
+          ]);
+      });
+
+      test(
+        'when you give it the role "coordinator", '
+        'then it waits for the task.',
+        () {
+          run.ask(const TakeRole('coordinator'));
+
+          expect(
+            [run.phase, run.record.pending.role],
+            [AgentPhase.resting, const RoleChoice('coordinator')],
+          );
+        },
+      );
+
+      test(
+        'when you give it the role "coordinator" and the task ends, '
+        'then one relaunch goes at once, for the role (the lost wake-up).',
+        () {
+          final mark = run.effects.length;
+          run.askAll([
+            const TakeRole('coordinator'),
+            const BackgroundEnded('t1', task: 'b1'),
+          ]);
+
+          expect(
+            [run.record.cause, run.effects.sublist(mark)],
+            [
+              const Cause(Asker.you, 'role coordinator'),
+              [const EndTerminal('t1')],
+            ],
+          );
+        },
+      );
+
+      test(
+        'when you give it the role coordinator, the task ends and its old terminal ends, '
+        'then its launch takes the role and the relaunch both.',
+        () {
+          run.askAll([
+            const TakeRole('coordinator'),
+            const BackgroundEnded('t1', task: 'b1'),
+            const ProcessEnded('t1'),
+          ]);
+
+          expect(
+            [
+              (run.effects.last as Launch).role,
+              run.record.pending.relaunch,
+            ],
+            [const RoleChoice('coordinator'), null],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an agent resting on "t1" whose relaunch for a new CLI launches again, its old terminal ended,',
+    () {
+      late AgentRun run;
+      late int first;
+
+      setUp(() {
+        run = AgentRun.restingOn('t1')
+          ..ask(const Relaunch(RelaunchCause.newCli));
+        first = run.attempt;
+        run.ask(const ProcessEnded('t1'));
+      });
+
+      test(
+        'when an outcome of the earlier attempt comes, '
+        'then it is refused as stale.',
+        () {
+          final asked = run.ask(LaunchRefused(first - 1, 'too late'));
+
+          expect(
+            [(asked as Refused).kind, run.phase],
+            [Refusal.stale, AgentPhase.moving],
+          );
+        },
+      );
+
+      group(
+        'when the new terminal "t2" joins, "t1" is removed, the server restarts and "t1" ends,',
+        () {
+          late Asked removal;
+          late Asked end;
+
+          setUp(() {
+            run.askAll([
+              Launched(first, 't2'),
+              const Reported('t2', AgentState.idle),
+            ]);
+            removal = run.ask(const TerminalLost('t1'));
+            run.restart([
+              HcTerminal(
+                't2',
+                attempt: first,
+                createdAt: run.now,
+                status: AgentState.idle,
+              ),
+            ]);
+            end = run.ask(const ProcessEnded('t1'));
+          });
+
+          test('then both old-terminal outcomes are refused as stale.', () {
+            expect(
+              [(removal as Refused).kind, (end as Refused).kind],
+              [Refusal.stale, Refusal.stale],
+            );
+          });
+
+          test('then it stays at rest on the new terminal "t2".', () {
+            expect(
+              [run.phase, run.record.live?.terminal],
+              [AgentPhase.resting, 't2'],
+            );
+          });
+        },
+      );
+    },
+  );
+
+  group('Given an agent working on "t1",', () {
+    late AgentRun run;
+    late List<Asked> asked;
+
+    setUp(() {
+      run = AgentRun.workingOn('t1');
+    });
+
+    group('when you pause it and cancel the pause,', () {
+      setUp(() {
+        asked = [run.ask(const Pause()), run.ask(const CancelPause())];
+      });
+
+      test(
+        'then each is stored, in that order, with its cause.',
+        () {
+          expect(
+            [
+              for (final it in asked)
+                [(it as Moved).stores, it.logs.single.cause],
+            ],
+            [
+              [true, const Cause(Asker.you, 'Pause')],
+              [true, const Cause(Asker.you, 'Cancel')],
+            ],
+          );
+        },
+      );
+
+      test('then it is Working, as before the pause.', () {
+        expect(run.phase, AgentPhase.working);
+      });
+    });
+  });
+
+  group(
+    'Given an agent on "t1" whose pause was marked and stored, the server stopping before its terminal ended,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.restingOn('t1')
+          ..ask(const Pause(why: PauseCause.pauseAll));
+        run.ask(PauseCompacts(run.attempt, compacts: false));
+      });
+
+      test(
+        'when the server starts again with "t1" gone, '
+        'then it is Paused by Pause all, the cause it began with.',
+        () {
+          run.restart(const []);
+
+          expect(run.record.stand, const Paused(PauseCause.pauseAll));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an agent working on "t1" that you pause, before its mark, the server stopping,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.workingOn('t1')..ask(const Pause());
+      });
+
+      test(
+        'when the server starts again with "t1" still running, '
+        'then it is back where it was, as your pause was cut short.',
+        () {
+          run.restart([
+            HcTerminal(
+              't1',
+              attempt: 1,
+              createdAt: machineEpoch,
+              status: AgentState.working,
+            ),
+          ]);
+
+          expect(run.phase, AgentPhase.working);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an agent working on "t1" that Pause all takes, before its mark, the server stopping,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.workingOn('t1')
+          ..ask(const Pause(why: PauseCause.pauseAll));
+      });
+
+      test(
+        'when the server starts again with "t1" still running, '
+        'then Pause all\'s pause goes on.',
+        () {
+          run.restart([
+            HcTerminal(
+              't1',
+              attempt: 1,
+              createdAt: machineEpoch,
+              status: AgentState.working,
+            ),
+          ]);
+
+          expect(
+            [run.phase, (run.record.stand as Pausing).cause],
+            [AgentPhase.pausing, PauseCause.pauseAll],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an agent resting on "t1" that a new CLI relaunches, the server stopping before its old terminal ended,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.restingOn('t1')
+          ..ask(const Relaunch(RelaunchCause.newCli, detail: '2.1.330'));
+      });
+
+      test(
+        'when the server starts again with "t1" still running, '
+        'then its old terminal is ended again, the move\'s cause kept.',
+        () {
+          run.restart([HcTerminal('t1', attempt: 1, createdAt: machineEpoch)]);
+
+          expect(
+            [run.effects.last, run.record.cause],
+            [
+              const EndTerminal('t1'),
+              const Cause(Asker.server, 'new CLI 2.1.330'),
+            ],
+          );
+        },
+      );
+
+      test(
+        'when the server starts again with "t1" gone, '
+        'then it launches.',
+        () {
+          run.restart(const []);
+
+          expect(run.effects.last, Launch(run.attempt, LaunchKind.resume));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an agent paused from "t1" with your pick opus high, resumed, and your pick sonnet low while its launch goes out,',
+    () {
+      late AgentRun run;
+      late int mark;
+
+      setUpAll(() {
+        run = AgentRun.pausedFrom('t1')
+          ..askAll([
+            Pick(RunsOn(model: 'opus', effort: 'high')),
+            const Resume(),
+            Pick(RunsOn(model: 'sonnet', effort: 'low')),
+          ]);
+        mark = run.effects.length;
+      });
+
+      group('when the server restarts and hc runs nothing of it,', () {
+        setUpAll(() {
+          run.restart(const []);
+        });
+
+        test(
+          'then it launches again with opus high, as its launch took it.',
+          () {
+            final launches = run.effects.sublist(mark).whereType<Launch>();
+
+            expect(
+              [
+                for (final launch in launches)
+                  [launch.pick?.model, launch.pick?.effort],
+              ],
+              [
+                ['opus', 'high'],
+              ],
+            );
+          },
+        );
+
+        test('then sonnet low still waits, for after the move.', () {
+          expect(
+            [run.record.pending.pick?.model, run.record.pending.pick?.effort],
+            ['sonnet', 'low'],
+          );
+        });
+      });
+    },
+  );
+}

@@ -1,0 +1,1013 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:ruddr_server/src/agents/agent_machine.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:test/test.dart';
+
+import 'support/agent_run.dart';
+
+/// The generated runs (S156 round 7, the agreed model's A6; the owner's
+/// note on patches/p1: "Make the state machine testable as a unit, so we
+/// can have it very robust"). Each seed plays one run, deterministic:
+/// commands from every asker; the reports each effect owes, delivered
+/// late, twice or never, for closed records or from another attempt;
+/// restarts; hc losing terminals. After every step, the model's rules are
+/// checked. A failure prints its seed and its steps, shortened to the
+/// fewest that still fail.
+void main() {
+  test(
+    'Given 1500 seeded runs of 160 steps each, from every asker, with each effect\'s reports delivered late, twice, never, for closed records or from another attempt, and the server restarting and hc losing terminals among them, '
+    'when each step is asked, '
+    'then after every one the record keeps the model\'s rules.',
+    () {
+      String? broken;
+      for (var seed = 1; seed <= 1500 && broken == null; seed++) {
+        final generated = _Generator(seed).generate(160);
+        if (generated.failure != null) {
+          broken = _shrunk(seed, generated.steps).toString();
+        }
+      }
+
+      expect(broken, isNull);
+    },
+  );
+}
+
+/// One step of a run, concrete, so a shortened run replays as it ran.
+sealed class _Spec {
+  const _Spec();
+}
+
+final class _First extends _Spec {
+  const _First(this.kind, {this.bringIn = false});
+
+  final AgentKind kind;
+  final bool bringIn;
+
+  @override
+  String toString() =>
+      bringIn ? 'bring in ${kind.name}' : 'launch ${kind.name}';
+}
+
+final class _Ask extends _Spec {
+  const _Ask(this.move);
+
+  final AgentMove move;
+
+  @override
+  String toString() => _describe(move);
+}
+
+final class _Pass extends _Spec {
+  const _Pass(this.by);
+
+  final Duration by;
+
+  @override
+  String toString() => 'pass ${by.inSeconds} s';
+}
+
+final class _World extends _Spec {
+  const _World({required this.projectHeld, required this.teamPausing});
+
+  final bool projectHeld;
+  final bool teamPausing;
+
+  @override
+  String toString() =>
+      'world: rename ${projectHeld ? 'holds' : 'off'}, '
+      'team ${teamPausing ? 'pausing' : 'not pausing'}';
+}
+
+final class _Restart extends _Spec {
+  const _Restart(this.terminals, {required this.sessionHeld});
+
+  final List<HcTerminal> terminals;
+  final bool sessionHeld;
+
+  @override
+  String toString() =>
+      'restart with hc running '
+      '${[for (final it in terminals) '${it.address}(${it.attempt}, ${it.status.name})']}'
+      '${sessionHeld ? ', its session held' : ''}';
+}
+
+/// A run's steps, and the first rule one of them broke.
+final class _Played {
+  const _Played(this.steps, this.failure);
+
+  final List<_Spec> steps;
+  final String? failure;
+}
+
+/// Plays [steps] as they are: the first rule broken, with its step.
+String? _replay(List<_Spec> steps) {
+  final player = _Player();
+  for (var index = 0; index < steps.length; index++) {
+    if (player.apply(steps[index]) case final broken?) {
+      return 'step $index, ${steps[index]}: $broken';
+    }
+    if (player.agent.record.deleted) return null;
+  }
+  return null;
+}
+
+/// [steps], shortened to the fewest that still fail: steps dropped,
+/// in halves then one by one, while it still fails.
+String _shrunk(int seed, List<_Spec> steps) {
+  var fewest = steps;
+  var replays = 0;
+  var chunk = max(1, fewest.length ~/ 2);
+  while (replays < 4000) {
+    var dropped = false;
+    var index = 1;
+    while (index < fewest.length && replays < 4000) {
+      final candidate = [
+        ...fewest.sublist(0, index),
+        ...fewest.sublist(min(index + chunk, fewest.length)),
+      ];
+      replays++;
+      if (_replay(candidate) != null) {
+        fewest = candidate;
+        dropped = true;
+      } else {
+        index += chunk;
+      }
+    }
+    if (!dropped) {
+      if (chunk == 1) break;
+      chunk = max(1, chunk ~/ 2);
+    }
+  }
+  return [
+    'seed $seed: ${_replay(fewest)}',
+    'in ${fewest.length} steps (of ${steps.length}):',
+    for (final (index, step) in fewest.indexed) '  $index. $step',
+  ].join('\n');
+}
+
+const _statuses = [
+  AgentState.idle,
+  AgentState.idle,
+  AgentState.working,
+  AgentState.working,
+  AgentState.done,
+  AgentState.blocked,
+  AgentState.error,
+  AgentState.unknown,
+];
+
+/// One seeded run, generated as it plays: each step chosen from where the
+/// agent is, and from the reports its effects owe.
+final class _Generator {
+  _Generator(this.seed) : random = Random(seed);
+
+  final int seed;
+  final Random random;
+  final player = _Player();
+  final steps = <_Spec>[];
+  final owed = <AgentMove>[];
+
+  /// hc's terminals of the agent's chat, by address.
+  final terminals = <String, HcTerminal>{};
+  var named = 0;
+
+  T pick<T>(List<T> of) => of[random.nextInt(of.length)];
+  bool chance(int percent) => random.nextInt(100) < percent;
+
+  AgentRun get agent => player.agent;
+
+  _Played generate(int count) {
+    final first = _First(
+      pick(const [AgentKind.claude, AgentKind.codex]),
+      bringIn: chance(30),
+    );
+    if (_take(first) case final broken?) return _Played(steps, broken);
+    for (var step = 0; step < count; step++) {
+      if (_take(_Pass(Duration(seconds: random.nextInt(90))))
+          case final broken?) {
+        return _Played(steps, broken);
+      }
+      if (chance(3)) _take(_Pass(Duration(hours: random.nextInt(7))));
+      if (chance(6)) {
+        _take(
+          _World(
+            projectHeld: chance(25) ? !agent.projectHeld : agent.projectHeld,
+            teamPausing: chance(25) ? !agent.teamPausing : agent.teamPausing,
+          ),
+        );
+      }
+      final _Spec spec;
+      if (chance(3)) {
+        spec = _restart();
+      } else {
+        final move = owed.isNotEmpty && chance(55) ? _owedMove() : _anyMove();
+        if (move == null) continue;
+        spec = _Ask(move);
+      }
+      if (_take(spec) case final broken?) return _Played(steps, broken);
+      if (agent.record.deleted) break;
+    }
+    return _Played(steps, null);
+  }
+
+  String? _take(_Spec spec) {
+    steps.add(spec);
+    final mark = spec is _First ? 0 : agent.effects.length;
+    final broken = player.apply(spec);
+    if (broken != null) return 'step ${steps.length - 1}, $spec: $broken';
+    if (spec case _Ask(:final move)) _track(move);
+    _owe(agent.effects.sublist(mark));
+    return null;
+  }
+
+  AgentMove? _owedMove() {
+    final index = random.nextInt(owed.length);
+    final move = owed[index];
+    // Some come twice; some never.
+    if (!chance(20)) owed.removeAt(index);
+    if (chance(5)) return null;
+    return move;
+  }
+
+  String _terminal() => 'h${++named}';
+
+  AgentMove _anyMove() {
+    final live = agent.record.live?.terminal;
+    final terminal = live != null && chance(85) ? live : pick(['h0', 'old']);
+    final interruption = interruptionOf(
+      pick(const [
+        InterruptionCause.connection,
+        InterruptionCause.capacity,
+        InterruptionCause.usageLimit,
+        InterruptionCause.login,
+      ]),
+      agent.now,
+    );
+    // The attempt under way, an earlier one, or one never made.
+    final attempt = switch (random.nextInt(10)) {
+      < 7 => agent.attempt,
+      < 9 => agent.attempt - 1,
+      _ => agent.attempt + 1,
+    };
+    // Any id it gave, open or closed, or one it never gave.
+    final id = random.nextInt(agent.record.nextId + 1);
+    return pick<AgentMove>([
+      Reported(terminal, pick(_statuses), asks: chance(15)),
+      Reported(terminal, pick(_statuses)),
+      Typed(terminal),
+      Typed(terminal, ask: id),
+      NotTyped(terminal, ask: id),
+      LaneAnswered(terminal, ask: id),
+      Queued(terminal, queued: chance(30)),
+      TurnEnded(terminal),
+      TurnEnded(terminal),
+      TurnFailed(terminal, interruption),
+      Compacted(terminal),
+      BackgroundStarted(terminal, task: pick(const ['b1', 'b2', 'b3'])),
+      BackgroundEnded(terminal, task: pick(const ['b1', 'b2', 'b3'])),
+      SessionKnown(terminal),
+      ProcessEnded(terminal),
+      TerminalLost(terminal),
+      Pause(
+        why: pick(const [
+          PauseCause.you,
+          PauseCause.pauseAll,
+          PauseCause.weekly,
+          PauseCause.rename,
+          PauseCause.team,
+        ]),
+        now: chance(25),
+      ),
+      const CancelPause(),
+      Resume(why: pick(ResumeCause.values)),
+      const Archive(),
+      const Reopen(),
+      const YourMessage(),
+      const YourMessage(),
+      const TheirMessage(),
+      const CompactNow(),
+      const IdleCompact(),
+      StartFresh(byRole: chance(50)),
+      const UndoFresh(),
+      Pick(
+        RunsOn(model: pick(['opus', 'sonnet']), effort: pick(['high', 'low'])),
+        runsOnIt: chance(20),
+      ),
+      const DropPick(),
+      TakeRole(pick(['coordinator', 'reviewer', null]), hasIt: chance(20)),
+      const Stop(),
+      const Detach(),
+      Relaunch(pick(RelaunchCause.values)),
+      const NextTry(),
+      const NextTry(),
+      const GiveUp(),
+      InterruptionKept(
+        id.isEven ? agent.record.openInterruption?.id ?? id : id,
+        interruption,
+      ),
+      HeldGone(id),
+      if (chance(10)) const Delete(),
+      Launched(attempt, _terminal()),
+      LaunchRefused(attempt, 'refused'),
+      LaunchLost(attempt),
+      AttemptEnded(attempt),
+      ComingInStep(attempt, pick(ComingIn.values)),
+      DidNotComeIn(attempt, 'gone'),
+      NoStatus(attempt),
+      NoTerminal(attempt),
+      NoSession(attempt),
+      PauseCompacts(attempt, compacts: chance(50)),
+      RoleCompactSkipped(attempt),
+      PickTaken(attempt),
+      PickRefused(attempt, 'no such model'),
+      TypeFailed(attempt, 'gone'),
+    ]);
+  }
+
+  /// The server's restart, hc sometimes losing every terminal first.
+  _Spec _restart() {
+    if (chance(40)) terminals.clear();
+    return _Restart(
+      [
+        for (final terminal in terminals.values)
+          HcTerminal(
+            terminal.address,
+            attempt: terminal.attempt,
+            createdAt: terminal.createdAt,
+            status: pick(_statuses),
+            asks: chance(10),
+          ),
+      ],
+      sessionHeld: chance(20),
+    );
+  }
+
+  /// What hc runs after [move]: its new terminals, its ended ones.
+  void _track(AgentMove move) {
+    switch (move) {
+      case Launched(:final attempt, :final terminal):
+        terminals.putIfAbsent(
+          terminal,
+          () => HcTerminal(terminal, attempt: attempt, createdAt: agent.now),
+        );
+      case ProcessEnded(:final terminal) || TerminalLost(:final terminal):
+        terminals.remove(terminal);
+      case AttemptEnded(:final attempt):
+        terminals.removeWhere((_, it) => it.attempt == attempt);
+      default:
+        break;
+    }
+  }
+
+  /// The reports [effects] owe, delivered later in any order.
+  void _owe(List<AgentEffect> effects) {
+    for (final effect in effects) {
+      switch (effect) {
+        case Launch(:final attempt):
+          owed.add(
+            pick<AgentMove>([
+              Launched(attempt, _terminal()),
+              Launched(attempt, _terminal()),
+              Launched(attempt, _terminal()),
+              LaunchRefused(attempt, 'refused'),
+              LaunchLost(attempt),
+              AttemptEnded(attempt),
+            ]),
+          );
+        case Replay(:final attempt):
+          final found = terminals.values
+              .where((it) => it.attempt == attempt)
+              .firstOrNull;
+          owed.add(Launched(attempt, found?.address ?? _terminal()));
+        case EndTerminal(:final terminal):
+          owed.add(
+            chance(80) ? ProcessEnded(terminal) : TerminalLost(terminal),
+          );
+        case Interrupt(:final terminal):
+          owed.addAll([
+            Reported(terminal, AgentState.idle),
+            TurnEnded(terminal),
+          ]);
+        case TypeIn(
+          :final terminal,
+          :final what,
+          :final attempt,
+          :final ask,
+          :final batch,
+        ):
+          switch (what) {
+            case Typing.message || Typing.held || Typing.resumeNote:
+              // The lane tells each ask: typed, or now and then not.
+              owed.addAll([
+                if (chance(90))
+                  Typed(terminal, ask: ask)
+                else
+                  NotTyped(terminal, ask: ask!),
+                LaneAnswered(terminal, ask: ask),
+                if (batch != null) HeldGone(batch),
+                Reported(terminal, AgentState.working),
+                Reported(terminal, AgentState.idle),
+                if (chance(15))
+                  TurnFailed(
+                    terminal,
+                    interruptionOf(InterruptionCause.capacity, agent.now),
+                  )
+                else
+                  TurnEnded(terminal),
+              ]);
+              if (attempt != null && chance(20)) {
+                owed.add(TypeFailed(attempt, 'gone'));
+              }
+            case Typing.compact:
+              owed.addAll([
+                if (chance(90))
+                  Typed(terminal, ask: ask)
+                else
+                  NotTyped(terminal, ask: ask!),
+                LaneAnswered(terminal, ask: ask),
+                Reported(terminal, AgentState.working),
+                Reported(terminal, AgentState.idle),
+                Compacted(terminal),
+              ]);
+            case Typing.pick:
+              owed.addAll([
+                if (chance(85))
+                  Typed(terminal, ask: ask)
+                else
+                  NotTyped(terminal, ask: ask!),
+                LaneAnswered(terminal, ask: ask),
+                switch (random.nextInt(10)) {
+                  < 7 => PickTaken(attempt ?? 0),
+                  < 9 => PickRefused(attempt ?? 0, 'no such model'),
+                  _ => TypeFailed(attempt ?? 0, 'gone'),
+                },
+              ]);
+          }
+        case CheckPauseCompaction(:final attempt):
+          owed.add(PauseCompacts(attempt, compacts: chance(30)));
+        case After(:final after, :final move):
+          if (chance(70)) _take(_Pass(after));
+          owed.add(move);
+        case Hold() || Forget():
+          break;
+      }
+    }
+  }
+}
+
+/// Plays steps on one agent's run, checking the model's rules after each.
+final class _Player {
+  late AgentRun agent;
+
+  String? apply(_Spec spec) {
+    switch (spec) {
+      case _First(:final kind, :final bringIn):
+        agent = bringIn
+            ? AgentRun.broughtIn(ComingIn.loading, kind: kind)
+            : AgentRun.launched(kind: kind);
+        return _Rules.check(
+          before: null,
+          move: null,
+          world: agent.world,
+          moved: null,
+          after: agent.record,
+        );
+      case _Pass(:final by):
+        agent.pass(by);
+        return null;
+      case _World(:final projectHeld, :final teamPausing):
+        agent
+          ..projectHeld = projectHeld
+          ..teamPausing = teamPausing;
+        return null;
+      case _Restart(:final terminals, :final sessionHeld):
+        return _restart(terminals, sessionHeld: sessionHeld);
+      case _Ask(:final move):
+        return _ask(agent.record, move);
+    }
+  }
+
+  String? _restart(List<HcTerminal> terminals, {required bool sessionHeld}) {
+    final before = agent.record;
+    final restored = AgentRecord.fromJson(
+      (jsonDecode(jsonEncode(before.toJson())) as Map).cast(),
+    );
+    // The restore: the records and their deadlines as stored.
+    if (jsonEncode(restored.toJson()) != jsonEncode(before.toJson())) {
+      return 'the restore reads back otherwise';
+    }
+    final move = Recovered(terminals, sessionHeld: sessionHeld);
+    final asked = AgentMachine.ask(restored, move, agent.world);
+    if (asked case Moved(:final effects)) {
+      // Each stored wait armed again, for what's left of it.
+      final armed = [
+        for (final it in restored.deadlines)
+          After(
+            it.at.isBefore(agent.now)
+                ? Duration.zero
+                : it.at.difference(agent.now),
+            it.move,
+          ),
+      ];
+      if (effects.length < armed.length ||
+          jsonEncode([for (final it in effects.take(armed.length)) '$it']) !=
+              jsonEncode([for (final it in armed) '$it'])) {
+        return 'the restore armed ${effects.take(armed.length)}, '
+            'not its stored waits $armed';
+      }
+    }
+    agent.record = restored;
+    return _ask(restored, move);
+  }
+
+  String? _ask(AgentRecord before, AgentMove move) {
+    final original = jsonEncode(before.toFullJson());
+    final world = agent.world;
+    final asked = AgentMachine.ask(before, move, world);
+    final again = AgentMachine.ask(before, move, world);
+    if (jsonEncode(before.toFullJson()) != original) {
+      return 'the step changed its input record';
+    }
+    if (asked.toString() != again.toString()) {
+      return 'not deterministic: $asked / $again';
+    }
+    if (before.deleted && asked is! Refused) return 'a deleted record moved';
+    switch (asked) {
+      case Refused():
+        return null;
+      case final Moved moved:
+        agent.ask(move);
+        return _Rules.check(
+          before: before,
+          move: move,
+          world: world,
+          moved: moved,
+          after: moved.record,
+        );
+    }
+  }
+}
+
+/// The model's rules, checked after every step (A6).
+abstract final class _Rules {
+  static String? check({
+    required AgentRecord? before,
+    required AgentMove? move,
+    required AgentWorld world,
+    required Moved? moved,
+    required AgentRecord after,
+  }) =>
+      _settled(after, world) ??
+      _waits(after) ??
+      _stored(after) ??
+      _shape(after) ??
+      _wire(after) ??
+      (before == null || move == null || moved == null
+          ? null
+          : _reportOwn(before, move, moved) ??
+                _logged(before, move, moved) ??
+                _effects(before, move, world, moved));
+
+  /// Each rule above: none is left due once a step ends. A report that
+  /// changes nothing finds nothing for the rules to carry on.
+  static String? _settled(AgentRecord after, AgentWorld world) {
+    final idle = AgentMachine.ask(after, const HeldGone(-1), world);
+    if (idle case Moved(:final record, :final effects)) {
+      if (effects.isNotEmpty ||
+          jsonEncode(record.toFullJson()) != jsonEncode(after.toFullJson())) {
+        return 'a rule was left due: $effects, ${record.stand}';
+      }
+    }
+    return null;
+  }
+
+  /// Every open wait has its deadline, its attempt's; a closed one none.
+  static String? _waits(AgentRecord after) {
+    String? wrong(Deadline? deadline, AttemptMove? due, String what) {
+      if (due == null) {
+        return deadline == null ? null : '$what has a deadline $deadline';
+      }
+      if (deadline == null ||
+          deadline.move.name != due.name ||
+          deadline.move.attempt != due.attempt) {
+        return '$what waits for ${due.name} with $deadline';
+      }
+      return null;
+    }
+
+    for (final it in after.launches) {
+      final terminal = after.terminalAt(it.terminal);
+      final due = switch (it.phase) {
+        LaunchPhase.lost when it.first && it.waits => NoTerminal(it.attempt),
+        LaunchPhase.launched
+            when it.first &&
+                it.waits &&
+                terminal != null &&
+                terminal.live &&
+                !terminal.firstStatus =>
+          NoStatus(it.attempt),
+        _ => null,
+      };
+      if (wrong(it.deadline, due, 'launch ${it.id}') case final broken?) {
+        return broken;
+      }
+    }
+    for (final it in after.compactions) {
+      final due =
+          it.cause == CompactionFor.role &&
+              it.phase == CompactionPhase.owed &&
+              it.terminal != null
+          ? RoleCompactSkipped(it.attempt)
+          : null;
+      if (wrong(it.deadline, due, 'compaction ${it.id}') case final broken?) {
+        return broken;
+      }
+    }
+    for (final it in after.pauses) {
+      if (it.open && !after.hasSession) {
+        if (wrong(it.deadline, NoSession(it.attempt), 'pause ${it.id}')
+            case final broken?) {
+          return broken;
+        }
+      } else if (!it.open && it.deadline != null) {
+        return 'pause ${it.id}, closed, has a deadline';
+      }
+    }
+    return null;
+  }
+
+  /// Stored whole, and read back as stored; each record once, each held
+  /// message once, no task both running and ended.
+  static String? _stored(AgentRecord after) {
+    final stored = AgentRecord.fromJson(
+      (jsonDecode(jsonEncode(after.toJson())) as Map).cast(),
+    );
+    if (jsonEncode(stored.toJson()) != jsonEncode(after.toJson())) {
+      return 'reads back otherwise';
+    }
+    final ids = [for (final it in after.records) it.id];
+    if (ids.toSet().length != ids.length ||
+        ids.any((id) => id < 1 || id >= after.nextId)) {
+      return 'its records\' ids are $ids, next ${after.nextId}';
+    }
+    // A1: a newer interruption replaces the old failure, including its
+    // open bookkeeping. Old failures must not accumulate as open records.
+    if (after.interruptions.length > 1) {
+      return 'older interruptions survive their replacement: '
+          '${after.interruptions}';
+    }
+    if (after.batches.any((it) => it.messages < 1) ||
+        after.held !=
+            after.batches
+                .where((it) => it.open)
+                .fold(0, (sum, it) => sum + it.messages)) {
+      return 'its held batches are ${after.batches}';
+    }
+    final heldAsks = after.liveAsks.where((it) => it.what == Typing.held);
+    if (heldAsks.length > 1) return 'two held typings at once: $heldAsks';
+    for (final batch in after.batches) {
+      if (batch.phase == BatchPhase.asked &&
+          after.asks.any((it) => it.id == batch.ask && it.batch != batch.id)) {
+        return 'batch ${batch.id} typed by another\'s ask';
+      }
+    }
+    if (after.asks.any(
+      (it) => it.open && after.terminalAt(it.terminal)?.live != true,
+    )) {
+      return 'an ask open on a terminal gone: ${after.asks}';
+    }
+    // A move's launch waits only while its move is open.
+    for (final it in after.launches) {
+      if (!it.first &&
+          it.waits &&
+          !after.moves.any((move) => move.open && move.attempt == it.attempt)) {
+        return 'launch ${it.id} waits with its move closed';
+      }
+    }
+    if (after.terminals.where((it) => it.live).length > 1) {
+      return 'two live terminals: ${after.terminals}';
+    }
+    if (after.live case final live?
+        when live.tasks.any(live.closedTasks.contains)) {
+      return 'a task both running and ended';
+    }
+    return null;
+  }
+
+  /// One state, with its own data.
+  static String? _shape(AgentRecord after) {
+    final stand = after.stand;
+    final live = after.live;
+    final shape = switch (stand) {
+      Starting(:final comingIn) when comingIn != null && live != null =>
+        'coming in with a terminal',
+      Running() || Compacting() when live == null => 'running with no terminal',
+      Interrupted() when after.interruption == null =>
+        'interrupted with no interruption',
+      Stopped(why: StopWhy.gaveUp)
+          when after.interruption?.waitsForYouSince == null =>
+        'stopped for 6 hours, waiting for nobody',
+      Moving(:final from) when from is Moving || from is Pausing =>
+        'moving from $from',
+      Moving(step: MoveStep.launching) when live != null =>
+        'launching with a terminal',
+      Moving(step: MoveStep.stopping || MoveStep.joining || MoveStep.typing)
+          when live == null =>
+        'moving with no terminal',
+      Pausing() when live == null => 'pausing with no terminal',
+      Pausing(:final back) when back is Moving || back is Pausing =>
+        'pausing back to $back',
+      Paused() when live != null || !after.hasSession =>
+        'paused with a terminal or no session',
+      Ended() when live != null => 'ended with a terminal',
+      Pausing() ||
+      Paused() ||
+      Ended() when after.interruption != null => 'its interruption kept',
+      _ => null,
+    };
+    if (shape != null) return shape;
+    if (after.archived &&
+        stand is! Paused &&
+        stand is! Ended &&
+        !(stand is Pausing && stand.goal == PauseGoal.archived)) {
+      return 'archived while ${after.phase.name}';
+    }
+    if (after.records.where((it) => it is MoveRec && it.open).length > 1 ||
+        after.pauses.where((it) => it.open).length > 1) {
+      return 'two moves or pauses open at once';
+    }
+    return null;
+  }
+
+  /// The stand worked out never disagrees with the wire.
+  static String? _wire(AgentRecord after) {
+    final stand = after.stand;
+    final wire = AgentMachine.wireOf(after);
+    final launching =
+        stand is Moving &&
+        (stand.step == MoveStep.launching || stand.step == MoveStep.joining);
+    final wired = [
+      if (wire.pausing !=
+          (stand is Pausing ||
+              (stand is Moving && stand.step == MoveStep.stopping)))
+        'pausing',
+      if (wire.resuming != launching) 'resuming',
+      if (stand is Paused && wire.pausedAt == null) 'pausedAt missing',
+      if (wire.pausedAt != null && stand is! Paused && !launching)
+        'pausedAt while ${after.phase.name}',
+      if (wire.comingIn != null && stand is! Starting) 'comingIn',
+      if (wire.compactingSince != null &&
+          stand is! Compacting &&
+          stand is! Pausing)
+        'compactingSince',
+      if (wire.inPauseAll &&
+          !(stand is Pausing && stand.cause == PauseCause.pauseAll) &&
+          !(stand is Paused && stand.cause == PauseCause.pauseAll) &&
+          !(stand is Moving &&
+              stand.from is Paused &&
+              (stand.from as Paused).cause == PauseCause.pauseAll))
+        'inPauseAll',
+      if (wire.archivedAt != after.archivedAt) 'archivedAt',
+      if (wire.hadTerminal != after.hadTerminal) 'hadTerminal',
+      if (after.live != null && !after.hadTerminal) 'a terminal never had',
+      if (jsonEncode(wire.interruption?.toJson()) !=
+          jsonEncode(after.interruption?.toJson()))
+        'interruption',
+      if (jsonEncode(wire.pick?.toJson()) !=
+          jsonEncode(after.pending.pick?.toJson()))
+        'pick',
+    ];
+    return wired.isEmpty ? null : 'the wire\'s ${wired.join(', ')}';
+  }
+
+  /// A report's part of the step changed no record but its own: the ones
+  /// it may open aside, every other record, and the agent's own facts, as
+  /// they were.
+  static String? _reportOwn(AgentRecord before, AgentMove move, Moved moved) {
+    final reported = moved.reported;
+    if (reported == null) return null;
+    String key(AgentRec it) => '${it.runtimeType}#${it.id}';
+    final own = _own(before, move);
+    final now = {for (final it in reported.records) key(it): it};
+    for (final it in before.records) {
+      if (own.contains(key(it))) continue;
+      if (now[key(it)] != it) {
+        return 'the report changed ${key(it)}: $it → ${now[key(it)]}';
+      }
+    }
+    Map<String, Object?> facts(AgentRecord record) => {
+      for (final MapEntry(:key, :value) in record.toJson().entries)
+        if (key != 'nextId' &&
+            !const {
+              'launches',
+              'terminals',
+              'turns',
+              'asks',
+              'batches',
+              'compactions',
+              'moves',
+              'pauses',
+              'interruptions',
+            }.contains(key))
+          key: value,
+    };
+    if (jsonEncode(facts(before)) != jsonEncode(facts(reported))) {
+      return 'the report changed the agent\'s facts';
+    }
+    return null;
+  }
+
+  /// Only the kind of record this report owns, and only while its step is
+  /// still open. Sharing a terminal or attempt does not make another
+  /// operation's records belong to this report (A2).
+  static Set<String> _own(AgentRecord before, AgentMove move) {
+    String key(AgentRec it) => '${it.runtimeType}#${it.id}';
+    return switch (move) {
+      TerminalMove(:final terminal) => {
+        if (move is Reported ||
+            move is Queued ||
+            move is BackgroundStarted ||
+            move is BackgroundEnded ||
+            move is SessionKnown ||
+            move is ProcessEnded ||
+            move is TerminalLost)
+          for (final it in before.terminals)
+            if (it.live && it.address == terminal) key(it),
+        if (move is TurnEnded || move is TurnFailed)
+          for (final it in before.turns)
+            if (it.open && it.terminal == terminal) key(it),
+        if (move
+            case Typed(:final ask?) ||
+                LaneAnswered(:final ask?) ||
+                NotTyped(:final ask))
+          for (final it in before.asks)
+            if (it.open && it.id == ask && it.terminal == terminal) key(it),
+        if (move is Compacted)
+          if (before.typedCompaction case final it?)
+            if (it.terminal == terminal) key(it),
+      },
+      AttemptMove(:final attempt) => {
+        if (move is Launched ||
+            move is LaunchRefused ||
+            move is LaunchLost ||
+            move is ComingInStep ||
+            move is DidNotComeIn ||
+            move is NoStatus ||
+            move is NoTerminal ||
+            (move is AttemptEnded && before.liveTerminal?.label != attempt))
+          for (final it in before.launches)
+            if (it.open &&
+                it.attempt == attempt &&
+                (move is! LaunchLost || it.phase == LaunchPhase.sent))
+              key(it),
+        if (move is AttemptEnded)
+          for (final it in before.terminals)
+            if (it.live && it.label == attempt) key(it),
+        if (move is NoSession || move is PauseCompacts)
+          for (final it in before.pauses)
+            if (it.open && it.attempt == attempt) key(it),
+        if (move is RoleCompactSkipped)
+          for (final it in before.compactions)
+            if (it.phase == CompactionPhase.owed &&
+                it.cause == CompactionFor.role &&
+                it.attempt == attempt)
+              key(it),
+        if (move is PickTaken || move is PickRefused || move is TypeFailed)
+          for (final it in before.asks)
+            if (it.open &&
+                it.attempt == attempt &&
+                (it.what == Typing.pick ||
+                    (move is TypeFailed && it.what == Typing.resumeNote)))
+              key(it),
+        if (move is PickTaken || move is PickRefused)
+          for (final it in before.moves)
+            if (it.open &&
+                it.attempt == attempt &&
+                it.kind == MoveKind.pick &&
+                it.step == MoveStep.typing)
+              key(it),
+      },
+      InterruptionKept(:final failure) => {
+        // Bookkeeping cannot turn one failure into a different failure.
+        // A report for an unknown or old failure owns no current record.
+        for (final it in before.interruptions)
+          if (it.open && it.id == failure) key(it),
+      },
+      HeldGone(:final batch) => {
+        for (final it in before.batches)
+          if (it.open && it.id == batch) key(it),
+      },
+      _ => const {},
+    };
+  }
+
+  /// Every step recorded with its cause and time; stored as it moved.
+  static String? _logged(AgentRecord before, AgentMove move, Moved moved) {
+    final after = moved.record;
+    final logs = moved.logs;
+    if (!move.turn && logs.isEmpty) return 'no log row';
+    if (before.stand != after.stand && logs.isEmpty) {
+      return 'moved ${before.stand} → ${after.stand} with no log row';
+    }
+    for (final log in logs) {
+      if (log.cause.why.isEmpty) return 'log row $log';
+    }
+    if (logs.isNotEmpty && logs.last.to != after.phase) {
+      return 'its last log row ends at ${logs.last.to}, not ${after.phase}';
+    }
+    if (moved.stores !=
+        (jsonEncode(before.toJson()) != jsonEncode(after.toJson()))) {
+      return 'stores is ${moved.stores}';
+    }
+    if (after.attempt < before.attempt) return 'its attempt went back';
+    return null;
+  }
+
+  /// Effects on what it has, for the attempt under way; nothing new under
+  /// a rename's hold; a lost terminal never pauses.
+  static String? _effects(
+    AgentRecord before,
+    AgentMove move,
+    AgentWorld world,
+    Moved moved,
+  ) {
+    final after = moved.record;
+    for (final effect in moved.effects) {
+      final terminal = switch (effect) {
+        EndTerminal(:final terminal) ||
+        Interrupt(:final terminal) ||
+        TypeIn(:final terminal) => terminal,
+        _ => null,
+      };
+      if (terminal != null &&
+          terminal != before.live?.terminal &&
+          terminal != after.live?.terminal &&
+          // A launch no longer awaited: its terminal is ended.
+          !(move is Launched &&
+              effect is EndTerminal &&
+              terminal == move.terminal) &&
+          !(move is Recovered &&
+              move.terminals.any((it) => it.address == terminal))) {
+        return '$effect on a terminal it hasn\'t';
+      }
+      if (effect is Launch && effect.attempt != after.attempt) {
+        return '$effect for another attempt than ${after.attempt}';
+      }
+    }
+    final stand = after.stand;
+    if (stand is Paused &&
+        before.stand is! Paused &&
+        before.stand is! Pausing &&
+        move is! Pause &&
+        move is! Archive &&
+        move is! Detach &&
+        before.stand is! Moving) {
+      return 'paused by ${move.name} from ${before.phase.name}';
+    }
+    final started =
+        moved.effects.any((it) => it is Launch) &&
+        before.stand is! Moving &&
+        before.stand is! Pausing;
+    if (world.projectHeld &&
+        started &&
+        !(move is Resume && move.why == ResumeCause.rename)) {
+      return 'a launch under the rename\'s hold';
+    }
+    return null;
+  }
+}
+
+/// A move as a failure prints it.
+String _describe(AgentMove move) => switch (move) {
+  Reported(:final terminal, :final status, :final asks) =>
+    'reported($terminal, ${status.name}${asks ? ', asks' : ''})',
+  Typed(:final terminal, :final ask) => 'typed($terminal, ask $ask)',
+  NotTyped(:final terminal, :final ask) => 'notTyped($terminal, ask $ask)',
+  LaneAnswered(:final terminal, :final ask) =>
+    'laneAnswered($terminal, ask $ask)',
+  Queued(:final terminal, :final queued) => 'queued($terminal, $queued)',
+  TurnFailed(:final terminal, :final interruption) =>
+    'turnFailed($terminal, ${interruption.cause?.name})',
+  BackgroundStarted(:final terminal, :final task) =>
+    'backgroundStarted($terminal, $task)',
+  BackgroundEnded(:final terminal, :final task) =>
+    'backgroundEnded($terminal, $task)',
+  TerminalMove(:final terminal) => '${move.name}($terminal)',
+  Launched(:final attempt, :final terminal) => 'launched($attempt, $terminal)',
+  PauseCompacts(:final attempt, :final compacts) =>
+    'pauseCompacts($attempt, $compacts)',
+  ComingInStep(:final attempt, :final step) => 'comingIn($attempt, $step)',
+  AttemptMove(:final attempt) => '${move.name}($attempt)',
+  Pause(:final why, :final now) => 'pause(${why.name}${now ? ', now' : ''})',
+  Resume(:final why) => 'resume(${why.name})',
+  StartFresh(:final byRole) => 'startFresh(${byRole ? 'by role' : 'yours'})',
+  Pick(:final choice, :final runsOnIt) =>
+    'pick(${choice.model} ${choice.effort}${runsOnIt ? ', runs on it' : ''})',
+  TakeRole(:final role, :final hasIt) =>
+    'takeRole($role${hasIt ? ', has it' : ''})',
+  Relaunch(:final why) => 'relaunch(${why.name})',
+  HeldGone(:final batch) => 'heldGone($batch)',
+  _ => move.name,
+};

@@ -1,0 +1,442 @@
+/// An agent's state as one machine (S156; patches.md, `#sm-agent`, its
+/// eight rules; the owner's patches/p1 A; round 7's records, patches/p3 A,
+/// built to the agreed model in `.fidelity/s156-wt/.fidelity/s156-model.md`).
+///
+/// An agent's record is made of records ([AgentRec]): its launches,
+/// terminals, turns, asks, held batches, compactions, moves, pauses and
+/// interruptions, each with an id, a phase and a deadline where it waits.
+/// Every feature asks the machine for a move: [AgentMachine.ask] applies it
+/// as one step, in three parts (A2). A command reads where the agent stands
+/// and is refused there and then if that doesn't allow it; a report finds
+/// its own record by its id and changes only that one; then the rules carry
+/// on from the records alone. Where it stands is worked out from its
+/// records ([AgentRecord.stand], A3), never stored.
+///
+/// It's pure and synchronous: no hc, no database, no clock. What a step
+/// needs done comes back as its effects, which the service runs once the
+/// moved record and its log rows are stored, one move at a time per agent.
+library;
+
+import 'dart:convert';
+
+import '../generated/protocol.dart'
+    show
+        AgentKind,
+        AgentState,
+        ComingIn,
+        Interruption,
+        InterruptionCause,
+        RunsOn;
+
+part 'agent_machine_commands.dart';
+part 'agent_machine_moves.dart';
+part 'agent_machine_record.dart';
+part 'agent_machine_records.dart';
+part 'agent_machine_recovery.dart';
+part 'agent_machine_reports.dart';
+part 'agent_machine_rules.dart';
+
+/// What the rules read besides the record (S156): read-only facts.
+final class AgentWorld {
+  const AgentWorld({
+    required this.now,
+    this.projectHeld = false,
+    this.teamPausing = false,
+  });
+
+  final DateTime now;
+
+  /// Whether a rename holds the agent's project: nothing starts a process
+  /// in its folders but the rename's own moves.
+  final bool projectHeld;
+
+  /// Whether its coordinator's pause takes its team: another agent's
+  /// message wakes none of it.
+  final bool teamPausing;
+}
+
+/// What a move asked of a record gives (S156).
+sealed class Asked {
+  const Asked();
+}
+
+/// The move applied: the record as it moved, its log rows, and what the
+/// service runs once [record] is stored.
+final class Moved extends Asked {
+  const Moved(
+    this.record, {
+    required this.logs,
+    required this.effects,
+    required this.stores,
+    this.reported,
+  });
+
+  final AgentRecord record;
+  final List<MoveLog> logs;
+  final List<AgentEffect> effects;
+
+  /// Whether what's stored of the record moved ([AgentRecord.toJson]):
+  /// stored with [logs] in one transaction before [effects] run.
+  final bool stores;
+
+  /// A report's step: the record as its report's own part left it, before
+  /// the rules (A2): only its own record changed, and the ones it opens.
+  final AgentRecord? reported;
+
+  @override
+  String toString() => 'Moved($record, $logs, $effects)';
+}
+
+/// How a refusal reads.
+enum Refusal {
+  /// The rules refuse it here.
+  refused,
+
+  /// An outcome or a report of another attempt or terminal.
+  stale,
+
+  /// An equal move is under way: it shares it.
+  shares,
+}
+
+/// The move refused, the record as it was.
+final class Refused extends Asked {
+  const Refused(this.reason, {this.kind = Refusal.refused});
+
+  final String reason;
+  final Refusal kind;
+
+  @override
+  String toString() => 'Refused(${kind.name}: $reason)';
+}
+
+/// The machine (S156).
+abstract final class AgentMachine {
+  /// Starting's wait for its agent's first report once its terminal runs.
+  static const noStatusAfter = Duration(seconds: 20);
+
+  /// Starting's wait for a terminal once hc's answer was lost.
+  static const noTerminalAfter = Duration(seconds: 20);
+
+  /// Pausing's wait for a session.
+  static const noSessionAfter = Duration(minutes: 1);
+
+  /// How long a role's compaction waits for its `/compact` to go in.
+  static const roleCompactWithin = Duration(minutes: 2);
+
+  /// The refusal while a rename holds the project.
+  static const heldByRename =
+      'its project is being renamed: the rename resumes it once its folder '
+      'moved';
+
+  /// A record's first move: a launch or a bring-in, refused while a rename
+  /// holds its project.
+  static Asked first(FirstMove move, AgentWorld world) {
+    if (world.projectHeld) {
+      return const Refused(
+        'its project is being renamed: start it once its folder moved',
+      );
+    }
+    final record = AgentRecord(
+      since: world.now,
+      cause: move.cause,
+      kind: move.kind,
+      nextId: 2,
+      launches: [
+        LaunchRec(
+          1,
+          attempt: 1,
+          first: true,
+          comingIn: move is BringIn ? move.step : null,
+        ),
+      ],
+    );
+    return Moved(
+      record,
+      logs: [
+        MoveLog(
+          move: move is BringIn ? 'bringIn' : 'launch',
+          cause: move.cause,
+          at: world.now,
+          from: null,
+          to: AgentPhase.starting,
+        ),
+      ],
+      effects: [if (move is FirstLaunch) const Launch(1, LaunchKind.first)],
+      stores: true,
+    );
+  }
+
+  /// Asks [move] of [record]: one step (A2).
+  static Asked ask(AgentRecord record, AgentMove move, AgentWorld world) {
+    if (record.deleted) return const Refused('deleted');
+    final step = _Step(record, move, world);
+    AgentRecord? reported;
+    if (_Reports.reports(move)) {
+      if (_Reports.apply(step) case final refused?) return refused;
+      reported = step.record;
+    } else if (move case final Recovered recovered) {
+      _Recovery.apply(step, recovered);
+    } else if (_Commands.apply(step) case final refused?) {
+      return refused;
+    }
+    _Rules.run(step);
+    return step.finish(reported);
+  }
+
+  /// The state's fields on the wire, from [record] alone.
+  static AgentWire wireOf(AgentRecord record) {
+    final stand = record.stand;
+    final launching =
+        stand is Moving &&
+        (stand.step == MoveStep.launching || stand.step == MoveStep.joining);
+    return AgentWire(
+      hadTerminal: record.hadTerminal,
+      pausedAt: switch (stand) {
+        Paused() => record.pausedAt,
+        Moving(:final kind, :final from)
+            when launching && kind != MoveKind.tryAgain && from is! Ended =>
+          record.pausedAt,
+        _ => null,
+      },
+      pausing:
+          stand is Pausing ||
+          (stand is Moving && stand.step == MoveStep.stopping),
+      compactingSince: switch (stand) {
+        Compacting(:final typedAt) => typedAt,
+        Pausing(:final compactingSince) => compactingSince,
+        _ => null,
+      },
+      resuming: launching,
+      inPauseAll: switch (stand) {
+        Pausing(cause: PauseCause.pauseAll) ||
+        Paused(cause: PauseCause.pauseAll) => true,
+        Moving(from: Paused(cause: PauseCause.pauseAll)) => launching,
+        _ => false,
+      },
+      comingIn: stand is Starting ? stand.comingIn : null,
+      archivedAt: record.archivedAt,
+      interruption: record.interruption,
+      pick: record.pending.pick,
+    );
+  }
+}
+
+/// One step as it applies: the record as its parts move it, its effects,
+/// and the cause its stand's change is told with.
+final class _Step {
+  _Step(this.before, this.move, this.world) : record = before;
+
+  final AgentRecord before;
+  final AgentMove move;
+  final AgentWorld world;
+  AgentRecord record;
+  final effects = <AgentEffect>[];
+
+  /// A command's or a rule's own cause for where the agent goes; the
+  /// move's when null.
+  Cause? cause;
+
+  /// Whether a move failed in this step: its record dated at it.
+  bool moveFailed = false;
+
+  DateTime get now => world.now;
+
+  AgentStand get stand => record.stand;
+
+  /// The next id from the record's one counter.
+  int id() {
+    final id = record.nextId;
+    record = record.copyWith(nextId: id + 1);
+    return id;
+  }
+
+  void effect(AgentEffect effect) => effects.add(effect);
+
+  /// [move]'s timer: asked as an effect, its deadline for the record that
+  /// waits.
+  Deadline arm(Duration after, AttemptMove move) {
+    effects.add(After(after, move));
+    return Deadline(move, now.add(after));
+  }
+
+  /// A new operation (a move, a pause, a compaction) counts the attempt
+  /// up: an older launch still waiting is over, its wait gone.
+  int pass() {
+    final attempt = record.attempt + 1;
+    record = record.copyWith(
+      attempt: attempt,
+      launches: [
+        for (final it in record.launches)
+          it.waits ? it.copyWith(over: true, deadline: null) : it,
+      ],
+    );
+    return attempt;
+  }
+
+  // Each kind's record, opened or changed by its id.
+
+  void launch(LaunchRec it) =>
+      record = record.copyWith(launches: _put(record.launches, it));
+
+  void terminal(TerminalRec it) =>
+      record = record.copyWith(terminals: _put(record.terminals, it));
+
+  void turn(TurnRec it) =>
+      record = record.copyWith(turns: _put(record.turns, it));
+
+  void ask(AskRec it) => record = record.copyWith(asks: _put(record.asks, it));
+
+  void batch(HeldBatch it) =>
+      record = record.copyWith(batches: _put(record.batches, it));
+
+  void compaction(CompactionRec it) =>
+      record = record.copyWith(compactions: _put(record.compactions, it));
+
+  void moveRec(MoveRec it) =>
+      record = record.copyWith(moves: _put(record.moves, it));
+
+  void pause(PauseRec it) =>
+      record = record.copyWith(pauses: _put(record.pauses, it));
+
+  void interruption(InterruptionRec it) =>
+      record = record.copyWith(interruptions: _put(record.interruptions, it));
+
+  /// [it], of whichever kind, opened or changed by its id.
+  void put(AgentRec it) => switch (it) {
+    final LaunchRec it => launch(it),
+    final TerminalRec it => terminal(it),
+    final TurnRec it => turn(it),
+    final AskRec it => ask(it),
+    final HeldBatch it => batch(it),
+    final CompactionRec it => compaction(it),
+    final MoveRec it => moveRec(it),
+    final PauseRec it => pause(it),
+    final InterruptionRec it => interruption(it),
+  };
+
+  /// Closes its open interruption.
+  void closeInterruption() {
+    if (record.openInterruption case final it?) {
+      interruption(it.copyWith(phase: InterruptionPhase.closed));
+    }
+  }
+
+  /// The step's end: the closed records no longer needed go, its stand's
+  /// change is logged, dated and told why.
+  Moved finish(AgentRecord? reported) {
+    record = _kept(record);
+    final from = before.stand;
+    final to = record.stand;
+    if (before.liveTerminal != null &&
+        record.liveTerminal == null &&
+        to is! Ended &&
+        !_ownLaunchLost()) {
+      record = record.copyWith(pausedAt: now);
+    } else if (moveFailed && (to is Paused || to is Interrupted)) {
+      record = record.copyWith(pausedAt: now);
+    }
+    if (to is Ended && from is! Ended) {
+      record = record.copyWith(endedAt: now);
+    }
+    final logs = <MoveLog>[];
+    if (from != to) {
+      final why = cause ?? move.cause;
+      final sameMove =
+          from is Moving &&
+          to is Moving &&
+          before.openMove?.id == record.openMove?.id;
+      final samePause =
+          from is Pausing &&
+          to is Pausing &&
+          before.openPause?.id == record.openPause?.id;
+      if (!sameMove && !samePause) {
+        record = record.copyWith(since: now, cause: why);
+      }
+      logs.add(
+        MoveLog(
+          move: move.name,
+          cause: why,
+          at: now,
+          from: before.phase,
+          to: record.phase,
+        ),
+      );
+    } else if (!move.turn) {
+      // Every move but the turn's own is logged, its record moved or not.
+      logs.add(
+        MoveLog(
+          move: move.name,
+          cause: move.cause,
+          at: now,
+          from: before.phase,
+          to: record.phase,
+        ),
+      );
+    }
+    return Moved(
+      record,
+      logs: logs,
+      effects: List.unmodifiable(effects),
+      stores: jsonEncode(before.toJson()) != jsonEncode(record.toJson()),
+      reported: reported,
+    );
+  }
+
+  /// Whether the terminal that closed was its open move's own, lost while
+  /// it joined: the move waits for its replay, its record dated as before.
+  bool _ownLaunchLost() {
+    final move = record.openMove;
+    final closed = before.liveTerminal;
+    return move != null &&
+        closed != null &&
+        record.launchOf(move.attempt)?.terminal == null &&
+        closed.label == move.attempt;
+  }
+}
+
+List<T> _put<T extends AgentRec>(List<T> list, T it) {
+  final index = list.indexWhere((other) => other.id == it.id);
+  if (index < 0) return [...list, it];
+  return [...list]..[index] = it;
+}
+
+/// What a step keeps of [record]: every open record, the newest of each
+/// kind (an ask's by what it types), and a refused held batch until it
+/// goes (A1's retention). An interruption is the newest alone: a newer
+/// failure takes the place of the one before it, open or closed.
+AgentRecord _kept(AgentRecord record) {
+  List<T> keep<T extends AgentRec>(List<T> list) {
+    if (list.isEmpty) return list;
+    final newest = list.map((it) => it.id).reduce((a, b) => a > b ? a : b);
+    final kept = [
+      for (final it in list)
+        if (it.open || it.id == newest) it,
+    ];
+    return kept.length == list.length ? list : kept;
+  }
+
+  final asks = [
+    for (final it in record.asks)
+      if (it.open ||
+          it.id ==
+              record.asks
+                  .where((other) => other.what == it.what)
+                  .map((other) => other.id)
+                  .reduce((a, b) => a > b ? a : b))
+        it,
+  ];
+  return record.copyWith(
+    launches: keep(record.launches),
+    terminals: keep(record.terminals),
+    turns: keep(record.turns),
+    asks: asks.length == record.asks.length ? record.asks : asks,
+    batches: keep(record.batches),
+    compactions: keep(record.compactions),
+    moves: keep(record.moves),
+    pauses: keep(record.pauses),
+    interruptions: record.interruptions.length < 2
+        ? record.interruptions
+        : [record.interruptions.last],
+  );
+}

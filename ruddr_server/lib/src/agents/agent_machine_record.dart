@@ -1,0 +1,1275 @@
+part of 'agent_machine.dart';
+
+/// An agent's state (S156; patches.md, `#sm-agent`). "Archived" is the
+/// record's mark ([AgentRecord.archivedAt]) over Paused or Ended.
+enum AgentPhase {
+  starting,
+  working,
+  blocked,
+  resting,
+  compacting,
+  interrupted,
+  stopped,
+  moving,
+  pausing,
+  paused,
+  ended,
+}
+
+/// Whether its last turn was working or resting when it ended or began,
+/// written at each: a lost terminal's try types "Continue where you
+/// stopped." only for one that was working.
+enum LastTurn { working, resting }
+
+/// Where an agent stands, with its state's own data (S156). Working,
+/// Blocked and Resting are one stand, [Running], told apart by what hc and
+/// the transcript say of it ([AgentRecord.phase]).
+sealed class AgentStand {
+  const AgentStand();
+
+  Map<String, Object?> toJson();
+
+  static AgentStand fromJson(Map<String, Object?> json) =>
+      switch (json['state']) {
+        'starting' => Starting(
+          comingIn: switch (json['comingIn']) {
+            final String step => ComingIn.values.byName(step),
+            _ => null,
+          },
+          lost: json['lost'] == true,
+        ),
+        'running' => const Running(),
+        'compacting' => Compacting(
+          CompactCause.values.byName(json['cause']! as String),
+          typedAt: _time(json['typedAt']),
+          worked: json['worked'] == true,
+        ),
+        'interrupted' => const Interrupted(),
+        'stopped' => Stopped(StopWhy.values.byName(json['why']! as String)),
+        'moving' => Moving(
+          MoveKind.values.byName(json['kind']! as String),
+          from: fromJson((json['from']! as Map).cast()),
+          step: MoveStep.values.byName(json['step']! as String),
+          lost: json['lost'] == true,
+          pick: switch (json['pick']) {
+            final Map<Object?, Object?> pick => RunsOn.fromJson(pick.cast()),
+            _ => null,
+          },
+          role: switch (json['role']) {
+            final Map<Object?, Object?> role => RoleChoice(
+              role['role'] as String?,
+            ),
+            _ => null,
+          },
+        ),
+        'pausing' => Pausing(
+          PauseCause.values.byName(json['cause']! as String),
+          goal: PauseGoal.values.byName(json['goal']! as String),
+          step: PauseStep.values.byName(json['step']! as String),
+          back: fromJson((json['back']! as Map).cast()),
+          compactingSince: _time(json['compactingSince']),
+          worked: json['worked'] == true,
+          compacted: json['compacted'] == true,
+        ),
+        'paused' => Paused(PauseCause.values.byName(json['cause']! as String)),
+        'ended' => const Ended(),
+        final other => throw FormatException('no agent state $other'),
+      };
+
+  @override
+  bool operator ==(Object other) =>
+      other is AgentStand && jsonEncode(other.toJson()) == jsonEncode(toJson());
+
+  @override
+  int get hashCode => jsonEncode(toJson()).hashCode;
+
+  @override
+  String toString() => jsonEncode(toJson());
+}
+
+/// A launch, a bring-in or a member's first launch, until its agent
+/// reports: its terminal up once [AgentRecord.live] is.
+final class Starting extends AgentStand {
+  const Starting({this.comingIn, this.lost = false});
+
+  /// A bring-in's wait where it runs; null for a launch.
+  final ComingIn? comingIn;
+
+  /// Whether hc's answer to its launch was lost.
+  final bool lost;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'state': 'starting',
+    'comingIn': ?comingIn?.name,
+    if (lost) 'lost': true,
+  };
+}
+
+/// Working, Blocked or Resting, as its live inputs say.
+final class Running extends AgentStand {
+  const Running();
+
+  @override
+  Map<String, Object?> toJson() => {'state': 'running'};
+}
+
+/// What a compaction is for.
+enum CompactCause { you, idle, role }
+
+/// A `/compact` the server types, or waits to type.
+final class Compacting extends AgentStand {
+  const Compacting(this.cause, {this.typedAt, this.worked = false});
+
+  final CompactCause cause;
+
+  /// When its `/compact` went in; null while it waits: for the turn's end,
+  /// Compact now's while it worked, or for nothing but what's held, a
+  /// role's.
+  final DateTime? typedAt;
+
+  /// Whether the agent worked on it since.
+  final bool worked;
+
+  Compacting copyWith({DateTime? typedAt, bool? worked}) => Compacting(
+    cause,
+    typedAt: typedAt ?? this.typedAt,
+    worked: worked ?? this.worked,
+  );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'state': 'compacting',
+    'cause': cause.name,
+    'typedAt': ?typedAt?.toIso8601String(),
+    if (worked) 'worked': true,
+  };
+}
+
+/// A turn ended short on a cause Ruddr resumes, its interruption on the
+/// record: its terminal still lives while [AgentRecord.live] does.
+final class Interrupted extends AgentStand {
+  const Interrupted();
+
+  @override
+  Map<String, Object?> toJson() => {'state': 'interrupted'};
+}
+
+/// Why a stopped agent waits for you.
+enum StopWhy {
+  /// hc says it's in error.
+  error,
+
+  /// It reported no status 20 s after its terminal ran.
+  noStatus,
+
+  /// Six hours of its interruption without getting through.
+  gaveUp,
+}
+
+/// It waits for you.
+final class Stopped extends AgentStand {
+  const Stopped(this.why);
+
+  final StopWhy why;
+
+  @override
+  Map<String, Object?> toJson() => {'state': 'stopped', 'why': why.name};
+}
+
+/// What a move is.
+enum MoveKind {
+  /// Yours, your message's, an @'s, Reopen's, Resume all's, the restart's
+  /// or the rename's.
+  resume,
+
+  /// For a new CLI, the launch behind, a role or what it leaves out.
+  relaunch,
+
+  /// Start fresh, yours or its role's.
+  fresh,
+
+  /// Start fresh's Undo.
+  undo,
+
+  /// An interruption's try: typed into its live session, else relaunched
+  /// on it.
+  tryAgain,
+
+  /// A pick typed into its live session.
+  pick,
+}
+
+/// Moving's steps.
+enum MoveStep {
+  /// Its old terminal ends.
+  stopping,
+
+  /// The run is sent to hc.
+  launching,
+
+  /// Its attempt's terminal reports.
+  joining,
+
+  /// A try's note or a pick goes into its live session.
+  typing,
+}
+
+/// A move under way, from [from], at [step].
+final class Moving extends AgentStand {
+  const Moving(
+    this.kind, {
+    required this.from,
+    required this.step,
+    this.lost = false,
+    this.pick,
+    this.role,
+  });
+
+  final MoveKind kind;
+
+  /// Where it came from: where hc's refusal sends it back.
+  final AgentStand from;
+  final MoveStep step;
+
+  /// Whether hc's answer to its launch was lost.
+  final bool lost;
+
+  /// A pick's choice, as its Typing step types it; for a launch, the pick
+  /// it takes with it.
+  final RunsOn? pick;
+
+  /// The role its launch takes with it; null for none given.
+  final RoleChoice? role;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'state': 'moving',
+    'kind': kind.name,
+    'from': from.toJson(),
+    'step': step.name,
+    if (lost) 'lost': true,
+    'pick': ?pick?.toJson(),
+    if (role != null) 'role': {'role': role!.role},
+  };
+}
+
+/// Where a pause goes at its stop.
+enum PauseGoal {
+  paused,
+
+  /// Paused, with the archived mark.
+  archived,
+
+  /// A resume after the stop: Cancel, Resume or Reopen after its mark.
+  resume,
+}
+
+/// Pausing's steps.
+enum PauseStep {
+  /// Its turn's end.
+  turnEnd,
+
+  /// Its compaction over the threshold.
+  compaction,
+
+  /// Its mark is in: nothing more is typed, its terminal ends.
+  stop,
+}
+
+/// A pause under way, which [back] is where Cancel returns before its
+/// mark: a running stand, as the agent's own moves keep it.
+final class Pausing extends AgentStand {
+  const Pausing(
+    this.cause, {
+    required this.goal,
+    required this.step,
+    required this.back,
+    this.compactingSince,
+    this.worked = false,
+    this.compacted = false,
+  });
+
+  final PauseCause cause;
+  final PauseGoal goal;
+  final PauseStep step;
+  final AgentStand back;
+
+  /// When its own `/compact` went in.
+  final DateTime? compactingSince;
+
+  /// Whether the agent worked on that compaction since.
+  final bool worked;
+
+  /// Whether its compaction ran: at its turn's end, it marks.
+  final bool compacted;
+
+  bool get marked => step == PauseStep.stop;
+
+  Pausing copyWith({
+    PauseGoal? goal,
+    PauseStep? step,
+    AgentStand? back,
+    Object? compactingSince = _keep,
+    bool? worked,
+    bool? compacted,
+  }) => Pausing(
+    cause,
+    goal: goal ?? this.goal,
+    step: step ?? this.step,
+    back: back ?? this.back,
+    compactingSince: identical(compactingSince, _keep)
+        ? this.compactingSince
+        : compactingSince as DateTime?,
+    worked: worked ?? this.worked,
+    compacted: compacted ?? this.compacted,
+  );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'state': 'pausing',
+    'cause': cause.name,
+    'goal': goal.name,
+    'step': step.name,
+    'back': back.toJson(),
+    'compactingSince': ?compactingSince?.toIso8601String(),
+    if (worked) 'worked': true,
+    if (compacted) 'compacted': true,
+  };
+}
+
+/// Its terminal gone, its session kept.
+final class Paused extends AgentStand {
+  const Paused(this.cause);
+
+  final PauseCause cause;
+
+  @override
+  Map<String, Object?> toJson() => {'state': 'paused', 'cause': cause.name};
+}
+
+/// Its process ended.
+final class Ended extends AgentStand {
+  const Ended();
+
+  @override
+  Map<String, Object?> toJson() => {'state': 'ended'};
+}
+
+/// What hc and the transcript say of the agent's live terminal (S156): a
+/// view of its terminal's record ([TerminalRec]).
+final class Live {
+  const Live(
+    this.terminal, {
+    this.status = AgentState.unknown,
+    this.asks = false,
+    this.queued = false,
+    this.turnEnded = true,
+    this.attempt,
+    this.tasks = const {},
+    this.closedTasks = const {},
+  });
+
+  /// Its hc address.
+  final String terminal;
+
+  /// Its label, `ruddr.attempt`: the attempt that launched it.
+  final int? attempt;
+
+  /// Its background tasks running, by id.
+  final Set<String> tasks;
+
+  /// Its background tasks that ended, by id.
+  final Set<String> closedTasks;
+
+  /// How many background tasks of its run.
+  int get background => tasks.length;
+
+  /// hc's word for it.
+  final AgentState status;
+
+  /// Whether an Allow? or its own dialog asks something of you.
+  final bool asks;
+
+  /// Whether Claude's own queue holds something.
+  final bool queued;
+
+  /// Whether no turn a typing began is open on it.
+  final bool turnEnded;
+
+  Map<String, Object?> toJson() => {
+    'terminal': terminal,
+    'status': status.name,
+    if (asks) 'asks': true,
+    if (queued) 'queued': true,
+    if (!turnEnded) 'turnEnded': false,
+    'attempt': ?attempt,
+    if (tasks.isNotEmpty) 'tasks': [...tasks],
+    if (closedTasks.isNotEmpty) 'closedTasks': [...closedTasks],
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is Live && jsonEncode(other.toJson()) == jsonEncode(toJson());
+
+  @override
+  int get hashCode => jsonEncode(toJson()).hashCode;
+
+  @override
+  String toString() => jsonEncode(toJson());
+}
+
+/// An open ask, as [AgentRecord.openAsks] lists it: a view of its record.
+final class OpenAsk {
+  const OpenAsk(
+    this.id,
+    this.what, {
+    this.attempt,
+    this.typed = false,
+    this.pick,
+    this.superseded = false,
+  });
+
+  final int id;
+  final Typing what;
+  final int? attempt;
+  final bool typed;
+  final RunsOn? pick;
+  final bool superseded;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'what': what.name,
+    'attempt': ?attempt,
+    if (typed) 'typed': true,
+    'pick': ?pick?.toJson(),
+    if (superseded) 'superseded': true,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is OpenAsk && jsonEncode(other.toJson()) == jsonEncode(toJson());
+
+  @override
+  int get hashCode => jsonEncode(toJson()).hashCode;
+
+  @override
+  String toString() => jsonEncode(toJson());
+}
+
+/// A wait's timer (S156): [move] at [at], stored with the record that
+/// waits, so a restart arms it again for what's left.
+final class Deadline {
+  const Deadline(this.move, this.at);
+
+  final AttemptMove move;
+  final DateTime at;
+
+  Map<String, Object?> toJson() => {
+    'move': move.name,
+    'attempt': move.attempt,
+    'at': at.toIso8601String(),
+  };
+
+  static Deadline fromJson(Map<String, Object?> json) {
+    final attempt = json['attempt']! as int;
+    return Deadline(switch (json['move']) {
+      'noStatus' => NoStatus(attempt),
+      'noTerminal' => NoTerminal(attempt),
+      'noSession' => NoSession(attempt),
+      'roleCompactSkipped' => RoleCompactSkipped(attempt),
+      final other => throw FormatException('no timer $other'),
+    }, DateTime.parse(json['at']! as String));
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is Deadline && jsonEncode(other.toJson()) == jsonEncode(toJson());
+
+  @override
+  int get hashCode => jsonEncode(toJson()).hashCode;
+
+  @override
+  String toString() => jsonEncode(toJson());
+}
+
+/// A role given to it, [role] null for none (S133).
+final class RoleChoice {
+  const RoleChoice(this.role);
+
+  final String? role;
+
+  @override
+  bool operator ==(Object other) => other is RoleChoice && other.role == role;
+
+  @override
+  int get hashCode => role.hashCode;
+
+  @override
+  String toString() => 'RoleChoice($role)';
+}
+
+/// What waits for the agent's next rest, or for its next launch (S156), as
+/// [AgentRecord.pending] reads it: your choices, and the role's compaction
+/// its record holds open.
+final class Pending {
+  const Pending({
+    this.pick,
+    this.role,
+    this.relaunch,
+    this.relaunchWhy,
+    this.fresh = false,
+    this.compactForRole = false,
+    this.pickWaits = false,
+  });
+
+  /// Your pick (S85).
+  final RunsOn? pick;
+
+  /// Whether [pick], put back after its typing failed, waits for the
+  /// agent's next ready (A5).
+  final bool pickWaits;
+
+  /// A role given to it (S133).
+  final RoleChoice? role;
+
+  /// A relaunch of the server's, and its cause's words.
+  final RelaunchCause? relaunch;
+  final String? relaunchWhy;
+
+  /// Its role's Start fresh (S125).
+  final bool fresh;
+
+  /// Whether a role's compaction is open (S133).
+  final bool compactForRole;
+
+  bool get isEmpty =>
+      pick == null &&
+      role == null &&
+      relaunch == null &&
+      !fresh &&
+      !compactForRole;
+
+  Map<String, Object?> toJson() => {
+    'pick': ?pick?.toJson(),
+    if (role != null) 'role': {'role': role!.role},
+    'relaunch': ?relaunch?.name,
+    'relaunchWhy': ?relaunchWhy,
+    if (fresh) 'fresh': true,
+    if (compactForRole) 'compactForRole': true,
+    if (pickWaits) 'pickWaits': true,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is Pending && jsonEncode(other.toJson()) == jsonEncode(toJson());
+
+  @override
+  int get hashCode => jsonEncode(toJson()).hashCode;
+}
+
+/// Your choices that wait (S156): stored with the record.
+final class Choices {
+  const Choices({
+    this.pick,
+    this.pickWaitsOn,
+    this.pickWaitsAfter = 0,
+    this.role,
+    this.relaunch,
+    this.relaunchWhy,
+    this.fresh = false,
+    this.pickFrom = 0,
+  });
+
+  final RunsOn? pick;
+
+  /// The latest pick ask whose choice was put back: its refusal puts it
+  /// back once.
+  final int pickFrom;
+
+  /// A pick put back after its typing failed: the terminal, and its ready
+  /// count, it waits after (A5).
+  final String? pickWaitsOn;
+  final int pickWaitsAfter;
+  final RoleChoice? role;
+  final RelaunchCause? relaunch;
+  final String? relaunchWhy;
+  final bool fresh;
+
+  Choices copyWith({
+    Object? pick = _keep,
+    Object? pickWaitsOn = _keep,
+    int? pickWaitsAfter,
+    Object? role = _keep,
+    Object? relaunch = _keep,
+    Object? relaunchWhy = _keep,
+    bool? fresh,
+    int? pickFrom,
+  }) => Choices(
+    pick: identical(pick, _keep) ? this.pick : pick as RunsOn?,
+    pickWaitsOn: identical(pickWaitsOn, _keep)
+        ? this.pickWaitsOn
+        : pickWaitsOn as String?,
+    pickWaitsAfter: pickWaitsAfter ?? this.pickWaitsAfter,
+    role: identical(role, _keep) ? this.role : role as RoleChoice?,
+    relaunch: identical(relaunch, _keep)
+        ? this.relaunch
+        : relaunch as RelaunchCause?,
+    relaunchWhy: identical(relaunchWhy, _keep)
+        ? this.relaunchWhy
+        : relaunchWhy as String?,
+    fresh: fresh ?? this.fresh,
+    pickFrom: pickFrom ?? this.pickFrom,
+  );
+
+  Map<String, Object?> toJson() => {
+    'pick': ?pick?.toJson(),
+    'pickWaitsOn': ?pickWaitsOn,
+    if (pickWaitsAfter != 0) 'pickWaitsAfter': pickWaitsAfter,
+    if (role != null) 'role': {'role': role!.role},
+    'relaunch': ?relaunch?.name,
+    'relaunchWhy': ?relaunchWhy,
+    if (fresh) 'fresh': true,
+    if (pickFrom != 0) 'pickFrom': pickFrom,
+  };
+
+  static Choices fromJson(Map<String, Object?> json) => Choices(
+    pick: _runsOn(json['pick']),
+    pickWaitsOn: json['pickWaitsOn'] as String?,
+    pickWaitsAfter: json['pickWaitsAfter'] as int? ?? 0,
+    role: _role(json['role']),
+    relaunch: switch (json['relaunch']) {
+      final String relaunch => RelaunchCause.values.byName(relaunch),
+      _ => null,
+    },
+    relaunchWhy: json['relaunchWhy'] as String?,
+    fresh: json['fresh'] == true,
+    pickFrom: json['pickFrom'] as int? ?? 0,
+  );
+}
+
+/// One row of an agent's log (S156): a move that moved its record, with
+/// its cause and time, from one state to another.
+final class MoveLog {
+  const MoveLog({
+    required this.move,
+    required this.cause,
+    required this.at,
+    required this.from,
+    required this.to,
+  });
+
+  final String move;
+  final Cause cause;
+  final DateTime at;
+
+  /// Null for a record's first move.
+  final AgentPhase? from;
+  final AgentPhase to;
+
+  @override
+  String toString() =>
+      '${at.toIso8601String()} $move ($cause): '
+      '${from?.name ?? 'new'} → ${to.name}';
+}
+
+const _keep = Object();
+
+/// An agent's record (S156 round 7): its records ([AgentRec]), your choices
+/// and marks, since when and why it stands where it does, and the attempt
+/// its latest operation counts. Its stand is worked out from its records
+/// ([stand], A3), never stored. [toJson] is what's stored: all but hc's
+/// word, which hc tells again after a restart.
+final class AgentRecord {
+  const AgentRecord({
+    required this.since,
+    required this.cause,
+    required this.kind,
+    this.attempt = 1,
+    this.nextId = 1,
+    this.pausedAt,
+    this.endedAt,
+    this.archivedAt,
+    this.deleted = false,
+    this.choices = const Choices(),
+    this.launches = const [],
+    this.terminals = const [],
+    this.turns = const [],
+    this.asks = const [],
+    this.batches = const [],
+    this.compactions = const [],
+    this.moves = const [],
+    this.pauses = const [],
+    this.interruptions = const [],
+  });
+
+  /// When it entered its stand.
+  final DateTime since;
+
+  /// Who moved it there, and why.
+  final Cause cause;
+  final AgentKind kind;
+
+  /// The latest operation's (a move's, a pause's, a compaction's), counted
+  /// up at each: its records' outcomes and timers name it.
+  final int attempt;
+
+  /// The id its next record takes: one counter for all of them.
+  final int nextId;
+
+  /// When its latest terminal ended for a pause, a move, or with hc.
+  final DateTime? pausedAt;
+
+  /// When its process ended.
+  final DateTime? endedAt;
+
+  /// When you archived it.
+  final DateTime? archivedAt;
+
+  /// Whether you deleted it: it takes no more moves.
+  final bool deleted;
+  final Choices choices;
+
+  // Its records, each kind in the order they opened.
+  final List<LaunchRec> launches;
+  final List<TerminalRec> terminals;
+  final List<TurnRec> turns;
+  final List<AskRec> asks;
+  final List<HeldBatch> batches;
+  final List<CompactionRec> compactions;
+  final List<MoveRec> moves;
+  final List<PauseRec> pauses;
+  final List<InterruptionRec> interruptions;
+
+  // The records the rest is worked out from.
+
+  /// Its live terminal's record.
+  TerminalRec? get liveTerminal => terminals.where((it) => it.live).lastOrNull;
+
+  /// Its latest terminal's record, live or closed.
+  TerminalRec? get latestTerminal => terminals.lastOrNull;
+
+  TerminalRec? terminalAt(String? address) => address == null
+      ? null
+      : terminals.where((it) => it.address == address).lastOrNull;
+
+  PauseRec? get openPause => pauses.where((it) => it.open).lastOrNull;
+
+  /// The latest pause done, its Paused: none once a Resume that succeeded
+  /// took its place.
+  PauseRec? get donePause => switch (pauses.lastOrNull) {
+    final PauseRec pause when pause.phase == PausePhase.done => pause,
+    _ => null,
+  };
+
+  MoveRec? get openMove => moves.where((it) => it.open).lastOrNull;
+
+  /// Its open interruption: the latest, while open.
+  InterruptionRec? get openInterruption => switch (interruptions.lastOrNull) {
+    final InterruptionRec it when it.open => it,
+    _ => null,
+  };
+
+  LaunchRec? launchOf(int attempt) =>
+      launches.where((it) => it.attempt == attempt).lastOrNull;
+
+  /// Its first launch or bring-in while it hasn't joined: Starting.
+  LaunchRec? get starting {
+    final first = launches.where((it) => it.first).lastOrNull;
+    if (first == null) return null;
+    return switch (first.phase) {
+      LaunchPhase.sent || LaunchPhase.lost => first,
+      // Expired, it's no longer starting: its expiry is.
+      LaunchPhase.launched
+          when terminalAt(first.terminal)?.firstStatus != true =>
+        first,
+      _ => null,
+    };
+  }
+
+  /// Its open asks on its live terminal.
+  Iterable<AskRec> get liveAsks {
+    final live = liveTerminal;
+    if (live == null) return const [];
+    return asks.where((it) => it.open && it.terminal == live.address);
+  }
+
+  /// Its open turns on its live terminal.
+  Iterable<TurnRec> get liveTurns {
+    final live = liveTerminal;
+    if (live == null) return const [];
+    return turns.where((it) => it.open && it.terminal == live.address);
+  }
+
+  /// The compaction its pause runs, while open.
+  CompactionRec? get pauseCompaction => compactions
+      .where((it) => it.open && it.cause == CompactionFor.pause)
+      .lastOrNull;
+
+  /// Its compaction under way on its live terminal, or a role's owed by its
+  /// launch: [CompactionFor.pause]'s is the pause's.
+  CompactionRec? get compaction => compactions
+      .where((it) => it.open && it.cause != CompactionFor.pause)
+      .lastOrNull;
+
+  /// The open compaction on its live terminal, of any cause.
+  CompactionRec? get typedCompaction {
+    final live = liveTerminal;
+    if (live == null) return null;
+    return compactions
+        .where(
+          (it) =>
+              it.terminal == live.address &&
+              (it.phase == CompactionPhase.asked ||
+                  it.phase == CompactionPhase.typed),
+        )
+        .lastOrNull;
+  }
+
+  /// Whether the agent worked on [compaction] since its `/compact` went in.
+  bool workedOn(CompactionRec compaction) {
+    final terminal = terminalAt(compaction.terminal);
+    return compaction.typedAt != null &&
+        terminal != null &&
+        terminal.lastWorking > compaction.reportsAt;
+  }
+
+  /// Whether a ready came after it worked on [compaction]: it's done.
+  bool restedAfter(CompactionRec compaction) {
+    final terminal = terminalAt(compaction.terminal);
+    return workedOn(compaction) &&
+        terminal != null &&
+        terminal.lastReady > terminal.lastWorking;
+  }
+
+  // What's read of them.
+
+  /// Where it stands, worked out from its records (A3).
+  AgentStand get stand {
+    if (openPause case final pause?) {
+      final compaction = pauseCompaction;
+      return Pausing(
+        pause.cause,
+        goal: pause.goal,
+        step: pause.step,
+        back: ownStand,
+        compactingSince: compaction?.typedAt,
+        worked: compaction != null && workedOn(compaction),
+        compacted: pause.compacted,
+      );
+    }
+    if (openMove case final move?) {
+      return Moving(
+        move.kind,
+        from: move.from,
+        step: move.step,
+        lost: move.lost || launchOf(move.attempt)?.phase == LaunchPhase.lost,
+        pick: move.pick,
+        role: move.role,
+      );
+    }
+    return ownStand;
+  }
+
+  /// Where its own records put it, your moves aside (A3, 1's Starting, then
+  /// 2 to 4).
+  AgentStand get ownStand {
+    if (starting case final first?) {
+      final waits =
+          first.phase == LaunchPhase.sent || first.phase == LaunchPhase.lost;
+      return Starting(
+        comingIn: waits ? first.comingIn : null,
+        lost: first.phase == LaunchPhase.lost,
+      );
+    }
+    final live = liveTerminal;
+    final interruption = openInterruption;
+    final interrupted = switch (interruption?.phase) {
+      InterruptionPhase.waiting => const Stopped(StopWhy.gaveUp),
+      _ => const Interrupted(),
+    };
+    if (live == null) {
+      if (donePause case final pause?) return Paused(pause.pausedFor);
+      if (interruption != null) return interrupted;
+      return const Ended();
+    }
+    // The newest of its own open records decides.
+    var at = -1;
+    AgentStand newest = const Running();
+    void consider(int seq, AgentStand stand) {
+      if (seq > at) {
+        at = seq;
+        newest = stand;
+      }
+    }
+
+    for (final it in compactions) {
+      if (it.open &&
+          it.cause != CompactionFor.pause &&
+          it.terminal == live.address) {
+        consider(
+          it.id,
+          Compacting(
+            switch (it.cause) {
+              CompactionFor.you => CompactCause.you,
+              CompactionFor.idle => CompactCause.idle,
+              _ => CompactCause.role,
+            },
+            typedAt: it.typedAt,
+            worked: workedOn(it),
+          ),
+        );
+      }
+    }
+    for (final it in liveTurns) {
+      consider(it.id, const Running());
+    }
+    if (interruption != null) consider(interruption.id, interrupted);
+    if (live.errorSeq case final seq?) {
+      consider(seq, const Stopped(StopWhy.error));
+    }
+    for (final it in launches) {
+      if (it.terminal == live.address &&
+          it.expiredSeq != null &&
+          !live.firstStatus) {
+        consider(it.expiredSeq!, const Stopped(StopWhy.noStatus));
+      }
+    }
+    return newest;
+  }
+
+  /// Its state.
+  AgentPhase get phase => switch (stand) {
+    Starting() => AgentPhase.starting,
+    Running() => _turnOf(live),
+    Compacting() => AgentPhase.compacting,
+    Interrupted() => AgentPhase.interrupted,
+    Stopped() => AgentPhase.stopped,
+    Moving() => AgentPhase.moving,
+    Pausing() => AgentPhase.pausing,
+    Paused() => AgentPhase.paused,
+    Ended() => AgentPhase.ended,
+  };
+
+  AgentPhase _turnOf(Live? live) {
+    if (live == null) return AgentPhase.working;
+    if (live.status == AgentState.blocked || live.asks) {
+      return AgentPhase.blocked;
+    }
+    return settled ? AgentPhase.resting : AgentPhase.working;
+  }
+
+  /// Its live terminal, and what hc and the transcript say of it.
+  Live? get live {
+    final terminal = liveTerminal;
+    if (terminal == null) return null;
+    return Live(
+      terminal.address,
+      status: terminal.status,
+      asks: terminal.asks,
+      queued: terminal.queued,
+      turnEnded: !liveTurns.any((it) => it.typed),
+      attempt: terminal.label,
+      tasks: terminal.tasks,
+      closedTasks: terminal.closedTasks,
+    );
+  }
+
+  /// Whether it has a session to resume: its latest terminal named one, or
+  /// runs on the one it had.
+  bool get hasSession => latestTerminal?.session ?? false;
+
+  /// Whether it has had a terminal (S32).
+  bool get hadTerminal => terminals.isNotEmpty;
+
+  /// Its interruption (S146), while its record is open.
+  Interruption? get interruption => openInterruption?.interruption;
+
+  /// Its last turn as its latest turn's record says: working while it
+  /// runs, or once it failed or went with its terminal.
+  LastTurn? get lastTurn => switch (turns.lastOrNull?.phase) {
+    null => null,
+    TurnPhase.ended => LastTurn.resting,
+    _ => LastTurn.working,
+  };
+
+  /// Its last turn as the rules read it: working while a turn ask is still
+  /// unknown on its live terminal, else [lastTurn].
+  LastTurn? get turn =>
+      liveAsks.any((it) => it.isTurn && it.phase == AskPhase.asked)
+      ? LastTurn.working
+      : lastTurn;
+
+  /// What waits for its rest or its next launch.
+  Pending get pending => Pending(
+    pick: choices.pick,
+    pickWaits: pickWaits,
+    role: choices.role,
+    relaunch: choices.relaunch,
+    relaunchWhy: choices.relaunchWhy,
+    fresh: choices.fresh,
+    compactForRole: compactions.any(
+      (it) => it.open && it.cause == CompactionFor.role,
+    ),
+  );
+
+  /// Whether a pick put back waits for a ready still: its terminal live,
+  /// with no ready after the one it waits after (A5).
+  bool get pickWaits {
+    final on = choices.pickWaitsOn;
+    if (on == null || choices.pick == null) return false;
+    final live = liveTerminal;
+    return live == null ||
+        (live.address == on && live.readies <= choices.pickWaitsAfter);
+  }
+
+  /// How many messages wait for it, held.
+  int get held =>
+      batches.where((it) => it.open).fold(0, (sum, it) => sum + it.messages);
+
+  /// Its waits' timers.
+  List<Deadline> get deadlines => [
+    for (final it in launches) ?it.deadline,
+    for (final it in compactions) ?it.deadline,
+    for (final it in pauses) ?it.deadline,
+  ];
+
+  /// The id the next record takes: an ask it never took is one at or
+  /// after it.
+  int get nextAsk => nextId;
+
+  /// The id of the latest ask it took.
+  int? get lastAsk => asks.lastOrNull?.id;
+
+  /// The id of the latest held batch.
+  int? get lastBatch => batches.lastOrNull?.id;
+
+  /// Its open asks on its live terminal, in order.
+  List<OpenAsk> get openAsks => [
+    for (final it in liveAsks)
+      OpenAsk(
+        it.id,
+        it.what,
+        attempt: it.attempt,
+        typed: it.phase == AskPhase.typed,
+        pick: it.pick,
+        superseded: it.superseded,
+      ),
+  ];
+
+  /// Whether its turn has ended and nothing waits for it, as Resting needs
+  /// (ruling 8): hc says idle or done, no turn ask is open, Claude's queue
+  /// is empty, nothing is held, and no turn a typing began is open.
+  bool get settled => settledWith(held: held);
+
+  bool settledWith({required int held, bool failed = false}) {
+    final live = liveTerminal;
+    return live != null &&
+        (live.status == AgentState.idle ||
+            live.status == AgentState.done ||
+            (failed && live.status == AgentState.error)) &&
+        !live.asks &&
+        !liveAsks.any((it) => it.isTurn) &&
+        !live.queued &&
+        held == 0 &&
+        !liveTurns.any((it) => it.typed);
+  }
+
+  /// Whether it's archived.
+  bool get archived => archivedAt != null;
+
+  AgentRecord copyWith({
+    DateTime? since,
+    Cause? cause,
+    int? attempt,
+    int? nextId,
+    Object? pausedAt = _keep,
+    Object? endedAt = _keep,
+    Object? archivedAt = _keep,
+    bool? deleted,
+    Choices? choices,
+    List<LaunchRec>? launches,
+    List<TerminalRec>? terminals,
+    List<TurnRec>? turns,
+    List<AskRec>? asks,
+    List<HeldBatch>? batches,
+    List<CompactionRec>? compactions,
+    List<MoveRec>? moves,
+    List<PauseRec>? pauses,
+    List<InterruptionRec>? interruptions,
+  }) => AgentRecord(
+    since: since ?? this.since,
+    cause: cause ?? this.cause,
+    kind: kind,
+    attempt: attempt ?? this.attempt,
+    nextId: nextId ?? this.nextId,
+    pausedAt: identical(pausedAt, _keep)
+        ? this.pausedAt
+        : pausedAt as DateTime?,
+    endedAt: identical(endedAt, _keep) ? this.endedAt : endedAt as DateTime?,
+    archivedAt: identical(archivedAt, _keep)
+        ? this.archivedAt
+        : archivedAt as DateTime?,
+    deleted: deleted ?? this.deleted,
+    choices: choices ?? this.choices,
+    launches: launches ?? this.launches,
+    terminals: terminals ?? this.terminals,
+    turns: turns ?? this.turns,
+    asks: asks ?? this.asks,
+    batches: batches ?? this.batches,
+    compactions: compactions ?? this.compactions,
+    moves: moves ?? this.moves,
+    pauses: pauses ?? this.pauses,
+    interruptions: interruptions ?? this.interruptions,
+  );
+
+  /// Every record it holds, of every kind.
+  List<AgentRec> get records => [
+    ...launches,
+    ...terminals,
+    ...turns,
+    ...asks,
+    ...batches,
+    ...compactions,
+    ...moves,
+    ...pauses,
+    ...interruptions,
+  ];
+
+  /// What's stored of it: all but hc's word.
+  Map<String, Object?> toJson() => {
+    'since': since.toIso8601String(),
+    'cause': cause.toJson(),
+    'kind': kind.name,
+    'attempt': attempt,
+    'nextId': nextId,
+    'pausedAt': ?pausedAt?.toIso8601String(),
+    'endedAt': ?endedAt?.toIso8601String(),
+    'archivedAt': ?archivedAt?.toIso8601String(),
+    if (deleted) 'deleted': true,
+    if (choices.toJson().isNotEmpty) 'choices': choices.toJson(),
+    if (launches.isNotEmpty)
+      'launches': [for (final it in launches) it.toJson()],
+    if (terminals.isNotEmpty)
+      'terminals': [for (final it in terminals) it.toJson()],
+    if (turns.isNotEmpty) 'turns': [for (final it in turns) it.toJson()],
+    if (asks.isNotEmpty) 'asks': [for (final it in asks) it.toJson()],
+    if (batches.isNotEmpty) 'batches': [for (final it in batches) it.toJson()],
+    if (compactions.isNotEmpty)
+      'compactions': [for (final it in compactions) it.toJson()],
+    if (moves.isNotEmpty) 'moves': [for (final it in moves) it.toJson()],
+    if (pauses.isNotEmpty) 'pauses': [for (final it in pauses) it.toJson()],
+    if (interruptions.isNotEmpty)
+      'interruptions': [for (final it in interruptions) it.toJson()],
+  };
+
+  /// The record [json] stored, as a restart restores it: its records and
+  /// their deadlines as stored, hc's word unknown until hc tells it.
+  static AgentRecord fromJson(Map<String, Object?> json) {
+    List<T> list<T>(String key, T Function(Map<String, Object?>) read) => [
+      for (final it in (json[key] as List?) ?? const [])
+        read((it! as Map).cast()),
+    ];
+    return AgentRecord(
+      since: DateTime.parse(json['since']! as String),
+      cause: Cause.fromJson((json['cause']! as Map).cast()),
+      kind: AgentKind.values.byName(json['kind']! as String),
+      attempt: json['attempt']! as int,
+      nextId: json['nextId']! as int,
+      pausedAt: _time(json['pausedAt']),
+      endedAt: _time(json['endedAt']),
+      archivedAt: _time(json['archivedAt']),
+      deleted: json['deleted'] == true,
+      choices: switch (json['choices']) {
+        final Map<Object?, Object?> choices => Choices.fromJson(
+          choices.cast(),
+        ),
+        _ => const Choices(),
+      },
+      launches: list('launches', LaunchRec.fromJson),
+      terminals: list('terminals', TerminalRec.fromJson),
+      turns: list('turns', TurnRec.fromJson),
+      asks: list('asks', AskRec.fromJson),
+      batches: list('batches', HeldBatch.fromJson),
+      compactions: list('compactions', CompactionRec.fromJson),
+      moves: list('moves', MoveRec.fromJson),
+      pauses: list('pauses', PauseRec.fromJson),
+      interruptions: list('interruptions', InterruptionRec.fromJson),
+    );
+  }
+
+  /// Everything it holds, hc's word too.
+  Map<String, Object?> toFullJson() => {
+    ...toJson(),
+    if (terminals.isNotEmpty)
+      'terminals': [for (final it in terminals) it.toFullJson()],
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is AgentRecord &&
+      jsonEncode(other.toFullJson()) == jsonEncode(toFullJson());
+
+  @override
+  int get hashCode => jsonEncode(toFullJson()).hashCode;
+
+  @override
+  String toString() => jsonEncode(toFullJson());
+}
+
+DateTime? _time(Object? value) => switch (value) {
+  final String at => DateTime.parse(at),
+  _ => null,
+};
+
+/// The state's fields on the wire (S156), as `ChatListRow` carries them:
+/// each derived from the record in one place, [AgentMachine.wireOf].
+/// hc's status, stop and Allow?s stay hc's, as they are.
+final class AgentWire {
+  const AgentWire({
+    required this.hadTerminal,
+    this.pausedAt,
+    this.pausing = false,
+    this.compactingSince,
+    this.resuming = false,
+    this.inPauseAll = false,
+    this.comingIn,
+    this.archivedAt,
+    this.interruption,
+    this.pick,
+  });
+
+  final bool hadTerminal;
+  final DateTime? pausedAt;
+  final bool pausing;
+  final DateTime? compactingSince;
+  final bool resuming;
+  final bool inPauseAll;
+  final ComingIn? comingIn;
+  final DateTime? archivedAt;
+  final Interruption? interruption;
+  final RunsOn? pick;
+
+  Map<String, Object?> toJson() => {
+    'hadTerminal': hadTerminal,
+    'pausedAt': pausedAt?.toIso8601String(),
+    'pausing': pausing,
+    'compactingSince': compactingSince?.toIso8601String(),
+    'resuming': resuming,
+    'inPauseAll': inPauseAll,
+    'comingIn': comingIn?.name,
+    'archivedAt': archivedAt?.toIso8601String(),
+    'interruption': interruption?.toJson(),
+    'pick': pick?.toJson(),
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is AgentWire && jsonEncode(other.toJson()) == jsonEncode(toJson());
+
+  @override
+  int get hashCode => jsonEncode(toJson()).hashCode;
+
+  @override
+  String toString() => jsonEncode(toJson());
+}
