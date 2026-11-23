@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/chat_model.dart';
 import '../model/links.dart';
 import '../model/page.dart';
 import '../model/project.dart';
@@ -27,6 +28,7 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
 import 'chat_links.dart';
+import 'chat_models.dart' show chatDecisionProvider, liveChatModelProvider;
 import 'decisions_state.dart';
 import 'find_field.dart';
 import 'list_groups.dart';
@@ -111,29 +113,146 @@ class ChatPages {
   );
 }
 
-/// Page [id] as the chat's list shows it, reading its thread while the
-/// list shows; null while the window has no row for it.
-final _listedPageProvider = Provider.autoDispose.family<ListedPage?, PageId>((
-  ref,
-  id,
+/// [page] as a list shows it, its latest version and its thread [view],
+/// and [standing], what of it waits.
+ListedPage _listedOf(
+  Ref ref,
+  AgentPage page,
+  AgentPageView? view,
+  PageStanding standing,
 ) {
-  final page = ref.watch(agentPageProvider(id));
-  if (page == null) return null;
-  final view = ref.watch(pageViewProvider(id)).value;
   final made = view?.thread
       .where((entry) => entry.kind == PageEntryKind.version)
       .lastOrNull;
   return ListedPage(
     page: page,
     at: made?.at ?? page.openedAt,
-    standing: ref.watch(pageStandingProvider(id)),
+    standing: standing,
     agent: ref.watch(agentNameProvider(page.chat)),
+  );
+}
+
+/// Page [id] as a list shows it, as whoever holds it has it
+/// ([heldPageProvider], A138): its row, its version's time and what of it
+/// waits, its questions as that model holds them, so that the list is whole
+/// in its first frame, with no page's own view read. Null while no model
+/// the stream keeps current holds it, as one an archived chat holds alone,
+/// whose model, read once as it opened, would stand as it was then.
+final _heldListedPageProvider = Provider.autoDispose
+    .family<ListedPage?, PageId>((ref, id) {
+      final held = ref.watch(heldPageProvider(id));
+      if (held == null) return null;
+      final (:chat, state: ChatPageState(:page, :view, :questions)) = held;
+      final asked = [
+        for (final question in questions)
+          ?ref.watch(chatDecisionProvider((chat, question))),
+      ];
+      return _listedOf(
+        ref,
+        page,
+        view,
+        PageStanding.of(
+          page,
+          view,
+          [for (final ChatDecision(:decision) in asked) decision],
+          toSend: notesToSendOn(page, view, [
+            for (final ChatDecision(:decision, :view) in asked)
+              (decision, view.thread),
+          ]),
+        ),
+      );
+    });
+
+/// Page [id] as a list shows it: as whoever holds it has it
+/// ([_heldListedPageProvider]); else, for a page no live model holds,
+/// reading its thread while the list shows, the one source of its standing,
+/// with the server's list's row. Null while the window has no row for it.
+final _listedPageProvider = Provider.autoDispose.family<ListedPage?, PageId>((
+  ref,
+  id,
+) {
+  if (ref.watch(_heldListedPageProvider(id)) case final listed?) {
+    return listed;
+  }
+  final page = ref.watch(agentPageProvider(id));
+  if (page == null) return null;
+  return _listedOf(
+    ref,
+    page,
+    ref.watch(pageViewProvider(id)).value,
+    ref.watch(pageStandingProvider(id)),
   );
 });
 
-/// Chat [id]'s list of pages: those it holds, by where each stands, then
-/// the others of its project, each the latest first, one with no time
-/// last; none its agent dropped (S83), until it brings it back.
+/// Page [id]'s row as every list reads it, from whoever holds it
+/// ([agentPageProvider]), for which chat's list, which project's and
+/// whether dropped.
+AgentPage? _rowOf(Ref ref, PageId id) => ref.watch(agentPageProvider(id));
+
+/// The pages chat [id] holds, which its agent hasn't dropped (S83), in no
+/// order: those its model holds (S166, A138), with or without the pages'
+/// rows, each as whoever holds it has it; none while that model is on its
+/// way. An archived chat's, whose model the stream doesn't keep, those of
+/// the pages' rows.
+final chatOwnPagesProvider = Provider.autoDispose
+    .family<List<ListedPage>, ChatId>(
+      (ref, id) => ref.watch(_ownPagesProvider(id)) ?? const [],
+    );
+
+/// [chatOwnPagesProvider], null while chat [id]'s model is on its way, for
+/// its list to wait on.
+final _ownPagesProvider = Provider.autoDispose
+    .family<List<ListedPage>?, ChatId>((ref, id) {
+      final archived = ref.watch(
+        chatsProvider.select(
+          (chats) =>
+              chats.value?.where((each) => each.id == id).firstOrNull?.archived,
+        ),
+      );
+      final Iterable<PageId>? ids = (archived ?? false)
+          ? [
+              for (final page
+                  in ref.watch(agentPagesProvider).value ?? const <AgentPage>[])
+                page.id,
+            ]
+          : ref
+                .watch(
+                  liveChatModelProvider(id).select((model) => model?.pages),
+                )
+                ?.keys;
+      if (ids == null) return null;
+      return [
+        for (final page in ids)
+          if (_rowOf(ref, page) case final row?
+              when row.chat == id && !row.dropped)
+            ?ref.watch(_listedPageProvider(page)),
+      ];
+    });
+
+/// How far the pages of chat [chat], or of a project, are read: on their
+/// way while a chat's model is ([chatOwnPagesProvider]), an archived
+/// one's and a project's as the pages' rows are.
+AsyncValue<void> _pagesReadingOf(WidgetRef ref, {ChatId? chat}) {
+  if (chat != null) {
+    final archived = ref.watch(
+      chatsProvider.select(
+        (chats) =>
+            chats.value?.where((each) => each.id == chat).firstOrNull?.archived,
+      ),
+    );
+    if (!(archived ?? false)) {
+      return ref.watch(_ownPagesProvider(chat)) == null
+          ? const AsyncLoading()
+          : const AsyncData(null);
+    }
+  }
+  return ref.watch(agentPagesProvider.select(readingOf));
+}
+
+/// Chat [id]'s list of pages: those it holds, by where each stands, as its
+/// model holds them ([chatOwnPagesProvider]), then the others of its
+/// project, each the latest first, one with no time last; none its agent
+/// dropped (S83), until it brings it back.
 final chatPagesProvider = Provider.autoDispose.family<ChatPages, ChatId>((
   ref,
   id,
@@ -144,15 +263,12 @@ final chatPagesProvider = Provider.autoDispose.family<ChatPages, ChatId>((
       (chats) => chats.value?.where((each) => each.id == id).firstOrNull,
     ),
   );
-  final own = [
-    for (final page in pages)
-      if (page.chat == id && !page.dropped)
-        ?ref.watch(_listedPageProvider(page.id)),
-  ];
+  final own = ref.watch(chatOwnPagesProvider(id));
   final ProjectId? project = chat?.projectId ?? own.firstOrNull?.page.project;
   final others = [
     for (final page in pages)
-      if (page.chat != id && page.project == project && !page.dropped)
+      if (_rowOf(ref, page.id) case final row?
+          when row.chat != id && row.project == project && !row.dropped)
         ?ref.watch(_listedPageProvider(page.id)),
   ];
   return ChatPages(own: _byStanding(own), others: _latestFirst(others));
@@ -169,7 +285,8 @@ final projectPagesProvider = Provider.autoDispose.family<ChatPages, ProjectId>((
   return ChatPages(
     own: _byStanding([
       for (final page in pages)
-        if (page.project == id && !page.dropped)
+        if (_rowOf(ref, page.id) case final row?
+            when row.project == id && !row.dropped)
           ?ref.watch(_listedPageProvider(page.id)),
     ]),
     others: const [],
@@ -823,14 +940,15 @@ class ChatPagesList extends HookConsumerWidget {
     // The device's style, whatever frame its window takes; the look the
     // frame's.
     final style = ref.watch(pagesStyleProvider(ref.watch(onPhoneProvider)));
-    // The pages as the server lists them, until they come.
+    final chat = this.chat;
+    // The chat's pages as its model holds them, a project's as the server
+    // lists them, until they come.
     final pagesWait = waitOf(
-      ref.watch(agentPagesProvider.select(readingOf)),
+      _pagesReadingOf(ref, chat: chat),
       reading: 'Reading the pages',
       failed: "Couldn't read the pages",
       again: () => ref.invalidate(agentPagesProvider),
     );
-    final chat = this.chat;
     final othersOpen = useState(false);
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     final ofChat = chats.where((each) => each.id == chat).firstOrNull;

@@ -14,6 +14,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/machine_foot.dart';
 import 'package:ruddr_flutter/src/shell/on_its_way.dart';
 import 'package:ruddr_flutter/src/shell/out_of_reach.dart';
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show PageBar;
 import 'package:ruddr_flutter/src/shell/project_work.dart';
 import 'package:ruddr_flutter/src/shell/status_bar.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
@@ -22,6 +23,7 @@ import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import '../support/app.dart';
 import '../support/avatars.dart';
 import '../support/calls.dart' show containerOf;
+import '../support/decision_fixtures.dart' show DecisionsPage;
 import '../support/decisions_view.dart';
 import '../support/decisions_view_fixtures.dart';
 import '../support/fixtures.dart';
@@ -82,10 +84,13 @@ Color statusBarGround(WidgetTester tester) => tester
     )
     .color!;
 
-/// Opens the decisions page beside the chat, as its card does, and lets
-/// [time] pass.
-Future<void> openPageHeld(WidgetTester tester, Duration time) async {
-  containerOf(tester).read(sidePanelProvider.notifier).openPage(PagesPage.id);
+/// Opens [page] beside the chat, as its card does, and lets [time] pass.
+Future<void> openPageHeld(
+  WidgetTester tester,
+  PageId page,
+  Duration time,
+) async {
+  containerOf(tester).read(sidePanelProvider.notifier).openPage(page);
   await tester.pump();
   await tester.pump(time);
 }
@@ -629,33 +634,50 @@ void main() {
     },
   );
 
+  // A page of an archived chat, which no chat's model holds, waits for
+  // its own view (A132); one a model holds opens from it (A138).
   group(
-    "Given Design pages holding the decisions page, the server holding the page's view,",
+    "Given Brief, archived, holding herdr's Projects page, which no chat's model holds, and the server holding the page's view,",
     () {
       late FakeBackend backend;
 
       setUp(() {
         final held = Completer<void>();
         addTearDown(() => held.isCompleted ? null : held.complete());
-        backend = PagesPage.backend()..pageViewHeld = held.future;
+        backend = HerdrPages.backend()
+          ..chats = [
+            for (final chat in DecisionsPage.chats)
+              chat.id == DecisionsPage.brief.id
+                  ? chat.copyWith(archivedAt: DateTime(2026, 11, 6, 9))
+                  : chat,
+          ]
+          ..pageViewHeld = held.future;
       });
 
-      testWidgets('when the page opens beside the chat and 400 ms pass, '
+      testWidgets('when the page opens beside Design pages and 400 ms pass, '
           'then no face stands over it.', (tester) async {
         await startWithPage(tester, backend, FakePageWeb());
 
-        await openPageHeld(tester, const Duration(milliseconds: 400));
+        await openPageHeld(
+          tester,
+          HerdrPages.projects.id,
+          const Duration(milliseconds: 400),
+        );
 
         expect(inPage(find.byType(OnItsWayFace)), findsNothing);
       });
 
       testWidgets(
-        'when the page opens beside the chat and 600 ms pass, '
-        "then Design pages' face stands over it, working, over \"Reading the page\".",
+        'when the page opens beside Design pages and 600 ms pass, '
+        "then Brief's face stands over it, working, over \"Reading the page\".",
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
 
-          await openPageHeld(tester, const Duration(milliseconds: 600));
+          await openPageHeld(
+            tester,
+            HerdrPages.projects.id,
+            const Duration(milliseconds: 600),
+          );
 
           final face = inPage(find.byType(OnItsWayFace));
           expect(
@@ -677,7 +699,42 @@ void main() {
                   )
                   .join('; '),
             ),
-            (says: 1, whose: 'Design pages, working'),
+            (says: 1, whose: 'Brief, working'),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Design pages holding the decisions page, and the server holding the page's own view,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        final held = Completer<void>();
+        addTearDown(() => held.isCompleted ? null : held.complete());
+        backend = PagesPage.backend()..pageViewHeld = held.future;
+      });
+
+      testWidgets(
+        'when the page opens beside the chat and 600 ms pass, '
+        "then it stands at once from the chat's model, at v1, with no face over it.",
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+
+          await openPageHeld(
+            tester,
+            PagesPage.id,
+            const Duration(milliseconds: 600),
+          );
+
+          expect(
+            (
+              version: inPage(find.text('v1')).evaluate().length,
+              face: inPage(find.byType(OnItsWayFace)).evaluate().length,
+            ),
+            (version: 1, face: 0),
           );
         },
       );
@@ -701,6 +758,73 @@ void main() {
           again: inPage(find.byTooltip('Try again')).evaluate().length,
         ),
         (failed: 1, again: 1),
+      );
+    },
+  );
+
+  group(
+    "Given Design pages holding the decisions page, and the server holding the pages' rows and the page's own view,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        final held = Completer<void>();
+        addTearDown(() => held.isCompleted ? null : held.complete());
+        backend = PagesPage.backend()
+          ..pagesHeld = held.future
+          ..pageViewHeld = held.future;
+      });
+
+      testWidgets(
+        "when its card's Open page is clicked and 600 ms pass, "
+        "then the page stands at once from the chat's model, its bar naming it and Design pages, at v1, with no face over it.",
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+
+          await tester.tap(find.text('Open page'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 600));
+
+          Finder inBar(String text) => find.descendant(
+            of: find.byType(PageBar),
+            matching: find.text(text),
+          );
+          expect(
+            (
+              title: inBar('Decisions page').evaluate().length,
+              chat: inBar('Design pages').evaluate().length,
+              version: inPage(find.text('v1')).evaluate().length,
+              face: inPage(find.byType(OnItsWayFace)).evaluate().length,
+            ),
+            (title: 1, chat: 1, version: 1, face: 0),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages holding the decisions page, which the server has no view of, '
+    "when the page opens beside the chat, the server comes to have its view, and \"Couldn't read the page\" is clicked, "
+    'then the page stands at v1, with no face over it.',
+    (tester) async {
+      final backend = PagesPage.backend();
+      final view = backend.pageViewOf(PagesPage.id)!;
+      backend.forgetPageView(PagesPage.id);
+      await startWithPage(tester, backend, FakePageWeb());
+      await openPageIn(tester);
+
+      backend.tellPage(PagesPage.id, view);
+      await deliver(tester);
+      await tester.tap(inPage(find.text("Couldn't read the page")));
+      await letPageSettle(tester);
+
+      expect(
+        (
+          version: inPage(find.text('v1')).evaluate().length,
+          face: inPage(find.byType(OnItsWayFace)).evaluate().length,
+        ),
+        (version: 1, face: 0),
       );
     },
   );

@@ -38,7 +38,9 @@ class ChatModel {
   /// they stand.
   final Map<DecisionId, ChatDecision> decisions;
 
-  /// The pages its [turn] holds, by a card or by a line, as they stand.
+  /// Its pages, as they stand: those its [turn] holds, by a card or by a
+  /// line, then every other page the chat holds that its agent hasn't
+  /// dropped (S166), whose cards stand above the turn.
   final Map<PageId, ChatPageState> pages;
 
   /// What you're writing in it, with what you staged; null for none yet.
@@ -185,7 +187,10 @@ final class ChatDecisionChanged extends ChatModelChange {
   final ChatDecision decision;
 }
 
-/// A page a chat's turn holds, as it stands now.
+/// One of a chat's model's pages, as it stands now: one the chat came to
+/// hold too (S166); and one that left it, dropped or taken by another
+/// chat, told once more, its row saying so, which then goes from the
+/// model unless its turn holds its card or a line.
 final class ChatPageChanged extends ChatModelChange {
   const ChatPageChanged(this.chat, this.page);
 

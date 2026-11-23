@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat_model.dart'
+    show ChatPageChanged, ChatPageState;
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
@@ -9,6 +13,7 @@ import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/app.dart';
+import '../support/decision_fixtures.dart' show DecisionsPage;
 import '../support/decision_panel.dart' show foldShown;
 import '../support/decisions_view.dart';
 import '../support/fixtures.dart';
@@ -16,7 +21,10 @@ import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/system.dart';
+import 'page_margin_test.dart' show n4Card;
+import 'page_one_margin_test.dart' show marginBackend, marginWeb;
 import 'page_questions_test.dart' show needOf;
+import 'page_resolve_note_test.dart' show resolveOf;
 import 'reopen_view_test.dart' show clickReopen;
 
 // A chat's pages from its header (design page 9, The chat's pages;
@@ -674,6 +682,284 @@ void main() {
       await openPages(tester);
 
       expect(headingsAndRows(tester), ['SETTLED', 'Decisions page · v1']);
+    },
+  );
+
+  // The list and the head's count come from the chat's model alone, whole
+  // in their first frame, with no page's own view read (A138).
+  group(
+    "Given Design pages holding the decisions page, at v2 with P9 open, and Where things stand, opened after it, its v2 earlier, with two notes open, its agent's reply the last word in the first, a server slow to read each page's own view, Design pages' Pages open, and Triage shown since,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        final held = Completer<void>();
+        addTearDown(() => held.isCompleted ? null : held.complete());
+        backend = HerdrPages.backend(stateThread: HerdrPages.stateReplied)
+          ..pageViewHeld = held.future;
+      });
+
+      testWidgets(
+        'when Design pages is opened again, '
+        'then its Pages list stands in its first frame with the decisions page and Where things stand under Waiting on you.',
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+          await openPages(tester);
+          await showChat(tester, ChatState.triage.id);
+
+          openChat(tester, PagesPage.chat.id);
+          await tester.pump();
+
+          expect(headingsAndRows(tester), [
+            'WAITING ON YOU',
+            'Decisions page · v2 · 1 question',
+            'Where things stand · v2 · 1 thread',
+            "herdr's other pages",
+          ]);
+        },
+      );
+
+      testWidgets('when Design pages is opened again, '
+          "then its header's Pages counts both pages in its first frame.", (
+        tester,
+      ) async {
+        await startWithPage(tester, backend, FakePageWeb());
+        await openPages(tester);
+        await showChat(tester, ChatState.triage.id);
+
+        openChat(tester, PagesPage.chat.id);
+        await tester.pump();
+
+        expect(
+          find.descendant(of: pagesButton, matching: find.text('2')),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('when Design pages is opened again, '
+          "then no page's own view has been read.", (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+        await openPages(tester);
+        await showChat(tester, ChatState.triage.id);
+
+        openChat(tester, PagesPage.chat.id);
+        await tester.pump();
+
+        expect(backend.watchedPages, isEmpty);
+      });
+    },
+  );
+
+  group(
+    "Given Design pages holding the decisions page, at v2 with P9 open, and Where things stand, opened after it, its v2 earlier, with two notes open, a server slow to read each page's own view, and Design pages' Pages open,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        final held = Completer<void>();
+        addTearDown(() => held.isCompleted ? null : held.complete());
+        backend = HerdrPages.backend()..pageViewHeld = held.future;
+      });
+
+      testWidgets(
+        "when Where things stand's agent replies in your first note, "
+        'then Where things stand moves to Waiting on you, after the decisions page.',
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+          await openPages(tester);
+
+          backend.tellPage(HerdrPages.state.id, HerdrPages.stateReplied);
+          await deliver(tester);
+          await letPageSettle(tester);
+
+          expect(headingsAndRows(tester), [
+            'WAITING ON YOU',
+            'Decisions page · v2 · 1 question',
+            'Where things stand · v2 · 1 thread',
+            "herdr's other pages",
+          ]);
+        },
+      );
+
+      testWidgets("when Where things stand's agent replies in your first note, "
+          'then its row moves from where it was drawn to another place.', (
+        tester,
+      ) async {
+        await startWithPage(tester, backend, FakePageWeb());
+        await openPages(tester);
+        final row = find.descendant(
+          of: pagesList,
+          matching: find.text(HerdrPages.state.file),
+        );
+        final from = tester.getTopLeft(row);
+
+        backend.tellPage(HerdrPages.state.id, HerdrPages.stateReplied);
+        await deliver(tester);
+        final started = tester.getTopLeft(row);
+        await letPageSettle(tester);
+        final settled = tester.getTopLeft(row);
+
+        expect(
+          (started: started, moved: settled != from),
+          (started: from, moved: true),
+        );
+      });
+
+      testWidgets("when Where things stand's agent replies in your first note, "
+          "then no page's own view has been read.", (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+        await openPages(tester);
+
+        backend.tellPage(HerdrPages.state.id, HerdrPages.stateReplied);
+        await deliver(tester);
+        await letPageSettle(tester);
+
+        expect(backend.watchedPages, isEmpty);
+      });
+    },
+  );
+
+  group(
+    "Given Design pages holding the decisions page, at v2 with P9 open, and Where things stand, opened after it, its v2 earlier, with two notes open, and a server slow to list the pages' rows,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        final held = Completer<void>();
+        addTearDown(() => held.isCompleted ? null : held.complete());
+        backend = HerdrPages.backend()..pagesHeld = held.future;
+      });
+
+      testWidgets(
+        'when Pages is clicked and 600 ms pass, '
+        "then the side panel's Pages lists the decisions page under Waiting on you and Where things stand under Answered, from the chat's model.",
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+
+          await tester.tap(pagesButton);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 600));
+
+          expect(headingsAndRows(tester), [
+            'WAITING ON YOU',
+            'Decisions page · v2 · 1 question',
+            'ANSWERED',
+            'Where things stand · v2 · 2 threads wait on Design pages',
+          ]);
+        },
+      );
+    },
+  );
+
+  // An archived chat's model is read once as it opens, and the stream
+  // keeps it no longer: its list reads what stands now (A138).
+  testWidgets(
+    "Given Design pages, archived, open with the decisions page at v1, P9 and P10 open, and n4 its agent's reply its last word, "
+    'when n4 is resolved from its card and Back to Pages is clicked twice, '
+    'then the decisions page waits on you for its two questions alone.',
+    (tester) async {
+      final backend = marginBackend()
+        ..chats = [
+          for (final chat in DecisionsPage.chats)
+            chat.id == PagesPage.chat.id
+                ? chat.copyWith(archivedAt: DateTime(2026, 11, 6, 9))
+                : chat,
+        ];
+      await startWithPage(tester, backend, marginWeb());
+      await openPageExpanded(tester);
+      await openThreads(tester);
+
+      await tester.tap(n4Card);
+      await letPageSettle(tester);
+      await tester.tap(resolveOf(n4Card));
+      await letPageSettle(tester);
+      await tester.tap(backToPages);
+      await letPageSettle(tester);
+      await tester.tap(backToPages);
+      await letPageSettle(tester);
+
+      expect(headingsAndRows(tester), [
+        'WAITING ON YOU',
+        'Decisions page · v1 · 2 questions',
+      ]);
+    },
+  );
+
+  // A page is resolved once, for every list that shows it: as the live
+  // model of the chat it names has it, else a live model whose turn holds
+  // it (A138's round 4).
+  testWidgets(
+    "Given Design pages holding the decisions page, Brief holding Where things stand and its Projects page, and the Projects page moving to Design pages, whose model has it as its own while Brief's and the server's list still have it as Brief's, "
+    "when Design pages' Pages is opened and herdr's other pages opened, "
+    'then the Projects page is listed once.',
+    (tester) async {
+      final backend = HerdrPages.backend()
+        ..agentPages = [
+          HerdrPages.decisions,
+          HerdrPages.state.copyWith(chat: DecisionsPage.brief.id),
+          HerdrPages.projects,
+          HerdrPages.offline,
+        ];
+      await startWithPage(tester, backend, FakePageWeb());
+      backend.tellModels(
+        ChatPageChanged(
+          PagesPage.chat.id,
+          ChatPageState(
+            HerdrPages.projects.copyWith(chat: PagesPage.chat.id),
+            view: HerdrPages.projectsView,
+          ),
+        ),
+      );
+      await letPageSettle(tester);
+
+      await openPages(tester);
+      await tester.tap(herdrsOtherPages);
+      await letPageSettle(tester);
+
+      expect(
+        pagesListed(tester).where((text) => text == 'Projects · v1').length,
+        1,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the decisions page, at v2 with P9 open, moved from Design pages to Brief, archived, its card still in Design pages' chat, and the decisions slow to come, "
+    "when Design pages' Pages is opened and herdr's other pages opened, "
+    "then the decisions page is listed under Brief as Design pages' model has it, its question waiting on you.",
+    (tester) async {
+      final decisions = Completer<void>();
+      addTearDown(() => decisions.isCompleted ? null : decisions.complete());
+      final backend = HerdrPages.backend()
+        ..chats = [
+          for (final chat in DecisionsPage.chats)
+            chat.id == DecisionsPage.brief.id
+                ? chat.copyWith(archivedAt: DateTime(2026, 11, 6, 9))
+                : chat,
+        ]
+        ..agentPages = [
+          HerdrPages.decisions.copyWith(chat: DecisionsPage.brief.id),
+          HerdrPages.state,
+          HerdrPages.projects,
+          HerdrPages.offline,
+        ]
+        ..decisionsHeld = decisions.future;
+      await startWithPage(tester, backend, FakePageWeb());
+
+      await openPages(tester);
+      await tester.tap(herdrsOtherPages);
+      await letPageSettle(tester);
+
+      expect(
+        pagesListed(
+          tester,
+        ).skip(pagesListed(tester).indexOf("herdr's other pages")),
+        containsAllInOrder([
+          "herdr's other pages",
+          'Brief',
+          'Decisions page · v2 · 1 question',
+        ]),
+      );
     },
   );
 }

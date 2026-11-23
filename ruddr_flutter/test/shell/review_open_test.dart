@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/menu_toast.dart';
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show PagePane;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/toast.dart';
@@ -171,6 +172,86 @@ void main() {
 
         expect(pagesListed(tester), contains('Review picker · Review'));
       });
+    },
+  );
+
+  group(
+    "Given the review its agent opened, its card in Design pages' chat, and a server slow to list the pages' rows,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        final rows = Completer<void>();
+        addTearDown(() => rows.isCompleted ? null : rows.complete());
+        backend = ReviewPage.backend()..pagesHeld = rows.future;
+      });
+
+      testWidgets(
+        "when the chat's Pages is opened and the review's row is clicked, "
+        'then the review opens as a review, its list showing, and no page in its place.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openPages(tester);
+
+          await tester.tap(
+            find.descendant(
+              of: pagesList,
+              matching: find.text('Review picker · Review'),
+            ),
+          );
+          await letPageSettle(tester);
+
+          expect(
+            (
+              list: reviewList.evaluate().length,
+              page: find.byType(PagePane).evaluate().length,
+            ),
+            (list: 1, page: 0),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Design pages' Pages open, the server's list of the pages' rows read once, then dropped and held from listing them again, "
+    'when its agent opens the review, and its row is clicked in Pages before the list comes again, '
+    'then the review opens as a review, its list showing, and no page in its place.',
+    (tester) async {
+      final drop = Completer<void>();
+      final recovered = Completer<void>();
+      addTearDown(() {
+        if (!drop.isCompleted) drop.complete();
+        if (!recovered.isCompleted) recovered.complete();
+      });
+      final backend = RecoveringPages(
+        drop: drop.future,
+        recovered: recovered.future,
+      );
+      await startWithReview(tester, backend);
+      await openPages(tester);
+      drop.complete();
+      await letPageSettle(tester);
+      await tester.pump(const Duration(seconds: 1));
+
+      await backend.openReview(ReviewPage.chat.id);
+      await letPageSettle(tester);
+      await tester.tap(
+        find.descendant(
+          of: pagesList,
+          matching: find.text('Review picker · Review'),
+        ),
+      );
+      await letPageSettle(tester);
+
+      expect(
+        (
+          watches: backend.rowWatches,
+          list: reviewList.evaluate().length,
+          page: find.byType(PagePane).evaluate().length,
+        ),
+        (watches: 2, list: 1, page: 0),
+      );
     },
   );
 

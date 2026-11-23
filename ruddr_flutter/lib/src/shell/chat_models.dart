@@ -42,6 +42,28 @@ final chatModelProvider = Provider.autoDispose.family<ChatModel?, ChatId>(
   (ref, chat) => ref.watch(chatModelsProvider.select((models) => models[chat])),
 );
 
+/// The models the stream keeps current, by their chats: the store's, but
+/// an archived chat's, read once as it opens, whose pages and decisions
+/// stand as they did then (A138).
+final liveChatModelsProvider = Provider<Map<ChatId, ChatModel>>((ref) {
+  final models = ref.watch(chatModelsProvider);
+  final store = ref.read(chatModelsProvider.notifier);
+  return models.keys.every(store._listed.contains)
+      ? models
+      : {
+          for (final MapEntry(:key, :value) in models.entries)
+            if (store._listed.contains(key)) key: value,
+        };
+});
+
+/// [chat]'s model while the stream keeps it current
+/// ([liveChatModelsProvider]); null while it doesn't, as for an archived
+/// chat.
+final liveChatModelProvider = Provider.autoDispose.family<ChatModel?, ChatId>(
+  (ref, chat) =>
+      ref.watch(liveChatModelsProvider.select((models) => models[chat])),
+);
+
 /// Where you left a chat (L191): the part of its thread its view drew from
 /// its top down, as a page, its turn's items too, and where the view stood.
 @immutable
@@ -235,11 +257,23 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
           ),
         );
       case ChatPageChanged(:final chat, :final page):
-        _change(
-          chat,
-          (model) =>
-              model.copyWith(pages: {...model.pages, page.page.id: page}),
-        );
+        _change(chat, (model) {
+          final id = page.page.id;
+          // One of the chat's own that left it, dropped or taken by
+          // another, told once more, goes unless its turn holds its card
+          // or a line (S166). One the turn is about to hold comes before
+          // what holds it, and stays.
+          final left =
+              _isOwn(chat, model.pages[id]) &&
+              !_isOwn(chat, page) &&
+              !_turnHolds(model.turn, id);
+          if (!left) {
+            return model.copyWith(pages: {...model.pages, id: page});
+          }
+          final held = model.copyWith(pages: {...model.pages}..remove(id));
+          _letGo(chat, model.copyWith(pages: {...model.pages, id: page}), held);
+          return held;
+        });
       case ChatStateChanged(:final chat, state: final changed):
         _change(chat, (model) => model.copyWith(state: changed));
       case ChatThreadsChanged(:final chat, :final threads):
@@ -360,11 +394,29 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     );
   }
 
-  /// [model] with the decisions and pages its turn no longer holds let go:
-  /// a model's are exactly its turn's.
+  /// Whether [held] is a page [chat] holds, which its agent hasn't
+  /// dropped, as its row last told says (S166).
+  static bool _isOwn(ChatId chat, ChatPageState? held) =>
+      held != null && held.page.chat == chat && !held.page.dropped;
+
+  /// Whether [turn] holds a card or a line of page [id].
+  static bool _turnHolds(ThreadPage turn, PageId id) => turn.items.any(
+    (item) => switch (item) {
+      PageCard(:final page) || PageLine(:final page) => page == id,
+      _ => false,
+    },
+  );
+
+  /// [model] with the decisions and pages it no longer holds let go: a
+  /// model's are its turn's, then every page its chat holds that its agent
+  /// hasn't dropped, as their rows last told say, and their questions
+  /// (S166).
   static ChatModel _held(ChatModel model) {
     final decisions = <DecisionId>{};
-    final pages = <PageId>{};
+    final pages = <PageId>{
+      for (final MapEntry(:key, :value) in model.pages.entries)
+        if (_isOwn(model.chat, value)) key,
+    };
     for (final item in model.turn.items) {
       switch (item) {
         case DecisionCard(:final decision) || DecisionLine(:final decision):

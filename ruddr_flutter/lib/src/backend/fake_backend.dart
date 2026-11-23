@@ -509,15 +509,18 @@ class FakeBackend implements Backend {
   }
 
   /// The decisions [items] hold, by a card or a line, and those asked on
-  /// the pages they hold, as they stand: each with its view, or with one
-  /// made of its row where none is set.
-  Map<DecisionId, ChatDecision> _decisionsIn(List<ThreadItem> items) {
+  /// [pages], as they stand: each with its view, or with one made of its
+  /// row where none is set.
+  Map<DecisionId, ChatDecision> _decisionsIn(
+    List<ThreadItem> items,
+    Map<PageId, ChatPageState> pages,
+  ) {
     final ids = <DecisionId>{
       for (final item in items)
         if (item
             case DecisionCard(:final decision) || DecisionLine(:final decision))
           decision,
-      for (final page in _pagesIn(items).values) ...page.questions,
+      for (final page in pages.values) ...page.questions,
     };
     return {
       for (final id in ids)
@@ -531,39 +534,48 @@ class FakeBackend implements Backend {
     };
   }
 
-  /// The pages [items] hold, by a card or a line, as they stand.
-  Map<PageId, ChatPageState> _pagesIn(List<ThreadItem> items) {
+  /// The pages [items] hold, by a card or a line, then, for chat [of]'s
+  /// model, every other page that chat holds that its agent hasn't dropped,
+  /// in the order they were opened (S166), as they stand.
+  Map<PageId, ChatPageState> _pagesIn(List<ThreadItem> items, {ChatId? of}) {
     final ids = <PageId>{
       for (final item in items)
         if (item case PageCard(:final page) || PageLine(:final page)) page,
+      if (of != null)
+        for (final page in _pages)
+          if (page.chat == of && !page.dropped) page.id,
     };
     return {
       for (final id in ids)
         if (_pages.where((each) => each.id == id).firstOrNull case final page?)
-          id: ChatPageState(
-            page,
-            view: _pageViews[id],
-            questions: [
-              for (final decision in _decisions)
-                if (decision.open &&
-                    decision.onPage &&
-                    decision.project == page.project &&
-                    decision.topic == page.topic)
-                  decision.id,
-            ],
-            review: page.review ? _reviews[id] : null,
-          ),
+          id: _pageStateOf(page),
     };
   }
+
+  /// [page] as a chat's model holds it: its view, every decision asked on
+  /// it, open or not, as the server's holds them, and a review's head.
+  ChatPageState _pageStateOf(AgentPage page) => ChatPageState(
+    page,
+    view: _pageViews[page.id],
+    questions: [
+      for (final decision in _decisions)
+        if (decision.onPage &&
+            decision.project == page.project &&
+            decision.topic == page.topic)
+          decision.id,
+    ],
+    review: page.review ? _reviews[page.id] : null,
+  );
 
   /// [chat]'s model as the server keeps it now.
   ChatModel modelOf(ChatId chat) {
     final turn = turnOf(chat);
+    final pages = _pagesIn(turn.items, of: chat);
     return ChatModel(
       chat: chat,
       turn: turn,
-      decisions: _decisionsIn(turn.items),
-      pages: _pagesIn(turn.items),
+      decisions: _decisionsIn(turn.items, pages),
+      pages: pages,
       draft: _drafts[chat],
       map: chatMaps[chat],
       state: _states[chat],
@@ -693,7 +705,8 @@ class FakeBackend implements Backend {
     tellHeld = (chat) {
       final (decisions, pages) = told[chat] ?? (const {}, const {});
       final turn = turnOf(chat);
-      final now = (_decisionsIn(turn.items), _pagesIn(turn.items));
+      final heldPages = _pagesIn(turn.items, of: chat);
+      final now = (_decisionsIn(turn.items, heldPages), heldPages);
       for (final MapEntry(key: id, value: held) in now.$1.entries) {
         final was = decisions[id];
         if (was == null ||
@@ -710,6 +723,16 @@ class FakeBackend implements Backend {
             !identical(was.review, held.review) ||
             !listEquals(was.questions, held.questions)) {
           listener.add(ChatPageChanged(chat, held));
+        }
+      }
+      // One of its own that left it, dropped or taken by another chat, is
+      // told once more, its row saying so (S166).
+      for (final MapEntry(key: id, value: was) in pages.entries) {
+        if (now.$2.containsKey(id)) continue;
+        if (was.page.chat != chat || was.page.dropped) continue;
+        if (_pages.where((each) => each.id == id).firstOrNull
+            case final page?) {
+          listener.add(ChatPageChanged(chat, _pageStateOf(page)));
         }
       }
       told[chat] = now;
@@ -790,10 +813,11 @@ class FakeBackend implements Backend {
   Future<ChatHistory> history(ChatId chat, String before) async {
     (historyRead[chat] ??= []).add(before);
     final read = await page(chat, before: before);
+    final pages = _pagesIn(read.items);
     return ChatHistory(
       read,
-      decisions: _decisionsIn(read.items),
-      pages: _pagesIn(read.items),
+      decisions: _decisionsIn(read.items, pages),
+      pages: pages,
     );
   }
 
@@ -3953,10 +3977,26 @@ class FakeBackend implements Backend {
 
   @override
   Stream<List<AgentPage>> watchAgentPages() => Stream.multi((listener) {
-    listener.add(_pages);
-    final changes = _pageChanges.stream.listen(listener.add);
-    listener.onCancel = changes.cancel;
+    StreamSubscription<List<AgentPage>>? changes;
+    var cancelled = false;
+    listener.onCancel = () {
+      cancelled = true;
+      return changes?.cancel();
+    };
+    void start() {
+      if (cancelled) return;
+      listener.add(_pages);
+      changes = _pageChanges.stream.listen(listener.add);
+    }
+
+    final held = pagesHeld;
+    if (held == null) return start();
+    unawaited(held.then((_) => start()));
   });
+
+  /// What every watch of the pages' rows waits for, while it's set, before
+  /// the server lists them, as from a slow server.
+  Future<void>? pagesHeld;
 
   /// The pages as the server lists them now.
   List<AgentPage> get agentPages => _pages;

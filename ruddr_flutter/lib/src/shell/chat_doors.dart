@@ -10,7 +10,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
-import '../model/page.dart';
 import '../model/project.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -21,6 +20,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_or_none.dart';
 import '../widgets/tip.dart';
+import 'chat_pages.dart' show chatOwnPagesProvider, projectPagesProvider;
 import 'chat_threads.dart';
 import 'decisions_state.dart';
 import 'list_groups.dart';
@@ -38,10 +38,10 @@ import 'window_keys.dart' show Keys;
 /// Chat [ChatId]'s door to [PanelKind] (navigation.md, *One door per
 /// kind*): how many of what it holds wait on you, as its count says, or
 /// null while the chat has none of it, and so no door to it. Pages counts
-/// the chat's pages under Waiting on you in its list ([PageStanding]):
-/// with a question or a thread waiting on you, or notes of yours to send;
-/// a chat with artifacts or an open live page and no page has it too,
-/// counting none;
+/// the chat's pages under Waiting on you in its list ([PageStanding]), as
+/// its model holds them ([chatOwnPagesProvider]): with a question or a
+/// thread waiting on you, or notes of yours to send; a chat with artifacts
+/// or an open live page and no page has it too, counting none;
 /// Decisions, its decisions and its team's waiting on you, Not blocking
 /// ones and a page's questions among them. Threads, its threads waiting
 /// on you, once it has one, as Pages and Decisions: a thread from nothing
@@ -70,8 +70,11 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
         final live = ref.watch(
           livePagesProvider.select((pages) => pages.of(chat).isNotEmpty),
         );
-        return _pagesWaiting(ref, (page) => page.chat == chat) ??
-            (artifacts || live ? 0 : null);
+        final own = ref.watch(chatOwnPagesProvider(chat));
+        if (own.isEmpty) return artifacts || live ? 0 : null;
+        return own
+            .where((listed) => listed.standing.standing == Standing.waiting)
+            .length;
       case PanelKind.decisions:
         final decisions = ref.watch(chatDecisionsProvider(chat));
         if (decisions.isEmpty) return null;
@@ -87,27 +90,13 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
 );
 
 /// How many of project [ProjectId]'s pages wait on you, as its Pages view's
-/// row counts them, as a chat's door counts its own (L121).
+/// row counts them, under Waiting on you in its list, as a chat's door
+/// counts its own (L121).
 final projectPagesWaitingProvider = Provider.autoDispose.family<int, ProjectId>(
-  (ref, project) => _pagesWaiting(ref, (page) => page.project == project) ?? 0,
+  (ref, project) =>
+      ref.watch(projectPagesProvider(project)).own[Standing.waiting]?.length ??
+      0,
 );
-
-/// How many of the pages [holds] takes wait on you, under Waiting on you
-/// in their list ([PageStanding]); null while it takes none. One its agent
-/// dropped left its list (S83).
-int? _pagesWaiting(Ref ref, bool Function(AgentPage page) holds) {
-  final pages = ref.watch(agentPagesProvider).value ?? const <AgentPage>[];
-  var any = false;
-  var waiting = 0;
-  for (final page in pages) {
-    if (!holds(page) || page.dropped) continue;
-    any = true;
-    if (ref.watch(pageStandingProvider(page.id)).standing == Standing.waiting) {
-      waiting++;
-    }
-  }
-  return any ? waiting : null;
-}
 
 /// Chat [chat]'s doors, as its header ends in them, and with [phone] the
 /// phone's doors row: one for each kind the chat has, Pages, Decisions

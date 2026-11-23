@@ -2,9 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/chat.dart' show ChatId;
+import '../model/chat_model.dart' show ChatModel, ChatPageState;
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
+import 'chat_models.dart' show liveChatModelsProvider;
 import 'decisions_state.dart';
 import 'list_groups.dart';
 import 'page_web.dart';
@@ -13,20 +16,81 @@ import 'page_web.dart';
 // the app*): each one's row and view, its questions, what it read of each
 // as it showed it, and what changed between its versions as rendered.
 
-/// Page [id]'s row as the server lists it now; null while it lists none.
-final agentPageProvider = Provider.autoDispose.family<AgentPage?, PageId>(
-  (ref, id) => ref.watch(
-    agentPagesProvider.select(
-      (pages) => pages.value?.where((page) => page.id == id).firstOrNull,
-    ),
-  ),
+/// A page as the live chat model that holds it has it: that model's chat,
+/// and the page as it stands there.
+typedef HeldPage = ({ChatId chat, ChatPageState state});
+
+/// Page [id] as whoever holds it has it (A138), the one resolution every
+/// reader of a page takes, the pane, a chat's list, its Others and Projects'
+/// count alike: the page's own chat's live model, whose copy names that
+/// chat as the page's; else a live model whose turn holds it; none while no
+/// live model holds it, when the page's own read and the server's list
+/// answer for it. Two models that each name their own chat, as a page moves
+/// between them, give every reader the same one.
+final heldPageProvider = Provider.autoDispose.family<HeldPage?, PageId>(
+  (ref, id) =>
+      ref.watch(liveChatModelsProvider.select((models) => _heldOf(models, id))),
 );
 
-/// Page [id]'s latest version as its panel shows it, with its thread, read
+/// Page [id] as [models] hold it: its own chat's, else another's whose
+/// turn holds it; none while none does.
+HeldPage? _heldOf(Map<ChatId, ChatModel> models, PageId id) {
+  HeldPage? another;
+  for (final MapEntry(key: chat, value: model) in models.entries) {
+    final held = model.pages[id];
+    if (held == null) continue;
+    if (held.page.chat == chat) return (chat: chat, state: held);
+    another ??= (chat: chat, state: held);
+  }
+  return another;
+}
+
+/// Page [id]'s row, from whoever holds the page ([heldPageProvider]),
+/// whenever a live model does, which the server keeps current (S166); the
+/// server's list's only for a page no live model holds, null while it lists
+/// none. So a page opened from a chat's Pages or its card opens as what it
+/// is, a review as a review, with its title and its chat, whatever the list
+/// has come to.
+final agentPageProvider = Provider.autoDispose.family<AgentPage?, PageId>((
+  ref,
+  id,
+) {
+  final held = ref.watch(
+    heldPageProvider(id).select((held) => held?.state.page),
+  );
+  return held ??
+      ref.watch(
+        agentPagesProvider.select(
+          (pages) => pages.value?.where((page) => page.id == id).firstOrNull,
+        ),
+      );
+});
+
+/// Page [id]'s latest version as its pane shows it, with its thread: as
+/// whoever holds it has it ([heldPageProvider]), until the page's own read
+/// comes ([_pageViewReadProvider]), which then takes over, failed too; so
+/// that a pane opens whole, as the list does, whether or not the pages'
+/// rows have come (A138). On its way while neither has it.
+final pageViewProvider = Provider.autoDispose
+    .family<AsyncValue<AgentPageView>, PageId>((ref, id) {
+      final read = ref.watch(_pageViewReadProvider(id));
+      if (read.hasValue || read.hasError) return read;
+      final held = ref.watch(
+        heldPageProvider(id).select((held) => held?.state.view),
+      );
+      return held == null ? read : AsyncData(held);
+    });
+
+/// Reads page [id]'s own view again, as Try again does once its read
+/// failed ([pageViewProvider]).
+void readPageViewAgain(WidgetRef ref, PageId id) =>
+    ref.invalidate(_pageViewReadProvider(id));
+
+/// Page [id]'s own read of its latest version, with its thread, read
 /// again when its row tells of a new version, which comes only on a new
 /// watch: until it comes, the last one stays. A page the server refuses
 /// fails it, and it stays failed.
-final pageViewProvider = StreamProvider.autoDispose
+final _pageViewReadProvider = StreamProvider.autoDispose
     .family<AgentPageView, PageId>((ref, id) {
       ref.watch(agentPageProvider(id).select((page) => page?.latestVersion));
       return ref.watch(backendProvider).watchAgentPage(id);
@@ -212,6 +276,38 @@ class PageStanding {
     this.threadsOnAgent = 0,
   });
 
+  /// What of [page] waits, as [view], its latest version with its thread,
+  /// and [questions], those asked on it, have it, with [toSend] of your
+  /// notes waiting to be sent ([notesToSendOn]): its open questions by whom
+  /// each waits on, and its open threads by whose word is the last, one
+  /// with words of yours waiting to be sent counted with those alone. A
+  /// page's list reads them from its chat's model (A138), its open pane
+  /// from what it reads.
+  factory PageStanding.of(
+    AgentPage page,
+    AgentPageView? view,
+    Iterable<Decision> questions, {
+    required int toSend,
+  }) {
+    var threads = 0;
+    var threadsOnAgent = 0;
+    for (final note in view?.notes ?? const <PageNote>[]) {
+      if (!note.open || note.waitsOn(page)) continue;
+      if (note.repliedLast) {
+        threads++;
+      } else {
+        threadsOnAgent++;
+      }
+    }
+    return PageStanding(
+      questions: questions.where((question) => question.onYou).length,
+      toSend: toSend,
+      threads: threads,
+      questionsOnAgent: questions.where((question) => question.onAgent).length,
+      threadsOnAgent: threadsOnAgent,
+    );
+  }
+
   /// How many of its questions wait on you.
   final int questions;
 
@@ -252,35 +348,20 @@ class PageStanding {
       Object.hash(questions, toSend, threads, questionsOnAgent, threadsOnAgent);
 }
 
-/// What of page [id] waits, by kind, and so where it stands: its open
-/// questions by whom each waits on, your notes to send, and its open
-/// threads by whose word is the last, one with words of yours waiting to be
-/// sent counted with those alone.
+/// What of page [id] waits, by kind, and so where it stands
+/// ([PageStanding.of]), as its open pane reads it: its version and its
+/// thread as it read them, its questions as the decisions list them.
 final pageStandingProvider = Provider.autoDispose.family<PageStanding, PageId>((
   ref,
   id,
 ) {
   final page = ref.watch(agentPageProvider(id));
   if (page == null) return const PageStanding();
-  final questions = ref.watch(pageQuestionsProvider(id));
-  final notes =
-      ref.watch(pageViewProvider(id)).value?.notes ?? const <PageNote>[];
-  var threads = 0;
-  var threadsOnAgent = 0;
-  for (final note in notes) {
-    if (!note.open || note.waitsOn(page)) continue;
-    if (note.repliedLast) {
-      threads++;
-    } else {
-      threadsOnAgent++;
-    }
-  }
-  return PageStanding(
-    questions: questions.where((question) => question.onYou).length,
+  return PageStanding.of(
+    page,
+    ref.watch(pageViewProvider(id)).value,
+    ref.watch(pageQuestionsProvider(id)),
     toSend: ref.watch(pageNotesToSendProvider(id)),
-    threads: threads,
-    questionsOnAgent: questions.where((question) => question.onAgent).length,
-    threadsOnAgent: threadsOnAgent,
   );
 });
 

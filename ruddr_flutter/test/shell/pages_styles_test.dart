@@ -710,7 +710,12 @@ void main() {
           final tile = tileOf(chat);
           final from = tester.getTopLeft(tile);
 
-          backend.agentPages = [navigation, chat];
+          agentDrops(
+            backend,
+            avatars,
+            withdrew: const [],
+            at: DateTime(2026, 11, 22, 9),
+          );
           await deliver(tester);
           await tester.pump(midMotion);
           final midway = tester.getTopLeft(tile);
@@ -731,7 +736,12 @@ void main() {
           await openPages(tester);
           final from = tester.getSize(galleryColumn).height;
 
-          backend.agentPages = [chat, avatars];
+          agentDrops(
+            backend,
+            navigation,
+            withdrew: const [],
+            at: DateTime(2026, 11, 22, 9),
+          );
           await deliver(tester);
           await tester.pump(midMotion);
           final midway = tester.getSize(galleryColumn).height;
@@ -763,7 +773,12 @@ void main() {
           await openPages(tester);
           final place = tester.getTopLeft(tileOf(avatars));
 
-          backend.agentPages = [navigation, chat];
+          agentDrops(
+            backend,
+            avatars,
+            withdrew: const [],
+            at: DateTime(2026, 11, 22, 9),
+          );
           await deliver(tester);
           await tester.pump();
 

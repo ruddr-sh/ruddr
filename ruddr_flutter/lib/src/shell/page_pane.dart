@@ -1283,7 +1283,7 @@ class _PagePaneState extends ConsumerState<PagePane>
       ref.watch(pageViewProvider(widget.page).select(readingOf)),
       reading: 'Reading the page',
       failed: "Couldn't read the page",
-      again: () => ref.invalidate(pageViewProvider(widget.page)),
+      again: () => readPageViewAgain(ref, widget.page),
     );
     final questions = ref.watch(pageQuestionsProvider(widget.page));
     final settled = ref.watch(pageSettledQuestionsProvider(widget.page));

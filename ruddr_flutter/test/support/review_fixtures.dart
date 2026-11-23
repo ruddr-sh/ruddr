@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/backend/reconnecting.dart';
 import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
@@ -814,4 +817,42 @@ abstract final class TeamReview {
     reviewOpens: {chat.id: row},
     states: {chat.id: ?state},
   );
+}
+
+/// Design pages, holding the decisions page, with Review in its chat's ⋮
+/// opening the review, on a server whose list of the pages' rows drops once
+/// [drop] comes, after its first list, and lists them again, as the app's
+/// watch reconnects, only once [recovered] comes (A138's round 3).
+class RecoveringPages extends FakeBackend {
+  RecoveringPages({required this.drop, required this.recovered})
+    : super(
+        chats: DecisionsPage.chats,
+        projects: Projects.all,
+        pages: [PagesPage.page],
+        pageViews: {
+          PagesPage.id: PagesPage.v1Bare,
+          ReviewPage.id: ReviewPage.viewOf(),
+        },
+        reviewOpens: {ReviewPage.chat.id: ReviewPage.row},
+        reviews: {ReviewPage.id: ReviewPage.reviewOf()},
+      );
+
+  final Future<void> drop;
+  final Future<void> recovered;
+
+  /// How many times the pages' rows were watched: twice once it dropped.
+  int rowWatches = 0;
+
+  @override
+  Stream<List<AgentPage>> watchAgentPages() => reconnecting(() {
+    if (++rowWatches == 1) {
+      return Stream.multi((rows) {
+        rows.add(agentPages);
+        unawaited(drop.then((_) => rows.closeSync()));
+      });
+    }
+    return Stream.fromFuture(
+      recovered,
+    ).asyncExpand((_) => super.watchAgentPages());
+  });
 }
