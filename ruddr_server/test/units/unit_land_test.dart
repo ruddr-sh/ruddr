@@ -90,6 +90,7 @@ projects:
             late List<(UnitStepKind, String)> steps;
             late List<String> wakes;
             late String staged;
+            late UnitLand land;
 
             setUpAll(() async {
               repository = world.repositoryOf(coordinator);
@@ -97,6 +98,7 @@ projects:
                 'S80',
               ], message: 'feat: Add S80\'s line');
               await world.units.lands;
+              land = (await world.landsOf(coordinator)).single;
               tip = await world.git(repository, ['rev-parse', 'main']);
               commit = await world.git(repository, [
                 'log',
@@ -143,9 +145,12 @@ projects:
               expect(remoteTip, tip);
             });
 
-            test('then its check ran under the guard, given its log.', () {
-              expect(guarded, '$repository/.ruddr/land-s80.log\n');
-            });
+            test(
+              'then its check ran under the guard, given its log, named by its land.',
+              () {
+                expect(guarded, '$repository/.ruddr/land-${land.key}.log\n');
+              },
+            );
 
             test('then the after-land script got the commit and S80.', () {
               expect(after, '$tip\nS80\n');
@@ -217,6 +222,7 @@ projects:
             late String tip;
             late TeamUnit unit;
             late String log;
+            late UnitLand land;
 
             setUpAll(() async {
               await world.units.land(coordinator.token, [
@@ -226,20 +232,21 @@ projects:
               wake = await world.lineIn(coordinator, 'unit S80 not landed');
               tip = await world.git(repository, ['rev-parse', 'main']);
               unit = await world.unitOf(coordinator, 'S80');
+              land = (await world.landsOf(coordinator)).single;
               log = await File(
-                '$repository/.ruddr/land-s80.log',
+                '$repository/.ruddr/land-${land.key}.log',
               ).readAsString();
             });
 
             test(
-              'then you are woken: its check failed with exit 3, nothing committed, with its log, its worktree, the findings that give it back and its last line.',
+              'then you are woken: its check failed with exit 3, nothing committed, with its log and its worktree, named by its land, the findings that give it back and its last line.',
               () {
                 expect(wake, [
                   'unit S80 not landed: its check failed with exit 3, so '
                       'nothing was committed · its log '
-                      '$repository/.ruddr/land-s80.log · its worktree '
-                      '$repository/.ruddr/land-s80 · ruddr unit findings S80 '
-                      'gives it back',
+                      '$repository/.ruddr/land-${land.key}.log · its worktree '
+                      '$repository/.ruddr/land-${land.key} · ruddr unit '
+                      'findings S80 gives it back',
                   'notes are short',
                 ]);
               },
@@ -488,6 +495,7 @@ projects:
             late String remoteTip;
             late TeamUnit unit;
             late TeamUnit next;
+            late UnitLand land;
 
             setUpAll(() async {
               repository = world.repositoryOf(coordinator);
@@ -495,6 +503,7 @@ projects:
                 'S80',
               ], message: 'feat: Add S80\'s line');
               await world.units.lands;
+              land = (await world.landsOf(coordinator)).single;
               tip = await world.git(repository, ['rev-parse', 'main']);
               wake = await world.lineIn(coordinator, 'unit S80 landed');
               remoteTip = await world.git(remote, ['rev-parse', 'main']);
@@ -503,13 +512,13 @@ projects:
             });
 
             test(
-              'then you are woken: S80 landed, its after-land script failed with exit 2, with its log, S81 held, and its last line.',
+              'then you are woken: S80 landed, its after-land script failed with exit 2, with its log, named by its land, S81 held, and its last line.',
               () {
                 expect(wake, [
                   'unit S80 landed as ${tip.substring(0, 7)} · its after-land '
                       'script failed with exit 2 · its log '
-                      '$repository/.ruddr/after-land-s80.log · S81 waits for '
-                      'its land, held: ruddr unit release S81',
+                      '$repository/.ruddr/after-land-${land.key}.log · S81 '
+                      'waits for its land, held: ruddr unit release S81',
                   'the build broke',
                 ]);
               },
@@ -661,6 +670,7 @@ projects:
               late String guarded;
               late String ran;
               late String commit;
+              late UnitLand land;
 
               setUpAll(() async {
                 repository = world.repositoryOf(coordinator);
@@ -671,9 +681,10 @@ projects:
                   check: 'echo "land \$(pwd -P)" >> $scripts/ran.txt',
                 );
                 await world.units.lands;
+                land = (await world.landsOf(coordinator)).single;
                 worktree =
                     '${Directory(repository).resolveSymbolicLinksSync()}'
-                    '/.ruddr/land-s80';
+                    '/.ruddr/land-${land.key}';
                 guarded = await File('$scripts/guarded.txt').readAsString();
                 ran = await File('$scripts/ran.txt').readAsString();
                 commit = await world.git(repository, [
@@ -691,9 +702,12 @@ projects:
                 },
               );
 
-              test('then its guard ran them once, given its log.', () {
-                expect(guarded, '$repository/.ruddr/land-s80.log\n');
-              });
+              test(
+                'then its guard ran them once, given its log, named by its land.',
+                () {
+                  expect(guarded, '$repository/.ruddr/land-${land.key}.log\n');
+                },
+              );
 
               test('then main is one commit on, with its message.', () {
                 expect(commit, 'feat: Add S80\'s line\n$before');
@@ -748,6 +762,7 @@ projects:
             () {
               late List<String> wake;
               late String tip;
+              late UnitLand land;
 
               setUpAll(() async {
                 await world.units.land(
@@ -757,6 +772,7 @@ projects:
                   check: 'echo "yours failed"; exit 4',
                 );
                 await world.units.lands;
+                land = (await world.landsOf(coordinator)).single;
                 wake = await world.lineIn(
                   coordinator,
                   'unit S80 not landed',
@@ -765,14 +781,14 @@ projects:
               });
 
               test(
-                'then you are woken: its check failed with exit 4, nothing committed, with its log, its worktree, the findings that give it back and its last line.',
+                'then you are woken: its check failed with exit 4, nothing committed, with its log and its worktree, named by its land, the findings that give it back and its last line.',
                 () {
                   expect(wake, [
                     'unit S80 not landed: its check failed with exit 4, so '
                         'nothing was committed · its log '
-                        '$repository/.ruddr/land-s80.log · its worktree '
-                        '$repository/.ruddr/land-s80 · ruddr unit findings '
-                        'S80 gives it back',
+                        '$repository/.ruddr/land-${land.key}.log · its worktree '
+                        '$repository/.ruddr/land-${land.key} · ruddr unit '
+                        'findings S80 gives it back',
                     'yours failed',
                   ]);
                 },

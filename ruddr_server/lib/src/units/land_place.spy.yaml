@@ -1,0 +1,20 @@
+### Where a land runs, as its call saw the team's settings (S164; S134):
+### the folder it's made from and whose after-land script runs there, the
+### branch it lands on, what it pushes, its check's guard, its after-land
+### script, and the team that lands on a branch of its own in its own
+### worktree, which must be on that branch still once the checks ran.
+class: LandPlace
+serverOnly: true
+fields:
+  ### Its project's name; null for none.
+  project: String?
+  folder: String
+  branch: String
+  ### The branches it's pushed as; none for no push.
+  push: List<String>
+  guard: String?
+  after: String?
+  ### The team's name and its worktree's, as the settings' `teams:` name
+  ### them; null for a team on its project's own.
+  team: String?
+  named: String?

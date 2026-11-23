@@ -254,7 +254,10 @@ import 'transcripts/chat_transcript.dart' as _i6c78sgh;
 import 'transcripts/compaction_cause.dart' as _it4fccl7;
 import 'transcripts/map_day.dart' as _i5wtag5m;
 import 'transcripts/map_stretch.dart' as _i39r3be9;
+import 'units/land_phase.dart' as _i5xd60fo;
+import 'units/land_place.dart' as _io7bxb8w;
 import 'units/team_unit.dart' as _i3jseyln;
+import 'units/unit_land.dart' as _ix6kcl5o;
 import 'units/unit_line.dart' as _ij5p11qa;
 import 'units/unit_status.dart' as _ifp8tk3f;
 import 'units/unit_step.dart' as _ilhkkugp;
@@ -473,7 +476,10 @@ export 'transcripts/chat_transcript.dart';
 export 'transcripts/compaction_cause.dart';
 export 'transcripts/map_day.dart';
 export 'transcripts/map_stretch.dart';
+export 'units/land_phase.dart';
+export 'units/land_place.dart';
 export 'units/team_unit.dart';
+export 'units/unit_land.dart';
 export 'units/unit_line.dart';
 export 'units/unit_status.dart';
 export 'units/unit_step.dart';
@@ -706,7 +712,10 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_it4fccl7.CompactionCause>,
           _is.getType<_i5wtag5m.MapDay>,
           _is.getType<_i39r3be9.MapStretch>,
+          _is.getType<_i5xd60fo.LandPhase>,
+          _is.getType<_io7bxb8w.LandPlace>,
           _is.getType<_i3jseyln.TeamUnit>,
+          _is.getType<_ix6kcl5o.UnitLand>,
           _is.getType<_ij5p11qa.UnitLine>,
           _is.getType<_ifp8tk3f.UnitStatus>,
           _is.getType<_ilhkkugp.UnitStep>,
@@ -925,7 +934,10 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_it4fccl7.CompactionCause?>,
           _is.getType<_i5wtag5m.MapDay?>,
           _is.getType<_i39r3be9.MapStretch?>,
+          _is.getType<_i5xd60fo.LandPhase?>,
+          _is.getType<_io7bxb8w.LandPlace?>,
           _is.getType<_i3jseyln.TeamUnit?>,
+          _is.getType<_ix6kcl5o.UnitLand?>,
           _is.getType<_ij5p11qa.UnitLine?>,
           _is.getType<_ifp8tk3f.UnitStatus?>,
           _is.getType<_ilhkkugp.UnitStep?>,
@@ -1252,7 +1264,10 @@ class Protocol extends _is.DatabaseSerializationManager
           'CompactionCause',
           'MapDay',
           'MapStretch',
+          'LandPhase',
+          'LandPlace',
           'TeamUnit',
+          'UnitLand',
           'UnitLine',
           'UnitStatus',
           'UnitStep',
@@ -4038,6 +4053,236 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'unit_land',
+      dartName: 'UnitLand',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'key',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'coordinatorChatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'units',
+          columnType: _isp.ColumnType.json,
+          isNullable: false,
+          dartType: 'List<int>',
+        ),
+        _isp.ColumnDefinition(
+          name: 'patches',
+          columnType: _isp.ColumnType.json,
+          isNullable: false,
+          dartType: 'List<String>',
+        ),
+        _isp.ColumnDefinition(
+          name: 'shas',
+          columnType: _isp.ColumnType.json,
+          isNullable: false,
+          dartType: 'List<String>',
+        ),
+        _isp.ColumnDefinition(
+          name: 'message',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'checks',
+          columnType: _isp.ColumnType.json,
+          isNullable: false,
+          dartType: 'List<String>',
+        ),
+        _isp.ColumnDefinition(
+          name: 'place',
+          columnType: _isp.ColumnType.json,
+          isNullable: false,
+          dartType: 'protocol:LandPlace',
+        ),
+        _isp.ColumnDefinition(
+          name: 'phase',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:LandPhase',
+        ),
+        _isp.ColumnDefinition(
+          name: 'queuedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'checkingAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'committingAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'endedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'words',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'tip',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'worktree',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'commitStartedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'commit',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'moveStartedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'movedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'syncStartedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'syncLock',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'syncKept',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<String>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'syncedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'pushStartedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'pushedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'afterStartedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'afterEndedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'deletedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'unit_land_fk_0',
+          columns: ['coordinatorChatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'unit_land_phase_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'phase',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'unit_land_key_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'key',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'unit_line',
       dartName: 'UnitLine',
       schema: 'public',
@@ -5037,8 +5282,17 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i39r3be9.MapStretch) {
       return _i39r3be9.MapStretch.fromJson(data) as T;
     }
+    if (t == _i5xd60fo.LandPhase) {
+      return _i5xd60fo.LandPhase.fromJson(data) as T;
+    }
+    if (t == _io7bxb8w.LandPlace) {
+      return _io7bxb8w.LandPlace.fromJson(data) as T;
+    }
     if (t == _i3jseyln.TeamUnit) {
       return _i3jseyln.TeamUnit.fromJson(data) as T;
+    }
+    if (t == _ix6kcl5o.UnitLand) {
+      return _ix6kcl5o.UnitLand.fromJson(data) as T;
     }
     if (t == _ij5p11qa.UnitLine) {
       return _ij5p11qa.UnitLine.fromJson(data) as T;
@@ -5773,8 +6027,17 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_i39r3be9.MapStretch?>()) {
       return (data != null ? _i39r3be9.MapStretch.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_i5xd60fo.LandPhase?>()) {
+      return (data != null ? _i5xd60fo.LandPhase.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_io7bxb8w.LandPlace?>()) {
+      return (data != null ? _io7bxb8w.LandPlace.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_i3jseyln.TeamUnit?>()) {
       return (data != null ? _i3jseyln.TeamUnit.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ix6kcl5o.UnitLand?>()) {
+      return (data != null ? _ix6kcl5o.UnitLand.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_ij5p11qa.UnitLine?>()) {
       return (data != null ? _ij5p11qa.UnitLine.fromJson(data) : null) as T;
@@ -6699,7 +6962,10 @@ class Protocol extends _is.DatabaseSerializationManager
       _it4fccl7.CompactionCause => 'CompactionCause',
       _i5wtag5m.MapDay => 'MapDay',
       _i39r3be9.MapStretch => 'MapStretch',
+      _i5xd60fo.LandPhase => 'LandPhase',
+      _io7bxb8w.LandPlace => 'LandPlace',
       _i3jseyln.TeamUnit => 'TeamUnit',
+      _ix6kcl5o.UnitLand => 'UnitLand',
       _ij5p11qa.UnitLine => 'UnitLine',
       _ifp8tk3f.UnitStatus => 'UnitStatus',
       _ilhkkugp.UnitStep => 'UnitStep',
@@ -7144,8 +7410,14 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'MapDay';
       case _i39r3be9.MapStretch():
         return 'MapStretch';
+      case _i5xd60fo.LandPhase():
+        return 'LandPhase';
+      case _io7bxb8w.LandPlace():
+        return 'LandPlace';
       case _i3jseyln.TeamUnit():
         return 'TeamUnit';
+      case _ix6kcl5o.UnitLand():
+        return 'UnitLand';
       case _ij5p11qa.UnitLine():
         return 'UnitLine';
       case _ifp8tk3f.UnitStatus():
@@ -7808,8 +8080,17 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'MapStretch') {
       return deserialize<_i39r3be9.MapStretch>(data['data']);
     }
+    if (dataClassName == 'LandPhase') {
+      return deserialize<_i5xd60fo.LandPhase>(data['data']);
+    }
+    if (dataClassName == 'LandPlace') {
+      return deserialize<_io7bxb8w.LandPlace>(data['data']);
+    }
     if (dataClassName == 'TeamUnit') {
       return deserialize<_i3jseyln.TeamUnit>(data['data']);
+    }
+    if (dataClassName == 'UnitLand') {
+      return deserialize<_ix6kcl5o.UnitLand>(data['data']);
     }
     if (dataClassName == 'UnitLine') {
       return deserialize<_ij5p11qa.UnitLine>(data['data']);
@@ -7905,6 +8186,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _i6c78sgh.ChatTranscript.t;
       case _i3jseyln.TeamUnit:
         return _i3jseyln.TeamUnit.t;
+      case _ix6kcl5o.UnitLand:
+        return _ix6kcl5o.UnitLand.t;
       case _ij5p11qa.UnitLine:
         return _ij5p11qa.UnitLine.t;
       case _ilhkkugp.UnitStep:

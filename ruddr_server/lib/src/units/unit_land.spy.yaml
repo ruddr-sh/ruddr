@@ -1,0 +1,68 @@
+### A land of a coordinator's units (S164; S80), from `ruddr unit land` to
+### its end: what it was asked, where it stands, and each of its steps'
+### start and end, the start written before the step runs and the end
+### after, so the server, started again, goes on from where it stood and
+### runs no step again that started, unless it's safe to repeat, or fails
+### the land out loud. What it makes is named by its key, never its id,
+### which the database may give again once its row is deleted: its
+### worktree `.ruddr/land-<key>`, its log, its exit status and its lock
+### beside it, and its after-land script's `.ruddr/after-land-<key>`.
+class: UnitLand
+serverOnly: true
+table: unit_land
+fields:
+  ### A random token made with the row, which never repeats: what names
+  ### all it makes.
+  key: String
+  ### The coordinator's chat, whose team's units it lands.
+  coordinatorChatId: int, relation(parent=chat, onDelete=Cascade)
+  ### Its units' rows' ids, in the order they land.
+  units: List<int>
+  ### Each unit's patch, as its pass named it, and its sha256 then.
+  patches: List<String>
+  shas: List<String>
+  message: String
+  ### Its checks, the project's then the land's own, run as one.
+  checks: List<String>
+  place: LandPlace
+  phase: LandPhase
+  queuedAt: DateTime
+  checkingAt: DateTime?
+  committingAt: DateTime?
+  ### When it ended, landed or failed, and the words its wake said; none
+  ### for one that landed with nothing to say.
+  endedAt: DateTime?
+  words: String?
+  ### The branch's tip it's checked at, and its worktree there, both
+  ### written before the worktree is made, so a delete that comes while
+  ### it's made finds it.
+  tip: String?
+  worktree: String?
+  ### The commit's start, then its end, the commit itself.
+  commitStartedAt: DateTime?
+  commit: String?
+  moveStartedAt: DateTime?
+  movedAt: DateTime?
+  ### The sync of the index of the tree that has the branch: its start,
+  ### the token in the index's lock once it took it, cleared as it lets
+  ### it go unrenamed, the paths whose staged changes it keeps, written
+  ### before its rename, its commit point, so that a land whose sync kept
+  ### them fails after a restart too, and its end.
+  syncStartedAt: DateTime?
+  syncLock: String?
+  syncKept: List<String>?
+  syncedAt: DateTime?
+  pushStartedAt: DateTime?
+  pushedAt: DateTime?
+  afterStartedAt: DateTime?
+  afterEndedAt: DateTime?
+  ### When its delete began, its coordinator's chat deleted: then its
+  ### worktree and its files go, then its row, so a stop between finishes
+  ### it at the next start.
+  deletedAt: DateTime?
+indexes:
+  unit_land_phase_idx:
+    fields: phase
+  unit_land_key_idx:
+    fields: key
+    unique: true

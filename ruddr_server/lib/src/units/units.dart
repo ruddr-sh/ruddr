@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
+import 'dart:math' show Random;
 
-import 'package:serverpod/serverpod.dart' show Session, Transaction;
+import 'package:serverpod/serverpod.dart'
+    show ColumnSelections, Session, Transaction;
 
 import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../chats/compactions.dart';
@@ -201,15 +204,37 @@ final class Units implements OwedLines, TeamUnits {
   final _writes = Serial();
   var _closed = false;
 
-  /// The units a land under way takes, by their rows' ids, and the lands
-  /// called, one after another (S80).
-  final _landing = <int>{};
-  var _lands = Future<void>.value();
+  /// The lands not ended, by their keys, the first called first (S164):
+  /// the queue, and the one running, which the server, started again,
+  /// takes up where it stood. A unit lands now while one holds it, and
+  /// waits for its land while one that holds it has committed. A land is
+  /// known by its key alone, never by its row's id, which a row made after
+  /// its delete may take again.
+  final _open = <String, UnitLand>{};
 
-  /// The units committed whose land's index, push and after-land script
-  /// are still to end, by their rows' ids: a unit started after one's land
-  /// waits for them too (design page 10, The land).
-  final _afterLand = <int>{};
+  /// The end of each open land's count in its folder (S129), which a
+  /// rename waits for, by its key.
+  final _counted = <String, Completer<void>>{};
+
+  /// Completes once the start's cleanup of the deleted lands and their
+  /// leftovers ended ([_deleteGone]), or the units closed: a land called
+  /// waits for it, so the cleanup's rows are never older than a land
+  /// (S164).
+  final _cleaned = Completer<void>();
+
+  /// The lands' run, one after another, each to its end, the first open
+  /// first; done once none is open, or the queue stopped at one it
+  /// couldn't write.
+  var _lands = Future<void>.value();
+  var _landsRun = false;
+
+  /// The start's delete of what deleted coordinators' lands left (S164),
+  /// which [close] waits for.
+  var _gone = Future<void>.value();
+
+  /// Completes once the units close: a land's wait ends then, and it
+  /// writes nothing more (S164).
+  final _closing = Completer<void>();
 
   /// A unit's name, as its brief's first line gives it: `S79`, `A71`.
   static final _name = RegExp(r'^[A-Za-z]+[0-9]+[a-z]?$');
@@ -223,9 +248,9 @@ final class Units implements OwedLines, TeamUnits {
   @override
   Stream<int> get owed => _owed.stream;
 
-  /// Reads the units and the lines not told yet.
+  /// Reads the units, the lines not told yet and the lands not ended.
   Future<void> start() async {
-    final (units, lines, steps) = await withSession(
+    final (units, lines, steps, lands) = await withSession(
       (session) async => (
         await TeamUnit.db.find(session, orderBy: (t) => t.id),
         await UnitLine.db.find(
@@ -234,8 +259,20 @@ final class Units implements OwedLines, TeamUnits {
           orderBy: (t) => t.id,
         ),
         await UnitStep.db.find(session, orderBy: (t) => t.id),
+        await UnitLand.db.find(
+          session,
+          where: (t) => t.phase.inSet({
+            LandPhase.queued,
+            LandPhase.checking,
+            LandPhase.committing,
+          }),
+          orderBy: (t) => t.id,
+        ),
       ),
     );
+    _open
+      ..clear()
+      ..addAll({for (final land in lands) land.key: land});
     _units
       ..clear()
       ..addAll({for (final unit in units) unit.id!: unit});
@@ -268,6 +305,7 @@ final class Units implements OwedLines, TeamUnits {
     try {
       await agents.loaded;
     } on Object {
+      if (!_cleaned.isCompleted) _cleaned.complete();
       return;
     }
     if (_closed) return;
@@ -300,10 +338,21 @@ final class Units implements OwedLines, TeamUnits {
     for (final chat in agents.chats.values.toList()) {
       if (chat.coordinatorChatId != null) _soon(chat.id!);
     }
+    // What a deleted coordinator's lands left goes first, then the lands a
+    // stop left open go on from where they stood (S164).
+    await (_gone = _deleteGone());
+    if (!_cleaned.isCompleted) _cleaned.complete();
+    if (_closed) return;
+    for (final land in _open.values) {
+      _count(land);
+    }
+    _runLands();
   }
 
   Future<void> close() async {
     _closed = true;
+    if (!_closing.isCompleted) _closing.complete();
+    if (!_cleaned.isCompleted) _cleaned.complete();
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }
@@ -313,6 +362,12 @@ final class Units implements OwedLines, TeamUnits {
     }
     _gathers.clear();
     _stallTimer?.cancel();
+    // A land stops at its next step, writing nothing more (S164).
+    await _gone;
+    await _lands;
+    for (final id in [..._counted.keys]) {
+      _uncount(id);
+    }
     await _writes.idle;
     await _owed.close();
     await _unitChanges.close();
@@ -1238,6 +1293,11 @@ final class Units implements OwedLines, TeamUnits {
     required String message,
     String? check,
   }) async {
+    // Nothing is read or written before the start's cleanup ended (S164).
+    if (!_cleaned.isCompleted) {
+      _log('a land waits for the start\'s cleanup of the lands');
+      await _cleaned.future;
+    }
     final caller = await _coordinator(token);
     final teamId = caller.id!;
     if (message.trim().isEmpty) {
@@ -1283,35 +1343,103 @@ final class Units implements OwedLines, TeamUnits {
         'apply on ${land.branch}: $words',
       );
     }
-    _landing.addAll([for (final unit in units) unit.id!]);
     final command = [
       ?land.check,
       ?check,
     ].where((each) => each.trim().isNotEmpty).toList();
-    // Counted in its folder from here to its end, which a rename of its
-    // project waits for (S129).
-    final done = worktrees.work.run(
-      cwd,
-      landed,
-      () => _lands.then(
-        (_) => _landRun(
-          teamId,
-          place,
-          land,
-          units,
-          patches,
-          message: message.trim(),
-          checks: command,
+    // The land's record, before it returns, which the queue runs (S164).
+    final asked = await _locked(() async {
+      for (final unit in units) {
+        if (_landsNow(unit.id!)) throw _invalid('${unit.name} lands now');
+      }
+      final row = await withSession(
+        (session) => UnitLand.db.insertRow(
+          session,
+          UnitLand(
+            key: _newKey(),
+            coordinatorChatId: teamId,
+            units: [for (final unit in units) unit.id!],
+            patches: patches,
+            shas: [for (final unit in units) unit.patchSha ?? ''],
+            message: message.trim(),
+            checks: command,
+            place: LandPlace(
+              project: place.project,
+              folder: cwd,
+              branch: land.branch,
+              push: land.push,
+              guard: land.guard,
+              after: land.after,
+              team: place.team?.name,
+              named: place.team?.named,
+            ),
+            phase: LandPhase.queued,
+            queuedAt: _now().toUtc(),
+          ),
         ),
-      ),
-    );
-    _lands = done.then<void>((_) {}, onError: (Object _) {});
+      );
+      _open[row.key] = row;
+      return row;
+    });
+    _count(asked);
+    _runLands();
     return '${_namesOf(units)} · landing on ${land.branch}: '
         '${command.isEmpty ? '' : 'its check runs, and '}a failure wakes you';
   }
 
-  /// Completes once the lands called so far have ended (S80).
+  /// Completes once the lands called so far have ended, or the queue
+  /// stopped at one it couldn't write (S80; S164).
   Future<void> get lands => _lands;
+
+  /// Whether unit [id] lands now: an open land takes it (S164).
+  bool _landsNow(int id) => _open.values.any((land) => land.units.contains(id));
+
+  /// Whether unit [id]'s land committed and the rest of it, its index, its
+  /// push and its after-land script, is still to end: a unit started after
+  /// its land waits for them too (design page 10, The land).
+  bool _landEnding(int id) => _open.values.any(
+    (land) => land.commit != null && land.units.contains(id),
+  );
+
+  /// Counts [land] in its folder from now to its end (S129), which a
+  /// rename of its project waits for.
+  void _count(UnitLand land) {
+    final ended = Completer<void>();
+    _counted[land.key]?.complete();
+    _counted[land.key] = ended;
+    unawaited(
+      worktrees.work.run(
+        land.place.folder,
+        ReviewWorktrees.landOf(_landNames(land)),
+        () => ended.future,
+      ),
+    );
+  }
+
+  /// Ends land [id]'s count in its folder.
+  void _uncount(String key) => _counted.remove(key)?.complete();
+
+  /// The names of [land]'s units, in the order they land.
+  List<String> _landNames(UnitLand land) => [
+    for (final id in land.units) _units[id]?.name ?? '#$id',
+  ];
+
+  /// Runs the open lands, one after another, the first first, unless they
+  /// run now (S164).
+  void _runLands() {
+    if (_landsRun || _closed) return;
+    _landsRun = true;
+    _lands = () async {
+      try {
+        while (!_closed) {
+          final next = _open.values.firstOrNull;
+          if (next == null || !await _landRun(next)) break;
+        }
+      } finally {
+        _landsRun = false;
+      }
+    }();
+  }
 
   /// Where [coordinator]'s team's units are checked and land, as the
   /// team's settings say ([_Place]): its project's name, null for none;
@@ -1428,7 +1556,7 @@ final class Units implements OwedLines, TeamUnits {
     for (final name in names) {
       final unit = _unitIn(teamId, name);
       if (named.any((each) => each.id == unit.id)) continue;
-      if (_landing.contains(unit.id)) throw _invalid('${unit.name} lands now');
+      if (_landsNow(unit.id!)) throw _invalid('${unit.name} lands now');
       if (unit.status != UnitStatus.passed) {
         throw _invalid(
           '${unit.name} is ${_statusOf(unit)}: a land takes passed units',
@@ -1456,80 +1584,429 @@ final class Units implements OwedLines, TeamUnits {
     return ordered;
   }
 
-  /// The land of team [teamId]'s [units], with their [patches], in its
-  /// [place]'s folder's repository as [land] says, its after-land script
-  /// run in that folder, run on once [Units.land] returned: what fails
-  /// wakes the coordinator, and once it committed, holds the units that
-  /// start after its land. A team the settings name has its worktree on
-  /// its branch still once its checks ran, or nothing is committed.
-  Future<void> _landRun(
-    int teamId,
-    _Place place,
-    ProjectLand land,
-    List<TeamUnit> units,
-    List<String> patches, {
-    required String message,
-    required List<String> checks,
-  }) async {
-    final cwd = place.folder;
-    final names = [for (final unit in units) unit.name];
-    final name = names.join('-').toLowerCase();
-    String? commit;
+  /// Runs [first], an open land, from where it stands to its end (S164;
+  /// S80), each step's start written before it runs and its end after, so
+  /// the server, started again, runs no step again that started unless
+  /// it's safe to repeat: its check, then its commit, the branch moved
+  /// only from the tip it checked, its units landed, the index of the tree
+  /// that has the branch taking the commit's files, the push and the
+  /// after-land script, then the units that start after its land. What
+  /// fails wakes the coordinator, and once committed, holds the units
+  /// that start after its land. A team the settings name has its worktree
+  /// on its branch still once its checks ran, or nothing is committed.
+  /// Returns whether it ended; false once the units close, or when even
+  /// its end can't be written, which leaves it open for the next land or
+  /// start to take up. One whose coordinator's chat was deleted is let go
+  /// ([_letGo]), as ended: before it starts, or at its next step once
+  /// what runs for it ended.
+  Future<bool> _landRun(UnitLand first) async {
+    var land = first;
+    final names = _landNames(land);
+    if (land.phase == LandPhase.queued && _isForgotten(land)) {
+      await _letGo(land, names);
+      return true;
+    }
     // What failed, for the coordinator: its words and its last lines.
     ({String words, String tail})? failed;
     try {
-      final tip =
-          await landing.tipOf(cwd, land.branch) ??
-          (throw LandException('$cwd has no branch ${land.branch} now'));
-      final String worktree;
-      try {
-        worktree = await worktrees.prepareLand(cwd, names, tip, patches);
-      } on ReviewWorktreeException catch (error) {
-        throw LandException(
-          '${units.length > 1 ? 'they don\'t' : 'it doesn\'t'} apply on '
-          '${land.branch} now: ${error.message}',
+      land = await _landChecked(land, names);
+      land = await _landCommitted(land, names);
+      land = await _landSynced(land);
+      await _landCleared(land, names);
+      land = await _landPushed(land);
+      land = await _landAfter(land, names);
+    } on _Stopped {
+      return false;
+    } on _Forgotten {
+      await _letGo(land, names);
+      return true;
+    } on _LandEnds catch (error) {
+      failed = (words: error.words, tail: error.tail);
+    } on LandException catch (error) {
+      final now = _open[land.key] ?? land;
+      failed = (
+        words: now.movedAt == null
+            ? 'not landed: ${error.message}'
+            : 'landed as ${now.commit!.substring(0, 7)}, then ${error.message}',
+        tail: '',
+      );
+    } on Object catch (error) {
+      // What its chat's delete took, as its units' rows, fails it so.
+      if (_isForgotten(land)) {
+        await _letGo(land, names);
+        return true;
+      }
+      _log(
+        'the land of ${names.join(' ')} in ${land.place.project} stopped: '
+        '$error',
+      );
+      final now = _open[land.key] ?? land;
+      failed = (
+        words: now.movedAt == null
+            ? 'not landed: $error'
+            : 'landed as ${now.commit!.substring(0, 7)}, then $error',
+        tail: '',
+      );
+    }
+    try {
+      await _landEnded(_open[land.key] ?? land, failed);
+      return true;
+    } on _Stopped {
+      return false;
+    } on Object catch (error) {
+      if (_isForgotten(land)) {
+        await _letGo(land, names);
+        return true;
+      }
+      _log('the land of ${names.join(' ')} couldn\'t end: $error');
+      return false;
+    }
+  }
+
+  /// Whether [land]'s coordinator's chat was deleted (S164): the agents
+  /// hold its row no more from its delete's start, before its units' rows
+  /// go.
+  bool _isForgotten(UnitLand land) =>
+      agents.isLoaded && agents.chat(land.coordinatorChatId) == null;
+
+  /// Lets [land] go, its coordinator's chat deleted (S164): it writes
+  /// nothing more, and what it did stands. It leaves the queue and its
+  /// count first, by its key; then it's deleted with what it made
+  /// ([_deleteLand]), as nothing runs in it by then; and the lands after it
+  /// go on.
+  Future<void> _letGo(UnitLand land, List<String> names) async {
+    // As it last stood, its worktree named.
+    final stood = _open.remove(land.key) ?? land;
+    _uncount(land.key);
+    _log(
+      'the land of ${names.join(' ')} in ${land.place.project} went with '
+      'its coordinator\'s chat',
+    );
+    await _deleteLand(stood, names);
+  }
+
+  /// Deletes [land], of units [names], with what it made (S164): its
+  /// delete written first, then its worktree and every file of its key
+  /// removed, then its row, so a stop between finishes it at the next
+  /// start ([_deleteGone]). What fails is logged, and left for that start.
+  Future<void> _deleteLand(UnitLand land, List<String> names) async {
+    try {
+      if (land.deletedAt == null) {
+        final marked = land.copyWith(deletedAt: _now().toUtc());
+        await withSession(
+          (session) => session.db.transaction(
+            (transaction) => _writeByKey(
+              session,
+              marked,
+              transaction: transaction,
+              columns: (t) => [t.deletedAt],
+            ),
+          ),
         );
       }
-      final log = '$worktree.log';
-      if (checks.isNotEmpty) {
-        final command = [for (final each in checks) '(\n$each\n)'].join(' && ');
-        final guard = land.guard;
-        final ran = await landing.run(
+      await worktrees.forgetLand(land.place.folder, land.key, names);
+      // The row its key finds, never one that took its id.
+      await withSession(
+        (session) => UnitLand.db.deleteWhere(
+          session,
+          where: (t) => t.key.equals(land.key),
+        ),
+      );
+    } on Object catch (error) {
+      _log('could not delete land ${land.key} of ${names.join(' ')}: $error');
+    }
+  }
+
+  /// Deletes, as the units start, each land whose coordinator's chat was
+  /// deleted, or whose delete was written (S164), with what it made
+  /// ([_deleteLand]): one that ended, or whose delete was written, there
+  /// and then; an open one whose runner may still run is its run's to let
+  /// go, at its next write, once what runs for it ended. Then what lands
+  /// made in the repositories they use whose key no row holds goes too:
+  /// what a land left as it went with its row.
+  Future<void> _deleteGone() async {
+    // Out of the queue before anything is awaited, so no run reaches them.
+    for (final land in [..._open.values]) {
+      if (land.deletedAt != null) _open.remove(land.key);
+    }
+    final List<UnitLand> rows;
+    try {
+      rows = await withSession(
+        (session) => UnitLand.db.find(session, orderBy: (t) => t.id),
+      );
+    } on Object catch (error) {
+      _log('could not read the lands to delete: $error');
+      return;
+    }
+    final kept = <String>{};
+    for (final land in rows) {
+      if (land.deletedAt == null &&
+          (!_isForgotten(land) || _open.containsKey(land.key))) {
+        kept.add(land.key);
+        continue;
+      }
+      await _deleteLand(land, _landNames(land));
+    }
+    final folders = {
+      for (final land in rows) land.place.folder,
+      ...await _landFolders(),
+    };
+    for (final folder in folders) {
+      try {
+        // A land called meanwhile keeps what it makes: the sweep's git
+        // work and its worktree's are one at a time.
+        await worktrees.sweepLands(
+          folder,
+          (key) =>
+              kept.contains(key) || _open.values.any((land) => land.key == key),
+        );
+      } on Object catch (error) {
+        _log('could not sweep the lands\' leftovers in $folder: $error');
+      }
+    }
+  }
+
+  /// The folders of the projects the team's settings land (S164), whose
+  /// repositories hold what their lands make.
+  Future<Set<String>> _landFolders() async {
+    final names = settings.current.projects.keys.toSet();
+    if (names.isEmpty) return const {};
+    final projects = await withSession(
+      (session) => Project.db.find(
+        session,
+        where: (t) => t.name.inSet(names),
+      ),
+    );
+    return {for (final project in projects) project.folder};
+  }
+
+  /// Writes [land]'s row as it is now (S164), unless the units closed or
+  /// its coordinator's chat was deleted, and keeps it: the row its key
+  /// finds, in the same transaction ([_writeByKey]).
+  ///
+  /// Throws [_Stopped] once the units close, and [_Forgotten] once its
+  /// chat's delete began, or once its row went.
+  Future<UnitLand> _saveLand(UnitLand land) async {
+    if (_closed) throw const _Stopped();
+    if (_isForgotten(land)) throw const _Forgotten();
+    final saved = await withSession(
+      (session) => session.db.transaction(
+        (transaction) => _writeByKey(session, land, transaction: transaction),
+      ),
+    );
+    if (saved == null) throw const _Forgotten();
+    if (_open.containsKey(saved.key)) _open[saved.key] = saved;
+    if (_closed) throw const _Stopped();
+    return saved;
+  }
+
+  /// Writes [land] into the row its key finds, in [transaction] (S164): a
+  /// land is known by its key alone, so a row that took its old id after
+  /// its delete is never written. Null when no row holds its key: the land
+  /// was deleted.
+  static Future<UnitLand?> _writeByKey(
+    Session session,
+    UnitLand land, {
+    required Transaction transaction,
+    ColumnSelections<UnitLandTable>? columns,
+  }) async {
+    final row = await UnitLand.db.findFirstRow(
+      session,
+      where: (t) => t.key.equals(land.key),
+      transaction: transaction,
+    );
+    if (row == null) return null;
+    return UnitLand.db.updateRow(
+      session,
+      land.copyWith(id: row.id),
+      columns: columns,
+      transaction: transaction,
+    );
+  }
+
+  /// [waited], unless the units close first.
+  ///
+  /// Throws [_Stopped] once they close.
+  Future<T> _unlessClosed<T>(Future<T> waited) async {
+    const stopped = _Stopped();
+    final first = await Future.any<Object?>([
+      waited,
+      _closing.future.then((_) => stopped),
+    ]);
+    if (identical(first, stopped)) throw stopped;
+    return first as T;
+  }
+
+  /// Where [land]'s check keeps its log, and what its runner keeps
+  /// (S164): beside its worktree, named by its key, the command's output
+  /// its log, or under a guard, which writes the log, the guard's own
+  /// words.
+  ({String log, LandFiles run}) _checkFiles(UnitLand land) {
+    final worktree = land.worktree!;
+    final log = '$worktree.log';
+    return (
+      log: log,
+      run: (
+        lock: '$worktree.lock',
+        status: '$worktree.exit',
+        output: land.place.guard == null ? log : '$worktree.out',
+      ),
+    );
+  }
+
+  /// Where [land]'s after-land script's runner keeps its lock, its status
+  /// and its log, beside its worktree, named by its key.
+  LandFiles _afterFiles(UnitLand land) {
+    final worktree = land.worktree!;
+    final folder = worktree.substring(0, worktree.lastIndexOf('/'));
+    return (
+      lock: '$folder/after-land-${land.key}.lock',
+      status: '$folder/after-land-${land.key}.exit',
+      output: '$folder/after-land-${land.key}.log',
+    );
+  }
+
+  /// [land] checked: queued, it's made in its worktree at its branch's
+  /// tip, the two written before the worktree is made, so a delete that
+  /// comes meanwhile finds it, and its check starts there under its
+  /// project's guard; then its check's outcome, waited for while its
+  /// runner runs, after a restart too. Returns it committing.
+  ///
+  /// Throws [_LandEnds] for a check that failed or was lost.
+  Future<UnitLand> _landChecked(UnitLand land, List<String> names) async {
+    final place = land.place;
+    if (land.phase == LandPhase.queued) {
+      final tip =
+          await landing.tipOf(place.folder, place.branch) ??
+          (throw LandException(
+            '${place.folder} has no branch ${place.branch} now',
+          ));
+      final String worktree;
+      try {
+        final path = await worktrees.landPathOf(place.folder, land.key);
+        land = await _saveLand(land.copyWith(tip: tip, worktree: path));
+        worktree = await worktrees.prepareLand(
+          place.folder,
+          land.key,
+          names,
+          tip,
+          land.patches,
+        );
+      } on ReviewWorktreeException catch (error) {
+        throw LandException(
+          '${names.length > 1 ? 'they don\'t' : 'it doesn\'t'} apply on '
+          '${place.branch} now: ${error.message}',
+        );
+      }
+      land = await _saveLand(
+        land.copyWith(
+          phase: LandPhase.checking,
+          checkingAt: _now().toUtc(),
+          worktree: worktree,
+        ),
+      );
+      if (land.checks.isNotEmpty) {
+        final (:log, :run) = _checkFiles(land);
+        final command = [
+          for (final each in land.checks) '(\n$each\n)',
+        ].join(' && ');
+        final guard = place.guard;
+        await landing.start(
           worktree,
           guard == null ? command : '$guard "\$@"',
           guard == null ? const [] : [log, '/bin/bash', '-c', command],
-          log: guard == null ? log : null,
+          run,
         );
-        if (ran.exit != 0) {
-          failed = (
-            words:
-                'not landed: its check failed with exit ${ran.exit}, so '
-                'nothing was committed · its log $log · its worktree '
-                '$worktree',
-            tail: ran.tail,
-          );
-          return;
-        }
       }
-      final holder = await landing.holderOf(cwd, land.branch);
-      if (place.team case final team?) {
-        if (await _offBranch(team, cwd, holder, now: true) case final words?) {
+    }
+    if (land.phase != LandPhase.checking) return land;
+    if (land.checks.isNotEmpty) {
+      final (:log, :run) = _checkFiles(land);
+      final ran = await _unlessClosed(landing.outcome(run));
+      final where = 'its log $log · its worktree ${land.worktree}';
+      if (ran == null) {
+        throw _LandEnds(
+          'not landed: its check was lost in a restart, so nothing was '
+          'committed · $where',
+        );
+      }
+      if (ran.exit != 0) {
+        throw _LandEnds(
+          'not landed: its check failed with exit ${ran.exit}, so nothing '
+          'was committed · $where',
+          ran.tail,
+        );
+      }
+    }
+    return _saveLand(
+      land.copyWith(
+        phase: LandPhase.committing,
+        committingAt: _now().toUtc(),
+      ),
+    );
+  }
+
+  /// [land], committing, committed and on its branch, its units landed:
+  /// the commit made once, in its worktree, unless its HEAD, on the tip,
+  /// is it already; the branch moved only from the tip it checked, unless
+  /// it holds the commit already. Each step's start and end are written,
+  /// and recovery runs only those not ended.
+  Future<UnitLand> _landCommitted(UnitLand land, List<String> names) async {
+    if (land.movedAt != null) return land;
+    final place = land.place;
+    final cwd = place.folder;
+    final tip = land.tip!;
+    final worktree = land.worktree!;
+    final holder = await landing.holderOf(cwd, place.branch);
+    if (land.moveStartedAt == null) {
+      if ((place.team, place.named) case (final team?, final named?)) {
+        if (await _offBranch(
+              (name: team, named: named, branch: place.branch),
+              cwd,
+              holder,
+              now: true,
+            )
+            case final words?) {
           throw LandException('$words, so nothing was committed');
         }
       }
-      String? unsynced;
-      await _locked(() async {
-        for (final unit in units) {
-          final current = _units[unit.id]!;
+    }
+    return _locked(() async {
+      if (land.moveStartedAt == null) {
+        for (final (at, id) in land.units.indexed) {
+          final current = _units[id]!;
           if (current.status != UnitStatus.passed ||
-              current.patchSha != unit.patchSha) {
+              current.patchSha != land.shas[at]) {
             throw LandException(
               '${current.name} is ${_statusOf(current)} now, so nothing was '
               'committed',
             );
           }
         }
-        final made = await landing.commit(worktree, message);
+      }
+      if (land.commit == null) {
+        if (land.commitStartedAt == null) {
+          land = await _saveLand(
+            land.copyWith(commitStartedAt: _now().toUtc()),
+          );
+        }
+        // A commit made before a restart is its worktree's HEAD, on the tip.
+        final head = await landing.headOf(worktree);
+        final String made;
+        if (head == tip) {
+          made = await landing.commit(worktree, land.message);
+        } else if (await landing.parentOf(worktree, head) == tip) {
+          made = head;
+        } else {
+          throw LandException(
+            'its worktree $worktree is at ${head.substring(0, 7)}, not on '
+            '${tip.substring(0, 7)}, so nothing was committed',
+          );
+        }
+        land = await _saveLand(land.copyWith(commit: made));
+      }
+      final made = land.commit!;
+      if (land.moveStartedAt == null) {
         final paths = await landing.changed(cwd, tip, made);
         if (holder != null && await landing.staged(holder, paths)) {
           throw LandException(
@@ -1537,131 +2014,321 @@ final class Units implements OwedLines, TeamUnits {
             'was committed: commit or unstage them, then land again',
           );
         }
-        if (await landing.move(cwd, land.branch, made, tip) case final now?) {
+        land = await _saveLand(land.copyWith(moveStartedAt: _now().toUtc()));
+      }
+      if (!await landing.holds(cwd, place.branch, made)) {
+        if (await landing.move(cwd, place.branch, made, tip) case final now?) {
           throw LandException(
-            '${land.branch} moved while its check ran, from '
-            '${tip.substring(0, 7)} to ${now.substring(0, 7)}, so nothing was '
-            'committed: land again',
+            '${place.branch} moved while its check ran, from '
+            '${tip.substring(0, 7)} to ${now.substring(0, 7)}, so nothing '
+            'was committed: land again',
           );
         }
-        final short = made.substring(0, 7);
-        commit = made;
-        // What starts after its land waits for the rest of it.
-        _afterLand.addAll([for (final unit in units) unit.id!]);
-        await _markLanded(teamId, names, commit: short);
-        if (holder != null) {
-          try {
-            await landing.sync(holder, paths);
-          } on LandException catch (error) {
-            _log('$holder\'s index didn\'t take $short\'s files: $error');
-            unsynced = error.message;
-          }
-        }
-      });
-      final made = commit!;
-      final short = made.substring(0, 7);
-      await worktrees.removeLand(cwd, names);
-      await _deleteIfThere(log);
-      if (unsynced case final words?) {
-        // What it leaves you: what didn't run, then what to do.
-        final skipped = [
-          if (land.push.isNotEmpty) 'it wasn\'t pushed',
-          if (land.after != null) 'its after-land script didn\'t run',
-        ];
-        final todo = [
-          'git reset them there',
-          if (land.push.isNotEmpty) 'push it',
-          if (land.after != null) 'run it',
-        ];
-        failed = (
-          words:
-              'landed as $short, but $holder\'s index didn\'t take its '
-              'files${skipped.isEmpty ? '' : ', so ${skipped.join(' and ')}'}: '
-              '${todo.join(', then ')}',
-          tail: words,
-        );
-        return;
       }
-      if (land.push.isNotEmpty) {
-        final words = await landing.push(cwd, land.branch, land.push, made);
-        if (words != null) {
-          failed = (
-            words:
-                'landed as $short, but its push failed, so its after-land '
-                'script didn\'t run: push it, then run it',
-            tail: words,
-          );
-          return;
-        }
-      }
-      if (land.after case final after?) {
-        final afterLog =
-            '${worktree.substring(0, worktree.lastIndexOf('/'))}/'
-            'after-land-$name.log';
-        final ran = await landing.run(cwd, '$after "\$@"', [
-          made,
-          ...names,
-        ], log: afterLog);
-        if (ran.exit != 0) {
-          failed = (
-            words:
-                'landed as $short · its after-land script failed with exit '
-                '${ran.exit} · its log $afterLog',
-            tail: ran.tail,
-          );
-          return;
-        }
-        await _deleteIfThere(afterLog);
-      }
+      await _markLanded(
+        land.coordinatorChatId,
+        names,
+        commit: made.substring(0, 7),
+      );
+      return land = await _saveLand(land.copyWith(movedAt: _now().toUtc()));
+    });
+  }
+
+  /// [land], on its branch, with the index of the tree that has the branch
+  /// taking its commit's files under the index's own lock, as git writes
+  /// it (S164): the lock taken with the land's token, written as taken,
+  /// the paths whose staged changes it keeps written, the lock renamed
+  /// over the index, its commit point, then the end written. A sync that
+  /// started and didn't end decides from the lock, never from an entry:
+  /// the land's own still there runs it again under it; none, or
+  /// another's that goes, means the rename happened, with the paths it
+  /// kept as written; one that stays is out loud. A sync that kept any
+  /// fails the land, after a restart too.
+  ///
+  /// Throws [_LandEnds] for an index that didn't take them, or kept your
+  /// staged changes to them.
+  Future<UnitLand> _landSynced(UnitLand land) async {
+    final place = land.place;
+    final holder = await landing.holderOf(place.folder, place.branch);
+    if (land.syncedAt == null) {
+      if (holder == null) return land;
+      land = await _synced(land, holder);
+    }
+    if (land.syncKept case final kept? when kept.isNotEmpty) {
+      throw _stoppedAt(
+        land,
+        '${holder ?? place.folder}\'s index holds staged changes to its files',
+        const [],
+        kept.join('\n'),
+      );
+    }
+    return land;
+  }
+
+  /// [land]'s sync of [holder]'s index, from where it stood, to its end
+  /// ([_landSynced]).
+  ///
+  /// Throws [_LandEnds] for an index that didn't take its files.
+  Future<UnitLand> _synced(UnitLand land, String holder) async {
+    if (land.syncStartedAt == null) {
+      land = await _saveLand(land.copyWith(syncStartedAt: _now().toUtc()));
+    }
+    final String index;
+    try {
+      index = await landing.indexOf(holder);
     } on LandException catch (error) {
-      failed = (
-        words: commit == null
-            ? 'not landed: ${error.message}'
-            : 'landed as ${commit!.substring(0, 7)}, then ${error.message}',
-        tail: '',
-      );
-    } on Object catch (error) {
-      _log(
-        'the land of ${_namesOf(units)} in ${place.project} stopped: $error',
-      );
-      failed = (
-        words: commit == null
-            ? 'not landed: $error'
-            : 'landed as ${commit!.substring(0, 7)}, then $error',
-        tail: '',
-      );
-    } finally {
-      // One that committed nothing ends with its wake, in the lock its
-      // failure is written in ([_landWake]), so no ask to be woken comes
-      // between its end and that (S157).
-      if (commit != null || failed == null) {
-        _landing.removeAll([for (final unit in units) unit.id!]);
-      }
-      // Once committed, what waits for its land starts, or is held when
-      // the rest of it failed, for you to release.
-      final held = commit == null
-          ? const <String>[]
-          : await _afterLandEnded(teamId, units, hold: failed != null);
-      if (failed case (:final words, :final tail)) {
-        final waiting = held.join(' ');
-        await _landWake(
-          units,
-          // A land that committed nothing ends its units' asks with it.
-          ends: commit == null ? words : null,
-          [
-            words,
-            if (held.isNotEmpty)
-              '$waiting ${held.length > 1 ? 'wait' : 'waits'} for its land, '
-                  'held: ruddr unit release $waiting',
-            // Not landed, each is still passed: its findings give it back
-            // to its member (S110).
-            if (commit == null)
-              'ruddr unit findings ${names.join(' or ')} gives it back',
-          ].join(' · '),
-          tail,
-        );
+      throw _unsynced(land, holder, error.message);
+    }
+    var own = false;
+    if (land.syncLock case final token?) {
+      switch (await landing.indexLockOf(index, token)) {
+        case IndexLock.own:
+          own = true;
+        case IndexLock.none:
+          return _saveLand(land.copyWith(syncedAt: _now().toUtc()));
+        case IndexLock.other:
+          if (await landing.indexFreed(index)) {
+            return _saveLand(land.copyWith(syncedAt: _now().toUtc()));
+          }
+          throw _unsynced(land, holder, Landing.lockedWords(index));
       }
     }
+    final token = own ? land.syncLock! : _tokenOf(land.key);
+    try {
+      if (!own) {
+        try {
+          await landing.takeIndex(index, token);
+        } on LandException catch (error) {
+          throw _unsynced(land, holder, error.message);
+        }
+        land = await _saveLand(land.copyWith(syncLock: token));
+      }
+      try {
+        await landing.syncIndex(
+          holder,
+          index,
+          from: land.tip!,
+          to: land.commit!,
+          keeping: (kept) async =>
+              land = await _saveLand(land.copyWith(syncKept: kept)),
+        );
+      } on LandException catch (error) {
+        // Its release written before it lets the lock go, unrenamed.
+        land = await _saveLand(land.copyWith(syncLock: null, syncKept: null));
+        await landing.releaseIndex(index);
+        _log('$holder\'s index didn\'t take ${land.commit}\'s files: $error');
+        throw _unsynced(land, holder, error.message);
+      }
+    } on _Forgotten {
+      // No start takes it up again: the lock it holds, unrenamed, goes
+      // with it. It's the land's own however it reads, its token or the
+      // new index written into it, as nothing else makes it meanwhile.
+      await landing.releaseIndex(index);
+      rethrow;
+    }
+    return _saveLand(land.copyWith(syncedAt: _now().toUtc()));
+  }
+
+  /// A token of the own of the land whose key is [key], which its lock on
+  /// an index holds, so the land knows that lock is its own (S164):
+  /// `ruddr land <key> <16 hex>`.
+  static String _tokenOf(String key) => 'ruddr land $key ${_newKey()}';
+
+  /// 16 random hex digits (S164): a land's key, which names all it makes
+  /// and never repeats, as its row's id may once the row is deleted.
+  static String _newKey() {
+    final random = Random.secure();
+    return [
+      for (var i = 0; i < 8; i++)
+        random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ].join();
+  }
+
+  /// What a land on its branch whose [holder]'s index didn't take its
+  /// files says, with git's [words]: what didn't run, then what to do.
+  _LandEnds _unsynced(UnitLand land, String holder, String words) => _stoppedAt(
+    land,
+    '$holder\'s index didn\'t take its files',
+    const ['git reset them there'],
+    words,
+  );
+
+  /// A land on its branch, stopped at its index as [what] says, before its
+  /// push and its after-land script, which don't run: [todo], then each
+  /// of them, and [tail].
+  _LandEnds _stoppedAt(
+    UnitLand land,
+    String what,
+    List<String> todo,
+    String tail,
+  ) {
+    final place = land.place;
+    final skipped = [
+      if (place.push.isNotEmpty) 'it wasn\'t pushed',
+      if (place.after != null) 'its after-land script didn\'t run',
+    ];
+    final steps = [
+      ...todo,
+      if (place.push.isNotEmpty) 'push it',
+      if (place.after != null) 'run it',
+    ];
+    return _LandEnds(
+      'landed as ${land.commit!.substring(0, 7)}, but $what'
+      '${skipped.isEmpty ? '' : ', so ${skipped.join(' and ')}'}'
+      '${steps.isEmpty ? '' : ': ${steps.join(', then ')}'}',
+      tail,
+    );
+  }
+
+  /// Removes [land]'s worktree and its check's files, and those of the
+  /// lands before it of any of its units that failed, kept for you till
+  /// then: safe to repeat.
+  Future<void> _landCleared(UnitLand land, List<String> names) async {
+    final failed = await withSession(
+      (session) => UnitLand.db.find(
+        session,
+        where: (t) =>
+            t.coordinatorChatId.equals(land.coordinatorChatId) &
+            t.phase.equals(LandPhase.failed) &
+            (t.id < land.id!),
+      ),
+    );
+    for (final each in [
+      for (final before in failed)
+        if (before.worktree != null &&
+            before.units.any((id) => land.units.contains(id)))
+          before,
+      land,
+    ]) {
+      await _removeLand(each, each == land ? names : _landNames(each));
+    }
+  }
+
+  /// Removes [land]'s worktree and its check's files, of its units
+  /// [names], if any.
+  Future<void> _removeLand(UnitLand land, List<String> names) async {
+    if (land.worktree == null) return;
+    await worktrees.removeLand(land.place.folder, land.key, names);
+    final (:log, :run) = _checkFiles(land);
+    for (final path in {log, run.lock, run.status, run.output}) {
+      await _deleteIfThere(path);
+    }
+  }
+
+  /// [land] pushed as its settings say, once: a push not ended pushes
+  /// again, as git takes the same commit as done.
+  ///
+  /// Throws [_LandEnds] for a push that failed.
+  Future<UnitLand> _landPushed(UnitLand land) async {
+    final place = land.place;
+    if (place.push.isEmpty || land.pushedAt != null) return land;
+    if (land.pushStartedAt == null) {
+      land = await _saveLand(land.copyWith(pushStartedAt: _now().toUtc()));
+    }
+    final words = await landing.push(
+      place.folder,
+      place.branch,
+      place.push,
+      land.commit!,
+    );
+    if (words != null) {
+      throw _LandEnds(
+        'landed as ${land.commit!.substring(0, 7)}, but its push failed, so '
+        'its after-land script didn\'t run: push it, then run it',
+        words,
+      );
+    }
+    return _saveLand(land.copyWith(pushedAt: _now().toUtc()));
+  }
+
+  /// [land] with its project's after-land script run in its folder, handed
+  /// the commit and the units, at most once: its runner's status is its
+  /// end, a runner still holding its lock is waited for, after a restart
+  /// too, and one that ended with no status is said, never run again.
+  ///
+  /// Throws [_LandEnds] for a script that failed, or whose outcome is
+  /// unknown.
+  Future<UnitLand> _landAfter(UnitLand land, List<String> names) async {
+    final after = land.place.after;
+    if (after == null || land.afterEndedAt != null) return land;
+    final files = _afterFiles(land);
+    final short = land.commit!.substring(0, 7);
+    if (land.afterStartedAt == null) {
+      land = await _saveLand(land.copyWith(afterStartedAt: _now().toUtc()));
+      await landing.start(land.place.folder, '$after "\$@"', [
+        land.commit!,
+        ...names,
+      ], files);
+    }
+    final ran = await _unlessClosed(landing.outcome(files));
+    if (ran == null) {
+      throw _LandEnds(
+        'landed as $short · its after-land script\'s outcome is unknown after '
+        'a restart',
+      );
+    }
+    if (ran.exit != 0) {
+      throw _LandEnds(
+        'landed as $short · its after-land script failed with exit '
+        '${ran.exit} · its log ${files.output}',
+        ran.tail,
+      );
+    }
+    land = await _saveLand(land.copyWith(afterEndedAt: _now().toUtc()));
+    for (final path in [files.output, files.status, files.lock]) {
+      await _deleteIfThere(path);
+    }
+    return land;
+  }
+
+  /// Ends [land], landed unless [failed] says what failed: its row ended,
+  /// then, once committed, what waits for its land starts, or is held when
+  /// the rest of it failed, for you to release; a failure wakes the
+  /// coordinator, its row ending in the transaction of that wake, so it
+  /// goes once.
+  Future<void> _landEnded(
+    UnitLand land,
+    ({String words, String tail})? failed,
+  ) async {
+    if (_closed) throw const _Stopped();
+    final units = [for (final id in land.units) ?_units[id]];
+    final names = [for (final unit in units) unit.name];
+    final committed = land.movedAt != null;
+    if (failed == null) {
+      await _saveLand(
+        land.copyWith(phase: LandPhase.landed, endedAt: _now().toUtc()),
+      );
+      _open.remove(land.key);
+      _uncount(land.key);
+      await _afterLandEnded(land.coordinatorChatId, units, hold: false);
+      return;
+    }
+    final (:words, :tail) = failed;
+    final held = committed
+        ? await _afterLandEnded(land.coordinatorChatId, units, hold: true)
+        : const <String>[];
+    final waiting = held.join(' ');
+    await _landWake(
+      units,
+      land.copyWith(
+        phase: LandPhase.failed,
+        endedAt: _now().toUtc(),
+        words: words,
+      ),
+      // A land that committed nothing ends its units' asks with it.
+      ends: committed ? null : words,
+      [
+        words,
+        if (held.isNotEmpty)
+          '$waiting ${held.length > 1 ? 'wait' : 'waits'} for its land, '
+              'held: ruddr unit release $waiting',
+        // Not landed, each is still passed: its findings give it back to
+        // its member (S110).
+        if (!committed)
+          'ruddr unit findings ${names.join(' or ')} gives it back',
+      ].join(' · '),
+      tail,
+    );
   }
 
   /// Ends team [teamId]'s land of [landed] for the units that start after
@@ -1674,7 +2341,6 @@ final class Units implements OwedLines, TeamUnits {
     required bool hold,
   }) => _locked(() async {
     final names = {for (final unit in landed) unit.name.toLowerCase()};
-    _afterLand.removeAll([for (final unit in landed) unit.id!]);
     final waiting = [
       for (final unit in _units.values)
         if (unit.coordinatorChatId == teamId &&
@@ -1703,31 +2369,33 @@ final class Units implements OwedLines, TeamUnits {
   });
 
   /// Wakes [units]' coordinator: `unit S80 <words>`, then [tail], the last
-  /// lines of what failed; with [ends], a land that ended so with nothing
-  /// committed, their rows keep its words and their asks to be woken fire
-  /// with it, and the land ends there (S157).
+  /// lines of what failed, [ended], their land's row ended so, written in
+  /// the same transaction, so the wake goes once (S164); with [ends], a
+  /// land that ended so with nothing committed, their rows keep its words
+  /// and their asks to be woken fire with it, and the land ends there
+  /// (S157).
   Future<void> _landWake(
     List<TeamUnit> units,
+    UnitLand ended,
     String words,
     String tail, {
     String? ends,
   }) => _locked(() async {
     final ids = [for (final unit in units) unit.id!];
-    try {
-      final first = _units[units.first.id] ?? units.first;
-      await _write(
-        ends == null ? first : first.copyWith(landFailed: ends),
-        lines: [
-          _wakeOf(
-            first,
-            'unit ${_namesOf(units)} $words${tail.isEmpty ? '' : '\n$tail'}',
-          ),
-        ],
-        landEnds: ends == null ? null : (units: ids, words: ends, failed: true),
-      );
-    } finally {
-      if (ends != null) _landing.removeAll(ids);
-    }
+    final first = _units[units.first.id] ?? units.first;
+    await _write(
+      ends == null ? first : first.copyWith(landFailed: ends),
+      lines: [
+        _wakeOf(
+          first,
+          'unit ${_namesOf(units)} $words${tail.isEmpty ? '' : '\n$tail'}',
+        ),
+      ],
+      landEnds: ends == null ? null : (units: ids, words: ends, failed: true),
+      land: ended,
+    );
+    _open.remove(ended.key);
+    _uncount(ended.key);
   });
 
   static Future<void> _deleteIfThere(String path) async {
@@ -2251,6 +2919,7 @@ final class Units implements OwedLines, TeamUnits {
     List<_Step> steps = const [],
     List<_Line> lines = const [],
     ({List<int> units, String words, bool failed})? landEnds,
+    UnitLand? land,
   }) async {
     final at = _now().toUtc();
     final row = steps.any((step) => step.kind != UnitStepKind.stalled)
@@ -2308,6 +2977,10 @@ final class Units implements OwedLines, TeamUnits {
             ),
         ];
         await item(session, transaction);
+        // The land that ends with it (S164).
+        if (land != null) {
+          await _writeByKey(session, land, transaction: transaction);
+        }
         // The other units of a land that committed nothing keep its words
         // too ([row] keeps them for its own).
         if (landEnds case (:final units, :final words, failed: true)) {
@@ -2563,7 +3236,7 @@ final class Units implements OwedLines, TeamUnits {
     if (caller.coordinatorChatId != null) return null;
     final named = _unitIn(_teamOf(caller), unit);
     if (named.status != UnitStatus.passed) return null;
-    if (_landing.contains(named.id)) throw _invalid('${named.name} lands now');
+    if (_landsNow(named.id!)) throw _invalid('${named.name} lands now');
     return named;
   }
 
@@ -2650,8 +3323,7 @@ final class Units implements OwedLines, TeamUnits {
     final first = unit.afterLand;
     if (first == null) return false;
     final landed = _named(unit.coordinatorChatId, first);
-    return landed?.status != UnitStatus.landed ||
-        _afterLand.contains(landed!.id);
+    return landed?.status != UnitStatus.landed || _landEnding(landed!.id!);
   }
 
   /// Member [name]'s queue in team [teamId]: what it has in hand, then the
@@ -2918,8 +3590,19 @@ final class Units implements OwedLines, TeamUnits {
         _units.remove(id);
         _asking.remove(id);
         _landedAs.remove(id);
-        _landing.remove(id);
-        _afterLand.remove(id);
+      }
+      // Their open lands are let go as the run reaches them ([_letGo]);
+      // those that ended go now, with what they made (S164).
+      final ended = await withSession(
+        (session) => UnitLand.db.find(
+          session,
+          where: (t) =>
+              t.coordinatorChatId.inSet(ids) &
+              t.phase.inSet({LandPhase.landed, LandPhase.failed}),
+        ),
+      );
+      for (final land in ended) {
+        await _deleteLand(land, _landNames(land));
       }
       _lines.removeWhere((_, line) => ids.contains(line.chatId));
       for (final chatId in ids) {
@@ -2955,7 +3638,7 @@ final class Units implements OwedLines, TeamUnits {
   /// exit 3, …`, when it ended with nothing committed and no land of it was
   /// called since, as its row keeps them; else null (S157).
   String? landFailed(TeamUnit unit) =>
-      _landing.contains(unit.id) ? null : _units[unit.id]?.landFailed;
+      _landsNow(unit.id!) ? null : _units[unit.id]?.landFailed;
 
   /// Whether chat [chatId]'s agent rests, as a member's next is handed
   /// once it does ([_rests]; S157).
@@ -2976,4 +3659,25 @@ final class Units implements OwedLines, TeamUnits {
 
   static AgentException _invalid(String message) =>
       AgentException(kind: AgentErrorKind.invalid, message: message);
+}
+
+/// A land that stops where it stands, as the units close (S164): it writes
+/// nothing more, and the server, started again, takes it up.
+final class _Stopped implements Exception {
+  const _Stopped();
+}
+
+/// A land whose coordinator's chat was deleted (S164): it writes nothing
+/// more, and is let go.
+final class _Forgotten implements Exception {
+  const _Forgotten();
+}
+
+/// A land's failure in its own [words], with [tail], the last lines of
+/// what failed (S164).
+final class _LandEnds implements Exception {
+  const _LandEnds(this.words, [this.tail = '']);
+
+  final String words;
+  final String tail;
 }

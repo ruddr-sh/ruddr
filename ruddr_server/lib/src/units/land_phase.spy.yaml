@@ -1,0 +1,13 @@
+### Where a land stands (S164; S80): queued behind the lands before it,
+### its check running, its commit and what follows it running, or ended,
+### landed or failed.
+enum: LandPhase
+serverOnly: true
+serialized: byName
+default: queued
+values:
+  - queued
+  - checking
+  - committing
+  - landed
+  - failed

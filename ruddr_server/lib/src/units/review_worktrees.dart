@@ -21,7 +21,7 @@ final class ReviewWorktreeException implements Exception {
 /// its status by the repository's `info/exclude`. Each review makes it, or
 /// resets it, detached at the coordinator's HEAD, and applies the unit's
 /// patches on it in order: the one it's built over first, then its own. A
-/// land's worktree, `land-<units>`, is made the same way at its branch's
+/// land's worktree, `land-<key>`, is made the same way at its branch's
 /// tip, the patches applied to its index too (S80).
 final class ReviewWorktrees {
   ReviewWorktrees({this.git = 'git', this.environment, FolderWork? work})
@@ -105,21 +105,32 @@ final class ReviewWorktrees {
     return (path: path, head: head);
   });
 
-  /// The worktree the land of [units] checks and commits in (S80), as
-  /// `<repository>/.ruddr/land-<units>`, made or reset detached at [at],
-  /// with [patches] applied in order to its files and its index, so a
-  /// commit there takes them alone. Returns its path.
+  /// Where the worktree of the land whose key is [key] is, made or not, in
+  /// [cwd]'s repository: `<repository>/.ruddr/land-<key>`, named by the
+  /// land's key, never its units' or its row's id (S164), so what one land
+  /// made is never another's. A land writes it before it's made
+  /// ([prepareLand]), so a delete that comes meanwhile finds it.
+  ///
+  /// Throws [ReviewWorktreeException] for a folder in no repository.
+  Future<String> landPathOf(String cwd, String key) async =>
+      '${(await _repositoryOf(cwd)).repository}/$folder/${_landTree(key)}';
+
+  /// The worktree land [key] of [units] checks and commits in (S80), at
+  /// [landPathOf], made or reset detached at [at], with [patches] applied
+  /// in order to its files and its index, so a commit there takes them
+  /// alone. Returns its path.
   ///
   /// Throws [ReviewWorktreeException] as [prepare] does.
   Future<String> prepareLand(
     String cwd,
+    String key,
     List<String> units,
     String at,
     List<String> patches,
   ) => _locked(
     cwd,
     landOf(units),
-    () => _prepare(cwd, _landTree(units), at, patches, index: true),
+    () => _prepare(cwd, _landTree(key), at, patches, index: true),
   );
 
   /// The worktree a PR's review reads its code in (S115), as
@@ -145,14 +156,59 @@ final class ReviewWorktrees {
     required FolderWorkView what,
   }) => _locked(cwd, what, () => _remove(cwd, name));
 
-  /// Removes the worktree of the land of [units] in [cwd]'s repository, if
-  /// any.
-  Future<void> removeLand(String cwd, List<String> units) =>
-      _locked(cwd, landOf(units), () => _remove(cwd, _landTree(units)));
+  /// Removes the worktree of land [key] of [units] in [cwd]'s repository,
+  /// if any.
+  Future<void> removeLand(String cwd, String key, List<String> units) =>
+      _locked(cwd, landOf(units), () => _remove(cwd, _landTree(key)));
 
-  /// The name of the worktree the land of [units] runs in: `land-a126-l190`.
-  static String _landTree(List<String> units) =>
-      'land-${units.join('-').toLowerCase()}';
+  /// Removes all land [key] of [units] made in [cwd]'s repository (S164):
+  /// its worktree, registered or half made, and every file of its key
+  /// beside it, its check's and its after-land script's. Safe to repeat.
+  Future<void> forgetLand(String cwd, String key, List<String> units) =>
+      _locked(cwd, landOf(units), () => _forget(cwd, (each) => each == key));
+
+  /// Removes, in [cwd]'s repository, what each land made whose key isn't
+  /// [kept] (S164), as [forgetLand] removes it: what a land left when it
+  /// went with its row. Names not shaped as a land's key are left. [kept]
+  /// is asked as each is found, after git's work before it ended.
+  Future<void> sweepLands(String cwd, bool Function(String key) kept) =>
+      _locked(cwd, landOf(const []), () => _forget(cwd, (key) => !kept(key)));
+
+  /// The name of the worktree land [key] runs in: `land-<key>`.
+  static String _landTree(String key) => 'land-$key';
+
+  /// What a land names in `.ruddr/` by its key (S164): its worktree,
+  /// `land-<key>`, its check's files beside it, `land-<key>.log` and the
+  /// rest, and its after-land script's, `after-land-<key>.log` and the rest.
+  static final _landName = RegExp(r'^(?:after-)?land-([0-9a-f]{16})(\..+)?$');
+
+  /// Removes, in [cwd]'s repository's `.ruddr/`, what is named by a key
+  /// [gone] says: worktrees by git, with what's left of a half made one,
+  /// then git's record of them, and files.
+  Future<void> _forget(String cwd, bool Function(String key) gone) async {
+    final String repository;
+    try {
+      repository = (await _repositoryOf(cwd)).repository;
+    } on ReviewWorktreeException {
+      return;
+    }
+    final lands = Directory('$repository/$folder');
+    if (!await lands.exists()) return;
+    var trees = false;
+    await for (final entry in lands.list(followLinks: false)) {
+      final name = entry.path.substring(entry.path.lastIndexOf('/') + 1);
+      final key = _landName.firstMatch(name)?[1];
+      if (key == null || !gone(key)) continue;
+      if (entry is Directory) {
+        trees = true;
+        await _git(repository, ['worktree', 'remove', '--force', entry.path]);
+        if (await entry.exists()) await entry.delete(recursive: true);
+      } else {
+        await entry.delete();
+      }
+    }
+    if (trees) await _git(repository, ['worktree', 'prune']);
+  }
 
   /// The work of a review of [units], as a rename names it (L199).
   static FolderWorkView reviewOf(List<String> units) =>

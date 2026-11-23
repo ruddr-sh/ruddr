@@ -1,0 +1,167 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
+import 'package:serverpod/serverpod.dart' as _is;
+
+/// Where a land runs, as its call saw the team's settings (S164; S134):
+/// the folder it's made from and whose after-land script runs there, the
+/// branch it lands on, what it pushes, its check's guard, its after-land
+/// script, and the team that lands on a branch of its own in its own
+/// worktree, which must be on that branch still once the checks ran.
+abstract class LandPlace
+    implements _is.SerializableModel, _is.ProtocolSerialization {
+  LandPlace._({
+    this.project,
+    required this.folder,
+    required this.branch,
+    required this.push,
+    this.guard,
+    this.after,
+    this.team,
+    this.named,
+  });
+
+  factory LandPlace({
+    String? project,
+    required String folder,
+    required String branch,
+    required List<String> push,
+    String? guard,
+    String? after,
+    String? team,
+    String? named,
+  }) = _LandPlaceImpl;
+
+  factory LandPlace.fromJson(Map<String, dynamic> jsonSerialization) {
+    return LandPlace(
+      project: jsonSerialization['project'] as String?,
+      folder: jsonSerialization['folder'] as String,
+      branch: jsonSerialization['branch'] as String,
+      push: _i9eg9cwp.Protocol().deserialize<List<String>>(
+        jsonSerialization['push'],
+      ),
+      guard: jsonSerialization['guard'] as String?,
+      after: jsonSerialization['after'] as String?,
+      team: jsonSerialization['team'] as String?,
+      named: jsonSerialization['named'] as String?,
+    );
+  }
+
+  /// Its project's name; null for none.
+  String? project;
+
+  String folder;
+
+  String branch;
+
+  /// The branches it's pushed as; none for no push.
+  List<String> push;
+
+  String? guard;
+
+  String? after;
+
+  /// The team's name and its worktree's, as the settings' `teams:` name
+  /// them; null for a team on its project's own.
+  String? team;
+
+  String? named;
+
+  /// Returns a shallow copy of this [LandPlace]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  LandPlace copyWith({
+    String? project,
+    String? folder,
+    String? branch,
+    List<String>? push,
+    String? guard,
+    String? after,
+    String? team,
+    String? named,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'LandPlace',
+      if (project != null) 'project': project,
+      'folder': folder,
+      'branch': branch,
+      'push': push.toJson(),
+      if (guard != null) 'guard': guard,
+      if (after != null) 'after': after,
+      if (team != null) 'team': team,
+      if (named != null) 'named': named,
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {};
+  }
+
+  @override
+  String toString() {
+    return _is.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _LandPlaceImpl extends LandPlace {
+  _LandPlaceImpl({
+    String? project,
+    required String folder,
+    required String branch,
+    required List<String> push,
+    String? guard,
+    String? after,
+    String? team,
+    String? named,
+  }) : super._(
+         project: project,
+         folder: folder,
+         branch: branch,
+         push: push,
+         guard: guard,
+         after: after,
+         team: team,
+         named: named,
+       );
+
+  /// Returns a shallow copy of this [LandPlace]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  @override
+  LandPlace copyWith({
+    Object? project = _Undefined,
+    String? folder,
+    String? branch,
+    List<String>? push,
+    Object? guard = _Undefined,
+    Object? after = _Undefined,
+    Object? team = _Undefined,
+    Object? named = _Undefined,
+  }) {
+    return LandPlace(
+      project: project is String? ? project : this.project,
+      folder: folder ?? this.folder,
+      branch: branch ?? this.branch,
+      push: push ?? this.push.map((e0) => e0).toList(),
+      guard: guard is String? ? guard : this.guard,
+      after: after is String? ? after : this.after,
+      team: team is String? ? team : this.team,
+      named: named is String? ? named : this.named,
+    );
+  }
+}

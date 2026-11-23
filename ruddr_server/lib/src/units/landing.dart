@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import '../agents/launch_recipe.dart';
+import 'land_runner.dart';
 
 /// What git or a command said when a land's step failed.
 final class LandException implements Exception {
@@ -17,14 +19,52 @@ final class LandException implements Exception {
 /// What a land's command did: its exit and its output's last lines.
 typedef LandRun = ({int exit, String tail});
 
+/// Where a land's command keeps what outlives the server (S164): the lock
+/// its runner holds while it runs, the status it writes once the command
+/// ended, and the command's output.
+typedef LandFiles = ({String lock, String status, String output});
+
+/// Whose lock the index of a tree has (S164): none, the land's own, by the
+/// token it wrote in it, or another's.
+enum IndexLock { none, own, other }
+
 /// A land's git and its commands (S80; design page 10, The land), beside
 /// the worktree it checks and commits in ([ReviewWorktrees.prepareLand]):
 /// its branch's tip, the commit, the branch moved only from the tip it
 /// checked, the index of the tree that has the branch taking the commit's
-/// files, the push, and a command run through a login shell, as agents
-/// launch, its output kept to a log, at a low CPU weight ([lowered]).
+/// files under its lock, the push, and a command run by its runner
+/// ([runLand]) through a login shell, as agents launch, its output kept to
+/// a file, at a low CPU weight ([lowered]), so its outcome outlives the
+/// server (S164).
 final class Landing {
-  Landing({this.git = 'git', this.environment, this.lowered = const []});
+  Landing({
+    this.git = 'git',
+    this.environment,
+    this.lowered = const [],
+    List<String>? runner,
+  }) : runner = runner ?? runnerHere();
+
+  /// What starts a land's runner ([runLand]), the runner's arguments after
+  /// it ([runnerHere]).
+  final List<String> runner;
+
+  /// The runner as this server starts it (S164): its own executable's
+  /// `--land-run`, or, run from its sources, the runner's own,
+  /// `bin/land_run.dart`, by the Dart that runs them.
+  static List<String> runnerHere() {
+    if (const bool.fromEnvironment('dart.vm.product')) {
+      return [Platform.resolvedExecutable, landRunArgument];
+    }
+    final library = Isolate.resolvePackageUriSync(
+      Uri.parse('package:ruddr_server/src/units/land_runner.dart'),
+    );
+    if (library == null) {
+      throw StateError('the server\'s sources have no land runner');
+    }
+    // lib/src/units/land_runner.dart, in the package's folder.
+    final package = File.fromUri(library).parent.parent.parent.parent.path;
+    return [Platform.resolvedExecutable, '$package/bin/land_run.dart'];
+  }
 
   /// What each command runs under, so the server and your devices go first
   /// (S155; [lowFound]): none by default.
@@ -73,11 +113,9 @@ final class Landing {
   /// How many of a command's last lines its [LandRun.tail] keeps.
   static const tailLines = 10;
 
-  /// The line a command's shell writes to its output and its errors once
-  /// its own startup is done, before it runs the command: what came
-  /// before, a profile's greeting or an interactive shell's word on its
-  /// terminal, isn't the command's.
-  static const _starts = 'ruddr-land: its command starts';
+  /// How long a land waits for a lock on an index it didn't make to go
+  /// (S164), as git's own writes wait for theirs.
+  static const indexWait = Duration(seconds: 1);
 
   /// The commit [branch] of [cwd]'s repository is at; null for none.
   Future<String?> tipOf(String cwd, String branch) async {
@@ -101,6 +139,43 @@ final class Landing {
       throw LandException('the commit failed: ${_words(committed)}');
     }
     return '${(await _git(worktree, ['rev-parse', 'HEAD'])).stdout}'.trim();
+  }
+
+  /// The commit [worktree]'s HEAD is at.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<String> headOf(String worktree) async {
+    final head = await _git(worktree, ['rev-parse', 'HEAD']);
+    if (head.exitCode != 0) throw LandException(_words(head));
+    return '${head.stdout}'.trim();
+  }
+
+  /// [commit]'s first parent in [cwd]'s repository; null for none.
+  Future<String?> parentOf(String cwd, String commit) async {
+    final parent = await _git(cwd, [
+      'rev-parse',
+      '--verify',
+      '-q',
+      '$commit^1',
+    ]);
+    return parent.exitCode == 0 ? '${parent.stdout}'.trim() : null;
+  }
+
+  /// Whether [branch] of [cwd]'s repository is at [commit] or after it.
+  ///
+  /// Throws [LandException] with git's words when it can't tell.
+  Future<bool> holds(String cwd, String branch, String commit) async {
+    final ancestor = await _git(cwd, [
+      'merge-base',
+      '--is-ancestor',
+      commit,
+      'refs/heads/$branch',
+    ]);
+    return switch (ancestor.exitCode) {
+      0 => true,
+      1 => false,
+      _ => throw LandException(_words(ancestor)),
+    };
   }
 
   /// The files [from] to [to] changes in [cwd]'s repository, both sides of
@@ -181,20 +256,178 @@ final class Landing {
     throw LandException('$branch didn\'t move: ${_words(moved)}');
   }
 
-  /// [tree]'s index takes [paths] as its HEAD, moved, has them: its
-  /// working tree keeps its files.
+  /// The index of [tree], its own in a linked worktree, as git names it
+  /// (S164).
   ///
   /// Throws [LandException] with git's words.
-  Future<void> sync(String tree, List<String> paths) async {
-    if (paths.isEmpty) return;
-    final reset = await _git(tree, [
-      '--literal-pathspecs',
-      'reset',
-      '-q',
-      '--',
-      ...paths,
+  Future<String> indexOf(String tree) async {
+    final named = await _git(tree, ['rev-parse', '--git-path', 'index']);
+    if (named.exitCode != 0) throw LandException(_words(named));
+    final path = '${named.stdout}'.trim();
+    return path.startsWith('/') ? path : '$tree/$path';
+  }
+
+  /// Takes [index]'s lock, `<index>.lock`, as git takes it, made only when
+  /// none is there, with [token] in it, so the land knows it's its own
+  /// (S164): one there already is waited for, for [indexWait], and never
+  /// removed.
+  ///
+  /// Throws [LandException] with git's words for one that stays.
+  Future<void> takeIndex(String index, String token) async {
+    final lock = File('$index.lock');
+    final until = DateTime.now().add(indexWait);
+    while (true) {
+      try {
+        await lock.create(exclusive: true);
+        break;
+      } on PathExistsException {
+        if (DateTime.now().isAfter(until)) {
+          throw LandException(lockedWords(index));
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      } on FileSystemException catch (error) {
+        throw LandException('$error');
+      }
+    }
+    await lock.writeAsString(token, flush: true);
+  }
+
+  /// What git says of [index]'s lock when another holds it.
+  static String lockedWords(String index) =>
+      "Unable to create '$index.lock': File exists.";
+
+  /// Whose [index]'s lock is now: none, the land's own, holding [token],
+  /// or another's.
+  Future<IndexLock> indexLockOf(String index, String token) async {
+    try {
+      return await File('$index.lock').readAsString() == token
+          ? IndexLock.own
+          : IndexLock.other;
+    } on PathNotFoundException {
+      return IndexLock.none;
+    } on FileSystemException {
+      return IndexLock.other;
+    }
+  }
+
+  /// Whether [index]'s lock goes within [indexWait].
+  Future<bool> indexFreed(String index) async {
+    final lock = File('$index.lock');
+    final until = DateTime.now().add(indexWait);
+    while (await lock.exists()) {
+      if (DateTime.now().isAfter(until)) return false;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    return true;
+  }
+
+  /// Removes [index]'s lock, the land's own, unrenamed.
+  Future<void> releaseIndex(String index) async {
+    try {
+      await File('$index.lock').delete();
+    } on PathNotFoundException {
+      // Gone already.
+    }
+  }
+
+  /// [tree]'s index, whose lock, the land's own, is held ([takeIndex]),
+  /// takes the files [from] to [to] changes, as git writes an index: each
+  /// path whose entry is still [from]'s takes [to]'s, one already [to]'s
+  /// stays, and any other, a change you staged, is kept; the index is
+  /// built from a copy, written into its lock, the paths kept handed to
+  /// [keeping], and the lock renamed over it (S164), its commit point.
+  /// Returns the paths kept.
+  ///
+  /// Throws [LandException] with git's words, its lock left for the
+  /// caller; what [keeping] throws, the index not renamed.
+  Future<List<String>> syncIndex(
+    String tree,
+    String index, {
+    required String from,
+    required String to,
+    required Future<void> Function(List<String> kept) keeping,
+  }) async {
+    final diff = await _git(tree, [
+      'diff-tree',
+      '-r',
+      '-z',
+      '--no-renames',
+      from,
+      to,
     ]);
-    if (reset.exitCode != 0) throw LandException(_words(reset));
+    if (diff.exitCode != 0) throw LandException(_words(diff));
+    final listed = await _git(tree, ['ls-files', '-s', '-z']);
+    if (listed.exitCode != 0) throw LandException(_words(listed));
+    // Each path's entries in the index, a conflict's stages each.
+    final entries = <String, List<({String mode, String sha, String stage})>>{};
+    for (final record in '${listed.stdout}'.split('\u0000')) {
+      final tab = record.indexOf('\t');
+      if (tab < 0) continue;
+      final [mode, sha, stage] = record.substring(0, tab).split(' ');
+      (entries[record.substring(tab + 1)] ??= []).add(
+        (mode: mode, sha: sha, stage: stage),
+      );
+    }
+    final taken = <String>[];
+    final kept = <String>[];
+    final fields = '${diff.stdout}'.split('\u0000');
+    for (var at = 0; at + 1 < fields.length; at += 2) {
+      final meta = fields[at];
+      if (!meta.startsWith(':')) continue;
+      final path = fields[at + 1];
+      final [oldMode, newMode, oldSha, newSha, ...] = meta
+          .substring(1)
+          .split(' ');
+      final now = entries[path] ?? const [];
+      // Whether the entry is [mode] and [sha]'s, a path's absence the zero
+      // mode's.
+      bool isOf(String mode, String sha) => mode == '000000'
+          ? now.isEmpty
+          : now.length == 1 &&
+                now.single.stage == '0' &&
+                now.single.mode == mode &&
+                now.single.sha == sha;
+      if (isOf(newMode, newSha)) continue;
+      if (!isOf(oldMode, oldSha)) {
+        kept.add(path);
+        continue;
+      }
+      taken.add(
+        newMode == '000000'
+            ? '0 ${'0' * newSha.length}\t$path'
+            : '$newMode $newSha\t$path',
+      );
+    }
+    final scratch = await Directory.systemTemp.createTemp('ruddr-index.');
+    try {
+      final copy = '${scratch.path}/index';
+      if (await File(index).exists()) await File(index).copy(copy);
+      if (taken.isNotEmpty) {
+        final process = await Process.start(
+          git,
+          ['-C', tree, 'update-index', '-z', '--index-info'],
+          environment: {...?environment, 'GIT_INDEX_FILE': copy},
+        );
+        process.stdin.write(taken.map((line) => '$line\u0000').join());
+        await process.stdin.close();
+        final (out, err) = await (
+          process.stdout.transform(utf8.decoder).join(),
+          process.stderr.transform(utf8.decoder).join(),
+        ).wait;
+        if (await process.exitCode != 0) {
+          throw LandException(err.trim().isEmpty ? out.trim() : err.trim());
+        }
+      }
+      final lock = File('$index.lock');
+      await lock.writeAsBytes(await File(copy).readAsBytes(), flush: true);
+      await keeping(kept);
+      await lock.rename(index);
+    } on FileSystemException catch (error) {
+      throw LandException('$error');
+    } finally {
+      await scratch.delete(recursive: true);
+    }
+    return kept;
   }
 
   /// Pushes [sha] as [branches] to the remote of [cwd]'s repository's
@@ -224,58 +457,130 @@ final class Landing {
     ].join('\n').trim();
   }
 
-  /// Runs the shell [script] in [cwd] with [args] after it, as `$1` on,
-  /// through a login shell, as agents launch ([LaunchRecipe.loginShell]),
-  /// so it finds what your profile puts on its PATH; its output, the
-  /// shell's own startup left out, goes to [log] when given. Returns its
-  /// exit and its last lines.
-  Future<LandRun> run(
+  /// Starts the shell [script] in [cwd] with [args] after it, as `$1` on,
+  /// by its runner ([runLand]), detached, so it runs on when the server
+  /// stops (S164), through a login shell, as agents launch
+  /// ([LaunchRecipe.loginShell]), so it finds what your profile puts on its
+  /// PATH; its output, the shell's own startup left out, goes to [files]'
+  /// output. Returns once the runner holds its lock; [outcome] waits for
+  /// its end.
+  ///
+  /// Throws [LandException] for a runner that ended before it held it.
+  Future<void> start(
     String cwd,
     String script,
-    List<String> args, {
-    String? log,
-  }) async {
+    List<String> args,
+    LandFiles files,
+  ) async {
     final [shell, flags, ...] = LaunchRecipe.loginShell;
-    final [program, ...lowering] = [...lowered, shell];
-    final process = await Process.start(
-      program,
-      [
-        ...lowering,
-        flags,
-        "printf '%s\\n' '$_starts'; printf '%s\\n' '$_starts' >&2; "
-            r'exec "$0" "$@"',
-        '/bin/bash',
-        '-c',
-        script,
-        'ruddr-land',
-        ...args,
-      ],
-      workingDirectory: cwd,
-      environment: environment,
-    );
-    unawaited(process.stdin.close());
-    final sink = log == null ? null : File(log).openWrite();
-    final tail = <String>[];
-    Future<void> read(Stream<List<int>> output) {
-      var started = false;
-      return output
-          .transform(const Utf8Decoder(allowMalformed: true))
-          .transform(const LineSplitter())
-          .forEach((line) {
-            if (!started) {
-              started = line == _starts;
-              return;
-            }
-            sink?.writeln(line);
-            tail.add(line);
-            if (tail.length > tailLines) tail.removeAt(0);
-          });
+    final [program, ...rest] = [
+      ...lowered,
+      ...runner,
+      files.lock,
+      files.status,
+      files.output,
+      shell,
+      flags,
+      "printf '%s\\n' '$landRunStarts'; printf '%s\\n' '$landRunStarts' >&2; "
+          r'exec "$0" "$@"',
+      '/bin/bash',
+      '-c',
+      script,
+      'ruddr-land',
+      ...args,
+    ];
+    final Process process;
+    try {
+      process = await Process.start(
+        program,
+        rest,
+        workingDirectory: cwd,
+        environment: environment,
+        mode: ProcessStartMode.detachedWithStdio,
+      );
+    } on ProcessException catch (error) {
+      throw LandException('its runner didn\'t start: ${error.message}');
     }
+    unawaited(process.stdin.close());
+    final errors = StringBuffer();
+    final ended = process.stderr
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .forEach(errors.write);
+    final said = await process.stdout
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .transform(const LineSplitter())
+        .take(1)
+        .toList();
+    if (said.firstOrNull == landRunLocked) return;
+    await ended;
+    throw LandException(
+      'its runner ended before it ran: ${errors.toString().trim()}',
+    );
+  }
 
-    await Future.wait([read(process.stdout), read(process.stderr)]);
-    final exit = await process.exitCode;
-    await sink?.close();
-    return (exit: exit, tail: tail.join('\n').trim());
+  /// What the command its runner runs with [files] did (S164), once the
+  /// runner ended, which frees its lock: its exit and its output's last
+  /// lines, as its status and its output say; null for one that ended
+  /// with no status, lost, as by a kill.
+  Future<LandRun?> outcome(LandFiles files) async {
+    final lock = await File(files.lock).open(mode: FileMode.append);
+    try {
+      await lock.lock(FileLock.blockingExclusive);
+    } finally {
+      await lock.close();
+    }
+    final status = File(files.status);
+    if (!await status.exists()) return null;
+    final exit = int.tryParse((await status.readAsString()).trim());
+    if (exit == null) return null;
+    return (exit: exit, tail: await _tailOf(files.output));
+  }
+
+  /// Runs the shell [script] in [cwd] with [args] as [start] does, and
+  /// waits for its [outcome], its files in a folder of their own, gone
+  /// after.
+  ///
+  /// Throws [LandException] for one lost.
+  Future<LandRun> run(String cwd, String script, List<String> args) async {
+    final folder = await Directory.systemTemp.createTemp('ruddr-land.');
+    try {
+      final files = (
+        lock: '${folder.path}/run.lock',
+        status: '${folder.path}/run.exit',
+        output: '${folder.path}/run.log',
+      );
+      await start(cwd, script, args, files);
+      return await outcome(files) ??
+          (throw const LandException('it ended with no exit status'));
+    } finally {
+      await folder.delete(recursive: true);
+    }
+  }
+
+  /// The last [tailLines] lines of [path], trimmed; none for no file.
+  static Future<String> _tailOf(String path) async {
+    final RandomAccessFile file;
+    try {
+      file = await File(path).open();
+    } on FileSystemException {
+      return '';
+    }
+    try {
+      final length = await file.length();
+      const window = 64 * 1024;
+      await file.setPosition(length > window ? length - window : 0);
+      final text = utf8.decode(
+        await file.read(window),
+        allowMalformed: true,
+      );
+      final lines = const LineSplitter().convert(text);
+      return lines
+          .skip(lines.length > tailLines ? lines.length - tailLines : 0)
+          .join('\n')
+          .trim();
+    } finally {
+      await file.close();
+    }
   }
 
   Future<ProcessResult> _git(String cwd, List<String> args) => Process.run(

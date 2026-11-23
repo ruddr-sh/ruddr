@@ -1,0 +1,1157 @@
+BEGIN;
+
+--
+-- Class ApprovalLine as table approval_line
+--
+CREATE TABLE "approval_line" (
+    "id" INTEGER PRIMARY KEY,
+    "chatId" INTEGER NOT NULL,
+    "approvalId" TEXT NOT NULL,
+    "agentId" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "tool" TEXT NOT NULL,
+    "summary" TEXT NOT NULL,
+    "requestedAt" INTEGER NOT NULL,
+    "at" INTEGER NOT NULL,
+    "end" TEXT,
+    "wentAt" INTEGER,
+    CONSTRAINT "approval_line_fk_0" FOREIGN KEY ("chatId") REFERENCES "chat" ("id") ON DELETE CASCADE ON UPDATE NO ACTION
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "approval_line_idx" ON "approval_line" ("chatId", "approvalId");
+
+
+--
+-- Class Call as table call
+--
+CREATE TABLE "call" (
+    "id" INTEGER PRIMARY KEY,
+    "type" TEXT NOT NULL,
+    "item" TEXT NOT NULL,
+    "chatId" INTEGER NOT NULL,
+    "decisionId" INTEGER,
+    "approvalId" TEXT,
+    "at" INTEGER NOT NULL,
+    "pushedTo" TEXT
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "call_item_idx" ON "call" ("type", "item");
+
+
+--
+-- Class CallSince as table call_since
+--
+CREATE TABLE "call_since" (
+    "id" INTEGER PRIMARY KEY,
+    "at" INTEGER NOT NULL
+) STRICT;
+
+
+--
+-- Class Chat as table chat
+--
+CREATE TABLE "chat" (
+    "id" INTEGER PRIMARY KEY,
+    "agentKind" TEXT NOT NULL,
+    "cwd" TEXT NOT NULL,
+    "hcAddress" TEXT,
+    "createdAt" INTEGER NOT NULL,
+    "endedAt" INTEGER,
+    "avatarSeed" TEXT NOT NULL DEFAULT ('chat'),
+    "name" TEXT,
+    "sessionId" TEXT,
+    "launchUnanswered" INTEGER NOT NULL DEFAULT (0),
+    "role" TEXT,
+    "roleBody" TEXT,
+    "coordinatorChatId" INTEGER,
+    "memberName" TEXT,
+    "tokenHash" TEXT,
+    "tokenSecret" TEXT,
+    "projectId" INTEGER,
+    "autoCompact" INTEGER,
+    "pausing" INTEGER NOT NULL DEFAULT (0),
+    "pausedAt" INTEGER,
+    "resuming" INTEGER NOT NULL DEFAULT (0),
+    "heldLineId" TEXT,
+    "heldDequeues" TEXT,
+    "draft" TEXT,
+    "draftAt" INTEGER,
+    "draftVersion" INTEGER NOT NULL DEFAULT (0),
+    "model" TEXT,
+    "effort" TEXT,
+    "permissionMode" TEXT,
+    "launchKept" INTEGER NOT NULL DEFAULT (0),
+    "relaunching" INTEGER NOT NULL DEFAULT (0),
+    "skillsHash" TEXT,
+    "seenAt" INTEGER,
+    "answeredAt" INTEGER,
+    "answersReadTo" INTEGER,
+    "newsAt" INTEGER,
+    "pickModel" TEXT,
+    "pickEffort" TEXT,
+    "inPauseAll" INTEGER NOT NULL DEFAULT (0),
+    "comingIn" TEXT,
+    "removedLinks" TEXT,
+    "freshing" INTEGER NOT NULL DEFAULT (0),
+    "freshFrom" TEXT,
+    "deletedAt" INTEGER,
+    "archivedAt" INTEGER,
+    "staged" TEXT,
+    "leftOutHash" TEXT,
+    "takesRole" TEXT,
+    "compactsForRole" INTEGER,
+    "interruption" TEXT,
+    "pauseMarkBy" TEXT,
+    "pauseMarkOwed" INTEGER NOT NULL DEFAULT (0),
+    CONSTRAINT "chat_fk_0" FOREIGN KEY ("projectId") REFERENCES "project" ("id") ON DELETE SET NULL ON UPDATE NO ACTION
+) STRICT;
+
+
+--
+-- Class ChatFresh as table chat_fresh
+--
+CREATE TABLE "chat_fresh" (
+    "id" INTEGER PRIMARY KEY,
+    "chatId" INTEGER NOT NULL,
+    "at" INTEGER NOT NULL,
+    "fromSession" TEXT,
+    "toldAt" INTEGER,
+    CONSTRAINT "chat_fresh_fk_0" FOREIGN KEY ("chatId") REFERENCES "chat" ("id") ON DELETE CASCADE ON UPDATE NO ACTION
+) STRICT;
+
+-- Indexes
+CREATE INDEX "chat_fresh_chat_idx" ON "chat_fresh" ("chatId");
+
+
+--
+-- Class ChatPause as table chat_pause
+--
+CREATE TABLE "chat_pause" (
+    "id" INTEGER PRIMARY KEY,
+    "chatId" INTEGER NOT NULL,
+    "pausedAt" INTEGER NOT NULL,
+    "resumedAt" INTEGER,
+    CONSTRAINT "chat_pause_fk_0" FOREIGN KEY ("chatId") REFERENCES "chat" ("id") ON DELETE CASCADE ON UPDATE NO ACTION
+) STRICT;
+
+-- Indexes
+CREATE INDEX "chat_pause_chat_idx" ON "chat_pause" ("chatId");
+
+
+--
+-- Class ChatPick as table chat_pick
+--
+CREATE TABLE "chat_pick" (
+    "id" INTEGER PRIMARY KEY,
+    "chatId" INTEGER NOT NULL,
+    "at" INTEGER NOT NULL,
+    "model" TEXT NOT NULL,
+    "effort" TEXT NOT NULL,
+    CONSTRAINT "chat_pick_fk_0" FOREIGN KEY ("chatId") REFERENCES "chat" ("id") ON DELETE CASCADE ON UPDATE NO ACTION
+) STRICT;
+
+-- Indexes
+CREATE INDEX "chat_pick_chat_idx" ON "chat_pick" ("chatId");
+
+
+--
+-- Class ChatThread as table chat_thread
+--
+CREATE TABLE "chat_thread" (
+    "id" INTEGER PRIMARY KEY,
+    "chatId" INTEGER NOT NULL,
+    "number" INTEGER NOT NULL,
+    "topic" TEXT NOT NULL,
+    "fromItem" TEXT,
+    "fromAt" INTEGER,
+    "byAgent" INTEGER NOT NULL,
+    "openedAt" INTEGER NOT NULL,
+    "replies" INTEGER NOT NULL DEFAULT (0),
+    "lastAt" INTEGER,
+    "lastByAgent" INTEGER NOT NULL DEFAULT (0),
+    "yoursIn" INTEGER NOT NULL DEFAULT (0),
+    "agentAt" INTEGER,
+    "readAt" INTEGER,
+    "resolvedAt" INTEGER,
+    "resolvedByAgent" INTEGER,
+    "folder" TEXT,
+    "path" TEXT,
+    "firstLine" INTEGER,
+    "lastLine" INTEGER
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "chat_thread_number_idx" ON "chat_thread" ("chatId", "number");
+
+
+--
+-- Class ChatTranscript as table chat_transcript
+--
+CREATE TABLE "chat_transcript" (
+    "id" INTEGER PRIMARY KEY,
+    "chatId" INTEGER NOT NULL,
+    "sessionId" TEXT NOT NULL,
+    "path" TEXT NOT NULL,
+    "source" TEXT NOT NULL,
+    "at" INTEGER NOT NULL,
+    CONSTRAINT "chat_transcript_fk_0" FOREIGN KEY ("chatId") REFERENCES "chat" ("id") ON DELETE CASCADE ON UPDATE NO ACTION
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "chat_transcript_session_idx" ON "chat_transcript" ("chatId", "sessionId");
+
+
+--
+-- Class Compaction as table compaction
+--
+CREATE TABLE "compaction" (
+    "id" INTEGER PRIMARY KEY,
+    "chatId" INTEGER NOT NULL,
+    "cause" TEXT NOT NULL,
+    "at" INTEGER NOT NULL,
+    "dropped" INTEGER NOT NULL DEFAULT (0),
+    CONSTRAINT "compaction_fk_0" FOREIGN KEY ("chatId") REFERENCES "chat" ("id") ON DELETE CASCADE ON UPDATE NO ACTION
+) STRICT;
+
+-- Indexes
+CREATE INDEX "compaction_chat_idx" ON "compaction" ("chatId");
+
+
+--
+-- Class Decision as table decision
+--
+CREATE TABLE "decision" (
+    "id" INTEGER PRIMARY KEY,
+    "projectId" INTEGER NOT NULL,
+    "topic" TEXT NOT NULL,
+    "code" TEXT NOT NULL,
+    "chatId" INTEGER NOT NULL,
+    "state" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "checkAnswer" TEXT,
+    "latestVersion" INTEGER NOT NULL,
+    "goesOnWith" TEXT,
+    "folder" TEXT NOT NULL,
+    "watchedUpTo" INTEGER NOT NULL DEFAULT (0),
+    "sentUpTo" INTEGER NOT NULL DEFAULT (0),
+    "replyUnseen" INTEGER NOT NULL DEFAULT (0),
+    "openedAt" INTEGER,
+    "seenVersion" INTEGER NOT NULL DEFAULT (0),
+    "pageAt" TEXT,
+    "pageOn" TEXT,
+    "fromNote" TEXT,
+    "byServer" INTEGER
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "decision_code_idx" ON "decision" ("projectId", "topic", "code");
+
+
+--
+-- Class Device as table device
+--
+CREATE TABLE "device" (
+    "id" INTEGER PRIMARY KEY,
+    "platform" TEXT NOT NULL,
+    "fcmToken" TEXT NOT NULL,
+    "registeredAt" INTEGER NOT NULL
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "device_token_idx" ON "device" ("fcmToken");
+
+
+--
+-- Class HeldMessage as table held_message
+--
+CREATE TABLE "held_message" (
+    "id" INTEGER PRIMARY KEY,
+    "chatId" INTEGER NOT NULL,
+    "text" TEXT NOT NULL,
+    "caller" TEXT,
+    "at" INTEGER NOT NULL,
+    "seq" INTEGER NOT NULL,
+    "state" TEXT NOT NULL DEFAULT ('waiting'),
+    "sentAt" INTEGER,
+    "forChatId" INTEGER,
+    "wakes" INTEGER NOT NULL DEFAULT (1),
+    "pulledBack" INTEGER NOT NULL DEFAULT (0),
+    CONSTRAINT "held_message_fk_0" FOREIGN KEY ("chatId") REFERENCES "chat" ("id") ON DELETE CASCADE ON UPDATE NO ACTION
+) STRICT;
+
+-- Indexes
+CREATE INDEX "held_message_chat_idx" ON "held_message" ("chatId");
+
+
+--
+-- Class MemberAsk as table member_ask
+--
+CREATE TABLE "member_ask" (
+    "id" INTEGER PRIMARY KEY,
+    "chatId" INTEGER NOT NULL,
+    "coordinatorChatId" INTEGER NOT NULL,
+    "type" TEXT NOT NULL,
+    "item" TEXT NOT NULL,
+    "approvalId" TEXT,
+    "what" TEXT NOT NULL,
+    "at" INTEGER NOT NULL,
+    "toldAt" INTEGER,
+    "forward" TEXT,
+    "forwardedAt" INTEGER,
+    CONSTRAINT "member_ask_fk_0" FOREIGN KEY ("chatId") REFERENCES "chat" ("id") ON DELETE CASCADE ON UPDATE NO ACTION
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "member_ask_item_idx" ON "member_ask" ("type", "item");
+
+
+--
+-- Class Note as table note
+--
+CREATE TABLE "note" (
+    "id" INTEGER PRIMARY KEY,
+    "uuid" TEXT NOT NULL,
+    "projectId" INTEGER NOT NULL,
+    "title" TEXT NOT NULL,
+    "text" TEXT NOT NULL,
+    "images" TEXT,
+    "updatedAt" INTEGER NOT NULL,
+    "deletedAt" INTEGER,
+    "byChatId" INTEGER,
+    "byBlock" TEXT,
+    "byUnit" TEXT,
+    CONSTRAINT "note_fk_0" FOREIGN KEY ("projectId") REFERENCES "project" ("id") ON DELETE CASCADE ON UPDATE NO ACTION
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "note_uuid_idx" ON "note" ("uuid");
+CREATE INDEX "note_project_idx" ON "note" ("projectId");
+CREATE INDEX "note_flag_idx" ON "note" ("byChatId", "byBlock");
+
+
+--
+-- Class Page as table page
+--
+CREATE TABLE "page" (
+    "id" INTEGER PRIMARY KEY,
+    "projectId" INTEGER NOT NULL,
+    "topic" TEXT NOT NULL,
+    "chatId" INTEGER NOT NULL,
+    "kind" TEXT NOT NULL DEFAULT ('file'),
+    "file" TEXT NOT NULL,
+    "folder" TEXT NOT NULL,
+    "latestVersion" INTEGER NOT NULL,
+    "openedAt" INTEGER NOT NULL,
+    "heldSince" INTEGER NOT NULL,
+    "seenVersion" INTEGER NOT NULL DEFAULT (0),
+    "replyUnseen" INTEGER NOT NULL DEFAULT (0),
+    "notesReadUpTo" INTEGER,
+    "watchedUpTo" INTEGER NOT NULL DEFAULT (0),
+    "notes" TEXT NOT NULL DEFAULT ('atOnce'),
+    "sentUpTo" INTEGER NOT NULL DEFAULT (0),
+    "droppedAt" INTEGER
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "page_topic_idx" ON "page" ("projectId", "topic");
+
+
+--
+-- Class PagesStyleChoice as table pages_style_choice
+--
+CREATE TABLE "pages_style_choice" (
+    "id" INTEGER PRIMARY KEY,
+    "phone" INTEGER NOT NULL,
+    "style" TEXT NOT NULL
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "pages_style_choice_phone_idx" ON "pages_style_choice" ("phone");
+
+
+--
+-- Class Project as table project
+--
+CREATE TABLE "project" (
+    "id" INTEGER PRIMARY KEY,
+    "name" TEXT NOT NULL,
+    "folder" TEXT NOT NULL,
+    "gitDir" TEXT,
+    "palette" TEXT NOT NULL,
+    "color" TEXT,
+    "createdAt" INTEGER NOT NULL,
+    "flagsSeenAt" INTEGER
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "project_folder_idx" ON "project" ("folder");
+
+
+--
+-- Class Review as table review
+--
+CREATE TABLE "review" (
+    "id" INTEGER PRIMARY KEY,
+    "pageId" INTEGER NOT NULL,
+    "source" TEXT NOT NULL,
+    "folder" TEXT NOT NULL,
+    "branch" TEXT NOT NULL,
+    "baseBranch" TEXT NOT NULL,
+    "url" TEXT,
+    "title" TEXT,
+    "worktree" TEXT,
+    "base" TEXT NOT NULL,
+    "head" TEXT NOT NULL,
+    "seenHead" TEXT,
+    "askedAt" INTEGER,
+    "openedAt" INTEGER
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "review_page_idx" ON "review" ("pageId");
+
+
+--
+-- Class ReviewFolder as table review_folder
+--
+CREATE TABLE "review_folder" (
+    "id" INTEGER PRIMARY KEY,
+    "pageId" INTEGER NOT NULL,
+    "folder" TEXT NOT NULL,
+    "branch" TEXT NOT NULL,
+    "baseBranch" TEXT NOT NULL,
+    "base" TEXT NOT NULL,
+    "head" TEXT NOT NULL,
+    "uncommitted" TEXT,
+    "seenHead" TEXT
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "review_folder_page_idx" ON "review_folder" ("pageId", "folder");
+
+
+--
+-- Class ReviewMark as table review_mark
+--
+CREATE TABLE "review_mark" (
+    "id" INTEGER PRIMARY KEY,
+    "pageId" INTEGER NOT NULL,
+    "path" TEXT NOT NULL,
+    "change" TEXT NOT NULL,
+    "markedAt" INTEGER NOT NULL
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "review_mark_change_idx" ON "review_mark" ("pageId", "change");
+
+
+--
+-- Class ReviewUnit as table review_unit
+--
+CREATE TABLE "review_unit" (
+    "id" INTEGER PRIMARY KEY,
+    "pageId" INTEGER NOT NULL,
+    "unit" TEXT NOT NULL,
+    "round" INTEGER NOT NULL,
+    "base" TEXT NOT NULL,
+    "head" TEXT NOT NULL,
+    "worktree" TEXT NOT NULL,
+    "seenHead" TEXT
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "review_unit_page_idx" ON "review_unit" ("pageId", "unit");
+
+
+--
+-- Class SessionDefault as table session_default
+--
+CREATE TABLE "session_default" (
+    "id" INTEGER PRIMARY KEY,
+    "agent" TEXT NOT NULL,
+    "model" TEXT,
+    "effort" TEXT,
+    "at" INTEGER NOT NULL
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "session_default_agent_idx" ON "session_default" ("agent");
+
+
+--
+-- Class StateBlock as table state_block
+--
+CREATE TABLE "state_block" (
+    "id" INTEGER PRIMARY KEY,
+    "chatId" INTEGER NOT NULL,
+    "block" TEXT NOT NULL,
+    "title" TEXT,
+    "members" TEXT NOT NULL,
+    "latestVersion" INTEGER NOT NULL,
+    "changedAt" INTEGER NOT NULL,
+    "droppedAt" INTEGER,
+    "folder" TEXT NOT NULL,
+    "typedUpTo" INTEGER NOT NULL DEFAULT (0),
+    "kind" TEXT NOT NULL DEFAULT ('fix'),
+    "upNext" INTEGER NOT NULL DEFAULT (0),
+    "waits" TEXT,
+    "readVersion" INTEGER NOT NULL DEFAULT (0)
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "state_block_idx" ON "state_block" ("chatId", "block");
+
+
+--
+-- Class StateOpen as table state_open
+--
+CREATE TABLE "state_open" (
+    "id" INTEGER PRIMARY KEY,
+    "chatId" INTEGER NOT NULL,
+    "at" INTEGER NOT NULL,
+    "items" INTEGER NOT NULL,
+    "contextTokens" INTEGER
+) STRICT;
+
+-- Indexes
+CREATE INDEX "state_open_at_idx" ON "state_open" ("at");
+CREATE INDEX "state_open_chat_idx" ON "state_open" ("chatId", "at");
+
+
+--
+-- Class StateSeen as table state_seen
+--
+CREATE TABLE "state_seen" (
+    "id" INTEGER PRIMARY KEY,
+    "chatId" INTEGER NOT NULL,
+    "seenAt" INTEGER NOT NULL
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "state_seen_chat_idx" ON "state_seen" ("chatId");
+
+
+--
+-- Class TeamUnit as table team_unit
+--
+CREATE TABLE "team_unit" (
+    "id" INTEGER PRIMARY KEY,
+    "coordinatorChatId" INTEGER NOT NULL,
+    "name" TEXT NOT NULL,
+    "title" TEXT NOT NULL,
+    "member" TEXT NOT NULL,
+    "reviewer" TEXT,
+    "lane" TEXT NOT NULL,
+    "kind" TEXT NOT NULL DEFAULT ('feature'),
+    "status" TEXT NOT NULL,
+    "heldFrom" TEXT,
+    "place" INTEGER NOT NULL,
+    "overUnit" TEXT,
+    "afterLand" TEXT,
+    "item" TEXT,
+    "round" INTEGER NOT NULL,
+    "patchSha" TEXT,
+    "addedAt" INTEGER NOT NULL,
+    "startedAt" INTEGER,
+    "doneAt" INTEGER,
+    "passedAt" INTEGER,
+    "landedAt" INTEGER,
+    "landFailed" TEXT,
+    "handedAt" INTEGER,
+    "steppedAt" INTEGER NOT NULL,
+    "stalledAt" INTEGER,
+    CONSTRAINT "team_unit_fk_0" FOREIGN KEY ("coordinatorChatId") REFERENCES "chat" ("id") ON DELETE CASCADE ON UPDATE NO ACTION
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "team_unit_name_idx" ON "team_unit" ("coordinatorChatId", "name");
+
+
+--
+-- Class ThreadSpan as table thread_span
+--
+CREATE TABLE "thread_span" (
+    "id" INTEGER PRIMARY KEY,
+    "threadId" INTEGER NOT NULL,
+    "chatId" INTEGER NOT NULL,
+    "path" TEXT NOT NULL,
+    "start" INTEGER NOT NULL,
+    "end" INTEGER,
+    "at" INTEGER NOT NULL,
+    "kind" TEXT NOT NULL,
+    "answered" INTEGER NOT NULL DEFAULT (0)
+) STRICT;
+
+-- Indexes
+CREATE INDEX "thread_span_chat_idx" ON "thread_span" ("chatId");
+CREATE UNIQUE INDEX "thread_span_start_idx" ON "thread_span" ("threadId", "path", "start");
+
+
+--
+-- Class UnitLand as table unit_land
+--
+CREATE TABLE "unit_land" (
+    "id" INTEGER PRIMARY KEY,
+    "key" TEXT NOT NULL,
+    "coordinatorChatId" INTEGER NOT NULL,
+    "units" TEXT NOT NULL,
+    "patches" TEXT NOT NULL,
+    "shas" TEXT NOT NULL,
+    "message" TEXT NOT NULL,
+    "checks" TEXT NOT NULL,
+    "place" TEXT NOT NULL,
+    "phase" TEXT NOT NULL,
+    "queuedAt" INTEGER NOT NULL,
+    "checkingAt" INTEGER,
+    "committingAt" INTEGER,
+    "endedAt" INTEGER,
+    "words" TEXT,
+    "tip" TEXT,
+    "worktree" TEXT,
+    "commitStartedAt" INTEGER,
+    "commit" TEXT,
+    "moveStartedAt" INTEGER,
+    "movedAt" INTEGER,
+    "syncStartedAt" INTEGER,
+    "syncLock" TEXT,
+    "syncKept" TEXT,
+    "syncedAt" INTEGER,
+    "pushStartedAt" INTEGER,
+    "pushedAt" INTEGER,
+    "afterStartedAt" INTEGER,
+    "afterEndedAt" INTEGER,
+    "deletedAt" INTEGER,
+    CONSTRAINT "unit_land_fk_0" FOREIGN KEY ("coordinatorChatId") REFERENCES "chat" ("id") ON DELETE CASCADE ON UPDATE NO ACTION
+) STRICT;
+
+-- Indexes
+CREATE INDEX "unit_land_phase_idx" ON "unit_land" ("phase");
+CREATE UNIQUE INDEX "unit_land_key_idx" ON "unit_land" ("key");
+
+
+--
+-- Class UnitLine as table unit_line
+--
+CREATE TABLE "unit_line" (
+    "id" INTEGER PRIMARY KEY,
+    "chatId" INTEGER NOT NULL,
+    "unitId" INTEGER NOT NULL,
+    "at" INTEGER NOT NULL,
+    "line" TEXT NOT NULL,
+    "wakes" INTEGER NOT NULL,
+    "toldAt" INTEGER,
+    CONSTRAINT "unit_line_fk_0" FOREIGN KEY ("chatId") REFERENCES "chat" ("id") ON DELETE CASCADE ON UPDATE NO ACTION,
+    CONSTRAINT "unit_line_fk_1" FOREIGN KEY ("unitId") REFERENCES "team_unit" ("id") ON DELETE CASCADE ON UPDATE NO ACTION
+) STRICT;
+
+-- Indexes
+CREATE INDEX "unit_line_chat_idx" ON "unit_line" ("chatId");
+
+
+--
+-- Class UnitStep as table unit_step
+--
+CREATE TABLE "unit_step" (
+    "id" INTEGER PRIMARY KEY,
+    "unitId" INTEGER NOT NULL,
+    "at" INTEGER NOT NULL,
+    "kind" TEXT NOT NULL,
+    "by" TEXT NOT NULL,
+    "round" INTEGER NOT NULL,
+    "text" TEXT,
+    "patchSha" TEXT,
+    "base" TEXT,
+    "over" TEXT,
+    CONSTRAINT "unit_step_fk_0" FOREIGN KEY ("unitId") REFERENCES "team_unit" ("id") ON DELETE CASCADE ON UPDATE NO ACTION
+) STRICT;
+
+-- Indexes
+CREATE INDEX "unit_step_unit_idx" ON "unit_step" ("unitId");
+
+
+--
+-- Class WakeAsk as table wake_ask
+--
+CREATE TABLE "wake_ask" (
+    "id" INTEGER PRIMARY KEY,
+    "chatId" INTEGER NOT NULL,
+    "kind" TEXT NOT NULL,
+    "unitId" INTEGER,
+    "restChatId" INTEGER,
+    "target" TEXT NOT NULL,
+    "at" INTEGER NOT NULL,
+    "line" TEXT,
+    "firedAt" INTEGER,
+    "toldAt" INTEGER,
+    CONSTRAINT "wake_ask_fk_0" FOREIGN KEY ("chatId") REFERENCES "chat" ("id") ON DELETE CASCADE ON UPDATE NO ACTION,
+    CONSTRAINT "wake_ask_fk_1" FOREIGN KEY ("unitId") REFERENCES "team_unit" ("id") ON DELETE CASCADE ON UPDATE NO ACTION
+) STRICT;
+
+-- Indexes
+CREATE INDEX "wake_ask_chat_idx" ON "wake_ask" ("chatId");
+
+
+--
+-- Class WorkKept as table work_kept
+--
+CREATE TABLE "work_kept" (
+    "id" INTEGER PRIMARY KEY,
+    "projectId" INTEGER NOT NULL,
+    "rows" TEXT NOT NULL
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "work_kept_project_idx" ON "work_kept" ("projectId");
+
+
+--
+-- Class CloudStorageEntry as table serverpod_cloud_storage
+--
+CREATE TABLE "serverpod_cloud_storage" (
+    "id" INTEGER PRIMARY KEY,
+    "storageId" TEXT NOT NULL,
+    "path" TEXT NOT NULL,
+    "addedTime" INTEGER NOT NULL,
+    "expiration" INTEGER,
+    "byteData" BLOB NOT NULL,
+    "verified" INTEGER NOT NULL,
+    "contentType" TEXT,
+    "cacheControl" TEXT,
+    "contentDisposition" TEXT,
+    "contentEncoding" TEXT,
+    "customMetadata" TEXT
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "serverpod_cloud_storage_path_idx" ON "serverpod_cloud_storage" ("storageId", "path");
+CREATE INDEX "serverpod_cloud_storage_expiration" ON "serverpod_cloud_storage" ("expiration");
+
+
+--
+-- Class CloudStorageDirectDownloadEntry as table serverpod_cloud_storage_direct_download
+--
+CREATE TABLE "serverpod_cloud_storage_direct_download" (
+    "id" INTEGER PRIMARY KEY,
+    "storageId" TEXT NOT NULL,
+    "path" TEXT NOT NULL,
+    "expiration" INTEGER NOT NULL,
+    "authKey" TEXT NOT NULL,
+    "downloadFileName" TEXT,
+    "contentType" TEXT
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "serverpod_cloud_storage_direct_download_auth_key" ON "serverpod_cloud_storage_direct_download" ("authKey");
+CREATE INDEX "serverpod_cloud_storage_direct_download_expiration" ON "serverpod_cloud_storage_direct_download" ("expiration");
+
+
+--
+-- Class CloudStorageDirectUploadEntry as table serverpod_cloud_storage_direct_upload
+--
+CREATE TABLE "serverpod_cloud_storage_direct_upload" (
+    "id" INTEGER PRIMARY KEY,
+    "storageId" TEXT NOT NULL,
+    "path" TEXT NOT NULL,
+    "expiration" INTEGER NOT NULL,
+    "authKey" TEXT NOT NULL,
+    "maxFileSize" INTEGER NOT NULL DEFAULT (10485760),
+    "contentLength" INTEGER,
+    "preventOverwrite" INTEGER NOT NULL DEFAULT (0),
+    "contentType" TEXT,
+    "cacheControl" TEXT,
+    "contentDisposition" TEXT,
+    "contentEncoding" TEXT,
+    "customMetadata" TEXT
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "serverpod_cloud_storage_direct_upload_storage_path" ON "serverpod_cloud_storage_direct_upload" ("storageId", "path");
+
+
+--
+-- Class FutureCallEntry as table serverpod_future_call
+--
+CREATE TABLE "serverpod_future_call" (
+    "id" INTEGER PRIMARY KEY,
+    "name" TEXT NOT NULL,
+    "time" INTEGER NOT NULL,
+    "serializedObject" TEXT,
+    "serverId" TEXT NOT NULL,
+    "identifier" TEXT,
+    "scheduling" TEXT
+) STRICT;
+
+-- Indexes
+CREATE INDEX "serverpod_future_call_time_idx" ON "serverpod_future_call" ("time");
+CREATE INDEX "serverpod_future_call_serverId_idx" ON "serverpod_future_call" ("serverId");
+CREATE INDEX "serverpod_future_call_identifier_idx" ON "serverpod_future_call" ("identifier");
+
+
+--
+-- Class FutureCallClaimEntry as table serverpod_future_call_claim
+--
+CREATE TABLE "serverpod_future_call_claim" (
+    "id" INTEGER PRIMARY KEY,
+    "futureCallId" INTEGER,
+    "lastHeartbeatTime" INTEGER NOT NULL,
+    CONSTRAINT "serverpod_future_call_claim_fk_0" FOREIGN KEY ("futureCallId") REFERENCES "serverpod_future_call" ("id") ON DELETE CASCADE ON UPDATE NO ACTION
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "future_call_unique_idx" ON "serverpod_future_call_claim" ("futureCallId");
+
+
+--
+-- Class ServerHealthConnectionInfo as table serverpod_health_connection_info
+--
+CREATE TABLE "serverpod_health_connection_info" (
+    "id" INTEGER PRIMARY KEY,
+    "serverId" TEXT NOT NULL,
+    "timestamp" INTEGER NOT NULL,
+    "active" INTEGER NOT NULL,
+    "closing" INTEGER NOT NULL,
+    "idle" INTEGER NOT NULL,
+    "granularity" INTEGER NOT NULL
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "serverpod_health_connection_info_timestamp_idx" ON "serverpod_health_connection_info" ("timestamp", "serverId", "granularity");
+
+
+--
+-- Class ServerHealthMetric as table serverpod_health_metric
+--
+CREATE TABLE "serverpod_health_metric" (
+    "id" INTEGER PRIMARY KEY,
+    "name" TEXT NOT NULL,
+    "serverId" TEXT NOT NULL,
+    "timestamp" INTEGER NOT NULL,
+    "isHealthy" INTEGER NOT NULL,
+    "value" REAL NOT NULL,
+    "granularity" INTEGER NOT NULL
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "serverpod_health_metric_timestamp_idx" ON "serverpod_health_metric" ("timestamp", "serverId", "name", "granularity");
+
+
+--
+-- Class LogEntry as table serverpod_log
+--
+CREATE TABLE "serverpod_log" (
+    "id" INTEGER PRIMARY KEY,
+    "sessionLogId" INTEGER NOT NULL,
+    "messageId" INTEGER,
+    "reference" TEXT,
+    "serverId" TEXT NOT NULL,
+    "time" INTEGER NOT NULL,
+    "logLevel" INTEGER NOT NULL,
+    "message" TEXT NOT NULL,
+    "error" TEXT,
+    "stackTrace" TEXT,
+    "order" INTEGER NOT NULL,
+    CONSTRAINT "serverpod_log_fk_0" FOREIGN KEY ("sessionLogId") REFERENCES "serverpod_session_log" ("id") ON DELETE CASCADE ON UPDATE NO ACTION
+) STRICT;
+
+-- Indexes
+CREATE INDEX "serverpod_log_sessionLogId_idx" ON "serverpod_log" ("sessionLogId", "order");
+
+
+--
+-- Class MessageLogEntry as table serverpod_message_log
+--
+CREATE TABLE "serverpod_message_log" (
+    "id" INTEGER PRIMARY KEY,
+    "sessionLogId" INTEGER NOT NULL,
+    "serverId" TEXT NOT NULL,
+    "messageId" INTEGER NOT NULL,
+    "endpoint" TEXT NOT NULL,
+    "messageName" TEXT NOT NULL,
+    "duration" REAL NOT NULL,
+    "error" TEXT,
+    "stackTrace" TEXT,
+    "slow" INTEGER NOT NULL,
+    "order" INTEGER NOT NULL,
+    CONSTRAINT "serverpod_message_log_fk_0" FOREIGN KEY ("sessionLogId") REFERENCES "serverpod_session_log" ("id") ON DELETE CASCADE ON UPDATE NO ACTION
+) STRICT;
+
+-- Indexes
+CREATE INDEX "serverpod_message_log_sessionLogId_idx" ON "serverpod_message_log" ("sessionLogId", "order");
+
+
+--
+-- Class MethodInfo as table serverpod_method
+--
+CREATE TABLE "serverpod_method" (
+    "id" INTEGER PRIMARY KEY,
+    "endpoint" TEXT NOT NULL,
+    "method" TEXT NOT NULL
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "serverpod_method_endpoint_method_idx" ON "serverpod_method" ("endpoint", "method");
+
+
+--
+-- Class DatabaseMigrationVersion as table serverpod_migrations
+--
+CREATE TABLE "serverpod_migrations" (
+    "id" INTEGER PRIMARY KEY,
+    "module" TEXT NOT NULL,
+    "version" TEXT NOT NULL,
+    "timestamp" INTEGER
+) STRICT;
+
+-- Indexes
+CREATE UNIQUE INDEX "serverpod_migrations_ids" ON "serverpod_migrations" ("module");
+
+
+--
+-- Class QueryLogEntry as table serverpod_query_log
+--
+CREATE TABLE "serverpod_query_log" (
+    "id" INTEGER PRIMARY KEY,
+    "serverId" TEXT NOT NULL,
+    "sessionLogId" INTEGER NOT NULL,
+    "messageId" INTEGER,
+    "query" TEXT NOT NULL,
+    "duration" REAL NOT NULL,
+    "numRows" INTEGER,
+    "error" TEXT,
+    "stackTrace" TEXT,
+    "slow" INTEGER NOT NULL,
+    "order" INTEGER NOT NULL,
+    CONSTRAINT "serverpod_query_log_fk_0" FOREIGN KEY ("sessionLogId") REFERENCES "serverpod_session_log" ("id") ON DELETE CASCADE ON UPDATE NO ACTION
+) STRICT;
+
+-- Indexes
+CREATE INDEX "serverpod_query_log_sessionLogId_idx" ON "serverpod_query_log" ("sessionLogId", "order");
+
+
+--
+-- Class ReadWriteTestEntry as table serverpod_readwrite_test
+--
+CREATE TABLE "serverpod_readwrite_test" (
+    "id" INTEGER PRIMARY KEY,
+    "number" INTEGER NOT NULL
+) STRICT;
+
+
+--
+-- Class RuntimeSettings as table serverpod_runtime_settings
+--
+CREATE TABLE "serverpod_runtime_settings" (
+    "id" INTEGER PRIMARY KEY,
+    "logSettings" TEXT NOT NULL,
+    "logSettingsOverrides" TEXT NOT NULL,
+    "logServiceCalls" INTEGER NOT NULL,
+    "logMalformedCalls" INTEGER NOT NULL
+) STRICT;
+
+
+--
+-- Class SessionLogEntry as table serverpod_session_log
+--
+CREATE TABLE "serverpod_session_log" (
+    "id" INTEGER PRIMARY KEY,
+    "serverId" TEXT NOT NULL,
+    "time" INTEGER NOT NULL,
+    "module" TEXT,
+    "endpoint" TEXT,
+    "method" TEXT,
+    "duration" REAL,
+    "numQueries" INTEGER,
+    "slow" INTEGER,
+    "error" TEXT,
+    "stackTrace" TEXT,
+    "authenticatedUserId" INTEGER,
+    "userId" TEXT,
+    "isOpen" INTEGER,
+    "touched" INTEGER NOT NULL
+) STRICT;
+
+-- Indexes
+CREATE INDEX "serverpod_session_log_serverid_idx" ON "serverpod_session_log" ("serverId");
+CREATE INDEX "serverpod_session_log_time_idx" ON "serverpod_session_log" ("time");
+CREATE INDEX "serverpod_session_log_touched_idx" ON "serverpod_session_log" ("touched");
+CREATE INDEX "serverpod_session_log_isopen_idx" ON "serverpod_session_log" ("isOpen");
+
+
+--
+-- STORE COLUMN TYPES FOR MIGRATIONS
+--
+DROP TABLE IF EXISTS "serverpod_sqlite_schema";
+
+CREATE TABLE "serverpod_sqlite_schema" (
+    "table_name" TEXT NOT NULL,
+    "column_name" TEXT NOT NULL,
+    "column_type" TEXT NOT NULL,
+    "column_vector_dimension" INTEGER,
+    PRIMARY KEY ("table_name", "column_name")
+);
+
+INSERT INTO "serverpod_sqlite_schema" VALUES
+    ('approval_line', 'requestedAt', 'timestampWithoutTimeZone', NULL),
+    ('approval_line', 'at', 'timestampWithoutTimeZone', NULL),
+    ('approval_line', 'wentAt', 'timestampWithoutTimeZone', NULL),
+    ('call', 'at', 'timestampWithoutTimeZone', NULL),
+    ('call', 'pushedTo', 'json', NULL),
+    ('call_since', 'at', 'timestampWithoutTimeZone', NULL),
+    ('chat', 'createdAt', 'timestampWithoutTimeZone', NULL),
+    ('chat', 'endedAt', 'timestampWithoutTimeZone', NULL),
+    ('chat', 'launchUnanswered', 'boolean', NULL),
+    ('chat', 'autoCompact', 'boolean', NULL),
+    ('chat', 'pausing', 'boolean', NULL),
+    ('chat', 'pausedAt', 'timestampWithoutTimeZone', NULL),
+    ('chat', 'resuming', 'boolean', NULL),
+    ('chat', 'heldDequeues', 'json', NULL),
+    ('chat', 'draftAt', 'timestampWithoutTimeZone', NULL),
+    ('chat', 'launchKept', 'boolean', NULL),
+    ('chat', 'relaunching', 'boolean', NULL),
+    ('chat', 'seenAt', 'timestampWithoutTimeZone', NULL),
+    ('chat', 'answeredAt', 'timestampWithoutTimeZone', NULL),
+    ('chat', 'answersReadTo', 'timestampWithoutTimeZone', NULL),
+    ('chat', 'newsAt', 'timestampWithoutTimeZone', NULL),
+    ('chat', 'inPauseAll', 'boolean', NULL),
+    ('chat', 'removedLinks', 'json', NULL),
+    ('chat', 'freshing', 'boolean', NULL),
+    ('chat', 'deletedAt', 'timestampWithoutTimeZone', NULL),
+    ('chat', 'archivedAt', 'timestampWithoutTimeZone', NULL),
+    ('chat', 'staged', 'json', NULL),
+    ('chat', 'takesRole', 'json', NULL),
+    ('chat', 'compactsForRole', 'timestampWithoutTimeZone', NULL),
+    ('chat', 'interruption', 'json', NULL),
+    ('chat', 'pauseMarkOwed', 'boolean', NULL),
+    ('chat_fresh', 'at', 'timestampWithoutTimeZone', NULL),
+    ('chat_fresh', 'toldAt', 'timestampWithoutTimeZone', NULL),
+    ('chat_pause', 'pausedAt', 'timestampWithoutTimeZone', NULL),
+    ('chat_pause', 'resumedAt', 'timestampWithoutTimeZone', NULL),
+    ('chat_pick', 'at', 'timestampWithoutTimeZone', NULL),
+    ('chat_thread', 'fromAt', 'timestampWithoutTimeZone', NULL),
+    ('chat_thread', 'byAgent', 'boolean', NULL),
+    ('chat_thread', 'openedAt', 'timestampWithoutTimeZone', NULL),
+    ('chat_thread', 'lastAt', 'timestampWithoutTimeZone', NULL),
+    ('chat_thread', 'lastByAgent', 'boolean', NULL),
+    ('chat_thread', 'yoursIn', 'boolean', NULL),
+    ('chat_thread', 'agentAt', 'timestampWithoutTimeZone', NULL),
+    ('chat_thread', 'readAt', 'timestampWithoutTimeZone', NULL),
+    ('chat_thread', 'resolvedAt', 'timestampWithoutTimeZone', NULL),
+    ('chat_thread', 'resolvedByAgent', 'boolean', NULL),
+    ('chat_transcript', 'at', 'timestampWithoutTimeZone', NULL),
+    ('compaction', 'at', 'timestampWithoutTimeZone', NULL),
+    ('compaction', 'dropped', 'boolean', NULL),
+    ('decision', 'replyUnseen', 'boolean', NULL),
+    ('decision', 'openedAt', 'timestampWithoutTimeZone', NULL),
+    ('decision', 'byServer', 'boolean', NULL),
+    ('device', 'registeredAt', 'timestampWithoutTimeZone', NULL),
+    ('held_message', 'at', 'timestampWithoutTimeZone', NULL),
+    ('held_message', 'sentAt', 'timestampWithoutTimeZone', NULL),
+    ('held_message', 'wakes', 'boolean', NULL),
+    ('held_message', 'pulledBack', 'boolean', NULL),
+    ('member_ask', 'at', 'timestampWithoutTimeZone', NULL),
+    ('member_ask', 'toldAt', 'timestampWithoutTimeZone', NULL),
+    ('member_ask', 'forwardedAt', 'timestampWithoutTimeZone', NULL),
+    ('note', 'images', 'json', NULL),
+    ('note', 'updatedAt', 'timestampWithoutTimeZone', NULL),
+    ('note', 'deletedAt', 'timestampWithoutTimeZone', NULL),
+    ('page', 'openedAt', 'timestampWithoutTimeZone', NULL),
+    ('page', 'heldSince', 'timestampWithoutTimeZone', NULL),
+    ('page', 'replyUnseen', 'boolean', NULL),
+    ('page', 'droppedAt', 'timestampWithoutTimeZone', NULL),
+    ('pages_style_choice', 'phone', 'boolean', NULL),
+    ('project', 'createdAt', 'timestampWithoutTimeZone', NULL),
+    ('project', 'flagsSeenAt', 'timestampWithoutTimeZone', NULL),
+    ('review', 'askedAt', 'timestampWithoutTimeZone', NULL),
+    ('review', 'openedAt', 'timestampWithoutTimeZone', NULL),
+    ('review_mark', 'markedAt', 'timestampWithoutTimeZone', NULL),
+    ('session_default', 'at', 'timestampWithoutTimeZone', NULL),
+    ('state_block', 'members', 'json', NULL),
+    ('state_block', 'changedAt', 'timestampWithoutTimeZone', NULL),
+    ('state_block', 'droppedAt', 'timestampWithoutTimeZone', NULL),
+    ('state_block', 'upNext', 'boolean', NULL),
+    ('state_open', 'at', 'timestampWithoutTimeZone', NULL),
+    ('state_seen', 'seenAt', 'timestampWithoutTimeZone', NULL),
+    ('team_unit', 'addedAt', 'timestampWithoutTimeZone', NULL),
+    ('team_unit', 'startedAt', 'timestampWithoutTimeZone', NULL),
+    ('team_unit', 'doneAt', 'timestampWithoutTimeZone', NULL),
+    ('team_unit', 'passedAt', 'timestampWithoutTimeZone', NULL),
+    ('team_unit', 'landedAt', 'timestampWithoutTimeZone', NULL),
+    ('team_unit', 'handedAt', 'timestampWithoutTimeZone', NULL),
+    ('team_unit', 'steppedAt', 'timestampWithoutTimeZone', NULL),
+    ('team_unit', 'stalledAt', 'timestampWithoutTimeZone', NULL),
+    ('thread_span', 'at', 'timestampWithoutTimeZone', NULL),
+    ('thread_span', 'answered', 'boolean', NULL),
+    ('unit_land', 'units', 'json', NULL),
+    ('unit_land', 'patches', 'json', NULL),
+    ('unit_land', 'shas', 'json', NULL),
+    ('unit_land', 'checks', 'json', NULL),
+    ('unit_land', 'place', 'json', NULL),
+    ('unit_land', 'queuedAt', 'timestampWithoutTimeZone', NULL),
+    ('unit_land', 'checkingAt', 'timestampWithoutTimeZone', NULL),
+    ('unit_land', 'committingAt', 'timestampWithoutTimeZone', NULL),
+    ('unit_land', 'endedAt', 'timestampWithoutTimeZone', NULL),
+    ('unit_land', 'commitStartedAt', 'timestampWithoutTimeZone', NULL),
+    ('unit_land', 'moveStartedAt', 'timestampWithoutTimeZone', NULL),
+    ('unit_land', 'movedAt', 'timestampWithoutTimeZone', NULL),
+    ('unit_land', 'syncStartedAt', 'timestampWithoutTimeZone', NULL),
+    ('unit_land', 'syncKept', 'json', NULL),
+    ('unit_land', 'syncedAt', 'timestampWithoutTimeZone', NULL),
+    ('unit_land', 'pushStartedAt', 'timestampWithoutTimeZone', NULL),
+    ('unit_land', 'pushedAt', 'timestampWithoutTimeZone', NULL),
+    ('unit_land', 'afterStartedAt', 'timestampWithoutTimeZone', NULL),
+    ('unit_land', 'afterEndedAt', 'timestampWithoutTimeZone', NULL),
+    ('unit_land', 'deletedAt', 'timestampWithoutTimeZone', NULL),
+    ('unit_line', 'at', 'timestampWithoutTimeZone', NULL),
+    ('unit_line', 'wakes', 'boolean', NULL),
+    ('unit_line', 'toldAt', 'timestampWithoutTimeZone', NULL),
+    ('unit_step', 'at', 'timestampWithoutTimeZone', NULL),
+    ('unit_step', 'over', 'json', NULL),
+    ('wake_ask', 'at', 'timestampWithoutTimeZone', NULL),
+    ('wake_ask', 'firedAt', 'timestampWithoutTimeZone', NULL),
+    ('wake_ask', 'toldAt', 'timestampWithoutTimeZone', NULL),
+    ('work_kept', 'rows', 'json', NULL),
+    ('serverpod_cloud_storage', 'addedTime', 'timestampWithoutTimeZone', NULL),
+    ('serverpod_cloud_storage', 'expiration', 'timestampWithoutTimeZone', NULL),
+    ('serverpod_cloud_storage', 'verified', 'boolean', NULL),
+    ('serverpod_cloud_storage_direct_download', 'expiration', 'timestampWithoutTimeZone', NULL),
+    ('serverpod_cloud_storage_direct_upload', 'expiration', 'timestampWithoutTimeZone', NULL),
+    ('serverpod_cloud_storage_direct_upload', 'preventOverwrite', 'boolean', NULL),
+    ('serverpod_future_call', 'time', 'timestampWithoutTimeZone', NULL),
+    ('serverpod_future_call', 'scheduling', 'json', NULL),
+    ('serverpod_future_call_claim', 'lastHeartbeatTime', 'timestampWithoutTimeZone', NULL),
+    ('serverpod_health_connection_info', 'timestamp', 'timestampWithoutTimeZone', NULL),
+    ('serverpod_health_metric', 'timestamp', 'timestampWithoutTimeZone', NULL),
+    ('serverpod_health_metric', 'isHealthy', 'boolean', NULL),
+    ('serverpod_log', 'time', 'timestampWithoutTimeZone', NULL),
+    ('serverpod_message_log', 'slow', 'boolean', NULL),
+    ('serverpod_migrations', 'timestamp', 'timestampWithoutTimeZone', NULL),
+    ('serverpod_query_log', 'slow', 'boolean', NULL),
+    ('serverpod_runtime_settings', 'logSettings', 'json', NULL),
+    ('serverpod_runtime_settings', 'logSettingsOverrides', 'json', NULL),
+    ('serverpod_runtime_settings', 'logServiceCalls', 'boolean', NULL),
+    ('serverpod_runtime_settings', 'logMalformedCalls', 'boolean', NULL),
+    ('serverpod_session_log', 'time', 'timestampWithoutTimeZone', NULL),
+    ('serverpod_session_log', 'slow', 'boolean', NULL),
+    ('serverpod_session_log', 'isOpen', 'boolean', NULL),
+    ('serverpod_session_log', 'touched', 'timestampWithoutTimeZone', NULL);
+
+--
+-- MIGRATION VERSION FOR ruddr
+--
+INSERT INTO "serverpod_migrations" ("module", "version", "timestamp")
+    VALUES ('ruddr', '20261123153441945', (unixepoch('now', 'subsecond') * 1000))
+    ON CONFLICT ("module")
+    DO UPDATE SET "version" = '20261123153441945', "timestamp" = (unixepoch('now', 'subsecond') * 1000);
+
+--
+-- MIGRATION VERSION FOR serverpod
+--
+INSERT INTO "serverpod_migrations" ("module", "version", "timestamp")
+    VALUES ('serverpod', '20260824182259319', (unixepoch('now', 'subsecond') * 1000))
+    ON CONFLICT ("module")
+    DO UPDATE SET "version" = '20260824182259319', "timestamp" = (unixepoch('now', 'subsecond') * 1000);
+
+
+COMMIT;

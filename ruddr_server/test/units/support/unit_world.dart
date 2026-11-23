@@ -45,6 +45,7 @@ final class UnitWorld {
     this._landEnvironment,
     this._git,
     this._gitEnvironment,
+    this._landGit,
   );
 
   /// Starts the services; [team] is the team's settings, team.yaml, when
@@ -52,7 +53,8 @@ final class UnitWorld {
   /// come with them, [now] the units' clock, the wall clock's unless
   /// given, and [timers] their timers, held until the test fires them,
   /// when given; the decisions run [git] with [gitEnvironment] too, as a
-  /// HeldGit's script and its folder (S131).
+  /// HeldGit's script and its folder (S131); a land runs [landGit], as a
+  /// script that holds one of its steps (S164).
   static Future<UnitWorld> start(
     TestSessionBuilder sessionBuilder, {
     String? team,
@@ -61,6 +63,7 @@ final class UnitWorld {
     HeldTimers? timers,
     String git = 'git',
     Map<String, String> gitEnvironment = const {},
+    String landGit = 'git',
   }) async {
     final roles = await Directory.systemTemp.createTemp('roles.');
     addTearDown(() => roles.delete(recursive: true));
@@ -116,6 +119,7 @@ final class UnitWorld {
       landEnvironment,
       git,
       gitEnvironment,
+      landGit,
     );
     await world._startUnits();
     return world;
@@ -160,6 +164,9 @@ final class UnitWorld {
   final String _git;
   final Map<String, String> _gitEnvironment;
 
+  /// The git a land runs.
+  final String _landGit;
+
   String get teamYaml => '$directory/team.yaml';
 
   /// Starts the state, the units and the decisions, as `run` does: the
@@ -190,7 +197,7 @@ final class UnitWorld {
       files: UnitFiles(directory: directory),
       settings: TeamSettings(path: teamYaml, log: logLines.add),
       worktrees: ReviewWorktrees(environment: scratchGit),
-      landing: Landing(environment: _landEnvironment),
+      landing: Landing(git: _landGit, environment: _landEnvironment),
       compactor: compactor,
       state: state,
       gather: _gather,
@@ -237,14 +244,19 @@ final class UnitWorld {
   }
 
   /// Stops the state, the units and the decisions and starts them again on
-  /// the same rows and data directory, as a restart of the server does;
-  /// the units follow the members once [beforeFollow] is done, as what
-  /// comes as the server starts does.
-  Future<void> restart({Future<void> Function()? beforeFollow}) async {
+  /// the same rows and data directory, as a restart of the server does,
+  /// once [whileDown] is done, as what happens while the server is down
+  /// (S164); the units follow the members once [beforeFollow] is done, as
+  /// what comes as the server starts does.
+  Future<void> restart({
+    Future<void> Function()? whileDown,
+    Future<void> Function()? beforeFollow,
+  }) async {
     await decisions.close();
     await wakes.close();
     await units.close();
     await state.close();
+    await whileDown?.call();
     await _startUnits(beforeFollow: beforeFollow);
   }
 
@@ -302,6 +314,58 @@ final class UnitWorld {
     }
 
     await _startUnits(unitSessions: stopping);
+  }
+
+  /// Starts the units again on a database that stops before its first
+  /// action once [stops] holds, as the server's process stopping there
+  /// does: that action and every one after it fails (S164; mechanics
+  /// only). [restart] then is the server coming back.
+  Future<void> restartStoppingBefore(Future<bool> Function() stops) async {
+    await decisions.close();
+    await wakes.close();
+    await units.close();
+    await state.close();
+    var stopped = false;
+    Future<T> stopping<T>(Future<T> Function(Session) action) async {
+      if (stopped || await stops()) {
+        stopped = true;
+        throw StateError('the server stopped');
+      }
+      return action(_sessionBuilder.build());
+    }
+
+    await _startUnits(unitSessions: stopping);
+  }
+
+  /// [coordinator]'s lands, as their rows are now, the first called first
+  /// (S164).
+  Future<List<UnitLand>> landsOf(Teammate coordinator) => UnitLand.db.find(
+    _sessionBuilder.build(),
+    where: (t) => t.coordinatorChatId.equals(coordinator.chatId),
+    orderBy: (t) => t.id,
+  );
+
+  /// Adds unit [name] for [implementer], hands its one round in with the
+  /// patch [patch], and has [reviewer] pass it, each resting after, ready
+  /// for the next (mechanics only).
+  Future<void> passedWith(
+    Teammate coordinator,
+    Teammate implementer,
+    Teammate reviewer,
+    String name,
+    String patch,
+  ) async {
+    await units.add(
+      coordinator.token,
+      member: memberNameOf(implementer),
+      brief: briefOf(name, 'Reviewed'),
+    );
+    await watchWith(implementer, 'unit $name is yours');
+    await units.done(implementer.token, name, patch, '');
+    await endTurn(implementer);
+    await watchWith(reviewer, 'unit $name to review, round 1');
+    await units.pass(reviewer.token, name);
+    await endTurn(reviewer);
   }
 
   /// A coordinator in a git repository of its own, with one commit on
