@@ -40,6 +40,7 @@ import '../widgets/wheel_glide.dart';
 import 'app_bar.dart';
 import '../widgets/unselected.dart';
 import '../shell/read_selection.dart';
+import '../shell/on_its_way.dart';
 
 /// A decision on the phone, pushed over what opened it (the decisions
 /// page's phone: The question, Option A, Option B, Answer and Answered;
@@ -71,7 +72,8 @@ class DecisionScreen extends HookConsumerWidget {
             decisions.value?.where((each) => each.id == id).firstOrNull,
       ),
     );
-    final view = ref.watch(decisionViewProvider(id)).value;
+    final read = ref.watch(decisionViewProvider(id));
+    final view = read.value;
     // Once Back takes it off, it sees nothing as it slides out.
     final showing = ref.watch(phoneDecisionProvider) == id;
     useDecisionSeen(ref, id, versions: false, showing: showing);
@@ -97,32 +99,43 @@ class DecisionScreen extends HookConsumerWidget {
                   ),
             actions: [?(decision == null ? null : _More(decision: decision))],
           ),
+          // Until it's in, Ruddr's face once it has been on its way a while,
+          // and it fades in as the face goes (loading.md).
           Expanded(
-            child: decision == null || view == null
-                ? const SizedBox.shrink()
-                : ReadSelection(
-                    chat: decision.chat,
-                    child: AnimatedSwitcher(
-                      duration: motion.medium,
-                      switchInCurve: Motion.curve,
-                      switchOutCurve: Motion.reverseCurve,
-                      layoutBuilder: (current, previous) => Stack(
-                        fit: StackFit.expand,
-                        children: [...previous, ?current],
-                      ),
-                      child: settled
-                          ? _Answered(
-                              key: const ValueKey('answered'),
-                              decision: decision,
-                              view: view,
-                            )
-                          : _Pages(
-                              key: const ValueKey('pages'),
-                              decision: decision,
-                              view: view,
-                            ),
-                    ),
+            child: WaitsFor(
+              wait: decision != null && view != null
+                  ? null
+                  : waitOf(
+                          read,
+                          reading: 'Reading the decision',
+                          failed: "Couldn't read the decision",
+                          again: () => ref.invalidate(decisionViewProvider(id)),
+                        ) ??
+                        const ViewReading('Reading the decision'),
+              builder: (_) => ReadSelection(
+                chat: decision!.chat,
+                child: AnimatedSwitcher(
+                  duration: motion.medium,
+                  switchInCurve: Motion.curve,
+                  switchOutCurve: Motion.reverseCurve,
+                  layoutBuilder: (current, previous) => Stack(
+                    fit: StackFit.expand,
+                    children: [...previous, ?current],
                   ),
+                  child: settled
+                      ? _Answered(
+                          key: const ValueKey('answered'),
+                          decision: decision,
+                          view: view!,
+                        )
+                      : _Pages(
+                          key: const ValueKey('pages'),
+                          decision: decision,
+                          view: view!,
+                        ),
+                ),
+              ),
+            ),
           ),
         ],
       ),

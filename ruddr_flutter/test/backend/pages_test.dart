@@ -452,7 +452,9 @@ void main() {
     );
     await pumpEventQueue();
 
-    expect(said, [isA<wire.AgentException>()]);
+    expect(said, [
+      isA<Refused>().having((refused) => refused.reason, 'reason', 'no page 7'),
+    ]);
     expect(ended, isTrue);
   });
 

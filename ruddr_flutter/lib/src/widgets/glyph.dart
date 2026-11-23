@@ -540,6 +540,18 @@ abstract final class Glyphs {
     PathMark('M8 6.6v3M8 11.3v.1', stroke: 1.5, cap: StrokeCap.round),
   ]);
 
+  /// `#i-off` (design page 26): a cloud struck through, as the server out
+  /// of reach.
+  static const offline = GlyphData([
+    PathMark(
+      'M5.2 12.5H4.4a2.9 2.9 0 0 1-.6-5.7 4.2 4.2 0 0 1 6.9-2.3'
+      'M12.4 7.3a2.6 2.6 0 0 1-.4 5.2H8.4',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+    ),
+    PathMark('M3 2.8l10.2 10.4', stroke: 1.4, cap: StrokeCap.round),
+  ]);
+
   /// `#i-grid`: a project's Overview.
   static const grid = GlyphData([
     RectMark(2.5, 2.5, 4.4, 4.4, radius: 1.2, stroke: 1.35),

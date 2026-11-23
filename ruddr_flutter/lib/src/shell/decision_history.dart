@@ -19,6 +19,7 @@ import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'phone_decision.dart';
 import 'time.dart';
+import 'on_its_way.dart';
 
 /// A decision's history, in the side panel in its place (the decisions
 /// page's history state, How it behaves 1 to 3; decisions-app.md, A38's
@@ -60,14 +61,28 @@ class DecisionHistory extends HookConsumerWidget {
             decisions.value?.where((each) => each.id == id).firstOrNull,
       ),
     );
-    final view = ref.watch(decisionViewProvider(id)).value;
+    final read = ref.watch(decisionViewProvider(id));
+    final view = read.value;
     // A line's time changes at midnight at the most.
     final now = useTime(
       ref.watch(clockProvider),
       (now) => DateTime(now.year, now.month, now.day + 1),
     );
+    // Until it's in, Ruddr's face once it has been on its way a while, and
+    // it fades in as the face goes (loading.md).
     if (decision == null || view == null) {
-      return ColoredBox(color: palette.page);
+      return WaitsFor(
+        wait:
+            waitOf(
+              read,
+              reading: 'Reading its history',
+              failed: "Couldn't read its history",
+              again: () => ref.invalidate(decisionViewProvider(id)),
+            ) ??
+            const ViewReading('Reading its history'),
+        frame: (face) => ColoredBox(color: palette.page, child: face),
+        builder: (_) => const SizedBox(),
+      );
     }
     // Each version's blocks: the latest's from the decision's view, and the
     // older ones' as the history reads them, once read.
@@ -156,40 +171,43 @@ class DecisionHistory extends HookConsumerWidget {
       ),
     );
     final sides = expanded ? 28.0 : 16.0;
-    return ColoredBox(
-      color: palette.page,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (bar)
-            DecisionHeader(
-              decision: decision,
-              expanded: expanded,
-              back: decisionBackOf(ref),
-              title: 'History',
-            ),
-          Expanded(
-            child: GlideScrollView(
-              padding: EdgeInsets.fromLTRB(sides, 14, sides, 18),
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: expanded ? widest : double.infinity,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 12,
-                    children: [
-                      DecisionQuestion(view.question),
-                      GlideColumn(children: lines),
-                    ],
+    return WaitsFor(
+      wait: null,
+      builder: (_) => ColoredBox(
+        color: palette.page,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (bar)
+              DecisionHeader(
+                decision: decision,
+                expanded: expanded,
+                back: decisionBackOf(ref),
+                title: 'History',
+              ),
+            Expanded(
+              child: GlideScrollView(
+                padding: EdgeInsets.fromLTRB(sides, 14, sides, 18),
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: expanded ? widest : double.infinity,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 12,
+                      children: [
+                        DecisionQuestion(view.question),
+                        GlideColumn(children: lines),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

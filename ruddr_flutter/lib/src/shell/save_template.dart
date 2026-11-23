@@ -19,6 +19,7 @@ import 'chat_name.dart';
 import 'new_team.dart';
 import 'roles_view.dart';
 import 'team.dart';
+import 'on_its_way.dart';
 
 // Save as a template (agents.md, *A chat's menu*; S101): a running team,
 // from its coordinator's menu, written as a team template, the project's
@@ -122,7 +123,7 @@ class SaveTemplateSheet extends HookConsumerWidget {
     final refusal = useState<String?>(null);
     // The save waiting for its place's templates, which another save, a
     // change of its name or place, or the sheet's closing takes back.
-    final asked = useRef<({String name, TemplatePlace place})?>(null);
+    final asked = useState<({String name, TemplatePlace place})?>(null);
     // What it says goes as you change the name, and so does a save asked
     // with the name before.
     useEffect(() {
@@ -146,6 +147,9 @@ class SaveTemplateSheet extends HookConsumerWidget {
       open.addListener(closed);
       return () => open.removeListener(closed);
     }, [open]);
+    // The templates read on Save, once they've been on their way a while:
+    // the piece's line under the name, where a refusal stands (loading.md).
+    final checking = useOnItsWay(asked.value);
     if (chat == null) return const SizedBox.shrink();
     final phone = Popover.inSheet(context);
 
@@ -167,7 +171,14 @@ class SaveTemplateSheet extends HookConsumerWidget {
       try {
         teams = await ref.read(backendProvider).teams(project: chat.projectId);
       } catch (error, stack) {
-        if (identical(asked.value, request)) asked.value = null;
+        if (context.mounted && identical(asked.value, request)) {
+          asked.value = null;
+          // Save reads them again.
+          refusal.value = [
+            "Couldn't read the roles",
+            ?whyOf(error),
+          ].join(' · ');
+        }
         FlutterError.reportError(
           FlutterErrorDetails(
             exception: error,
@@ -241,8 +252,8 @@ class SaveTemplateSheet extends HookConsumerWidget {
               // Why the name stays, under it, opening in and folding away.
               Fold(
                 fades: true,
-                child: switch (refusal.value) {
-                  final refused? => Padding(
+                child: switch ((refusal.value, checking)) {
+                  (final refused?, _) => Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
                       refused,
@@ -252,7 +263,11 @@ class SaveTemplateSheet extends HookConsumerWidget {
                       ),
                     ),
                   ),
-                  null => null,
+                  (null, _?) => const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: OnItsWayLine(what: 'Reading the roles'),
+                  ),
+                  _ => null,
                 },
               ),
             ],

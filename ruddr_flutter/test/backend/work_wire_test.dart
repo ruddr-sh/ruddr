@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/work.dart';
 
@@ -293,4 +294,64 @@ void main() {
       expect([for (final row in rows) row.key], ['chat:31']);
     });
   });
+
+  test(
+    "Given the server watching herdr's work, "
+    "when it refuses the watch, as for a project it doesn't have, "
+    'then the watch fails with its words, a refusal trying again cannot change.',
+    () async {
+      final api = FakeApi();
+      final failed = backendOver(api)
+          .watchWork(const ProjectId(herdr))
+          .first
+          .then<Object?>((_) => null, onError: (Object error) => error);
+      await pumpEventQueue();
+
+      api.workStreams[herdr]!.last.addError(
+        wire.AgentException(
+          kind: wire.AgentErrorKind.notFound,
+          message: 'no project 3',
+        ),
+      );
+      final error = await failed;
+
+      expect(
+        switch (error) {
+          Refused(:final reason, :final passes) => (reason, passes),
+          _ => error,
+        },
+        ('no project 3', false),
+      );
+    },
+  );
+
+  test(
+    "Given the server watching herdr's work, "
+    'when it refuses the watch while hc is unavailable, '
+    'then the watch fails with its words, a refusal trying again can change.',
+    () async {
+      final api = FakeApi();
+      final failed = backendOver(api)
+          .watchWork(const ProjectId(herdr))
+          .first
+          .then<Object?>((_) => null, onError: (Object error) => error);
+      await pumpEventQueue();
+
+      api.workStreams[herdr]!.last.addError(
+        wire.AgentException(
+          kind: wire.AgentErrorKind.unavailable,
+          message: 'hc is unavailable',
+        ),
+      );
+      final error = await failed;
+
+      expect(
+        switch (error) {
+          Refused(:final reason, :final passes) => (reason, passes),
+          _ => error,
+        },
+        ('hc is unavailable', true),
+      );
+    },
+  );
 }

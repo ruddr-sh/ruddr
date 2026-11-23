@@ -28,7 +28,7 @@ import 'call_toast.dart';
 import 'chat_list.dart';
 import 'chat_threads.dart' show newThreadAskProvider;
 import 'live_terminal.dart' show hasLiveTerminal;
-import 'decisions_state.dart' show panelOwnerProvider, sidePanelProvider;
+import 'decisions_state.dart' show sidePanelProvider;
 import 'open_chat.dart';
 import 'pause.dart';
 import 'menu_toast.dart';
@@ -91,9 +91,6 @@ class ChatActions {
   ChatActions(this._ref);
 
   final Ref _ref;
-
-  /// How many reviews of Code's rows were asked for ([reviewWork]).
-  var _reviewsAsked = 0;
 
   /// A new session in [chat], its name, face, place and role kept; its
   /// toast shows once the server has started it.
@@ -170,31 +167,59 @@ class ChatActions {
   /// in the menu's toast.
   void _openReview(ChatId chat, {String? unit}) {
     _ref.read(openChatIdProvider.notifier).open(chat);
+    _reviewIn(
+      chat,
+      expand: unit != null,
+      unit: unit,
+      open: (backend) => backend.openReview(chat),
+      doing: "while opening a chat's review",
+    );
+  }
+
+  /// Opens a review of [chat]'s, the one [open] gives, in the panel it's
+  /// asked in, the chat's or Code's: its place there says it's on its way
+  /// meanwhile, given the window first when [expand], as the opening's
+  /// own request (A132). Its answer lands in that panel, shown or not, as
+  /// wide as it is then, on [unit]'s row when given; one the server refuses
+  /// says why in the menu's toast. Once its panel closed, or a page, a web
+  /// page or another review took its place, or a Back left it, its answer,
+  /// a refusal too, lands nowhere.
+  void _reviewIn(
+    ChatId chat, {
+    required bool expand,
+    String? unit,
+    required Future<PageId> Function(Backend backend) open,
+    required String doing,
+  }) {
     final toast = _ref.read(menuToastProvider.notifier);
+    final asked = _ref
+        .read(sidePanelProvider.notifier)
+        .reviewOnItsWay(chat, expand: expand);
+    bool lands({PageId? page}) =>
+        _ref.read(sidePanelProvider.notifier).reviewLands(asked, page: page);
     _ask((backend) async {
       final PageId page;
       try {
-        page = await backend.openReview(chat);
+        page = await open(backend);
       } on Refused catch (refusal) {
+        if (!lands()) return;
         final name = _chatIn(_ref.read(chatsProvider).value, chat)?.name;
         toast.show(
           'No review of ${name ?? 'this chat'} yet',
           line: refusal.reason,
         );
         return;
+      } on Object {
+        lands();
+        rethrow;
       }
       // Its row, which says it's a review, comes with the pages' list.
       await _listed(page);
-      final panel = _ref.read(sidePanelProvider.notifier);
-      if (unit == null) {
-        panel.openPage(page);
-        return;
+      if (!lands(page: page)) return;
+      if (unit != null) {
+        _ref.read(reviewPlaceProvider(page).notifier).showUnit(unit);
       }
-      _ref.read(reviewPlaceProvider(page).notifier).showUnit(unit);
-      panel
-        ..openPage(page)
-        ..expand();
-    }, "while opening a chat's review");
+    }, doing);
   }
 
   /// Role… (A119): gives [chat] [role], a role's name or null for none,
@@ -246,34 +271,16 @@ class ChatActions {
   /// review given the window, in Code's own panel, whose ‹ comes back to
   /// Code ([pagesBackToView]): [page], once one is open, else the review of
   /// [chat]'s work, which the server opens; one it refuses says why in the
-  /// menu's toast, as Review's does. Nothing opens once the chat area has
-  /// left Code meanwhile, or once a later row was asked for: the last one
-  /// asked for stays, whichever the server answers first.
-  void reviewWork(ChatId chat, {PageId? page}) {
-    final owner = _ref.read(panelOwnerProvider);
-    final asked = ++_reviewsAsked;
-    final toast = _ref.read(menuToastProvider.notifier);
-    _ask((backend) async {
-      final PageId opened;
-      try {
-        opened = page ?? await backend.openReview(chat);
-      } on Refused catch (refusal) {
-        final name = _chatIn(_ref.read(chatsProvider).value, chat)?.name;
-        toast.show(
-          'No review of ${name ?? 'this chat'} yet',
-          line: refusal.reason,
-        );
-        return;
-      }
-      await _listed(opened);
-      if (asked != _reviewsAsked || _ref.read(panelOwnerProvider) != owner) {
-        return;
-      }
-      _ref.read(sidePanelProvider.notifier)
-        ..openPage(opened)
-        ..expand();
-    }, "while opening a work's review");
-  }
+  /// menu's toast, as Review's does. Its answer lands in Code's panel,
+  /// Code shown or not, unless that panel closed, or a later row's opening
+  /// or a page took its place ([_reviewIn]): the last one asked for stays,
+  /// whichever the server answers first.
+  void reviewWork(ChatId chat, {PageId? page}) => _reviewIn(
+    chat,
+    expand: true,
+    open: (backend) async => page ?? await backend.openReview(chat),
+    doing: "while opening a work's review",
+  );
 
   /// Writes coordinator [chat]'s team as team template [name] in [place];
   /// Roles and teams, while it shows, lists it once it's written, and New

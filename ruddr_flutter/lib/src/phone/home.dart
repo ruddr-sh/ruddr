@@ -13,6 +13,8 @@ import '../shell/chat_list.dart';
 import '../shell/decisions_state.dart';
 import '../shell/empty_states.dart';
 import '../shell/needs_you.dart';
+import '../shell/on_its_way.dart';
+import '../shell/out_of_reach.dart';
 import '../shell/chat_menu.dart';
 import '../shell/projects_rail.dart';
 import '../shell/rail.dart';
@@ -49,7 +51,11 @@ class Home extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // The first list shows at once; only what changes after it moves.
-    final chats = ref.watch(chatsProvider).value;
+    // Until it's in, Ruddr's face once it has been on its way a while
+    // (loading.md).
+    final listed = ref.watch(chatsProvider);
+    final chats = listed.value;
+    final lost = ref.watch(serverReachProvider.select((reach) => reach.lost));
     final projects =
         ref.watch(railProvider.select((rail) => rail.view)) ==
         RailView.projects;
@@ -95,24 +101,35 @@ class Home extends HookConsumerWidget {
           // Home.
           _WhatsNewOnce(asked: asked.value),
           Expanded(
-            child: chats == null
-                ? const SizedBox.shrink()
-                : _HomeList(
-                    chats: chats,
-                    decisions: ref.watch(listedDecisionsProvider),
-                    pages: ref.watch(agentPagesProvider).value ?? const [],
-                    projects: projects,
-                    project: project,
-                    choices: ref.watch(railChoicesProvider),
-                  ),
+            child: WaitsFor(
+              wait: waitOf(
+                listed,
+                reading: 'Reading your chats',
+                failed: "Couldn't read your chats",
+                again: () => ref.invalidate(chatsProvider),
+              ),
+              builder: (context) => _HomeList(
+                chats: chats!,
+                decisions: ref.watch(listedDecisionsProvider),
+                pages: ref.watch(agentPagesProvider).value ?? const [],
+                projects: projects,
+                project: project,
+                choices: ref.watch(railChoicesProvider),
+              ),
+            ),
           ),
           // At its foot, the machine in Chats, and in Projects every
           // project, where the machine was, fading in and out as the views
-          // change.
+          // change; under them, while the server can't be reached, the
+          // foot that says so, as the machine's does in Chats.
           Fold(fades: true, child: projects ? null : const MachineFoot()),
           Fold(
             fades: true,
             child: projects ? _ProjectsFoot(most: room.maxHeight / 2) : null,
+          ),
+          Fold(
+            fades: true,
+            child: projects && lost ? const MachineFoot() : null,
           ),
         ],
       ),

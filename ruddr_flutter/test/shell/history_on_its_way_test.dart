@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/shell/status_bar.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 
 import '../support/app.dart';
@@ -13,11 +14,7 @@ import '../support/phone_screen.dart';
 
 // A chat's history (L100, L104): a chat opens on its model's turn alone,
 // reading nothing back (A131, chat/p10 A); while the history you scroll up
-// to, or the chat's stream after a drop, is on its way, a line where the
-// history will stand says why.
-
-/// How long a cause of the history's wait holds before its line says it.
-const halfASecond = Duration(milliseconds: 500);
+// to is on its way, a line where the history will stand says so.
 
 /// Drops the chats' models' stream opened last, as a closed WebSocket
 /// does.
@@ -26,6 +23,10 @@ void drop(FakeApi api) {
   stream.addError(const wire.WebSocketClosedException());
   unawaited(stream.close());
 }
+
+/// [text] in the window's status bar.
+Finder inStatusBar(String text) =>
+    find.descendant(of: find.byType(StatusBar), matching: find.text(text));
 
 /// How many pages of its history above its turn [api] was asked for.
 int olderAsked(FakeApi api) =>
@@ -42,8 +43,11 @@ void main() {
     expect(inThread('Reading the history'), findsNothing);
   });
 
+  // A drop of the chat's stream no longer says so in its thread: once it
+  // fails to open again too, the window's foot says the server can't be
+  // reached (A132, loading/p3 A).
   group(
-    'Given Retry fix open, its server answering a reconnect only once let,',
+    'Given Retry fix open on the desktop, its server refusing the models\' stream once it drops,',
     () {
       late FakeApi api;
 
@@ -51,35 +55,52 @@ void main() {
         api = longTurn(pages: 1, lead: inYourTurn);
       });
 
-      Future<void> openAndHold(WidgetTester tester) async {
+      Future<void> openAndRefuse(WidgetTester tester) async {
         await openRetryFix(tester, api);
         await readOn(tester);
-        api.modelsHeld = Completer();
+        api.modelsRefused = true;
       }
 
-      testWidgets('when its stream drops and half a second passes, '
-          'then where its history stands says it reconnects.', (tester) async {
-        await openAndHold(tester);
+      testWidgets(
+        'when its stream drops and a second passes, '
+        "then the status bar says it can't reach the server, and the thread says nothing of it.",
+        (tester) async {
+          await openAndRefuse(tester);
 
-        drop(api);
-        await deliver(tester);
-        await tester.pump(halfASecond);
-        await tester.pump(motionLimit);
+          drop(api);
+          await deliver(tester);
+          await tester.pump(const Duration(seconds: 1));
+          await tester.pump(motionLimit);
 
-        expect(inThread('Reconnecting'), findsOneWidget);
-      });
+          expect(
+            (
+              bar: inStatusBar("Can't reach the server").evaluate().length,
+              thread: [
+                inThread('Reconnecting'),
+                inThread('Waiting for the server'),
+              ].expand((each) => each.evaluate()).length,
+            ),
+            (bar: 1, thread: 0),
+          );
+        },
+      );
 
-      testWidgets('when its stream drops and comes back with its models whole, '
-          'then the line saying it reconnects folds away.', (tester) async {
-        await openAndHold(tester);
-        drop(api);
-        await tester.pump(const Duration(seconds: 1));
+      testWidgets(
+        'when its stream drops, a second passes, and the server answers its next try, '
+        "then the status bar no longer says it can't reach the server.",
+        (tester) async {
+          await openAndRefuse(tester);
+          drop(api);
+          await deliver(tester);
+          await tester.pump(const Duration(seconds: 1));
 
-        api.modelsHeld!.complete();
-        await readOn(tester);
+          api.modelsRefused = false;
+          await tester.pump(const Duration(seconds: 1));
+          await readOn(tester);
 
-        expect(inThread('Reconnecting'), findsNothing);
-      });
+          expect(inStatusBar("Can't reach the server"), findsNothing);
+        },
+      );
     },
   );
 

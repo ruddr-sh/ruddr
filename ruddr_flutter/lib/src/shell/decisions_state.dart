@@ -219,6 +219,18 @@ final class PageQuestionShows extends PageShows {
   int get hashCode => question.hashCode;
 }
 
+/// One opening of [chat]'s review (A132): the request its place in the
+/// side panel belongs to while the server answers it, known by its
+/// identity, so that an answer lands only for the opening that is still
+/// its panel's; and the panel it was asked in, [owner]'s, the chat's or
+/// Code's, where it lands, shown or not.
+final class ReviewAsked {
+  ReviewAsked(this.chat, this.owner);
+
+  final ChatId chat;
+  final Object? owner;
+}
+
 /// Where a page in the panel stands (A54): its state, by its address, as
 /// `#d-card`, or empty at its start; how far down it is; and whether its
 /// list shows over it.
@@ -275,6 +287,7 @@ class SidePanel {
     this.decisionsOf,
     this.threadsOf,
     this.threadShows = const ThreadList(),
+    this.reviewing,
   });
 
   /// The decision it holds, or null while it holds none.
@@ -351,6 +364,15 @@ class SidePanel {
   final ChatId? threadsOf;
   final ThreadShows threadShows;
 
+  /// The opening of a chat's review the server is answering under Pages
+  /// (A132; loading.md): over what Pages held, which shows again should
+  /// the server refuse it, its chat's agent's face in its place once it
+  /// has been on its way a while, until the review opens. Null for none.
+  final ReviewAsked? reviewing;
+
+  /// The chat whose review is on its way, while Pages shows.
+  ChatId? get reviewShown => shows == PanelKind.pages ? reviewing?.chat : null;
+
   /// The chat a new page is asked for in alone under Pages, with none of
   /// the chat's live pages under it, as Ctrl+T asks for one where the panel
   /// shows none ([SidePanelNotifier.askNewPage]; live.md, *A new page*):
@@ -364,7 +386,8 @@ class SidePanel {
       agentPage != null ||
       webPage != null ||
       newPageOf != null ||
-      pagesOf != null;
+      pagesOf != null ||
+      reviewing != null;
 
   /// Whether Decisions has something: a decision, or a chat's list.
   bool get hasDecisions => decision != null || decisionsOf != null;
@@ -390,16 +413,23 @@ class SidePanel {
   /// The chat whose threads show, while Threads does.
   ChatId? get threadsShown => shows == PanelKind.threads ? threadsOf : null;
 
-  /// The page that shows, while Pages does.
-  PageId? get pageShown => shows == PanelKind.pages ? agentPage : null;
+  /// The page that shows, while Pages does, with no review on its way over
+  /// it.
+  PageId? get pageShown =>
+      shows == PanelKind.pages && reviewing == null ? agentPage : null;
 
-  /// The web page that shows, while Pages does.
-  Uri? get webShown => shows == PanelKind.pages ? webPage : null;
+  /// The web page that shows, while Pages does, with no review on its way
+  /// over it.
+  Uri? get webShown =>
+      shows == PanelKind.pages && reviewing == null ? webPage : null;
 
   /// The chat whose list of pages shows, while Pages does and it holds no
-  /// page or web page.
+  /// page, web page or review on its way.
   ChatId? get pagesShown =>
-      shows == PanelKind.pages && agentPage == null && webPage == null
+      shows == PanelKind.pages &&
+          agentPage == null &&
+          webPage == null &&
+          reviewing == null
       ? pagesOf
       : null;
 
@@ -434,6 +464,7 @@ class SidePanel {
     decisionsOf: decisionsOf,
     threadsOf: threadsOf,
     threadShows: threadShows,
+    reviewing: reviewing,
   );
 
   @override
@@ -456,7 +487,8 @@ class SidePanel {
       other.webFrom == webFrom &&
       other.decisionsOf == decisionsOf &&
       other.threadsOf == threadsOf &&
-      other.threadShows == threadShows;
+      other.threadShows == threadShows &&
+      other.reviewing == reviewing;
 
   @override
   int get hashCode => Object.hash(
@@ -477,7 +509,7 @@ class SidePanel {
     webFrom,
     decisionsOf,
     threadsOf,
-    threadShows,
+    Object.hash(threadShows, reviewing),
   );
 }
 
@@ -735,6 +767,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       decisionsOf: keepList ? state.decisionsOf : null,
       threadsOf: state.threadsOf,
       threadShows: state.threadShows,
+      reviewing: state.reviewing,
     );
   }
 
@@ -1022,6 +1055,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     final shown = state;
     if (!shown.open) return;
     switch (shown.shows) {
+      case PanelKind.pages when shown.reviewing != null:
+        _leaveReview();
       case PanelKind.decisions when shown.decision != null:
         if (!backToDecisions()) close();
       case PanelKind.pages
@@ -1052,6 +1087,9 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     final shown = state;
     if (!shown.open) return;
     switch (shown.shows) {
+      // A review on its way docks first, then is left (A132).
+      case PanelKind.pages when shown.reviewing != null:
+        collapseOr(_leaveReview);
       case PanelKind.decisions when shown.decision != null:
         if (shown.page != PanelPage.decision) return back();
         collapseOr(() {
@@ -1129,29 +1167,60 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     PageId page, {
     required PageShows shows,
     required ChatId? pagesOf,
-  }) => _panel = SidePanel(
-    decision: state.decision,
-    expanded: state.expanded,
-    thread: state.thread,
-    seenAtOpen: state.seenAtOpen,
-    page: state.page,
-    version: state.version,
-    agentPage: page,
-    kind: PanelKind.pages,
-    pageShows: shows,
-    pageGoes: state.pageGoes + 1,
-    pageThreads: shows is! PageList,
-    pagesOf: pagesOf,
-    decisionsOf: state.decisionsOf,
-    threadsOf: state.threadsOf,
-    threadShows: state.threadShows,
-  );
+  }) => _panel = state._opening(page, shows: shows, pagesOf: pagesOf);
 
   /// Shows what [kind] holds, while it has something.
   void choose(PanelKind kind) => _panel = state._showing(kind: kind);
 
   /// Closes the panel, docked again for the next one it shows.
   void close() => _panel = const SidePanel();
+
+  /// Holds [chat]'s review under Pages while the server opens it (A132):
+  /// its agent's face where it will stand, given the window when [expand]
+  /// as it will open, over what Pages held ([SidePanel.reviewing]). Gives
+  /// back the opening, which a new one supersedes and closing ends: only
+  /// the latest of a panel's lands ([reviewLands]).
+  ReviewAsked reviewOnItsWay(ChatId chat, {bool expand = false}) {
+    final asked = ReviewAsked(chat, ref.read(panelOwnerProvider));
+    _panel = state._showing(
+      kind: PanelKind.pages,
+      expanded: expand || state.expanded,
+      reviewing: asked,
+    );
+    return asked;
+  }
+
+  /// Lands [asked], the opening of a review, as the server answers it, in
+  /// the panel it was asked in, shown or not, never the one showing: [page],
+  /// the review it opened, in its place, the panel as wide as it is now;
+  /// or, with none, as the server refused it or failed, what Pages held
+  /// showing again, or the panel closing on nothing. False, touching
+  /// nothing, once the opening ended: its panel closed, a page, a web page
+  /// or another review in its place, or a Back that left it.
+  bool reviewLands(ReviewAsked asked, {PageId? page}) {
+    final shown =
+        ref.read(sidePanelsProvider)[asked.owner] ?? const SidePanel();
+    if (!identical(shown.reviewing, asked)) return false;
+    final landed = switch (page) {
+      final page? => shown._opening(
+        page,
+        shows: const PageList(),
+        pagesOf: null,
+      ),
+      null => shown._showing(reviewing: null),
+    };
+    ref
+        .read(sidePanelsProvider.notifier)
+        ._put(asked.owner, landed.open ? landed : const SidePanel());
+    return true;
+  }
+
+  /// Leaves the review on its way, ending its request: what Pages held
+  /// under it shows again, or the panel closes on nothing.
+  void _leaveReview() {
+    final without = state._showing(reviewing: null);
+    _panel = without.open ? without : const SidePanel();
+  }
 
   /// Gives the panel the whole window.
   void expand() {
@@ -1210,6 +1279,31 @@ class SidePanelNotifier extends Notifier<SidePanel> {
 /// How a side panel changes, as each panel's own: what it shows next,
 /// what goes from it, and where its page opens.
 extension _Changes on SidePanel {
+  /// It showing [page] under Pages, at what [shows] names, going back to
+  /// [pagesOf]'s list, in place of what Pages held, a review on its way
+  /// among it.
+  SidePanel _opening(
+    PageId page, {
+    required PageShows shows,
+    required ChatId? pagesOf,
+  }) => SidePanel(
+    decision: decision,
+    expanded: expanded,
+    thread: thread,
+    seenAtOpen: seenAtOpen,
+    page: this.page,
+    version: version,
+    agentPage: page,
+    kind: PanelKind.pages,
+    pageShows: shows,
+    pageGoes: pageGoes + 1,
+    pageThreads: shows is! PageList,
+    pagesOf: pagesOf,
+    decisionsOf: decisionsOf,
+    threadsOf: threadsOf,
+    threadShows: threadShows,
+  );
+
   /// It showing chat [chat]'s threads as [shows] says, the rest as it was.
   SidePanel _threading(ChatId chat, ThreadShows shows) => SidePanel(
     decision: decision,
@@ -1229,6 +1323,7 @@ extension _Changes on SidePanel {
     decisionsOf: decisionsOf,
     threadsOf: chat,
     threadShows: shows,
+    reviewing: reviewing,
   );
 
   /// It as it shows now, with what's given in its place: a page other than
@@ -1243,6 +1338,7 @@ extension _Changes on SidePanel {
     PageShows? pageShows,
     bool? pageThreads,
     Uri? webPage,
+    Object? reviewing = _kept,
   }) {
     final shown = page ?? this.page;
     return SidePanel(
@@ -1263,8 +1359,14 @@ extension _Changes on SidePanel {
       decisionsOf: decisionsOf,
       threadsOf: threadsOf,
       threadShows: threadShows,
+      reviewing: identical(reviewing, _kept)
+          ? this.reviewing
+          : reviewing as ReviewAsked?,
     );
   }
+
+  /// What [_showing] keeps as it was.
+  static const _kept = Object();
 
   /// It listing [chat]'s pages under Pages, in place of the page it held,
   /// given the window when [expanded].
@@ -1297,6 +1399,7 @@ extension _Changes on SidePanel {
     decisionsOf: chat,
     threadsOf: threadsOf,
     threadShows: threadShows,
+    reviewing: reviewing,
   );
 
   /// It without its page, which has gone, as [owner]'s: the chat's list it
@@ -1346,6 +1449,7 @@ extension _Changes on SidePanel {
       decisionsOf: decisionsOf,
       threadsOf: threadsOf,
       threadShows: threadShows,
+      reviewing: reviewing,
     );
   }
 }

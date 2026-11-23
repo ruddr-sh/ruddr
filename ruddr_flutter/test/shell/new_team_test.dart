@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/new_team.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
@@ -534,6 +535,58 @@ void main() {
             item.label,
         ],
         ['New chat', 'Bring in…', 'New note…', 'New project…'],
+      );
+    },
+  );
+
+  group(
+    "Given Design pages open in herdr, with page 17's roles and team templates, the server refusing to read the roles while hc is unavailable,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () =>
+            backend = TemplatesPage.backend()
+              ..rolesFailure = const Refused('hc is unavailable', passes: true),
+      );
+
+      testWidgets('when you choose New team… in +, '
+          "then From says it couldn't read the roles, and why.", (
+        tester,
+      ) async {
+        await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+
+        await openNewTeam(tester);
+
+        expect(
+          (
+            failed: inTeamSheet(
+              find.text("Couldn't read the roles"),
+            ).evaluate().length,
+            why: inTeamSheet(find.text('hc is unavailable')).evaluate().length,
+          ),
+          (failed: 1, why: 1),
+        );
+      });
+
+      testWidgets(
+        'when you choose New team… in +, the server reads the roles again, and "Couldn\'t read the roles" is clicked, '
+        "then From says it starts herdr's Build team's seven agents.",
+        (tester) async {
+          await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+          await openNewTeam(tester);
+
+          backend.rolesFailure = null;
+          await tester.tap(inTeamSheet(find.text("Couldn't read the roles")));
+          await settle(tester);
+
+          expect(
+            inTeamSheet(
+              find.text('7 agents, each in its role · or empty, adding each'),
+            ),
+            findsOneWidget,
+          );
+        },
       );
     },
   );

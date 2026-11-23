@@ -23,6 +23,7 @@ import 'bring_in.dart';
 import 'chat_name.dart';
 import 'project_view.dart';
 import 'time.dart';
+import 'on_its_way.dart';
 
 /// Bring in in the chat area's place (design page 17, A first start and
 /// Bringing in): what Ruddr found, by repository, beside the aside saying
@@ -102,7 +103,9 @@ class BringInView extends ConsumerWidget {
                           ),
                           const SizedBox(height: 10),
                           const Expanded(
-                            child: GlideScrollView(child: FoundList()),
+                            child: FoundOrWait(
+                              child: GlideScrollView(child: FoundList()),
+                            ),
                           ),
                         ],
                       ),
@@ -240,6 +243,33 @@ class _Theirs extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// [child], what Bring in found, once it's in; until then Ruddr's face,
+/// once it has been on its way a while, "Looking for your agents", and
+/// once the server couldn't be asked, that it couldn't, which asks again
+/// on a click, rather than finding none (loading.md).
+class FoundOrWait extends ConsumerWidget {
+  const FoundOrWait({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shown = ref.watch(bringInProvider);
+    return WaitsFor(
+      wait: switch (shown) {
+        BringInState(found: _?) || null => null,
+        BringInState(:final failure?) => ViewFailed.of(
+          "Couldn't look for your agents",
+          failure,
+          again: ref.read(bringInProvider.notifier).reread,
+        ),
+        _ => const ViewReading('Looking for your agents'),
+      },
+      builder: (_) => child,
     );
   }
 }

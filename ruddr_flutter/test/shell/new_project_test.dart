@@ -4,8 +4,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/shell/history_wait.dart' show onItsWayAfter;
+import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
 import 'package:ruddr_flutter/src/shell/new_project.dart';
 import 'package:ruddr_flutter/src/shell/project_colour.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart';
@@ -1691,6 +1692,62 @@ void main() {
 
           expect(menuLabels(tester), [
             "Couldn't look for your repositories",
+            'Another folder…',
+          ]);
+        },
+      );
+
+      testWidgets(
+        'when the server refuses to look for them while hc is unavailable and you open its folder, '
+        'then the line above Another folder… says why: hc is unavailable.',
+        (tester) async {
+          final looked = Completer<void>();
+          backend.foldersWait.add(looked.future);
+          await showAgentsPage(tester, backend);
+          await openNewProject(tester);
+          looked.completeError(
+            const Refused('hc is unavailable', passes: true),
+          );
+          await settle(tester);
+
+          await tester.tap(inNewProject("Couldn't look for your repositories"));
+          await settle(tester);
+
+          expect(
+            find.descendant(
+              of: find.byType(MenuPanel),
+              matching: find.text('hc is unavailable'),
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        'when the server fails to look for them, you open its folder, and click "Couldn\'t look for your repositories" as it answers again, '
+        'then its folder lists the three, above Another folder….',
+        (tester) async {
+          final looked = Completer<void>();
+          backend.foldersWait.add(looked.future);
+          await showAgentsPage(tester, backend);
+          await openNewProject(tester);
+          looked.completeError(TimeoutException('projectFolders'));
+          await settle(tester);
+          await tester.tap(inNewProject("Couldn't look for your repositories"));
+          await settle(tester);
+
+          await tester.tap(
+            find.descendant(
+              of: find.byType(MenuPanel),
+              matching: find.text("Couldn't look for your repositories"),
+            ),
+          );
+          await settle(tester);
+
+          expect(menuLabels(tester), [
+            'weather_app',
+            'sketchbook',
+            'dotfiles',
             'Another folder…',
           ]);
         },

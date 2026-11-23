@@ -1,9 +1,15 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+import 'package:ruddr_flutter/src/shell/review_pane.dart' show ReviewPane;
+import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show ChatAvatar;
+import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
+import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayFace;
 import 'package:ruddr_flutter/src/shell/list_groups.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/project_work.dart';
@@ -15,10 +21,12 @@ import 'package:ruddr_flutter/src/widgets/glide_column.dart';
 
 import '../support/app.dart' show deliver;
 import '../support/calls.dart' show containerOf;
+import '../support/chat_menu.dart' show railRowOf;
 import '../support/decision_panel.dart' show foldShown;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
+import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/system.dart';
 import '../support/work_fixtures.dart';
@@ -73,6 +81,37 @@ Finder workRow(String name) => find.ancestor(
 Future<void> openCode(WidgetTester tester) async {
   await tester.tap(projectView('Code'));
   await letPageSettle(tester);
+}
+
+/// herdr's work, its server holding its next opening of a review until
+/// [opens] completes, made in the tester's zone, where it can come while
+/// the test runs.
+({FakeBackend backend, Completer<void> opens}) heldOnce() {
+  final opens = Completer<void>();
+  addTearDown(() => opens.isCompleted ? null : opens.complete());
+  return (
+    backend: CodeWork.backend()..reviewOpensWait.add(opens.future),
+    opens: opens,
+  );
+}
+
+/// herdr's work, its server holding its next two openings of reviews, the
+/// first until [first] completes, the second until [second] does, made in
+/// the tester's zone.
+({FakeBackend backend, Completer<void> first, Completer<void> second})
+heldTwice() {
+  final first = Completer<void>();
+  final second = Completer<void>();
+  addTearDown(() {
+    if (!first.isCompleted) first.complete();
+    if (!second.isCompleted) second.complete();
+  });
+  return (
+    backend: CodeWork.backend()
+      ..reviewOpensWait.addAll([first.future, second.future]),
+    first: first,
+    second: second,
+  );
 }
 
 void main() {
@@ -733,6 +772,309 @@ void main() {
           page: containerOf(tester).read(sidePanelProvider).agentPage,
         ),
         (opened: '${CodeWork.brief.id}', page: CodeWork.teamWork.page),
+      );
+    },
+  );
+
+  // The server's answer is held inside the tester's zone, where it can
+  // come while the test runs.
+  testWidgets(
+    "Given herdr's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, a server slow to open Brief's review, and Code open on it on the desktop, "
+    "when Brief's row is clicked and 600 ms pass, "
+    "then Code's panel holds Brief's face over \"Reading the review\".",
+    (tester) async {
+      final opens = Completer<void>();
+      addTearDown(() => opens.isCompleted ? null : opens.complete());
+      final backend = CodeWork.backend()..reviewOpensWait.add(opens.future);
+      await startOnHerdr(tester, backend);
+      await openCode(tester);
+
+      await tester.tap(workRow('Brief'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      final face = find.descendant(
+        of: find.byType(SidePanelView),
+        matching: find.byType(OnItsWayFace),
+      );
+      expect(
+        (
+          says: find
+              .descendant(of: face, matching: find.text('Reading the review'))
+              .evaluate()
+              .length,
+          whose: tester
+              .widgetList<ChatAvatar>(
+                find.descendant(of: face, matching: find.byType(ChatAvatar)),
+              )
+              .map((avatar) => avatar.chat.name)
+              .join(', '),
+        ),
+        (says: 1, whose: 'Brief'),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given herdr's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, with no review open, a server slow to refuse app-implementer-2's, and Code open on it on the desktop, Reviewed unfolded, "
+    "when app-implementer-2's row is clicked and the server refuses its review, "
+    "then Code's panel closes on nothing.",
+    (tester) async {
+      final opens = Completer<void>();
+      addTearDown(() => opens.isCompleted ? null : opens.complete());
+      final backend = CodeWork.backend()..reviewOpensWait.add(opens.future);
+      await startOnHerdr(tester, backend);
+      await openCode(tester);
+      await tester.tap(
+        find.descendant(of: codeWork, matching: find.byType(FoldingSection)),
+      );
+      await letPageSettle(tester);
+
+      await tester.tap(workRow('app-implementer-2'));
+      await tester.pump();
+      opens.complete();
+      await letPageSettle(tester);
+
+      expect(containerOf(tester).read(sidePanelProvider).open, isFalse);
+    },
+  );
+
+  testWidgets(
+    "Given herdr's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, a server slow to open Brief's review, and Code open on it on the desktop, "
+    "when Brief's row is clicked, its panel closed as the review is on its way, and the server opens it, "
+    "then Code's panel stays closed.",
+    (tester) async {
+      final opens = Completer<void>();
+      addTearDown(() => opens.isCompleted ? null : opens.complete());
+      final backend = CodeWork.backend()..reviewOpensWait.add(opens.future);
+      await startOnHerdr(tester, backend);
+      await openCode(tester);
+      await tester.tap(workRow('Brief'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      await tester.tap(find.byTooltip('Close the panel'));
+      await letPageSettle(tester);
+      opens.complete();
+      await letPageSettle(tester);
+
+      expect(containerOf(tester).read(sidePanelProvider).open, isFalse);
+    },
+  );
+
+  // Each opening of a review is its own request, which lands in the panel
+  // it was asked in, shown or not, while it's still that panel's (A132,
+  // round 4's rule 1). The server's answers are held inside the tester's
+  // zone, where they can come while the test runs.
+  group(
+    "Given herdr's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, a server slow to answer two openings of reviews, and Code open on it on the desktop,",
+    () {
+      testWidgets(
+        "when Brief's row is clicked, its panel closed, the row clicked again, and the first answer comes before the second, "
+        "then Brief's review stands in Code's panel.",
+        (tester) async {
+          final (:backend, :first, :second) = heldTwice();
+          await startOnHerdr(tester, backend);
+          await openCode(tester);
+          await tester.tap(workRow('Brief'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 600));
+          await tester.tap(find.byTooltip('Close the panel'));
+          await letPageSettle(tester);
+
+          await tester.tap(workRow('Brief'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 600));
+          first.complete();
+          await letPageSettle(tester);
+          second.complete();
+          await letPageSettle(tester);
+
+          expect(
+            containerOf(tester).read(sidePanelProvider).pageShown,
+            CodeWork.briefReview,
+          );
+        },
+      );
+
+      testWidgets(
+        "when Brief's row is clicked, its panel closed, the row clicked again, and the second answer comes before the first, "
+        "then Brief's review stands in Code's panel.",
+        (tester) async {
+          final (:backend, :first, :second) = heldTwice();
+          await startOnHerdr(tester, backend);
+          await openCode(tester);
+          await tester.tap(workRow('Brief'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 600));
+          await tester.tap(find.byTooltip('Close the panel'));
+          await letPageSettle(tester);
+
+          await tester.tap(workRow('Brief'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 600));
+          second.complete();
+          await letPageSettle(tester);
+          first.complete();
+          await letPageSettle(tester);
+
+          expect(
+            containerOf(tester).read(sidePanelProvider).pageShown,
+            CodeWork.briefReview,
+          );
+        },
+      );
+
+      testWidgets(
+        "when Brief's row is clicked, its panel closed, the row clicked again, and the server refuses the first before it opens the second, "
+        "then no toast says Brief has no review, and Brief's review stands in Code's panel.",
+        (tester) async {
+          final (:backend, :first, :second) = heldTwice();
+          await startOnHerdr(tester, backend);
+          await openCode(tester);
+          await tester.tap(workRow('Brief'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 600));
+          await tester.tap(find.byTooltip('Close the panel'));
+          await letPageSettle(tester);
+
+          await tester.tap(workRow('Brief'));
+          await tester.pump();
+          first.completeError(
+            const Refused('its branch has no commit beyond main yet'),
+          );
+          await letPageSettle(tester);
+          second.complete();
+          await letPageSettle(tester);
+
+          expect(
+            (
+              toast: find.text('No review of Brief yet').evaluate().length,
+              page: containerOf(tester).read(sidePanelProvider).pageShown,
+            ),
+            (toast: 0, page: CodeWork.briefReview),
+          );
+        },
+      );
+
+      testWidgets(
+        "when app-implementer-2's row is clicked under Reviewed, then Brief's, and the server refuses app-implementer-2's before it opens Brief's, "
+        "then no toast says app-implementer-2 has no review, and Brief's review stands in Code's panel.",
+        (tester) async {
+          final (:backend, :first, :second) = heldTwice();
+          await startOnHerdr(tester, backend);
+          await openCode(tester);
+          await tester.tap(
+            find.descendant(
+              of: codeWork,
+              matching: find.byType(FoldingSection),
+            ),
+          );
+          await letPageSettle(tester);
+
+          await tester.tap(workRow('app-implementer-2'));
+          await tester.pump();
+          await tester.tap(workRow('Brief'));
+          await tester.pump();
+          first.complete();
+          await letPageSettle(tester);
+          second.complete();
+          await letPageSettle(tester);
+
+          expect(
+            (
+              toast: find
+                  .text('No review of app-implementer-2 yet')
+                  .evaluate()
+                  .length,
+              page: containerOf(tester).read(sidePanelProvider).pageShown,
+            ),
+            (toast: 0, page: CodeWork.briefReview),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given herdr's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, a server slow to open Brief's review, and Code open on it on the desktop,",
+    () {
+      testWidgets(
+        "when Brief's row is clicked, Escape docks its panel as the review is on its way, and the server opens it, "
+        "then Brief's review stands in the panel, docked.",
+        (tester) async {
+          final (:backend, :opens) = heldOnce();
+          await startOnHerdr(tester, backend);
+          await openCode(tester);
+          await tester.tap(workRow('Brief'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 600));
+
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await letPageSettle(tester);
+          opens.complete();
+          await letPageSettle(tester);
+
+          final panel = containerOf(tester).read(sidePanelProvider);
+          expect(
+            (page: panel.pageShown, expanded: panel.expanded),
+            (page: CodeWork.briefReview, expanded: false),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Brief's row is clicked, Design pages' review opens in its place as Brief's is on its way, and the server opens Brief's, "
+        "then Design pages' review stays in Code's panel.",
+        (tester) async {
+          final (:backend, :opens) = heldOnce();
+          await startOnHerdr(tester, backend);
+          await openCode(tester);
+          await tester.tap(workRow('Brief'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 600));
+
+          await openPageIn(tester, id: ReviewPage.id);
+          opens.complete();
+          await letPageSettle(tester);
+
+          expect(
+            containerOf(tester).read(sidePanelProvider).pageShown,
+            ReviewPage.id,
+          );
+        },
+      );
+
+      testWidgets(
+        "when Brief's row is clicked, Escape docks its panel and Optimizer's chat is opened from Chats as its review is on its way, the server opens it, and Code is opened again from Projects, "
+        "then Brief's review stands in Code's panel.",
+        (tester) async {
+          final (:backend, :opens) = heldOnce();
+          await startOnHerdr(tester, backend);
+          await openCode(tester);
+          await tester.tap(workRow('Brief'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 600));
+
+          // The panel given the window covers the rail until it docks.
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await letPageSettle(tester);
+          await showView(tester, 'Chats');
+          await tester.tap(railRowOf('Optimizer'));
+          await letPageSettle(tester);
+          opens.complete();
+          await letPageSettle(tester);
+          await showView(tester, 'Projects');
+          await openCode(tester);
+
+          expect(
+            (
+              page: containerOf(tester).read(sidePanelProvider).pageShown,
+              pane: find.byType(ReviewPane).evaluate().length,
+            ),
+            (page: CodeWork.briefReview, pane: 1),
+          );
+        },
       );
     },
   );

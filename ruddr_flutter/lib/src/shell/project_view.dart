@@ -54,6 +54,7 @@ import 'send_note.dart';
 import 'team.dart';
 import 'time.dart';
 import 'window_bar.dart';
+import 'on_its_way.dart';
 
 // A project's views in the chat area (the shell page, project and notes;
 // the decisions page, view): its Overview, the tree of its chats, its
@@ -1094,86 +1095,106 @@ class ProjectNotes extends HookConsumerWidget {
       return null;
     }, [open]);
     final desktop = FormFactor.of(context) != FormFactor.phone;
-    return GlideScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-      child: Align(
-        alignment: Alignment.topLeft,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                // Its margin, and the gap between the notes.
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 4 + 2),
-                child: Text(
-                  'Recently updated',
-                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
-                ),
-              ),
-              // The notes read show at once; only what changes after
-              // them moves.
-              if (notes.read || notes.notes.isNotEmpty)
-                GlideColumn(
-                  gap: 2,
-                  selected: switch (notes.open) {
-                    final open? => ValueKey(open),
-                    null => null,
-                  },
-                  selection: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: palette.surface,
-                      borderRadius: BorderRadius.circular(Radii.card),
+    // Until they're read, Ruddr's face once they've been on their way a
+    // while, and no empty list, nor one after a read that failed, which
+    // says so and reads them again on a click; those written here show
+    // meanwhile (loading.md).
+    final wait = switch (notes) {
+      Notes(notes: [_, ...]) => null,
+      Notes(read: false) => const ViewReading('Reading your notes'),
+      Notes(:final failure?) => ViewFailed.of(
+        "Couldn't read your notes",
+        failure,
+        again: ref.read(notesProvider(project.id).notifier).reread,
+      ),
+      _ => null,
+    };
+    return WaitsFor(
+      wait: wait,
+      builder: (_) => GlideScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  // Its margin, and the gap between the notes.
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 4 + 2),
+                  child: Text(
+                    'Recently updated',
+                    style: TextStyle(
+                      fontSize: FontSizes.s,
+                      color: palette.ink3,
                     ),
                   ),
-                  children: [
-                    for (final note in yours)
-                      NoteCard(
-                        key: ValueKey(note.id),
-                        note: note,
-                        open: note.id == notes.open,
-                        focused: note.id == notes.added,
+                ),
+                // The notes read show at once; only what changes after
+                // them moves.
+                if (notes.read || notes.notes.isNotEmpty)
+                  GlideColumn(
+                    gap: 2,
+                    selected: switch (notes.open) {
+                      final open? => ValueKey(open),
+                      null => null,
+                    },
+                    selection: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        borderRadius: BorderRadius.circular(Radii.card),
                       ),
-                    if (flags.isNotEmpty)
-                      Container(
-                        key: const ValueKey('Flags'),
-                        margin: EdgeInsets.only(top: desktop ? 10 : 6),
-                        decoration: BoxDecoration(
-                          border: PixelBorder.of(
-                            context,
-                            top: BorderSide(color: palette.line),
+                    ),
+                    children: [
+                      for (final note in yours)
+                        NoteCard(
+                          key: ValueKey(note.id),
+                          note: note,
+                          open: note.id == notes.open,
+                          focused: note.id == notes.added,
+                        ),
+                      if (flags.isNotEmpty)
+                        Container(
+                          key: const ValueKey('Flags'),
+                          margin: EdgeInsets.only(top: desktop ? 10 : 6),
+                          decoration: BoxDecoration(
+                            border: PixelBorder.of(
+                              context,
+                              top: BorderSide(color: palette.line),
+                            ),
+                          ),
+                          child: FoldHead(
+                            title: 'Flags',
+                            count: flags.length,
+                            news: flags.where(fresh).length,
+                            open: open,
+                            onTap: () => ref
+                                .read(flagsFoldProvider.notifier)
+                                .toggle(project.id),
+                            action: desktop
+                                ? Text(
+                                    'from your agents, newest first',
+                                    style: TextStyle(
+                                      fontSize: FontSizes.xs,
+                                      color: palette.ink3,
+                                    ),
+                                  )
+                                : null,
                           ),
                         ),
-                        child: FoldHead(
-                          title: 'Flags',
-                          count: flags.length,
-                          news: flags.where(fresh).length,
-                          open: open,
-                          onTap: () => ref
-                              .read(flagsFoldProvider.notifier)
-                              .toggle(project.id),
-                          action: desktop
-                              ? Text(
-                                  'from your agents, newest first',
-                                  style: TextStyle(
-                                    fontSize: FontSizes.xs,
-                                    color: palette.ink3,
-                                  ),
-                                )
-                              : null,
-                        ),
-                      ),
-                    if (open)
-                      for (final flag in flags)
-                        NoteCard(
-                          key: ValueKey(flag.id),
-                          note: flag,
-                          open: flag.id == notes.open,
-                          fresh: fresh(flag),
-                        ),
-                  ],
-                ),
-            ],
+                      if (open)
+                        for (final flag in flags)
+                          NoteCard(
+                            key: ValueKey(flag.id),
+                            note: flag,
+                            open: flag.id == notes.open,
+                            fresh: fresh(flag),
+                          ),
+                    ],
+                  ),
+              ],
+            ),
           ),
         ),
       ),

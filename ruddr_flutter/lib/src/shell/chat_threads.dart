@@ -39,6 +39,7 @@ import 'decisions_state.dart';
 import 'find_field.dart';
 import 'chat_models.dart';
 import 'history_wait.dart';
+import 'on_its_way.dart';
 import 'info_run.dart';
 import 'list_groups.dart';
 import 'margin.dart';
@@ -652,6 +653,17 @@ class ChatThreads extends ConsumerWidget {
     // whose title or words hold what it looks for.
     final find = ref.watch(threadsFindProvider(chat)).trim();
     final listed = _threadsFound(ref, chat, threads, find);
+    // Until the chat's model is in, as an archived chat's is read as it
+    // opens, its agent's face once it has been on its way a while, and no
+    // empty list (loading.md).
+    final modeled = ref.watch(
+      chatModelProvider(chat).select((model) => model != null),
+    );
+    final row = ref.watch(
+      chatsProvider.select(
+        (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
+      ),
+    );
     return MentionsFor(
       chat: chat,
       child: ReadSelection(
@@ -667,19 +679,25 @@ class ChatThreads extends ConsumerWidget {
                   child: ThreadsFind(chat: chat),
                 ),
               Expanded(
-                child: phone
-                    ? _PhoneCards(
-                        chat: chat,
-                        threads: listed,
-                        shows: shows,
-                        finding: find.isNotEmpty,
-                      )
-                    : _MarginThreads(
-                        chat: chat,
-                        threads: listed,
-                        shows: shows,
-                        finding: find.isNotEmpty,
-                      ),
+                child: WaitsFor(
+                  wait: modeled
+                      ? null
+                      : const ViewReading('Reading the threads'),
+                  chat: row,
+                  builder: (_) => phone
+                      ? _PhoneCards(
+                          chat: chat,
+                          threads: listed,
+                          shows: shows,
+                          finding: find.isNotEmpty,
+                        )
+                      : _MarginThreads(
+                          chat: chat,
+                          threads: listed,
+                          shows: shows,
+                          finding: find.isNotEmpty,
+                        ),
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
@@ -1533,7 +1551,8 @@ bool _isTitle(ThreadEntry? entry, String title) => switch (entry) {
 /// are on their way, the one where a chat's history will stand (L100), its
 /// agent's avatar moving: from its newest page asked for, through every page
 /// it reads back, to the message it started from, once the wait has held
-/// [onItsWayAfter]; none from there (L145).
+/// [onItsWayAfter]; none from there (L145). One that failed says in how
+/// many seconds it's asked for again, counting down.
 Widget? useThreadOnItsWay(WidgetRef ref, ChatId chat, ChatThreadId thread) {
   final items = ref.watch(chatThreadItemsProvider((chat, thread)));
   // It reads back until it reaches its start, between its pages too.
@@ -1548,6 +1567,7 @@ Widget? useThreadOnItsWay(WidgetRef ref, ChatId chat, ChatThreadId thread) {
       key: const ValueKey('on its way'),
       chat: row,
       wait: wait,
+      retryAt: items.retryAt,
     ),
     _ => null,
   };

@@ -25,6 +25,8 @@ import '../model/state.dart';
 import '../model/thread.dart';
 import '../model/work.dart';
 
+import 'reach.dart';
+
 /// What the window reads from the server (SPEC §12.3), behind one interface.
 abstract interface class Backend {
   /// Every chat: the list now, then the list again after each change, one
@@ -877,6 +879,10 @@ abstract interface class Backend {
   /// vendor's windows.
   Stream<Machine> watchMachine();
 
+  /// The app's reach of its server, as every stream it reads tells it
+  /// (loading.md, *Out of reach*).
+  Reach get reach;
+
   /// Where the disk goes, by project (S144): the last reading, first, the
   /// server measuring at once when there's none or it's over ten minutes
   /// old, then each new reading.
@@ -907,9 +913,14 @@ abstract interface class Backend {
 /// A call the server refused, and why, in its own words, which the window
 /// shows where you made it.
 class Refused implements Exception {
-  const Refused(this.reason);
+  const Refused(this.reason, {this.passes = false});
 
   final String reason;
+
+  /// Whether trying again may change it, as for a server that can't reach
+  /// hc now; one that can't, as a chat that's gone, offers no Try again
+  /// where it's shown (loading.md).
+  final bool passes;
 
   @override
   String toString() => 'Refused: $reason';

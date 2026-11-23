@@ -17,6 +17,7 @@ import 'src/shell/live_pages.dart';
 import 'src/shell/flags_fold.dart';
 import 'src/shell/search_engine.dart';
 import 'src/shell/open_chat.dart';
+import 'src/shell/out_of_reach.dart';
 import 'src/shell/pc_presence.dart';
 import 'src/shell/rail_choices.dart';
 import 'src/shell/reopen.dart';
@@ -104,6 +105,9 @@ Future<void> main(List<String> args) async {
             local == null ? ClientApi.at(server) : ClientApi.local(local),
           ),
         ),
+        // Where the server is, which says whether it is on a tailnet when
+        // it can't be reached (loading.md).
+        serverAddressProvider.overrideWithValue(local == null ? server : null),
         windowFrameProvider.overrideWithValue(frame),
         pcPresenceProvider.overrideWithValue(
           windows ? WindowsPresence() : null,

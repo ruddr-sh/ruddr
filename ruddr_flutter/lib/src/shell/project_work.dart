@@ -19,6 +19,7 @@ import 'chat_avatar.dart';
 import 'chat_menu.dart' show chatActionsProvider;
 import 'find_field.dart';
 import 'list_groups.dart';
+import 'on_its_way.dart';
 import 'team.dart' show hasEnded;
 import 'time.dart';
 
@@ -227,7 +228,9 @@ Chat? _chatOf(AsyncValue<List<Chat>> chats, ChatId id) =>
 /// glides there (motion.md, *Lists*). A row opens its review
 /// ([ChatActions.reviewWork]). On the phone, Code's switch stands over it,
 /// and its rows have no time or lines. With no row yet and its first
-/// reading not ended, it stands blank, Find too (S159).
+/// reading not ended (S159), Ruddr's face stands in its middle once it has
+/// been on its way a while, Find coming with the rows, which fade in as it
+/// goes; one that failed says why, and reads again on a click (loading.md).
 class ProjectWork extends HookConsumerWidget {
   const ProjectWork({super.key, required this.project});
 
@@ -239,11 +242,19 @@ class ProjectWork extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final work = ref.watch(projectWorkProvider(project.id)).value;
+    final read = ref.watch(projectWorkProvider(project.id));
+    final work = read.value;
     final rows = work?.rows ?? const <WorkRow>[];
     // Nothing yet, and its reading not ended (S159): no empty list before
-    // the server knows, page 26's face to come in its place (A132).
-    final blank = rows.isEmpty && work?.read != true;
+    // the server knows, but page 26's face in its place.
+    final wait = rows.isNotEmpty || work?.read == true
+        ? null
+        : waitOf(
+            work == null ? read : const AsyncLoading<WorkRows>(),
+            reading: "Reading ${project.name}'s work",
+            failed: "Couldn't read ${project.name}'s work",
+            again: () => ref.invalidate(projectWorkProvider(project.id)),
+          );
     final find = ref.watch(workFindProvider(project.id));
     final finding = find.trim().isNotEmpty;
     final groups = workByGroup(rows, workNames(ref, rows), find: find);
@@ -262,66 +273,82 @@ class ProjectWork extends HookConsumerWidget {
     final heading = phone
         ? const EdgeInsets.fromLTRB(10, 14, 10, 4)
         : const EdgeInsets.fromLTRB(12, 18, 12, 6);
-    return Semantics(
-      container: true,
-      label: "The project's work",
-      child: GlideScrollView(
-        padding: phone
-            ? const EdgeInsets.fromLTRB(8, 6, 8, 16)
-            : const EdgeInsets.fromLTRB(24, 14, 24, 24),
-        child: Align(
-          alignment: Alignment.topLeft,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: reading),
-            child: GlideColumn(
+    final codeSwitch = Padding(
+      key: const ValueKey('switch'),
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: CodeSwitch(project: project.id),
+      ),
+    );
+    return WaitsFor(
+      wait: wait,
+      // On the phone, Code's switch stands over the face, where it stands
+      // over the rows.
+      frame: phone
+          ? (face) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (phone)
-                  Padding(
-                    key: const ValueKey('switch'),
-                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: CodeSwitch(project: project.id),
-                    ),
-                  ),
-                if (!blank)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+                  child: codeSwitch,
+                ),
+                Expanded(child: face),
+              ],
+            )
+          : null,
+      builder: (context) => Semantics(
+        container: true,
+        label: "The project's work",
+        child: GlideScrollView(
+          padding: phone
+              ? const EdgeInsets.fromLTRB(8, 6, 8, 16)
+              : const EdgeInsets.fromLTRB(24, 14, 24, 24),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: reading),
+              child: GlideColumn(
+                children: [
+                  if (phone) codeSwitch,
                   KeyedSubtree(
                     key: const ValueKey('find'),
                     child: WorkFind(project: project.id),
                   ),
-                for (final group in ReviewGroup.values)
-                  if (groups[group] case final shown?
-                      when shown.isNotEmpty) ...[
-                    if (group == ReviewGroup.reviewed)
-                      FoldingSection(
-                        key: ValueKey(group),
-                        name: group.label,
-                        count: shown.length,
-                        open: finding || reviewedOpen.value,
-                        padding: heading,
-                        onTap: () => reviewedOpen.value = !reviewedOpen.value,
-                      )
-                    else
-                      ListSection(
-                        group.label,
-                        shown.length,
-                        key: ValueKey(group),
-                        padding: heading,
-                      ),
-                    if (group != ReviewGroup.reviewed ||
-                        finding ||
-                        reviewedOpen.value)
-                      for (final row in shown)
-                        WorkRowTile(
-                          key: ValueKey(row.key),
-                          row: row,
-                          now: now,
-                          onTap: () => ref
-                              .read(chatActionsProvider)
-                              .reviewWork(row.chat, page: row.page),
+                  for (final group in ReviewGroup.values)
+                    if (groups[group] case final shown?
+                        when shown.isNotEmpty) ...[
+                      if (group == ReviewGroup.reviewed)
+                        FoldingSection(
+                          key: ValueKey(group),
+                          name: group.label,
+                          count: shown.length,
+                          open: finding || reviewedOpen.value,
+                          padding: heading,
+                          onTap: () => reviewedOpen.value = !reviewedOpen.value,
+                        )
+                      else
+                        ListSection(
+                          group.label,
+                          shown.length,
+                          key: ValueKey(group),
+                          padding: heading,
                         ),
-                  ],
-              ],
+                      if (group != ReviewGroup.reviewed ||
+                          finding ||
+                          reviewedOpen.value)
+                        for (final row in shown)
+                          WorkRowTile(
+                            key: ValueKey(row.key),
+                            row: row,
+                            now: now,
+                            onTap: () => ref
+                                .read(chatActionsProvider)
+                                .reviewWork(row.chat, page: row.page),
+                          ),
+                    ],
+                ],
+              ),
             ),
           ),
         ),

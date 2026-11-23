@@ -38,6 +38,7 @@ import 'open_item.dart';
 import 'side_panel.dart';
 import 'thread_landing.dart';
 import 'time.dart';
+import 'on_its_way.dart';
 import '../widgets/unselected.dart';
 
 /// A decision as the side panel shows it (the decisions page's card,
@@ -127,15 +128,33 @@ class DecisionPane extends HookConsumerWidget {
     final version = this.version;
     final seenAtOpen = this.seenAtOpen;
     final readOnly = version != null;
-    final view = ref
-        .watch(
-          readOnly
-              ? decisionVersionProvider((id, version))
-              : decisionViewProvider(id),
-        )
-        .value;
+    final viewRead = ref.watch(
+      readOnly
+          ? decisionVersionProvider((id, version))
+          : decisionViewProvider(id),
+    );
+    final view = viewRead.value;
+    // Until it's in, Ruddr's face once it has been on its way a while, on
+    // its ground, and it fades in as the face goes (loading.md).
     if (decision == null || view == null) {
-      return inset ? const SizedBox.shrink() : ColoredBox(color: palette.page);
+      return WaitsFor(
+        wait:
+            waitOf(
+              viewRead,
+              reading: 'Reading the decision',
+              failed: "Couldn't read the decision",
+              again: () => ref.invalidate(
+                readOnly
+                    ? decisionVersionProvider((id, version))
+                    : decisionViewProvider(id),
+              ),
+            ) ??
+            const ViewReading('Reading the decision'),
+        frame: inset
+            ? null
+            : (face) => ColoredBox(color: palette.page, child: face),
+        builder: (_) => const SizedBox(),
+      );
     }
     final chat = ref.watch(
       chatsProvider.select((chats) {
@@ -474,7 +493,11 @@ class DecisionPane extends HookConsumerWidget {
             ),
             foot: grounded(foot, const BorderRadius.vertical(bottom: round)),
           );
-    return insetOn ? pane : ColoredBox(color: palette.page, child: pane);
+    return WaitsFor(
+      wait: null,
+      builder: (_) =>
+          insetOn ? pane : ColoredBox(color: palette.page, child: pane),
+    );
   }
 
   /// Whether the bar has anything to switch: a part with more than one

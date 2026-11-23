@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/role.dart';
 
+import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayLine;
+
 import '../support/agents_page_fixtures.dart';
 import '../support/app.dart';
 import '../support/chat_menu.dart';
@@ -254,6 +256,29 @@ void main() {
               saved: backend.teamsSavedFrom.length,
             ),
             (sheets: 0, saved: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when you choose Save as a template… in its row's menu, Save while its templates are read, and 600 ms pass, "
+        'then the line under its name says it reads the roles.',
+        (tester) async {
+          await show(tester);
+          final read = Completer<void>();
+          addTearDown(() => read.isCompleted ? null : read.complete());
+          await saveWhileRead(tester, backend, read);
+
+          await tester.pump(const Duration(milliseconds: 600));
+
+          expect(
+            inSaveTemplateSheet(
+              find.descendant(
+                of: find.byType(OnItsWayLine),
+                matching: find.text('Reading the roles'),
+              ),
+            ),
+            findsOneWidget,
           );
         },
       );

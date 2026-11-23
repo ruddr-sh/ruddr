@@ -26,6 +26,7 @@ import 'chat_menu.dart';
 import 'decisions_state.dart';
 import 'empty_states.dart';
 import 'needs_you.dart';
+import 'on_its_way.dart';
 import 'new_chat.dart';
 import 'new_project.dart';
 import 'new_team.dart';
@@ -376,9 +377,29 @@ class RailViewLink extends HookWidget {
 /// in, as the view comes, and folds away, fading out, as it goes, so the
 /// list's top moves with it: Needs you from above, the project's views and
 /// the projects at the foot in their places. Either way the list scrolls
-/// back to its top.
-class _Views extends HookConsumerWidget {
+/// back to its top. Until the chats are in, Ruddr's face, once they've
+/// been on their way a while, and they fade in as it goes (loading.md).
+class _Views extends ConsumerWidget {
   const _Views();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final listed = ref.watch(chatsProvider);
+    return WaitsFor(
+      wait: waitOf(
+        listed,
+        reading: 'Reading your chats',
+        failed: "Couldn't read your chats",
+        again: () => ref.invalidate(chatsProvider),
+      ),
+      builder: (context) => const _ViewsOf(),
+    );
+  }
+}
+
+/// [_Views] once the window has its chats.
+class _ViewsOf extends HookConsumerWidget {
+  const _ViewsOf();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -389,8 +410,7 @@ class _Views extends HookConsumerWidget {
     final projects = rail.view == RailView.projects;
     final scroll = useViewsScroll(rail.view);
     // The first list shows at once; only what changes after it moves.
-    final chats = ref.watch(chatsProvider).value;
-    if (chats == null) return const SizedBox.shrink();
+    final chats = ref.watch(chatsProvider).value ?? const [];
     final project = ref.watch(openProjectProvider);
     final choices = ref.watch(railChoicesProvider);
     final listed = listedIn(

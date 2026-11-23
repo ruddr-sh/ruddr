@@ -45,6 +45,23 @@ Finder _inContext(String text) => find.descendant(
   matching: find.text(text, findRichText: true),
 );
 
+/// The seconds A context's line says it waits before it tries again, while
+/// it says so.
+int? _secondsToTry(WidgetTester tester) {
+  for (final text in tester.widgetList<RichText>(
+    find.descendant(
+      of: cardOf(Threaded.context),
+      matching: find.byType(RichText),
+    ),
+  )) {
+    final said = RegExp(
+      r'trying again in (\d+) s',
+    ).firstMatch(text.text.toPlainText());
+    if (said != null) return int.parse(said[1]!);
+  }
+  return null;
+}
+
 /// Opens A context with no window from its line in Design pages, on
 /// [backend], and gives back what its first read threw, if it did.
 Future<Object?> _openContext(
@@ -165,6 +182,23 @@ void main() {
         ),
         (failed: true, asked: asked),
       );
+    },
+  );
+
+  testWidgets(
+    'Given A context with no window opened in Design pages, its newest page failing twice before it answers, '
+    'when its line has said for a moment when it tries again, and a second passes, '
+    'then it says a second less.',
+    (tester) async {
+      final backend = ThreadedBackend()..newestFails[Threaded.context.id] = 2;
+      await _openContext(tester, backend);
+      await tester.pump(const Duration(milliseconds: 1200));
+      final before = _secondsToTry(tester);
+
+      await tester.pump(const Duration(seconds: 1));
+      final after = _secondsToTry(tester);
+
+      expect(after, before! - 1);
     },
   );
 

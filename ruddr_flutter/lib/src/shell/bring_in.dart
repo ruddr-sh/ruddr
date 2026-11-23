@@ -24,6 +24,7 @@ import 'roles_view.dart';
 class BringInState {
   const BringInState({
     this.found,
+    this.failure,
     this.names = const {},
     this.drops = const {},
     this.bringing = const {},
@@ -33,6 +34,11 @@ class BringInState {
 
   /// What it found, by repository; null while it reads them.
   final List<FoundRepository>? found;
+
+  /// Why the server couldn't be asked what it finds, until it is: Bring in
+  /// says so, and asks again on a click, rather than finding none
+  /// (loading.md).
+  final Object? failure;
 
   /// The names you gave, by session.
   final Map<String, String> names;
@@ -77,6 +83,7 @@ class BringInState {
 
   BringInState copyWith({
     List<FoundRepository>? found,
+    Object? failure = _asItWas,
     Map<String, String>? names,
     Map<String, String>? drops,
     Set<String>? bringing,
@@ -84,6 +91,7 @@ class BringInState {
     Set<String>? unfolded,
   }) => BringInState(
     found: found ?? this.found,
+    failure: identical(failure, _asItWas) ? this.failure : failure,
     names: names ?? this.names,
     drops: drops ?? this.drops,
     bringing: bringing ?? this.bringing,
@@ -91,6 +99,9 @@ class BringInState {
     unfolded: unfolded ?? this.unfolded,
   );
 }
+
+/// What [BringInState.copyWith] leaves as it was.
+const _asItWas = Object();
 
 /// Bring in, while it is open; null while it isn't. It opens by itself at
 /// launch while the server holds no chat and finds one of yours running,
@@ -147,10 +158,27 @@ class BringIn extends Notifier<BringInState?> {
   }
 
   Future<void> _read() async {
-    final found = await _found();
+    final List<FoundRepository> found;
+    try {
+      found = await ref.read(backendProvider).found();
+    } catch (error, stack) {
+      _report(error, stack, 'reading what Bring in finds');
+      final shown = state;
+      if (!ref.mounted || shown == null) return;
+      state = shown.copyWith(failure: error);
+      return;
+    }
     final shown = state;
     if (!ref.mounted || shown == null) return;
-    state = shown.copyWith(found: found ?? const []);
+    state = shown.copyWith(found: found, failure: null);
+  }
+
+  /// Asks the server again what it finds, after it couldn't be asked.
+  void reread() {
+    final shown = state;
+    if (shown == null) return;
+    state = shown.copyWith(failure: null);
+    unawaited(_read());
   }
 
   /// What the server finds, or null when it can't be asked, which is told.

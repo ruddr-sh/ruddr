@@ -11,6 +11,7 @@ import '../model/page.dart';
 import '../shell/chat_pages.dart';
 import '../shell/decisions_state.dart';
 import '../shell/find_field.dart';
+import '../shell/on_its_way.dart' show ViewReading, WaitsFor;
 import '../shell/page_pane.dart';
 import '../shell/pages_state.dart' show agentPageProvider;
 import '../shell/phone_decision.dart';
@@ -225,6 +226,34 @@ class ListScreen extends HookWidget {
           Container(height: 1, color: palette.line),
           Expanded(child: child),
         ],
+      ),
+    );
+  }
+}
+
+/// A review the server is opening for [chat], on the phone, full screen,
+/// as the side panel holds it ([SidePanel.reviewing]; A132): ←, the chat's
+/// name, and its face where the review will stand, once it has been on
+/// its way a while (loading.md). The review takes its place as it opens.
+class ReviewOnItsWayScreen extends ConsumerWidget {
+  const ReviewOnItsWayScreen({super.key, required this.chat});
+
+  final ChatId chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final row = ref.watch(
+      chatsProvider.select(
+        (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
+      ),
+    );
+    return ListScreen(
+      title: row?.name ?? '',
+      detail: null,
+      child: WaitsFor(
+        wait: const ViewReading('Reading the review'),
+        chat: row,
+        builder: (_) => const SizedBox(),
       ),
     );
   }

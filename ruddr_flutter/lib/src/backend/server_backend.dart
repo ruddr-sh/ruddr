@@ -24,6 +24,7 @@ import '../model/state.dart';
 import '../model/thread.dart';
 import '../model/work.dart';
 import 'backend.dart';
+import 'reach.dart';
 import 'reconnecting.dart';
 import 'server_api.dart';
 import 'wire.dart';
@@ -44,6 +45,9 @@ final class ServerBackend implements Backend {
 
   /// How long it waits before it opens a dropped stream again.
   final Duration Function(int attempt) wait;
+
+  @override
+  final reach = Reach();
 
   /// The rows as the server last listed them, by chat: what each chat's
   /// agent is, for what you do in it.
@@ -152,7 +156,7 @@ final class ServerBackend implements Backend {
       );
     }
 
-    final changes = reconnecting(_api.watchList, wait: wait).listen((event) {
+    final changes = _watched(_api.watchList).listen((event) {
       switch (event.kind) {
         case wire.ChatListEventKind.snapshot:
           rows
@@ -221,9 +225,8 @@ final class ServerBackend implements Backend {
   /// has none, leaves the projects to their listings.
   void _follow() {
     if (_following++ > 0) return;
-    _projectEvents = reconnecting(
+    _projectEvents = _watched(
       _api.watchProjects,
-      wait: wait,
     ).listen(_heard, onError: (Object _) {});
   }
 
@@ -313,7 +316,7 @@ final class ServerBackend implements Backend {
         asked: asked,
       );
     } on wire.AgentException catch (error) {
-      throw Refused(error.message);
+      throw refusedOf(error);
     }
   }
 
@@ -337,7 +340,7 @@ final class ServerBackend implements Backend {
     try {
       moved = await _api.renameProject(project.value, name);
     } on wire.AgentException catch (error) {
-      throw Refused(error.message);
+      throw refusedOf(error);
     }
     return _answered(moved, asked: asked, moved: true);
   }
@@ -443,7 +446,7 @@ final class ServerBackend implements Backend {
     try {
       posted = await _api.postIssue(note, title, body);
     } on wire.AgentException catch (error) {
-      throw Refused(error.message);
+      throw refusedOf(error);
     }
     _listProjects();
     return PostedIssue(number: posted.number, url: Uri.parse(posted.url));
@@ -463,11 +466,10 @@ final class ServerBackend implements Backend {
     // line the stream brings after them reads.
     final states = <int, StateView>{};
     final answers = <int, Map<String, CliAnswer>>{};
-    return reconnecting<ChatModelChange>(
+    return _watched<ChatModelChange>(
       () => _api.watchModels().expand(
         (event) => _modelChangesOf(event, states: states, answers: answers),
       ),
-      wait: wait,
       dropped: () => const ChatModelsDropped(),
     );
   }
@@ -606,7 +608,7 @@ final class ServerBackend implements Backend {
     try {
       model = await _api.model(chat.value);
     } on wire.AgentException catch (error) {
-      throw Refused(error.message);
+      throw refusedOf(error);
     }
     _screen(model.chatId, model.screenText);
     return chatModelOf(model);
@@ -624,7 +626,7 @@ final class ServerBackend implements Backend {
     try {
       whole = await _api.item(chat.value, wholeAt);
     } on wire.AgentException catch (error) {
-      throw Refused(error.message);
+      throw refusedOf(error);
     }
     final item = itemOf(whole);
     if (item == null) throw StateError('item at $wholeAt draws nothing');
@@ -654,6 +656,7 @@ final class ServerBackend implements Backend {
             );
       },
       wait: wait,
+      reach: reach,
       dropped: () => const ThreadChange(dropped: true),
     ).transform(
       StreamTransformer.fromHandlers(
@@ -853,7 +856,7 @@ final class ServerBackend implements Backend {
         null => null,
       };
     } on wire.AgentException catch (error) {
-      throw Refused(error.message);
+      throw refusedOf(error);
     }
   }
 
@@ -890,6 +893,7 @@ final class ServerBackend implements Backend {
                     .expand((event) => [?terminalEventOf(event)]);
               },
               wait: wait,
+              reach: reach,
               dropped: TerminalDropped.new,
               last: (event) => event is TerminalEnded,
               transient: (error) =>
@@ -897,7 +901,7 @@ final class ServerBackend implements Backend {
             ).listen(
               listener.add,
               onError: (Object error, StackTrace stack) => listener.addError(
-                error is wire.AgentException ? Refused(error.message) : error,
+                error is wire.AgentException ? refusedOf(error) : error,
                 stack,
               ),
               onDone: listener.close,
@@ -963,7 +967,7 @@ final class ServerBackend implements Backend {
     try {
       await _api.setRole(chat.value, role);
     } on wire.AgentException catch (error) {
-      throw Refused(error.message);
+      throw refusedOf(error);
     }
   }
 
@@ -1234,9 +1238,7 @@ final class ServerBackend implements Backend {
     // By their row's id, in the order they were opened: a changed row keeps
     // its place, and a new one comes last.
     final rows = <int, Decision>{};
-    final changes = reconnecting(_api.watchDecisions, wait: wait).listen((
-      event,
-    ) {
+    final changes = _watched(_api.watchDecisions).listen((event) {
       switch (event.kind) {
         case wire.DecisionEventKind.snapshot:
           rows
@@ -1275,9 +1277,8 @@ final class ServerBackend implements Backend {
   Stream<DecisionView> watchDecision(DecisionId id, {int? version}) {
     DecisionView? view;
     var reads = 0;
-    return reconnecting(
+    return _watched(
       () => _api.watchDecision(id.value, version: version),
-      wait: wait,
     ).expand((event) {
       final shown = view;
       switch (event.kind) {
@@ -1396,7 +1397,7 @@ final class ServerBackend implements Backend {
     // By their row's id, in the order they were opened: a changed row keeps
     // its place, and a new one comes last.
     final rows = <int, AgentPage>{};
-    final changes = reconnecting(_api.watchPages, wait: wait).listen((event) {
+    final changes = _watched(_api.watchPages).listen((event) {
       switch (event.kind) {
         case wire.PageEventKind.snapshot:
           rows
@@ -1431,9 +1432,7 @@ final class ServerBackend implements Backend {
   @override
   Stream<AgentPageView> watchAgentPage(PageId id) {
     AgentPageView? view;
-    return reconnecting(() => _api.watchPage(id.value), wait: wait).expand((
-      event,
-    ) {
+    return _watched(() => _api.watchPage(id.value)).expand((event) {
       final shown = view;
       switch (event.kind) {
         case wire.PageViewEventKind.snapshot:
@@ -1474,7 +1473,7 @@ final class ServerBackend implements Backend {
     try {
       bytes = await _api.pageFile(id.value, version, path);
     } on wire.AgentException catch (error) {
-      throw Refused(error.message);
+      throw refusedOf(error);
     }
     return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
   }
@@ -1573,7 +1572,7 @@ final class ServerBackend implements Backend {
     try {
       row = await _api.openReview(chat.value);
     } on wire.AgentException catch (error) {
-      throw Refused(error.message);
+      throw refusedOf(error);
     }
     return PageId(
       row.id ?? (throw StateError('the server opened a review with no id')),
@@ -1689,9 +1688,8 @@ final class ServerBackend implements Backend {
     out = StreamController<Review>(
       onListen: () {
         (_reviewShows[page] ??= {}).add(show);
-        events = reconnecting(
+        events = _watched(
           () => _api.watchReview(page.value),
-          wait: wait,
         ).listen(told, onError: out.addError, onDone: out.close);
       },
       onCancel: () {
@@ -1723,36 +1721,35 @@ final class ServerBackend implements Backend {
   Stream<WorkRows> watchWork(ProjectId project) => Stream.multi((listener) {
     final rows = <String, WorkRow>{};
     var read = false;
-    final changes =
-        reconnecting(() => _api.watchWork(project.value), wait: wait).listen((
-          event,
-        ) {
-          switch (event) {
-            case wire.WorkEvent(kind: wire.WorkEventKind.snapshot):
-              read = false;
-              rows
-                ..clear()
-                ..addAll({
-                  for (final row in [
-                    for (final row in event.rows ?? const <wire.WorkRow>[])
-                      ?workRowOf(row),
-                  ])
-                    row.key: row,
-                });
-            case wire.WorkEvent(kind: wire.WorkEventKind.changed, :final row?):
-              final shown = workRowOf(row);
-              if (shown == null) return;
-              rows[shown.key] = shown;
-            case wire.WorkEvent(kind: wire.WorkEventKind.removed, :final key?):
-              if (rows.remove(key) == null) return;
-            case wire.WorkEvent(kind: wire.WorkEventKind.read):
-              if (read) return;
-              read = true;
-            default:
-              return;
-          }
-          listener.add(WorkRows(List.unmodifiable(rows.values), read: read));
-        }, onError: listener.addError);
+    final changes = _watched(() => _api.watchWork(project.value)).listen((
+      event,
+    ) {
+      switch (event) {
+        case wire.WorkEvent(kind: wire.WorkEventKind.snapshot):
+          read = false;
+          rows
+            ..clear()
+            ..addAll({
+              for (final row in [
+                for (final row in event.rows ?? const <wire.WorkRow>[])
+                  ?workRowOf(row),
+              ])
+                row.key: row,
+            });
+        case wire.WorkEvent(kind: wire.WorkEventKind.changed, :final row?):
+          final shown = workRowOf(row);
+          if (shown == null) return;
+          rows[shown.key] = shown;
+        case wire.WorkEvent(kind: wire.WorkEventKind.removed, :final key?):
+          if (rows.remove(key) == null) return;
+        case wire.WorkEvent(kind: wire.WorkEventKind.read):
+          if (read) return;
+          read = true;
+        default:
+          return;
+      }
+      listener.add(WorkRows(List.unmodifiable(rows.values), read: read));
+    }, onError: listener.addError);
     listener.onCancel = changes.cancel;
   });
 
@@ -1830,9 +1827,7 @@ final class ServerBackend implements Backend {
   @override
   Stream<StateView> watchState(ChatId chat) {
     StateView? view;
-    return reconnecting(() => _api.watchState(chat.value), wait: wait).expand((
-      event,
-    ) {
+    return _watched(() => _api.watchState(chat.value)).expand((event) {
       final next = stateAfter(view, event);
       if (next == null) return const <StateView>[];
       return [view = next];
@@ -1864,7 +1859,7 @@ final class ServerBackend implements Backend {
     try {
       entry = await _api.askState(chat.value, block, text);
     } on wire.AgentException catch (error) {
-      throw Refused(error.message);
+      throw refusedOf(error);
     }
     return stateEntryOf(entry) ??
         (throw StateError('the server made an entry the app has no kind for'));
@@ -1883,7 +1878,7 @@ final class ServerBackend implements Backend {
     Stream<wire.ThreadEvent> Function() events,
   ) {
     List<ChatThread>? threads;
-    return reconnecting(events, wait: wait).expand((event) {
+    return _watched(events).expand((event) {
       final listed = threads;
       switch (event.kind) {
         case wire.ThreadEventKind.snapshot:
@@ -1962,7 +1957,7 @@ final class ServerBackend implements Backend {
     try {
       return chatThreadOf(await call());
     } on wire.AgentException catch (error) {
-      throw Refused(error.message);
+      throw refusedOf(error);
     }
   }
 
@@ -1971,7 +1966,7 @@ final class ServerBackend implements Backend {
     try {
       return await call();
     } on wire.AgentException catch (error) {
-      throw Refused(error.message);
+      throw refusedOf(error);
     }
   }
 
@@ -1987,10 +1982,7 @@ final class ServerBackend implements Backend {
   /// of event the app doesn't know yet changes nothing.
   @override
   Stream<List<FilesEntry>> watchFilesTree(ProjectId project, String worktree) =>
-      reconnecting(
-        () => _api.watchFilesTree(project.value, worktree),
-        wait: wait,
-      ).expand(
+      _watched(() => _api.watchFilesTree(project.value, worktree)).expand(
         (event) => switch (event) {
           wire.FilesTreeEvent(
             kind: wire.FilesTreeEventKind.tree,
@@ -2116,30 +2108,25 @@ final class ServerBackend implements Backend {
   /// whole, and the last one stands until it comes. A kind the server adds
   /// later changes nothing.
   @override
-  Stream<Machine> watchMachine() =>
-      reconnecting(_api.watchMachine, wait: wait).expand(
-        (event) => switch (event) {
-          wire.MachineEvent(
-            kind: wire.MachineEventKind.reading,
-            :final machine?,
-          ) =>
-            [machineOf(machine)],
-          _ => const <Machine>[],
-        },
-      );
+  Stream<Machine> watchMachine() => _watched(_api.watchMachine).expand(
+    (event) => switch (event) {
+      wire.MachineEvent(kind: wire.MachineEventKind.reading, :final machine?) =>
+        [machineOf(machine)],
+      _ => const <Machine>[],
+    },
+  );
 
   /// After a drop, the server's first event gives its last reading again.
   /// A kind the server adds later changes nothing.
   @override
-  Stream<DiskReading> watchDisk() =>
-      reconnecting(_api.watchDisk, wait: wait).expand(
-        (event) => switch (event) {
-          wire.DiskEvent(kind: wire.DiskEventKind.reading, :final disk?) => [
-            diskReadingOf(disk),
-          ],
-          _ => const <DiskReading>[],
-        },
-      );
+  Stream<DiskReading> watchDisk() => _watched(_api.watchDisk).expand(
+    (event) => switch (event) {
+      wire.DiskEvent(kind: wire.DiskEventKind.reading, :final disk?) => [
+        diskReadingOf(disk),
+      ],
+      _ => const <DiskReading>[],
+    },
+  );
 
   @override
   Future<void> measureDisk() => _api.measureDisk();
@@ -2157,12 +2144,12 @@ final class ServerBackend implements Backend {
       sending?.add(appPlaceOf(place));
     });
     final calls =
-        reconnecting(() {
+        _watched(() {
           unawaited(sending?.close());
           final opening = sending = StreamController<wire.AppPlace>();
           if (newest case final place?) opening.add(appPlaceOf(place));
           return _api.watchCalls(opening.stream);
-        }, wait: wait).listen(
+        }).listen(
           (event) {
             if (event case wire.CallEvent(
               kind: wire.CallEventKind.call,
@@ -2209,20 +2196,43 @@ final class ServerBackend implements Backend {
     try {
       entry = await call();
     } on wire.AgentException catch (error) {
-      throw Refused(error.message);
+      throw refusedOf(error);
     }
     return decisionEntryOf(entry) ??
         (throw StateError('the server made an entry the app has no kind for'));
   }
 
-  /// The page's entry [call] makes, or the server's refusal of it, as
-  /// [Refused].
+  /// What [open] opens, opened again as it drops ([reconnecting]), with
+  /// this backend's waits and reach: the server's refusal that ends it told
+  /// as [Refused], in its words, as every call's is ([refusedOf]), so that
+  /// a view that waits on it says why, and offers to read again only where
+  /// that can help (A132).
+  Stream<T> _watched<T>(
+    Stream<T> Function() open, {
+    T Function()? dropped,
+    bool Function(T event)? last,
+  }) =>
+      reconnecting(
+        open,
+        wait: wait,
+        reach: reach,
+        dropped: dropped,
+        last: last,
+      ).transform(
+        StreamTransformer.fromHandlers(
+          handleError: (error, stack, sink) => sink.addError(
+            error is wire.AgentException ? refusedOf(error) : error,
+            stack,
+          ),
+        ),
+      );
+
   /// What [call] does, the server's refusal as [Refused], in its words.
   static Future<void> _refusedIn(Future<void> Function() call) async {
     try {
       await call();
     } on wire.AgentException catch (error) {
-      throw Refused(error.message);
+      throw refusedOf(error);
     }
   }
 
@@ -2233,7 +2243,7 @@ final class ServerBackend implements Backend {
     try {
       entry = await call();
     } on wire.AgentException catch (error) {
-      throw Refused(error.message);
+      throw refusedOf(error);
     }
     return pageEntryOf(entry) ??
         (throw StateError('the server made an entry the app has no kind for'));

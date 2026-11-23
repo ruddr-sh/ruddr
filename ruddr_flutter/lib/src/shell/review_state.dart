@@ -35,6 +35,11 @@ final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>((
   page,
 ) {
   final grammar = ref.watch(changesGrammarProvider);
+  // Read again after it failed, it watches anew: the watch that failed
+  // ended, and its review stays failed until then (A132).
+  if (ref.read(reviewSentProvider(page)) case AsyncError()) {
+    ref.invalidate(reviewSentProvider(page));
+  }
   final read = StreamController<Review>();
   ref.onDispose(read.close);
   var reading = Future<void>.value();
@@ -51,12 +56,14 @@ final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>((
           ]);
           if (identical(latest, value) && !read.isClosed) read.add(value);
         });
-      case AsyncError(:final error, :final stackTrace):
+      // One read again after it failed is on its way, its failure kept
+      // meanwhile: only a failure of its own fails it again.
+      case AsyncError(isLoading: false, :final error, :final stackTrace):
         latest = null;
         reading = reading.then((_) {
           if (!read.isClosed) read.addError(error, stackTrace);
         });
-      case AsyncLoading():
+      default:
     }
   }, fireImmediately: true);
   return read.stream;

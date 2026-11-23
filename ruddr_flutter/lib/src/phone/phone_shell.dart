@@ -314,6 +314,8 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     final panel = ref.watch(sidePanelProvider);
     final page = panel.pageShown;
     final web = panel.webShown;
+    // A review the server is opening stands where it will (A132).
+    final reviewing = panel.reviewShown;
     final newPage = newPageOn(panel);
     // Over the chat's pages from + in their head, else over the chat.
     final newOverPages = ref.watch(
@@ -351,6 +353,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
           panel.threadsShown == null &&
           panel.pageShown == null &&
           panel.webShown == null &&
+          panel.reviewShown == null &&
           newPageOn(panel) == null;
     }
 
@@ -380,6 +383,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
         pages != null ||
         listed != null ||
         page != null ||
+        reviewing != null ||
         web != null ||
         newPage != null ||
         decision != null;
@@ -619,7 +623,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                             ),
                           ),
                         ),
-                      if (page != null)
+                      if (page != null || reviewing != null)
                         PhonePage(
                           key: _page,
                           duration: Motion.of(context).long,
@@ -627,10 +631,21 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                             // Nothing reaches it once it leaves, with Back,
                             // or while a question is over it.
                             child: InputWhileShown(
-                              shows: (ref) =>
-                                  undecided(ref) &&
-                                  ref.read(sidePanelProvider).pageShown == page,
-                              child: PageScreen(page: page),
+                              shows: (ref) {
+                                final shown = ref.read(sidePanelProvider);
+                                return undecided(ref) &&
+                                    shown.pageShown == page &&
+                                    shown.reviewShown == reviewing;
+                              },
+                              // A review on its way, until its page takes
+                              // its place, on the same screen.
+                              child: switch ((page, reviewing)) {
+                                (final page?, _) => PageScreen(page: page),
+                                (null, final chat?) => ReviewOnItsWayScreen(
+                                  chat: chat,
+                                ),
+                                (null, null) => const SizedBox.shrink(),
+                              },
                             ),
                           ),
                         ),

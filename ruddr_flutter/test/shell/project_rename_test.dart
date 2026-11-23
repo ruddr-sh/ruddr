@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/project.dart'
     show FolderWork, FolderWorkKind, ProjectRenaming;
-import 'package:ruddr_flutter/src/shell/history_wait.dart' show onItsWayAfter;
+import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
 import 'package:ruddr_flutter/src/shell/chat_area.dart' show ProjectLink;
 import 'package:ruddr_flutter/src/shell/chat_doors.dart' show NameAndDoors;
 import 'package:ruddr_flutter/src/shell/project_rename.dart';

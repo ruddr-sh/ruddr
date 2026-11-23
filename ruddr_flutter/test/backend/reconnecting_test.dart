@@ -57,6 +57,9 @@ class Server {
     return stream.stream;
   }
 
+  /// Sends [event] on the stream open now, as the server's answer.
+  void say(int event) => _open?.add(event);
+
   /// Goes away: the stream open now drops, as a closed WebSocket does, and
   /// each opening fails until it listens again.
   void goAway() {

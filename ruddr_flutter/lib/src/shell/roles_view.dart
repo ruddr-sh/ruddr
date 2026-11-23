@@ -34,6 +34,7 @@ import 'open_chat.dart';
 import 'project_view.dart';
 import 'rail_state.dart';
 import 'read_selection.dart';
+import 'on_its_way.dart';
 
 // Roles and teams (agents.md, *Templates*; design page 17, Roles and teams):
 // the templates new agents start from, roles and teams, in their two
@@ -63,7 +64,12 @@ class RolesAndTeams {
     this.file,
     this.naming,
     this.rowKeys,
+    this.failure,
   });
+
+  /// Why the roles and teams couldn't be read, until they are: its pane
+  /// says so, and reads them again on a click (loading.md).
+  final Object? failure;
 
   /// The project whose own it lists beside yours: the one New chat would
   /// take; null for none, yours alone.
@@ -115,6 +121,7 @@ class RolesAndTeams {
     Object? file = _same,
     Object? naming = _same,
     Object? rowKeys = _same,
+    Object? failure = _same,
   }) => RolesAndTeams(
     project: project,
     roles: roles ?? this.roles,
@@ -123,6 +130,7 @@ class RolesAndTeams {
     file: identical(file, _same) ? this.file : file as RoleFile?,
     naming: identical(naming, _same) ? this.naming : naming as Naming?,
     rowKeys: identical(rowKeys, _same) ? this.rowKeys : rowKeys as List<int>?,
+    failure: identical(failure, _same) ? this.failure : failure,
   );
 }
 
@@ -234,6 +242,15 @@ class RolesView extends Notifier<RolesAndTeams?> {
     if (state != null) unawaited(_read());
   }
 
+  /// Reads them again after a read that failed, picking the first role
+  /// once they come, as they open.
+  void readAgain() {
+    final shown = state;
+    if (shown == null) return;
+    state = shown.copyWith(failure: null);
+    unawaited(_read(pick: shown.picked == null));
+  }
+
   Backend get _backend => ref.read(backendProvider);
 
   /// Reads the roles and teams again; with [pick], picks the first role,
@@ -255,6 +272,10 @@ class RolesView extends Notifier<RolesAndTeams?> {
       );
     } catch (error, stack) {
       _report(error, stack, 'while reading the roles and teams');
+      final shown = state;
+      if (ref.mounted && shown != null && shown.project?.id == project) {
+        state = shown.copyWith(failure: error);
+      }
       return;
     }
     final shown = state;
@@ -264,7 +285,7 @@ class RolesView extends Notifier<RolesAndTeams?> {
     // landed, and an answer that comes late never takes back a newer one.
     if (!current || _asked != asked || reading < _landed) return;
     _landed = reading;
-    final read = shown.copyWith(roles: roles, teams: teams);
+    final read = shown.copyWith(roles: roles, teams: teams, failure: null);
     // A team picked keeps its rows' keys while it holds as many agents.
     state = switch (read.team) {
       final team? when read.rowKeys?.length != team.members.length + 1 =>
@@ -694,7 +715,21 @@ class RolesTeamsView extends ConsumerWidget {
                   null => null,
                 }),
                 child: switch (shown.picked) {
-                  null => const SizedBox.shrink(),
+                  // Until they're read, Ruddr's face once they've been on
+                  // their way a while, and the first role fades in as it
+                  // goes (loading.md).
+                  null => WaitsFor(
+                    wait: switch (shown) {
+                      RolesAndTeams(roles: _?, teams: _?) => null,
+                      RolesAndTeams(:final failure?) => ViewFailed.of(
+                        "Couldn't read the roles",
+                        failure,
+                        again: ref.read(rolesViewProvider.notifier).readAgain,
+                      ),
+                      _ => const ViewReading('Reading the roles'),
+                    },
+                    builder: (_) => const SizedBox(),
+                  ),
                   (team: true, name: _, place: _) => _TeamPane(shown: shown),
                   _ => _RolePane(shown: shown),
                 },

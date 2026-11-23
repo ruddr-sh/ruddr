@@ -43,6 +43,7 @@ import 'compaction_marker.dart';
 import 'composer.dart';
 import 'decision_card.dart';
 import 'history_wait.dart';
+import 'on_its_way.dart';
 import 'page_card.dart';
 import 'info_run.dart';
 import 'jump_button.dart';

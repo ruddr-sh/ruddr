@@ -1,0 +1,160 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/reach.dart';
+import 'package:ruddr_flutter/src/backend/reconnecting.dart';
+
+import 'reconnecting_test.dart' show Server;
+
+// The app's one reach of its server (A132; loading.md, *Out of reach*), as
+// the streams [reconnecting] opens tell it: lost once a stream that dropped
+// failed to open again too, since the drop, unless another heard the server
+// since; reached as soon as one hears it, the others opening again at once;
+// and Try now opens every stream waiting, at once.
+
+/// The app's streams through [reconnecting] with [reach], one on each of
+/// [servers], the waits as the app's; [close] ends them, as the window does
+/// as it closes.
+class Streams {
+  Streams(List<Server> servers, Reach reach)
+    : _listening = [
+        for (final server in servers)
+          reconnecting(server.open, reach: reach).listen((_) {}),
+      ];
+
+  final List<StreamSubscription<int>> _listening;
+
+  /// Ends every stream, and lets their ends land.
+  Future<void> close(WidgetTester tester) async {
+    for (final listening in _listening) {
+      unawaited(listening.cancel());
+    }
+    await tester.pump();
+  }
+}
+
+/// Takes [server] away.
+void goAway(Server server) => server.goAway();
+
+void main() {
+  group("Given two of the app's streams open, each on a server of its own,", () {
+    testWidgets('when the server goes away and 400 ms pass, '
+        'then the server stands reached.', (tester) async {
+      final servers = [
+        Server(tester.binding.clock),
+        Server(tester.binding.clock),
+      ];
+      final reach = Reach(clock: tester.binding.clock);
+      final streams = Streams(servers, reach);
+      await tester.pump();
+
+      servers.forEach(goAway);
+      await tester.pump(const Duration(milliseconds: 400));
+      final lost = reach.value.lost;
+      await streams.close(tester);
+
+      expect(lost, false);
+    });
+
+    testWidgets(
+      'when the server goes away and 600 ms pass, '
+      'then the server is lost since it went, its next try a second wait after its first try failed.',
+      (tester) async {
+        final servers = [
+          Server(tester.binding.clock),
+          Server(tester.binding.clock),
+        ];
+        final reach = Reach(clock: tester.binding.clock);
+        final streams = Streams(servers, reach);
+        await tester.pump();
+        final went = tester.binding.clock.now();
+
+        servers.forEach(goAway);
+        await tester.pump(const Duration(milliseconds: 600));
+        final told = reach.value;
+        await streams.close(tester);
+
+        expect(
+          (since: told.since, nextTry: told.nextTry),
+          (since: went, nextTry: went.add(backoff(0) + backoff(1))),
+        );
+      },
+    );
+  });
+
+  testWidgets(
+    "Given two of the app's streams, each on a server of its own, both gone a second ago, "
+    'when Try now is asked, '
+    'then each stream opens again at once.',
+    (tester) async {
+      final servers = [
+        Server(tester.binding.clock),
+        Server(tester.binding.clock),
+      ];
+      final reach = Reach(clock: tester.binding.clock);
+      final streams = Streams(servers, reach);
+      await tester.pump();
+      servers.forEach(goAway);
+      await tester.pump(const Duration(seconds: 1));
+      int tried() => servers.fold(0, (sum, each) => sum + each.tries.length);
+      final before = tried();
+
+      reach.tryNow();
+      await tester.pump();
+      final tries = tried() - before;
+      await streams.close(tester);
+
+      expect(tries, 2);
+    },
+  );
+
+  testWidgets(
+    "Given two of the app's streams, each on a server of its own, both gone a second ago, "
+    'when the first listens again and its stream hears it as it opens, '
+    'then the server is reached, and the other stream tries again at once.',
+    (tester) async {
+      final first = Server(tester.binding.clock);
+      final second = Server(tester.binding.clock);
+      final reach = Reach(clock: tester.binding.clock);
+      final streams = Streams([first, second], reach);
+      await tester.pump();
+      first.goAway();
+      second.goAway();
+      await tester.pump(const Duration(seconds: 1));
+      first.listening = true;
+      // Both try 1.5 s after they went: the first opens, the second fails
+      // and waits 2 s more.
+      await tester.pump(const Duration(milliseconds: 500));
+      final tried = second.tries.length;
+
+      first.say(1);
+      await tester.pump();
+      final (lost, tries) = (reach.value.lost, second.tries.length - tried);
+      await streams.close(tester);
+
+      expect((lost: lost, tried: tries), (lost: false, tried: 1));
+    },
+  );
+
+  testWidgets(
+    "Given one of the app's streams on a server that drops it each time it opens, and another on a server that answers, "
+    'when the first drops, the second hears its server, and the first fails again, '
+    'then the server stands reached.',
+    (tester) async {
+      final failing = Server(tester.binding.clock);
+      final answering = Server(tester.binding.clock);
+      final reach = Reach(clock: tester.binding.clock);
+      final streams = Streams([failing, answering], reach);
+      await tester.pump();
+
+      failing.goAway();
+      await tester.pump(const Duration(milliseconds: 100));
+      answering.say(1);
+      await tester.pump(const Duration(seconds: 1));
+      final lost = reach.value.lost;
+      await streams.close(tester);
+
+      expect(lost, false);
+    },
+  );
+}

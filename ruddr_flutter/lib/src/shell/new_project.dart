@@ -13,6 +13,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
+import '../widgets/tip.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
@@ -23,7 +24,9 @@ import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
-import 'history_wait.dart' show onItsWayAfter;
+import 'on_its_way.dart' show ViewFailed, WaitFace, useOnItsWay;
+import 'time.dart' show clockProvider;
+import 'out_of_reach.dart';
 import 'new_team.dart' show steadySeed;
 import 'project_colour.dart';
 import 'project_view.dart' show homeShortened;
@@ -40,8 +43,8 @@ class NewProject {
     required this.colour,
     required this.draw,
     this.folders,
-    this.lookingLong = false,
-    this.couldntLook = false,
+    this.failure,
+    this.askedAt,
     this.folder,
     this.typing = false,
     this.typed = '',
@@ -54,32 +57,32 @@ class NewProject {
   });
 
   /// The repositories on this machine with no project yet, as the server
-  /// lists them: null while they're on their way, and none once the server
-  /// [couldntLook].
+  /// lists them: null while they're on their way, and none once it
+  /// couldn't look for them, [failure].
   final List<ProjectFolder>? folders;
 
-  /// Whether they've been on their way for [onItsWayAfter], as a history's
-  /// line waits before it says so (L100): a list that comes sooner, as most
-  /// do from the list the server keeps, says nothing of its wait.
-  final bool lookingLong;
+  /// Why the server couldn't list them, while it couldn't; null while they
+  /// come or came.
+  final Object? failure;
 
-  /// Whether the server failed to list them.
-  final bool couldntLook;
+  /// When they were asked for, as it opened or looked again, from which
+  /// their wait holds ([useOnItsWay]); null for none asked.
+  final DateTime? askedAt;
+
+  /// Whether they're on their way, which the folder's field and its list
+  /// say once it has held a while ([unlistedOf]).
+  bool get looking => folders == null;
 
   /// What the folder's field and its list say where the repositories will
   /// stand while there are none to choose (agents.md, *While they're on
-  /// their way*): that they're on their way, once they've been
-  /// [lookingLong], or that the server couldn't look for them; null
-  /// otherwise.
-  String? get unlisted => switch ((folders, couldntLook)) {
-    (_, true) => "Couldn't look for your repositories",
-    (null, _) when lookingLong => 'Looking for your repositories…',
+  /// their way*; loading.md): that they're on their way, once they've been
+  /// on it a while, [long] ([useOnItsWay]), or that the server couldn't
+  /// look for them; null otherwise.
+  String? unlistedOf({required bool long}) => switch ((folders, failure)) {
+    (_, _?) => "Couldn't look for your repositories",
+    (null, _) when long => 'Looking for your repositories…',
     _ => null,
   };
-
-  /// Whether a face works where the folder's icon will stand: while they've
-  /// been [lookingLong].
-  bool get looking => folders == null && lookingLong;
 
   /// The folder chosen, the list's first as it comes; null for none yet.
   final ProjectFolder? folder;
@@ -143,9 +146,9 @@ class NewProject {
   static const _same = Object();
 
   NewProject copyWith({
-    List<ProjectFolder>? folders,
-    bool? lookingLong,
-    bool? couldntLook,
+    Object? folders = _same,
+    Object? failure = _same,
+    DateTime? askedAt,
     Object? folder = _same,
     bool? typing,
     String? typed,
@@ -158,9 +161,11 @@ class NewProject {
     bool? creating,
     Object? refusal = _same,
   }) => NewProject(
-    folders: folders ?? this.folders,
-    lookingLong: lookingLong ?? this.lookingLong,
-    couldntLook: couldntLook ?? this.couldntLook,
+    folders: identical(folders, _same)
+        ? this.folders
+        : folders as List<ProjectFolder>?,
+    failure: identical(failure, _same) ? this.failure : failure,
+    askedAt: askedAt ?? this.askedAt,
     folder: identical(folder, _same) ? this.folder : folder as ProjectFolder?,
     typing: typing ?? this.typing,
     typed: typed ?? this.typed,
@@ -186,48 +191,49 @@ class NewProjectNotifier extends Notifier<NewProject?> {
   var _opened = 0;
   var _asked = 0;
 
-  /// What says the folders have been [NewProject.lookingLong], until they
-  /// come.
-  Timer? _looking;
-
   @override
-  NewProject? build() {
-    ref.onDispose(() => _looking?.cancel());
-    return null;
-  }
+  NewProject? build() => null;
 
   /// Opens it: its folder the list's first as the list comes, or a path to
   /// type when there is none; its colour the first swatch no project
   /// holds; six faces in it.
   void open() {
     final projects = ref.read(projectsProvider).value ?? const <Project>[];
-    state = NewProject(colour: firstFreeSwatch(projects), draw: 0);
-    final opened = ++_opened;
-    _looking?.cancel();
-    _looking = Timer(onItsWayAfter, () {
-      final now = state;
-      if (opened != _opened || now == null || now.folders != null) return;
-      state = now.copyWith(lookingLong: true);
-    });
-    unawaited(_readFolders(opened));
+    state = NewProject(
+      colour: firstFreeSwatch(projects),
+      draw: 0,
+      askedAt: ref.read(clockProvider).now(),
+    );
+    unawaited(_readFolders(++_opened));
+  }
+
+  /// Looks for the folders again, after the server couldn't.
+  void lookAgain() {
+    final now = state;
+    if (now == null || now.failure == null) return;
+    state = now.copyWith(
+      folders: null,
+      failure: null,
+      askedAt: ref.read(clockProvider).now(),
+    );
+    unawaited(_readFolders(++_opened));
   }
 
   /// Reads the folders to offer. One the server fails to list leaves none,
-  /// the field saying so, with Another folder… still in its list.
+  /// the field saying so, and its list why, with Another folder… still in
+  /// it.
   Future<void> _readFolders(int opened) async {
-    List<ProjectFolder>? folders;
+    final List<ProjectFolder> folders;
     try {
       folders = await ref.read(backendProvider).projectFolders();
-    } catch (_) {
-      // Said in the field and its list.
+    } catch (error) {
+      final now = state;
+      if (!ref.mounted || opened != _opened || now == null) return;
+      state = now.copyWith(folders: const <ProjectFolder>[], failure: error);
+      return;
     }
     final now = state;
     if (!ref.mounted || opened != _opened || now == null) return;
-    _looking?.cancel();
-    if (folders == null) {
-      state = now.copyWith(folders: const [], couldntLook: true);
-      return;
-    }
     state = now.folder != null || now.typing
         ? now.copyWith(folders: folders)
         : now.copyWith(
@@ -408,7 +414,6 @@ class NewProjectNotifier extends Notifier<NewProject?> {
   void leave() {
     _opened++;
     _asked++;
-    _looking?.cancel();
     state = null;
   }
 }
@@ -740,22 +745,23 @@ class _CrossFade extends StatelessWidget {
   );
 }
 
-/// The first of New project's faces, [size] big, working as a working
-/// agent's avatar does while its folders are on their way (agents.md): it
-/// rises and falls, blinks and glances, or under reduced motion stands
-/// still in its ring.
-class _LookingFace extends StatelessWidget {
+/// The face on its way while New project's folders are ([WaitFace]), the
+/// first of its own faces, [size] big (agents.md): working as a working
+/// agent's avatar does, or under reduced motion standing still in its
+/// ring; and still while the server can't be reached, as every face on
+/// its way is (loading.md).
+class _LookingFace extends ConsumerWidget {
   const _LookingFace({super.key, required this.shown, required this.size});
 
   final NewProject shown;
   final double size;
 
   @override
-  Widget build(BuildContext context) => Avatar(
+  Widget build(BuildContext context, WidgetRef ref) => WaitFace(
     seed: shown.faces.first,
     colors: AvatarPalettes.familyOf(shown.shown),
     size: size,
-    working: true,
+    working: !ref.watch(serverReachProvider.select((reach) => reach.lost)),
   );
 }
 
@@ -776,8 +782,17 @@ class _FolderField extends HookConsumerWidget {
     final palette = Palette.of(context);
     final open = useState(false);
     final folder = shown.folder;
-    final unlisted = folder == null ? shown.unlisted : null;
-    final looking = folder == null && shown.looking;
+    final long = useOnItsWay(
+      folder == null && shown.looking ? true : null,
+      held: switch (shown.askedAt) {
+        final at? => ref.read(clockProvider).now().difference(at),
+        null => Duration.zero,
+      },
+    );
+    final unlisted = folder == null
+        ? shown.unlistedOf(long: long != null)
+        : null;
+    final looking = long != null;
     final notifier = ref.read(newProjectProvider.notifier);
     return LayoutBuilder(
       builder: (context, room) => Popover(
@@ -871,6 +886,7 @@ class _FolderField extends HookConsumerWidget {
         ),
         panel: (context, close) => _FolderMenu(
           width: room.maxWidth,
+          long: long != null,
           onChosen: (folder) {
             close();
             notifier.choose(folder);
@@ -930,11 +946,16 @@ class _NameOverPath extends StatelessWidget {
 class _FolderMenu extends ConsumerWidget {
   const _FolderMenu({
     required this.width,
+    required this.long,
     required this.onChosen,
     required this.onAnother,
   });
 
   final double width;
+
+  /// Whether the folders have been on their way a while, as the field
+  /// holds it ([useOnItsWay]).
+  final bool long;
   final ValueChanged<ProjectFolder> onChosen;
   final VoidCallback onAnother;
 
@@ -942,6 +963,15 @@ class _FolderMenu extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final shown = ref.watch(newProjectProvider);
     final folders = shown?.folders ?? const <ProjectFolder>[];
+    final unlisted = shown?.unlistedOf(long: long);
+    final failed = switch (shown?.failure) {
+      final error? => ViewFailed.of(
+        "Couldn't look for your repositories",
+        error,
+        again: ref.read(newProjectProvider.notifier).lookAgain,
+      ),
+      null => null,
+    };
     Widget group(List<Widget> items) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -951,17 +981,31 @@ class _FolderMenu extends ConsumerWidget {
       width: width,
       children: [
         Fold(
-          child: switch (shown) {
-            NewProject(unlisted: final words?) => group([
+          child: switch ((shown, unlisted)) {
+            (final shown?, final words?) => group([
               _CrossFade(
                 alignment: Alignment.centerLeft,
-                child: MenuItem.line(
-                  key: ValueKey(words),
-                  label: words,
-                  lead: shown.looking
-                      ? (size) => _LookingFace(shown: shown, size: size)
-                      : null,
-                ),
+                child: switch (failed) {
+                  // Why it couldn't, a click looking again unless trying
+                  // again can't change it (loading.md).
+                  ViewFailed(:final why, :final again?) => Tip(
+                    key: ValueKey(words),
+                    tip: 'Try again',
+                    child: MenuItem(label: words, detail: why, onTap: again),
+                  ),
+                  ViewFailed(:final why) => MenuItem(
+                    key: ValueKey(words),
+                    label: words,
+                    detail: why,
+                  ),
+                  null => MenuItem.line(
+                    key: ValueKey(words),
+                    label: words,
+                    lead: long && shown.looking
+                        ? (size) => _LookingFace(shown: shown, size: size)
+                        : null,
+                  ),
+                },
               ),
             ]),
             _ => null,

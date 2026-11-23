@@ -25,6 +25,7 @@ class Notes {
     this.notes = const [],
     this.words = const {},
     this.read = false,
+    this.failure,
     this.open,
     this.added,
   });
@@ -38,6 +39,11 @@ class Notes {
   /// Whether the server's notes were read, or failed to be: until then the
   /// list shows none, so that they show at once as they come.
   final bool read;
+
+  /// Why the server's notes failed to be read, until a read comes: the
+  /// list says so, and reads them again on a click, rather than showing
+  /// none (loading.md).
+  final Object? failure;
 
   /// The note open, by its id, whose title and text you write in.
   final String? open;
@@ -124,8 +130,10 @@ class NotesNotifier extends Notifier<Notes> {
   String? _open;
   String? _added;
 
-  /// Whether the server's notes were read, or failed to be.
+  /// Whether the server's notes were read, or failed to be, and why they
+  /// failed.
   var _wasRead = false;
+  Object? _failure;
 
   /// What keeps the notes while one of them waits to be saved, or is being
   /// saved, so that leaving Notes loses nothing.
@@ -153,6 +161,14 @@ class NotesNotifier extends Notifier<Notes> {
     return const Notes();
   }
 
+  /// Reads the project's notes again, after a read that failed.
+  void reread() {
+    _wasRead = false;
+    _failure = null;
+    _show(_notes);
+    unawaited(_read());
+  }
+
   /// Reads the project's notes. The ones written here meanwhile stay as
   /// written, a new one too.
   Future<void> _read() async {
@@ -165,11 +181,13 @@ class NotesNotifier extends Notifier<Notes> {
       _report(error, stack, 'while reading notes');
       if (!ref.mounted) return;
       _wasRead = true;
+      _failure = error;
       _show(_notes);
       return;
     }
     if (!ref.mounted) return;
     _wasRead = true;
+    _failure = null;
     final here = {for (final note in _notes) note.id: note};
     _known.addAll(read.map((note) => note.id));
     for (final note in read) {
@@ -716,6 +734,7 @@ class NotesNotifier extends Notifier<Notes> {
       notes: List.unmodifiable(sorted),
       words: Map.unmodifiable(_words),
       read: _wasRead,
+      failure: _failure,
       open: open,
       added: _added,
     );

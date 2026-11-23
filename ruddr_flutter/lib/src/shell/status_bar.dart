@@ -17,6 +17,7 @@ import '../widgets/whole_pixels.dart';
 import 'machine_panel.dart';
 import 'interrupted.dart';
 import 'machine_state.dart';
+import 'out_of_reach.dart';
 import 'pause_all.dart';
 import 'quick_note.dart';
 import 'time.dart';
@@ -36,6 +37,11 @@ import 'window_keys.dart' show Keys;
 /// they are, with no motion (motion.md, *Nothing else moves*), and a figure
 /// opens the Machine panel over its own end of the bar, above it.
 ///
+/// While the server can't be reached, it is painted in the warning's tint,
+/// and at its start "Can't reach the server", since when and when it tries
+/// again, are the button that tries again now, the figures dimmed after it
+/// (loading.md, *Out of reach*).
+///
 /// A window too narrow for all of it cuts off its end.
 class StatusBar extends HookConsumerWidget {
   const StatusBar({super.key});
@@ -47,6 +53,14 @@ class StatusBar extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final machine = ref.watch(machineProvider).value ?? const Machine();
+    // While the server can't be reached, the bar is painted in the
+    // warning's tint and says so at its start, its words the button that
+    // tries again; the figures dim, as they're from before (loading.md).
+    final reach = ref.watch(serverReachProvider);
+    final paint = reach.lost ? unreachedPaint(palette, palette.surface) : null;
+    Widget dim(Widget figures) => paint == null
+        ? figures
+        : Opacity(opacity: unreachedFigures, child: figures);
     final now = useTime(
       ref.watch(clockProvider),
       (now) => nextResetChange(machine, now),
@@ -154,22 +168,38 @@ class StatusBar extends HookConsumerWidget {
       ),
     );
     final machineEnds = ref.watch(windowFrameProvider) == null
-        ? machineEnd
+        ? dim(machineEnd)
         : Row(
             mainAxisSize: MainAxisSize.min,
             // Each control spans the bar's height, as the end's does, so
             // that what it opens stands where the page draws it.
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 12,
-            children: [noteButton, line, machineEnd],
+            children: [noteButton, line, dim(machineEnd)],
+          );
+    final start = paint == null
+        ? vendorsEnd
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(left: 10, right: 2),
+                child: Center(child: UnreachedButton(reach: reach)),
+              ),
+              dim(vendorsEnd),
+            ],
           );
     // Its line is drawn over it, taking no room, so that each end's control
     // starts at the bar's top.
     return Container(
       height: height,
-      color: palette.surface,
+      color: paint?.ground ?? palette.surface,
       foregroundDecoration: BoxDecoration(
-        border: PixelBorder.of(context, top: BorderSide(color: palette.line)),
+        border: PixelBorder.of(
+          context,
+          top: BorderSide(color: paint?.line ?? palette.line),
+        ),
       ),
       child: ClipRect(
         child: LayoutBuilder(
@@ -182,7 +212,7 @@ class StatusBar extends HookConsumerWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 12,
-              children: [vendorsEnd, machineEnds],
+              children: [start, machineEnds],
             ),
           ),
         ),

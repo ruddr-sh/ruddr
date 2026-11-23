@@ -64,6 +64,18 @@ abstract final class AvatarPalettes {
     Color(0xFFB9BBC1),
   ];
 
+  /// Ruddr's own, for its face where what a view reads will stand while
+  /// it is on its way, everywhere but a chat's history, pages and threads
+  /// (loading.md, *Whose face*): the app's slate, as design page 26 draws
+  /// it.
+  static const ruddr = [
+    Color(0xFFE3E6EE),
+    Color(0xFF22252E),
+    Color(0xFF4A5062),
+    Color(0xFF7E879C),
+    Color(0xFFB9C0D0),
+  ];
+
   /// The colours of the avatars of a project with [palette]: the server's
   /// named one's, or the five shades of the colour picked for it.
   static List<Color> of(ProjectPalette palette) => switch (palette) {

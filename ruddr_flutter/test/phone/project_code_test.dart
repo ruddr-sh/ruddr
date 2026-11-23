@@ -1,12 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/work.dart';
 import 'package:ruddr_flutter/src/phone/page_screen.dart';
+import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show ChatAvatar;
+import 'package:ruddr_flutter/src/shell/decisions_state.dart'
+    show sidePanelProvider;
+import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayFace;
+import 'package:ruddr_flutter/src/shell/review_pane.dart' show ReviewPane;
 
-import '../shell/project_code_test.dart' show workListed, workRow;
+import '../shell/project_code_test.dart' show heldOnce, workListed, workRow;
 import '../shell/projects_rail_test.dart' show projectView;
+import '../support/calls.dart' show containerOf;
 import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/reviews.dart';
@@ -17,6 +26,10 @@ import 'projects_test.dart' show screenTitle, viewNames;
 // design page 4, `#p-pwork`): among the project's views on Home, a screen
 // of its own over it, the same work in its three groups, a row opening its
 // review as the phone's review does, Back coming back to Code.
+
+/// What [finder] finds in the review's pane.
+Finder inReviewPane(Finder finder) =>
+    find.descendant(of: find.byType(ReviewPane), matching: finder);
 
 void main() {
   group(
@@ -209,6 +222,166 @@ void main() {
           lessThanOrEqualTo(tester.getRect(workRow('Brief')).right),
         );
       });
+    },
+  );
+
+  // The server's answer is held inside the tester's zone, where it can
+  // come while the test runs.
+  group(
+    "Given herdr's Code open on the phone, a server slow to open Brief's review,",
+    () {
+      testWidgets("when Brief's row is tapped and 600 ms pass, "
+          "then a screen holds Brief's face over \"Reading the review\".", (
+        tester,
+      ) async {
+        final (:backend, opens: _) = heldOnce();
+        await startOnHerdrPhone(tester, backend);
+        await tester.tap(projectView('Code'));
+        await letPageSettle(tester);
+
+        await tester.tap(workRow('Brief'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+
+        final face = find.descendant(
+          of: find.byType(ReviewOnItsWayScreen),
+          matching: find.byType(OnItsWayFace),
+        );
+        expect(
+          (
+            says: find
+                .descendant(of: face, matching: find.text('Reading the review'))
+                .evaluate()
+                .length,
+            whose: tester
+                .widgetList<ChatAvatar>(
+                  find.descendant(of: face, matching: find.byType(ChatAvatar)),
+                )
+                .map((avatar) => avatar.chat.name)
+                .join(', '),
+          ),
+          (says: 1, whose: 'Brief'),
+        );
+      });
+
+      testWidgets(
+        "when Brief's row is tapped, its screen's ← tapped, and the server opens the review, "
+        'then no review opens over Code.',
+        (tester) async {
+          final (:backend, :opens) = heldOnce();
+          await startOnHerdrPhone(tester, backend);
+          await tester.tap(projectView('Code'));
+          await letPageSettle(tester);
+          await tester.tap(workRow('Brief'));
+          await letPageSettle(tester);
+
+          await tester.tap(
+            find.descendant(
+              of: find.byType(ReviewOnItsWayScreen),
+              matching: find.bySemanticsLabel('Back'),
+            ),
+          );
+          await letPageSettle(tester);
+          opens.complete();
+          await letPageSettle(tester);
+
+          expect(
+            (
+              page: containerOf(tester).read(sidePanelProvider).agentPage,
+              screens: find.byType(PageScreen).evaluate().length,
+            ),
+            (page: null, screens: 0),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given herdr's Code open on the phone, the server holding Design pages' review, "
+    "when Design pages' row is tapped and 600 ms pass after its screen opens, "
+    "then its review says over Design pages' face that it reads the review.",
+    (tester) async {
+      final read = Completer<void>();
+      addTearDown(() => read.isCompleted ? null : read.complete());
+      final backend = CodeWork.backend()..reviewsHeld = read.future;
+      await startOnHerdrPhone(tester, backend);
+      await tester.tap(projectView('Code'));
+      await letPageSettle(tester);
+
+      await tester.tap(workRow('Design pages'));
+      await letPageSettle(tester);
+      await tester.pump(const Duration(milliseconds: 600));
+
+      final face = find.descendant(
+        of: find.byType(ReviewPane),
+        matching: find.byType(OnItsWayFace),
+      );
+      expect(
+        (
+          says: find
+              .descendant(of: face, matching: find.text('Reading the review'))
+              .evaluate()
+              .length,
+          whose: tester
+              .widgetList<ChatAvatar>(
+                find.descendant(of: face, matching: find.byType(ChatAvatar)),
+              )
+              .map((avatar) => avatar.chat.name)
+              .join(', '),
+        ),
+        (says: 1, whose: 'Design pages'),
+      );
+    },
+  );
+
+  group(
+    "Given herdr's Code open on the phone, the server refusing to read Design pages' review while hc is unavailable,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = CodeWork.backend()
+          ..reviewFailure = const Refused('hc is unavailable', passes: true),
+      );
+
+      testWidgets("when Design pages' row is tapped, "
+          "then its review says it couldn't read it, and why.", (tester) async {
+        await startOnHerdrPhone(tester, backend);
+        await tester.tap(projectView('Code'));
+        await letPageSettle(tester);
+
+        await tester.tap(workRow('Design pages'));
+        await letPageSettle(tester);
+
+        expect(
+          (
+            failed: inReviewPane(
+              find.text("Couldn't read the review"),
+            ).evaluate().length,
+            why: inReviewPane(find.text('hc is unavailable')).evaluate().length,
+          ),
+          (failed: 1, why: 1),
+        );
+      });
+
+      testWidgets(
+        "when Design pages' row is tapped, the server reads it again, and \"Couldn't read the review\" is tapped, "
+        'then its list shows.',
+        (tester) async {
+          await startOnHerdrPhone(tester, backend);
+          await tester.tap(projectView('Code'));
+          await letPageSettle(tester);
+          await tester.tap(workRow('Design pages'));
+          await letPageSettle(tester);
+
+          backend.reviewFailure = null;
+          await tester.tap(inReviewPane(find.text("Couldn't read the review")));
+          await letPageSettle(tester);
+
+          expect(reviewList, findsOneWidget);
+        },
+      );
     },
   );
 }

@@ -23,6 +23,8 @@ import '../model/state.dart';
 import '../model/thread.dart';
 import '../model/work.dart';
 
+import 'backend.dart' show Refused;
+
 /// The app's own types from the server's envelopes (SPEC §12.1): the window
 /// switches over its sealed types, and a kind the server adds later maps to
 /// nothing, or to its nearest.
@@ -1998,6 +2000,14 @@ ChatDraft draftOf(wire.ChatDraft draft) => ChatDraft(
     for (final staged in draft.staged ?? const <wire.StagedMessage>[])
       StagedMessage(id: staged.id, text: staged.text, at: staged.at),
   ],
+);
+
+/// [error], the server's refusal of a call, as the window shows it: in its
+/// own words, and passing when it can't reach hc now, which trying again
+/// may change (loading.md).
+Refused refusedOf(wire.AgentException error) => Refused(
+  error.message,
+  passes: error.kind == wire.AgentErrorKind.unavailable,
 );
 
 /// What the thread's last line says of [error], the server's answer that

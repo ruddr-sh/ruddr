@@ -37,6 +37,7 @@ import 'time.dart';
 import '../widgets/unselected.dart';
 import 'read_selection.dart';
 import 'web_page_pane.dart' show LiveMore, LivePageRow, addressShownOf;
+import 'on_its_way.dart';
 
 // A chat's pages from its header's Pages (design page 9, *The chat's pages*;
 // navigation.md, *One door per kind* and *Every list in three groups*):
@@ -822,6 +823,13 @@ class ChatPagesList extends HookConsumerWidget {
     // The device's style, whatever frame its window takes; the look the
     // frame's.
     final style = ref.watch(pagesStyleProvider(ref.watch(onPhoneProvider)));
+    // The pages as the server lists them, until they come.
+    final pagesWait = waitOf(
+      ref.watch(agentPagesProvider.select(readingOf)),
+      reading: 'Reading the pages',
+      failed: "Couldn't read the pages",
+      again: () => ref.invalidate(agentPagesProvider),
+    );
     final chat = this.chat;
     final othersOpen = useState(false);
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
@@ -1245,9 +1253,23 @@ class ChatPagesList extends HookConsumerWidget {
           switchOutCurve: Motion.reverseCurve,
           layoutBuilder: (current, previous) =>
               Stack(fit: StackFit.expand, children: [...previous, ?current]),
-          child: style == null
-              ? const SizedBox.expand(key: ValueKey('none'))
-              : KeyedSubtree(key: ValueKey(style), child: listIn(style)),
+          // Until the server says the style and lists the pages, the
+          // chat's agent's face, or a project's Ruddr's, once it has been on
+          // its way a while; the list fades in as it goes (loading.md).
+          child: switch ((style, pagesWait)) {
+            (final style?, null) => KeyedSubtree(
+              key: ValueKey(style),
+              child: listIn(style),
+            ),
+            (_, final wait) => KeyedSubtree(
+              key: const ValueKey('none'),
+              child: WaitsFor(
+                wait: wait ?? const ViewReading('Reading the pages'),
+                chat: ofChat,
+                builder: (_) => const SizedBox(),
+              ),
+            ),
+          },
         ),
       ),
     );

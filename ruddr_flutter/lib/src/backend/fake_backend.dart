@@ -27,6 +27,7 @@ import '../model/state.dart';
 import '../model/thread.dart';
 import '../model/work.dart';
 import 'backend.dart';
+import 'reach.dart';
 
 /// A backend held in memory, whose chats, projects, decisions and machine
 /// are whatever was last set and whose threads hold whatever was written to
@@ -145,7 +146,8 @@ class FakeBackend implements Backend {
        _notes = {
          for (final MapEntry(:key, :value) in notes.entries) key: [...value],
        },
-       _clock = clock ?? const Clock();
+       _clock = clock ?? const Clock(),
+       reach = Reach(clock: clock);
 
   /// A copy of what was set, as the server sends a list of its own each time:
   /// the caller's list can change later without changing this one.
@@ -1892,8 +1894,13 @@ class FakeBackend implements Backend {
   /// or not (SPEC §8.3).
   final _starting = <ChatId>{};
 
+  /// What every read of the roles fails with, while it's set, as a server
+  /// that can't read them.
+  Object? rolesFailure;
+
   @override
   Future<List<Role>> roles({ProjectId? project}) async {
+    if (rolesFailure case final failure?) throw failure;
     if (project == null) return List.unmodifiable(roleFiles);
     final own = projectRoles[project] ?? const <Role>[];
     final names = {for (final role in own) role.name};
@@ -3365,10 +3372,26 @@ class FakeBackend implements Backend {
 
   @override
   Stream<List<Decision>> watchDecisions() => Stream.multi((listener) {
-    listener.add(_decisions);
-    final changes = _decisionChanges.stream.listen(listener.add);
-    listener.onCancel = changes.cancel;
+    StreamSubscription<List<Decision>>? changes;
+    var cancelled = false;
+    listener.onCancel = () {
+      cancelled = true;
+      return changes?.cancel();
+    };
+    void start() {
+      if (cancelled) return;
+      listener.add(_decisions);
+      changes = _decisionChanges.stream.listen(listener.add);
+    }
+
+    final held = decisionsHeld;
+    if (held == null) return start();
+    unawaited(held.then((_) => start()));
   });
+
+  /// What every watch of the decisions waits for, while it's set, before
+  /// the server lists them, as from a slow server.
+  Future<void>? decisionsHeld;
 
   /// The decisions as the server lists them now.
   List<Decision> get decisions => _decisions;
@@ -3921,25 +3944,45 @@ class FakeBackend implements Backend {
 
   /// A page this backend has no view of ends its watch with an error, as
   /// one the server refuses does.
+  /// What every watch of a page's view waits for, while it's set, before
+  /// the server sends it, as from a slow server.
+  Future<void>? pageViewHeld;
+
   @override
   Stream<AgentPageView> watchAgentPage(PageId id) => Stream.multi((listener) {
     watchedPages.add(id);
-    final view = _pageViews[id];
-    if (view == null) {
-      listener
-        ..addError(StateError('no page ${id.value}'))
-        ..closeSync();
-      return;
+    StreamSubscription<(PageId, AgentPageView)>? changes;
+    var cancelled = false;
+    listener.onCancel = () {
+      cancelled = true;
+      return changes?.cancel();
+    };
+    void start() {
+      if (cancelled) return;
+      final view = _pageViews[id];
+      if (view == null) {
+        listener
+          ..addError(StateError('no page ${id.value}'))
+          ..closeSync();
+        return;
+      }
+      listener.add(view);
+      changes = _pageViewChanges.stream
+          .where((change) => change.$1 == id)
+          .listen((change) => listener.add(change.$2));
     }
-    listener.add(view);
-    final changes = _pageViewChanges.stream
-        .where((change) => change.$1 == id)
-        .listen((change) => listener.add(change.$2));
-    listener.onCancel = changes.cancel;
+
+    final held = pageViewHeld;
+    if (held == null) return start();
+    unawaited(held.then((_) => start()));
   });
 
   /// Page [id]'s view as the server has it now.
   AgentPageView? pageViewOf(PageId id) => _pageViews[id];
+
+  /// Forgets page [id]'s view, as a server that can't read it: each watch
+  /// of it fails from now on.
+  void forgetPageView(PageId id) => _pageViews.remove(id);
 
   /// Tells each watch of page [id] its [view], as the server tells a new
   /// entry of its thread.
@@ -4539,9 +4582,19 @@ class FakeBackend implements Backend {
 
   /// A page this backend has no review of ends its watch with an error, as
   /// the server's refusal does.
+  /// What every watch of a review fails with, while it's set, as a server
+  /// that can't read it.
+  Object? reviewFailure;
+
   @override
   Stream<Review> watchReview(PageId page) => Stream.multi((listener) {
     watchedReviews.add(page);
+    if (reviewFailure case final failure?) {
+      listener
+        ..addError(failure)
+        ..closeSync();
+      return;
+    }
     StreamSubscription<Review>? changes;
     var cancelled = false;
     listener.onCancel = () {
@@ -4657,6 +4710,10 @@ class FakeBackend implements Backend {
   /// Each watch of a project's work opened, in order, as often as it was.
   final watchedWork = <ProjectId>[];
 
+  /// What every watch of a project's work fails with, while it's set, as a
+  /// server that can't read it, or refuses to.
+  Object? workFailure;
+
   @override
   Stream<WorkRows> watchWork(ProjectId project) => Stream.multi((listener) {
     watchedWork.add(project);
@@ -4678,6 +4735,12 @@ class FakeBackend implements Backend {
           .listen((_) => listener.add(now()));
     }
 
+    if (workFailure case final failure?) {
+      listener
+        ..addError(failure)
+        ..close();
+      return;
+    }
     final held = workHeld;
     if (held == null) return start();
     unawaited(held.then((_) => start()));
@@ -5324,6 +5387,26 @@ class FakeBackend implements Backend {
 
   /// The machine as the server read it last.
   Machine get machine => _machine;
+
+  /// The server's reach, by the test's clock when it gave one, else by
+  /// the zone's, as the window's own tells time.
+  @override
+  final Reach reach;
+
+  /// How many times the window asked the streams to open again at once
+  /// while the server was lost ([Reach.tryNow]).
+  var tryNows = 0;
+
+  /// What stands for the streams the server lost.
+  final _lost = Object();
+
+  /// The server lost, as its streams tell it once one failed to open again:
+  /// since now, trying again [after] a wait.
+  void loseServer({required Duration after}) =>
+      reach.waits(_lost, after: after, again: true, now: () => tryNows++);
+
+  /// The server heard again.
+  void reachServer() => reach.answered(_lost);
 
   /// Where the disk goes, as the server measured it last: none until it
   /// has, as before its first walk.

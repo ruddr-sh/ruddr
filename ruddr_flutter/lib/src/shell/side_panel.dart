@@ -24,6 +24,7 @@ import '../widgets/least_height.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/zoom.dart';
 import '../widgets/tip.dart';
+import 'on_its_way.dart' show ViewReading, WaitsFor;
 import 'chat_area.dart';
 import 'chat_pages.dart';
 import 'chat_threads.dart';
@@ -1602,6 +1603,22 @@ class _PagesShows extends ConsumerWidget {
       layoutBuilder: (current, previous) =>
           Stack(fit: StackFit.expand, children: [...previous, ?current]),
       child: switch ((agentPage, pagesOf)) {
+        // A review the server is opening: its agent's face where it will
+        // stand, once it has been on its way a while (A132; loading.md).
+        _ when shown.reviewShown != null => KeyedSubtree(
+          key: const ValueKey(#reviewing),
+          child: WaitsFor(
+            wait: const ViewReading('Reading the review'),
+            chat: ref.watch(
+              chatsProvider.select(
+                (chats) => chats.value
+                    ?.where((each) => each.id == shown.reviewShown)
+                    .firstOrNull,
+              ),
+            ),
+            builder: (_) => const SizedBox(),
+          ),
+        ),
         // A new page asked for alone stands where its page will, which
         // takes its place under its options as it opens (live.md, *A new
         // page*).

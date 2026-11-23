@@ -16,7 +16,7 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/shown_fade.dart';
 import 'chat_name.dart';
-import 'history_wait.dart' show onItsWayAfter;
+import 'on_its_way.dart' show onItsWayAfter;
 import 'new_team.dart' show steadySeed;
 import 'project_view.dart' show homeShortened, projectCounts;
 

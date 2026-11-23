@@ -7,6 +7,7 @@ import '../model/machine.dart';
 import '../shell/interrupted.dart';
 import '../shell/machine_panel.dart';
 import '../shell/machine_state.dart';
+import '../shell/out_of_reach.dart';
 import '../shell/pause_all.dart';
 import '../shell/status_bar.dart';
 import '../shell/time.dart';
@@ -38,17 +39,30 @@ class MachineFoot extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    // While the server can't be reached, the foot is painted and says so in
+    // place of the figures, which are from before (loading.md).
+    final reach = ref.watch(serverReachProvider);
+    final paint = reach.lost ? unreachedPaint(palette, palette.page) : null;
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
       decoration: BoxDecoration(
-        border: PixelBorder.of(context, top: BorderSide(color: palette.line)),
-      ),
-      child: PauseAllPopovers(
-        builder: (context, pulls) => _PauseAllFoot(
-          pulls: pulls,
-          figures: _Figures(pulls: pulls),
+        color: paint?.ground,
+        border: PixelBorder.of(
+          context,
+          top: BorderSide(color: paint?.line ?? palette.line),
         ),
       ),
+      child: paint != null
+          ? Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: UnreachedFoot(reach: reach),
+            )
+          : PauseAllPopovers(
+              builder: (context, pulls) => _PauseAllFoot(
+                pulls: pulls,
+                figures: _Figures(pulls: pulls),
+              ),
+            ),
     );
   }
 }

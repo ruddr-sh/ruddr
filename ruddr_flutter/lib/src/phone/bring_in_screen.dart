@@ -27,9 +27,11 @@ class BringInScreen extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Expanded(
-            child: GlideScrollView(
-              padding: EdgeInsets.symmetric(horizontal: 12),
-              child: FoundList(),
+            child: FoundOrWait(
+              child: GlideScrollView(
+                padding: EdgeInsets.symmetric(horizontal: 12),
+                child: FoundList(),
+              ),
             ),
           ),
           if (count.toBring > 0)

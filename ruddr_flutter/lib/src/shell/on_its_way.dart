@@ -1,0 +1,476 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart' show Refused;
+import '../model/chat.dart';
+import '../theme/form_factor.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/avatar.dart';
+import '../widgets/beam.dart';
+import '../widgets/tip.dart';
+import '../widgets/touch_target.dart';
+import '../widgets/view_swap.dart';
+import 'chat_avatar.dart';
+import 'info_run.dart';
+import 'out_of_reach.dart';
+import 'time.dart';
+
+// What every view shows while what it reads is on its way, and while it
+// can't come (loading.md; design page 26, loading/p1 B): one piece, in two
+// forms, an empty view's face in its middle and the line inside a view
+// that shows something, and in three states, working, waiting for the
+// server and failed.
+
+/// How long a wait holds before the place where what's on its way will
+/// stand says so: what comes sooner, as most does, opens no face or line in
+/// to take it away again, so a quick view never flickers (L100,
+/// loading.md).
+const onItsWayAfter = Duration(milliseconds: 500);
+
+/// [wait] once some wait has held for [onItsWayAfter], and for as long as
+/// one holds since, whatever it waits for; null until then, and from when
+/// none holds. A wait that began before what shows it, as a sheet's read
+/// asked as it opened, has held for [held] as it first shows.
+T? useOnItsWay<T extends Object>(T? wait, {Duration held = Duration.zero}) {
+  final shown = useRef(false);
+  final rebuild = useState(0);
+  if (wait != null && !shown.value && held >= onItsWayAfter) {
+    shown.value = true;
+  }
+  useEffect(() {
+    if (wait == null) {
+      shown.value = false;
+      return null;
+    }
+    if (shown.value) return null;
+    final timer = Timer(onItsWayAfter - held, () {
+      shown.value = true;
+      rebuild.value++;
+    });
+    return timer.cancel;
+  }, [wait == null]);
+  return shown.value ? wait : null;
+}
+
+/// The whole seconds from [now] to [at], at least 1 while it is ahead.
+int secondsLeft(DateTime? at, DateTime now) {
+  if (at == null || !at.isAfter(now)) return 0;
+  return (at.difference(now).inMilliseconds / 1000).ceil();
+}
+
+/// When [secondsLeft] to [at] next drops by one after [now]; null once
+/// none is ahead.
+DateTime? secondsLeftChange(DateTime? at, DateTime now) {
+  if (at == null || !at.isAfter(now)) return null;
+  return now.add(
+    Duration(
+      milliseconds: switch (at.difference(now).inMilliseconds % 1000) {
+        0 => 1000,
+        final rest => rest,
+      },
+    ),
+  );
+}
+
+/// Why what a view reads isn't in (loading.md): it's on its way, or its
+/// reading failed. That the server can't be reached the piece reads for
+/// itself ([serverReachProvider]).
+@immutable
+sealed class ViewWait {
+  const ViewWait();
+}
+
+/// What a view reads is on its way: [what], as "Reading ruddr's work".
+final class ViewReading extends ViewWait {
+  const ViewReading(this.what);
+
+  final String what;
+
+  @override
+  bool operator ==(Object other) => other is ViewReading && other.what == what;
+
+  @override
+  int get hashCode => what.hashCode;
+}
+
+/// A view's reading failed: [words], as "Couldn't read ruddr's work", and
+/// [why], in the server's own words when it gave some; [again] reads it
+/// again, none for a refusal that trying again can't change.
+final class ViewFailed extends ViewWait {
+  const ViewFailed(this.words, {this.why, this.again});
+
+  /// [error], a reading's, as [words] says its failure: why, and [again],
+  /// unless it's a refusal trying again can't change.
+  ViewFailed.of(String words, Object error, {VoidCallback? again})
+    : this(
+        words,
+        why: whyOf(error),
+        again: error is Refused && !error.passes ? null : again,
+      );
+
+  final String words;
+  final String? why;
+  final VoidCallback? again;
+}
+
+/// What [value], a view's reading, waits for: nothing once it has a value,
+/// whatever it reads again since; its failure, as [failed] says it, with
+/// why and, unless trying again can't change it, [again]; else, as while
+/// it's read again after it failed, that [reading] is on its way.
+ViewWait? waitOf(
+  AsyncValue<Object?> value, {
+  required String reading,
+  required String failed,
+  VoidCallback? again,
+}) {
+  if (value.hasValue) return null;
+  if (value.error case final error? when !value.isLoading) {
+    return ViewFailed.of(failed, error, again: again);
+  }
+  return ViewReading(reading);
+}
+
+/// Whether [value], a reading, came, failed or is on its way, with nothing
+/// of what it read: for a view to watch through a `select`, so that what
+/// it reads changing rebuilds it no more than its coming does.
+AsyncValue<void> readingOf(AsyncValue<Object?> value) => switch (value) {
+  AsyncValue(hasValue: true) => const AsyncData<void>(null),
+  AsyncValue(isLoading: false, :final error?, :final stackTrace?) =>
+    AsyncError<void>(error, stackTrace),
+  _ => const AsyncLoading<void>(),
+};
+
+/// Why a reading failed, in the server's own words when it gave some, or
+/// that it didn't answer in time; null for none to say.
+String? whyOf(Object error) => switch (error) {
+  Refused(:final reason) => reason,
+  TimeoutException(:final duration?) =>
+    "The server didn't answer in ${duration.inSeconds} s",
+  _ => null,
+};
+
+/// The face where what a view reads will stand, [size] big: [chat]'s
+/// agent's, as a chat's history, pages and threads show, or Ruddr's own,
+/// seeded "ruddr" in the app's slate, for every other place (loading.md,
+/// *Whose face*). It works while [working], as a working avatar does, or
+/// stands still in its ring under reduced motion or with the window out of
+/// focus; else it stands still, stuck.
+class WaitFace extends StatelessWidget {
+  const WaitFace({
+    super.key,
+    this.chat,
+    this.seed = ruddrSeed,
+    this.colors = AvatarPalettes.ruddr,
+    required this.size,
+    required this.working,
+  });
+
+  final Chat? chat;
+
+  /// With no [chat], the face drawn: Ruddr's own, or one a place draws of
+  /// its own, as New project's first face (agents.md).
+  final String seed;
+  final List<Color> colors;
+
+  final double size;
+  final bool working;
+
+  /// What Ruddr's own face is seeded by.
+  static const ruddrSeed = 'ruddr';
+
+  @override
+  Widget build(BuildContext context) => switch (chat) {
+    final chat? => ChatAvatar(
+      chat: chat,
+      size: size,
+      dot: false,
+      moving: working,
+    ),
+    null => Avatar(seed: seed, colors: colors, size: size, working: working),
+  };
+}
+
+/// An empty view while what it reads isn't in (design page 26's `.wait`):
+/// the face in its middle, a little above it, 40 points on the desktop and
+/// 48 on the phone, and under it what it reads, working. While the server
+/// can't be reached the face stands still over "Waiting for the server".
+/// Once the reading failed, still too, what failed and why, the words the
+/// button that reads again, with its tip, unless trying again can't change
+/// it; one that failed while the server couldn't be reached reads again as
+/// it answers.
+class OnItsWayFace extends HookConsumerWidget {
+  const OnItsWayFace({super.key, required this.wait, this.chat});
+
+  final ViewWait wait;
+  final Chat? chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final wait = this.wait;
+    final lost = useReadsAgainAsReached(ref, wait);
+    final (working, words, why, again) = switch (wait) {
+      _ when lost => (false, 'Waiting for the server', null, null),
+      ViewReading(:final what) => (true, what, null, null),
+      ViewFailed(:final words, :final why, :final again) => (
+        false,
+        words,
+        why,
+        again,
+      ),
+    };
+    final wordsStyle = TextStyle(
+      fontSize: phone ? FontSizes.l : FontSizes.m,
+      color: again == null ? palette.ink2 : palette.ink,
+      decoration: again == null ? null : TextDecoration.underline,
+      decorationColor: palette.line2,
+    );
+    final whyStyle = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
+    final said = Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: again == null ? 6 : 4,
+      children: [
+        Text(words, style: wordsStyle, textAlign: TextAlign.center),
+        if (why != null)
+          Text(why, style: whyStyle, textAlign: TextAlign.center),
+      ],
+    );
+    return _Lifted(
+      lift: phone ? 90 : 70,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: WaitFace(
+              chat: chat,
+              size: phone ? 48 : 40,
+              working: working,
+            ),
+          ),
+          switch (again) {
+            final again? => _Again(onTap: again, child: said),
+            null => said,
+          },
+        ],
+      ),
+    );
+  }
+}
+
+/// Whether the server can't be reached now; and once it answers again,
+/// reads [wait] again, a reading that failed while it couldn't be.
+bool useReadsAgainAsReached(WidgetRef ref, ViewWait? wait) {
+  final lost = ref.watch(serverReachProvider.select((reach) => reach.lost));
+  final wasLost = usePrevious(lost);
+  useEffect(() {
+    if (wait case ViewFailed(:final again?) when wasLost == true && !lost) {
+      scheduleMicrotask(again);
+    }
+    return null;
+  }, [lost]);
+  return lost;
+}
+
+/// A failed reading's words as the button that reads again (page 26's
+/// `.again`), with its tip.
+class _Again extends StatelessWidget {
+  const _Again({required this.onTap, this.line = false, required this.child});
+
+  final VoidCallback onTap;
+
+  /// Whether it's a line's, which keeps its own room.
+  final bool line;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Tip(
+    tip: 'Try again',
+    child: TouchTarget(
+      child: Semantics(
+        button: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: line
+                ? child
+                : Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    child: child,
+                  ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// [child] in the middle of the room it's given, [lift] above it, or less
+/// where the room is short: page 26's `.wait`, centred over its padding at
+/// its foot.
+class _Lifted extends SingleChildRenderObjectWidget {
+  const _Lifted({required this.lift, required Widget super.child});
+
+  final double lift;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderLifted(lift);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderLifted renderObject) =>
+      renderObject.lift = lift;
+}
+
+class _RenderLifted extends RenderShiftedBox {
+  _RenderLifted(this._lift) : super(null);
+
+  double _lift;
+  set lift(double lift) {
+    if (lift == _lift) return;
+    _lift = lift;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child!;
+    child.layout(constraints.loosen(), parentUsesSize: true);
+    size = constraints.constrain(
+      Size(
+        constraints.hasBoundedWidth ? constraints.maxWidth : child.size.width,
+        constraints.hasBoundedHeight
+            ? constraints.maxHeight
+            : child.size.height + _lift,
+      ),
+    );
+    final room = math.max(0.0, size.height - child.size.height);
+    final lift = math.min(_lift, room);
+    (child.parentData! as BoxParentData).offset = Offset(
+      (size.width - child.size.width) / 2,
+      (room - lift) / 2,
+    );
+  }
+}
+
+/// The line where the rest of what a view shows will stand while it's on
+/// its way, inside a view that shows something (loading.md; L100): the
+/// face, 14 px, working, and [what] it reads. While the server can't be
+/// reached the face stands still by "Waiting for the server"; so it does
+/// for a reading that failed and is asked for again at [retryAt], with the
+/// seconds to it, counting down. Once a reading failed, [failed], the face
+/// stands still by what failed and why, the line the button that reads
+/// again, with its tip, unless trying again can't change it; one that
+/// failed while the server couldn't be reached reads again as it answers.
+class OnItsWayLine extends HookConsumerWidget {
+  const OnItsWayLine({super.key, required this.what, this.chat, this.retryAt})
+    : failed = null;
+
+  const OnItsWayLine.failed(ViewFailed this.failed, {super.key, this.chat})
+    : what = '',
+      retryAt = null;
+
+  final String what;
+  final ViewFailed? failed;
+  final Chat? chat;
+  final DateTime? retryAt;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final retryAt = this.retryAt;
+    final failed = this.failed;
+    final lost = useReadsAgainAsReached(ref, failed);
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => secondsLeftChange(retryAt, now),
+    );
+    final (working, words, detail) = switch ((retryAt, failed)) {
+      (final at?, _) => (
+        false,
+        'Waiting for the server',
+        'trying again in ${secondsLeft(at, now)} s',
+      ),
+      _ when lost => (false, 'Waiting for the server', null),
+      (_, ViewFailed(:final words, :final why)) => (false, words, why),
+      _ => (true, what, null),
+    };
+    final line = InfoLineRow(
+      face: WaitFace(chat: chat, size: 14, working: working),
+      what: words,
+      detail: switch (detail) {
+        final words? => InfoDetail.plain(words),
+        null => null,
+      },
+    );
+    return switch (failed) {
+      ViewFailed(:final again?) when !lost => _Again(
+        onTap: again,
+        line: true,
+        child: line,
+      ),
+      _ => line,
+    };
+  }
+}
+
+/// A view that reads what it shows ([builder]'s), once it's in, [wait]
+/// null: until then nothing for [onItsWayAfter], then [OnItsWayFace] in its
+/// middle, [chat]'s face or Ruddr's, and once what it reads comes, it fades
+/// in as the face fades out (motion.md, *Another view fades in*). One that
+/// comes sooner shows at once, and a failed reading says so at once. Both
+/// fill the room they're given, unless not [expand]ed; the face stands in
+/// its [frame], when it has one, such as what the view keeps over it while
+/// it waits.
+class WaitsFor extends HookWidget {
+  const WaitsFor({
+    super.key,
+    required this.wait,
+    this.chat,
+    this.expand = true,
+    this.frame,
+    required this.builder,
+  });
+
+  final ViewWait? wait;
+  final Chat? chat;
+  final bool expand;
+  final Widget Function(Widget face)? frame;
+  final WidgetBuilder builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final wait = this.wait;
+    final long = useOnItsWay(wait) != null;
+    return ViewSwap(
+      rise: 0,
+      expand: expand,
+      child: switch (wait) {
+        final wait? when long || wait is ViewFailed => KeyedSubtree(
+          key: const ValueKey(#face),
+          child: switch ((frame, OnItsWayFace(wait: wait, chat: chat))) {
+            (final frame?, final face) => frame(face),
+            (null, final face) => face,
+          },
+        ),
+        // Blank, as it was, until the face shows; what comes sooner takes
+        // its place at once, the same view.
+        _ => KeyedSubtree(
+          key: const ValueKey(#view),
+          child: wait == null ? Builder(builder: builder) : const SizedBox(),
+        ),
+      },
+    );
+  }
+}

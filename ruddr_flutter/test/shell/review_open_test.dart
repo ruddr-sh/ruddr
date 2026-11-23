@@ -1,14 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/menu_toast.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/toast.dart';
 
+import '../support/app.dart' show showChat;
 import '../support/calls.dart' show containerOf;
 import '../support/chat_menu.dart';
+import '../support/fixtures.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
@@ -294,6 +297,98 @@ void main() {
           (line: 1, card: 1),
         );
       });
+    },
+  );
+
+  group(
+    'Given the review of Design pages\' work in its Pages, the server refusing to read it while hc is unavailable,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.backend()
+          ..reviewFailure = const Refused('hc is unavailable', passes: true),
+      );
+
+      testWidgets('when it opens, '
+          "then it says it couldn't read the review, and why.", (tester) async {
+        await startWithReview(tester, backend);
+
+        await openReviewDocked(tester);
+
+        expect(
+          (
+            failed: inReview(
+              find.text("Couldn't read the review"),
+            ).evaluate().length,
+            why: inReview(find.text('hc is unavailable')).evaluate().length,
+          ),
+          (failed: 1, why: 1),
+        );
+      });
+
+      testWidgets(
+        'when it opens, the server reads it again, and "Couldn\'t read the review" is clicked, '
+        'then its list shows.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewDocked(tester);
+
+          backend.reviewFailure = null;
+          await tester.tap(inReview(find.text("Couldn't read the review")));
+          await letPageSettle(tester);
+
+          expect(reviewList, findsOneWidget);
+        },
+      );
+    },
+  );
+
+  // A chat's review lands in its own panel, its chat shown or not (A132,
+  // round 4's rule 1). The server's answer is held inside the tester's
+  // zone, where it can come while the test runs.
+  group(
+    'Given Design pages, whose branch has a commit beyond main, no review yet, and a server slow to open one,',
+    () {
+      testWidgets(
+        'when Review its work is chosen in its ⋮, Search shown as the review is on its way, and the server opens it, '
+        "then Search's panel stays closed.",
+        (tester) async {
+          final opens = Completer<void>();
+          addTearDown(() => opens.isCompleted ? null : opens.complete());
+          final backend = ReviewPage.backend(listed: false)
+            ..reviewOpensWait.add(opens.future);
+          await startWithReview(tester, backend);
+          await chooseInChatMenu(tester, 'Review its work');
+
+          await showChat(tester, ChatState.search.id);
+          opens.complete();
+          await letPageSettle(tester);
+
+          expect(containerOf(tester).read(sidePanelProvider).open, isFalse);
+        },
+      );
+
+      testWidgets(
+        'when Review its work is chosen in its ⋮, Search shown as the review is on its way, the server opens it, and Design pages shown again, '
+        'then the review stands beside it.',
+        (tester) async {
+          final opens = Completer<void>();
+          addTearDown(() => opens.isCompleted ? null : opens.complete());
+          final backend = ReviewPage.backend(listed: false)
+            ..reviewOpensWait.add(opens.future);
+          await startWithReview(tester, backend);
+          await chooseInChatMenu(tester, 'Review its work');
+
+          await showChat(tester, ChatState.search.id);
+          opens.complete();
+          await letPageSettle(tester);
+          await showChat(tester, ReviewPage.chat.id);
+          await letPageSettle(tester);
+
+          expect(reviewList, findsOneWidget);
+        },
+      );
     },
   );
 }

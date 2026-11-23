@@ -57,6 +57,7 @@ import '../widgets/whole_pixels.dart';
 import '../widgets/window_shots.dart';
 import '../widgets/zoom.dart';
 import 'composer.dart' show BoxLook, BoxSend, MessageBox;
+import 'on_its_way.dart' show WaitsFor, readingOf, waitOf;
 import 'decision_seen.dart';
 import 'decision_thread.dart';
 import 'decision_text.dart';
@@ -1275,6 +1276,15 @@ class _PagePaneState extends ConsumerState<PagePane>
       },
     );
     final view = ref.watch(pageViewProvider(widget.page)).value;
+    // Until its view comes, its chat's agent's face over where it will
+    // stand, once it has been on its way a while; or why it couldn't be
+    // read (A132; loading.md).
+    final viewWait = waitOf(
+      ref.watch(pageViewProvider(widget.page).select(readingOf)),
+      reading: 'Reading the page',
+      failed: "Couldn't read the page",
+      again: () => ref.invalidate(pageViewProvider(widget.page)),
+    );
     final questions = ref.watch(pageQuestionsProvider(widget.page));
     final settled = ref.watch(pageSettledQuestionsProvider(widget.page));
     final reading = ref.watch(pageReadingProvider(widget.page));
@@ -1503,6 +1513,22 @@ class _PagePaneState extends ConsumerState<PagePane>
                       if (_shot case final shot?)
                         IgnorePointer(child: WindowShotView(shot: shot)),
                       if (_covered) ColoredBox(color: palette.well),
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          ignoring: viewWait == null,
+                          child: WaitsFor(
+                            wait: viewWait,
+                            chat: ref.watch(
+                              chatsProvider.select(
+                                (chats) => chats.value
+                                    ?.where((each) => each.id == page?.chat)
+                                    .firstOrNull,
+                              ),
+                            ),
+                            builder: (_) => const SizedBox(),
+                          ),
+                        ),
+                      ),
                     ],
                   );
                   final pageView = ColoredBox(

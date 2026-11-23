@@ -25,6 +25,7 @@ import 'chat_name.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'roles_view.dart';
+import 'on_its_way.dart';
 
 // New team (agents.md, *Templates*; design page 17, A team; agents/p4 A):
 // a team from a template, the project's own first, then yours everywhere,
@@ -172,6 +173,7 @@ class NewTeam {
     this.from,
     this.chosen = false,
     this.rows = const [],
+    this.failure,
   });
 
   /// The project it starts in, the one New chat would take, and its
@@ -193,6 +195,10 @@ class NewTeam {
   /// Its agents, its coordinator first.
   final List<TeamRow> rows;
 
+  /// Why its roles and templates couldn't be read, while they couldn't;
+  /// null while they come or came.
+  final Object? failure;
+
   /// What a copyWith leaves as it is.
   static const _same = Object();
 
@@ -202,6 +208,7 @@ class NewTeam {
     Object? from = _same,
     bool? chosen,
     List<TeamRow>? rows,
+    Object? failure = _same,
   }) => NewTeam(
     project: project,
     folder: folder,
@@ -210,6 +217,7 @@ class NewTeam {
     from: identical(from, _same) ? this.from : from as TeamTemplate?,
     chosen: chosen ?? this.chosen,
     rows: rows ?? this.rows,
+    failure: identical(failure, _same) ? this.failure : failure,
   );
 }
 
@@ -260,10 +268,18 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
     return rows;
   }
 
+  /// Reads its roles and templates again, after they couldn't be read.
+  void readAgain() {
+    final team = state;
+    if (team == null) return;
+    state = team.copyWith(failure: null);
+    unawaited(_read(team.project?.id, ++_opened));
+  }
+
   /// Reads [project]'s roles and templates for the opening [opened], once
   /// what Roles and teams wrote has landed, so that they're never older
-  /// than a change made there; while the server can't be reached, it stays
-  /// empty, adding each member.
+  /// than a change made there; one that fails says why in From's place,
+  /// its rows taking members meanwhile.
   Future<void> _read(ProjectId? project, int opened) async {
     final backend = ref.read(backendProvider);
     final List<Role> roles;
@@ -274,7 +290,11 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
         await backend.roles(project: project),
         await backend.teams(project: project),
       );
-    } catch (_) {
+    } catch (error) {
+      final now = state;
+      if (ref.mounted && opened == _opened && now != null) {
+        state = now.copyWith(failure: error);
+      }
       return;
     }
     final now = state;
@@ -517,13 +537,24 @@ class NewTeamSheet extends ConsumerWidget {
                   ),
                 ),
                 Expanded(
-                  child: Text(
-                    from == null
-                        ? 'its coordinator, adding each member'
-                        : '$count agents, each in its role · or empty, '
-                              'adding each',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  child: _FromSays(
+                    reading: team.templates == null,
+                    failed: switch (team.failure) {
+                      final error? => ViewFailed.of(
+                        "Couldn't read the roles",
+                        error,
+                        again: notifier.readAgain,
+                      ),
+                      null => null,
+                    },
+                    child: Text(
+                      from == null
+                          ? 'its coordinator, adding each member'
+                          : '$count agents, each in its role · or empty, '
+                                'adding each',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ),
               ],
@@ -1026,5 +1057,30 @@ class TeamRowView extends HookConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+/// What From says it starts, [child], until the templates it starts from
+/// have been on their way a while, [reading]: the piece's line, "Reading
+/// the roles", in its place until they come (loading.md); or, once they
+/// couldn't be read, [failed], what failed and why. Its rows take members
+/// meanwhile, as while the server can't be reached.
+class _FromSays extends HookWidget {
+  const _FromSays({
+    required this.reading,
+    required this.failed,
+    required this.child,
+  });
+
+  final bool reading;
+  final ViewFailed? failed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final failed = this.failed;
+    final long = useOnItsWay(reading ? true : null) != null;
+    if (failed != null) return OnItsWayLine.failed(failed);
+    return long ? const OnItsWayLine(what: 'Reading the roles') : child;
   }
 }

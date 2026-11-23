@@ -37,7 +37,6 @@ class Thread {
     this.lead,
     this.untold = const {},
     this.retryAt,
-    this.reconnecting = false,
     this.far = const {},
     this.opening = false,
     this.loadingNewer = false,
@@ -87,10 +86,6 @@ class Thread {
   /// When the newest page, which failed, is asked for again; null while
   /// none failed since the last that came (L100).
   final DateTime? retryAt;
-
-  /// Whether the chat's stream dropped and opens again, until its next
-  /// start or `resync` (L100).
-  final bool reconnecting;
 
   /// The ids of the items that arrived after the newest page, which open in
   /// at the end.
@@ -163,7 +158,6 @@ class Thread {
     Object? lead = _asItWas,
     Set<String>? untold,
     Object? retryAt = _asItWas,
-    bool? reconnecting,
     Set<String>? far,
     bool? opening,
     bool? loadingNewer,
@@ -172,7 +166,6 @@ class Thread {
   }) => Thread(
     caughtUp: caughtUp ?? this.caughtUp,
     retryAt: identical(retryAt, _asItWas) ? this.retryAt : retryAt as DateTime?,
-    reconnecting: reconnecting ?? this.reconnecting,
     far: far ?? this.far,
     opening: opening ?? this.opening,
     loadingNewer: loadingNewer ?? this.loadingNewer,
@@ -818,16 +811,10 @@ class ThreadNotifier extends Notifier<Thread> {
       (item.id, item.at.microsecondsSinceEpoch);
 
   void _arrive(ThreadChange change) {
-    // A stream that dropped says so until it opens again, with its start or
-    // its `resync` (L100); it brings nothing else, and says nothing of the
-    // server answering.
-    if (change.dropped) {
-      if (!state.reconnecting) state = state.copyWith(reconnecting: true);
-      return;
-    }
-    if ((change.start || change.resync) && state.reconnecting) {
-      state = state.copyWith(reconnecting: false);
-    }
+    // A stream that dropped brings nothing, and says nothing of the server
+    // answering: the window's foot says the server is out of reach, for
+    // the whole app (loading.md).
+    if (change.dropped) return;
     if (change.expiry case final expiry?) {
       state = state.copyWith(expiry: expiry);
     }

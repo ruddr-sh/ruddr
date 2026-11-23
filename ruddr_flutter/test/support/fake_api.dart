@@ -98,9 +98,13 @@ class FakeApi implements ServerApi {
   /// each chat's stream tell ([chats]).
   ///
   /// While [modelsHeld] is set, one opened then answers once it completes,
-  /// as a server slow to answer a reconnect does.
+  /// as a server slow to answer a reconnect does; while [modelsRefused] is,
+  /// each fails as it opens, as from a server that went away.
   @override
   Stream<wire.ChatModelEvent> watchModels() {
+    if (modelsRefused) {
+      return Stream.error(const wire.WebSocketClosedException());
+    }
     final stream = StreamController<wire.ChatModelEvent>();
     modelStreams.add(stream);
     void answer() {
@@ -124,6 +128,9 @@ class FakeApi implements ServerApi {
 
   /// While set, the models' streams opened answer only once it completes.
   Completer<void>? modelsHeld;
+
+  /// While true, each models' stream opened fails at once.
+  var modelsRefused = false;
 
   /// The chats whose stream each models' stream opened.
   final _following = <(StreamController<wire.ChatModelEvent>, int)>{};

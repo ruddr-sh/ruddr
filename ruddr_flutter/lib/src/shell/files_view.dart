@@ -40,6 +40,7 @@ import 'composer.dart';
 import 'files_state.dart';
 import 'find_field.dart';
 import 'list_groups.dart';
+import 'on_its_way.dart';
 import 'margin.dart';
 import 'mentions.dart';
 import 'message_text.dart' show launchLinkProvider;
@@ -369,9 +370,53 @@ class ProjectFiles extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final worktrees = ref.watch(filesWorktreesProvider(project.id));
+    final worktree = ref.watch(filesWorktreeProvider(project.id));
+    // Until its worktrees are in, Ruddr's face in its middle once they've
+    // been on their way a while, Code's switch over it on the phone; what
+    // they open fades in as it goes (loading.md).
+    final wait = worktree == null
+        ? waitOf(
+            worktrees,
+            reading: "Reading ${project.name}'s files",
+            failed: "Couldn't read ${project.name}'s files",
+            again: () => ref.invalidate(filesWorktreesProvider(project.id)),
+          )
+        : null;
+    final switchRow = Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+      child: Row(
+        spacing: 10,
+        children: [
+          CodeSwitch(project: project.id),
+          Flexible(child: WorktreePicker(project: project.id)),
+        ],
+      ),
+    );
+    return WaitsFor(
+      wait: wait,
+      frame: phone
+          ? (face) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                switchRow,
+                Expanded(child: face),
+              ],
+            )
+          : null,
+      builder: (context) => _view(context, ref, worktree, switchRow),
+    );
+  }
+
+  Widget _view(
+    BuildContext context,
+    WidgetRef ref,
+    FilesWorktree? worktree,
+    Widget switchRow,
+  ) {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final worktree = ref.watch(filesWorktreeProvider(project.id));
     final column = worktree == null
         ? const SizedBox.shrink()
         : _FilesColumn(project: project.id, worktree: worktree);
@@ -382,16 +427,7 @@ class ProjectFiles extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-              child: Row(
-                spacing: 10,
-                children: [
-                  CodeSwitch(project: project.id),
-                  Flexible(child: WorktreePicker(project: project.id)),
-                ],
-              ),
-            ),
+            switchRow,
             Expanded(child: column),
           ],
         ),
@@ -622,10 +658,22 @@ class FilesTreeList extends ConsumerWidget {
     };
     final rows = <Widget>[];
     // The whole tree, which each folder opens from with no call (A129).
-    final tree = ref
-        .watch(filesTreeProvider((project: project, worktree: worktree.path)))
-        .value;
-    if (tree == null) return const SizedBox.shrink();
+    final at = (project: project, worktree: worktree.path);
+    final read = ref.watch(filesTreeProvider(at));
+    final tree = read.value;
+    // Until it's in, Ruddr's face once it has been on its way a while, the
+    // rows fading in as it goes (loading.md).
+    if (tree == null) {
+      return WaitsFor(
+        wait: waitOf(
+          read,
+          reading: 'Reading the files',
+          failed: "Couldn't read the files",
+          again: () => ref.invalidate(filesTreeProvider(at)),
+        ),
+        builder: (_) => const SizedBox(),
+      );
+    }
     List<FilesEntry> entriesOf(String folder) => tree.under(folder);
     void rowsOf(String folder, int depth) {
       for (final entry in entriesOf(folder)) {
@@ -664,14 +712,17 @@ class FilesTreeList extends ConsumerWidget {
     // Its top's rows take their places at once as they first come, as what
     // a list's start brings does; a folder's open in under it.
     rowsOf('', 0);
-    return Semantics(
-      container: true,
-      label: 'Its tree',
-      // A folder's rows open in under it as it opens, and fold away into
-      // it as it closes, the rows below gliding (motion.md, *Lists*).
-      child: GlideScrollView(
-        padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
-        child: GlideColumn(children: rows),
+    return WaitsFor(
+      wait: null,
+      builder: (_) => Semantics(
+        container: true,
+        label: 'Its tree',
+        // A folder's rows open in under it as it opens, and fold away into
+        // it as it closes, the rows below gliding (motion.md, *Lists*).
+        child: GlideScrollView(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
+          child: GlideColumn(children: rows),
+        ),
       ),
     );
   }
@@ -696,16 +747,22 @@ class _FoundList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final found = ref
-        .watch(
-          filesFoundProvider((
-            project: project,
-            worktree: worktree.path,
-            words: words,
-          )),
-        )
-        .value;
-    if (found == null) return const SizedBox.shrink();
+    final at = (project: project, worktree: worktree.path, words: words);
+    final read = ref.watch(filesFoundProvider(at));
+    final found = read.value;
+    // Until it's in, Ruddr's face once it has been on its way a while
+    // (loading.md).
+    if (found == null) {
+      return WaitsFor(
+        wait: waitOf(
+          read,
+          reading: 'Looking for “$words”',
+          failed: "Couldn't look for “$words”",
+          again: () => ref.invalidate(filesFoundProvider(at)),
+        ),
+        builder: (_) => const SizedBox(),
+      );
+    }
     final places = ref.read(filesPlaceProvider(project).notifier);
     final file = ref.watch(
       filesPlaceProvider(project).select((place) => place.file),
@@ -726,59 +783,65 @@ class _FoundList extends ConsumerWidget {
     for (final match in found.lines) {
       (byFile[match.path] ??= []).add(match);
     }
-    return Semantics(
-      container: true,
-      label: 'What Find found',
-      child: GlideScrollView(
-        padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (found.names.isEmpty && found.lines.isEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-                child: Text(
-                  'Nothing found',
-                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
-                ),
-              ),
-            if (found.names.isNotEmpty) ...[
-              ListSection('Files', found.names.length),
-              for (final path in found.names)
-                FilesRow(
-                  key: ValueKey('name:$path'),
-                  glyph: Glyphs.file,
-                  label: path.split('/').last,
-                  detail: folderOf(path),
-                  chosen: path == file,
-                  onTap: () => places.openFile(path),
-                ),
-              if (found.moreNames) more,
-            ],
-            if (found.lines.isNotEmpty) ...[
-              ListSection('In files', found.lines.length),
-              for (final MapEntry(key: path, value: lines)
-                  in byFile.entries) ...[
-                FilesRow(
-                  key: ValueKey('in:$path'),
-                  glyph: Glyphs.file,
-                  label: path.split('/').last,
-                  detail: folderOf(path),
-                  onTap: () => places.openFile(path),
-                ),
-                for (final line in lines)
-                  FilesRow(
-                    key: ValueKey('line:$path:${line.line}'),
-                    glyph: Glyphs.search,
-                    lead: '${line.line}',
-                    label: line.text.trim(),
-                    depth: 1,
-                    onTap: () => places.openFile(path, line: line.line),
+    return WaitsFor(
+      wait: null,
+      builder: (_) => Semantics(
+        container: true,
+        label: 'What Find found',
+        child: GlideScrollView(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (found.names.isEmpty && found.lines.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                  child: Text(
+                    'Nothing found',
+                    style: TextStyle(
+                      fontSize: FontSizes.s,
+                      color: palette.ink3,
+                    ),
                   ),
+                ),
+              if (found.names.isNotEmpty) ...[
+                ListSection('Files', found.names.length),
+                for (final path in found.names)
+                  FilesRow(
+                    key: ValueKey('name:$path'),
+                    glyph: Glyphs.file,
+                    label: path.split('/').last,
+                    detail: folderOf(path),
+                    chosen: path == file,
+                    onTap: () => places.openFile(path),
+                  ),
+                if (found.moreNames) more,
               ],
-              if (found.moreLines) more,
+              if (found.lines.isNotEmpty) ...[
+                ListSection('In files', found.lines.length),
+                for (final MapEntry(key: path, value: lines)
+                    in byFile.entries) ...[
+                  FilesRow(
+                    key: ValueKey('in:$path'),
+                    glyph: Glyphs.file,
+                    label: path.split('/').last,
+                    detail: folderOf(path),
+                    onTap: () => places.openFile(path),
+                  ),
+                  for (final line in lines)
+                    FilesRow(
+                      key: ValueKey('line:$path:${line.line}'),
+                      glyph: Glyphs.search,
+                      lead: '${line.line}',
+                      label: line.text.trim(),
+                      depth: 1,
+                      onTap: () => places.openFile(path, line: line.line),
+                    ),
+                ],
+                if (found.moreLines) more,
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -1314,18 +1377,21 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         ],
       ),
     );
-    final Widget body;
+    // Until it's in, Ruddr's face once it has been on its way a while, and
+    // it fades in as the face goes (loading.md).
+    final name = widget.path.split('/').last;
+    final Widget inner;
     if (read == null) {
-      body = const SizedBox.shrink();
+      inner = const SizedBox();
     } else if (read.file.text == null) {
-      body = Center(
+      inner = Center(
         child: Text(
           "It can't be read here: Open in VS Code reads it",
           style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
         ),
       );
     } else {
-      body = Focus(
+      inner = Focus(
         focusNode: _codeFocus,
         onKeyEvent: (_, event) =>
             peekKey(event, (row, name) => unawaited(_openPeek(row, name)))
@@ -1373,6 +1439,17 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         ),
       );
     }
+    final body = WaitsFor(
+      wait: read == null
+          ? waitOf(
+              file,
+              reading: 'Reading $name',
+              failed: "Couldn't read $name",
+              again: () => ref.invalidate(filesShownProvider(_at)),
+            )
+          : null,
+      builder: (_) => inner,
+    );
     final marginWidth = ref.watch(
       sideWidthsProvider.select((widths) => widths.margin),
     );

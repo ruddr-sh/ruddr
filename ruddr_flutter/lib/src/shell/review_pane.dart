@@ -10,6 +10,7 @@ import 'package:positioned_sliver_list/positioned_sliver_list.dart'
     show ListController;
 
 import '../backend/backend.dart';
+import '../model/chat.dart' show Chat;
 import '../model/code_grammar.dart';
 import '../model/highlight.dart';
 import '../model/page.dart';
@@ -37,6 +38,7 @@ import 'review_list.dart';
 import 'review_state.dart';
 import 'side_panel.dart' show sideWidthsProvider;
 import 'side_widths.dart';
+import 'on_its_way.dart';
 
 /// A review, a page of its chat (review.md, *Round 2: Ruddr's own*; round 2
 /// of design page 4, A101), under the side panel's Pages: the page's bar,
@@ -1020,7 +1022,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final page = ref.watch(agentPageProvider(widget.page));
-    final review = ref.watch(reviewProvider(widget.page)).value;
+    final reviewRead = ref.watch(reviewProvider(widget.page));
+    final review = reviewRead.value;
     final notes =
         ref.watch(pageViewProvider(widget.page)).value?.notes ??
         const <PageNote>[];
@@ -1526,8 +1529,27 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         );
       },
     );
+    // Until the review is in, on both devices, its chat's agent's face once
+    // it has been on its way a while, or why it couldn't be read; it fades
+    // in as the face goes (loading.md).
+    final wait = review == null
+        ? waitOf(
+            reviewRead,
+            reading: 'Reading the review',
+            failed: "Couldn't read the review",
+            again: () => ref.invalidate(reviewProvider(widget.page)),
+          )
+        : null;
+    final ofChat = ref.watch(
+      chatsProvider.select(
+        (chats) =>
+            chats.value?.where((each) => each.id == page?.chat).firstOrNull,
+      ),
+    );
     if (_phone) {
       return _phoneView(
+        wait: wait,
+        ofChat: ofChat,
         page: page,
         review: review,
         notes: notes,
@@ -1552,7 +1574,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               bar,
-              Expanded(child: body),
+              Expanded(
+                child: WaitsFor(wait: wait, chat: ofChat, builder: (_) => body),
+              ),
             ],
           ),
         ),
@@ -1566,6 +1590,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Back brings back; and the page's sheet over them, holding the threads,
   /// the one picked or a new note.
   Widget _phoneView({
+    required ViewWait? wait,
+    required Chat? ofChat,
     required AgentPage? page,
     required Review? review,
     required List<PageNote> notes,
@@ -1702,25 +1728,31 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                     // The sheet runs under the system's bar, as a page's.
                     clipBehavior: Clip.none,
                     children: [
-                      // The list until a pick opens its code, the one
-                      // cross-fading into the other (motion.md, *Phone*).
-                      AnimatedSwitcher(
-                        duration: motion.medium,
-                        switchInCurve: Motion.curve,
-                        switchOutCurve: Motion.reverseCurve,
-                        layoutBuilder: (current, previous) => Stack(
-                          fit: StackFit.expand,
-                          children: [...previous, ?current],
+                      // Until the review is in, the face, as on the
+                      // desktop; then the list until a pick opens its code,
+                      // the one cross-fading into the other (motion.md,
+                      // *Phone*).
+                      WaitsFor(
+                        wait: wait,
+                        chat: ofChat,
+                        builder: (_) => AnimatedSwitcher(
+                          duration: motion.medium,
+                          switchInCurve: Motion.curve,
+                          switchOutCurve: Motion.reverseCurve,
+                          layoutBuilder: (current, previous) => Stack(
+                            fit: StackFit.expand,
+                            children: [...previous, ?current],
+                          ),
+                          child: shows == null
+                              ? KeyedSubtree(
+                                  key: const ValueKey('list'),
+                                  child: list,
+                                )
+                              : KeyedSubtree(
+                                  key: const ValueKey('code'),
+                                  child: code,
+                                ),
                         ),
-                        child: shows == null
-                            ? KeyedSubtree(
-                                key: const ValueKey('list'),
-                                child: list,
-                              )
-                            : KeyedSubtree(
-                                key: const ValueKey('code'),
-                                child: code,
-                              ),
                       ),
                       Positioned.fill(
                         child: PageSheet(

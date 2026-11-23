@@ -30,6 +30,7 @@ import 'project_view.dart' show homeShortened;
 import 'read_selection.dart';
 import 'stacked_bar.dart';
 import 'time.dart';
+import 'on_its_way.dart';
 
 /// The Machine panel (design page 24, `#d-cpu` to `#d-macdisk`, and the
 /// phone's `#p-pmem` and `#p-pdisk`; machine.md, *Machine*): the machine's
@@ -683,10 +684,23 @@ class _Detail extends HookConsumerWidget {
             vmShare: vmShareOf(machine, tile),
             saysSize: sheet ? 12 : FontSizes.xs,
           ),
+          // Disk's rows, until its first reading is in, Ruddr's face once
+          // it has been on its way a while (loading.md).
           _Rows(
-            child: _List(
-              groups: groups,
-              onOpen: (project) => opened.value = project,
+            child: WaitsFor(
+              wait: tile == MachineTile.disk && disk == null
+                  ? waitOf(
+                      ref.watch(diskProvider),
+                      reading: 'Measuring the disk',
+                      failed: "Couldn't measure the disk",
+                      again: () => ref.invalidate(diskProvider),
+                    )
+                  : null,
+              expand: false,
+              builder: (_) => _List(
+                groups: groups,
+                onOpen: (project) => opened.value = project,
+              ),
             ),
           ),
         ],

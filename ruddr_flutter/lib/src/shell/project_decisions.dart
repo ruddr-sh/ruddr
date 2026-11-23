@@ -25,6 +25,7 @@ import 'message_text.dart';
 import 'open_item.dart';
 import 'pages_state.dart';
 import 'time.dart';
+import 'on_its_way.dart';
 
 // A project's Decisions view (the decisions page's view, find and built
 // states): its decisions by where they stand, Find, and each one opening in
@@ -339,20 +340,23 @@ class ProjectDecisions extends HookConsumerWidget {
                 ),
                 child: KeyedSubtree(
                   key: ValueKey((shown.tab, shown.finding, shown.everywhere)),
-                  child: GlideScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
-                    child: shown.finding
-                        ? _FoundList(
-                            found: found,
-                            find: shown.find.trim(),
-                            look: look,
-                          )
-                        : _DecisionList(
-                            decisions: decisions,
-                            shown: shown,
-                            views: views,
-                            look: look,
-                          ),
+                  child: _DecisionsIn(
+                    waits: !shown.finding,
+                    child: GlideScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
+                      child: shown.finding
+                          ? _FoundList(
+                              found: found,
+                              find: shown.find.trim(),
+                              look: look,
+                            )
+                          : _DecisionList(
+                              decisions: decisions,
+                              shown: shown,
+                              views: views,
+                              look: look,
+                            ),
+                    ),
                   ),
                 ),
               );
@@ -447,20 +451,23 @@ class ChatDecisions extends HookConsumerWidget {
                 Stack(fit: StackFit.expand, children: [...previous, ?current]),
             child: KeyedSubtree(
               key: ValueKey(shown.finding),
-              child: GlideScrollView(
-                padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
-                child: shown.finding
-                    ? _FoundList(
-                        found: found,
-                        find: shown.find.trim(),
-                        look: look,
-                      )
-                    : _DecisionList(
-                        decisions: decisions,
-                        shown: shown,
-                        views: views,
-                        look: look,
-                      ),
+              child: _DecisionsIn(
+                waits: !shown.finding,
+                child: GlideScrollView(
+                  padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+                  child: shown.finding
+                      ? _FoundList(
+                          found: found,
+                          find: shown.find.trim(),
+                          look: look,
+                        )
+                      : _DecisionList(
+                          decisions: decisions,
+                          shown: shown,
+                          views: views,
+                          look: look,
+                        ),
+                ),
               ),
             ),
           );
@@ -592,6 +599,33 @@ class _DecisionList extends ConsumerWidget {
           settled: (settled) => _byTopic(settled, row, shown, views, look.now),
         ),
       ],
+    );
+  }
+}
+
+/// [child], a list of the decisions, once they've come, while it [waits]
+/// on them; until then Ruddr's face, once they've been on their way a
+/// while, and no line that nothing waits on you before the server knows
+/// (loading.md).
+class _DecisionsIn extends ConsumerWidget {
+  const _DecisionsIn({required this.waits, required this.child});
+
+  final bool waits;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final read = ref.watch(decisionsProvider.select(readingOf));
+    return WaitsFor(
+      wait: waits
+          ? waitOf(
+              read,
+              reading: 'Reading the decisions',
+              failed: "Couldn't read the decisions",
+              again: () => ref.invalidate(decisionsProvider),
+            )
+          : null,
+      builder: (_) => child,
     );
   }
 }
