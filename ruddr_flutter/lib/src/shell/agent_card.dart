@@ -7,6 +7,7 @@ import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/chips.dart';
+import '../widgets/fold.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/popover.dart';
 import '../widgets/section_label.dart';
@@ -16,6 +17,7 @@ import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
 import 'kept_asks.dart';
 import 'new_chat.dart';
+import 'role_menu.dart';
 
 // The agent's card (picker.md; design page 12): what it runs on lives with
 // it, out of sight until you rest on its avatar or open its card.
@@ -36,17 +38,48 @@ class KeptPicks extends KeptAsks<RunsOn> {
   );
 }
 
+/// The role you gave each chat, kept from your pick until the server
+/// answers ([KeptAsks]): the card's role row marks it at once (L215).
+final keptRolesProvider = NotifierProvider<KeptRoles, Map<ChatId, TakenRole>>(
+  KeptRoles.new,
+);
+
+class KeptRoles extends KeptAsks<TakenRole> {
+  /// Gives [chat] [role], a role's name or null for none
+  /// ([Backend.setRole]): its agent takes it at its next idle moment, or as
+  /// it resumes; its own role again calls off one waiting.
+  void give(ChatId chat, String? role) => ask(
+    chat,
+    TakenRole(role),
+    () => ref.read(backendProvider).setRole(chat, role),
+    doing: 'while giving a chat a role',
+  );
+}
+
 /// What resting on [chat]'s avatar says (design page 12): its role, its
 /// agent and what it runs on, `coordinator · Claude · Opus · max`; while a
 /// pick waits, what comes and when, then what runs until then, `Opus · high
 /// from its next turn · Opus · max until then`, or from its resume, paused.
+/// A role that waits says itself the same way, before what it runs on when
+/// both wait (L215): `reviewer · Opus · high from its next turn ·
+/// coordinator · Opus · max until then`, no role as `no role`.
 String agentTip(Chat chat) {
   final runsOn = chat.runsOn;
-  if (chat.pick case final pick?) {
+  if (chat.pickWaits) {
     final from = chat.paused ? 'from its resume' : 'from its next turn';
+    final taken = chat.takesRole;
+    final pick = chat.pick;
+    final comes = [
+      if (taken != null) taken.role ?? 'no role',
+      if (pick != null) pick.label,
+    ].join(' · ');
+    final until = [
+      if (taken != null) chat.role ?? 'no role',
+      if (pick != null && runsOn != null) runsOn.label,
+    ];
     return [
-      '${pick.label} $from',
-      if (runsOn != null) '${runsOn.label} until then',
+      '$comes $from',
+      if (until.isNotEmpty) '${until.join(' · ')} until then',
     ].join(' · ');
   }
   return [
@@ -104,6 +137,9 @@ class AgentAvatar extends ConsumerWidget {
       waits: true,
       ring: ring,
     );
+    // The roles its card offers, read while its avatar shows, so that its
+    // card opens with them whole (L215).
+    ref.watch(rolesToTakeProvider(chat.projectId));
     final tip = agentTip(chat);
     Widget tipped(Widget child) => FormFactor.of(context) == FormFactor.phone
         ? child
@@ -190,11 +226,11 @@ class _AvatarButtonState extends State<_AvatarButton> {
   }
 }
 
-/// [chat]'s agent's card (design page 12, `.ag`): who it is, then its models
-/// and its efforts as two rows, the ones it runs on marked, or the pick
-/// that waits; a click on either picks it, and the card stays open for the
-/// other (picker.md). Its foot says when a pick counts. On the phone, in its
-/// sheet, its rows are as tall as a thumb wants.
+/// [chat]'s agent's card (design page 12, `.ag`): who it is, then its
+/// roles, its models and its efforts as three rows (L215), the ones it runs
+/// on marked, or the pick that waits; a click on any picks it, and the card
+/// stays open for the others (picker.md). Its foot says when a pick counts.
+/// On the phone, in its sheet, its rows are as tall as a thumb wants.
 class AgentCard extends ConsumerWidget {
   const AgentCard({super.key, required this.chat});
 
@@ -210,6 +246,16 @@ class AgentCard extends ConsumerWidget {
     final lists = row == null ? null : _listsOf(ref, row.kind);
     final kept = ref.watch(keptPicksProvider.select((kept) => kept[chat]));
     final shown = kept ?? row?.pick ?? row?.runsOn;
+    // The roles it can be given, and the one marked: what you picked, or
+    // what waits, else its own (L215).
+    final roles = row == null
+        ? null
+        : ref.watch(rolesToTakeProvider(row.projectId)).value;
+    final keptRole = ref.watch(keptRolesProvider.select((kept) => kept[chat]));
+    final role = switch (keptRole ?? row?.takesRole) {
+      final taken? => taken.role,
+      null => row?.role,
+    };
     final palette = Palette.of(context);
     // When a pick counts (picker.md, When a pick applies).
     final when = (row?.paused ?? false) ? 'its resume' : 'its next turn';
@@ -269,6 +315,17 @@ class AgentCard extends ConsumerWidget {
               ),
             ),
           ),
+        // Its roles open in once they're read (L215).
+        Fold(
+          child: roles == null
+              ? null
+              : RoleRow(
+                  roles: rolesToGive(roles),
+                  chosen: role,
+                  onChosen: (picked) =>
+                      ref.read(keptRolesProvider.notifier).give(chat, picked),
+                ),
+        ),
         if (lists != null && shown != null)
           RunsOnRows(
             lists: lists,
@@ -291,6 +348,50 @@ class AgentCard extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// An agent card's first row (picker.md, *The card has three rows*; L215):
+/// the [roles] its chat can be given ([rolesToGive]), each by its label,
+/// No role for null, [chosen] marked: its role, or the one that waits. It
+/// draws as the models' row does ([RunsOnRows]), wrapping when they don't
+/// fit, and a click on another gives it ([onChosen]).
+class RoleRow extends StatelessWidget {
+  const RoleRow({
+    super.key,
+    required this.roles,
+    required this.chosen,
+    required this.onChosen,
+  });
+
+  final List<String?> roles;
+
+  /// The role marked, by its name; null for No role.
+  final String? chosen;
+
+  final ValueChanged<String?> onChosen;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SectionLabel('Role', padding: RunsOnRows.labelPadding(context)),
+      Padding(
+        padding: RunsOnRows.tabsPadding(context),
+        child: Tabs<String?>(
+          values: roles,
+          chosen: chosen,
+          labelOf: roleLabelOf,
+          onChosen: (picked) {
+            if (picked != chosen) onChosen(picked);
+          },
+          fill: true,
+          wraps: true,
+          height: Popover.inSheet(context) ? SheetSizes.tabs : 24,
+        ),
+      ),
+    ],
+  );
 }
 
 /// An agent card's rows (design page 12, `.pk-l` and `.pk-e`): [lists]'

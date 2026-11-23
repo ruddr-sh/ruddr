@@ -752,7 +752,7 @@ class StripRow extends HookConsumerWidget {
                           // pick comes to wait, and folds as it applies.
                           Fold(
                             axis: Axis.horizontal,
-                            child: member.pick == null
+                            child: !member.pickWaits
                                 ? null
                                 : const Padding(
                                     padding: EdgeInsets.only(right: 6),

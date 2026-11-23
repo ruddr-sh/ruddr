@@ -248,16 +248,19 @@ void main() {
 
       testWidgets(
         "when the app bar's avatar is tapped, "
-        "then its two rows of tabs are a sheet's tabs tall, a sheet's side in from its edges.",
+        "then its models' and efforts' rows of tabs are a sheet's tabs tall, a sheet's side in from its edges.",
         (tester) async {
           await openPicker(tester);
 
           final sheet = tester.getRect(find.byType(AgentCard));
-          Finder inCard(Type type) => find.descendant(
-            of: find.byType(AgentCard),
-            matching: find.byType(type),
-          );
-          final rows = tester.widgetList(inCard(Tabs<String?>)).toList();
+          final rows = tester
+              .widgetList(
+                find.descendant(
+                  of: find.byType(RunsOnRows),
+                  matching: find.byType(Tabs<String?>),
+                ),
+              )
+              .toList();
           expect(
             [
               for (final row in rows)

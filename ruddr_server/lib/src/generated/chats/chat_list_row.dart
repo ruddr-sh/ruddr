@@ -19,6 +19,7 @@ import '../agents/approval_request.dart' as _icl7p5qt;
 import '../agents/coming_in.dart' as _i9s76aw9;
 import '../agents/runs_on.dart' as _iqoq7scq;
 import '../chats/interruption.dart' as _ihnyul6m;
+import '../chats/taken_role.dart' as _ip9uheh9;
 import '../team/team_member.dart' as _i293g6mk;
 import '../threads/chat_thread.dart' as _i9mwe651;
 
@@ -68,6 +69,7 @@ abstract class ChatListRow
     this.role,
     this.runsOn,
     this.pick,
+    this.takesRole,
     this.newsThread,
     this.comingIn,
     this.archivedAt,
@@ -117,6 +119,7 @@ abstract class ChatListRow
     String? role,
     _iqoq7scq.RunsOn? runsOn,
     _iqoq7scq.RunsOn? pick,
+    _ip9uheh9.TakenRole? takesRole,
     _i9mwe651.ChatThread? newsThread,
     _i9s76aw9.ComingIn? comingIn,
     DateTime? archivedAt,
@@ -243,6 +246,11 @@ abstract class ChatListRow
           ? null
           : _i9eg9cwp.Protocol().deserialize<_iqoq7scq.RunsOn>(
               jsonSerialization['pick'],
+            ),
+      takesRole: jsonSerialization['takesRole'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_ip9uheh9.TakenRole>(
+              jsonSerialization['takesRole'],
             ),
       newsThread: jsonSerialization['newsThread'] == null
           ? null
@@ -433,6 +441,11 @@ abstract class ChatListRow
   /// or its resume; null with none waiting.
   _iqoq7scq.RunsOn? pick;
 
+  /// The role you gave it that waits for its agent's next launch (S133;
+  /// Chat.takesRole): at its idle moment, or its resume; its role null
+  /// for no role. Null with none waiting (L215).
+  _ip9uheh9.TakenRole? takesRole;
+
   /// The thread whose news the row's line names until you read it (S94;
   /// threads.md, The list's dot): the latest with a message of its
   /// agent's you haven't read, in a thread you wrote in or one its agent
@@ -511,6 +524,7 @@ abstract class ChatListRow
     String? role,
     _iqoq7scq.RunsOn? runsOn = const _UndefinedChatListRow$runsOn(),
     _iqoq7scq.RunsOn? pick = const _UndefinedChatListRow$runsOn(),
+    _ip9uheh9.TakenRole? takesRole = const _UndefinedChatListRow$takesRole(),
     _i9mwe651.ChatThread? newsThread = const _UndefinedChatListRow$newsThread(),
     _i9s76aw9.ComingIn? comingIn,
     DateTime? archivedAt = const _is.$UndefinedDateTime(),
@@ -566,6 +580,7 @@ abstract class ChatListRow
       if (role != null) 'role': role,
       if (runsOn != null) 'runsOn': runsOn?.toJson(),
       if (pick != null) 'pick': pick?.toJson(),
+      if (takesRole != null) 'takesRole': takesRole?.toJson(),
       if (newsThread != null) 'newsThread': newsThread?.toJson(),
       if (comingIn != null) 'comingIn': comingIn?.toJson(),
       if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
@@ -622,6 +637,7 @@ abstract class ChatListRow
       if (role != null) 'role': role,
       if (runsOn != null) 'runsOn': runsOn?.toJsonForProtocol(),
       if (pick != null) 'pick': pick?.toJsonForProtocol(),
+      if (takesRole != null) 'takesRole': takesRole?.toJsonForProtocol(),
       if (newsThread != null) 'newsThread': newsThread?.toJsonForProtocol(),
       if (comingIn != null) 'comingIn': comingIn?.toJson(),
       if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
@@ -647,6 +663,11 @@ class _UndefinedChatListRow$status extends _is.UndefinedSentinel
 class _UndefinedChatListRow$runsOn extends _is.UndefinedSentinel
     implements _iqoq7scq.RunsOn {
   const _UndefinedChatListRow$runsOn();
+}
+
+class _UndefinedChatListRow$takesRole extends _is.UndefinedSentinel
+    implements _ip9uheh9.TakenRole {
+  const _UndefinedChatListRow$takesRole();
 }
 
 class _UndefinedChatListRow$newsThread extends _is.UndefinedSentinel
@@ -702,6 +723,7 @@ class _ChatListRowImpl extends ChatListRow {
     String? role,
     _iqoq7scq.RunsOn? runsOn,
     _iqoq7scq.RunsOn? pick,
+    _ip9uheh9.TakenRole? takesRole,
     _i9mwe651.ChatThread? newsThread,
     _i9s76aw9.ComingIn? comingIn,
     DateTime? archivedAt,
@@ -749,6 +771,7 @@ class _ChatListRowImpl extends ChatListRow {
          role: role,
          runsOn: runsOn,
          pick: pick,
+         takesRole: takesRole,
          newsThread: newsThread,
          comingIn: comingIn,
          archivedAt: archivedAt,
@@ -803,6 +826,7 @@ class _ChatListRowImpl extends ChatListRow {
     Object? role = _Undefined,
     _iqoq7scq.RunsOn? runsOn = const _UndefinedChatListRow$runsOn(),
     _iqoq7scq.RunsOn? pick = const _UndefinedChatListRow$runsOn(),
+    _ip9uheh9.TakenRole? takesRole = const _UndefinedChatListRow$takesRole(),
     _i9mwe651.ChatThread? newsThread = const _UndefinedChatListRow$newsThread(),
     Object? comingIn = _Undefined,
     DateTime? archivedAt = const _is.$UndefinedDateTime(),
@@ -886,6 +910,9 @@ class _ChatListRowImpl extends ChatListRow {
           ? this.runsOn?.copyWith()
           : runsOn,
       pick: pick is _is.UndefinedSentinel ? this.pick?.copyWith() : pick,
+      takesRole: takesRole is _is.UndefinedSentinel
+          ? this.takesRole?.copyWith()
+          : takesRole,
       newsThread: newsThread is _is.UndefinedSentinel
           ? this.newsThread?.copyWith()
           : newsThread,

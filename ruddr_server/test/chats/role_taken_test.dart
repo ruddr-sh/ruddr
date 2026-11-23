@@ -58,8 +58,10 @@ void main() {
 
           group('when you give it the coordinator role, and then its turn ends,', () {
             late List<Object?> meanwhile;
+            late ChatListRow? listedMeanwhile;
             late List<String> resumed;
             late Chat after;
+            late ChatListRow? listedAfter;
 
             setUpAll(() async {
               await world.agents.setRole(old.chatId, 'coordinator');
@@ -69,6 +71,10 @@ void main() {
                 waiting.takesRole?.role,
                 world.runsOf(old.chatId).length,
               ];
+              await until(
+                () => world.list.rowOf(old.chatId)?.takesRole != null,
+              );
+              listedMeanwhile = world.list.rowOf(old.chatId);
               await world.status(old.id, 'done');
               await until(
                 () =>
@@ -78,7 +84,31 @@ void main() {
               );
               resumed = world.runsOf(old.chatId).last;
               after = world.chatOf(old.chatId);
+              await until(
+                () => world.list.rowOf(old.chatId)?.role == 'coordinator',
+              );
+              listedAfter = world.list.rowOf(old.chatId);
             });
+
+            test(
+              'then while its turn runs, its row in the chat list carries the coordinator role waiting, in no role still.',
+              () {
+                expect(
+                  (listedMeanwhile?.role, listedMeanwhile?.takesRole?.role),
+                  (null, 'coordinator'),
+                );
+              },
+            );
+
+            test(
+              'then once it\'s back, its row in the chat list is in the coordinator role, none waiting.',
+              () {
+                expect(
+                  (listedAfter?.role, listedAfter?.takesRole),
+                  ('coordinator', null),
+                );
+              },
+            );
 
             test(
               'then while its turn runs, it runs on in no role, the coordinator role waiting on its row.',

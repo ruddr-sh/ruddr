@@ -185,6 +185,7 @@ class Tabs<T> extends StatelessWidget {
     required this.labelOf,
     required this.onChosen,
     this.fill = false,
+    this.wraps = false,
     this.height = 24,
     this.compact = false,
     this.tileOf,
@@ -197,6 +198,11 @@ class Tabs<T> extends StatelessWidget {
 
   /// Whether they fill the row, each as wide.
   final bool fill;
+
+  /// Whether, [fill]ing, they wrap when one row can't hold each as wide
+  /// with its label whole, each as wide as its label, the chosen one
+  /// raised, as an agent's card's roles do (L215).
+  final bool wraps;
 
   /// How tall each is: 24, or 36 for the thumb, as in the phone's sheet.
   final double height;
@@ -288,6 +294,19 @@ class Tabs<T> extends StatelessWidget {
                 final width =
                     (room.maxWidth - _gap * (values.length - 1)) /
                     values.length;
+                if (wraps &&
+                    values.any((value) => _widthOf(context, value) > width)) {
+                  return Wrap(
+                    spacing: _gap,
+                    runSpacing: _gap,
+                    children: [
+                      for (final value in values)
+                        IntrinsicWidth(
+                          child: _tab(context, value, raised: true),
+                        ),
+                    ],
+                  );
+                }
                 final at = values.indexOf(chosen);
                 return SizedBox(
                   height: height,
@@ -393,6 +412,33 @@ class Tabs<T> extends StatelessWidget {
     ),
   );
 
+  /// How wide [value]'s tab is with its label whole: its words, in its
+  /// label's style, and the room at their sides.
+  double _widthOf(BuildContext context, T value) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: labelOf(value),
+        style: DefaultTextStyle.of(context).style.merge(_labelStyle()),
+      ),
+      maxLines: 1,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width + _sides * 2;
+    painter.dispose();
+    return width;
+  }
+
+  /// The room at a tab's label's sides: less, tall, in the phone's sheet.
+  double get _sides => height > 24 ? 6 : 10;
+
+  /// A tab's label's style, but for its colour.
+  TextStyle _labelStyle() => TextStyle(
+    fontSize: height > 24 ? FontSizes.m : FontSizes.s,
+    fontWeight: FontWeight.w500,
+    height: 1,
+  );
+
   /// [value]'s tab: its label, and, [raised], the raised ground fading in
   /// under it while it is chosen.
   Widget _tab(BuildContext context, T value, {required bool raised}) {
@@ -414,9 +460,7 @@ class Tabs<T> extends StatelessWidget {
                   height: height,
                   // Tall, in the phone's sheet, its words take the room a
                   // thumb's five tabs leave them (page 21's `.sh .tabs`).
-                  padding: EdgeInsets.symmetric(
-                    horizontal: height > 24 ? 6 : 10,
-                  ),
+                  padding: EdgeInsets.symmetric(horizontal: _sides),
                   alignment: Alignment.center,
                   decoration: raised
                       ? BoxDecoration(
@@ -441,10 +485,7 @@ class Tabs<T> extends StatelessWidget {
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: height > 24 ? FontSizes.m : FontSizes.s,
-                      fontWeight: FontWeight.w500,
-                      height: 1,
+                    style: _labelStyle().copyWith(
                       color: Color.lerp(palette.ink2, palette.ink, t),
                     ),
                   ),

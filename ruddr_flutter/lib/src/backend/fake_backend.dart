@@ -2307,36 +2307,33 @@ class FakeBackend implements Backend {
   /// What the server says to each next role given, refusing it, in order.
   final roleRefusals = <String>[];
 
-  /// The role each chat takes as its agent next relaunches, as the server
-  /// keeps it on its row (S133's takesRole): a role's name, or null for
-  /// none.
-  final _takesRole = <ChatId, String?>{};
-
   /// As the server does: one refused changes nothing; its own role again
-  /// calls off one waiting; another waits for [relaunchInRole].
+  /// calls off one waiting; another waits on its row ([Chat.takesRole];
+  /// S133, L215) for [relaunchInRole].
   @override
   Future<void> setRole(ChatId chat, String? role) async {
     rolesGiven.add((chat, role));
     if (roleRefusals.isNotEmpty) throw Refused(roleRefusals.removeAt(0));
-    final row = _chats.where((each) => each.id == chat).firstOrNull;
-    if (row == null) return;
-    if (role == row.role) {
-      _takesRole.remove(chat);
-    } else {
-      _takesRole[chat] = role;
-    }
+    chats = [
+      for (final each in _chats)
+        each.id == chat
+            ? each.copyWith(
+                takesRole: role == each.role ? null : TakenRole(role),
+              )
+            : each,
+    ];
   }
 
   /// Relaunches [chat]'s agent in the role it was given, as its next idle
-  /// moment, or its resume, does on the server: its row names it from then.
-  void relaunchInRole(ChatId chat) {
-    if (!_takesRole.containsKey(chat)) return;
-    final role = _takesRole.remove(chat);
-    chats = [
-      for (final each in _chats)
-        each.id == chat ? each.copyWith(role: role) : each,
-    ];
-  }
+  /// moment, or its resume, does on the server: its row names it from then,
+  /// none waiting.
+  void relaunchInRole(ChatId chat) => chats = [
+    for (final each in _chats)
+      if (each.takesRole case final taken? when each.id == chat)
+        each.copyWith(role: taken.role, takesRole: null)
+      else
+        each,
+  ];
 
   /// Each chat whose agent was asked to compact, in order.
   final compacted = <ChatId>[];

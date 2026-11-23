@@ -168,6 +168,11 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
     role: row.role,
     runsOn: runsOnOf(row.runsOn),
     pick: runsOnOf(row.pick),
+    // The role you gave it that waits for its next launch (L215).
+    takesRole: switch (row.takesRole) {
+      final taken? => TakenRole(taken.role),
+      null => null,
+    },
     // Archived, at the list's foot until Reopen (S101).
     archivedAt: row.archivedAt,
     // Whether its record holds an artifact, for its Pages door with no

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/role.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
 
@@ -156,6 +157,75 @@ Future<void> drawStrip(WidgetTester tester, Brightness brightness) async {
   await tester.pump(motionLimit);
   await tester.pump();
 }
+
+/// Design pages' card open with your roles coordinator, implementer and
+/// reviewer in its first row (L215).
+Future<void> drawRoles(WidgetTester tester, Brightness brightness) async {
+  await startDesk(
+    tester,
+    brightness,
+    PickerPage.backend(PickerPage.designPages)..roleFiles = threeRoles,
+  );
+  await openCard(tester);
+}
+
+/// Design pages' card open with seven roles, more than one row holds whole,
+/// so that they wrap (L215).
+Future<void> drawManyRoles(WidgetTester tester, Brightness brightness) async {
+  await startDesk(
+    tester,
+    brightness,
+    PickerPage.backend(PickerPage.designPages)..roleFiles = sevenRoles,
+  );
+  await openCard(tester);
+}
+
+/// At work, Reviewer picked in its card: the ring, and the tip saying the
+/// role that comes (L215).
+Future<void> drawRoleWait(WidgetTester tester, Brightness brightness) async {
+  await startDesk(
+    tester,
+    brightness,
+    PickerPage.backend(PickerPage.working)..roleFiles = threeRoles,
+  );
+  await openCard(tester);
+  await pick(tester, 'Reviewer');
+  await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await restOn(tester, agentAvatar);
+}
+
+/// Its card risen as a sheet on the phone, with your roles coordinator,
+/// implementer and reviewer in its first row (L215).
+Future<void> drawPhoneRoles(WidgetTester tester, Brightness brightness) async {
+  setSystemBrightness(tester, brightness);
+  setWindowSize(tester, phoneScreen);
+  await pumpApp(
+    tester,
+    backend: PickerPage.backend(PickerPage.designPages)..roleFiles = threeRoles,
+    clock: drawingClock(PickerPage.now),
+  );
+  await tester.tap(find.text('Design pages · herdr'));
+  await settle(tester);
+  await openSheet(tester);
+}
+
+/// Your roles coordinator, implementer and reviewer.
+const threeRoles = [
+  Role(name: 'coordinator', agent: AgentKind.claude),
+  Role(name: 'implementer', agent: AgentKind.claude),
+  Role(name: 'reviewer', agent: AgentKind.codex),
+];
+
+/// Seven roles, as a team that splits its implementers has.
+const sevenRoles = [
+  ...threeRoles,
+  Role(name: 'navigator', agent: AgentKind.claude),
+  Role(name: 'app-implementer', agent: AgentKind.claude),
+  Role(name: 'server-implementer', agent: AgentKind.claude),
+  Role(name: 'light-implementer', agent: AgentKind.claude),
+];
 
 void main() {
   testWidgets('Given the picker at rest in the light theme, '
@@ -377,4 +447,90 @@ void main() {
 
     expect(size, desktopDrawing);
   });
+
+  testWidgets("Given the picker's card with your roles in the light theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawRoles(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'picker-roles.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given the picker's card with your roles in the dark theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawRoles(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'picker-roles.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given the picker's card with seven roles in the light theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawManyRoles(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'picker-roles-many.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given the picker's card with seven roles in the dark theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawManyRoles(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'picker-roles-many.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given a role waiting in the light theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawRoleWait(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'picker-role-wait.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given a role waiting in the dark theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawRoleWait(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'picker-role-wait.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets(
+    "Given the agent's sheet with your roles on the phone in the light theme, "
+    'when the window is captured, '
+    "then the capture is the size of the phone's screen.",
+    (tester) async {
+      await drawPhoneRoles(tester, Brightness.light);
+
+      final size = await captureWindow(tester, 'picker-phone-roles.light');
+
+      expect(size, phoneScreen);
+    },
+  );
+
+  testWidgets(
+    "Given the agent's sheet with your roles on the phone in the dark theme, "
+    'when the window is captured, '
+    "then the capture is the size of the phone's screen.",
+    (tester) async {
+      await drawPhoneRoles(tester, Brightness.dark);
+
+      final size = await captureWindow(tester, 'picker-phone-roles.dark');
+
+      expect(size, phoneScreen);
+    },
+  );
 }

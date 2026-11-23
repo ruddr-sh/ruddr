@@ -49,7 +49,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          'New thread, New page, Rename, Role…, Save as a template…, Start fresh, Review its work, Terminal, Pause, —, Archive, Delete…',
+          'New thread, New page, Rename, Save as a template…, Start fresh, Review its work, Terminal, Pause, —, Archive, Delete…',
         );
       });
 
@@ -83,7 +83,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          'New thread, New page, Rename, Role…, Save as a template…, Start fresh, Review its work, Resume, —, Archive, Delete…',
+          'New thread, New page, Rename, Save as a template…, Start fresh, Review its work, Resume, —, Archive, Delete…',
         );
       });
     },

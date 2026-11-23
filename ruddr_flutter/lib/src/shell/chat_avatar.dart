@@ -73,7 +73,8 @@ class ChatAvatar extends HookConsumerWidget {
   final bool need;
 
   /// Whether, without [dot] or [need], it carries the ring of a pick that
-  /// waits ([Chat.pick]), which fades in and out with it.
+  /// waits ([Chat.pickWaits]): what it runs on, or its role; it fades in
+  /// and out with it.
   final bool waits;
 
   /// The ground it sits on (app.css's `--ring`).
@@ -107,7 +108,7 @@ class ChatAvatar extends HookConsumerWidget {
           width: 10,
           height: 10,
           child: ShownFade(
-            shown: chat.pick != null,
+            shown: chat.pickWaits,
             child: PickRing(ground: ground),
           ),
         ),

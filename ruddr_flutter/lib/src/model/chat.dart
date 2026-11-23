@@ -88,6 +88,25 @@ class RunsOn {
   String toString() => 'RunsOn($label)';
 }
 
+/// A role you gave a chat that waits for its agent's next launch (S133;
+/// picker.md, *When a pick applies*; L215): at its idle moment, or its
+/// resume. Its [role] is the role's name, or null for no role.
+@immutable
+class TakenRole {
+  const TakenRole(this.role);
+
+  final String? role;
+
+  @override
+  bool operator ==(Object other) => other is TakenRole && other.role == role;
+
+  @override
+  int get hashCode => role.hashCode;
+
+  @override
+  String toString() => 'TakenRole(${role ?? 'no role'})';
+}
+
 /// An agent's models and efforts, as the server lists them (picker.md, *The
 /// lists*): Claude's or Codex's, each in its order, each model by its name
 /// (`Opus`, `terra`), its version the server's.
@@ -437,6 +456,7 @@ class Chat {
     this.role,
     this.runsOn,
     this.pick,
+    this.takesRole,
     this.newsThread,
     this.archivedAt,
     this.comingIn,
@@ -653,6 +673,14 @@ class Chat {
   /// applies*); null with none waiting.
   final RunsOn? pick;
 
+  /// The role you gave it that waits for its agent's next launch, at its
+  /// idle moment or its resume (S133; L215); null with none waiting.
+  final TakenRole? takesRole;
+
+  /// Whether a pick of yours waits for it to take: what it runs on, or
+  /// its role (L215), as the ring on its avatar says.
+  bool get pickWaits => pick != null || takesRole != null;
+
   /// The thread its row's line names with its news until you read it
   /// (threads.md, *The list's dot*): the latest with a message of its
   /// agent's you haven't read, in a thread you wrote in or one its agent
@@ -802,6 +830,7 @@ class Chat {
     RunsOn? runsOn,
     Object? role = _same,
     Object? pick = _same,
+    Object? takesRole = _same,
     Object? newsThread = _same,
     Object? archivedAt = _same,
     Object? comingIn = _same,
@@ -863,6 +892,9 @@ class Chat {
     role: identical(role, _same) ? this.role : role as String?,
     runsOn: runsOn ?? this.runsOn,
     pick: identical(pick, _same) ? this.pick : pick as RunsOn?,
+    takesRole: identical(takesRole, _same)
+        ? this.takesRole
+        : takesRole as TakenRole?,
     newsThread: identical(newsThread, _same)
         ? this.newsThread
         : newsThread as ChatThread?,
@@ -917,6 +949,7 @@ class Chat {
     role: role,
     runsOn: runsOn,
     pick: pick,
+    takesRole: takesRole,
     newsThread: newsThread,
     archivedAt: archivedAt,
     comingIn: comingIn,
