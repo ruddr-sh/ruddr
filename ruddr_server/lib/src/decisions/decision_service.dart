@@ -98,6 +98,7 @@ final class DecisionService {
     this.github,
     this.languages = Languages.none,
     LanguageServers? servers,
+    this.wslDistro,
     this.folderWatch,
     Duration? mainEvery,
     Duration? pullEvery,
@@ -191,6 +192,10 @@ final class DecisionService {
   /// The languages a review's code is read in, each by its server (S116);
   /// with none, a review has no tokens, symbols, definitions or hovers.
   final Languages languages;
+
+  /// The WSL distro the server runs in (S141), which a review names beside
+  /// its folder (S184; [ReviewView.wslDistro]); null outside WSL.
+  final String? wslDistro;
 
   /// The language servers the reviews ask, and Files with them (S161):
   /// one pool, stopped as the reviews close; [languages]' own unless given,

@@ -35,3 +35,12 @@ fields:
   files: List<ReviewFile>
   ### Its commits, oldest first.
   commits: List<ReviewCommit>
+  ### Where its code lives on disk (S184), for Open in VS Code: the full
+  ### path its files' paths run from, a chat's or a team's folder, the one
+  ### it started in, or a PR's worktree at its head. Null when that folder
+  ### isn't on disk, and from a server before it.
+  path: String?
+  ### The WSL distro the server runs in, so that Open in VS Code on
+  ### Windows reaches [path] there, as [FilesFile.wslDistro] does (S141);
+  ### null outside WSL, with no [path], and from a server before it.
+  wslDistro: String?

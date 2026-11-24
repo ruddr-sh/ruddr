@@ -106,6 +106,7 @@ final class DecisionWorld {
     String? directory,
     Future<void> Function()? recordedLinesWait,
     LanguageServer Function(Language language, String root)? serve,
+    String? wslDistro,
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
@@ -154,7 +155,8 @@ final class DecisionWorld {
             watch,
           )
           .._pictures = pictures
-          .._serve = serve;
+          .._serve = serve
+          .._wslDistro = wslDistro;
     world.decisions = await world._decisionsOn(
       decisionSessions ?? <T>(action) => action(sessionBuilder.build()),
     );
@@ -198,6 +200,9 @@ final class DecisionWorld {
 
   /// What makes its language servers, when given (S172).
   LanguageServer Function(Language language, String root)? _serve;
+
+  /// The WSL distro its server runs in, as the reviews name it (S184).
+  String? _wslDistro;
   final String _git;
   final Map<String, String> _gitEnvironment;
   final FolderWatch? _watch;
@@ -232,6 +237,7 @@ final class DecisionWorld {
         null => null,
       },
       folderWatch: _watch,
+      wslDistro: _wslDistro,
       now: _now,
       log: logLines.add,
     );

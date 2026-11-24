@@ -65,7 +65,7 @@ void main() {
     };
 
     group(
-      'Given the PR acme/rocket-sled#7, "Tune the sled\'s brakes", whose one commit "feat: Tune the brakes" by Sled Maker changes line 2 of lib/sled.dart, on GitHub as gh reads it and in its repository,',
+      'Given the PR acme/rocket-sled#7, "Tune the sled\'s brakes", whose one commit "feat: Tune the brakes" by Sled Maker changes line 2 of lib/sled.dart, on GitHub as gh reads it and in its repository, the server in WSL distro "Ubuntu-24.04",',
       () {
         late DecisionWorld world;
         late FakeGitHub github;
@@ -124,6 +124,7 @@ void main() {
               now: DateTime.now,
               log: <String>[],
             ),
+            wslDistro: 'Ubuntu-24.04',
           );
           first = await world.coordinatorOf('desk');
         });
@@ -133,6 +134,7 @@ void main() {
           () {
             late String line;
             late ReviewView view;
+            late String worktree;
             late String worktreeHead;
             late String worktreeSled;
 
@@ -140,7 +142,7 @@ void main() {
               line = await world.reviews.openFor(first.token, url);
               final page = (await world.pageRowsOf(first)).single;
               view = (await world.reviewViewing(page.id!)).first.view!;
-              final worktree =
+              worktree =
                   '${world.directory}/reviews/github.com/acme/rocket-sled/'
                   '.ruddr/review-pr-rocket-sled-7';
               worktreeHead = await gitIn(worktree, ['rev-parse', 'HEAD']);
@@ -209,6 +211,13 @@ void main() {
                     numberedLines(3, replaced: {2: 'brakes 2'}),
                   ],
                 );
+              },
+            );
+
+            test(
+              'then it says its code lives in that worktree, in "Ubuntu-24.04" (S184).',
+              () {
+                expect((view.path, view.wslDistro), (worktree, 'Ubuntu-24.04'));
               },
             );
           },

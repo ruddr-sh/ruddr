@@ -37,6 +37,8 @@ abstract class ReviewView
     this.units,
     required this.files,
     required this.commits,
+    this.path,
+    this.wslDistro,
   });
 
   factory ReviewView({
@@ -52,6 +54,8 @@ abstract class ReviewView
     List<_ipug0z23.ReviewUnitView>? units,
     required List<_im9tu9vl.ReviewFile> files,
     required List<_iahb1qze.ReviewCommit> commits,
+    String? path,
+    String? wslDistro,
   }) = _ReviewViewImpl;
 
   factory ReviewView.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -82,6 +86,8 @@ abstract class ReviewView
       commits: _i9eg9cwp.Protocol().deserialize<List<_iahb1qze.ReviewCommit>>(
         jsonSerialization['commits'],
       ),
+      path: jsonSerialization['path'] as String?,
+      wslDistro: jsonSerialization['wslDistro'] as String?,
     );
   }
 
@@ -128,6 +134,17 @@ abstract class ReviewView
   /// Its commits, oldest first.
   List<_iahb1qze.ReviewCommit> commits;
 
+  /// Where its code lives on disk (S184), for Open in VS Code: the full
+  /// path its files' paths run from, a chat's or a team's folder, the one
+  /// it started in, or a PR's worktree at its head. Null when that folder
+  /// isn't on disk, and from a server before it.
+  String? path;
+
+  /// The WSL distro the server runs in, so that Open in VS Code on
+  /// Windows reaches [path] there, as [FilesFile.wslDistro] does (S141);
+  /// null outside WSL, with no [path], and from a server before it.
+  String? wslDistro;
+
   /// Returns a shallow copy of this [ReviewView]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -146,6 +163,8 @@ abstract class ReviewView
         const _is.$UndefinedList<_ipug0z23.ReviewUnitView>(),
     List<_im9tu9vl.ReviewFile>? files,
     List<_iahb1qze.ReviewCommit>? commits,
+    String? path,
+    String? wslDistro,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -164,6 +183,8 @@ abstract class ReviewView
       if (units != null) 'units': units?.toJson(valueToJson: (v) => v.toJson()),
       'files': files.toJson(valueToJson: (v) => v.toJson()),
       'commits': commits.toJson(valueToJson: (v) => v.toJson()),
+      if (path != null) 'path': path,
+      if (wslDistro != null) 'wslDistro': wslDistro,
     };
   }
 
@@ -185,6 +206,8 @@ abstract class ReviewView
         'units': units?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'files': files.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'commits': commits.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (path != null) 'path': path,
+      if (wslDistro != null) 'wslDistro': wslDistro,
     };
   }
 
@@ -210,6 +233,8 @@ class _ReviewViewImpl extends ReviewView {
     List<_ipug0z23.ReviewUnitView>? units,
     required List<_im9tu9vl.ReviewFile> files,
     required List<_iahb1qze.ReviewCommit> commits,
+    String? path,
+    String? wslDistro,
   }) : super._(
          pageId: pageId,
          source: source,
@@ -223,6 +248,8 @@ class _ReviewViewImpl extends ReviewView {
          units: units,
          files: files,
          commits: commits,
+         path: path,
+         wslDistro: wslDistro,
        );
 
   /// Returns a shallow copy of this [ReviewView]
@@ -244,6 +271,8 @@ class _ReviewViewImpl extends ReviewView {
         const _is.$UndefinedList<_ipug0z23.ReviewUnitView>(),
     List<_im9tu9vl.ReviewFile>? files,
     List<_iahb1qze.ReviewCommit>? commits,
+    Object? path = _Undefined,
+    Object? wslDistro = _Undefined,
   }) {
     return ReviewView(
       pageId: pageId ?? this.pageId,
@@ -262,6 +291,8 @@ class _ReviewViewImpl extends ReviewView {
           : units,
       files: files ?? this.files.map((e0) => e0.copyWith()).toList(),
       commits: commits ?? this.commits.map((e0) => e0.copyWith()).toList(),
+      path: path is String? ? path : this.path,
+      wslDistro: wslDistro is String? ? wslDistro : this.wslDistro,
     );
   }
 }

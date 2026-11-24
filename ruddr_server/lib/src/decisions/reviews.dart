@@ -672,7 +672,7 @@ final class ReviewService {
             final read = await _readOf(pageId);
             final snapshot = ReviewEvent(
               kind: ReviewEventKind.snapshot,
-              view: read.view,
+              view: await _located(pageId, read.view),
               state: await _stateOf(pageId),
             );
             if (cancelled) return;
@@ -3901,6 +3901,7 @@ final class ReviewService {
       generated[source.key] = read.generated;
     }
     final first = sources.firstOrNull;
+    final where = await _whereOf(row);
     return _ReadReview(
       view: ReviewView(
         pageId: row.pageId,
@@ -3913,6 +3914,8 @@ final class ReviewService {
         head: first?.at ?? row.head,
         files: files,
         commits: commits,
+        path: where.path,
+        wslDistro: where.wslDistro,
         units: _unitViews(pageId),
         folders: [
           for (final source in sources)
@@ -3939,6 +3942,33 @@ final class ReviewService {
       sources: sources,
       generated: generated,
     );
+  }
+
+  /// Where review [row]'s code lives on disk now (S184; [ReviewView.path]):
+  /// the folder its files' paths run from, a chat's or a team's, the one it
+  /// started in, or a PR's worktree at its head, and the WSL distro the
+  /// server runs in; neither when that folder isn't there.
+  Future<({String? path, String? wslDistro})> _whereOf(Review row) async {
+    final folder = row.source == ReviewSource.pr ? row.worktree : row.folder;
+    if (folder == null || !await Directory(folder).exists()) {
+      return (path: null, wslDistro: null);
+    }
+    return (path: folder, wslDistro: _decisions.wslDistro);
+  }
+
+  /// [view], review [pageId]'s as last read, with where its code lives now
+  /// ([_whereOf]). A read is kept until its head moves, while its folder
+  /// can go, as a worktree removed once its work is done: so a snapshot
+  /// looks again, and copies the view only when where its code lives moved
+  /// since; a new head's view is read as it's told.
+  Future<ReviewView> _located(int pageId, ReviewView view) async {
+    final row = _rows[pageId];
+    if (row == null) return view;
+    final where = await _whereOf(row);
+    if ((view.path, view.wslDistro) == (where.path, where.wslDistro)) {
+      return view;
+    }
+    return view.copyWith(path: where.path, wslDistro: where.wslDistro);
   }
 
   /// [source]'s part of review [pageId], [row]: its files and their

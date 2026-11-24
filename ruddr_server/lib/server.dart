@@ -326,6 +326,10 @@ Future<Serverpod> run(List<String> args) async {
     agents: agents,
     log: (message) => stderr.writeln('asks: $message'),
   );
+  // The WSL distro the server runs in, found once (S141): the loop below
+  // finds WSL's disk image by it, and Files and the reviews name it for
+  // Open in VS Code (S184).
+  final wslDistro = WslDistro.find(environment);
   // In the data directory, beside the roles: the service's own folder, or
   // the checkout's for a development run (README).
   final decisions = RuddrServices.decisions = DecisionService(
@@ -350,6 +354,8 @@ Future<Serverpod> run(List<String> args) async {
     // A review's code, by its languages' servers, Dart's first (S116):
     // those this machine has, and the settings file's (S149).
     languages: thisMachine.languages,
+    // Each review names it beside its folder (S184).
+    wslDistro: wslDistro,
     // Each page version's pictures (S93), by this machine's Chromium, its
     // profile under the home folder; none without either.
     pictures: PagePictures(
@@ -375,9 +381,6 @@ Future<Serverpod> run(List<String> args) async {
     notes: projects,
     log: (message) => stderr.writeln('state: $message'),
   );
-  // The WSL distro the server runs in, found once (S141): the loop below
-  // finds WSL's disk image by it, and Files names it for Open in VS Code.
-  final wslDistro = WslDistro.find(environment);
   // Windows' figures from its own PowerShell, WSL's, and each vendor's
   // windows: Claude's from its status line's label, Codex's from its
   // rollouts, read only (§23), and both from their accounts (S145), each
