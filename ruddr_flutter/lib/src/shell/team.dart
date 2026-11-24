@@ -69,7 +69,9 @@ String teamNameOf(Chat member, [Chat? coordinator]) =>
 /// *Needs you is what blocks*); its own avatar, as the team strip draws
 /// it, shows it blocked either way. A list row's dot takes only its stop
 /// from it: an Allow? dots the row as news, until you see the chat
-/// ([rowMarkOf], L158).
+/// ([rowMarkOf], L158). With neither, [chat]'s own interruption marks it
+/// while Ruddr or its agent goes on with it on its own, not yet waiting for
+/// you ([interruptedMarks]); past its 6 hours its agent reads stopped.
 AvatarMark? teamMarkOf(Chat chat, List<Chat> members) {
   final team = [
     chat,
@@ -81,8 +83,15 @@ AvatarMark? teamMarkOf(Chat chat, List<Chat> members) {
     return AvatarMark.stop;
   }
   if (team.any((each) => each.approvals.isNotEmpty)) return AvatarMark.need;
+  if (interruptedMarks(chat)) return AvatarMark.interrupted;
   return null;
 }
+
+/// Whether [chat]'s avatar wears the interrupted dot (agents.md, *Its
+/// mark*; L217): its agent's turn ended short and waits for its next try
+/// ([Chat.interrupted]), which Ruddr or the agent takes on its own, not yet
+/// past its 6 hours, when it waits for you.
+bool interruptedMarks(Chat chat) => chat.interrupted?.waitsForYou == false;
 
 /// A paused member's step in its team's strip (the shell page, pauseone,
 /// note 2): since when, at its time today, then yesterday, then its date.

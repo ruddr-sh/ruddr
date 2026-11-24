@@ -15,7 +15,9 @@ import 'time.dart';
 /// row's name is bold beside it: a stop in its team, once it reaches you,
 /// for as long as its agent is stopped, then what came since you last saw
 /// the chat that needs you, an Allow? among it ([newsIn]), which seeing
-/// the chat clears whatever still waits (L158); null when none.
+/// the chat clears whatever still waits (L158); then its agent's
+/// interruption, while it goes on by itself ([interruptedMarks], L217);
+/// null when none.
 AvatarMark? rowMarkOf(WidgetRef ref, Chat chat) {
   final stopped =
       (chat.members.isEmpty
@@ -28,7 +30,8 @@ AvatarMark? rowMarkOf(WidgetRef ref, Chat chat) {
             )) ==
       AvatarMark.stop;
   if (stopped) return AvatarMark.stop;
-  return ref.watch(chatNewsProvider(chat.id)) ? AvatarMark.need : null;
+  if (ref.watch(chatNewsProvider(chat.id))) return AvatarMark.need;
+  return interruptedMarks(chat) ? AvatarMark.interrupted : null;
 }
 
 /// A chat's agent as its avatar shows it: in its project's colours, moving

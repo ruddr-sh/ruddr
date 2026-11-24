@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
@@ -7,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/live_line.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/app.dart';
@@ -44,6 +46,44 @@ Finder panelButton(String label) => find.descendant(
     (widget) => widget is Button && widget.label == label,
   ),
 );
+
+/// Design pages' row in the list, by its first line.
+Finder get designPagesRow => find.ancestor(
+  of: find.text('Design pages · herdr'),
+  matching: find.byType(ChatRow),
+);
+
+/// The dot on the avatar of Design pages' row, if any.
+AvatarMark? designPagesMark(WidgetTester tester) => tester
+    .widget<Avatar>(
+      find.descendant(of: designPagesRow, matching: find.byType(Avatar)),
+    )
+    .mark;
+
+/// Whether Design pages' name stands bold on its row.
+bool designPagesBold(WidgetTester tester) {
+  FontWeight? weight;
+  tester
+      .widget<RichText>(
+        find.descendant(
+          of: designPagesRow,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is RichText &&
+                widget.text.toPlainText() == 'Design pages · herdr',
+          ),
+        ),
+      )
+      .text
+      .visitChildren((span) {
+        if (span is TextSpan && span.text == 'Design pages ') {
+          weight = span.style?.fontWeight;
+          return false;
+        }
+        return true;
+      });
+  return (weight?.value ?? 400) >= FontWeight.w600.value;
+}
 
 /// A time on the page's day, 6 November 2026.
 DateTime at(int hour, int minute) => DateTime(2026, 11, 6, hour, minute);
@@ -230,6 +270,99 @@ void main() {
         (latest: 1, interrupted: 0),
       );
     });
+
+    testWidgets(
+      'when its turn ends short on a lost connection, its next try at 14:40, '
+      "then its row's avatar wears the interrupted dot, its name not bold beside it.",
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+
+        backend.endsShort(
+          ChatState.designPages.id,
+          Interruption(
+            cause: InterruptionCause.connection,
+            since: at(14, 20),
+            nextTryAt: at(14, 40),
+          ),
+        );
+        await deliver(tester);
+
+        expect(
+          (mark: designPagesMark(tester), bold: designPagesBold(tester)),
+          (mark: AvatarMark.interrupted, bold: false),
+        );
+      },
+    );
+
+    testWidgets(
+      'when its turn ends short on a lost connection, its next try at 14:40, '
+      'and its agent works again, '
+      "then its row's avatar wears no dot.",
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        backend.endsShort(
+          ChatState.designPages.id,
+          Interruption(
+            cause: InterruptionCause.connection,
+            since: at(14, 20),
+            nextTryAt: at(14, 40),
+          ),
+        );
+        await deliver(tester);
+
+        worksAgain(backend, ChatState.designPages.id);
+        await deliver(tester);
+
+        expect(designPagesMark(tester), isNull);
+      },
+    );
+
+    testWidgets('when its turn ends short on Claude at capacity, '
+        'and Ruddr has tried it for 6 hours since 8:30, '
+        "then its row's avatar wears the stop's dot.", (tester) async {
+      await pumpApp(tester, backend: backend);
+
+      backend.endsShort(
+        ChatState.designPages.id,
+        Interruption(
+          cause: InterruptionCause.capacity,
+          since: at(8, 30),
+          attempt: 28,
+          waitsForYouSince: at(14, 30),
+        ),
+      );
+      await deliver(tester);
+
+      expect(designPagesMark(tester), AvatarMark.stop);
+    });
+
+    testWidgets(
+      'when its turn ends short on a lost connection, its next try at 14:40, '
+      'and its agent answers a message of yours at 14:35, '
+      "then its row's avatar wears the dot of what needs you.",
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        backend.endsShort(
+          ChatState.designPages.id,
+          Interruption(
+            cause: InterruptionCause.connection,
+            since: at(14, 20),
+            nextTryAt: at(14, 40),
+          ),
+        );
+        await deliver(tester);
+
+        backend.chats = [
+          for (final chat in backend.chats)
+            chat.id == ChatState.designPages.id
+                ? chat.copyWith(answeredAt: at(14, 35))
+                : chat,
+        ];
+        await deliver(tester);
+
+        expect(designPagesMark(tester), AvatarMark.need);
+      },
+    );
   });
 
   testWidgets(

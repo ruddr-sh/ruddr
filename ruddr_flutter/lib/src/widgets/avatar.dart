@@ -20,13 +20,19 @@ enum AvatarMark {
 
   /// Its agent stopped.
   stop,
+
+  /// Its agent's turn ended short, and Ruddr or the agent goes on with it
+  /// on its own (agents.md, *Auto resume*, *Its mark*; L217): nothing waits
+  /// on you, so it calls for no one.
+  interrupted,
 }
 
 /// An agent's avatar: its beam in its project's colours. A working agent's
 /// rises and falls slowly, blinks, and glances aside now and then, tilting
 /// toward its look, each on its own time, a step at a time, while the window
 /// has the focus and it is in sight (avatars.md); a quiet one fades behind a
-/// dashed ring, and a dot marks one that needs you or stopped.
+/// dashed ring, and a dot marks one that needs you, stopped, or was
+/// interrupted and goes on by itself.
 class Avatar extends StatefulWidget {
   const Avatar({
     super.key,
@@ -166,6 +172,7 @@ class _AvatarState extends State<Avatar> {
     final mark = switch (widget.mark) {
       AvatarMark.need => palette.accent,
       AvatarMark.stop => palette.negative,
+      AvatarMark.interrupted => palette.ink3,
       null => null,
     };
     final short = Motion.of(context).short;

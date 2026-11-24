@@ -13,6 +13,7 @@ import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
+import '../widgets/avatar.dart' show AvatarMark;
 import '../widgets/glide_column.dart';
 import '../widgets/line_box.dart';
 import '../widgets/pending_dim.dart';
@@ -421,9 +422,13 @@ class ChatRow extends HookConsumerWidget {
             ),
           )
         : null;
-    // While it carries its dot, whatever marks it, its name is bold beside
-    // it, and both end together.
-    final marked = rowMarkOf(ref, chat) != null;
+    // While it carries a dot that calls for you, a stop or what needs you,
+    // its name is bold beside it, and both end together; the interrupted
+    // dot calls for no one (agents.md, *Its mark*; L217).
+    final marked = switch (rowMarkOf(ref, chat)) {
+      AvatarMark.stop || AvatarMark.need => true,
+      AvatarMark.interrupted || null => false,
+    };
     final grounded = hovered.value || menuShows.value;
     final ring = rowRing(context, ground: grounded || selected);
     // A new chat's row is the open chat's already.

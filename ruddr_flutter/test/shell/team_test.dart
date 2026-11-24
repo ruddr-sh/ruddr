@@ -690,6 +690,33 @@ void main() {
   });
 
   testWidgets(
+    "Given Search's implementer, its turn ended short on a lost connection, its next try at 14:40, "
+    'when its strip opens, '
+    "then the implementer's avatar wears the interrupted dot.",
+    (tester) async {
+      await openStrip(
+        tester,
+        TeamState.search.id,
+        backend: FakeBackend(
+          chats: withMember(
+            TeamState.atRest,
+            TeamState.implementer.copyWith(
+              state: AgentState.idle,
+              interruption: Interruption(
+                cause: InterruptionCause.connection,
+                since: DateTime(2026, 11, 6, 14, 20),
+                nextTryAt: DateTime(2026, 11, 6, 14, 40),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(stripAvatarOf(tester, 'implementer').mark, AvatarMark.interrupted);
+    },
+  );
+
+  testWidgets(
     "Given Search's reviewer, whose chat ended, and its implementer, idle, "
     'when its strip opens, '
     "then the reviewer's avatar and name are faded, unlike the implementer's.",
