@@ -15,7 +15,7 @@
 #   hooks/       the agents' hooks
 #   roles/       the roles Ruddr ships (SPEC §19)
 #   team.yaml    the team's workflow (S79), when the checkout has one
-#   install.sh and uninstall.sh
+#   install.sh, uninstall.sh and restore.sh
 # An archive holds the same in a folder named ruddr. It's built beside where
 # it goes, as <folder>.part, and moved into place whole, so a failed build
 # leaves nothing.
@@ -96,7 +96,7 @@ if [ -e "$source_dir/team.yaml" ]; then
   cp -p "$source_dir/team.yaml" "$work/team.yaml" ||
     fail "copying team.yaml failed"
 fi
-for script in install.sh uninstall.sh; do
+for script in install.sh uninstall.sh restore.sh; do
   cp -p "$source_dir/tool/$script" "$work/$script" ||
     fail "copying $script failed"
 done

@@ -1,0 +1,187 @@
+#!/bin/sh
+# Puts one of Ruddr's backups in place (S176): the database and the folders
+# the server backs up every hour (lib/src/backups/backups.dart), as the
+# backup holds them, into the data folder it's in, where install.sh left it
+# beside uninstall.sh, whatever the shell that runs it holds. What it
+# replaces is set aside first, in before-restore-<UTC time>/ in the data
+# folder, and stays there for you to remove: the database with its -wal and
+# -shm, and each folder and file the backup holds. The service is stopped
+# for the swap and started again the way an install starts it. No agent
+# runs it, as no `ruddr` call does.
+#
+# The backup is unpacked and checked before anything changes: one that
+# can't be read whole, or holds no ruddr.db, changes nothing. A swap that
+# fails puts back what it set aside, each move it made undone, and starts
+# the server it stopped.
+#
+# SYSTEMCTL names another command to run, for tests.
+set -eu
+
+help() {
+  cat <<'HELP'
+usage: restore.sh <backup>.tar.gz
+
+Puts the backup in place in the data folder restore.sh is in: what it
+replaces is set aside in before-restore-<UTC time>/ there, and the service
+starts again on the backup.
+
+Around it, for your agents:
+  1. Before it, Pause all in the app, so no agent works on what it replaces.
+  2. After it, resume your agents: each resume gives its agent a token the
+     restored data knows, as one launched or resumed since the backup
+     carries a token it doesn't.
+  3. Bring in the sessions newer than the backup: their chats aren't in it.
+HELP
+}
+
+case ${1:-} in
+  -h | --help)
+    help
+    exit 0
+    ;;
+esac
+if [ $# -ne 1 ] || [ -z "$1" ]; then
+  help >&2
+  exit 2
+fi
+case $1 in
+  /*) backup=$1 ;;
+  *) backup=$(pwd)/$1 ;;
+esac
+# The data folder is the one it's in, as install.sh put it there.
+service_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+unit=ruddr-server.service
+systemctl=${SYSTEMCTL:-systemctl}
+unpacked=$service_dir/restore.new
+aside=$service_dir/before-restore-$(date -u +%Y-%m-%dT%H%M%SZ)
+database="ruddr.db ruddr.db-wal ruddr.db-shm ruddr.db-journal"
+
+# Gives up before anything changed: drops what it unpacked.
+fail() {
+  rm -rf "$unpacked"
+  printf 'restore.sh: %s; nothing changed.\n' "$1" >&2
+  exit 1
+}
+
+[ -f "$backup" ] || fail "there's no backup at $backup"
+[ -x "$service_dir/bundle/bin/main" ] ||
+  fail "$service_dir holds no installed server: run the restore.sh install.sh left in the data folder"
+[ ! -e "$aside" ] || fail "$aside is there already; run it again in a second"
+rm -rf "$unpacked"
+mkdir "$unpacked" || fail "making $unpacked failed"
+tar -xzf "$backup" -C "$unpacked" || fail "unpacking $backup failed"
+[ -f "$unpacked/ruddr.db" ] ||
+  fail "$backup is no backup of Ruddr's: it holds no ruddr.db"
+mkdir "$aside" || fail "making $aside failed"
+
+# The service, as systemd's user manager knows it, wherever its unit file
+# is. One it doesn't know is no service only once the manager answers:
+# without its bus, as in a shell with no XDG_RUNTIME_DIR, nothing is
+# swapped under a server that may run.
+stopped=""
+if "$systemctl" --user cat "$unit" > /dev/null 2>&1; then
+  if ! "$systemctl" --user stop "$unit"; then
+    rmdir "$aside"
+    fail "stopping $unit failed"
+  fi
+  stopped=1
+elif command -v "$systemctl" > /dev/null 2>&1 &&
+  ! "$systemctl" --user show-environment > /dev/null 2>&1; then
+  rmdir "$aside"
+  fail "systemd's user manager doesn't answer here, so $unit can't be stopped: run it from your own login, where systemctl --user works"
+fi
+
+# What the backup puts back, by name in the data folder: each folder and
+# file it holds beside the database.
+entries() {
+  for path in "$unpacked"/*; do
+    [ -e "$path" ] || [ -L "$path" ] || continue
+    name=${path##*/}
+    [ "$name" = ruddr.db ] || printf '%s\n' "$name"
+  done
+}
+
+# Each move the swap makes, noted before it's made: `aside <name>` for what
+# it sets aside, `in <name>` for what it brings in.
+moves=$unpacked/.moves
+
+# Moves $3 to $4, noted first as `$1 $2` in $moves.
+move() {
+  printf '%s %s\n' "$1" "$2" >> "$moves" || return 1
+  mv "$3" "$4"
+}
+
+# Sets aside what the backup replaces, then moves the backup's in: the
+# database first, its -wal and -shm with it, as the server must never read
+# another database's log.
+swap() {
+  : > "$moves" || return 1
+  for name in $database; do
+    if [ -e "$service_dir/$name" ]; then
+      move aside "$name" "$service_dir/$name" "$aside/$name" || return 1
+    fi
+  done
+  move in ruddr.db "$unpacked/ruddr.db" "$service_dir/ruddr.db" || return 1
+  entries > "$unpacked/.entries" || return 1
+  while IFS= read -r name; do
+    if [ -e "$service_dir/$name" ] || [ -L "$service_dir/$name" ]; then
+      move aside "$name" "$service_dir/$name" "$aside/$name" || return 1
+    fi
+    move in "$name" "$unpacked/$name" "$service_dir/$name" || return 1
+  done < "$unpacked/.entries"
+}
+
+# Undoes the swap's moves, the last first: what came in goes back where it
+# was unpacked, and what was set aside comes back. A move noted but never
+# made finds nothing to undo, and what it would have moved stays where it
+# is.
+put_back() {
+  [ -f "$moves" ] || return 0
+  awk '{ line[NR] = $0 } END { for (i = NR; i > 0; i--) print line[i] }' \
+    "$moves" > "$unpacked/.undo" || return 1
+  back=0
+  while IFS= read -r made; do
+    name=${made#* }
+    case $made in
+      in\ *) from=$service_dir/$name to=$unpacked/$name ;;
+      *) from=$aside/$name to=$service_dir/$name ;;
+    esac
+    [ -e "$from" ] || [ -L "$from" ] || continue
+    if [ -e "$to" ] || [ -L "$to" ]; then
+      back=1
+      continue
+    fi
+    mv "$from" "$to" || back=1
+  done < "$unpacked/.undo"
+  return "$back"
+}
+
+start() {
+  [ -n "$stopped" ] || return 0
+  "$systemctl" --user restart "$unit"
+}
+
+if ! swap; then
+  if put_back; then
+    rmdir "$aside" 2> /dev/null || :
+    rm -rf "$unpacked"
+    start || :
+    printf '%s\n' "restore.sh: putting $backup in place failed; the data is as it was." >&2
+  else
+    start || :
+    printf '%s\n' "restore.sh: putting $backup in place failed, and putting back what it replaced failed too: what it set aside is in $aside, and what it brought in from $unpacked." >&2
+  fi
+  exit 1
+fi
+rm -rf "$unpacked"
+
+if ! start; then
+  printf '%s\n' "restore.sh: $backup is in place, but starting $unit failed; what it replaced is in $aside. Start it with systemctl --user start $unit." >&2
+  exit 1
+fi
+if [ -n "$stopped" ]; then
+  printf '%s\n' "ruddr-server runs on $backup; what it replaced is in $aside"
+else
+  printf '%s\n' "$backup is in place; what it replaced is in $aside. No ruddr-server service is installed here to start."
+fi
+printf '%s\n' "Now resume your agents, and Bring in the sessions newer than the backup: restore.sh --help says why."

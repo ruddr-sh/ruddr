@@ -15,7 +15,8 @@
 # installs it. Run it again with a newer bundle to update in place: the
 # agents running keep running, and the server reconnects to them (SPEC §8.6).
 # uninstall.sh, which it leaves in the data folder, undoes it, and keeps the
-# data.
+# data; restore.sh, left beside it, puts one of the server's hourly backups
+# in place (S176).
 #
 # The data folder is the server's own, as it finds it (S137;
 # ruddr_client/lib/local_server.dart): ruddr in $XDG_DATA_HOME when that's an
@@ -30,9 +31,9 @@
 # An install cut short, killed or with the machine down, is taken up by the
 # next one, which first puts back the whole set the cut one replaced, and
 # starts it. Only once the new server runs do the agents' CLI, the
-# uninstall.sh and the roles change. The service runs with the
-# environment systemd gives it, never a shell's, so it starts no core and
-# passes no session's variables to its agents (SPEC §9.1). When this shell
+# uninstall.sh and restore.sh, and the roles change. The service runs with
+# the environment systemd gives it, never a shell's, so it starts no core
+# and passes no session's variables to its agents (SPEC §9.1). When this shell
 # sets XDG_DATA_HOME, which systemd doesn't, the unit names it, so the two
 # find the same folder; and RUDDR_DART too, the Dart a review's language
 # server runs (S116), when this shell names one.
@@ -521,13 +522,15 @@ if ! install_cli; then
 fi
 rm -rf "$stage"
 
-# The uninstall beside the database, for when the bundle is gone: whole or not
-# at all.
-if ! { cp -p "$bundle/uninstall.sh" "$service_dir/.uninstall.sh.part" &&
-  mv "$service_dir/.uninstall.sh.part" "$service_dir/uninstall.sh"; }; then
-  rm -f "$service_dir/.uninstall.sh.part"
-  printf '%s\n' "install.sh: copying uninstall.sh into $service_dir failed; the server runs. Run the install again to copy it." >&2
-fi
+# The uninstall beside the database, for when the bundle is gone, and the
+# restore of a backup (S176): each whole or not at all.
+for script in uninstall.sh restore.sh; do
+  if ! { cp -p "$bundle/$script" "$service_dir/.$script.part" &&
+    mv "$service_dir/.$script.part" "$service_dir/$script"; }; then
+    rm -f "$service_dir/.$script.part"
+    printf '%s\n' "install.sh: copying $script into $service_dir failed; the server runs. Run the install again to copy it." >&2
+  fi
+done
 
 # What each shipped role was shipped as, by its file, as roles.shipped
 # records it; nothing for one it hasn't.

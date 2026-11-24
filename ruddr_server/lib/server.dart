@@ -20,6 +20,7 @@ import 'src/agents/server_hc.dart';
 import 'src/agents/settings_file.dart';
 import 'src/approvals/approval_lines.dart';
 import 'src/approvals/approval_service.dart';
+import 'src/backups/backups.dart';
 import 'src/calls/call_service.dart';
 import 'src/calls/devices.dart';
 import 'src/calls/fcm_sender.dart';
@@ -91,11 +92,12 @@ import 'src/units/wakes.dart';
 /// Returns the started [Serverpod], whose API port is `pod.server.port`.
 Future<Serverpod> run(List<String> args) async {
   final environment = Platform.environment;
+  final installed = _runModeOf(args, environment) == 'production';
   final ThisMachine thisMachine;
   try {
     thisMachine = await ThisMachine.find(
       environment: environment,
-      installed: _runModeOf(args, environment) == 'production',
+      installed: installed,
       serverFolder: Directory.current.absolute.path,
       log: (message) => stderr.writeln('machine: $message'),
     );
@@ -733,6 +735,30 @@ Future<Serverpod> run(List<String> args) async {
     log: (message) => stderr.writeln('disk: $message'),
   );
   disk.start();
+  // Ruddr's own data, backed up every hour into Windows' local app data,
+  // outside WSL's disk, or the data folder's backups with no Windows beside
+  // it (S176). The installed server's alone: a development run's or a
+  // test's data never takes the place of yours.
+  if (pod.config.database case final SqliteDatabaseConfig database
+      when installed) {
+    void say(String message) => stderr.writeln('backups: $message');
+    final backups = Backups(
+      dataFolder: thisMachine.dataFolder,
+      database: database
+          .withResolvedLocalPath(pod.serverDirectory.path)
+          .filePath,
+      folder: () => backupFolder(
+        dataFolder: thisMachine.dataFolder,
+        onWsl: wslDistro != null,
+        windowsLocalAppData: WslDistro.localAppData,
+      ),
+      log: say,
+    );
+    unawaited(backups.start());
+    // A backup under way as the server stops ends where it is; the next
+    // start clears what it left.
+    pod.experimental.shutdownTasks.addTask('Backups', backups.close);
+  }
   // Before the chats load, whose sessions' words it takes (S98).
   await own.start();
   // Before the agents start: what waits behind a compaction an agent asked

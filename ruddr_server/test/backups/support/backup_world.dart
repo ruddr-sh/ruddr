@@ -1,0 +1,131 @@
+import 'dart:io';
+
+import 'package:sqlite3/sqlite3.dart' show OpenMode, sqlite3;
+import 'package:test/test.dart';
+
+/// A scratch folder made under [parent], the system's temporary folder
+/// unless given, and removed after the test, or the group in a
+/// `setUpAll`.
+Future<String> scratchFolder(String name, {String? parent}) async {
+  final folder = await Directory(
+    parent ?? Directory.systemTemp.path,
+  ).createTemp('$name.');
+  addTearDown(() async {
+    // A folder a test made read-only is removed all the same.
+    await Process.run('chmod', ['-R', 'u+rwx', folder.path]);
+    await folder.delete(recursive: true);
+  });
+  return folder.path;
+}
+
+/// Writes [files] in [folder], each by its path there, holding its text.
+Future<void> writeFiles(String folder, Map<String, String> files) async {
+  for (final MapEntry(key: path, value: text) in files.entries) {
+    final file = File('$folder/$path');
+    await file.parent.create(recursive: true);
+    await file.writeAsString(text);
+  }
+}
+
+/// Makes the SQLite database [path] with a table `note`, whose rows hold
+/// [notes] in turn.
+void makeDatabase(String path, List<String> notes) {
+  final db = sqlite3.open(path);
+  try {
+    db.execute('CREATE TABLE note (id INTEGER PRIMARY KEY, text TEXT)');
+    for (final note in notes) {
+      db.execute('INSERT INTO note (text) VALUES (?)', [note]);
+    }
+  } finally {
+    db.close();
+  }
+}
+
+/// The text of each row of the table [table]'s column [column] in the
+/// SQLite database [path], by its id.
+List<String> rowsOf(String path, String table, String column) {
+  final db = sqlite3.open(path, mode: OpenMode.readOnly);
+  try {
+    return [
+      for (final row in db.select(
+        'SELECT "$column" FROM "$table" ORDER BY id',
+      ))
+        '${row.values.first}',
+    ];
+  } finally {
+    db.close();
+  }
+}
+
+/// What `PRAGMA integrity_check` says of the SQLite database [path], a line
+/// each.
+List<String> integrityOf(String path) {
+  final db = sqlite3.open(path, mode: OpenMode.readOnly);
+  try {
+    return [
+      for (final row in db.select('PRAGMA integrity_check'))
+        '${row.values.first}',
+    ];
+  } finally {
+    db.close();
+  }
+}
+
+/// Every file the archive [archive] holds, by its path in it, sorted; its
+/// folders left out.
+Future<List<String>> filesIn(String archive) async {
+  final listed = await Process.run('tar', ['-tzf', archive]);
+  if (listed.exitCode != 0) {
+    throw StateError('tar couldn\'t read $archive: ${listed.stderr}');
+  }
+  return [
+    for (final line in '${listed.stdout}'.split('\n'))
+      if (line.isNotEmpty && !line.endsWith('/')) line,
+  ]..sort();
+}
+
+/// Unpacks the archive [archive] into a scratch folder, and gives that
+/// folder.
+Future<String> unpack(String archive) async {
+  final into = await scratchFolder('unpacked');
+  final unpacked = await Process.run('tar', ['-xzf', archive, '-C', into]);
+  if (unpacked.exitCode != 0) {
+    throw StateError('tar couldn\'t unpack $archive: ${unpacked.stderr}');
+  }
+  return into;
+}
+
+/// The names in [folder], dot names too, sorted.
+List<String> namesIn(String folder) => [
+  for (final entity in Directory(folder).listSync())
+    entity.path.substring(folder.length + 1),
+]..sort();
+
+/// Writes [megabytes] of random bytes in the file [path], which gzip can't
+/// shrink, so tar takes a while to archive it.
+Future<void> writeRandom(String path, int megabytes) async {
+  final file = File(path);
+  await file.parent.create(recursive: true);
+  await File(
+    '/dev/urandom',
+  ).openRead(0, megabytes << 20).pipe(file.openWrite());
+}
+
+/// Overwrites the page [page] of the SQLite database [path], counted from
+/// 1, with bytes no page holds, as a disk's fault would.
+Future<void> corruptPage(String path, int page) async {
+  final db = sqlite3.open(path, mode: OpenMode.readOnly);
+  final int size;
+  try {
+    size = db.select('PRAGMA page_size').single.values.first! as int;
+  } finally {
+    db.close();
+  }
+  final file = await File(path).open(mode: FileMode.append);
+  try {
+    await file.setPosition((page - 1) * size);
+    await file.writeFrom(List.filled(size, 0xff));
+  } finally {
+    await file.close();
+  }
+}

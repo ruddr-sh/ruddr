@@ -12,6 +12,7 @@ import 'machine_holders.dart';
 import 'provider_accounts.dart';
 import 'system_reader.dart';
 import 'usage_reading.dart';
+import 'wsl_distro.dart';
 
 /// The machine and each vendor's remaining (SPEC §23; shell.md, The status
 /// bar, RAM as really used, Only the main disk; machine.md, S47's answers).
@@ -149,10 +150,8 @@ final class MachineService {
   final DateTime Function() _now;
   final void Function(String message) _log;
 
-  /// Windows' own PowerShell, by its path: the service's PATH holds none of
-  /// Windows' folders.
-  static const powershell =
-      '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe';
+  /// Windows' own PowerShell, by its path ([WslDistro.powershell]).
+  static const powershell = WslDistro.powershell;
 
   /// The label Claude's status line records its windows to.
   static const limitsLabel = 'ruddr.limits';

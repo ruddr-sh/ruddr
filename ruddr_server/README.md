@@ -107,13 +107,15 @@ it goes:
 tool/build_bundle.sh <folder>          # or <file>.tar.gz
 <folder>/install.sh                    # or install.sh <folder> | <file>.tar.gz
 ~/.local/share/ruddr/uninstall.sh      # stop and remove it; your data stays
+~/.local/share/ruddr/restore.sh <backup>.tar.gz   # put a backup in place
 ```
 
 A bundle holds the server compiled (`bundle/`), the agents' CLI (`ruddr`),
 `config/` (`production.yaml`, `models.yaml`, and `changes.json`, its build
 and changes baked from the checkout's git), `migrations/`, `hooks/`, the
-roles Ruddr ships (`roles/`), `team.yaml`, and `install.sh` and
-`uninstall.sh`. An archive holds the same in a folder named `ruddr`.
+roles Ruddr ships (`roles/`), `team.yaml`, and `install.sh`,
+`uninstall.sh` and `restore.sh`. An archive holds the same in a folder named
+`ruddr`.
 `build_bundle.sh` builds it beside where it goes and moves it there whole.
 
 Before it changes anything, `install.sh` makes sure of what the machine
@@ -179,6 +181,39 @@ when the folder has none. The install puts the agents' CLI on PATH as
 failed move there leaves the server running and says so, and removal takes
 it out. Its log is the journal: `journalctl --user -u ruddr-server`.
 `systemctl --user status ruddr-server` shows how it runs.
+
+## Backups
+
+The installed server backs up its own data every hour (S176;
+`lib/src/backups/backups.dart`): a consistent copy of `ruddr.db`, through
+SQLite's online backup and checked with `PRAGMA integrity_check`, and what
+only Ruddr holds in its folder: `decisions/`, `pages/`, `units/`, `state/`,
+`images/`, `threads/`, `artifacts/`, `links/`, `roles/` and
+`roles.shipped`, `teams/`, `team.yaml`, `after-land/`, `settings.yaml` and
+`config/`. What git or a build brings back stays out: `reviews/`,
+`bundle/`, `hooks/`, `migrations/`, `maps/`, `work/` and `call-times/`.
+
+Each backup is one archive, `ruddr-<UTC time>.tar.gz`, made in
+`backup.new/` in the data folder: the database's copy, then each folder's,
+each file copied whole while the server writes on (one that changes each
+time it's copied fails the backup), archived from there and read back
+whole, then moved whole into `%LOCALAPPDATA%\ruddr\backups` on Windows,
+beside the app's own settings and outside WSL's disk, or the data folder's
+`backups/` with no Windows beside it. On WSL with Windows' folder not found,
+none is taken: backups never go on WSL's disk, and each one looks again. The
+folder keeps two, the newest and the one before: the oldest goes only once a
+new one is there, whole. A failure keeps the last good one and is said in
+the journal, as `backups: …`. A development run backs up nothing.
+
+To put one back, run the `restore.sh` in the data folder with it: it
+restores into the folder it's in. It unpacks and checks it first, stops the
+service, sets aside what it replaces in `before-restore-<UTC time>/`, puts
+the backup in place, and starts the service again; a swap that fails is
+undone, move by move. What it set aside stays for you to remove. Around it,
+as `restore.sh --help` says: Pause all first; after it, resume your agents,
+as each resume gives its agent a token the restored data knows; and Bring
+in the sessions newer than the backup, whose chats it doesn't hold. No
+agent restores: there's no `ruddr` call for it.
 
 ## From before the rename
 

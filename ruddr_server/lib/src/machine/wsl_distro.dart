@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 /// The WSL distro the server runs in, found once at its start and given to
@@ -5,8 +6,46 @@ import 'dart:io';
 /// image by it, and Files' Open in VS Code on Windows names it
 /// (`vscode://vscode-remote/wsl+<distro>/…`). Lifted from the machine's
 /// loop, which read it alone before (S65); ThisMachine (S137) can take it
-/// over as one of its own.
+/// over as one of its own. With it, what the server asks of the Windows
+/// beside it: its PowerShell, by its path, and its local app data, where
+/// the backups go (S176).
 abstract final class WslDistro {
+  /// Windows' own PowerShell, by its path: the service's PATH holds none of
+  /// Windows' folders. Lifted from the machine's loop (S176), which runs it.
+  static const powershell =
+      '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe';
+
+  /// Windows' `%LOCALAPPDATA%`, the folder the app keeps its own settings
+  /// in (window.json, rail.json), as WSL reaches it
+  /// (`/mnt/c/Users/<you>/AppData/Local`): asked of Windows' [powershell],
+  /// in UTF-8, and turned into WSL's path by `wslpath`. Null where either
+  /// fails, as with no Windows beside the server.
+  static Future<String?> localAppData() async {
+    if (!File(powershell).existsSync()) return null;
+    try {
+      final asked = await Process.run(
+        powershell,
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          '[Console]::OutputEncoding = [Text.Encoding]::UTF8; '
+              r'$env:LOCALAPPDATA',
+        ],
+        // Windows' own folder: a WSL one is a UNC path PowerShell warns of.
+        workingDirectory: Directory('/mnt/c').existsSync() ? '/mnt/c' : null,
+        stdoutEncoding: const Utf8Codec(allowMalformed: true),
+      );
+      final windows = '${asked.stdout}'.trim();
+      if (asked.exitCode != 0 || windows.isEmpty) return null;
+      final turned = await Process.run('wslpath', ['-u', windows]);
+      final path = '${turned.stdout}'.trim();
+      return turned.exitCode == 0 && path.startsWith('/') ? path : null;
+    } on ProcessException {
+      return null;
+    }
+  }
+
   /// Its name: `WSL_DISTRO_NAME` in [environment] when set; else the one
   /// [windowsRoot] gives, `wslpath -w /`'s `\\wsl.localhost\<name>\`, or
   /// older WSL's `\\wsl$\<name>\`; null for neither, as outside WSL. A

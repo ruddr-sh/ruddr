@@ -1,8 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/backups/backups.dart';
 import 'package:ruddr_server/src/machine/this_machine.dart';
 import 'package:test/test.dart';
+
+import '../backups/support/backup_world.dart' show makeDatabase, rowsOf;
 
 /// tool/build_bundle.sh, tool/install.sh and tool/uninstall.sh (S138), and
 /// tool/install_service.sh and tool/remove_service.sh, the developer's way
@@ -117,7 +120,7 @@ WantedBy=default.target
         );
 
         test(
-          'then the service\'s folder holds the server, its production config and model lists, the migrations, the hooks and its uninstall.sh, and nothing half made.',
+          'then the service\'s folder holds the server, its production config and model lists, the migrations, the hooks and its uninstall.sh and restore.sh, and nothing half made.',
           () {
             expect(scripts.serviceFiles(), [
               'bundle/bin/main',
@@ -128,6 +131,7 @@ WantedBy=default.target
               'hooks/on-permission.sh',
               'migrations/20261107054943678/migration.sql',
               'migrations/migration_registry.txt',
+              'restore.sh',
               'uninstall.sh',
             ]);
           },
@@ -197,6 +201,7 @@ WantedBy=default.target
               'hooks/on-permission.sh',
               'migrations/20261107054943678/migration.sql',
               'migrations/migration_registry.txt',
+              'restore.sh',
               'uninstall.sh',
             ]);
           },
@@ -1688,7 +1693,7 @@ exec /usr/bin/mv "$@"
         });
 
         test(
-          'then the folder holds the server, the agents\' CLI, its config, migrations, hooks, roles and team.yaml, and install.sh and uninstall.sh.',
+          'then the folder holds the server, the agents\' CLI, its config, migrations, hooks, roles and team.yaml, and install.sh, uninstall.sh and restore.sh.',
           () {
             expect(_Scripts.filesIn(folder), [
               'bundle/bin/main',
@@ -1700,6 +1705,7 @@ exec /usr/bin/mv "$@"
               'install.sh',
               'migrations/20261107054943678/migration.sql',
               'migrations/migration_registry.txt',
+              'restore.sh',
               'roles/coordinator.md',
               'ruddr',
               'team.yaml',
@@ -1792,7 +1798,7 @@ exec /usr/bin/mv "$@"
         });
 
         test(
-          'then the service\'s folder holds the bundle\'s server, config, migrations, hooks and role, its uninstall.sh and the record of the role as shipped, and nothing it unpacked.',
+          'then the service\'s folder holds the bundle\'s server, config, migrations, hooks and role, its uninstall.sh and restore.sh and the record of the role as shipped, and nothing it unpacked.',
           () {
             expect(scripts.serviceFiles(), [
               'bundle/bin/main',
@@ -1803,6 +1809,7 @@ exec /usr/bin/mv "$@"
               'hooks/on-permission.sh',
               'migrations/20261107054943678/migration.sql',
               'migrations/migration_registry.txt',
+              'restore.sh',
               'roles.shipped',
               'roles/coordinator.md',
               'uninstall.sh',
@@ -2232,7 +2239,7 @@ fi
         });
 
         test(
-          'then only the database is left in the service\'s folder, the uninstall.sh gone too.',
+          'then only the database is left in the service\'s folder, the uninstall.sh and restore.sh gone too.',
           () {
             expect(scripts.serviceFiles(), ['ruddr.db']);
           },
@@ -2244,6 +2251,505 @@ fi
       });
     },
   );
+
+  group(
+    'Given a service installed from a bundle, its database with its log, its decision and its workflow, and a backup of other data, with its own database, decision, workflow and a page,',
+    () {
+      late _Scripts scripts;
+      late String backup;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'restore');
+        final bundle = '${scripts.root}/bundle';
+        await scripts.buildBundle(bundle);
+        await scripts.install(bundle);
+        makeDatabase('${scripts.serviceDir}/ruddr.db', const ['your note']);
+        File(
+          '${scripts.serviceDir}/ruddr.db-wal',
+        ).writeAsStringSync('your database\'s log');
+        File('${scripts.serviceDir}/decisions/3/1/decision.md')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('your decision');
+        File(
+          '${scripts.serviceDir}/team.yaml',
+        ).writeAsStringSync('your workflow');
+        final backedUp = '${scripts.root}/backed up';
+        File('$backedUp/decisions/3/1/decision.md')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('the backup\'s decision');
+        File('$backedUp/pages/2/1/page.md')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('the backup\'s page');
+        File('$backedUp/team.yaml').writeAsStringSync('the backup\'s workflow');
+        makeDatabase('$backedUp/ruddr.db', const ['the backup\'s note']);
+        backup = (await Backups(
+          dataFolder: backedUp,
+          database: '$backedUp/ruddr.db',
+          folder: () async => '${scripts.root}/backups',
+          now: () => DateTime.utc(2026, 11, 23, 10),
+        ).take())!;
+        scripts.clearCalls();
+      });
+
+      group('when the restore.sh beside the database is run with the backup,', () {
+        late ProcessResult restored;
+        late List<String> asides;
+
+        setUpAll(() async {
+          restored = await scripts.runAt(
+            '${scripts.serviceDir}/restore.sh',
+            arguments: [backup],
+          );
+          asides = [
+            for (final entity in Directory(scripts.serviceDir).listSync())
+              if (entity.path.contains('/before-restore-')) entity.path,
+          ];
+        });
+
+        test(
+          'then it succeeds, saying the server runs on the backup, where what it replaced is, and what to do for the agents.',
+          () {
+            expect(
+              (restored.exitCode, restored.stdout, restored.stderr),
+              (
+                0,
+                'ruddr-server runs on $backup; what it replaced is in '
+                    '${asides.single}\n'
+                    'Now resume your agents, and Bring in the sessions newer '
+                    'than the backup: restore.sh --help says why.\n',
+                '',
+              ),
+            );
+          },
+        );
+
+        test(
+          'then it found the unit, stopped it for the swap, then restarted it.',
+          () {
+            expect(scripts.systemctlCalls(), [
+              '--user cat ruddr-server.service',
+              '--user stop ruddr-server.service',
+              '--user restart ruddr-server.service',
+            ]);
+          },
+        );
+
+        test(
+          'then the data folder holds the backup\'s database, decision, page and workflow, and no log of the database it replaced.',
+          () {
+            final service = scripts.serviceDir;
+            expect(
+              [
+                rowsOf('$service/ruddr.db', 'note', 'text'),
+                File('$service/decisions/3/1/decision.md').readAsStringSync(),
+                File('$service/pages/2/1/page.md').readAsStringSync(),
+                File('$service/team.yaml').readAsStringSync(),
+                File('$service/ruddr.db-wal').existsSync(),
+              ],
+              [
+                ['the backup\'s note'],
+                'the backup\'s decision',
+                'the backup\'s page',
+                'the backup\'s workflow',
+                false,
+              ],
+            );
+          },
+        );
+
+        test(
+          'then what it replaced is set aside: your database with its log, your decision and your workflow.',
+          () {
+            final aside = asides.single;
+            expect(
+              [
+                _Scripts.filesIn(aside),
+                rowsOf('$aside/ruddr.db', 'note', 'text'),
+                File('$aside/ruddr.db-wal').readAsStringSync(),
+                File('$aside/decisions/3/1/decision.md').readAsStringSync(),
+                File('$aside/team.yaml').readAsStringSync(),
+              ],
+              [
+                [
+                  'decisions/3/1/decision.md',
+                  'ruddr.db',
+                  'ruddr.db-wal',
+                  'team.yaml',
+                ],
+                ['your note'],
+                'your database\'s log',
+                'your decision',
+                'your workflow',
+              ],
+            );
+          },
+        );
+
+        test(
+          'then the service keeps its server, and nothing unpacked is left.',
+          () {
+            expect(
+              (
+                File('${scripts.serviceDir}/bundle/bin/main').existsSync(),
+                Directory('${scripts.serviceDir}/restore.new').existsSync(),
+              ),
+              (true, false),
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a service installed from a bundle, its database with your note, and an archive that holds no ruddr.db,',
+    () {
+      late _Scripts scripts;
+      late String archive;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'restore refused');
+        final bundle = '${scripts.root}/bundle';
+        await scripts.buildBundle(bundle);
+        await scripts.install(bundle);
+        makeDatabase('${scripts.serviceDir}/ruddr.db', const ['your note']);
+        final folder = '${scripts.root}/no database';
+        File('$folder/team.yaml')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('a workflow');
+        archive = '${scripts.root}/other.tar.gz';
+        await Process.run('tar', ['-czf', archive, '-C', folder, 'team.yaml']);
+        scripts.clearCalls();
+      });
+
+      group('when the restore.sh beside the database is run with it,', () {
+        late ProcessResult restored;
+
+        setUpAll(() async {
+          restored = await scripts.runAt(
+            '${scripts.serviceDir}/restore.sh',
+            arguments: [archive],
+          );
+        });
+
+        test(
+          'then it fails, saying it\'s no backup of Ruddr\'s, and that nothing changed.',
+          () {
+            expect(
+              (restored.exitCode, restored.stderr),
+              (
+                1,
+                'restore.sh: $archive is no backup of Ruddr\'s: it holds no '
+                    'ruddr.db; nothing changed.\n',
+              ),
+            );
+          },
+        );
+
+        test(
+          'then the unit was never stopped, and the database is yours, nothing set aside.',
+          () {
+            expect(
+              [
+                scripts.systemctlCalls(),
+                rowsOf('${scripts.serviceDir}/ruddr.db', 'note', 'text'),
+                [
+                  for (final entity in Directory(scripts.serviceDir).listSync())
+                    if (entity.path.contains('/before-restore-') ||
+                        entity.path.endsWith('/restore.new'))
+                      entity.path,
+                ],
+              ],
+              [
+                <String>[],
+                ['your note'],
+                <String>[],
+              ],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a service installed from a bundle, its database with your note, a backup with its own and a workflow, and a mv that fails to move your database,',
+    () {
+      late _Scripts scripts;
+      late String backup;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'restore undone');
+        final bundle = '${scripts.root}/bundle';
+        await scripts.buildBundle(bundle);
+        await scripts.install(bundle);
+        makeDatabase('${scripts.serviceDir}/ruddr.db', const ['your note']);
+        final backedUp = '${scripts.root}/backed up';
+        File('$backedUp/team.yaml')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('the backup\'s workflow');
+        makeDatabase('$backedUp/ruddr.db', const ['the backup\'s note']);
+        backup = (await Backups(
+          dataFolder: backedUp,
+          database: '$backedUp/ruddr.db',
+          folder: () async => '${scripts.root}/backups',
+          now: () => DateTime.utc(2026, 11, 23, 10),
+        ).take())!;
+        await File('${scripts.root}/fakes/mv').writeAsString(
+          '#!/bin/sh\n'
+          'if [ "\$1" = "${scripts.serviceDir}/ruddr.db" ]; then exit 1; fi\n'
+          'exec /bin/mv "\$@"\n',
+        );
+        await Process.run('chmod', ['755', '${scripts.root}/fakes/mv']);
+        scripts.clearCalls();
+      });
+
+      group(
+        'when the restore.sh beside the database is run with the backup,',
+        () {
+          late ProcessResult restored;
+
+          setUpAll(() async {
+            restored = await scripts.runAt(
+              '${scripts.serviceDir}/restore.sh',
+              arguments: [backup],
+            );
+          });
+
+          test('then it fails, saying the data is as it was.', () {
+            expect(
+              (restored.exitCode, restored.stderr),
+              (
+                1,
+                'restore.sh: putting $backup in place failed; the data is as '
+                    'it was.\n',
+              ),
+            );
+          });
+
+          test(
+            'then your database is in place with your note, no workflow brought in, nothing set aside and nothing unpacked left.',
+            () {
+              expect(
+                [
+                  rowsOf('${scripts.serviceDir}/ruddr.db', 'note', 'text'),
+                  File('${scripts.serviceDir}/team.yaml').existsSync(),
+                  [
+                    for (final entity in Directory(
+                      scripts.serviceDir,
+                    ).listSync())
+                      if (entity.path.contains('/before-restore-') ||
+                          entity.path.endsWith('/restore.new'))
+                        entity.path,
+                  ],
+                ],
+                [
+                  ['your note'],
+                  false,
+                  <String>[],
+                ],
+              );
+            },
+          );
+
+          test('then it stopped the unit, then started it again.', () {
+            expect(scripts.systemctlCalls(), [
+              '--user cat ruddr-server.service',
+              '--user stop ruddr-server.service',
+              '--user restart ruddr-server.service',
+            ]);
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a service installed from a bundle, its database with your note, a backup with its own, and a systemctl that can\'t reach its user bus,',
+    () {
+      late _Scripts scripts;
+      late String backup;
+      late String unreachable;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'restore without bus');
+        final bundle = '${scripts.root}/bundle';
+        await scripts.buildBundle(bundle);
+        await scripts.install(bundle);
+        makeDatabase('${scripts.serviceDir}/ruddr.db', const ['your note']);
+        final backedUp = '${scripts.root}/backed up';
+        Directory(backedUp).createSync(recursive: true);
+        makeDatabase('$backedUp/ruddr.db', const ['the backup\'s note']);
+        backup = (await Backups(
+          dataFolder: backedUp,
+          database: '$backedUp/ruddr.db',
+          folder: () async => '${scripts.root}/backups',
+          now: () => DateTime.utc(2026, 11, 23, 10),
+        ).take())!;
+        unreachable = '${scripts.root}/fakes/systemctl without bus';
+        await File(unreachable).writeAsString(
+          '#!/bin/sh\n'
+          'echo "Failed to connect to bus: No medium found" >&2\n'
+          'exit 1\n',
+        );
+        await Process.run('chmod', ['755', unreachable]);
+      });
+
+      group('when the restore.sh beside the database is run with the backup,', () {
+        late ProcessResult restored;
+
+        setUpAll(() async {
+          restored = await scripts.runAt(
+            '${scripts.serviceDir}/restore.sh',
+            arguments: [backup],
+            environment: {'SYSTEMCTL': unreachable},
+          );
+        });
+
+        test(
+          'then it fails, saying systemd\'s user manager doesn\'t answer, and that nothing changed.',
+          () {
+            expect(
+              (restored.exitCode, restored.stderr),
+              (
+                1,
+                'restore.sh: systemd\'s user manager doesn\'t answer here, so '
+                    'ruddr-server.service can\'t be stopped: run it from your '
+                    'own login, where systemctl --user works; nothing '
+                    'changed.\n',
+              ),
+            );
+          },
+        );
+
+        test(
+          'then your database is in place with your note, nothing set aside and nothing unpacked left.',
+          () {
+            expect(
+              [
+                rowsOf('${scripts.serviceDir}/ruddr.db', 'note', 'text'),
+                [
+                  for (final entity in Directory(scripts.serviceDir).listSync())
+                    if (entity.path.contains('/before-restore-') ||
+                        entity.path.endsWith('/restore.new'))
+                      entity.path,
+                ],
+              ],
+              [
+                ['your note'],
+                <String>[],
+              ],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a service installed from a bundle into the data folder XDG_DATA_HOME named, its database with your note, another data folder in ~/.local/share with its own, and a backup,',
+    () {
+      late _Scripts scripts;
+      late String backup;
+      late String other;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'restore elsewhere');
+        final bundle = '${scripts.root}/bundle';
+        await scripts.buildBundle(bundle);
+        await scripts.install(bundle);
+        makeDatabase('${scripts.serviceDir}/ruddr.db', const ['your note']);
+        other = '${scripts.root}/home/.local/share/ruddr';
+        Directory(other).createSync(recursive: true);
+        makeDatabase('$other/ruddr.db', const ['the other\'s note']);
+        final backedUp = '${scripts.root}/backed up';
+        Directory(backedUp).createSync(recursive: true);
+        makeDatabase('$backedUp/ruddr.db', const ['the backup\'s note']);
+        backup = (await Backups(
+          dataFolder: backedUp,
+          database: '$backedUp/ruddr.db',
+          folder: () async => '${scripts.root}/backups',
+          now: () => DateTime.utc(2026, 11, 23, 10),
+        ).take())!;
+      });
+
+      group(
+        'when its restore.sh is run with the backup from a shell with no XDG_DATA_HOME,',
+        () {
+          late ProcessResult restored;
+
+          setUpAll(() async {
+            restored = await scripts.runAt(
+              '${scripts.serviceDir}/restore.sh',
+              arguments: [backup],
+              withDataHome: false,
+            );
+          });
+
+          test(
+            'then the backup is in the data folder restore.sh is in, and the other keeps its own.',
+            () {
+              expect(
+                [
+                  restored.exitCode,
+                  rowsOf('${scripts.serviceDir}/ruddr.db', 'note', 'text'),
+                  rowsOf('$other/ruddr.db', 'note', 'text'),
+                ],
+                [
+                  0,
+                  ['the backup\'s note'],
+                  ['the other\'s note'],
+                ],
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group('Given a service installed from a bundle,', () {
+    late _Scripts scripts;
+
+    setUpAll(() async {
+      scripts = await _Scripts.create(root, 'restore help');
+      final bundle = '${scripts.root}/bundle';
+      await scripts.buildBundle(bundle);
+      await scripts.install(bundle);
+      scripts.clearCalls();
+    });
+
+    test(
+      'when its restore.sh is run with no backup, '
+      'then it fails with its help, which says what to do for the agents around a restore.',
+      () async {
+        final restored = await scripts.runAt(
+          '${scripts.serviceDir}/restore.sh',
+        );
+
+        expect(
+          (restored.exitCode, restored.stderr),
+          (
+            2,
+            '''
+usage: restore.sh <backup>.tar.gz
+
+Puts the backup in place in the data folder restore.sh is in: what it
+replaces is set aside in before-restore-<UTC time>/ there, and the service
+starts again on the backup.
+
+Around it, for your agents:
+  1. Before it, Pause all in the app, so no agent works on what it replaces.
+  2. After it, resume your agents: each resume gives its agent a token the
+     restored data knows, as one launched or resumed since the backup
+     carries a token it doesn't.
+  3. Bring in the sessions newer than the backup: their chats aren't in it.
+''',
+          ),
+        );
+      },
+    );
+  });
 
   group('Given lingering already on for you,', () {
     late _Scripts scripts;
@@ -3051,6 +3557,7 @@ final class _Scripts {
       'build_bundle.sh',
       'install.sh',
       'uninstall.sh',
+      'restore.sh',
       'install_service.sh',
       'remove_service.sh',
     ]) {
