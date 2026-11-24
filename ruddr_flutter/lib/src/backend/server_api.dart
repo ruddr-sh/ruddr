@@ -404,6 +404,9 @@ abstract interface class ServerApi {
   /// `reviews.code(pageId, path)` (S161).
   Future<wire.ReviewCode?> reviewCode(int pageId, String path);
 
+  /// `reviews.texts(pageId, blobs)` (S172).
+  Future<List<wire.ReviewText>> reviewTexts(int pageId, List<String> blobs);
+
   /// `reviews.definition(pageId, path, side, line, start)`.
   Future<List<wire.ReviewPlace>> reviewDefinition(
     int pageId,
@@ -1144,6 +1147,10 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.ReviewCode?> reviewCode(int pageId, String path) =>
       client.reviews.code(pageId, path);
+
+  @override
+  Future<List<wire.ReviewText>> reviewTexts(int pageId, List<String> blobs) =>
+      client.reviews.texts(pageId, blobs);
 
   @override
   Future<List<wire.ReviewPlace>> reviewDefinition(

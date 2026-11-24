@@ -521,4 +521,33 @@ void main() {
       );
     },
   );
+
+  group(
+    "Given the review given the window, the picker picked, its code read by its language, and a server that gives its files' texts by their blobs,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = pickerBackend()..sendsTexts = true);
+
+      testWidgets(
+        'when model on line 42 is clicked with Ctrl held, '
+        "then its definition's lines stand, none of them read from the server.",
+        (tester) async {
+          await openPicker(tester, backend);
+
+          await ctrlClickWord(tester, line42, 'model');
+
+          expect(
+            (
+              defined: definitionLines(
+                tester,
+              ).contains('@41 void pick(Model model) {'),
+              read: backend.reviewLinesRead.length,
+            ),
+            (defined: true, read: 0),
+          );
+        },
+      );
+    },
+  );
 }

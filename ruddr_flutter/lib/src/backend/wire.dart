@@ -740,6 +740,8 @@ Review reviewOf(wire.ReviewView view, wire.ReviewState state) => Review(
           _ => ReviewFileStatus.changed,
         },
         from: file.from,
+        oldBlob: file.oldBlob,
+        newBlob: file.newBlob,
         generated: file.generated,
         binary: file.binary,
         changes: List.unmodifiable([

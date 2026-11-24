@@ -83,14 +83,70 @@ List<String> codeShown(WidgetTester tester) {
   );
   return [
     for (var at = 0; at < rows.evaluate().length; at++)
-      _textsOf(tester, rows.at(at)),
+      _rowTextsOf(tester, rows.at(at)),
   ];
 }
 
-/// The line row of the code reading [text].
+/// Every text of the row [row] finds, joined by spaces, but the empty
+/// ones: a line's number and sign as its one piece draws them
+/// ([RenderCodeLine]), then its text.
+String _rowTextsOf(WidgetTester tester, Finder row) {
+  final drawn = find.descendant(of: row, matching: find.byType(LinePaint));
+  if (drawn.evaluate().isEmpty) return _textsOf(tester, row);
+  final line = tester.renderObject<RenderCodeLine>(drawn);
+  return [
+    line.numberShown,
+    line.signShown,
+    _textsOf(tester, row),
+  ].where((text) => text.trim().isNotEmpty).join(' ');
+}
+
+/// The line row of the code reading [text], in one row or wrapped into
+/// several (A134).
 Finder codeLine(String text) => inReviewCode(
-  find.ancestor(of: find.text(text), matching: find.byType(ReviewLineRow)),
+  find.byWidgetPredicate(
+    (widget) => widget is ReviewLineRow && widget.row.line.text == text,
+  ),
 );
+
+/// The text of a line of code reading [text]: its one paragraph, or, as
+/// the line wraps into rows (A134), its first row's; on the phone, whose
+/// lines stand past their spaces, [text] read past them too.
+Finder lineTextReading(String text) => find.byElementPredicate((element) {
+  final widget = element.widget;
+  if (widget is! RichText) return false;
+  if (widget.text.toPlainText() == text) return true;
+  Element? line;
+  element.visitAncestorElements((ancestor) {
+    if (ancestor.widget is! ReviewLineRow &&
+        ancestor.widget is! ReviewPhoneLine) {
+      return true;
+    }
+    line = ancestor;
+    return false;
+  });
+  final row = line;
+  final reads = switch (row?.widget) {
+    ReviewLineRow(:final row) => row.line.text == text,
+    ReviewPhoneLine(:final row) =>
+      row.line.text == text || row.line.text.trimLeft() == text,
+    _ => false,
+  };
+  if (row == null || !reads) return false;
+  // Its first row's paragraph, the first under its line.
+  Element? first;
+  void visit(Element each) {
+    if (first != null) return;
+    if (each.widget is RichText) {
+      first = each;
+      return;
+    }
+    each.visitChildElements(visit);
+  }
+
+  row.visitChildElements(visit);
+  return identical(first, element);
+});
 
 /// How the line reading [text] is drawn: whether its change is marked,
 /// whether it's the change in front of you, and whether its gutter is
@@ -136,17 +192,19 @@ double lineOpacityOf(WidgetTester tester, String text) {
     final widget = ancestor.widget;
     if (widget is Opacity) opacity *= widget.opacity;
     if (widget is FadeTransition) opacity *= widget.opacity.value;
+    // A line's one piece fades its text as its light goes, and whole as a
+    // lens fades it.
+    if (widget is LinePaint) {
+      opacity *= widget.light.value * (widget.faded ? .3 : 1);
+    }
     return widget is! ReviewCode;
   });
   return opacity;
 }
 
-/// The text of the code's line reading [text], on either device.
-Finder codeTextOf(String text) => inReview(
-  find.byWidgetPredicate(
-    (widget) => widget is RichText && widget.text.toPlainText() == text,
-  ),
-);
+/// The text of the code's line reading [text], on either device: its first
+/// row's, as it wraps ([lineTextReading]).
+Finder codeTextOf(String text) => inReview(lineTextReading(text));
 
 /// The colour [word], its first, is drawn in, in the text [line] finds: its
 /// own span's, else the nearest around it that has one.
@@ -292,11 +350,15 @@ Finder get phoneCode => inReview(find.byType(ReviewPhoneCode));
 Finder inPhoneCode(Finder finder) =>
     find.descendant(of: phoneCode, matching: finder);
 
-/// The phone's line of the code reading [text], and its text.
+/// The phone's line of the code reading [text], past its spaces, and its
+/// text, its first row's as it wraps ([lineTextReading]).
 Finder phoneLine(String text) => inPhoneCode(
-  find.ancestor(of: find.text(text), matching: find.byType(ReviewPhoneLine)),
+  find.ancestor(
+    of: lineTextReading(text),
+    matching: find.byType(ReviewPhoneLine),
+  ),
 );
-Finder phoneText(String text) => inPhoneCode(find.text(text));
+Finder phoneText(String text) => inPhoneCode(lineTextReading(text));
 
 /// The sheet the review's threads and a new note come up in on the phone,
 /// and what [finder] finds in it.

@@ -1533,6 +1533,23 @@ class FakeApi implements ServerApi {
     return reviewCodes[(pageId, path)];
   }
 
+  /// Each review's texts, as `reviews.texts` gives them (S172), by the
+  /// review's page and their blob: none for one not given.
+  final reviewBlobs = <(int, String), String>{};
+
+  @override
+  Future<List<wire.ReviewText>> reviewTexts(
+    int pageId,
+    List<String> blobs,
+  ) async {
+    calls.add(['reviewTexts', pageId, blobs]);
+    return [
+      for (final blob in blobs)
+        if (reviewBlobs[(pageId, blob)] case final text?)
+          wire.ReviewText(blob: blob, text: text),
+    ];
+  }
+
   @override
   Future<wire.ReviewLines> reviewLines(
     int pageId,

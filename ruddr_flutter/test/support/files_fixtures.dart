@@ -20,6 +20,7 @@ import 'app.dart' show drawingClock;
 import 'calls.dart' show containerOf;
 import 'fixtures.dart';
 import 'pages.dart';
+import 'reviews.dart' show lineTextReading;
 import 'work_fixtures.dart';
 
 // Code's Files as round 3 of design page 4 draws it (`#d-files`, `#p-file`;
@@ -234,12 +235,9 @@ Finder inFilesCode(Finder finder) =>
 /// Files' margin beside its code.
 Finder get filesMargin => find.bySemanticsLabel("The file's margin");
 
-/// The text of Files' code's line reading [text].
-Finder filesLineText(String text) => inFilesCode(
-  find.byWidgetPredicate(
-    (widget) => widget is RichText && widget.text.toPlainText() == text,
-  ),
-);
+/// The text of Files' code's line reading [text]: its first row's, as it
+/// wraps ([lineTextReading]).
+Finder filesLineText(String text) => inFilesCode(lineTextReading(text));
 
 /// Each row of Files' column, in its order: its line's number, if a found
 /// line's, its name and its folder, as they read.

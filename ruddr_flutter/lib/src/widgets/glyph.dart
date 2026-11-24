@@ -797,6 +797,17 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// A line going on under itself, as an editor's word wrap draws it
+  /// (review-speed/p4 n3): the code's Wrap.
+  static const wrap = GlyphData([
+    PathMark(
+      'M2 4h12M2 8h10a2 2 0 0 1 0 4H9.4M10.8 10.6L9.4 12l1.4 1.4M2 12h4.6',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-commit`: a commit.
   static const commit = GlyphData([
     CircleMark(8, 8, 2.5, stroke: 1.4),

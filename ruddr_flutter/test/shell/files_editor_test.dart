@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show RichText;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/files.dart';
@@ -9,7 +10,8 @@ import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/files_state.dart';
 import 'package:ruddr_flutter/src/shell/files_view.dart';
-import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewPeek;
+import 'package:ruddr_flutter/src/shell/review_code.dart'
+    show ReviewPeek, ReviewPeekLine;
 import 'package:ruddr_flutter/src/theme/palette.dart';
 
 import '../support/calls.dart' show containerOf;
@@ -31,6 +33,12 @@ import 'files_test.dart' show restOn, showHerdrFiles;
 /// herdr's pubspec.yaml, as the fixtures make it up.
 const pubspecPath = 'ruddr_flutter/pubspec.yaml';
 const pubspecText = 'name: ruddr_flutter\n# The app.\nversion: 1.0.0+1\n';
+
+/// A long Dart file of herdr's, made up (A134): 7,963 lines, longer than
+/// the window's thread colours at once, and its line [n].
+const longPath = 'lib/src/long_file.dart';
+String longLine(int n) => 'final value$n = $n; // line $n';
+final longText = [for (var n = 1; n <= 7963; n++) longLine(n)].join('\n');
 
 /// socket_path.dart's line 5, which reads the socket from the environment.
 const socketLine = "  final socket = environment['HC_SOCKET'];";
@@ -622,6 +630,138 @@ void main() {
             colourOf(tester, filesLineText(socketLine), 'final'),
             inksOf(tester).keyword,
           );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given herdr's Files on the desktop, its long_file.dart of 7,963 lines among its files,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = CodeFiles.backend(
+          chats: CodeWork.chats,
+          worktrees: CodeFiles.worktrees,
+          files: [
+            ...CodeFiles.files,
+            FilesFile(
+              worktree: CodeFiles.herdr,
+              path: longPath,
+              full: '${CodeFiles.herdr}/$longPath',
+              size: longText.length,
+              text: longText,
+              hash: CodeFiles.hashOf(longText),
+            ),
+          ],
+        ),
+      );
+
+      testWidgets(
+        'when long_file.dart opens, '
+        "then the first frame that draws it draws its text in code's own ink, before its colours.",
+        (tester) async {
+          await showHerdrFiles(tester, backend);
+
+          await openUntilDrawn(tester, longPath, longLine(1));
+
+          expect(
+            colourOf(tester, filesLineText(longLine(1)), 'final'),
+            inksOf(tester).ink,
+          );
+        },
+      );
+
+      testWidgets(
+        'when long_file.dart opens and the frame after the first that draws it passes, '
+        "then its line 1 draws its keyword final in the keywords' ink.",
+        (tester) async {
+          await showHerdrFiles(tester, backend);
+
+          await openUntilDrawn(tester, longPath, longLine(1));
+          await tester.pump();
+
+          expect(
+            colourOf(tester, filesLineText(longLine(1)), 'final'),
+            inksOf(tester).keyword,
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given herdr's Files on the desktop, where hcSocketPath, called in gateway.dart, is defined on line 4,000 of long_file.dart, not opened yet,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = CodeFiles.backend(
+          chats: CodeWork.chats,
+          worktrees: CodeFiles.worktrees,
+          files: [
+            ...CodeFiles.files,
+            FilesFile(
+              worktree: CodeFiles.herdr,
+              path: longPath,
+              full: '${CodeFiles.herdr}/$longPath',
+              size: longText.length,
+              text: longText,
+              hash: CodeFiles.hashOf(longText),
+            ),
+          ],
+          definitions: {
+            (
+              worktree: CodeFiles.herdr,
+              path: CodeFiles.gateway,
+              line: 3,
+              start: 15,
+            ): [
+              (
+                path: longPath,
+                side: CodeSide.head,
+                line: 4000,
+                start: 6,
+                length: 9,
+                text: longLine(4000),
+              ),
+            ],
+          },
+        ),
+      );
+
+      testWidgets(
+        'when gateway.dart opens and hcSocketPath is clicked with Ctrl held, '
+        "then the definition's line 4,000 draws its keyword final in the keywords' ink.",
+        (tester) async {
+          await showHerdrFiles(tester, backend);
+          await openFileInFiles(tester, CodeFiles.gateway);
+          final mouse = await restOn(tester, gatewayCall, 'hcSocketPath');
+          addTearDown(mouse.removePointer);
+
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await letPageSettle(tester);
+          await mouse.down(
+            wordIn(tester, filesLineText(gatewayCall), 'hcSocketPath'),
+          );
+          await mouse.up();
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+          await letPageSettle(tester);
+
+          final defined = inFilesCode(
+            find.descendant(
+              of: find.byWidgetPredicate(
+                (widget) => widget is ReviewPeekLine && widget.number == 4000,
+              ),
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is RichText &&
+                    widget.text.toPlainText() == longLine(4000),
+              ),
+            ),
+          );
+          expect(colourOf(tester, defined, 'final'), inksOf(tester).keyword);
         },
       );
     },

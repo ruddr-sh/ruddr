@@ -211,21 +211,31 @@ typedef FilesAt = ({ProjectId project, String worktree, String path});
 /// A file of a worktree as Files shows it (A129): as it stands, its tokens
 /// as its grammar reads them ([CodeGrammar]), and as its language's server
 /// reads them once they come, which refine them.
+///
+/// A long file's text shows before its colours (A134): [coloured] once its
+/// grammar has read it whole, on a thread of its own; meanwhile [colours]
+/// holds those of the lines read as they came into view.
 @immutable
 class FilesShown {
   const FilesShown(
     this.file, {
     this.colours = const {},
     this.tokens = const {},
+    this.coloured = true,
   });
 
   final FilesFile file;
   final CodeTokens colours;
   final CodeTokens tokens;
+  final bool coloured;
 
   /// It with its language's server's [tokens].
   FilesShown withTokens(CodeTokens tokens) =>
-      FilesShown(file, colours: colours, tokens: tokens);
+      FilesShown(file, colours: colours, tokens: tokens, coloured: coloured);
+
+  /// It with its grammar's [colours], all of them once [coloured].
+  FilesShown withColours(CodeTokens colours, {required bool coloured}) =>
+      FilesShown(file, colours: colours, tokens: tokens, coloured: coloured);
 }
 
 /// The files Files read, the latest [most] of them, kept as long as the
@@ -239,6 +249,9 @@ class FilesKept {
   /// Each by the order it was last asked for, the latest last.
   final _kept = <FilesAt, FilesShown>{};
   final _reading = <FilesAt, Future<FilesShown>>{};
+
+  /// The text being coloured at each place, and its colours on their way.
+  final _colouring = <FilesAt, (FilesFile, Future<FilesShown>)>{};
 
   /// [at] as it was last read; none for one not read yet, or let go.
   FilesShown? of(FilesAt at) {
@@ -259,7 +272,8 @@ class FilesKept {
 
   /// Reads [at] from [backend], coloured by its grammar, and keeps it: the
   /// one kept, with its tokens, while its text is the same; one being read
-  /// is read once.
+  /// is read once. A text longer than the window's thread reads at once
+  /// ([CodeGrammar.readsNow]) comes before its colours ([coloured]).
   Future<FilesShown> read(Backend backend, FilesAt at) =>
       _reading[at] ??= _read(backend, at).whenComplete(() {
         _reading.remove(at);
@@ -272,16 +286,68 @@ class FilesKept {
       keep(at, had);
       return had;
     }
-    final shown = FilesShown(
-      file,
-      colours: await CodeGrammar.shared.readSoon(
-        file.text ?? '',
-        grammarOf(at.path),
-      ),
-    );
+    final text = file.text ?? '';
+    final shown = text.length > CodeGrammar.readsNow
+        ? FilesShown(file, coloured: false)
+        : FilesShown(
+            file,
+            colours: CodeGrammar.shared.read(text, grammarOf(at.path)),
+          );
     keep(at, shown);
     return shown;
   }
+
+  /// [shown], read before its colours, with all of them, as its grammar
+  /// reads it on a thread of its own: kept once they come, with the
+  /// tokens kept meanwhile, while it's the text kept. One coloured is
+  /// coloured once; a newer text at the same place, read as the older is
+  /// coloured, is coloured of its own.
+  Future<FilesShown> coloured(FilesAt at, FilesShown shown) {
+    if (_colouring[at] case (
+      final file,
+      final colours,
+    ) when identical(file, shown.file)) {
+      return colours;
+    }
+    late final Future<FilesShown> colours;
+    colours = _colour(at, shown).whenComplete(() {
+      if (_colouring[at]?.$2 == colours) _colouring.remove(at);
+    });
+    _colouring[at] = (shown.file, colours);
+    return colours;
+  }
+
+  Future<FilesShown> _colour(FilesAt at, FilesShown shown) async {
+    final colours = await CodeGrammar.shared.readSoon(
+      shown.file.text ?? '',
+      grammarOf(at.path),
+    );
+    final now = _kept[at];
+    final whole = (now != null && identical(now.file, shown.file) ? now : shown)
+        .withColours(colours, coloured: true);
+    if (now != null && identical(now.file, shown.file)) keep(at, whole);
+    return whole;
+  }
+}
+
+/// The colours of lines [from] to [to] of [shown], the file at [path]:
+/// those it has once it's coloured whole; else as its grammar reads them at
+/// once, from [from], as it would were the file to start there (A134), as
+/// the lines in view and a definition's lines are while all its colours
+/// are on their way.
+CodeTokens coloursOfLines(FilesShown shown, String path, int from, int to) {
+  if (shown.coloured) {
+    return {
+      for (var line = from; line <= to; line++) line: ?shown.colours[line],
+    };
+  }
+  final read = CodeGrammar.shared.read(
+    shown.file.lines.sublist(from - 1, to).join('\n'),
+    grammarOf(path),
+  );
+  return {
+    for (final MapEntry(:key, :value) in read.entries) from + key - 1: value,
+  };
 }
 
 /// The files Files read, for the window's life.
@@ -307,14 +373,53 @@ class FilesShowing extends AsyncNotifier<FilesShown> {
   FutureOr<FilesShown> build() {
     final backend = ref.watch(backendProvider);
     final kept = ref.read(filesKeptProvider);
+    _viewed.clear();
     if (kept.of(at) case final had?) {
+      unawaited(_colours(kept, had));
       unawaited(_again(backend, kept, had));
       return had;
     }
     return kept.read(backend, at).then((shown) {
+      unawaited(_colours(kept, shown));
       unawaited(_tokens(backend, kept, shown));
       return shown;
     });
+  }
+
+  /// The lines whose colours were read as they came into view, by their
+  /// numbers, while its colours are on their way.
+  final _viewed = <int>{};
+
+  /// Lines [first] to [last], in view, coloured by its grammar at once,
+  /// while all its colours are on their way (A134): read from [first], as
+  /// its grammar would read them were the file to start there, until all
+  /// of them come in their place.
+  void colourLines(int first, int last) {
+    final shown = state.value;
+    if (shown == null || shown.coloured) return;
+    final lines = shown.file.lines;
+    final from = first.clamp(1, lines.length);
+    final to = last.clamp(from, lines.length);
+    if ([for (var n = from; n <= to; n++) n].every(_viewed.contains)) return;
+    _viewed.addAll([for (var n = from; n <= to; n++) n]);
+    state = AsyncData(
+      shown.withColours({
+        ...shown.colours,
+        ...coloursOfLines(shown, at.path, from, to),
+      }, coloured: false),
+    );
+  }
+
+  /// Shows all of [shown]'s colours once its grammar has read it whole,
+  /// while it shows the same text.
+  Future<void> _colours(FilesKept kept, FilesShown shown) async {
+    if (shown.coloured) return;
+    final whole = await kept.coloured(at, shown);
+    // Its view may have closed meanwhile, its colours kept for the next.
+    if (!ref.mounted) return;
+    final now = state.value;
+    if (now == null || !identical(now.file, shown.file)) return;
+    state = AsyncData(now.withColours(whole.colours, coloured: true));
   }
 
   /// Reads the file again, [had] showing meanwhile, and shows it if it
@@ -328,7 +433,11 @@ class FilesShowing extends AsyncNotifier<FilesShown> {
       return _tokens(backend, kept, had);
     }
     if (!ref.mounted) return;
-    if (!identical(shown, had)) state = AsyncData(shown);
+    if (!identical(shown, had)) {
+      _viewed.clear();
+      state = AsyncData(shown);
+      unawaited(_colours(kept, shown));
+    }
     return _tokens(backend, kept, shown);
   }
 
@@ -355,10 +464,17 @@ class FilesShowing extends AsyncNotifier<FilesShown> {
       return;
     }
     if (tokens.isEmpty) return;
-    final refined = shown.withTokens(tokens);
-    if (identical(kept.of(at), shown)) kept.keep(at, refined);
-    if (!ref.mounted || !identical(state.value, shown)) return;
-    state = AsyncData(refined);
+    // Onto what stands now, its colours having come meanwhile, for the
+    // same text.
+    final keptNow = kept.of(at);
+    if (keptNow != null && identical(keptNow.file, shown.file)) {
+      kept.keep(at, keptNow.withTokens(tokens));
+    }
+    // Its view may have closed meanwhile, the tokens kept for the next.
+    if (!ref.mounted) return;
+    final now = state.value;
+    if (now == null || !identical(now.file, shown.file)) return;
+    state = AsyncData(now.withTokens(tokens));
   }
 }
 

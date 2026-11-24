@@ -4712,9 +4712,48 @@ class FakeBackend implements Backend {
   /// order: the reviews the fake tells carry their code already.
   final reviewFilesShown = <String>[];
 
+  /// Whether its reviews name each file's blobs at its ends and give their
+  /// texts once it's shown, as the server does since S172; none before.
+  bool sendsTexts = false;
+
+  /// What the texts of a file shown wait for, while it's set, as a slow
+  /// server's.
+  Future<void>? reviewTextsHeld;
+
+  /// Each review's texts given, by their blobs.
+  final _textsSent = <PageId, Map<String, String>>{};
+
+  /// The blob the fake names the text of the file at [path] at [side] by.
+  static String _blobOf(String path, CodeSide side) => '${side.name}:$path';
+
+  /// [file]'s path at [side].
+  static String _pathAt(ReviewFile file, CodeSide side) =>
+      side == CodeSide.base ? file.from ?? file.path : file.path;
+
+  /// A file shown: its texts given once, as the server sends them by
+  /// their blobs (S172), when it [sendsTexts].
   @override
-  void showReviewFile(PageId page, String path) =>
-      reviewFilesShown.add('${page.value} $path');
+  void showReviewFile(PageId page, String path) {
+    reviewFilesShown.add('${page.value} $path');
+    final review = _reviews[page];
+    if (!sendsTexts || review == null) return;
+    final file = review.fileAt(path);
+    if (file == null || file.binary) return;
+    final texts = {
+      for (final side in CodeSide.values)
+        if (_reviewFiles[(page, _pathAt(file, side), side)] case final lines?)
+          _blobOf(_pathAt(file, side), side): lines.join('\n'),
+    };
+    final sent = _textsSent[page] ??= {};
+    if (texts.keys.every(sent.containsKey)) return;
+    Future<void> give() async {
+      await reviewTextsHeld;
+      sent.addAll(texts);
+      if (_reviews[page] case final now?) _reviewChanges.add(now);
+    }
+
+    unawaited(give());
+  }
 
   /// A page this backend has no review of ends its watch with an error, as
   /// the server's refusal does.
@@ -4765,8 +4804,52 @@ class FakeBackend implements Backend {
   /// [review] as the server sends it (S160): each generated file's one
   /// change, as its fixture gives it, counting the lines it removes and
   /// adds and carrying none of them, as its fold reads them
-  /// ([reviewGeneratedChange]).
-  static Review _sentOf(Review review) {
+  /// ([reviewGeneratedChange]); when it [sendsTexts], each file naming its
+  /// blobs, and the texts given so far (S172).
+  Review _sentOf(Review review) {
+    final generated = _generatedSentOf(review);
+    if (!sendsTexts) return generated;
+    String? blobAt(ReviewFile file, CodeSide side) =>
+        file.binary ||
+            !_reviewFiles.containsKey((review.page, _pathAt(file, side), side))
+        ? null
+        : _blobOf(_pathAt(file, side), side);
+    return Review(
+      page: generated.page,
+      source: generated.source,
+      url: generated.url,
+      title: generated.title,
+      branch: generated.branch,
+      baseBranch: generated.baseBranch,
+      base: generated.base,
+      head: generated.head,
+      files: [
+        for (final file in generated.files)
+          ReviewFile(
+            path: file.path,
+            changes: file.changes,
+            status: file.status,
+            from: file.from,
+            generated: file.generated,
+            binary: file.binary,
+            folderKey: file.folderKey,
+            folderPath: file.folderPath,
+            uncommitted: file.uncommitted,
+            oldBlob: blobAt(file, CodeSide.base),
+            newBlob: blobAt(file, CodeSide.head),
+          ),
+      ],
+      commits: generated.commits,
+      state: generated.state,
+      code: generated.code,
+      folders: generated.folders,
+      units: generated.units,
+    ).withTexts(_textsSent[review.page] ?? const {});
+  }
+
+  /// [review] with each generated file's one change as the server sends
+  /// it (S160).
+  static Review _generatedSentOf(Review review) {
     if (!review.files.any((file) => file.generated)) return review;
     return Review(
       page: review.page,
@@ -5023,6 +5106,11 @@ class FakeBackend implements Backend {
   /// lines, as `lib/a.dart head 15–40`.
   final reviewLinesRead = <String>[];
 
+  /// What the reads of a file's lines wait for, while it's set, as a slow
+  /// server's; and what they fail with, while it's set.
+  Future<void>? reviewLinesHeld;
+  Object? reviewLinesFailure;
+
   /// The lines [from] to [to] of [path] at its [side], as the server's
   /// `reviews.lines` reads them at the review's head: none past the file's
   /// end; a file the review has no end of is refused, in its words.
@@ -5035,6 +5123,8 @@ class FakeBackend implements Backend {
     int to,
   ) async {
     reviewLinesRead.add('$path ${side.name} $from–$to');
+    await reviewLinesHeld;
+    if (reviewLinesFailure case final failure?) throw failure;
     final lines = _reviewFiles[(page, path, side)];
     final review = _reviews[page];
     if (lines == null || review == null) {

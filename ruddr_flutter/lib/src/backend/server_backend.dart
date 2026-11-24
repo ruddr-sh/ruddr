@@ -1692,6 +1692,8 @@ final class ServerBackend implements Backend {
     // Each file's last ask of its code, by its ends and the state of its
     // base announced then.
     final asked = <String, String>{};
+    // The blobs whose texts were asked and haven't come yet (S172).
+    final textsAsked = <String>{};
     // Each file's code held, with its evidence: the base it was read
     // against and whether that base was exported as its read began (S161,
     // rule A).
@@ -1755,11 +1757,38 @@ final class ServerBackend implements Backend {
     // file's and the state announces that base as its evidence says: one
     // read before its base was exported goes stale once the state names it,
     // and the next show asks again (S161, rule A).
+    // A file shown: its texts at its ends, by their blobs, asked once each
+    // until they come (S172), so that its folds and definitions open from
+    // them, before their colours; a blob the server doesn't give is asked
+    // again the next time it's shown.
+    void showTexts(ReviewFile file) {
+      final now = review!;
+      final blobs = [
+        for (final blob in [?file.oldBlob, ?file.newBlob])
+          if (!now.texts.containsKey(blob) && textsAsked.add(blob)) blob,
+      ];
+      if (blobs.isEmpty) return;
+      unawaited(
+        _api.reviewTexts(page.value, blobs).then((texts) {
+          final read = {for (final text in texts) text.blob: text.text};
+          textsAsked.removeAll(blobs);
+          final shown = review;
+          if (shown == null) return;
+          final given = shown.withTexts(read);
+          if (identical(given, shown)) return;
+          review = given;
+          if (!out.isClosed) out.add(given);
+        }, onError: (Object _) => textsAsked.removeAll(blobs)),
+      );
+    }
+
     void show(String path) {
       final now = review;
       if (now == null) return;
       final file = now.files.where((file) => file.path == path).firstOrNull;
-      if (file == null || file.binary || file.generated) return;
+      if (file == null || file.binary) return;
+      showTexts(file);
+      if (file.generated) return;
       final (:base, :head) = now.endsOf(path);
       final resolved = announced(now, path);
       if (now.code.containsKey(path) &&

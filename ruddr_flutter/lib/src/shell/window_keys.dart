@@ -78,6 +78,10 @@ abstract final class Keys {
   static const markAndGo = SingleActivator(LogicalKeyboardKey.space);
   static const definition = SingleActivator(LogicalKeyboardKey.f12);
 
+  /// The code's Wrap, in the review and in Files, from the code, as VS
+  /// Code's word wrap is (review-speed/p4 n3).
+  static const wrap = SingleActivator(LogicalKeyboardKey.keyZ, alt: true);
+
   /// The agent's live terminal, from the chat (A124), as Terminal in its
   /// menu opens it: Ctrl+` on every desktop, ⌘` being macOS's own for the
   /// app's next window.

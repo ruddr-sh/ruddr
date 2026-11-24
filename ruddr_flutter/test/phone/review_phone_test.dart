@@ -244,8 +244,8 @@ void main() {
           expect(starts[1], starts[2]);
           expect(starts[0], lessThan(starts[1]));
           expect(
-            tester.getSize(phoneText(line13.trimLeft())).height,
-            greaterThan(tester.getSize(phoneText('_keep(model);')).height),
+            tester.getSize(phoneLine(line13.trimLeft())).height,
+            greaterThan(tester.getSize(phoneLine('_keep(model);')).height),
           );
         },
       );

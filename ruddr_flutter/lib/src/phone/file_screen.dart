@@ -11,6 +11,8 @@ import '../model/project.dart';
 import '../theme/palette.dart';
 import '../widgets/glide_column.dart';
 import '../shell/chat_threads.dart';
+import '../shell/code_layout.dart';
+import '../shell/code_wrap.dart';
 import '../shell/files_state.dart';
 import '../shell/files_view.dart';
 import '../shell/mentions.dart';
@@ -40,10 +42,15 @@ class FilesFileScreen extends HookConsumerWidget {
     final place = ref.watch(filesPlaceProvider(project));
     final places = ref.read(filesPlaceProvider(project).notifier);
     final scroll = useScrollController();
+    // What scrolls its lines sideways while they don't wrap.
+    final across = useScrollController();
     final list = useMemoized(ListController.new);
-    // Its lines' tokens and spans, kept with them as the desktop's are.
-    final drawn = useMemoized(CodeLineCache.new);
     useEffect(() => list.dispose, [list]);
+    // Its rows laid out, where each stands and how tall as its lines wrap,
+    // and their tokens and spans, kept with them, as the desktop's are
+    // (review-speed/p4 B).
+    final layout = useMemoized(CodeLayout.new);
+    useEffect(() => layout.dispose, [layout]);
     final noteFocus = useFocusNode();
     // The lines a new note takes while it's written, and whether the sheet
     // holds the file's threads.
@@ -74,6 +81,37 @@ class FilesFileScreen extends HookConsumerWidget {
       path,
       shown,
     ]);
+    if (!identical(layout.settled, rows)) layout.lay(rows);
+    // A long file's text stands before its colours: those in view are read
+    // once it's drawn, and as it scrolls, as the desktop's are (A134).
+    final reading = useRef<(FilesShown?, FilesShowing?)>((null, null));
+    reading.value = (
+      shown,
+      worktree == null || path == null
+          ? null
+          : ref.read(
+              filesShownProvider((
+                project: project,
+                worktree: worktree.path,
+                path: path,
+              )).notifier,
+            ),
+    );
+    void colourInViewNow() {
+      if (reading.value case (final read, final showing?)) {
+        colourInView(layout, scroll, read, showing);
+      }
+    }
+
+    useEffect(() {
+      scroll.addListener(colourInViewNow);
+      return () => scroll.removeListener(colourInViewNow);
+    }, [scroll]);
+    if (shown != null && !shown.coloured) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) colourInViewNow();
+      });
+    }
     if (worktree == null || path == null) return const SizedBox.shrink();
     // A found line's go takes the code there, a third down, once its lines
     // are here, as the desktop's does.
@@ -191,6 +229,7 @@ class FilesFileScreen extends HookConsumerWidget {
                 onTitle: null,
                 title: path.split('/').last,
                 detail: [worktreeLabel(worktree), ?folder].join(' · '),
+                actions: const [CodeWrapButton(phone: true)],
               ),
               Container(height: 1, color: palette.line),
               Expanded(
@@ -200,8 +239,9 @@ class FilesFileScreen extends HookConsumerWidget {
                   clipBehavior: Clip.none,
                   children: [
                     ReviewPhoneCode(
-                      rows: rows,
-                      lines: drawn,
+                      layout: layout,
+                      wraps: ref.watch(codeWrapsProvider),
+                      across: across,
                       scroll: scroll,
                       list: list,
                       language: language,

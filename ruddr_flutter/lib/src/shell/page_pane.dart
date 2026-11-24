@@ -2098,6 +2098,7 @@ class PagePhoneBar extends ConsumerWidget {
     required this.onTitle,
     this.title,
     this.detail,
+    this.actions = const [],
   });
 
   final AgentPage? page;
@@ -2105,6 +2106,9 @@ class PagePhoneBar extends ConsumerWidget {
   final int threads;
   final bool listOpen;
   final VoidCallback onList;
+
+  /// What it holds before Threads, as a file's Wrap (review-speed/p4 n3).
+  final List<Widget> actions;
 
   /// What its title does: go back to the chat, at the message that brought
   /// the page.
@@ -2172,6 +2176,7 @@ class PagePhoneBar extends ConsumerWidget {
         ),
       ),
       actions: [
+        ...actions,
         _BarButton(
           glyph: Glyphs.thread,
           label: 'Threads',

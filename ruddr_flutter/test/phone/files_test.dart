@@ -1,14 +1,22 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/files.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/phone/file_screen.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show PagePhoneBar;
+import 'package:ruddr_flutter/src/shell/files_state.dart'
+    show filesPlaceProvider;
 import 'package:ruddr_flutter/src/shell/files_view.dart' show FilesRow;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 
+import '../shell/files_editor_test.dart' show longLine, longPath, longText;
 import '../shell/projects_rail_test.dart' show projectView;
+import '../support/calls.dart' show containerOf;
+import '../support/fixtures.dart' show Projects;
+import '../support/reviews.dart' show colourOf, lineTextReading;
 import '../support/files_fixtures.dart';
 import '../support/pages.dart';
 import '../support/work_fixtures.dart';
@@ -125,9 +133,8 @@ void main() {
 
           await tester.longPress(
             inFileScreen(
-              find.text(
+              lineTextReading(
                 'String hcSocketPath(Map<String, String> environment) {',
-                findRichText: true,
               ),
             ),
           );
@@ -162,9 +169,8 @@ void main() {
           ]);
           await tester.longPress(
             inFileScreen(
-              find.text(
+              lineTextReading(
                 'String hcSocketPath(Map<String, String> environment) {',
-                findRichText: true,
               ),
             ),
           );
@@ -255,6 +261,54 @@ void main() {
           1,
         );
       });
+    },
+  );
+
+  group(
+    "Given herdr's Files on the phone, its long_file.dart of 7,963 lines among its files,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = CodeFiles.backend(
+          chats: CodeWork.chats,
+          worktrees: CodeFiles.worktrees,
+          files: [
+            ...CodeFiles.files,
+            FilesFile(
+              worktree: CodeFiles.herdr,
+              path: longPath,
+              full: '${CodeFiles.herdr}/$longPath',
+              size: longText.length,
+              text: longText,
+              hash: CodeFiles.hashOf(longText),
+            ),
+          ],
+        ),
+      );
+
+      testWidgets(
+        'when long_file.dart opens and the frame after the first that draws it passes, '
+        "then its line 1 draws its keyword final in the keywords' ink.",
+        (tester) async {
+          await showFilesOnPhone(tester, backend);
+          final line = inFileScreen(lineTextReading(longLine(1)));
+
+          containerOf(tester)
+              .read(filesPlaceProvider(Projects.herdr.id).notifier)
+              .openFile(longPath);
+          for (var frame = 0; frame < 60; frame++) {
+            if (line.evaluate().isNotEmpty) break;
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          await tester.pump();
+
+          expect(
+            colourOf(tester, line, 'final'),
+            Palette.of(tester.element(fileScreen)).codeInks.keyword,
+          );
+        },
+      );
     },
   );
 }

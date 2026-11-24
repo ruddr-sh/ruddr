@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'files.dart' show fileLinesOf;
 import 'highlight.dart';
 import 'page.dart';
 import 'state.dart' show UnitStatus;
@@ -241,6 +242,8 @@ class ReviewFile {
     this.folderKey = '',
     this.folderPath,
     this.uncommitted = false,
+    this.oldBlob,
+    this.newBlob,
   });
 
   /// Its path at the head; a removed file's at the base. In a chat's work,
@@ -268,6 +271,18 @@ class ReviewFile {
   final bool binary;
   final List<ReviewChange> changes;
 
+  /// Its text's blob at the base and at the head, by which the review gives
+  /// its text before its colours (S172; review-speed/p1): none for an end
+  /// it has none at, a binary file, or a server that names none.
+  final String? oldBlob;
+  final String? newBlob;
+
+  /// Its text's blob at [side].
+  String? blobAt(CodeSide side) => switch (side) {
+    CodeSide.base => oldBlob,
+    CodeSide.head => newBlob,
+  };
+
   /// Its name, as its row leads with it: `sync_streams.dart`.
   String get name => path.split('/').last;
 
@@ -283,6 +298,8 @@ class ReviewFile {
     folderKey: folderKey,
     folderPath: folderPath,
     uncommitted: uncommitted,
+    oldBlob: oldBlob,
+    newBlob: newBlob,
   );
 
   /// The key its folder gives commit [sha], as the review's state names
@@ -310,6 +327,8 @@ class ReviewFile {
       other.folderKey == folderKey &&
       other.folderPath == folderPath &&
       other.uncommitted == uncommitted &&
+      other.oldBlob == oldBlob &&
+      other.newBlob == newBlob &&
       listEquals(other.changes, changes);
 
   @override
@@ -322,6 +341,8 @@ class ReviewFile {
     folderKey,
     folderPath,
     uncommitted,
+    oldBlob,
+    newBlob,
     Object.hashAll(changes),
   );
 }
@@ -677,6 +698,7 @@ class Review implements ReviewHead {
     this.files = const [],
     this.commits = const [],
     this.code = const {},
+    this.texts = const {},
     this.folders = const [],
     this.units = const [],
   });
@@ -756,8 +778,43 @@ class Review implements ReviewHead {
   /// one not read yet, has none.
   final Map<String, ReviewFileCode> code;
 
-  /// It where [state] stands, as a move of its state tells.
-  Review standing(ReviewState state) => Review(
+  /// Its files' texts by their blobs ([ReviewFile.oldBlob],
+  /// [ReviewFile.newBlob]), each as its lines, as each file's come once
+  /// it's shown (S172): what its folds and definitions open from, before
+  /// their colours.
+  final Map<String, List<String>> texts;
+
+  /// The lines of [file] at [side], from its first, as its text came;
+  /// none while it hasn't.
+  List<String>? linesAt(ReviewFile file, CodeSide side) =>
+      switch (file.blobAt(side)) {
+        final blob? => texts[blob],
+        null => null,
+      };
+
+  /// It with [read], texts by their blobs, those of its files' ends alone,
+  /// each as a file's lines, its last line break adding none after it
+  /// ([fileLinesOf]): a text's blob is its evidence, so a text for a blob
+  /// none of its files names now is kept nowhere.
+  Review withTexts(Map<String, String> read) {
+    final named = {
+      for (final file in files) ...[?file.oldBlob, ?file.newBlob],
+    };
+    final kept = {
+      for (final MapEntry(key: blob, value: text) in read.entries)
+        if (named.contains(blob) && !texts.containsKey(blob))
+          blob: List<String>.unmodifiable(fileLinesOf(text)),
+    };
+    if (kept.isEmpty) return this;
+    return _with(texts: Map.unmodifiable({...texts, ...kept}));
+  }
+
+  /// It with what's given in place of its own.
+  Review _with({
+    ReviewState? state,
+    Map<String, ReviewFileCode>? code,
+    Map<String, List<String>>? texts,
+  }) => Review(
     page: page,
     source: source,
     url: url,
@@ -768,57 +825,45 @@ class Review implements ReviewHead {
     head: head,
     files: files,
     commits: commits,
-    state: state,
-    code: code,
+    state: state ?? this.state,
+    code: code ?? this.code,
+    texts: texts ?? this.texts,
     folders: folders,
     units: units,
   );
+
+  /// It where [state] stands, as a move of its state tells.
+  Review standing(ReviewState state) => _with(state: state);
 
   /// It with its file at [path]'s [read] code, as a `code` event tells.
-  Review withCode(String path, ReviewFileCode read) => Review(
-    page: page,
-    source: source,
-    url: url,
-    title: title,
-    branch: branch,
-    baseBranch: baseBranch,
-    base: base,
-    head: head,
-    files: files,
-    commits: commits,
-    state: state,
-    code: Map.unmodifiable({...code, path: read}),
-    folders: folders,
-    units: units,
-  );
+  Review withCode(String path, ReviewFileCode read) =>
+      _with(code: Map.unmodifiable({...code, path: read}));
 
   /// It, read again, with the code [before] had while its base and head
-  /// are the same, as a snapshot after a drop gives it.
+  /// are the same, as a snapshot after a drop gives it, and the texts it
+  /// had of the blobs its files still name.
   ///
   /// In a chat's work, a file's code is kept while its own folder's base
   /// and end are the same ([endsOf]).
   Review keepingCodeOf(Review? before) {
-    if (before == null || before.code.isEmpty) return this;
+    if (before == null || (before.code.isEmpty && before.texts.isEmpty)) {
+      return this;
+    }
     final kept = {
       for (final MapEntry(key: path, value: read) in before.code.entries)
         if (before.endsOf(path) == endsOf(path)) path: read,
     };
-    if (kept.isEmpty) return this;
-    return Review(
-      page: page,
-      source: source,
-      url: url,
-      title: title,
-      branch: branch,
-      baseBranch: baseBranch,
-      base: base,
-      head: head,
-      files: files,
-      commits: commits,
-      state: state,
-      code: Map.unmodifiable(kept),
-      folders: folders,
-      units: units,
+    final named = {
+      for (final file in files) ...[?file.oldBlob, ?file.newBlob],
+    };
+    final keptTexts = {
+      for (final MapEntry(key: blob, value: lines) in before.texts.entries)
+        if (named.contains(blob)) blob: lines,
+    };
+    if (kept.isEmpty && keptTexts.isEmpty) return this;
+    return _with(
+      code: kept.isEmpty ? null : Map.unmodifiable(kept),
+      texts: keptTexts.isEmpty ? null : Map.unmodifiable(keptTexts),
     );
   }
 
@@ -866,6 +911,7 @@ class Review implements ReviewHead {
       listEquals(other.commits, commits) &&
       other.state == state &&
       mapEquals(other.code, code) &&
+      setEquals(other.texts.keys.toSet(), texts.keys.toSet()) &&
       listEquals(other.folders, folders) &&
       listEquals(other.units, units);
 
@@ -883,6 +929,7 @@ class Review implements ReviewHead {
     Object.hashAll(commits),
     state,
     Object.hashAllUnordered(code.keys),
+    Object.hashAllUnordered(texts.keys),
     Object.hashAll(folders),
     Object.hashAll(units),
   );

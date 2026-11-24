@@ -1,12 +1,15 @@
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/review.dart' show CodeSide;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/builds.dart';
+import '../support/system.dart' show setReducedMotion;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
@@ -110,7 +113,7 @@ void main() {
 
       setUp(() => backend = noteBackend());
 
-      /// The review open on it, its fold opened, and the code's scroll.
+      /// The review open on it, its fold opened, and the code's scroll down.
       Future<ScrollPosition> openItsFold(WidgetTester tester) async {
         await startWithReview(tester, backend, size: const Size(1280, 500));
         await openReviewExpanded(tester);
@@ -119,7 +122,14 @@ void main() {
         return tester
             .state<ScrollableState>(
               find
-                  .descendant(of: reviewCode, matching: find.byType(Scrollable))
+                  .descendant(
+                    of: reviewCode,
+                    matching: find.byWidgetPredicate(
+                      (widget) =>
+                          widget is Scrollable &&
+                          widget.axisDirection == AxisDirection.down,
+                    ),
+                  )
                   .first,
             )
             .position;
@@ -157,7 +167,93 @@ void main() {
       });
     },
   );
+
+  testWidgets(
+    'Given the review given a full-HD window, the long picker picked, its 300 lines between its changes folded, '
+    'when the fold is clicked and its lines grow open, '
+    'then the code builds no more of its lines than its view holds.',
+    (tester) async {
+      await startWithReview(tester, LongReview.backend(), size: wideWindow);
+      await openReviewExpanded(tester);
+      await tester.tap(inReviewList(find.text('long_picker.dart')));
+      await letPageSettle(tester);
+      final holds = linesHeldBy(tester);
+
+      final built = await buildsOf<ReviewLineRow>(() async {
+        await tester.tap(inReviewCode(find.text('${LongReview.folded} lines')));
+        await letPageSettle(tester);
+      });
+
+      expect(built, lessThanOrEqualTo(holds));
+    },
+  );
+
+  testWidgets(
+    'Given reduced motion, the review given a full-HD window, the long list picked, its 2,000 lines added, and the x10 on its line 10 defined on its line 1,900, '
+    "when x10 is clicked with Ctrl held and its definition's Go to it in this diff is clicked, "
+    'then line 1,900 stands in view, the code having built no more lines than the view it left and the view it came to hold.',
+    (tester) async {
+      setReducedMotion(tester);
+      await startWithReview(
+        tester,
+        LongReview.backend(
+          definitions: {
+            (
+              page: ReviewPage.id,
+              path: LongReview.longList,
+              side: CodeSide.head,
+              line: 10,
+              start: 0,
+            ): [
+              (
+                path: LongReview.longList,
+                side: CodeSide.head,
+                line: 1900,
+                start: 0,
+                length: LongReview.listLine(1900).length,
+                text: LongReview.listLine(1900),
+              ),
+            ],
+          },
+        ),
+        size: wideWindow,
+      );
+      await openReviewExpanded(tester);
+      await tester.tap(inReviewList(find.text('long_list.dart')));
+      await letPageSettle(tester);
+      await ctrlClickWord(tester, LongReview.listLine(10), 'x10');
+      final holds = linesHeldBy(tester);
+
+      final built = await buildsOf<ReviewLineRow>(() async {
+        await tester.tap(
+          find.descendant(
+            of: theDefinition,
+            matching: find.bySemanticsLabel('Go to it in this diff'),
+          ),
+        );
+        await letPageSettle(tester);
+      });
+
+      expect(
+        (
+          shown: codeLine(LongReview.listLine(1900)).evaluate().length,
+          few: built <= 2 * holds,
+        ),
+        (shown: 1, few: true),
+      );
+    },
+  );
 }
+
+/// How many of the code's lines its view holds, with the room Flutter's
+/// lists build ahead of it above and under it: as many as that room spans,
+/// and one more for the line cut at each of its ends.
+int linesHeldBy(WidgetTester tester) =>
+    ((tester.getSize(reviewCode).height +
+                2 * RenderAbstractViewport.defaultCacheExtent) /
+            codeLineHeight)
+        .ceil() +
+    1;
 
 /// Scrolls the wheel [count] notches down at [at], a frame apart, and
 /// waits out the glide.

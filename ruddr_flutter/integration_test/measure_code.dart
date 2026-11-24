@@ -1,13 +1,17 @@
-// A133's measure: a tool run when asked, never part of the app's suite or a
-// land's check, as A131's was.
+// A133's and A134's measure: a tool run when asked, never part of the app's
+// suite or a land's check, as A131's was.
 //
-// The review of the test fixtures' picker, on the fake backend, with two
-// files made up for it: one whose 21 changes have 20 folds between them, and
-// a long added one of 3000 lines. Every word is made up. The app is driven
-// from inside, through the framework's own bindings, never through the
-// system's input, and its window is never shown. It reports, for 20 folds
-// opening, a definition opening and closing 10 times, and a long file's
-// scroll, the frames each drew, by how long each built and rastered.
+// The review of the test fixtures' picker, on the fake backend, with three
+// files made up for it: one whose 21 changes have 20 folds between them, one
+// whose 6 changes have 5 folds of 300 lines between them, and a long added
+// one of 3000 lines; and Files, on herdr's worktree, with three made-up Dart
+// files of 7,963 lines. Every word is made up. The app is driven from inside,
+// through the framework's own bindings, never through the system's input,
+// and its window is never shown. It reports, for 20 folds opening, a
+// definition opening and closing 10 times, a long file's scroll, 5 jumps
+// far down it and back, 5 folds of 300 lines opening, and each long file's
+// first paint in Files, the frames each drew, by how long each built and
+// rastered, and how long each long file took to show its text.
 //
 // Build it in profile mode with `-t integration_test/measure_code.dart`.
 // With `--dart-define=MEASURE_OUT=<file>` it writes its report there, else
@@ -43,7 +47,17 @@ import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
     show sidePanelProvider;
 
+import 'package:ruddr_flutter/src/model/files.dart';
+import 'package:ruddr_flutter/src/shell/files_state.dart'
+    show filesPlaceProvider;
+import 'package:ruddr_flutter/src/shell/files_view.dart' show FilesCode;
+import 'package:ruddr_flutter/src/shell/project_work.dart'
+    show CodeShows, codeShowsProvider;
+import 'package:ruddr_flutter/src/shell/rail_state.dart'
+    show ProjectPage, railProvider;
+
 import '../test/support/decision_fixtures.dart' show DecisionsPage;
+import '../test/support/files_fixtures.dart' show CodeFiles;
 import '../test/support/fixtures.dart' show Projects;
 import '../test/support/review_fixtures.dart';
 
@@ -109,6 +123,54 @@ final _foldsFile = ReviewFile(
   ],
 );
 
+/// The big folds' file at its head: 6 added lines, each after 300 that
+/// were there, so that 5 folds of 300 lines stand between its changes.
+const _bigFolds = 'ruddr_flutter/lib/src/shell/big_folds_view.dart';
+const _bigGap = 300;
+const _bigChanges = 6;
+final _bigHead = [
+  for (var n = 1; n <= _bigChanges * (_bigGap + 1); n++) _line(n),
+];
+final _bigBase = [
+  for (var n = 1; n <= _bigChanges * (_bigGap + 1); n++)
+    if (n % (_bigGap + 1) != 0) _line(n),
+];
+final _bigFile = ReviewFile(
+  path: _bigFolds,
+  changes: [
+    for (var c = 1; c <= _bigChanges; c++)
+      ReviewChange(
+        id: 'b$c',
+        oldStart: c * _bigGap,
+        oldCount: 0,
+        newStart: c * (_bigGap + 1),
+        newCount: 1,
+        commits: const [ReviewPage.second],
+        lines: [
+          ReviewLine(
+            kind: ReviewLineKind.added,
+            newLine: c * (_bigGap + 1),
+            text: _line(c * (_bigGap + 1)),
+            commit: ReviewPage.second,
+          ),
+        ],
+      ),
+  ],
+);
+
+/// Files' long files, each of 7,963 lines, each its own text, so that no
+/// read of one serves another.
+const _filesLines = 7963;
+const _longFiles = [
+  'lib/src/long_one.dart',
+  'lib/src/long_two.dart',
+  'lib/src/long_three.dart',
+];
+String _filesLine(int file, int n) =>
+    'final value${file}_$n = compute$file(input, $n); // step $n';
+String _filesText(int file) =>
+    [for (var n = 1; n <= _filesLines; n++) _filesLine(file, n)].join('\n');
+
 /// The long file, added whole.
 const _longLines = 3000;
 final _longFile = ReviewFile(
@@ -148,7 +210,7 @@ FakeBackend _backend() {
             baseBranch: old.baseBranch,
             base: old.base,
             head: old.head,
-            files: [...old.files, _foldsFile, _longFile],
+            files: [...old.files, _foldsFile, _bigFile, _longFile],
             commits: old.commits,
             state: ReviewState(
               head: old.state.head,
@@ -156,6 +218,7 @@ FakeBackend _backend() {
               files: [
                 ...old.state.files,
                 row(_folds, _foldChanges),
+                row(_bigFolds, _bigChanges),
                 row(_long, 1),
               ],
               commits: old.state.commits,
@@ -193,6 +256,8 @@ FakeBackend _backend() {
           ReviewPage.pickerAtHead,
       (ReviewPage.id, _folds, CodeSide.head): _foldsHead,
       (ReviewPage.id, _folds, CodeSide.base): _foldsBase,
+      (ReviewPage.id, _bigFolds, CodeSide.head): _bigHead,
+      (ReviewPage.id, _bigFolds, CodeSide.base): _bigBase,
       (ReviewPage.id, _long, CodeSide.head): [
         for (var n = 1; n <= _longLines; n++) _line(n),
       ],
@@ -209,6 +274,19 @@ FakeBackend _backend() {
     },
     reviewDefinitions: ReviewPage.definitions,
     reviewHovers: ReviewPage.hovers,
+    worktrees: {Projects.herdr.id: CodeFiles.worktrees},
+    files: [
+      ...CodeFiles.files,
+      for (final (at, path) in _longFiles.indexed)
+        FilesFile(
+          worktree: CodeFiles.herdr,
+          path: path,
+          full: '${CodeFiles.herdr}/$path',
+          size: _filesText(at).length,
+          text: _filesText(at),
+          hash: CodeFiles.hashOf(_filesText(at)),
+        ),
+    ],
   );
 }
 
@@ -700,6 +778,88 @@ Future<void> main() async {
   }
   await _frames(30);
 
+  // Five jumps far down the long file and back.
+  final jumps = <(int, int)>[];
+  final jumping = _codeScroll();
+  if (jumping == null) {
+    notes.add('long file not scrolled');
+  } else {
+    for (var n = 0; n < 5; n++) {
+      jumps.add(
+        await _span(() async {
+          jumping.jumpTo(jumping.maxScrollExtent * .9);
+          await _frames(20);
+          jumping.jumpTo(jumping.maxScrollExtent * .1);
+        }, after: 20),
+      );
+    }
+  }
+
+  // Five folds of 300 lines, each opened as it stands on the screen.
+  await _tapText('big_folds_view.dart');
+  await _frames(90);
+  final bigFolds = <(int, int)>[];
+  for (var tries = 0; bigFolds.length < 5 && tries < 200; tries++) {
+    final shown = _all(
+      (widget) => widget is ReviewFoldRow,
+    ).map(_rectOf).where(_onScreen).toList();
+    if (shown.isEmpty) {
+      final scroll = _codeScroll();
+      if (scroll == null) break;
+      scroll.jumpTo(
+        (scroll.pixels + _screen.height / 2).clamp(0, scroll.maxScrollExtent),
+      );
+      await _frames(20);
+      continue;
+    }
+    bigFolds.add(await _span(() => _tapAt(shown.first.center)));
+  }
+  notes.add('big folds opened: ${bigFolds.length}');
+
+  // Each long file's first paint in Files: from its open to the first
+  // frame that draws its first line's text.
+  panel.close();
+  container.read(railProvider.notifier)
+    ..openProject(Projects.herdr.id)
+    ..openPage(ProjectPage.code);
+  await _frames(60);
+  container
+      .read(codeShowsProvider(Projects.herdr.id).notifier)
+      .show(CodeShows.files);
+  await _frames(90);
+  final firstPaints = <(int, int)>[];
+  final firstPaintMs = <double>[];
+  for (final (at, path) in _longFiles.indexed) {
+    final clock = Stopwatch();
+    firstPaints.add(
+      await _span(() async {
+        clock.start();
+        container
+            .read(filesPlaceProvider(Projects.herdr.id).notifier)
+            .openFile(path);
+        for (var frame = 0; frame < 600; frame++) {
+          await _frame();
+          final drawn =
+              _all(
+                (widget) =>
+                    widget is RichText &&
+                    widget.text.toPlainText() == _filesLine(at, 1),
+              ).where((element) {
+                var inFiles = false;
+                element.visitAncestorElements((ancestor) {
+                  inFiles = ancestor.widget is FilesCode;
+                  return !inFiles;
+                });
+                return inFiles;
+              });
+          if (drawn.isNotEmpty) break;
+        }
+        clock.stop();
+      }, after: 120),
+    );
+    firstPaintMs.add(clock.elapsedMicroseconds / 1000);
+  }
+
   final report = jsonEncode({
     'platform': Platform.operatingSystem,
     'window': [
@@ -716,6 +876,13 @@ Future<void> main() async {
     'definitionClosesPhases': _slowPhasesOf(binding.phases, closes),
     'longScroll': _timesOf(timings, scroll),
     'longScrollPhases': _slowPhasesOf(binding.phases, scroll),
+    'jumps': _timesOf(timings, jumps),
+    'jumpsPhases': _slowPhasesOf(binding.phases, jumps),
+    'bigFolds': _timesOf(timings, bigFolds),
+    'bigFoldsPhases': _slowPhasesOf(binding.phases, bigFolds),
+    'firstPaintMs': firstPaintMs,
+    'firstPaints': _timesOf(timings, firstPaints),
+    'firstPaintsPhases': _slowPhasesOf(binding.phases, firstPaints),
     'foldsTraced': foldsTraced,
     'maxRssMb': ProcessInfo.maxRss ~/ (1 << 20),
   });

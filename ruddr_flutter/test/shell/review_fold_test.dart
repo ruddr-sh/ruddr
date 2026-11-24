@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 
 import '../support/motion.dart';
@@ -166,6 +169,141 @@ void main() {
           moving: moving(tester),
         ),
         (line15: 1, moving: false),
+      );
+    },
+  );
+
+  group(
+    "Given the review given a full-HD window, the picker shown, its 26 lines between its changes folded, and a server that gives its files' texts by their blobs,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = ReviewPage.backend()..sendsTexts = true);
+
+      testWidgets(
+        'when the fold is clicked, '
+        'then its lines stand open in its place, none of them read from the server.',
+        (tester) async {
+          await startWithReview(tester, backend, size: wideWindow);
+          await openReviewExpanded(tester);
+
+          await tester.tap(theFold);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              read: backend.reviewLinesRead.length,
+              line15: inReviewCode(find.text(line15)).evaluate().length,
+              line40: inReviewCode(find.text(line40)).evaluate().length,
+            ),
+            (read: 0, line15: 1, line40: 1),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the review given a full-HD window, the picker shown, its 26 lines between its changes folded, and a server slow to read them,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = ReviewPage.backend());
+
+      /// Holds the server's reads of lines until it completes, made in the
+      /// tester's zone, where it can come while the test runs.
+      Completer<void> holdReads() {
+        final read = Completer<void>();
+        backend.reviewLinesHeld = read.future;
+        addTearDown(() => read.isCompleted ? null : read.complete());
+        return read;
+      }
+
+      testWidgets('when the fold is clicked and the wait holds, '
+          'then the fold says it reads its 26 lines.', (tester) async {
+        holdReads();
+        await startWithReview(tester, backend, size: wideWindow);
+        await openReviewExpanded(tester);
+
+        await tester.tap(theFold);
+        await tester.pump();
+        await tester.pump(onItsWayAfter);
+
+        expect(inReviewCode(find.text('Reading 26 lines')), findsOneWidget);
+      });
+
+      testWidgets(
+        'when the fold is clicked, clicked again while its lines are read, and they come, '
+        'then they stand open in its place.',
+        (tester) async {
+          final read = holdReads();
+          await startWithReview(tester, backend, size: wideWindow);
+          await openReviewExpanded(tester);
+
+          await tester.tap(theFold);
+          await tester.pump();
+          await tester.tap(theFold);
+          await tester.pump();
+          read.complete();
+          await letPageSettle(tester);
+
+          expect(inReviewCode(find.text(line15)), findsOneWidget);
+        },
+      );
+    },
+  );
+
+  group(
+    "Given the review given a full-HD window, the picker shown, its 26 lines between its changes folded, and a server that doesn't answer their read in 20 s,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.backend()
+          ..reviewLinesFailure = TimeoutException(
+            'Not answered',
+            const Duration(seconds: 20),
+          ),
+      );
+
+      testWidgets('when the fold is clicked, '
+          "then it says it couldn't read its 26 lines, and why.", (
+        tester,
+      ) async {
+        await startWithReview(tester, backend, size: wideWindow);
+        await openReviewExpanded(tester);
+
+        await tester.tap(theFold);
+        await letPageSettle(tester);
+
+        expect(
+          (
+            failed: inReviewCode(
+              find.text("Couldn't read 26 lines"),
+            ).evaluate().length,
+            why: inReviewCode(
+              find.text("The server didn't answer in 20 s"),
+            ).evaluate().length,
+          ),
+          (failed: 1, why: 1),
+        );
+      });
+
+      testWidgets(
+        "when the fold is clicked, the server then answers, and the line saying it couldn't read them is clicked, "
+        'then its lines stand open in its place.',
+        (tester) async {
+          await startWithReview(tester, backend, size: wideWindow);
+          await openReviewExpanded(tester);
+          await tester.tap(theFold);
+          await letPageSettle(tester);
+          backend.reviewLinesFailure = null;
+
+          await tester.tap(inReviewCode(find.text("Couldn't read 26 lines")));
+          await letPageSettle(tester);
+
+          expect(inReviewCode(find.text(line15)), findsOneWidget);
+        },
       );
     },
   );

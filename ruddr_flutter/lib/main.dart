@@ -14,6 +14,7 @@ import 'src/phone/push.dart';
 import 'src/shell/changes_state.dart';
 import 'src/shell/decisions_state.dart';
 import 'src/shell/live_pages.dart';
+import 'src/shell/code_wrap.dart';
 import 'src/shell/flags_fold.dart';
 import 'src/shell/search_engine.dart';
 import 'src/shell/open_chat.dart';
@@ -84,6 +85,9 @@ Future<void> main(List<String> args) async {
   // The projects whose Flags you left open under their notes (A130).
   final flagsFold = FlagsFoldFile.here();
   final flagsOpenAtStart = await flagsFold?.read();
+  // Whether the code's long lines wrap on this device (review-speed/p4 n3).
+  final codeWrap = CodeWrapFile.here();
+  final codeWrapsAtStart = await codeWrap?.read();
   // How you left the list's filter and grouping on this device (L202).
   final railChoices = RailChoicesFile.here();
   final railChoicesAtStart = await railChoices?.read();
@@ -133,6 +137,8 @@ Future<void> main(List<String> args) async {
         searchEngineAtStartProvider.overrideWithValue(engineAtStart),
         flagsFoldFileProvider.overrideWithValue(flagsFold),
         flagsOpenAtStartProvider.overrideWithValue(flagsOpenAtStart ?? {}),
+        codeWrapFileProvider.overrideWithValue(codeWrap),
+        codeWrapsAtStartProvider.overrideWithValue(codeWrapsAtStart ?? true),
         railChoicesFileProvider.overrideWithValue(railChoices),
         railChoicesAtStartProvider.overrideWithValue(
           railChoicesAtStart ?? const RailChoices(),

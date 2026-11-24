@@ -515,10 +515,11 @@ void main() {
           await tester.tap(rowDivider);
           await tester.pump();
           await tester.pump(midMotion);
-          // The foot of what grows open, its lines cut at it.
+          // The foot of what grows open, its lines cut at it: its last
+          // line's row, as tall as it has grown (A134).
           final midway = tester.getBottomLeft(
             find
-                .ancestor(of: codeLine('}'), matching: find.byType(ClipRect))
+                .ancestor(of: codeLine('}'), matching: find.byType(Stack))
                 .first,
           );
           await letPageSettle(tester);

@@ -36,6 +36,7 @@ import 'chat_area.dart' show viewRise;
 import 'chat_avatar.dart';
 import 'chat_threads.dart';
 import 'code_layout.dart';
+import 'code_wrap.dart';
 import 'code_peek.dart';
 import 'composer.dart';
 import 'files_state.dart';
@@ -90,7 +91,8 @@ class ProjectCode extends ConsumerWidget {
 }
 
 /// What Code's head holds after its switch while Files shows (`.cvh .wt`,
-/// `.ib2`): the worktree's picker and Open in VS Code.
+/// `.ib2`): the worktree's picker, Wrap while a file shows
+/// (review-speed/p4 n3) and Open in VS Code.
 class FilesHeadActions extends ConsumerWidget {
   const FilesHeadActions({super.key, required this.project});
 
@@ -111,6 +113,8 @@ class FilesHeadActions extends ConsumerWidget {
               spacing: 8,
               children: [
                 WorktreePicker(project: project),
+                if (ref.watch(filesPlaceProvider(project)).file != null)
+                  const CodeWrapButton(),
                 OpenInVsCode(project: project),
               ],
             ),
@@ -849,6 +853,31 @@ class _FoundList extends ConsumerWidget {
   }
 }
 
+/// While [read], a long file, waits for its colours (A134), those of the
+/// lines in view of [scroll], a screen around them, read at once
+/// ([FilesShowing.colourLines]) by [showing], as [layout] places them: as
+/// it opens and as it scrolls, on the desktop and the phone alike.
+void colourInView(
+  CodeLayout layout,
+  ScrollController scroll,
+  FilesShown? read,
+  FilesShowing showing,
+) {
+  if (read == null || read.coloured || !scroll.hasClients) return;
+  final position = scroll.position;
+  final room = position.viewportDimension;
+  int? lineAt(double y) => switch (layout.rowAt(y.clamp(0, layout.extent))) {
+    final at? => switch (layout.rows[at]) {
+      CodeLine(:final line) => line.newLine,
+      _ => null,
+    },
+    null => null,
+  };
+  final first = lineAt(position.pixels - room) ?? 1;
+  final last = lineAt(position.pixels + 2 * room) ?? read.file.lines.length;
+  showing.colourLines(first, last);
+}
+
 /// [file]'s rows as the review's code draws them, a line each, its
 /// numbers in the gutter, and no change's box: a file read whole.
 List<CodeRow> fileRowsOf(String path, List<String> lines) {
@@ -1025,6 +1054,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     super.initState();
     _leaveEscapes;
     _wentFor = ref.read(filesPlaceProvider(widget.project)).goes - 1;
+    _scroll.addListener(_colourInView);
   }
 
   @override
@@ -1032,6 +1062,19 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     super.didChangeDependencies();
     pacePeek();
     _marginIn.duration = Motion.of(context).medium;
+  }
+
+  /// While a long file's colours are on their way (A134), those of the
+  /// lines in view, a screen around them, read at once, as it opens and as
+  /// it scrolls.
+  void _colourInView() {
+    if (!mounted) return;
+    colourInView(
+      _layout,
+      _scroll,
+      _readFor,
+      ref.read(filesShownProvider(_at).notifier),
+    );
   }
 
   @override
@@ -1156,13 +1199,18 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       final all = read.file.lines;
       final first = math.max(1, place.line - _peekAbove);
       final last = math.min(all.length, place.line + _peekBelow);
+      // A long file read before its colours has its peek's lines coloured
+      // at once, as the lines in view are.
+      final colours = last < first
+          ? const <int, List<CodeToken>>{}
+          : coloursOfLines(read, place.path, first, last);
       shown = (
         first: first,
         lines: last < first ? const [] : all.sublist(first - 1, last),
         tokens: {
           for (var line = first; line <= last; line++)
             if (refinedBy(
-                  read.colours[line] ?? const [],
+                  colours[line] ?? const [],
                   read.tokens[line] ?? const [],
                 )
                 case final tokens when tokens.isNotEmpty)
@@ -1290,6 +1338,11 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       _ => null,
     };
     _layOut(read, peek);
+    // A long file's text stands before its colours: those in view are
+    // read once it's drawn.
+    if (read != null && !read.coloured) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _colourInView());
+    }
     final language = _language;
     // A found line's go takes the code there, once its lines are here.
     if (read != null && goes != _wentFor) {
@@ -1388,14 +1441,18 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     } else {
       inner = Focus(
         focusNode: _codeFocus,
+        // F12 opens a name's definition, and Alt+Z wraps the long lines, or
+        // no longer does.
         onKeyEvent: (_, event) =>
-            peekKey(event, (row, name) => unawaited(_openPeek(row, name)))
+            peekKey(event, (row, name) => unawaited(_openPeek(row, name))) ||
+                codeWrapKey(ref, event)
             ? KeyEventResult.handled
             : KeyEventResult.ignored,
         child: ValueListenableBuilder(
           valueListenable: _rested,
           builder: (context, rested, _) => ReviewCode(
             layout: _layout,
+            wraps: ref.watch(codeWrapsProvider),
             popups: popups,
             language: language,
             scroll: _scroll,

@@ -533,6 +533,8 @@ abstract final class ReviewPage {
     bool listed = true,
     bool opens = true,
     Map<ReviewPosition, String>? hovers,
+    Map<ReviewPosition, List<ReviewDefinition>>? definitions,
+    Map<(PageId, String, CodeSide), List<String>> files = const {},
   }) => FakeBackend(
     chats: DecisionsPage.chats,
     projects: Projects.all,
@@ -545,10 +547,161 @@ abstract final class ReviewPage {
     pageViews: {id: view ?? viewOf()},
     reviews: {id: review ?? reviewOf()},
     reviewOpens: {if (opens) chat.id: row ?? ReviewPage.row},
-    reviewFiles: {(id, picker, CodeSide.head): pickerAtHead},
+    reviewFiles: {(id, picker, CodeSide.head): pickerAtHead, ...files},
     reviewTokens: {(id, picker, CodeSide.head): pickerTokensAtHead},
-    reviewDefinitions: definitions,
+    reviewDefinitions: definitions ?? ReviewPage.definitions,
     reviewHovers: hovers ?? ReviewPage.hovers,
+  );
+}
+
+/// The review with two files made up for the code's speed beside the
+/// picker's (A134), every word of them made up: `long_picker.dart`, whose
+/// two changes stand 300 lines apart, folded between them, and
+/// `long_list.dart`, 2,000 short lines added whole, short enough that their
+/// grammar reads them on the window's thread, as a test's must.
+abstract final class LongReview {
+  static const longPicker = 'lib/long_picker.dart';
+  static const longList = 'lib/long_list.dart';
+
+  /// How many lines the long picker's fold holds, and the long list.
+  static const folded = 300;
+  static const listed = 2000;
+
+  /// Line [n] of the long picker at its head, and of the long list.
+  static String pickerLine(int n) => "  // The long picker's line $n.";
+  static String listLine(int n) => 'x$n';
+
+  /// The long picker at its head: a line added at its start, then the 300
+  /// it had, then one more added.
+  static final pickerAtHead = [
+    for (var n = 1; n <= folded + 4; n++) pickerLine(n),
+  ];
+  static final pickerAtBase = [
+    for (var n = 1; n <= folded + 4; n++)
+      if (n != 2 && n != folded + 4) pickerLine(n),
+  ];
+
+  static final pickerFile = ReviewFile(
+    path: longPicker,
+    changes: [
+      ReviewChange(
+        id: 'l1',
+        oldStart: 1,
+        oldCount: 1,
+        newStart: 1,
+        newCount: 2,
+        commits: const [ReviewPage.second],
+        lines: [
+          ReviewLine(
+            kind: ReviewLineKind.context,
+            oldLine: 1,
+            newLine: 1,
+            text: pickerLine(1),
+          ),
+          ReviewLine(
+            kind: ReviewLineKind.added,
+            newLine: 2,
+            text: pickerLine(2),
+            commit: ReviewPage.second,
+          ),
+        ],
+      ),
+      ReviewChange(
+        id: 'l2',
+        oldStart: folded + 2,
+        oldCount: 1,
+        newStart: folded + 3,
+        newCount: 2,
+        commits: const [ReviewPage.second],
+        lines: [
+          ReviewLine(
+            kind: ReviewLineKind.context,
+            oldLine: folded + 2,
+            newLine: folded + 3,
+            text: pickerLine(folded + 3),
+          ),
+          ReviewLine(
+            kind: ReviewLineKind.added,
+            newLine: folded + 4,
+            text: pickerLine(folded + 4),
+            commit: ReviewPage.second,
+          ),
+        ],
+      ),
+    ],
+  );
+
+  static final listFile = ReviewFile(
+    path: longList,
+    status: ReviewFileStatus.added,
+    changes: [
+      ReviewChange(
+        id: 'l3',
+        newStart: 1,
+        newCount: listed,
+        commits: const [ReviewPage.second],
+        lines: [
+          for (var n = 1; n <= listed; n++)
+            ReviewLine(
+              kind: ReviewLineKind.added,
+              newLine: n,
+              text: listLine(n),
+              commit: ReviewPage.second,
+            ),
+        ],
+      ),
+    ],
+  );
+
+  /// The review of the picker with them after it.
+  static Review review() {
+    final old = ReviewPage.reviewOf();
+    ReviewRow row(String key, int changes) => ReviewRow(
+      key: key,
+      group: ReviewGroup.toReview,
+      changes: changes,
+      marked: 0,
+    );
+    return Review(
+      page: ReviewPage.id,
+      branch: old.branch,
+      baseBranch: old.baseBranch,
+      base: old.base,
+      head: old.head,
+      files: [...old.files, pickerFile, listFile],
+      commits: old.commits,
+      // Each of the long list's names as its language's server reads it.
+      code: {
+        longList: ReviewFileCode(
+          head: {
+            for (var n = 1; n <= listed; n++)
+              n: [CodeToken(0, listLine(n).length, CodeKind.variable)],
+          },
+        ),
+      },
+      state: ReviewState(
+        head: old.state.head,
+        seenHead: old.state.seenHead,
+        files: [...old.state.files, row(longPicker, 2), row(longList, 1)],
+        commits: old.state.commits,
+      ),
+    );
+  }
+
+  /// A backend with [review]'s files as they stand at their ends, and the
+  /// review's [definitions].
+  static FakeBackend backend({
+    Map<ReviewPosition, List<ReviewDefinition>>? definitions,
+  }) => ReviewPage.backend(
+    review: review(),
+    definitions: definitions,
+    files: {
+      (ReviewPage.id, longPicker, CodeSide.head): pickerAtHead,
+      (ReviewPage.id, longPicker, CodeSide.base): pickerAtBase,
+      (ReviewPage.id, longList, CodeSide.head): [
+        for (var n = 1; n <= listed; n++) listLine(n),
+      ],
+    },
   );
 }
 

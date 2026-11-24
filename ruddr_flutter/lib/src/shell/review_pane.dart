@@ -32,6 +32,7 @@ import 'page_web.dart' show PagePlaces;
 import 'pages_state.dart';
 import 'read_selection.dart';
 import 'code_layout.dart';
+import 'code_wrap.dart';
 import 'code_peek.dart';
 import 'review_code.dart';
 import 'review_list.dart';
@@ -161,6 +162,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         })
       >{};
   final _reading = <String>{};
+  final _failed = <String, ViewFailed>{};
   String? _growing;
 
   /// The generated files whose lines were read as they opened (S160), read
@@ -337,6 +339,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _leaveEscapes();
     _scroll.dispose();
     _phoneList.dispose();
+    _phoneAcross.dispose();
     for (final (scroll, layout) in _scrolls) {
       scroll.dispose();
       layout.dispose();
@@ -495,8 +498,34 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     );
     final place = places.firstOrNull;
     if (place == null || !asked()) return null;
+    final file = review.files
+        .where((file) => pathAt(file, place.side) == place.path)
+        .firstOrNull;
+    // Its lines from its file's text, once the review holds it (S172), its
+    // language's server's tokens from the file's code.
+    final text = file == null ? null : review.linesAt(file, place.side);
     final ({int first, List<String> lines, CodeTokens tokens}) shown;
-    if (placeInRepository(place)) {
+    if (file != null && text != null && placeInRepository(place)) {
+      final first = math.max(1, place.line - _peekAbove);
+      final lines = text.sublist(
+        (first - 1).clamp(0, text.length),
+        (place.line + _peekBelow).clamp(0, text.length),
+      );
+      final code = review.code[file.path];
+      shown = (
+        first: first,
+        lines: lines,
+        tokens: await linesRead(
+          place.path,
+          first,
+          lines,
+          server: {
+            for (var at = 0; at < lines.length; at++)
+              first + at: ?code?.at(place.side, first + at),
+          },
+        ),
+      );
+    } else if (placeInRepository(place)) {
       final read = await backend.reviewLines(
         widget.page,
         place.path,
@@ -521,9 +550,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         tokens: await linesRead(place.path, place.line, [place.text]),
       );
     }
-    final file = review.files
-        .where((file) => pathAt(file, place.side) == place.path)
-        .firstOrNull;
     final inDiff =
         file != null &&
         file.changes.any(
@@ -735,6 +761,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// message (thread_view.dart).
   final _phoneList = ListController();
 
+  /// What scrolls the phone's code sideways while its lines don't wrap.
+  final _phoneAcross = ScrollController();
+
   /// Takes the phone's code to the first row [which] picks, its top a third
   /// down, as [_goToRow] does the desktop's: from further than
   /// [Motion.landingGlide], a jump to that far short of it, then a glide
@@ -915,15 +944,64 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       },
   ];
 
+  /// Opens [fold]: at once from its file's text, once the review holds
+  /// it (S172), its colours after; else once its lines are read, the fold
+  /// saying it reads them, and why it couldn't, which reads them again. A
+  /// click while they're read waits for them with the first.
   Future<void> _openFold(CodeFold fold) async {
     final key = fold.key;
-    final head = ref
-        .read(reviewProvider(widget.page))
-        .value
-        ?.endsOf(fold.file.path)
-        .head;
-    if (_reading.contains(key) || _opened[key]?.head == head) return;
-    setState(() => _reading.add(key));
+    final review = ref.read(reviewProvider(widget.page)).value;
+    final head = review?.endsOf(fold.file.path).head;
+    if (_reading.contains(key) || head == null || _opened[key]?.head == head) {
+      return;
+    }
+    if (review?.linesAt(fold.file, fold.side) case final text?) {
+      final lines = text.sublist(
+        (fold.from - 1).clamp(0, text.length),
+        fold.to.clamp(0, text.length),
+      );
+      setState(() {
+        _failed.remove(key);
+        _opened.removeWhere(
+          (_, value) => value.head != review?.endsOf(value.path).head,
+        );
+        _opened[key] = (
+          lines: lines,
+          head: head,
+          path: fold.file.path,
+          side: fold.side,
+          tokens: const {},
+          colours: const {},
+        );
+        _growing = key;
+        _rowsVersion++;
+      });
+      unawaited(_foldIn.forward(from: 0));
+      // Its colours as its grammar reads them, after its text.
+      final colours = await linesRead(
+        pathAt(fold.file, fold.side),
+        fold.from,
+        lines,
+      );
+      if (!mounted || _opened[key]?.lines != lines) return;
+      setState(() {
+        _opened[key] = (
+          lines: lines,
+          head: head,
+          path: fold.file.path,
+          side: fold.side,
+          tokens: const {},
+          colours: colours,
+        );
+        _rowsVersion++;
+      });
+      return;
+    }
+    setState(() {
+      _failed.remove(key);
+      _reading.add(key);
+      _rowsVersion++;
+    });
     try {
       final read = await ref
           .read(backendProvider)
@@ -959,18 +1037,24 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         _rowsVersion++;
       });
       unawaited(_foldIn.forward(from: 0));
-    } catch (error, stack) {
+    } catch (error) {
       _toNoteOnceOpen = false;
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription("while opening a review's fold"),
-        ),
-      );
+      if (!mounted) return;
+      setState(() {
+        _failed[key] = ViewFailed.of(
+          "Couldn't read ${fold.lines} ${fold.lines == 1 ? 'line' : 'lines'}",
+          error,
+          again: () => unawaited(_openFold(fold)),
+        );
+        _rowsVersion++;
+      });
     } finally {
-      if (mounted) setState(() => _reading.remove(key));
+      if (mounted) {
+        setState(() {
+          _reading.remove(key);
+          _rowsVersion++;
+        });
+      }
     }
   }
 
@@ -1096,6 +1180,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       unfolded: _unfolded,
       opened: opened,
       peek: peekSettled(peek),
+      reading: _reading,
+      failed: _failed,
     );
     if (growing == null && folding.isEmpty && !peekMoves) {
       return _layout.lay(settled);
@@ -1110,6 +1196,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         opened: opened,
         growing: growing == null ? null : (growing, _foldInCurved),
         peek: peekGrowing(peek),
+        reading: _reading,
+        failed: _failed,
       ),
       settled: settled,
     );
@@ -1377,12 +1465,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           if (peekKey(event, (row, name) => unawaited(_openPeek(row, name)))) {
             return KeyEventResult.handled;
           }
+          // Alt+Z wraps its long lines, or no longer does.
+          if (codeWrapKey(ref, event)) return KeyEventResult.handled;
           return KeyEventResult.ignored;
         },
         child: ValueListenableBuilder(
           valueListenable: _rested,
           builder: (context, rested, _) => ReviewCode(
             layout: _layout,
+            wraps: ref.watch(codeWrapsProvider),
             popups: popups,
             lightOf: _lightOf,
             language: _language,
@@ -1758,8 +1849,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           child: ListenableBuilder(
             listenable: _layout,
             builder: (context, _) => ReviewPhoneCode(
-              rows: _layout.rows,
-              lines: _layout.lines,
+              layout: _layout,
+              wraps: ref.watch(codeWrapsProvider),
+              across: _phoneAcross,
               scroll: _scroll,
               list: _phoneList,
               lightOf: _lightOf,
@@ -2175,8 +2267,9 @@ class _CodeHead extends StatelessWidget {
                       ),
                     ),
             ),
-            // Its button, its icon alone where the code is narrow, as
-            // docked beside its threads.
+            // Wrap, then its button, its icon alone where the code is
+            // narrow, as docked beside its threads.
+            if (what != null) CodeWrapButton(phone: phone),
             if (action != null)
               room.maxWidth < _wordsFrom
                   ? IconButtonGhost(

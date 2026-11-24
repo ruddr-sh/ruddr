@@ -1,26 +1,32 @@
 import 'dart:async';
-import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, Ticker;
 import 'package:flutter/widgets.dart';
 
+import '../model/review.dart' show ReviewLine;
 import '../theme/motion.dart';
+import 'code_wrap.dart';
 import 'review_code.dart';
 
 // The rows of a pane of code as they're laid out (A133; lifted from Files'
 // rows worked out once, A118), for Files and the review alike: where each
-// starts, which stands where, and the row of each note's lines, worked out
-// once each time the rows change, never for a frame. A row that moves, a
-// fold growing open, a change folding into its divider or a definition's
-// card growing, moves its own height alone, and the code follows it with no
-// build.
+// starts, how tall each stands as its lines wrap (A134), which stands
+// where, and the row of each note's lines, worked out once each time the
+// rows, the wrap or the pane's width change, never for a frame. A row that
+// moves, a fold growing open, a change folding into its divider or a
+// definition's card growing, moves its own height alone, and the code
+// follows it with no build. The code's one list, positioned_sliver_list's,
+// takes its heights from here (review-speed/p4 B), as do its margin, its
+// tip and its clicks, so that none of them is ever corrected.
 
 /// The rows a pane of code shows and where they stand: those laid out with
-/// [lay], their places worked out once; while some of them move, their
-/// heights as they move, the code placed again on [moved] once for each
-/// frame of it, however many move, with no build; once all have come to
-/// rest, the rows at rest, told to its listeners.
+/// [lay], their places worked out once, each line as many rows tall as its
+/// pane wraps it ([wrapAt]); while some of them move, their heights as they
+/// move, the code placed again on [moved] once for each frame of it,
+/// however many move, with no build; once all have come to rest, the rows
+/// at rest, told to its listeners.
 class CodeLayout extends ChangeNotifier {
   List<CodeRow> _rows = const [];
   List<CodeRow> _settled = const [];
@@ -32,12 +38,44 @@ class CodeLayout extends ChangeNotifier {
   /// The rows as they come to rest, where a pick or a peek aims.
   List<CodeRow> get settled => _settled;
 
+  /// How its lines stand across its pane: wrapped at its width or not.
+  CodeWrap _wrap = CodeWrap.none;
+  CodeWrap get wrap => _wrap;
+
+  /// How tall its rows stand on the device it's drawn on, the desktop's
+  /// real size or the phone's own ([wrapAt]).
+  CodeMetrics _metrics = CodeMetrics.desktop;
+  CodeMetrics get metrics => _metrics;
+
+  /// Each line's rows, as worked out for the wrap they were ([rowsOf]).
+  final _lineRows = Expando<(CodeWrap, CodeRows)>();
+
+  /// Each of [rows]' own height at rest, a line's as its lines wrap; and,
+  /// for a line growing open with the lines around it, how tall those
+  /// before it stand, and all of them together.
+  Float64List _own = Float64List(0);
+  Float64List? _above;
+  Float64List? _whole;
+
+  /// How wide its widest line stands whole, in a line's own pixels: how
+  /// far the code scrolls sideways, unwrapped.
+  double _widest = 0;
+  double get widest => _widest;
+
+  /// Which of its heights stand: a new one each time they change, but for
+  /// the frames of their motions, which [moved] tells.
+  int _version = 0;
+  int get version => _version;
+
   /// Down the code, where each of [rows] starts but for the heights of
   /// those that move, and, last, how tall the still ones are all together;
   /// those that move, by their indexes in order; and what they move by.
   List<double> _still = const [0];
   List<int> _moving = const [];
   Set<Animation<double>> _motions = const {};
+
+  /// The rows that move now, by their indexes in order.
+  List<int> get moving => _moving;
 
   /// How tall the moving rows are together, up to each of them in order,
   /// as they stand this frame: worked out once a frame, as the first place
@@ -65,8 +103,42 @@ class CodeLayout extends ChangeNotifier {
   final lines = CodeLineCache();
 
   /// Ticks as the rows that move do, once a frame, for what follows their
-  /// places, as the code's list and a margin's cards.
+  /// places, as the code's list and a margin's cards; and once their
+  /// heights change with the wrap.
   Listenable get moved => _moved;
+
+  /// [line]'s rows as its pane wraps it now, worked out once for each wrap.
+  CodeRows rowsOf(ReviewLine line) {
+    final kept = _lineRows[line];
+    if (kept != null && (identical(kept.$1, _wrap) || kept.$1 == _wrap)) {
+      return kept.$2;
+    }
+    final rows = lineRowsOf(line.text, _wrap);
+    _lineRows[line] = (_wrap, rows);
+    return rows;
+  }
+
+  /// How tall [row] stands at rest, a line as many rows as it wraps into.
+  double restOf(CodeRow row) => switch (row) {
+    CodeLine(:final line) => rowsOf(line).count * _metrics.line,
+    _ => _metrics.heightOf(row),
+  };
+
+  /// Its lines wrap as [wrap] has it, as its pane is laid out at a width or
+  /// its wrap is turned on or off: the rows stand again, each line as many
+  /// rows tall as it takes, and, once the frame is drawn, what follows
+  /// their places hears of it ([moved]). Whether any height changed.
+  bool wrapAt(CodeWrap wrap, {CodeMetrics metrics = CodeMetrics.desktop}) {
+    if (wrap == _wrap && metrics == _metrics) return false;
+    _wrap = wrap;
+    _metrics = metrics;
+    _settledOffsets = null;
+    _place(_rows);
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!_gone) _moved.tick();
+    });
+    return true;
+  }
 
   /// Lays out [rows], those of them that move moving as their motions go
   /// ([CodeRow.motions]), and [settled], as they'll stand at rest, [rows]
@@ -98,18 +170,55 @@ class CodeLayout extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// [rows] stand: where each still one starts, and which move.
+  /// [rows] stand: each one's own height, where each still one starts, and
+  /// which move.
   void _place(List<CodeRow> rows) {
     _rows = rows;
     _ids = null;
     _found.clear();
+    _version++;
+    final own = Float64List(rows.length);
+    Float64List? above, whole;
+    var widest = 0.0;
+    // The lines growing open together, from the first of them, and how
+    // tall those so far stand.
+    var from = 0;
+    var sum = 0.0;
+    for (final (at, row) in rows.indexed) {
+      if (row is! CodeLine) {
+        own[at] = _metrics.heightOf(row);
+        continue;
+      }
+      final lineRows = rowsOf(row.line);
+      own[at] = lineRows.count * _metrics.line;
+      if (lineRows.width > widest) widest = lineRows.width;
+      if (row.opens case final opens?) {
+        above ??= Float64List(rows.length);
+        whole ??= Float64List(rows.length);
+        if (opens.at == 0) {
+          from = at;
+          sum = 0;
+        }
+        above[at] = sum;
+        sum += own[at];
+        if (opens.at == opens.count - 1) {
+          for (var each = from; each <= at; each++) {
+            whole[each] = sum;
+          }
+        }
+      }
+    }
+    _own = own;
+    _above = above;
+    _whole = whole;
+    _widest = widest;
     final still = List<double>.filled(rows.length + 1, 0);
     final moving = <int>[];
     var y = 0.0;
     for (final (at, row) in rows.indexed) {
       still[at] = y;
       if (row.motions.isEmpty || _motions.isEmpty) {
-        y += row.height;
+        y += heightAt(at);
       } else {
         moving.add(at);
       }
@@ -118,6 +227,27 @@ class CodeLayout extends ChangeNotifier {
     _still = still;
     _moving = moving;
     _movedBy = null;
+  }
+
+  /// How tall row [index] of [rows] stands now: a line as many rows as it
+  /// wraps into, as far as it has folded or grown open.
+  double heightAt(int index) {
+    final row = _rows[index];
+    final own = _own[index];
+    return switch (row) {
+      CodeLine(opens: final opens?) => openedHeightIn(
+        opens,
+        own: own,
+        above: _above![index],
+        whole: _whole![index],
+        fold: _metrics.fold,
+      ),
+      CodeLine(folding: null) => own,
+      CodeLine(first: true, :final folded) =>
+        own + (_metrics.fold - own) * folded,
+      CodeLine(:final folded) => own * (1 - folded),
+      _ => _metrics.heightOf(row),
+    };
   }
 
   /// The rows' motions moved: their places are worked out again as asked,
@@ -155,10 +285,10 @@ class CodeLayout extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Where row [index] of [rows] starts down the code, [codeTop] in, as
+  /// Where row [index] of [rows] starts down the code, its metrics' top in, as
   /// those above it stand now; at [index] past them, where their foot is.
   double offsetOf(int index) {
-    final y = codeTop + _still[index];
+    final y = _metrics.top + _still[index];
     if (_moving.isEmpty) return y;
     final movedBy = _movedBy ??= _movingHeights();
     // How many of the moving rows stand above [index].
@@ -179,18 +309,25 @@ class CodeLayout extends ChangeNotifier {
   List<double> _movingHeights() {
     final heights = List<double>.filled(_moving.length + 1, 0);
     for (final (at, row) in _moving.indexed) {
-      heights[at + 1] = heights[at] + _rows[row].height;
+      heights[at + 1] = heights[at] + heightAt(row);
     }
     return heights;
   }
 
   /// How tall the code is, with the room at its foot, as it stands now.
-  double get extent => offsetOf(_rows.length) + codeFoot;
+  double get extent => offsetOf(_rows.length) + _metrics.foot;
 
-  /// Where each of [settled] starts, and, last, how tall they all are with
-  /// the room at their foot.
-  List<double> get settledOffsets =>
-      _settledOffsets ??= codeOffsetsOf(_settled);
+  /// Where each of [settled] starts, its metrics' top in, as its lines wrap, and,
+  /// last, how tall they all are with the room at their foot.
+  List<double> get settledOffsets => _settledOffsets ??= () {
+    final offsets = <double>[];
+    var y = _metrics.top;
+    for (final row in _settled) {
+      offsets.add(y);
+      y += restOf(row);
+    }
+    return offsets..add(y + _metrics.foot);
+  }();
 
   /// The index of the row named [id] among [rows]; none for one that
   /// isn't there.
@@ -201,7 +338,7 @@ class CodeLayout extends ChangeNotifier {
   /// above it, the last past them all; none for no rows.
   int? rowAt(double down) {
     if (_rows.isEmpty) return null;
-    if (down < codeTop) return 0;
+    if (down < _metrics.top) return 0;
     var low = 0, high = _rows.length - 1;
     while (low < high) {
       final middle = (low + high + 1) ~/ 2;
@@ -234,98 +371,136 @@ class CodeLayout extends ChangeNotifier {
   }
 }
 
+/// How tall a pane of code's rows stand on the device it's drawn on: a
+/// line's row, a divider, the room over the first row and under the last,
+/// and a file's head. The desktop's are the review's real size, each row
+/// as tall as it says ([CodeRow.height]); the phone draws its code at its
+/// own size (L204), a divider and a generated file's alike, and no
+/// definition's card.
+@immutable
+class CodeMetrics {
+  const CodeMetrics._({
+    required this.line,
+    required this.fold,
+    required this.top,
+    required this.foot,
+    this.head,
+  });
+
+  /// The desktop's, at the review's real size.
+  static const desktop = CodeMetrics._(
+    line: codeLineHeight,
+    fold: codeFoldHeight,
+    top: codeTop,
+    foot: codeFoot,
+  );
+
+  /// The phone's, its file's head [head] tall, as its type lays it out.
+  const CodeMetrics.phone({required double head})
+    : this._(
+        line: ReviewPhoneCode.lineHeight,
+        fold: ReviewPhoneCode.foldHeight,
+        top: ReviewPhoneCode.top,
+        foot: ReviewPhoneCode.foot,
+        head: head,
+      );
+
+  final double line;
+  final double fold;
+  final double top;
+  final double foot;
+
+  /// A file's head on the phone; none on the desktop, whose rows say.
+  final double? head;
+
+  /// How tall [row], not a line, stands.
+  double heightOf(CodeRow row) => switch ((head, row)) {
+    (null, _) => row.height,
+    (final head?, CodeHead()) => head,
+    (_, CodePeek()) => 0,
+    _ => fold,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is CodeMetrics &&
+      other.line == line &&
+      other.fold == fold &&
+      other.top == top &&
+      other.foot == foot &&
+      other.head == head;
+
+  @override
+  int get hashCode => Object.hash(line, fold, top, foot, head);
+}
+
 class _Ticks extends ChangeNotifier {
   void tick() => notifyListeners();
 }
 
-/// The list of a pane of code's rows (A133): each row as tall as [layout]
-/// has it, placed again for each tick of its [CodeLayout.moved], with no
-/// build, as a row grows or folds. Where each row starts, and which row a
-/// scroll offset falls in, are looked up in [layout]'s offsets, never summed
-/// again over the rows above, for each frame of a scroll or a motion.
-class CodeRowsSliver extends SliverVariedExtentList {
-  CodeRowsSliver({super.key, required super.delegate, required this.layout})
-    : super(
-        itemExtentBuilder: (index, _) =>
-            index < layout.rows.length ? layout.rows[index].height : null,
-      );
+/// A row of a pane of code in its one list, named [id] in [layout], as
+/// tall as [layout] has it now ([CodeLayout.heightAt]), its [child] laid
+/// out at that height: laid out again for each tick of its
+/// [CodeLayout.moved], with no build, as it grows or folds, so that what
+/// the list measures of it is always what [layout] places, and the list's
+/// estimates, [layout]'s heights too, are never corrected (review-speed/p4
+/// B).
+class CodeRowBox extends SingleChildRenderObjectWidget {
+  const CodeRowBox({
+    super.key,
+    required this.layout,
+    required this.id,
+    required this.rest,
+    required super.child,
+  });
 
   final CodeLayout layout;
+  final Object id;
+
+  /// How tall it stands at rest ([CodeLayout.restOf]): laid out again once
+  /// that changes, as its line wraps into more rows or fewer.
+  final double rest;
 
   @override
-  RenderSliverVariedExtentList createRenderObject(BuildContext context) =>
-      _RenderCodeRows(
-        childManager: context as SliverMultiBoxAdaptorElement,
-        itemExtentBuilder: itemExtentBuilder,
-        rows: layout,
-      );
+  RenderCodeRowBox createRenderObject(BuildContext context) =>
+      RenderCodeRowBox(layout, id, rest);
 
   @override
-  void updateRenderObject(
-    BuildContext context,
-    RenderSliverVariedExtentList renderObject,
-  ) {
-    super.updateRenderObject(context, renderObject);
-    (renderObject as _RenderCodeRows).rows = layout;
+  void updateRenderObject(BuildContext context, RenderCodeRowBox renderObject) {
+    renderObject
+      ..codeLayout = layout
+      ..id = id
+      ..rest = rest;
   }
 }
 
-class _RenderCodeRows extends RenderSliverVariedExtentList {
-  _RenderCodeRows({
-    required super.childManager,
-    required super.itemExtentBuilder,
-    required CodeLayout rows,
-  }) : _layout = rows;
+class RenderCodeRowBox extends RenderProxyBox {
+  RenderCodeRowBox(this._layout, this._id, this._rest);
 
-  CodeLayout _layout;
-  set rows(CodeLayout layout) {
-    if (identical(layout, _layout)) return;
-    if (attached) {
-      _layout.moved.removeListener(markNeedsLayout);
-      layout.moved.addListener(markNeedsLayout);
-    }
-    _layout = layout;
+  double _rest;
+  set rest(double value) {
+    if (value == _rest) return;
+    _rest = value;
     markNeedsLayout();
   }
 
-  /// Where row [index] starts in the list, as [_layout] places it; past
-  /// the rows, where their foot is.
-  double _offsetOf(int index) =>
-      _layout.offsetOf(math.min(index, _layout.rows.length)) - codeTop;
-
-  /// The row [scrollOffset] falls in, as Flutter's own list finds it: the
-  /// last that starts above it, the first for none.
-  int _indexAt(double scrollOffset) {
-    final count = _layout.rows.length;
-    if (scrollOffset <= 0 || count == 0) return 0;
-    var low = 0, high = count - 1;
-    while (low < high) {
-      final middle = (low + high + 1) ~/ 2;
-      if (_offsetOf(middle) < scrollOffset) {
-        low = middle;
-      } else {
-        high = middle - 1;
-      }
+  CodeLayout _layout;
+  set codeLayout(CodeLayout value) {
+    if (identical(value, _layout)) return;
+    if (attached) {
+      _layout.moved.removeListener(markNeedsLayout);
+      value.moved.addListener(markNeedsLayout);
     }
-    return low;
+    _layout = value;
+    markNeedsLayout();
   }
 
-  @override
-  double indexToLayoutOffset(double itemExtent, int index) => _offsetOf(index);
-
-  @override
-  int getMinChildIndexForScrollOffset(double scrollOffset, double itemExtent) =>
-      _indexAt(scrollOffset);
-
-  @override
-  int getMaxChildIndexForScrollOffset(double scrollOffset, double itemExtent) =>
-      _indexAt(scrollOffset);
-
-  @override
-  double computeMaxScrollOffset(
-    SliverConstraints constraints,
-    double itemExtent,
-  ) => _offsetOf(_layout.rows.length);
+  Object _id;
+  set id(Object value) {
+    if (value == _id) return;
+    _id = value;
+    markNeedsLayout();
+  }
 
   @override
   void attach(PipelineOwner owner) {
@@ -337,6 +512,22 @@ class _RenderCodeRows extends RenderSliverVariedExtentList {
   void detach() {
     _layout.moved.removeListener(markNeedsLayout);
     super.detach();
+  }
+
+  @override
+  void performLayout() {
+    final at = _layout.indexOf(_id);
+    final height = at == null ? 0.0 : _layout.heightAt(at);
+    size = constraints.constrain(Size(constraints.maxWidth, height));
+    child?.layout(BoxConstraints.tight(size));
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final at = _layout.indexOf(_id);
+    return constraints.constrain(
+      Size(constraints.maxWidth, at == null ? 0 : _layout.heightAt(at)),
+    );
   }
 }
 
