@@ -9,6 +9,7 @@ import 'package:positioned_sliver_list/positioned_sliver_list.dart'
     show ListController;
 
 import '../backend/backend.dart';
+import '../backend/keyed_reads.dart';
 import '../model/chat.dart' show Chat;
 import '../model/code_grammar.dart';
 import '../model/highlight.dart';
@@ -208,12 +209,32 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// What the code goes on to once the lines it goes to show
   /// ([_goToLines]): once the fold over them has grown open, or, [file],
-  /// once their file shows; only while the view's count it started under,
-  /// [view], is still the view's ([ReviewPlace.view]).
-  ({VoidCallback again, int view, bool file})? _onceShown;
+  /// once their file shows; only while [read], begun as it waits, lands
+  /// ([_reads]).
+  ({VoidCallback again, KeyedRead<Object> read, bool file})? _onceShown;
 
   /// The view's one count now ([ReviewPlace.view]).
   int get _view => ref.read(reviewPlaceProvider(widget.page)).view;
+
+  @override
+  Object? get peekView => _view;
+
+  /// What the code reads, and goes on to, by what each is for (SPEC
+  /// §12.5): a fold's lines or a generated file's, each landing only while
+  /// the view is the one it began under ([ReviewPlace.view]) and its file
+  /// still at the base and head it was read at; what the code goes on to
+  /// once the lines it goes to show, only under that view; and a fold's
+  /// colours, read after its text, only while the fold holds that text.
+  late final _reads = KeyedReads<Object>(
+    (read) => switch (read) {
+      (colours: final String fold) => _opened[fold]?.lines,
+      (lines: _, path: final String path) => (
+        view: _view,
+        ends: ref.read(reviewProvider(widget.page)).value?.endsOf(path),
+      ),
+      _ => _view,
+    },
+  );
 
   /// The peek opening, closing, following a name or going back in it
   /// changes what the review shows: the view counts it.
@@ -979,7 +1000,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final key = generatedKeyOf(file);
     final id = file.changes.firstOrNull?.id;
     if (id == null || _generatedReading.contains(id)) return;
-    final view = _view;
+    final read = _reads.begin((lines: key, path: file.path));
     if (!_generated.containsKey(id)) {
       setState(() => _generatedReading.add(id));
       // Taken before the server answers: the pane may be gone by then.
@@ -991,8 +1012,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           file.path,
         );
         if (!mounted) return;
-        final read = file.withChanges([change]);
-        await grammar.readFiles([read]);
+        final opened = file.withChanges([change]);
+        await grammar.readFiles([opened]);
         if (!mounted) return;
         final ids = {
           for (final each
@@ -1003,10 +1024,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         // What a new head changed no longer stands.
         _generated
           ..removeWhere((id, _) => !ids.contains(id))
-          ..[id] = read;
+          ..[id] = opened;
         _rowsVersion++;
       } catch (error, stack) {
-        _onceShown = null;
+        if (mounted && read.lands) _onceShown = null;
         FlutterError.reportError(
           FlutterErrorDetails(
             exception: error,
@@ -1022,7 +1043,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         if (mounted) setState(() => _generatedReading.remove(id));
       }
     }
-    if (!mounted || _unfolded.contains(key) || _view != view) return;
+    if (!mounted || _unfolded.contains(key) || !read.lands) return;
     setState(() {
       _unfolded.add(key);
       _growing = key;
@@ -1079,12 +1100,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       });
       unawaited(_foldIn.forward(from: 0));
       // Its colours as its grammar reads them, after its text.
+      final colouring = _reads.begin((colours: key));
       final colours = await linesRead(
         pathAt(fold.file, fold.side),
         fold.from,
         lines,
       );
-      if (!mounted || _opened[key]?.lines != lines) return;
+      if (!mounted || !colouring.lands) return;
       setState(() {
         _opened[key] = (
           lines: lines,
@@ -1098,7 +1120,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       });
       return;
     }
-    final view = _view;
+    final reading = _reads.begin((lines: key, path: fold.file.path));
     setState(() {
       _failed.remove(key);
       _reading.add(key);
@@ -1121,7 +1143,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         read.lines,
       );
       // The view changed meanwhile: the fold stays as it was.
-      if (!mounted || _view != view) return;
+      if (!mounted || !reading.lands) return;
       final review = ref.read(reviewProvider(widget.page)).value;
       setState(() {
         // What was read at an older head of its file no longer stands.
@@ -1141,8 +1163,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       });
       unawaited(_foldIn.forward(from: 0));
     } catch (error) {
+      if (!mounted || !reading.lands) return;
       _onceShown = null;
-      if (!mounted || _view != view) return;
       setState(() {
         _failed[key] = ViewFailed.of(
           "Couldn't read ${fold.lines} ${fold.lines == 1 ? 'line' : 'lines'}",
@@ -1169,7 +1191,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       return;
     }
     _onceShown = null;
-    if (once.view != _view) return;
+    if (!once.read.lands) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) once.again();
     });
@@ -1430,11 +1452,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             );
     }
     // The definition's peek, while it stands at its file's head over what
-    // it was asked on; once the code shows another, it goes.
+    // it was asked on; once the code shows another, it goes, and so does
+    // one still on its way once the view has moved on (A144).
     final peek = switch (peekHeld) {
       final peek?
           when peek.at.head == review?.endsOf(peek.at.asked).head &&
-              peek.at.shows == shows =>
+              peek.at.shows == shows &&
+              !popups.lapsed =>
         peek,
       _ => null,
     };
@@ -1459,11 +1483,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         // them, while the view is still the one it started under.
         if (_onceShown case (
           :final again,
-          :final view,
+          :final read,
           :final file,
         ) when byPlace) {
           _onceShown = null;
-          if (file && view == _view) return again();
+          if (file && read.lands) return again();
         }
         if (byPlace) {
           final front = standing.at;
@@ -2195,7 +2219,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
     if (_rows.where((row) => foldsIn(row, lines)).firstOrNull
         case final folded?) {
-      _onceShown = (again: again, view: _view, file: false);
+      _onceShown = (again: again, read: _reads.begin(#onceShown), file: false);
       unawaited(_open(folded));
       return;
     }
@@ -2204,7 +2228,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         .firstOrNull;
     if (file == null || _showsWhole(file)) return;
     place.showFile(file.path);
-    _onceShown = (again: again, view: _view, file: true);
+    _onceShown = (again: again, read: _reads.begin(#onceShown), file: true);
   }
 
   /// Whether the code shows every change of [file], as its own view does:

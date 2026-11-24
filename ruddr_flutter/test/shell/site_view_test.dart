@@ -142,4 +142,43 @@ void main() {
 
     expect(channels.pageRunsOf(sitePan).last['latched'], isEmpty);
   });
+
+  testWidgets(
+    "Given a site's view whose page still reads where a gesture's first pan moved its scroller across, "
+    'when the fingers lift and move again, and the page then tells it, '
+    "then the new gesture's first pan asks the page to find its own.",
+    (tester) async {
+      final first = Completer<String?>();
+      var answered = 0;
+      final channels = WebViewChannels(
+        wheelLines: 3,
+        page: (call) =>
+            answered++ == 0 ? first.future : Future.value(toldScroller([])),
+      )..answer(tester);
+      final middle = await showPageView(
+        tester,
+        size: const Size(600, 400),
+        zoom: 1,
+        site: true,
+      );
+      final pad = TestPointer(2, PointerDeviceKind.trackpad);
+      await tester.sendEventToBinding(pad.panZoomStart(middle));
+      await tester.sendEventToBinding(
+        pad.panZoomUpdate(middle, pan: const Offset(-10, 0)),
+      );
+      await tester.pump();
+
+      await tester.sendEventToBinding(pad.panZoomEnd());
+      await tester.sendEventToBinding(pad.panZoomStart(middle));
+      await tester.sendEventToBinding(
+        pad.panZoomUpdate(middle, pan: const Offset(0, -10)),
+      );
+      await tester.pump();
+      first.complete('{"value":{"x":[1,0,2]},"error":null}');
+      await tester.pump();
+      await tester.pump();
+
+      expect(channels.pageRunsOf(sitePan).last['latched'], isEmpty);
+    },
+  );
 }

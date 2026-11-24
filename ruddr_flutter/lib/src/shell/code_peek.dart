@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../backend/keyed_reads.dart';
 import '../model/code_grammar.dart' show linesRead;
 import '../model/highlight.dart';
 import '../model/review.dart'
@@ -95,6 +96,9 @@ class PeekAsk {
   }
 }
 
+/// What a read of [CodePopups]' is for ([CodePopups._reads]).
+enum _Popup { peek, tip }
+
 /// [name] as [row]'s line spells it.
 String spelledIn(CodeLine row, CodeToken name) {
   final text = row.line.text;
@@ -107,7 +111,11 @@ String spelledIn(CodeLine row, CodeToken name) {
 /// the pointer rests on, which does too; and a definition's peek, which
 /// tells [definitionMoved]'s, as its pane lays its rows out with it.
 class CodePopups<A> extends ChangeNotifier {
-  CodePopups(TickerProvider vsync)
+  /// Popups whose peek's reads are asked under the pane's view as
+  /// [viewNow] says it, and land only while it's still at that; each move
+  /// of the peek, its opening, closing, following a name or going back,
+  /// changes what the pane shows, and tells [showsAnew] first.
+  CodePopups(TickerProvider vsync, {this._viewNow, this._showsAnew})
     : growth = AnimationController(vsync: vsync),
       settle = AnimationController(vsync: vsync, value: 1),
       tipGrowth = AnimationController(vsync: vsync),
@@ -119,6 +127,21 @@ class CodePopups<A> extends ChangeNotifier {
   }
 
   var _gone = false;
+
+  final Object? Function()? _viewNow;
+  final VoidCallback? _showsAnew;
+
+  /// What its peek and its tip read, by which (SPEC §12.5): the peek's,
+  /// what it was asked for or followed to, lands only as the newest, while
+  /// the pane's view is the one it was asked under, and closing it or going
+  /// back drops it; the tip's, only for the tip it was read for, not one
+  /// opened again on the same name since.
+  late final _reads = KeyedReads<_Popup>(
+    (popup) => switch (popup) {
+      _Popup.peek => _viewNow?.call(),
+      _Popup.tip => _tip,
+    },
+  );
 
   /// Paces them as [motion] says.
   void pace(Motion motion) {
@@ -143,8 +166,16 @@ class CodePopups<A> extends ChangeNotifier {
   /// Tells its pane the peek came, went or read what it shows.
   final definitionMoved = _Told();
 
-  /// How many times a peek was asked for or closed.
-  var _asks = 0;
+  /// Whether the peek waits for a read that no longer lands, asked under a
+  /// view the pane has left since: it goes ([drop]). One closing, its read
+  /// dropped, folds back first ([close]).
+  bool get lapsed {
+    final held = _held;
+    return held != null &&
+        held.read == null &&
+        growth.status != AnimationStatus.reverse &&
+        !_reads.reading(_Popup.peek);
+  }
 
   /// The peek read ahead, by what it was read for, as Ctrl+hover showed its
   /// name as a link (A129).
@@ -194,8 +225,9 @@ class CodePopups<A> extends ChangeNotifier {
     required VoidCallback onShown,
     Object? key,
   }) async {
-    final ask = ++_asks;
-    bool asked() => !_gone && ask == _asks;
+    _showsAnew?.call();
+    final ask = _reads.begin(_Popup.peek);
+    bool asked() => !_gone && ask.lands;
     _resting?.cancel();
     _dropTip();
     final under = row.id;
@@ -324,6 +356,7 @@ class CodePopups<A> extends ChangeNotifier {
     }
     if (!asked()) return;
     if (came == null) return (none ?? close)();
+    _reads.drop(_Popup.peek);
     _held = (
       under: under,
       name: name,
@@ -384,8 +417,9 @@ class CodePopups<A> extends ChangeNotifier {
   }) async {
     final held = _held;
     if (_gone || held == null) return;
-    final ask = ++_asks;
-    bool asked() => !_gone && ask == _asks;
+    _showsAnew?.call();
+    final ask = _reads.begin(_Popup.peek);
+    bool asked() => !_gone && ask.lands;
     void shown() =>
         WidgetsBinding.instance.addPostFrameCallback((_) => onShown());
     _back.add(held);
@@ -416,7 +450,8 @@ class CodePopups<A> extends ChangeNotifier {
   /// Back to what the peek showed before, gliding to it.
   void back() {
     if (_gone || _back.isEmpty) return;
-    _asks++;
+    _showsAnew?.call();
+    _reads.drop(_Popup.peek);
     final was = _back.removeLast();
     final from = _heightNow();
     _held = (
@@ -439,15 +474,24 @@ class CodePopups<A> extends ChangeNotifier {
     definitionMoved.tell();
   }
 
-  /// Folds the peek back under its line, then takes it away, unless
-  /// another was asked for meanwhile; a definition still on its way opens
-  /// none.
+  /// Folds the peek back under its line, then takes it away once it has
+  /// folded back whole, unless another was asked for meanwhile; a
+  /// definition still on its way opens none. Whatever closes a peek that
+  /// stands, Close, Escape, a click outside it or a name with nothing to
+  /// show, changes what the pane shows ([showsAnew]); one already folding
+  /// back folds on as it was.
   void close() {
-    final closing = ++_asks;
+    _reads.drop(_Popup.peek);
     _back.clear();
-    if (_held == null) return;
+    final closing = _held;
+    if (closing == null || growth.status == AnimationStatus.reverse) return;
+    _showsAnew?.call();
     growth.reverse().whenCompleteOrCancel(() {
-      if (_gone || closing != _asks) return;
+      if (_gone ||
+          !identical(_held, closing) ||
+          growth.status != AnimationStatus.dismissed) {
+        return;
+      }
       _held = null;
       definitionMoved.tell();
     });
@@ -459,7 +503,7 @@ class CodePopups<A> extends ChangeNotifier {
   void drop() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_gone || _held == null) return;
-      _asks++;
+      _reads.drop(_Popup.peek);
       _back.clear();
       growth.value = 0;
       _held = null;
@@ -615,12 +659,13 @@ class CodePopups<A> extends ChangeNotifier {
       failed: null,
     );
     _tip = opened;
+    final reading = _reads.begin(_Popup.tip);
     notifyListeners();
     final String? said;
     try {
       said = await read();
     } catch (error) {
-      if (_gone || !identical(_tip, opened)) return;
+      if (_gone || !reading.lands) return;
       _tip = (
         row: on.row,
         name: on.name,
@@ -638,7 +683,7 @@ class CodePopups<A> extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (_gone || !identical(_tip, opened)) return;
+    if (_gone || !reading.lands) return;
     if (said == null || said.trim().isEmpty || !shown(on.row)) {
       return putTipAway();
     }
@@ -826,8 +871,11 @@ class _Told extends ChangeNotifier {
 /// one's motion.
 mixin CodePeeks<W extends StatefulWidget, A> on State<W>, TickerProvider {
   /// The code's popups, which its code draws.
-  late final CodePopups<A> popups = CodePopups<A>(this)
-    ..definitionMoved.addListener(_definitionMoved);
+  late final CodePopups<A> popups = CodePopups<A>(
+    this,
+    viewNow: () => peekView,
+    showsAnew: peekShowsAnew,
+  )..definitionMoved.addListener(_definitionMoved);
 
   void _definitionMoved() {
     if (mounted) setState(() {});
@@ -847,6 +895,10 @@ mixin CodePeeks<W extends StatefulWidget, A> on State<W>, TickerProvider {
   /// (A136, the owner's ruling on round 3); Files' none.
   void peekShowsAnew() {}
 
+  /// What the pane's view is at, which a peek's read is asked under and
+  /// lands only while it still is: the review's view count; Files' none.
+  Object? get peekView => null;
+
   /// [CodePopups.ask], the view changing ([peekShowsAnew]).
   Future<void> askPeek(
     CodeLine row,
@@ -856,9 +908,7 @@ mixin CodePeeks<W extends StatefulWidget, A> on State<W>, TickerProvider {
     required VoidCallback onShown,
     Object? key,
   }) {
-    final asked = popups.ask(row, name, at, read, onShown: onShown, key: key);
-    peekShowsAnew();
-    return asked;
+    return popups.ask(row, name, at, read, onShown: onShown, key: key);
   }
 
   /// [CodePopups.readAhead].
@@ -868,10 +918,7 @@ mixin CodePeeks<W extends StatefulWidget, A> on State<W>, TickerProvider {
   ) => popups.readAhead(key, read);
 
   /// [CodePopups.close], the view changing ([peekShowsAnew]).
-  void closePeek() {
-    popups.close();
-    peekShowsAnew();
-  }
+  void closePeek() => popups.close();
 
   /// [CodePopups.follow], the code gliding to the peek once it read, the
   /// view changing ([peekShowsAnew]).
@@ -881,24 +928,12 @@ mixin CodePeeks<W extends StatefulWidget, A> on State<W>, TickerProvider {
     required VoidCallback onShown,
     CodeUses? finding,
   }) {
-    final followed = popups.follow(
-      name,
-      read,
-      onShown: onShown,
-      finding: finding,
-    );
-    peekShowsAnew();
-    return followed;
+    return popups.follow(name, read, onShown: onShown, finding: finding);
   }
 
   /// [CodePopups.back], the view changing ([peekShowsAnew]), while it has
   /// somewhere to go back to; none else.
-  VoidCallback? get peekBack => popups.canGoBack
-      ? () {
-          popups.back();
-          peekShowsAnew();
-        }
-      : null;
+  VoidCallback? get peekBack => popups.canGoBack ? popups.back : null;
 
   /// [CodePopups.drop].
   void dropPeek() => popups.drop();

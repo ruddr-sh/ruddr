@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 
 /// What you asked of each chat's agent, kept from your ask until the server
@@ -11,13 +12,13 @@ import '../model/chat.dart';
 /// effort (KeptPicks). From the answer on, the chat's row says the rest. An
 /// earlier ask's answer leaves a later one, and a refusal is reported.
 abstract class KeptAsks<T> extends Notifier<Map<ChatId, T>> {
-  /// The latest ask of each chat's on its way, by its number.
-  final _asks = <ChatId, int>{};
-  var _made = 0;
+  /// The latest ask of each chat's on its way (SPEC §12.5): only its answer
+  /// takes back what it keeps.
+  final _asks = KeyedReads<ChatId>();
 
   @override
   Map<ChatId, T> build() {
-    _asks.clear();
+    _asks.dropAll();
     return {};
   }
 
@@ -30,11 +31,11 @@ abstract class KeptAsks<T> extends Notifier<Map<ChatId, T>> {
     Future<void> Function() call, {
     required String doing,
   }) {
-    final ask = _asks[chat] = ++_made;
+    final ask = _asks.begin(chat);
     state = {...state, chat: value};
     void answered() {
-      if (!ref.mounted || _asks[chat] != ask) return;
-      _asks.remove(chat);
+      if (!ref.mounted || !ask.lands) return;
+      ask.end();
       state = {
         for (final MapEntry(:key, :value) in state.entries)
           if (key != chat) key: value,

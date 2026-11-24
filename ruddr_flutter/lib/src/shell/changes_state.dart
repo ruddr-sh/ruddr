@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../backend/keyed_reads.dart';
 import '../model/change.dart';
 import 'reopen.dart';
 import 'window_place.dart';
@@ -448,8 +449,14 @@ class ChangesKnown extends Notifier<KnownChanges> {
     return ref.read(changesAtStartProvider);
   }
 
+  /// Its asks of what the server runs (SPEC §12.5): only the newest lands,
+  /// so that one asked before a reconnect never takes the place of what
+  /// the server runs since.
+  final _asks = KeyedReads<Symbol>();
+
   /// Asks what the server runs, and takes it in.
   Future<void> _ask() async {
+    final ask = _asks.begin(#runs);
     final ServerChanges said;
     try {
       said = await ref.read(backendProvider).serverChanges();
@@ -457,10 +464,10 @@ class ChangesKnown extends Notifier<KnownChanges> {
       // A server older than changes.list: the app's own stand alone, and
       // what a later one says, as once it's installed anew, waits for the
       // next start.
-      if (ref.mounted) state = state.unsaid();
+      if (ref.mounted && ask.lands) state = state.unsaid();
       return;
     }
-    if (!ref.mounted) return;
+    if (!ref.mounted || !ask.lands) return;
     final before = state;
     final now = before.heard(said);
     state = now;

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 import '../model/links.dart';
 import '../theme/palette.dart';
@@ -21,7 +22,8 @@ import 'web_page_pane.dart' show addressShownOf;
 /// Chat [chat]'s artifacts and links as the server lists them (S103's
 /// chat.links), read while a list shows them and again as something comes
 /// in the chat, which its row's latest says: none until the server says,
-/// or while it can't; a link you remove leaves at once.
+/// or while it can't; a link you remove leaves at once, and the list is
+/// read again once the server took it off.
 final chatLinksProvider = NotifierProvider.autoDispose
     .family<ChatLinksNotifier, ChatLinks, ChatId>(ChatLinksNotifier.new);
 
@@ -30,9 +32,15 @@ class ChatLinksNotifier extends Notifier<ChatLinks> {
 
   final ChatId chat;
 
-  /// Numbers the reads, so that one that answers after a later one is
-  /// left.
-  var _reads = 0;
+  /// Its reads of the chat's list (SPEC §12.5): one that answers after a
+  /// later one is left, and so is one asked before a link was removed,
+  /// which may still hold it: the removal's own read follows.
+  final _reads = KeyedReads<ChatId>();
+
+  /// How many removals are on their way to the server, while which no
+  /// read is asked: the server's list may still hold their links, and the
+  /// last removal's own read follows it.
+  var _removing = 0;
 
   @override
   ChatLinks build() {
@@ -42,23 +50,31 @@ class ChatLinksNotifier extends Notifier<ChatLinks> {
             chats.value?.where((each) => each.id == chat).firstOrNull?.latestAt,
       ),
     );
-    final read = ++_reads;
+    _read(ref.watch(backendProvider));
+    return stateOrNull ?? const ChatLinks();
+  }
+
+  /// Reads the chat's list from [backend], which lands as its newest read,
+  /// once no removal is on its way.
+  void _read(Backend backend) {
+    if (_removing > 0) return;
+    final read = _reads.begin(chat);
     unawaited(
-      ref.watch(backendProvider).links(chat).then(
+      backend.links(chat).then(
         (links) {
-          if (ref.mounted && read == _reads) state = links;
+          if (ref.mounted && read.lands) state = links;
         },
         // A server that can't say lists none.
         onError: (Object _, StackTrace _) {},
       ),
     );
-    return stateOrNull ?? const ChatLinks();
   }
 
   /// Removes the link to [url] from the chat's Pages, at once here and on
   /// the server, until it goes by again; one the server can't remove is
   /// reported.
   void remove(String url) {
+    _reads.drop(chat);
     state = ChatLinks(
       artifacts: state.artifacts,
       links: [
@@ -66,19 +82,27 @@ class ChatLinksNotifier extends Notifier<ChatLinks> {
           if (link.url != url) link,
       ],
     );
+    final backend = ref.read(backendProvider);
+    _removing++;
     unawaited(
-      ref
-          .read(backendProvider)
+      backend
           .removeLink(chat, url)
-          .catchError(
-            (Object error, StackTrace stack) => FlutterError.reportError(
-              FlutterErrorDetails(
-                exception: error,
-                stack: stack,
-                library: 'ruddr',
-                context: ErrorDescription('while removing a link from Pages'),
-              ),
-            ),
+          .then(
+            (_) {
+              _removing--;
+              if (ref.mounted) _read(backend);
+            },
+            onError: (Object error, StackTrace stack) {
+              _removing--;
+              FlutterError.reportError(
+                FlutterErrorDetails(
+                  exception: error,
+                  stack: stack,
+                  library: 'ruddr',
+                  context: ErrorDescription('while removing a link from Pages'),
+                ),
+              );
+            },
           ),
     );
   }

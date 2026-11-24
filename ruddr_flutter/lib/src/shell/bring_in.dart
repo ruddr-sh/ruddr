@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 import '../model/found.dart';
 import 'chat_name.dart';
@@ -114,6 +115,11 @@ class BringIn extends Notifier<BringInState?> {
   /// once, with none.
   var _launched = false;
 
+  /// Its reads of what the server finds (SPEC §12.5), launch's too: only
+  /// the newest lands, while the Bring in it was read for is still open,
+  /// or, launch's, while none opened or left since.
+  final _reads = KeyedReads<Symbol>();
+
   @override
   BringInState? build() {
     ref.listen(chatsProvider, (_, chats) {
@@ -138,14 +144,19 @@ class BringIn extends Notifier<BringInState?> {
     unawaited(_read());
   }
 
-  /// Leaves it, as Not now, Done or Back do. What is coming in goes on.
-  void leave() => state = null;
+  /// Leaves it, as Not now, Done or Back do. What is coming in goes on;
+  /// what it was reading lands nowhere.
+  void leave() {
+    _reads.drop(#found);
+    state = null;
+  }
 
   /// Opens it at launch, with no chat, once it found one running, unless
   /// something else opened meanwhile.
   Future<void> _openAtLaunch() async {
+    final read = _reads.begin(#found);
     final found = await _found();
-    if (!ref.mounted || found == null || state != null) return;
+    if (!ref.mounted || found == null || !read.lands || state != null) return;
     if (!found.any((each) => each.agents.any((agent) => agent.running))) {
       return;
     }
@@ -158,18 +169,19 @@ class BringIn extends Notifier<BringInState?> {
   }
 
   Future<void> _read() async {
+    final read = _reads.begin(#found);
     final List<FoundRepository> found;
     try {
       found = await ref.read(backendProvider).found();
     } catch (error, stack) {
       _report(error, stack, 'reading what Bring in finds');
       final shown = state;
-      if (!ref.mounted || shown == null) return;
+      if (!ref.mounted || shown == null || !read.lands) return;
       state = shown.copyWith(failure: error);
       return;
     }
     final shown = state;
-    if (!ref.mounted || shown == null) return;
+    if (!ref.mounted || shown == null || !read.lands) return;
     state = shown.copyWith(found: found, failure: null);
   }
 

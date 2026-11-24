@@ -1227,8 +1227,14 @@ class FakeBackend implements Backend {
       lines: row.lines,
     );
     tellThread(retitled);
+    if (retitlesWait.isNotEmpty) await retitlesWait.removeAt(0);
     return retitled;
   }
+
+  /// What the next retitles' answers wait for, one each in turn, the
+  /// thread's stream told at once, as a server slow to answer; none once
+  /// it's spent.
+  final retitlesWait = <Future<void>>[];
 
   /// Ends the call [callId] in [chat]'s thread as its result comes, as the
   /// server's stream brings a result: by its call's id, which the thread
@@ -1305,15 +1311,28 @@ class FakeBackend implements Backend {
   /// them.
   final linksRemoved = <(ChatId, String)>[];
 
+  /// What every reading of a chat's links waits for, while it's set, each
+  /// read as it was when asked.
+  Future<void>? linksHeld;
+
   @override
-  Future<ChatLinks> links(ChatId chat) async =>
-      chatLinks[chat] ?? const ChatLinks();
+  Future<ChatLinks> links(ChatId chat) async {
+    final links = chatLinks[chat] ?? const ChatLinks();
+    await linksHeld;
+    return links;
+  }
+
+  /// What the next removals of a link wait for before the server takes
+  /// each off, one each in turn, as a server slow to; none once it's
+  /// spent.
+  final removalsWait = <Future<void>>[];
 
   /// Takes the link to [url] off [chat]'s, as the server keeps it off until
   /// it goes by again ([linkGoesBy]).
   @override
   Future<void> removeLink(ChatId chat, String url) async {
     linksRemoved.add((chat, url));
+    if (removalsWait.isNotEmpty) await removalsWait.removeAt(0);
     final links = chatLinks[chat] ?? const ChatLinks();
     chatLinks[chat] = ChatLinks(
       artifacts: links.artifacts,
@@ -2025,19 +2044,28 @@ class FakeBackend implements Backend {
   /// that can't read them.
   Object? rolesFailure;
 
+  /// What the next listings of the roles wait for, one each in turn, each
+  /// listed as it was when asked; none once it's spent.
+  final rolesWait = <Future<void>>[];
+
   @override
   Future<List<Role>> roles({ProjectId? project}) async {
     if (rolesFailure case final failure?) throw failure;
-    if (project == null) return List.unmodifiable(roleFiles);
-    final own = projectRoles[project] ?? const <Role>[];
+    final own = project == null
+        ? const <Role>[]
+        : projectRoles[project] ?? const <Role>[];
     final names = {for (final role in own) role.name};
-    return List.unmodifiable(
-      [
-        ...own,
-        for (final role in roleFiles)
-          role.copyWith(replaced: names.contains(role.name)),
-      ]..sort((a, b) => a.name.compareTo(b.name)),
-    );
+    final listed = project == null
+        ? List<Role>.unmodifiable(roleFiles)
+        : List<Role>.unmodifiable(
+            [
+              ...own,
+              for (final role in roleFiles)
+                role.copyWith(replaced: names.contains(role.name)),
+            ]..sort((a, b) => a.name.compareTo(b.name)),
+          );
+    if (rolesWait.isNotEmpty) await rolesWait.removeAt(0);
+    return listed;
   }
 
   /// Where [place]'s [what], `roles` or `teams`, are kept: [project]'s
@@ -2503,7 +2531,12 @@ class FakeBackend implements Backend {
   Future<void> pause(ChatId chat) async {
     pauses.add(chat);
     _pause(chat);
+    if (pausesWait.isNotEmpty) await pausesWait.removeAt(0);
   }
+
+  /// What the next pauses' answers wait for, one each in turn, the pause
+  /// itself made at once; none once it's spent.
+  final pausesWait = <Future<void>>[];
 
   void _pause(ChatId chat) {
     final pausing = _chats.where((each) => each.id == chat).firstOrNull;
@@ -2534,7 +2567,12 @@ class FakeBackend implements Backend {
   Future<void> resume(ChatId chat) async {
     resumes.add(chat);
     _resume(chat);
+    if (resumesWait.isNotEmpty) await resumesWait.removeAt(0);
   }
+
+  /// What the next resumes' answers wait for, one each in turn, the resume
+  /// itself made at once; none once it's spent.
+  final resumesWait = <Future<void>>[];
 
   void _resume(ChatId chat) {
     final paused = _chats.where((each) => each.id == chat).firstOrNull;
@@ -2685,11 +2723,15 @@ class FakeBackend implements Backend {
   /// bringing it in.
   Object? bringInRefusal;
 
+  /// What the next readings of what the server finds wait for, one each
+  /// in turn, each read as it was when asked; none once it's spent.
+  final foundWait = <Future<void>>[];
+
   @override
   Future<List<FoundRepository>> found() async {
     foundReads++;
     final held = {for (final (session, _, _) in bringIns) session};
-    return [
+    final found = [
       for (final repository in _found)
         FoundRepository(
           name: repository.name,
@@ -2701,6 +2743,8 @@ class FakeBackend implements Backend {
           ],
         ),
     ];
+    if (foundWait.isNotEmpty) await foundWait.removeAt(0);
+    return found;
   }
 
   /// Brings [agent] in as the server does: its chat stands at once, in its
@@ -5808,8 +5852,14 @@ class FakeBackend implements Backend {
   @override
   Future<ServerChanges> serverChanges() async {
     serverAsked++;
-    return serverRuns ?? (throw UnsupportedError('no changes.list'));
+    final runs = serverRuns ?? (throw UnsupportedError('no changes.list'));
+    if (serverChangesWait.isNotEmpty) await serverChangesWait.removeAt(0);
+    return runs;
   }
+
+  /// What the next askings of what the server runs wait for, one each in
+  /// turn, each answered as it was when asked; none once it's spent.
+  final serverChangesWait = <Future<void>>[];
 
   /// The paused member of [to]'s team an @ in [text] names, if any.
   Chat? _pausedNamedIn(Chat to, String text) {

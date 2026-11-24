@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../backend/backend.dart';
+import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
@@ -222,13 +223,11 @@ final class PageQuestionShows extends PageShows {
 /// One opening of [chat]'s review (A132): the request its place in the
 /// side panel belongs to while the server answers it, known by its
 /// identity, so that an answer lands only for the opening that is still
-/// its panel's; and the panel it was asked in, [owner]'s, the chat's or
-/// Code's, where it lands, shown or not.
+/// its panel's ([SidePanels._reviews]).
 final class ReviewAsked {
-  ReviewAsked(this.chat, this.owner);
+  ReviewAsked(this.chat);
 
   final ChatId chat;
-  final Object? owner;
 }
 
 /// Where a page in the panel stands (A54): its state, by its address, as
@@ -598,6 +597,11 @@ final sidePanelsProvider =
     NotifierProvider<SidePanels, Map<Object?, SidePanel>>(SidePanels.new);
 
 class SidePanels extends Notifier<Map<Object?, SidePanel>> {
+  /// The reviews on their way, by the panel each was asked in, the chat's
+  /// or Code's (A132; SPEC §12.5): one lands only while that panel still
+  /// holds it, the newest asked there.
+  late final _reviews = KeyedReads<Object?>((owner) => state[owner]?.reviewing);
+
   @override
   Map<Object?, SidePanel> build() {
     ref.listen(panelOwnerProvider, (left, _) => _leave(left));
@@ -1178,16 +1182,19 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// Holds [chat]'s review under Pages while the server opens it (A132):
   /// its agent's face where it will stand, given the window when [expand]
   /// as it will open, over what Pages held ([SidePanel.reviewing]). Gives
-  /// back the opening, which a new one supersedes and closing ends: only
-  /// the latest of a panel's lands ([reviewLands]).
-  ReviewAsked reviewOnItsWay(ChatId chat, {bool expand = false}) {
-    final asked = ReviewAsked(chat, ref.read(panelOwnerProvider));
+  /// back the opening's read, keyed by the panel it was asked in, which a
+  /// new one supersedes and closing ends: only the latest of a panel's
+  /// lands ([reviewLands]).
+  KeyedRead<Object?> reviewOnItsWay(ChatId chat, {bool expand = false}) {
     _panel = state._showing(
       kind: PanelKind.pages,
       expanded: expand || state.expanded,
-      reviewing: asked,
+      reviewing: ReviewAsked(chat),
     );
-    return asked;
+    return ref
+        .read(sidePanelsProvider.notifier)
+        ._reviews
+        .begin(ref.read(panelOwnerProvider));
   }
 
   /// Lands [asked], the opening of a review, as the server answers it, in
@@ -1197,10 +1204,10 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// showing again, or the panel closing on nothing. False, touching
   /// nothing, once the opening ended: its panel closed, a page, a web page
   /// or another review in its place, or a Back that left it.
-  bool reviewLands(ReviewAsked asked, {PageId? page}) {
-    final shown =
-        ref.read(sidePanelsProvider)[asked.owner] ?? const SidePanel();
-    if (!identical(shown.reviewing, asked)) return false;
+  bool reviewLands(KeyedRead<Object?> asked, {PageId? page}) {
+    if (!asked.lands) return false;
+    asked.end();
+    final shown = ref.read(sidePanelsProvider)[asked.key] ?? const SidePanel();
     final landed = switch (page) {
       final page? => shown._opening(
         page,
@@ -1211,7 +1218,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     };
     ref
         .read(sidePanelsProvider.notifier)
-        ._put(asked.owner, landed.open ? landed : const SidePanel());
+        ._put(asked.key, landed.open ? landed : const SidePanel());
     return true;
   }
 

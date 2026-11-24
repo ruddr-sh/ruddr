@@ -5,6 +5,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
 import '../theme/palette.dart';
@@ -74,6 +75,10 @@ final projectRenamesProvider =
     );
 
 class ProjectRenames extends Notifier<Map<ProjectId, RenameAsked>> {
+  /// Each project's latest rename (SPEC §12.5): only its answer settles
+  /// what shows.
+  final _renames = KeyedReads<ProjectId>();
+
   @override
   Map<ProjectId, RenameAsked> build() => const {};
 
@@ -83,16 +88,17 @@ class ProjectRenames extends Notifier<Map<ProjectId, RenameAsked>> {
   /// with the server's words under it. Anything else is reported.
   Future<void> rename(ProjectId project, String name) async {
     _set(project, RenameAsked.asked(name));
+    final asked = _renames.begin(project);
     try {
       await ref.read(backendProvider).renameProject(project, name);
-      if (!ref.mounted) return;
+      if (!ref.mounted || !asked.lands) return;
       _set(project, null);
     } on Refused catch (refusal) {
-      if (!ref.mounted) return;
+      if (!ref.mounted || !asked.lands) return;
       _set(project, RenameAsked.refused(name, refusal.reason));
       ref.read(projectRenameAskProvider.notifier).ask(project);
     } catch (error, stack) {
-      if (ref.mounted) _set(project, null);
+      if (ref.mounted && asked.lands) _set(project, null);
       FlutterError.reportError(
         FlutterErrorDetails(
           exception: error,

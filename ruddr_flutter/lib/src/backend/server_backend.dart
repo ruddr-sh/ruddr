@@ -25,6 +25,7 @@ import '../model/state.dart';
 import '../model/thread.dart';
 import '../model/work.dart';
 import 'backend.dart';
+import 'keyed_reads.dart';
 import 'reach.dart';
 import 'reconnecting.dart';
 import 'server_api.dart';
@@ -1689,9 +1690,6 @@ final class ServerBackend implements Backend {
   @override
   Stream<Review> watchReview(PageId page) {
     Review? review;
-    // Each file's last ask of its code, by its ends and the state of its
-    // base announced then.
-    final asked = <String, String>{};
     // The blobs whose texts were asked and haven't come yet (S172).
     final textsAsked = <String>{};
     // Each file's code held, with its evidence: the base it was read
@@ -1710,6 +1708,17 @@ final class ServerBackend implements Backend {
       return file != null &&
           at.state.resolvedBases.contains(file.commitKey(at.endsOf(path).base));
     }
+
+    // Each file's reads of its code (SPEC §12.5), by its path, at its ends
+    // and the state of its base announced as each began: only the newest
+    // lands, while they stand. One answered for them, kept or not, stands
+    // until they move, so that it's asked again only then.
+    final codeReads = KeyedReads<String>((path) {
+      final shown = review;
+      return shown == null
+          ? null
+          : (ends: shown.endsOf(path), resolved: announced(shown, path));
+    });
 
     // The one way a read of a file's code enters the store (S161,
     // review-speed/p3 A), whichever path brought it: kept only while its
@@ -1789,7 +1798,7 @@ final class ServerBackend implements Backend {
       if (file == null || file.binary) return;
       showTexts(file);
       if (file.generated) return;
-      final (:base, :head) = now.endsOf(path);
+      final base = now.endsOf(path).base;
       final resolved = announced(now, path);
       if (now.code.containsKey(path) &&
           evidence[path] == (base: base, resolved: resolved)) {
@@ -1797,20 +1806,16 @@ final class ServerBackend implements Backend {
       }
       // Asked once for these ends and this announcement: a response that
       // came for them, current or not, is asked again only once they move.
-      final at = '$base..$head $resolved';
-      if (asked[path] == at) return;
-      asked[path] = at;
-      void forget() {
-        if (asked[path] == at) asked.remove(path);
-      }
-
+      if (codeReads.reading(path)) return;
+      final read = codeReads.begin(path);
       unawaited(
         _api.reviewCode(page.value, path).then((code) {
           // None yet, or none: asked again the next time it's shown. One
           // the check refuses waits for the announcement to move.
-          if (code == null) return forget();
+          if (code == null) return read.end();
+          if (!read.lands) return;
           told(wire.ReviewEvent(kind: wire.ReviewEventKind.code, code: code));
-        }, onError: (Object _) => forget()),
+        }, onError: (Object _) => read.end()),
       );
     }
 

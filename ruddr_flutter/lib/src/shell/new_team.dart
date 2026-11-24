@@ -5,6 +5,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
 import '../model/role.dart';
@@ -230,9 +231,10 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
   /// The next row's key.
   var _keys = 0;
 
-  /// How many times it opened: what the server answers for an earlier
-  /// opening leaves the sheet as it is.
-  var _opened = 0;
+  /// Its reads of the roles and templates (SPEC §12.5): only the newest
+  /// lands, in the sheet it was read for, so that what the server answers
+  /// for an earlier opening leaves the sheet as it is.
+  final _reads = KeyedReads<Symbol>();
 
   /// The chat each team you started opens in, once the list holds it.
   ChatId? _opening;
@@ -258,7 +260,7 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
     );
     state = team;
     ref.invalidate(agentModelsProvider);
-    unawaited(_read(team.project?.id, ++_opened));
+    unawaited(_read(team.project?.id));
   }
 
   List<TeamRow> _rowsOf(TeamTemplate? team, List<Role> roles) {
@@ -273,14 +275,15 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
     final team = state;
     if (team == null) return;
     state = team.copyWith(failure: null);
-    unawaited(_read(team.project?.id, ++_opened));
+    unawaited(_read(team.project?.id));
   }
 
-  /// Reads [project]'s roles and templates for the opening [opened], once
-  /// what Roles and teams wrote has landed, so that they're never older
+  /// Reads [project]'s roles and templates, once what Roles and teams
+  /// wrote has landed, so that they're never older
   /// than a change made there; one that fails says why in From's place,
   /// its rows taking members meanwhile.
-  Future<void> _read(ProjectId? project, int opened) async {
+  Future<void> _read(ProjectId? project) async {
+    final read = _reads.begin(#lists);
     final backend = ref.read(backendProvider);
     final List<Role> roles;
     final List<TeamTemplate> teams;
@@ -292,13 +295,13 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
       );
     } catch (error) {
       final now = state;
-      if (ref.mounted && opened == _opened && now != null) {
+      if (ref.mounted && read.lands && now != null) {
         state = now.copyWith(failure: error);
       }
       return;
     }
     final now = state;
-    if (!ref.mounted || opened != _opened || now == null) return;
+    if (!ref.mounted || !read.lands || now == null) return;
     final templates = templatesToStart(teams);
     final first = templates.firstOrNull;
     state = now.chosen
@@ -411,7 +414,10 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
   }
 
   /// Closes it, as Cancel does.
-  void leave() => state = null;
+  void leave() {
+    _reads.drop(#lists);
+    state = null;
+  }
 
   /// Starts the team in its folder, its coordinator, then each member,
   /// idle, each in its role, and opens its coordinator's chat once the list

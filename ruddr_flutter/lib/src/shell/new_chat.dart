@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
 import '../model/role.dart';
@@ -267,6 +268,12 @@ final newChatProvider = NotifierProvider<NewChatNotifier, NewChat?>(
 );
 
 class NewChatNotifier extends Notifier<NewChat?> {
+  /// Its reads of the roles a new chat can take (SPEC §12.5), at the new
+  /// chat it was read for and the project it starts in.
+  late final _roles = KeyedReads<Symbol>(
+    (_) => (key: state?.key, project: state?.project?.id),
+  );
+
   /// The start under way, which later messages wait for.
   Future<ChatId>? _starting;
 
@@ -303,15 +310,16 @@ class NewChatNotifier extends Notifier<NewChat?> {
     ref.read(bringInProvider.notifier).leave();
     ref.read(rolesViewProvider.notifier).leave();
     ref.invalidate(agentModelsProvider);
-    unawaited(_readRoles(draft.key, project?.id));
+    unawaited(_readRoles(project?.id));
   }
 
-  /// Gives the new chat known by [key] the roles it can take in [project],
-  /// as the server has them once what Roles and teams wrote has landed,
-  /// unless it has gone meanwhile; a message that didn't start it goes
+  /// Gives the new chat the roles it can take in [project], as the server
+  /// has them once what Roles and teams wrote has landed, the newest read
+  /// alone, while the same new chat starts in [project] still ([_roles]); a message that didn't start it goes
   /// again with what they settle. Without them, as while the server can't be reached, it
   /// keeps the role it has, and its menu offers Coordinator and No role.
-  Future<void> _readRoles(Object key, ProjectId? project) async {
+  Future<void> _readRoles(ProjectId? project) async {
+    final read = _roles.begin(#roles);
     final List<Role> roles;
     try {
       // Never older than a change Roles and teams made.
@@ -320,11 +328,8 @@ class NewChatNotifier extends Notifier<NewChat?> {
     } catch (_) {
       return;
     }
-    if (!ref.mounted) return;
     final draft = state;
-    if (draft == null || draft.key != key || draft.project?.id != project) {
-      return;
-    }
+    if (!ref.mounted || draft == null || !read.lands) return;
     state = draft.withRoles(roles);
   }
 
@@ -334,7 +339,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
     final draft = state;
     if (draft == null || _starting != null) return;
     state = draft.copyWith(project: project, folder: project.folder);
-    unawaited(_readRoles(draft.key, project.id));
+    unawaited(_readRoles(project.id));
   }
 
   /// Starts it in [folder] instead, a folder you typed, until you send: the
@@ -343,7 +348,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
     final draft = state;
     if (draft == null || _starting != null) return;
     state = draft.copyWith(project: null, folder: folder);
-    unawaited(_readRoles(draft.key, null));
+    unawaited(_readRoles(null));
   }
 
   /// Starts it in the role [name] instead, or in none when it's null, until

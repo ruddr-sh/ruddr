@@ -964,6 +964,27 @@ void main() {
           showAgentsPage(tester, backend, chat: ChatState.designPages.id);
 
       testWidgets(
+        "when you choose Roles and teams in +, open Triage and choose it there, both projects' team templates held, and let herdr's come after Basalt upkeep's, "
+        "then its list holds no Build team, herdr's own.",
+        (tester) async {
+          final herdrs = Completer<void>();
+          final serverpods = Completer<void>();
+          await show(tester);
+          backend.teamListsWait.addAll([herdrs.future, serverpods.future]);
+
+          await openRolesAndTeams(tester);
+          await showChat(tester, ChatState.triage.id);
+          await openRolesAndTeams(tester);
+          serverpods.complete();
+          await settle(tester);
+          herdrs.complete();
+          await settle(tester);
+
+          expect(listRowSaying('Build team'), findsNothing);
+        },
+      );
+
+      testWidgets(
         "when you choose Roles and teams in +, open Triage and choose it there, both reviewers' files held, and let herdr's come before Basalt upkeep's, "
         "then its instructions hold Basalt upkeep's reviewer's.",
         (tester) async {

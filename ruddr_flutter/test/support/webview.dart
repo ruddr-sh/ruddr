@@ -145,6 +145,16 @@ abstract class PlatformViewCreation {
   /// How many views were made.
   var made = 0;
 
+  /// What the views' next answers of whether they can go back wait for,
+  /// one each in turn, as a view's history answers in its own time; none
+  /// once it's spent.
+  final historyWaits = <Future<void>>[];
+
+  /// What the views' next readings of their page's icon answer, one each in
+  /// turn, each once its wait is over, as a page answers in its own time;
+  /// none once it's spent.
+  final iconAnswers = <({Future<void> wait, String icon})>[];
+
   /// The channels the plugin tells the views' events on, each named for its
   /// view's keeping when it's kept alive, else for the view, in the order
   /// they were made.
@@ -176,13 +186,22 @@ abstract class PlatformViewCreation {
           params['keepAliveId'] ?? (call.arguments as Map)['id'] as Object,
         );
         _channels.add(channel);
-        messenger.setMockMethodCallHandler(
-          MethodChannel(channel),
-          (call) async => switch (call.method) {
+        messenger.setMockMethodCallHandler(MethodChannel(channel), (
+          call,
+        ) async {
+          if (call.method == 'canGoBack' && historyWaits.isNotEmpty) {
+            await historyWaits.removeAt(0);
+          }
+          if (call.method == 'evaluateJavascript' && iconAnswers.isNotEmpty) {
+            final (:wait, :icon) = iconAnswers.removeAt(0);
+            await wait;
+            return jsonEncode(icon);
+          }
+          return switch (call.method) {
             'canGoBack' || 'canGoForward' => false,
             _ => null,
-          },
-        );
+          };
+        });
         addTearDown(
           () =>
               messenger.setMockMethodCallHandler(MethodChannel(channel), null),
@@ -204,6 +223,11 @@ abstract class PlatformViewCreation {
     tester,
     MethodCall('onUpdateVisitedHistory', {'url': '$url', 'isReload': false}),
   );
+
+  /// Has the view made last tell the app its page at [url] has loaded, as
+  /// Android tells it, on its own.
+  Future<void> loads(WidgetTester tester, Uri url) =>
+      _tellsLast(tester, MethodCall('onLoadStop', {'url': '$url'}));
 
   Future<void> _tellsLast(WidgetTester tester, MethodCall call) =>
       tester.binding.defaultBinaryMessenger.handlePlatformMessage(

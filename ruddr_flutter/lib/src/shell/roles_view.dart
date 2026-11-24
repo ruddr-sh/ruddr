@@ -5,6 +5,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
 import '../model/role.dart';
@@ -141,6 +142,10 @@ final rolesViewProvider = NotifierProvider<RolesView, RolesAndTeams?>(
   RolesView.new,
 );
 
+/// What a reading of [RolesView]'s is for: the roles and teams listed, or
+/// the picked role's file.
+enum _RolesRead { lists, file }
+
 class RolesView extends Notifier<RolesAndTeams?> {
   /// How long after you stop writing in a role's instructions they are
   /// saved, as a note's are.
@@ -163,19 +168,29 @@ class RolesView extends Notifier<RolesAndTeams?> {
   var _asked = 0;
   var _writing = 0;
 
-  /// How many reads were ever begun, and which of them landed last: a read
-  /// lands only when it's newer than the last that did, whatever order the
-  /// server's answers come in.
-  var _begun = 0;
-  var _landed = 0;
-
-  /// How many readings of a role's file were ever begun, which of them
-  /// landed last, and how many changes you made to the roles and teams,
-  /// written or not yet: a file's reading lands only when it's newer than
-  /// the last that did and than every change made since it was asked.
-  var _filesBegun = 0;
-  var _fileLanded = 0;
+  /// How many changes you made to the roles and teams, written or not yet.
   var _changes = 0;
+
+  /// Its reads, by what each is for (SPEC §12.5): the lists, at the project
+  /// shown and the writes asked so far, and the picked role's file, at the
+  /// project shown, what is picked and the changes made so far. Each lands
+  /// only while it's its kind's newest, whatever order the server's answers
+  /// come in, and while what it was read at still shows: in another
+  /// project, another's role may have its name, and what shows after a
+  /// change is newer than a reading asked before it.
+  late final _reads = KeyedReads<_RolesRead>(
+    (read) => switch (state) {
+      null => null,
+      final shown => switch (read) {
+        _RolesRead.lists => (project: shown.project?.id, asked: _asked),
+        _RolesRead.file => (
+          project: shown.project?.id,
+          picked: shown.picked,
+          changes: _changes,
+        ),
+      },
+    },
+  );
 
   /// Whether the next read that lands picks the first role, as opening
   /// asks while a write it waits for is on its way.
@@ -258,11 +273,10 @@ class RolesView extends Notifier<RolesAndTeams?> {
   Future<void> _read({bool pick = false}) async {
     if (pick) _pickOnRead = true;
     final project = state?.project?.id;
-    final reading = ++_begun;
+    final read = _reads.begin(_RolesRead.lists);
     // A read begun while a write is on its way is older than that write:
     // the write's own read follows it.
     final current = _writing == 0;
-    final asked = _asked;
     final List<Role> roles;
     final List<TeamTemplate> teams;
     try {
@@ -273,24 +287,21 @@ class RolesView extends Notifier<RolesAndTeams?> {
     } catch (error, stack) {
       _report(error, stack, 'while reading the roles and teams');
       final shown = state;
-      if (ref.mounted && shown != null && shown.project?.id == project) {
+      if (ref.mounted && shown != null && read.lands) {
         state = shown.copyWith(failure: error);
       }
       return;
     }
     final shown = state;
-    if (!ref.mounted || shown == null || shown.project?.id != project) return;
-    // It lands only when it's newer than every change you made and every
-    // read that landed: your changes on their way stand until they've all
-    // landed, and an answer that comes late never takes back a newer one.
-    if (!current || _asked != asked || reading < _landed) return;
-    _landed = reading;
-    final read = shown.copyWith(roles: roles, teams: teams, failure: null);
+    // Your changes on their way stand until they've all landed, and an
+    // answer that comes late never takes back a newer one.
+    if (!ref.mounted || shown == null || !current || !read.lands) return;
+    final listed = shown.copyWith(roles: roles, teams: teams, failure: null);
     // A team picked keeps its rows' keys while it holds as many agents.
-    state = switch (read.team) {
-      final team? when read.rowKeys?.length != team.members.length + 1 =>
-        read.copyWith(rowKeys: _keysFor(team)),
-      _ => read,
+    state = switch (listed.team) {
+      final team? when listed.rowKeys?.length != team.members.length + 1 =>
+        listed.copyWith(rowKeys: _keysFor(team)),
+      _ => listed,
     };
     if (!_pickOnRead) return;
     _pickOnRead = false;
@@ -320,13 +331,11 @@ class RolesView extends Notifier<RolesAndTeams?> {
   }
 
   /// Reads [key]'s file, once the writes asked before have landed, so that
-  /// it's never older than them. It lands only while [key] is picked in the
-  /// project it was read for, as another's role may have its name, when no
-  /// change was made since it was asked and no later reading landed,
-  /// whatever order the server's answers come in: what shows then is newer.
+  /// it's never older than them. It lands only as the newest reading of a
+  /// file, while [key] is picked in the project it was read for and no
+  /// change was made since it was asked ([_reads]).
   Future<void> _readFile(TemplateKey key) async {
-    final reading = ++_filesBegun;
-    final changes = _changes;
+    final read = _reads.begin(_RolesRead.file);
     final project = state?.project?.id;
     final RoleFile file;
     try {
@@ -337,14 +346,7 @@ class RolesView extends Notifier<RolesAndTeams?> {
       return;
     }
     final shown = state;
-    if (!ref.mounted ||
-        shown == null ||
-        shown.project?.id != project ||
-        shown.picked != key) {
-      return;
-    }
-    if (_changes != changes || reading < _fileLanded) return;
-    _fileLanded = reading;
+    if (!ref.mounted || shown == null || !read.lands) return;
     state = shown.copyWith(file: file);
   }
 

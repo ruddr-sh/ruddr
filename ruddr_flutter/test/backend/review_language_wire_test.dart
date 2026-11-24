@@ -163,6 +163,29 @@ void main() {
         },
       );
 
+      test(
+        "when the review shows the picker, its head moves to the third before the server answers, and the answer comes with the picker's code at the third, "
+        'then the app holds no code for the picker.',
+        () async {
+          final answer = Completer<wire.ReviewCode?>();
+          api.reviewCodeAnswers[(reviewPage, picker)] = answer.future;
+          backend.showReviewFile(const PageId(reviewPage), picker);
+          await pumpEventQueue();
+          stream.add(
+            wire.ReviewEvent(
+              kind: wire.ReviewEventKind.head,
+              view: viewAt(third),
+              state: stateAt(third),
+            ),
+          );
+          await reviews.next;
+          answer.complete(codeAt(third).code);
+          await pumpEventQueue();
+
+          expect(reviews.said.last.code[picker], isNull);
+        },
+      );
+
       test('when the review shows a file the review doesn\'t hold, '
           'then the server is asked for no code.', () async {
         backend.showReviewFile(const PageId(reviewPage), 'lib/elsewhere.dart');

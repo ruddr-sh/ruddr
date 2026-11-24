@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ruddr_client/content_types.dart';
 
 import '../backend/backend.dart';
+import '../backend/keyed_reads.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
 import 'page_script.dart';
@@ -1118,6 +1119,9 @@ class _WebSurface implements PageSurface {
   }
 }
 
+/// What a read of a web page's view is for ([_WebSite._reads]).
+enum _SiteRead { address, icon, pan }
+
 /// A web page by its address on WebView2, with no script of the app's in
 /// it but the head's keys ([siteKeys]): what it tells is its view's, its
 /// address, title and icon as they change. A link that opens a window opens
@@ -1147,9 +1151,36 @@ class _WebSite implements SiteSurface {
   SiteAt? _at;
 
   /// The title its view told last, kept for the address it tells after,
-  /// which comes only once the view says whether it can go back: a title
-  /// can come before it, as a page opens or wakes (L124).
+  /// which comes only once the view says whether it can go back, its read
+  /// of that landing ([_went]): a title can come before it, as a page opens
+  /// or wakes (L124).
   var _title = '';
+
+  /// Its reads of its view, by what each is for (SPEC §12.5): where it
+  /// went and whether it can go back from there, and its icon, each landing
+  /// only as its kind's newest, so that an older page's never takes a newer
+  /// one's place, the icon only while the view still shows the page it was
+  /// read on ([_visits]); and where a pan's scrollers are, only while the
+  /// gesture it was for goes on.
+  late final _reads = KeyedReads<_SiteRead>(
+    (read) => switch (read) {
+      _SiteRead.address => null,
+      _SiteRead.icon => _visits,
+      _SiteRead.pan => _gesture,
+    },
+  );
+
+  /// Where its view went last, as it tells it, before its read of whether
+  /// it can go back from there lands ([_went]); and how many pages it went
+  /// to so far, a move within one, to an anchor, not counted, and one back
+  /// to a page it left counted anew.
+  Uri? _going;
+  var _visits = 0;
+
+  /// The site's icon, as the page it was read on names it, by that site:
+  /// it goes with the site's address once that's told, never with
+  /// another's.
+  ({String host, Uri icon})? _icon;
 
   Future<PlatformInAppWebViewController> get _controller async {
     await _created.future;
@@ -1216,13 +1247,7 @@ class _WebSite implements SiteSurface {
   }
 
   /// Tells what changed of where the page is, its title or its icon.
-  void _tell({
-    Uri? url,
-    bool? canBack,
-    bool? canForward,
-    String? title,
-    Uri? icon,
-  }) {
+  void _tell({Uri? url, bool? canBack, bool? canForward, String? title}) {
     if (title != null) _title = title;
     final last = _at;
     final at = url ?? last?.url;
@@ -1232,10 +1257,13 @@ class _WebSite implements SiteSurface {
       canBack: canBack ?? last?.canBack ?? false,
       canForward: canForward ?? last?.canForward ?? false,
       title: _title,
-      // Another site's icon is its own to find.
-      icon:
-          icon ??
-          (url == null || url.host == last?.url.host ? last?.icon : null),
+      // A site's icon is its own: the one read on it, else, while the view
+      // stays at that site, the one told before; another site's is its own
+      // to find.
+      icon: switch (_icon) {
+        (:final host, :final icon) when host == at.host => icon,
+        _ => at.host == last?.url.host ? last?.icon : null,
+      },
     );
     if (next == last) return;
     _at = next;
@@ -1245,10 +1273,16 @@ class _WebSite implements SiteSurface {
   /// Finds the site's icon as the page names it, or the one sites keep at
   /// their root.
   Future<void> _findIcon() async {
+    final read = _reads.begin(_SiteRead.icon);
     try {
       final controller = await _controller;
       final found = await controller.evaluateJavascript(source: siteIcon);
-      if (found case final String icon) _tell(icon: Uri.tryParse(icon));
+      if (found case final String icon when read.lands) {
+        if ((_going, Uri.tryParse(icon)) case (final page?, final named?)) {
+          _icon = (host: page.host, icon: named);
+          _tell();
+        }
+      }
     } catch (_) {
       // A page that went has no icon to tell.
     }
@@ -1275,10 +1309,14 @@ class _WebSite implements SiteSurface {
   /// Tells where the page went, as its view's history has it, and whether
   /// it can go back and forward from there.
   Future<void> _went(Uri url) async {
+    if (url.removeFragment() != _going?.removeFragment()) _visits++;
+    _going = url;
+    final read = _reads.begin(_SiteRead.address);
     try {
       final controller = await _controller;
       final canBack = await controller.canGoBack();
       final canForward = await controller.canGoForward();
+      if (!read.lands) return;
       _tell(url: url, canBack: canBack, canForward: canForward);
     } catch (_) {
       // A view that went tells nothing more.
@@ -1290,7 +1328,7 @@ class _WebSite implements SiteSurface {
   /// which leaves nothing in the site: where the scroller is comes back to
   /// the app, for the gesture's next pan.
   Future<void> _pan(Offset at, Offset by) async {
-    final gesture = _gesture;
+    final read = _reads.begin(_SiteRead.pan);
     try {
       final controller = await _controller;
       final told = await controller.callAsyncJavaScript(
@@ -1303,8 +1341,7 @@ class _WebSite implements SiteSurface {
           'latched': _latched,
         },
       );
-      if (told?.value case final Map<Object?, Object?> place
-          when gesture == _gesture) {
+      if (told?.value case final Map<Object?, Object?> place when read.lands) {
         _latched = {
           ..._latched,
           for (final e in place.entries) '${e.key}': e.value,

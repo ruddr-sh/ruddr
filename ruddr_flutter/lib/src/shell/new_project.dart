@@ -7,6 +7,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../backend/keyed_reads.dart';
 import '../model/project.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -185,11 +186,22 @@ final newProjectProvider = NotifierProvider<NewProjectNotifier, NewProject?>(
   NewProjectNotifier.new,
 );
 
+/// What a reading of New project's is for: the folders it offers, those
+/// that complete the path typed, or the project Create makes.
+enum _NewProjectRead { folders, completions, create }
+
 class NewProjectNotifier extends Notifier<NewProject?> {
-  /// Which opening is the latest, and which completion, so that an answer
-  /// for one before lands nowhere.
-  var _opened = 0;
-  var _asked = 0;
+  /// Its reads (SPEC §12.5), each the newest asked of its kind, for the
+  /// sheet still open as it was asked: the folders to offer; the folders
+  /// that complete the path typed, while that path is still the one typed
+  /// and no folder was chosen since; and the project Create makes. An
+  /// answer for one before lands nowhere.
+  late final _reads = KeyedReads<_NewProjectRead>(
+    (read) => switch (read) {
+      _NewProjectRead.completions => state?.typed,
+      _NewProjectRead.folders || _NewProjectRead.create => null,
+    },
+  );
 
   @override
   NewProject? build() => null;
@@ -199,12 +211,13 @@ class NewProjectNotifier extends Notifier<NewProject?> {
   /// holds; six faces in it.
   void open() {
     final projects = ref.read(projectsProvider).value ?? const <Project>[];
+    _reads.dropAll();
     state = NewProject(
       colour: firstFreeSwatch(projects),
       draw: 0,
       askedAt: ref.read(clockProvider).now(),
     );
-    unawaited(_readFolders(++_opened));
+    unawaited(_readFolders());
   }
 
   /// Looks for the folders again, after the server couldn't.
@@ -216,24 +229,25 @@ class NewProjectNotifier extends Notifier<NewProject?> {
       failure: null,
       askedAt: ref.read(clockProvider).now(),
     );
-    unawaited(_readFolders(++_opened));
+    unawaited(_readFolders());
   }
 
   /// Reads the folders to offer. One the server fails to list leaves none,
   /// the field saying so, and its list why, with Another folder… still in
   /// it.
-  Future<void> _readFolders(int opened) async {
+  Future<void> _readFolders() async {
+    final read = _reads.begin(_NewProjectRead.folders);
     final List<ProjectFolder> folders;
     try {
       folders = await ref.read(backendProvider).projectFolders();
     } catch (error) {
       final now = state;
-      if (!ref.mounted || opened != _opened || now == null) return;
+      if (!ref.mounted || !read.lands || now == null) return;
       state = now.copyWith(folders: const <ProjectFolder>[], failure: error);
       return;
     }
     final now = state;
-    if (!ref.mounted || opened != _opened || now == null) return;
+    if (!ref.mounted || !read.lands || now == null) return;
     state = now.folder != null || now.typing
         ? now.copyWith(folders: folders)
         : now.copyWith(
@@ -246,7 +260,7 @@ class NewProjectNotifier extends Notifier<NewProject?> {
   /// Chooses [folder] from the list. A completion still on its way lands
   /// nowhere.
   void choose(ProjectFolder folder) {
-    _asked++;
+    _reads.drop(_NewProjectRead.completions);
     state = state?.copyWith(folder: folder, typing: false, refusal: null);
   }
 
@@ -282,8 +296,8 @@ class NewProjectNotifier extends Notifier<NewProject?> {
       highlighted: math.max(0, highlighted),
       refusal: null,
     );
-    final asked = ++_asked;
-    if (typed.isNotEmpty) unawaited(_complete(typed, asked));
+    if (typed.isEmpty) return _reads.drop(_NewProjectRead.completions);
+    unawaited(_complete(typed));
   }
 
   /// The folder [typed] names a folder in, as the server reads it: up to
@@ -291,7 +305,8 @@ class NewProjectNotifier extends Notifier<NewProject?> {
   static String _parentOf(String typed) =>
       typed == '~' ? '~/' : typed.substring(0, typed.lastIndexOf('/') + 1);
 
-  Future<void> _complete(String typed, int asked) async {
+  Future<void> _complete(String typed) async {
+    final read = _reads.begin(_NewProjectRead.completions);
     var completions = const <String>[];
     try {
       completions = await ref.read(backendProvider).completeFolder(typed);
@@ -299,13 +314,7 @@ class NewProjectNotifier extends Notifier<NewProject?> {
       // None to offer.
     }
     final now = state;
-    if (!ref.mounted ||
-        asked != _asked ||
-        now == null ||
-        !now.typing ||
-        now.typed != typed) {
-      return;
-    }
+    if (!ref.mounted || !read.lands || now == null || !now.typing) return;
     // The folder highlighted stays so, if it is still there.
     final highlighted = now.completions.isEmpty
         ? -1
@@ -380,8 +389,8 @@ class NewProjectNotifier extends Notifier<NewProject?> {
     final now = state;
     final folder = now?.chosen;
     if (now == null || folder == null || now.creating) return null;
-    final opened = _opened;
-    bool asking() => ref.mounted && opened == _opened && state != null;
+    final asked = _reads.begin(_NewProjectRead.create);
+    bool asking() => ref.mounted && asked.lands && state != null;
     state = now.copyWith(creating: true, refusal: null);
     try {
       final name = now.name?.trim() ?? '';
@@ -412,8 +421,7 @@ class NewProjectNotifier extends Notifier<NewProject?> {
   /// Leaves it, as it closes: what it asked for and is still on its way
   /// lands nowhere.
   void leave() {
-    _opened++;
-    _asked++;
+    _reads.dropAll();
     state = null;
   }
 }

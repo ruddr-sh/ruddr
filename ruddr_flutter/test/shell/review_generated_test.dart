@@ -505,6 +505,34 @@ void main() {
       );
 
       testWidgets(
+        "when S147's row is clicked, chat_list_row.dart's divider is clicked, the server holding its lines, chat_list.dart's change is clicked, and the lines then come, "
+        "then chat_list_row.dart's divider stands folded.",
+        (tester) async {
+          final held = Completer<void>();
+          addTearDown(() {
+            if (!held.isCompleted) held.complete();
+          });
+          backend.reviewGeneratedWait.add(held.future);
+          await openTeamReview(tester, backend);
+          await tester.tap(
+            inReviewList(find.text('S147 One stream of every chat')),
+          );
+          await letPageSettle(tester);
+
+          await tester.tap(rowDivider);
+          await letPageSettle(tester);
+          await tester.tap(
+            inReviewCode(find.text('final rows = chatList.rows;')),
+          );
+          await letPageSettle(tester);
+          held.complete();
+          await letPageSettle(tester);
+
+          expect(rowDivider, findsOneWidget);
+        },
+      );
+
+      testWidgets(
         "when S147's row is clicked and chat_list_row.dart's divider is clicked, "
         'then midway its lines are growing open, cut short of their height.',
         (tester) async {

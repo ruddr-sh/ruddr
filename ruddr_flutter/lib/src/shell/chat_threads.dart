@@ -15,6 +15,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/thread.dart';
@@ -149,9 +150,8 @@ class KeptTitles extends Notifier<Map<ChatThreadId, String>> {
 
   final ChatId chat;
 
-  /// Each thread's latest save, the latest the highest.
-  final _latest = <ChatThreadId, int>{};
-  var _saves = 0;
+  /// Each thread's latest save (SPEC §12.5): only its answer shows.
+  final _saves = KeyedReads<ChatThreadId>();
 
   @override
   Map<ChatThreadId, String> build() {
@@ -162,8 +162,7 @@ class KeptTitles extends Notifier<Map<ChatThreadId, String>> {
   /// Titles [thread] [title], folded, or back to its first words when it
   /// is blank.
   void keep(ChatThreadId thread, String title) {
-    final save = ++_saves;
-    _latest[thread] = save;
+    final save = _saves.begin(thread);
     _show(thread, title.isEmpty ? null : title);
     unawaited(
       ref
@@ -171,12 +170,12 @@ class KeptTitles extends Notifier<Map<ChatThreadId, String>> {
           .retitleThread(thread, title.isEmpty ? null : title)
           .then(
             (row) {
-              if (!ref.mounted || _latest[thread] != save) return;
+              if (!ref.mounted || !save.lands) return;
               // What the server took shows until the stream brings it.
               _show(thread, _topicOf(thread) == row.topic ? null : row.topic);
             },
             onError: (Object _) {
-              if (ref.mounted && _latest[thread] == save) _show(thread, null);
+              if (ref.mounted && save.lands) _show(thread, null);
             },
           ),
     );

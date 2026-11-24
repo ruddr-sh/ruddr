@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 
 import '../backend/backend.dart';
+import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 import '../model/chat_map.dart';
 import '../model/chat_model.dart';
@@ -338,30 +339,29 @@ class ThreadNotifier extends Notifier<Thread> {
   /// Where the page before the oldest read ends.
   String? _before;
 
-  /// The newest page on its way, read as the thread opens and again after a
-  /// dropped connection or a transcript switch. A later read drops its
-  /// answer.
-  _PageRead? _newest;
+  /// The pages on their way, by which they are (SPEC §12.5): a later read
+  /// of one drops the answer of the one before it.
+  /// - The newest page, read as the thread opens and again after a dropped
+  ///   connection or a transcript switch.
+  /// - The older page, or the one that failed while it waits to be asked
+  ///   for again. A newest page read drops it, and its cursor with it, when
+  ///   it begins and when it comes in.
+  /// - The part of the chat the thread opens at away from what it holds
+  ///   (A106), which the jump back to the foot drops too.
+  /// - The page after what's read away from the foot, or the one that
+  ///   failed while it waits to be asked for again.
+  final _pages = KeyedReads<_Page>();
 
-  /// The older page on its way, or the one that failed while it waits to be
-  /// asked for again. A newest page read drops its answer, and its cursor
-  /// with it, when it begins and when it comes in.
-  _PageRead? _older;
+  /// The ids of the items the stream brought or took away since each page
+  /// on its way was asked for, whose takes are newer than the page's: they
+  /// go as its read ends or is dropped.
+  final _heard = <_Page, Set<String>>{};
 
   /// When the newest page, after it failed, is asked for again.
   final _newestAgain = _Again();
 
   /// When the older page, after it failed, may be asked for again.
   final _olderAgain = _Again();
-
-  /// The part of the chat the thread opens at away from what it holds, on
-  /// its way (A106). A later one drops its answer, and so does the jump back
-  /// to the foot.
-  _PageRead? _opening;
-
-  /// The page after what's read away from the foot, on its way, or the one
-  /// that failed while it waits to be asked for again.
-  _PageRead? _newer;
 
   /// When the page after what's read away from the foot, after it failed,
   /// may be asked for again.
@@ -424,9 +424,9 @@ class ThreadNotifier extends Notifier<Thread> {
   @override
   Thread build() {
     _before = null;
-    _older = null;
-    _opening = null;
-    _newer = null;
+    _dropPage(_Page.older);
+    _dropPage(_Page.opening);
+    _dropPage(_Page.newer);
     _foot = null;
     _readTo = null;
     _gone.clear();
@@ -1153,14 +1153,33 @@ class ThreadNotifier extends Notifier<Thread> {
   /// A run of spaces or tabs.
   static final _spaces = RegExp(r'[ \t]+');
 
+  /// Begins reading [page]: its read, and the ids the stream brings or
+  /// takes away while it's on its way.
+  ({KeyedRead<_Page> read, Set<String> heard}) _reading(_Page page) =>
+      (read: _pages.begin(page), heard: _heard[page] = <String>{});
+
+  /// Ends [read], its key's newest, with what the stream brought while it
+  /// was on its way.
+  void _ended(KeyedRead<_Page> read) {
+    read.end();
+    _heard.remove(read.key);
+  }
+
+  /// Drops [page]'s read on its way, if one is, with what the stream
+  /// brought meanwhile.
+  void _dropPage(_Page page) {
+    _pages.drop(page);
+    _heard.remove(page);
+  }
+
   /// Drops the older page on its way, if one is: its answer, and the cursor
   /// it brings, may not fit the thread the newest page leaves. One that
   /// failed waits no more: the view asks for it again while it stands at
   /// the thread's top.
   void _dropOlder() {
     _olderAgain.stop();
-    if (_older == null) return;
-    _older = null;
+    if (!_pages.reading(_Page.older)) return;
+    _dropPage(_Page.older);
     state = state.copyWith(loadingOlder: false);
   }
 
@@ -1168,8 +1187,8 @@ class ThreadNotifier extends Notifier<Thread> {
   /// way, as [_dropOlder] does the older one's.
   void _dropNewer() {
     _newerAgain.stop();
-    if (_newer == null) return;
-    _newer = null;
+    if (!_pages.reading(_Page.newer)) return;
+    _dropPage(_Page.newer);
     state = state.copyWith(loadingNewer: false);
   }
 
@@ -1204,13 +1223,13 @@ class ThreadNotifier extends Notifier<Thread> {
     required Set<String> sent,
     bool news = true,
   }) async {
-    final read = _newest = _PageRead();
+    final (:read, :heard) = _reading(_Page.newest);
     final ThreadPage page;
     try {
       page = await _pageOf(backend);
     } catch (error, stack) {
-      if (ref.mounted && identical(_newest, read)) {
-        _newest = null;
+      if (ref.mounted && read.lands) {
+        _ended(read);
         if (_newestAgain.first) _failed(error, stack);
         if (state.ended == null) {
           // The thread says when it asks again, while it waits (L100).
@@ -1222,14 +1241,14 @@ class ThreadNotifier extends Notifier<Thread> {
       }
       return;
     }
-    if (!ref.mounted || !identical(_newest, read)) return;
-    _newest = null;
+    if (!ref.mounted || !read.lands) return;
+    _ended(read);
     _newestAgain.reset();
     if (state.retryAt != null) state = state.copyWith(retryAt: null);
     final caught = _withNewest(
       state,
       page,
-      read.heard,
+      heard,
       known: known,
       sent: sent,
       news: news,
@@ -1258,7 +1277,7 @@ class ThreadNotifier extends Notifier<Thread> {
       _pageStarts[first.id] = (page.before, page.lead);
     }
     _olderAgain.reset();
-    _older = null;
+    _dropPage(_Page.older);
     _answers.addAll(page.answers);
     final held = {for (final item in page.items) _taken(item)};
     bool holds(ThreadItem item) => held.contains(_taken(item));
@@ -1404,10 +1423,9 @@ class ThreadNotifier extends Notifier<Thread> {
     if (change.items.isEmpty && change.gone.isEmpty) return;
     // A page on its way holds an older take of each of them.
     final heard = [for (final item in change.items) item.id, ...change.gone];
-    _newest?.heard.addAll(heard);
-    _older?.heard.addAll(heard);
-    _opening?.heard.addAll(heard);
-    _newer?.heard.addAll(heard);
+    for (final MapEntry(key: page, value: since) in _heard.entries) {
+      if (_pages.reading(page)) since.addAll(heard);
+    }
     final gone = change.gone.toSet();
     // Those of them pulled back into the agent's input, which no message of
     // theirs comes to take the places of: they leave at once.
@@ -1717,28 +1735,28 @@ class ThreadNotifier extends Notifier<Thread> {
     if (!state.loaded || state.atStart || state.loadingOlder || state.opening) {
       return;
     }
-    final read = _older = _PageRead();
+    final (:read, :heard) = _reading(_Page.older);
     state = state.copyWith(loadingOlder: true);
     final ThreadPage page;
     try {
       page = await _pageOf(ref.read(backendProvider), before: _before);
     } catch (_) {
       // It stays on its way, as the thread reads it, until its wait ends.
-      if (ref.mounted && identical(_older, read)) {
+      if (ref.mounted && read.lands) {
         _olderAgain.after(() {
-          if (identical(_older, read)) _dropOlder();
+          if (read.lands) _dropOlder();
         });
       }
       rethrow;
     }
-    if (!ref.mounted || !identical(_older, read)) return;
-    _older = null;
+    if (!ref.mounted || !read.lands) return;
+    _ended(read);
     _olderAgain.reset();
     _before = page.before;
     if (page.items.firstOrNull case final first?) {
       _pageStarts[first.id] = (page.before, page.lead);
     }
-    _takeOlder(page, read.heard);
+    _takeOlder(page, heard);
   }
 
   /// Takes [page], which comes before what the thread holds, as [loadOlder]
@@ -1875,7 +1893,7 @@ class ThreadNotifier extends Notifier<Thread> {
       )
         if (stretches[each].cursor != null || each == last) stretches[each],
     ];
-    final read = _opening = _PageRead();
+    final (:read, :heard) = _reading(_Page.opening);
     _dropOlder();
     _dropNewer();
     state = state.copyWith(opening: true);
@@ -1886,15 +1904,15 @@ class ThreadNotifier extends Notifier<Thread> {
         for (final stretch in around) _pageOf(backend, before: stretch.cursor),
       ]);
     } catch (error, stack) {
-      if (ref.mounted && identical(_opening, read)) {
-        _opening = null;
+      if (ref.mounted && read.lands) {
+        _ended(read);
         state = state.copyWith(opening: false);
         _failed(error, stack);
       }
       return false;
     }
-    if (!ref.mounted || !identical(_opening, read)) return false;
-    _opening = null;
+    if (!ref.mounted || !read.lands) return false;
+    _ended(read);
     // The stretches read as one page, which says where its turns stand when
     // its oldest does (K2).
     final page = ThreadPage(
@@ -1914,7 +1932,7 @@ class ThreadNotifier extends Notifier<Thread> {
         page.items.any((item) => held.contains(_taken(item)))) {
       // They meet the foot: the thread reads back to them at once.
       _before = page.before;
-      _takeOlder(page, read.heard);
+      _takeOlder(page, heard);
       state = state.copyWith(
         opening: false,
         pages: state.pages + pages.length - 1,
@@ -1933,7 +1951,7 @@ class ThreadNotifier extends Notifier<Thread> {
     final onPage = {for (final item in page.items) item.id};
     final items = _place(
       _withLines(
-        _pagedBefore(page.items, state.items, read.heard),
+        _pagedBefore(page.items, state.items, heard),
         atStart: page.before == null,
       ),
       _pieces,
@@ -1965,8 +1983,8 @@ class ThreadNotifier extends Notifier<Thread> {
   /// as you go to one it draws meanwhile: it doesn't take that one's place
   /// when it comes (A106).
   void stopOpening() {
-    if (!ref.mounted || _opening == null) return;
-    _opening = null;
+    if (!ref.mounted || !_pages.reading(_Page.opening)) return;
+    _dropPage(_Page.opening);
     state = state.copyWith(opening: false);
   }
 
@@ -1987,22 +2005,22 @@ class ThreadNotifier extends Notifier<Thread> {
     if (!state.away || state.loadingNewer || state.opening) return;
     final stretches = ref.read(chatMapProvider(chat))?.stretches ?? const [];
     final cursor = _cursorAfter(stretches);
-    final read = _newer = _PageRead();
+    final (:read, :heard) = _reading(_Page.newer);
     state = state.copyWith(loadingNewer: true);
     final ThreadPage page;
     try {
       page = await _pageOf(ref.read(backendProvider), before: cursor);
     } catch (_) {
       // It stays on its way, as the thread reads it, until its wait ends.
-      if (ref.mounted && identical(_newer, read)) {
+      if (ref.mounted && read.lands) {
         _newerAgain.after(() {
-          if (identical(_newer, read)) _dropNewer();
+          if (read.lands) _dropNewer();
         });
       }
       rethrow;
     }
-    if (!ref.mounted || !identical(_newer, read) || !state.away) return;
-    _newer = null;
+    if (!ref.mounted || !read.lands || !state.away) return;
+    _ended(read);
     _newerAgain.reset();
     _answers.addAll(page.answers);
     final end = state.drawnEnd;
@@ -2023,8 +2041,8 @@ class ThreadNotifier extends Notifier<Thread> {
     final items = _place(
       _withLines([
         for (final item in far)
-          read.heard.contains(item.id) ? item : answeredBy(item, _answers),
-        ..._pagedBefore(fresh, foot, read.heard),
+          heard.contains(item.id) ? item : answeredBy(item, _answers),
+        ..._pagedBefore(fresh, foot, heard),
       ], atStart: state.atStart),
       _pieces,
     );
@@ -2085,7 +2103,7 @@ class ThreadNotifier extends Notifier<Thread> {
   /// the thread holds what it kept following at its foot, read as it was.
   void toTheFoot() {
     if (!ref.mounted) return;
-    _opening = null;
+    _dropPage(_Page.opening);
     _leaveFar();
     if (state.opening) state = state.copyWith(opening: false);
   }
@@ -2134,11 +2152,8 @@ PageLead? _joined(PageLead? lead, PageLead? newer) => switch ((lead, newer)) {
   (final lead, _) => lead,
 };
 
-/// A page on its way, with the ids of the items the stream brought or took
-/// away since it was asked for, whose takes are newer than the page's.
-final class _PageRead {
-  final heard = <String>{};
-}
+/// Which page of a thread's is on its way ([ThreadNotifier._pages]).
+enum _Page { newest, older, opening, newer }
 
 /// How long a page that failed waits to be asked for again: 1 s after the
 /// first of a run, twice as long after each next, and 30 s at most.
