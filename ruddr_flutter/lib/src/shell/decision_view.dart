@@ -182,12 +182,16 @@ class DecisionPane extends HookConsumerWidget {
     );
     final options = view.options;
     final field = ref.read(decisionFieldProvider(id).notifier);
-    final picked = ref.watch(
-      decisionFieldProvider(id).select((field) => field.picked),
+    final (:picked, :repicked) = ref.watch(
+      decisionFieldProvider(
+        id,
+      ).select((field) => (picked: field.picked, repicked: field.repicked)),
     );
+    final going = ref.watch(answersGoingProvider.select((going) => going[id]));
     // Its options take a pick while it is open, until your answer locks
     // them, and a check has none. Your answer that waits with its page's
-    // notes leaves them yours: another pick replaces it (S136).
+    // notes leaves them yours, showing as their picks: another pick
+    // replaces it (S136, L218).
     final picks =
         !readOnly &&
         decision.open &&
@@ -224,14 +228,11 @@ class DecisionPane extends HookConsumerWidget {
       shown: shown,
       read: read,
       shape: shape,
-      picked: picks ? picked : const [],
+      picked: picks
+          ? picksOf(decision, picked: picked, repicked: repicked, going: going)
+          : const [],
       pageStandsAt: onPage ? pageStandsAt : null,
-      onPick: picks
-          ? (option) => field.pick(
-              option.id,
-              several: decision.kind == DecisionKind.several,
-            )
-          : null,
+      onPick: picks ? (option) => field.pick(decision, option.id) : null,
       patched: patched,
       changed: {
         if (seenAtOpen != null)

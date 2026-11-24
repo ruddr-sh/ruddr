@@ -274,6 +274,12 @@ class Decision {
   /// yours meanwhile: another answer replaces it, and Delete takes it back.
   bool get answerWaits => open && waitsOn == null && answered != null;
 
+  /// The options your answer that waits for Send notes holds, by id
+  /// ([answerWaits]): what its options show picked, on the desktop and the
+  /// phone, until you pick again (L218). Null while none waits.
+  List<String>? get waitingPicks =>
+      answerWaits ? [for (final option in answered!) option.id] : null;
+
   /// Whether it is open and waits on its agent, with your answer or your
   /// note, until it replies.
   bool get onAgent => open && waitsOn == WaitsOn.agent;

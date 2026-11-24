@@ -1461,6 +1461,7 @@ extension _Changes on SidePanel {
 class DecisionField {
   const DecisionField({
     this.picked = const [],
+    this.repicked = false,
     this.words = '',
     this.pin = 'q',
     this.refusal,
@@ -1468,6 +1469,11 @@ class DecisionField {
 
   /// The options picked, by id, in the order you picked them.
   final List<String> picked;
+
+  /// Whether you picked since the field last gave: until you do, your
+  /// answer that waits for Send notes shows as its options' picks
+  /// ([picksOf], L218).
+  final bool repicked;
 
   /// What you wrote, as you wrote it.
   final String words;
@@ -1482,11 +1488,13 @@ class DecisionField {
 
   DecisionField copyWith({
     List<String>? picked,
+    bool? repicked,
     String? words,
     String? pin,
     String? refusal,
   }) => DecisionField(
     picked: picked ?? this.picked,
+    repicked: repicked ?? this.repicked,
     words: words ?? this.words,
     pin: pin ?? this.pin,
     refusal: refusal,
@@ -1496,13 +1504,32 @@ class DecisionField {
   bool operator ==(Object other) =>
       other is DecisionField &&
       listEquals(other.picked, picked) &&
+      other.repicked == repicked &&
       other.words == words &&
       other.pin == pin &&
       other.refusal == refusal;
 
   @override
-  int get hashCode => Object.hash(Object.hashAll(picked), words, pin, refusal);
+  int get hashCode =>
+      Object.hash(Object.hashAll(picked), repicked, words, pin, refusal);
 }
+
+/// The options [decision]'s options show picked, by id: none while your
+/// answer is on its way, [going], as the field clears for it (L197); else
+/// those you [picked] in its field once you [repicked]; else your answer
+/// that waits for Send notes, until you pick again (S136, L218), read from
+/// the decision, as its thread and its page's card read it; else what you
+/// picked.
+List<String> picksOf(
+  Decision decision, {
+  required List<String> picked,
+  required bool repicked,
+  DecisionGiving? going,
+}) => switch (going) {
+  DecisionGiving(note: false) => const [],
+  _ when repicked => picked,
+  _ => decision.waitingPicks ?? picked,
+};
 
 /// What you're about to give decision [id], which each decision keeps while
 /// the window runs, its panel closed or showing another too.
@@ -1546,22 +1573,34 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
   @override
   DecisionField build() => const DecisionField();
 
-  /// Picks [option], or unpicks it: of several, ticks or unticks it; of one,
-  /// picks it in place of another, and a second pick unpicks it, so that the
+  /// Picks [decision]'s [option], or unpicks it, from what its options
+  /// show picked ([picksOf]): of several, ticks or unticks it; of one, picks
+  /// it in place of another, and a second pick unpicks it, so that the
   /// field can send a note again.
-  void pick(String option, {required bool several}) {
-    final picked = state.picked;
+  void pick(Decision decision, String option) {
+    final picked = picksOf(
+      decision,
+      picked: state.picked,
+      repicked: state.repicked,
+      going: ref.read(answersGoingProvider)[id],
+    );
     state = state.copyWith(
       picked: picked.contains(option)
           ? [
               for (final each in picked)
                 if (each != option) each,
             ]
-          : several
+          : decision.kind == DecisionKind.several
           ? [...picked, option]
           : [option],
+      repicked: true,
     );
   }
+
+  /// Picks [options] alone, whatever was picked, as the phone's answer
+  /// sheet answers with them.
+  void pickJust(List<String> options) =>
+      state = state.copyWith(picked: options, repicked: true);
 
   /// Keeps [words] as what you wrote.
   void write(String words) {
@@ -1730,8 +1769,10 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
   /// unless you made others since.
   void _giveBack(DecisionField given, String reason) {
     final since = state;
+    final kept = since.picked.isEmpty ? given : since;
     state = DecisionField(
-      picked: since.picked.isEmpty ? given.picked : since.picked,
+      picked: kept.picked,
+      repicked: kept.repicked,
       words: since.words.isEmpty
           ? given.words
           : '${given.words}\n\n${since.words}',
@@ -1766,6 +1807,9 @@ DecisionGiving? givingOf(
     DecisionKind.one || DecisionKind.several when picked.isNotEmpty =>
       DecisionGiving.answer(picked, words),
     _ when words.isNotEmpty => DecisionGiving.note(field.pin, words),
+    // Your answer that waits is given, its picks showing until you pick
+    // again: nothing answers none under them (L218).
+    DecisionKind.several when !field.repicked && decision.answerWaits => null,
     DecisionKind.several => const DecisionGiving.answer([], ''),
     _ => null,
   };

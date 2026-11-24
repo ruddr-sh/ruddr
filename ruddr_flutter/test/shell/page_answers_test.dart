@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -80,6 +81,34 @@ Finder drawnWords(String words) => find.descendant(
   matching: find.textContaining(words, findRichText: true),
   skipOffstage: false,
 );
+
+/// P9's options' labels in its panel, as its options read them.
+const p9ALabel = 'A. $p9A';
+const p9BLabel = 'B. $p9B';
+
+/// P9's options in the panel, A then B, as they read picked or not.
+List<SemanticsNode> p9Options(WidgetTester tester) => [
+  for (final label in [p9ALabel, p9BLabel])
+    tester.getSemantics(optionOf(label)),
+];
+
+/// Matches an option that reads picked, or ticked, with [picked], else
+/// one that doesn't.
+Matcher pickedAs(bool picked) => isSemantics(isChecked: picked);
+
+/// Clicks the panel's options titled [titles], then Answer [options].
+Future<void> answerWithAll(
+  WidgetTester tester, {
+  required List<String> titles,
+  required String options,
+}) async {
+  for (final title in titles) {
+    await tester.tap(inPanel(find.text(title)));
+    await settle(tester);
+  }
+  await clickFoot(tester, 'Answer $options');
+  await settle(tester);
+}
 
 /// The rows of Needs you that name the decisions page or P9's question.
 int p9NeedsYou() => find
@@ -475,6 +504,135 @@ void main() {
           expect(backend.answeredWithNotes, isEmpty);
           expect(p9Answered(backend), ['A']);
           expect(p9Of(backend).onAgent, isTrue);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the decisions page going together beside Design pages, P9 open on it waiting on you, its options in the panel,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PagesPage.backend(
+          row: PagesPage.together,
+          view: PagesPage.v1Talked,
+          questions: [PagesPage.p9],
+        ),
+      );
+
+      testWidgets(
+        'when P9 is answered with A and opened again, '
+        'then A shows picked and B not, as its thread says your answer A waits.',
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openP9(tester);
+          await answerWith(tester, title: p9A, option: 'A');
+
+          await openP9(tester);
+
+          expect(p9Options(tester), [pickedAs(true), pickedAs(false)]);
+          expect(inThread(find.text('answered A')), findsOneWidget);
+        },
+      );
+
+      testWidgets('when P9 is answered with A, opened again and B clicked, '
+          'then B shows picked in place of A, and the foot offers Answer B.', (
+        tester,
+      ) async {
+        await startWithPage(tester, backend, webWith());
+        await openP9(tester);
+        await answerWith(tester, title: p9A, option: 'A');
+        await openP9(tester);
+
+        await tester.tap(inPanel(find.text(p9B)));
+        await settle(tester);
+
+        expect(p9Options(tester), [pickedAs(false), pickedAs(true)]);
+        expect(footButton('Answer B'), findsOneWidget);
+      });
+
+      testWidgets(
+        "when P9 is answered with A, the page's Send notes clicked, P9 opened again and B clicked, "
+        'then B takes no pick, A keeping its tick, and the foot offers no Answer B.',
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openP9(tester);
+          await answerWith(tester, title: p9A, option: 'A');
+          await openPageIn(tester);
+          await tester.tap(sendNotes);
+          await letPageSettle(tester);
+          await openP9(tester);
+
+          await tester.tap(inPanel(find.text(p9B)));
+          await settle(tester);
+
+          expect(p9Options(tester), [pickedAs(true), pickedAs(false)]);
+          expect(footButton('Answer B'), findsNothing);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the decisions page going together beside Design pages, P9 of several choices open on it waiting on you, its options in the panel,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PagesPage.backend(
+          row: PagesPage.together,
+          view: PagesPage.v1Talked,
+          questions: [PagesPage.p9Several],
+        ),
+      );
+
+      testWidgets('when P9 is answered with A and B and opened again, '
+          'then A and B both show ticked.', (tester) async {
+        await startWithPage(tester, backend, webWith());
+        await openP9(tester);
+        await answerWithAll(tester, titles: [p9A, p9B], options: 'A, B');
+
+        await openP9(tester);
+
+        expect(p9Options(tester), [pickedAs(true), pickedAs(true)]);
+      });
+
+      testWidgets('when P9 is answered with A and B and opened again, '
+          'then its foot offers Send for a note, and no Answer none.', (
+        tester,
+      ) async {
+        await startWithPage(tester, backend, webWith());
+        await openP9(tester);
+        await answerWithAll(tester, titles: [p9A, p9B], options: 'A, B');
+
+        await openP9(tester);
+
+        expect(
+          (
+            send: footButton('Send').evaluate().length,
+            none: footButton('Answer none').evaluate().length,
+          ),
+          (send: 1, none: 0),
+        );
+      });
+
+      testWidgets(
+        'when P9 is answered with A and B, opened again, B clicked and Answer A clicked, '
+        'then the server keeps A alone in place of A and B.',
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openP9(tester);
+          await answerWithAll(tester, titles: [p9A, p9B], options: 'A, B');
+          await openP9(tester);
+
+          await tester.tap(inPanel(find.text(p9B)));
+          await settle(tester);
+          await clickFoot(tester, 'Answer A');
+          await settle(tester);
+
+          expect(p9Answered(backend), ['A']);
         },
       );
     },

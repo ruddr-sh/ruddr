@@ -1050,9 +1050,7 @@ class _QuestionFoot extends HookConsumerWidget {
     void send() {
       final field = ref.read(decisionFieldProvider(id));
       if (field.words.trim().isEmpty) return;
-      for (final option in field.picked) {
-        notifier.pick(option, several: true);
-      }
+      if (field.picked.isNotEmpty) notifier.pickJust(const []);
       if (field.pin != 'q') notifier.pinTo('q');
       focus.unfocus();
       unawaited(notifier.give(decision, view));
@@ -1175,7 +1173,10 @@ class _TickFoot extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final id = decision.id;
-    final ticks = ref.watch(phoneTicksProvider(id));
+    // Your answer that waits for Send notes shows as the ticks until you
+    // tick again, and Answer comes once you do (L218).
+    final own = ref.watch(phoneTicksProvider(id));
+    final ticks = own ?? decision.waitingPicks ?? const [];
     final ticked = ticks.contains(option.id);
     return LayoutBuilder(
       builder: (context, room) => Row(
@@ -1185,13 +1186,14 @@ class _TickFoot extends ConsumerWidget {
               label: ticked ? 'Ticked' : 'Tick ${option.id}',
               glyph: ticked ? Glyphs.check : null,
               wide: true,
-              onPressed: () =>
-                  ref.read(phoneTicksProvider(id).notifier).tick(option.id),
+              onPressed: () => ref
+                  .read(phoneTicksProvider(id).notifier)
+                  .tick(decision, option.id),
             ),
           ),
           Fold(
             axis: Axis.horizontal,
-            child: ticks.isEmpty
+            child: own == null || own.isEmpty
                 ? null
                 : Padding(
                     padding: const EdgeInsets.only(left: 8),
@@ -1206,7 +1208,8 @@ class _TickFoot extends ConsumerWidget {
                         ),
                         panel: (context, close) => Consumer(
                           builder: (context, ref, _) {
-                            final ticks = ref.watch(phoneTicksProvider(id));
+                            final ticks =
+                                ref.watch(phoneTicksProvider(id)) ?? const [];
                             return AnswerSheet(
                               decision: decision,
                               view: view,
@@ -1274,16 +1277,8 @@ class AnswerSheet extends HookConsumerWidget {
     Future<void> answer() async {
       if (ref.read(answersGoingProvider).containsKey(id)) return;
       // The field picks just what it answers, whatever an answer that
-      // didn't go left picked.
-      final answers = [for (final option in options) option.id];
-      for (final option in ref.read(decisionFieldProvider(id)).picked) {
-        if (!answers.contains(option)) notifier.pick(option, several: true);
-      }
-      for (final option in answers) {
-        if (!ref.read(decisionFieldProvider(id)).picked.contains(option)) {
-          notifier.pick(option, several: decision.kind == DecisionKind.several);
-        }
-      }
+      // didn't go, or one that waits for Send notes, left picked.
+      notifier.pickJust([for (final option in options) option.id]);
       // What it ticked is unticked once the answer goes, and the screen
       // passes on, though the sheet closed meanwhile.
       final container = ProviderScope.containerOf(context, listen: false);

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart' show SendButton;
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../shell/page_answers_test.dart'
     show
@@ -104,6 +105,22 @@ Future<void> tapOnP9(WidgetTester tester, Finder what) async {
   await tester.ensureVisible(what);
   await settle(tester);
   await phone.tapAndSettle(tester, what);
+}
+
+/// The button [label] at the foot of P9's screen.
+Finder p9Button(String label) =>
+    phone.onDecision(find.widgetWithText(Button, label));
+
+/// Opens P9's screen, ticks its options A and B on their pages, then taps
+/// Answer and the answer sheet's Answer, and lets the server take it.
+Future<void> answerP9WithAB(WidgetTester tester) async {
+  await phone.openPhoneDecision(tester, PagesPage.p9.id);
+  await phone.swipeLeft(tester);
+  await phone.tapAndSettle(tester, p9Button('Tick A'));
+  await phone.swipeLeft(tester);
+  await phone.tapAndSettle(tester, p9Button('Tick B'));
+  await phone.tapAndSettle(tester, p9Button('Answer'));
+  await phone.tapAndSettle(tester, phone.inSheet(find.text('Answer')));
 }
 
 /// What [finder] finds in P9's screen's thread.
@@ -362,6 +379,52 @@ void main() {
           expect(backend.answeredWithNotes, isEmpty);
           expect(p9Answered(backend), ['A']);
           expect(p9Of(backend).onAgent, isTrue);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the decisions page going together on the phone, P9 of several choices open on it waiting on you,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PagesPage.backend(
+          row: PagesPage.together,
+          view: PagesPage.v1Talked,
+          questions: [PagesPage.p9Several],
+        ),
+      );
+
+      testWidgets(
+        'when you answer P9 with A and B on its screen, open it again and swipe to A, '
+        'then A reads Ticked, with no Answer beside it.',
+        (tester) async {
+          await startOnPhone(tester, backend);
+          await answerP9WithAB(tester);
+          await phone.openPhoneDecision(tester, PagesPage.p9.id);
+
+          await phone.swipeLeft(tester);
+
+          expect(p9Button('Ticked'), findsOneWidget);
+          expect(p9Button('Answer'), findsNothing);
+        },
+      );
+
+      testWidgets(
+        'when you answer P9 with A and B on its screen, open it again, swipe to A and tap its Ticked, '
+        'then A reads Tick A, and Answer comes beside it for B alone.',
+        (tester) async {
+          await startOnPhone(tester, backend);
+          await answerP9WithAB(tester);
+          await phone.openPhoneDecision(tester, PagesPage.p9.id);
+          await phone.swipeLeft(tester);
+
+          await phone.tapAndSettle(tester, p9Button('Ticked'));
+
+          expect(p9Button('Tick A'), findsOneWidget);
+          expect(p9Button('Answer'), findsOneWidget);
         },
       );
     },
