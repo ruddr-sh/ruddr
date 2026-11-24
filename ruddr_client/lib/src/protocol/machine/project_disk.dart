@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../machine/disk_part.dart' as _iorbifm5;
 import '../machine/worktree_disk.dart' as _i8rvs0w9;
 
 /// What a project holds on the disk (S144), in bytes, each part counted
@@ -23,6 +24,8 @@ abstract class ProjectDisk
   ProjectDisk._({
     required this.projectId,
     this.folder,
+    this.folderParts,
+    this.folderUsedAt,
     required this.worktrees,
     this.checkouts,
     required this.checkoutCount,
@@ -35,6 +38,8 @@ abstract class ProjectDisk
   factory ProjectDisk({
     required int projectId,
     int? folder,
+    List<_iorbifm5.DiskPart>? folderParts,
+    DateTime? folderUsedAt,
     required List<_i8rvs0w9.WorktreeDisk> worktrees,
     int? checkouts,
     required int checkoutCount,
@@ -48,6 +53,16 @@ abstract class ProjectDisk
     return ProjectDisk(
       projectId: jsonSerialization['projectId'] as int,
       folder: jsonSerialization['folder'] as int?,
+      folderParts: jsonSerialization['folderParts'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_iorbifm5.DiskPart>>(
+              jsonSerialization['folderParts'],
+            ),
+      folderUsedAt: jsonSerialization['folderUsedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['folderUsedAt'],
+            ),
       worktrees: _iiuo4gst.Protocol().deserialize<List<_i8rvs0w9.WorktreeDisk>>(
         jsonSerialization['worktrees'],
       ),
@@ -65,6 +80,13 @@ abstract class ProjectDisk
   /// Its folder, the main checkout, less its worktrees and checkouts
   /// inside it.
   int? folder;
+
+  /// Its folder's parts, by kind, as a worktree's, with its git history
+  /// (S163); null when it couldn't be split.
+  List<_iorbifm5.DiskPart>? folderParts;
+
+  /// When its folder was last used, as a worktree's (S163).
+  DateTime? folderUsedAt;
 
   /// Its worktrees, as `git worktree list` names them, wherever they
   /// sit: none for a folder in no repository. One whose folder is gone
@@ -98,6 +120,9 @@ abstract class ProjectDisk
   ProjectDisk copyWith({
     int? projectId,
     int? folder,
+    List<_iorbifm5.DiskPart>? folderParts =
+        const _isc.$UndefinedList<_iorbifm5.DiskPart>(),
+    DateTime? folderUsedAt = const _isc.$UndefinedDateTime(),
     List<_i8rvs0w9.WorktreeDisk>? worktrees,
     int? checkouts,
     int? checkoutCount,
@@ -112,6 +137,9 @@ abstract class ProjectDisk
       '__className__': 'ProjectDisk',
       'projectId': projectId,
       if (folder != null) 'folder': folder,
+      if (folderParts != null)
+        'folderParts': folderParts?.toJson(valueToJson: (v) => v.toJson()),
+      if (folderUsedAt != null) 'folderUsedAt': folderUsedAt?.toJson(),
       'worktrees': worktrees.toJson(valueToJson: (v) => v.toJson()),
       if (checkouts != null) 'checkouts': checkouts,
       'checkoutCount': checkoutCount,
@@ -128,6 +156,11 @@ abstract class ProjectDisk
       '__className__': 'ProjectDisk',
       'projectId': projectId,
       if (folder != null) 'folder': folder,
+      if (folderParts != null)
+        'folderParts': folderParts?.toJson(
+          valueToJson: (v) => v.toJsonForProtocol(),
+        ),
+      if (folderUsedAt != null) 'folderUsedAt': folderUsedAt?.toJson(),
       'worktrees': worktrees.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (checkouts != null) 'checkouts': checkouts,
       'checkoutCount': checkoutCount,
@@ -150,6 +183,8 @@ class _ProjectDiskImpl extends ProjectDisk {
   _ProjectDiskImpl({
     required int projectId,
     int? folder,
+    List<_iorbifm5.DiskPart>? folderParts,
+    DateTime? folderUsedAt,
     required List<_i8rvs0w9.WorktreeDisk> worktrees,
     int? checkouts,
     required int checkoutCount,
@@ -160,6 +195,8 @@ class _ProjectDiskImpl extends ProjectDisk {
   }) : super._(
          projectId: projectId,
          folder: folder,
+         folderParts: folderParts,
+         folderUsedAt: folderUsedAt,
          worktrees: worktrees,
          checkouts: checkouts,
          checkoutCount: checkoutCount,
@@ -176,6 +213,9 @@ class _ProjectDiskImpl extends ProjectDisk {
   ProjectDisk copyWith({
     int? projectId,
     Object? folder = _Undefined,
+    List<_iorbifm5.DiskPart>? folderParts =
+        const _isc.$UndefinedList<_iorbifm5.DiskPart>(),
+    DateTime? folderUsedAt = const _isc.$UndefinedDateTime(),
     List<_i8rvs0w9.WorktreeDisk>? worktrees,
     Object? checkouts = _Undefined,
     int? checkoutCount,
@@ -187,6 +227,12 @@ class _ProjectDiskImpl extends ProjectDisk {
     return ProjectDisk(
       projectId: projectId ?? this.projectId,
       folder: folder is int? ? folder : this.folder,
+      folderParts: folderParts is _isc.UndefinedSentinel
+          ? this.folderParts?.map((e0) => e0.copyWith()).toList()
+          : folderParts,
+      folderUsedAt: folderUsedAt is _isc.UndefinedSentinel
+          ? this.folderUsedAt
+          : folderUsedAt,
       worktrees:
           worktrees ?? this.worktrees.map((e0) => e0.copyWith()).toList(),
       checkouts: checkouts is int? ? checkouts : this.checkouts,

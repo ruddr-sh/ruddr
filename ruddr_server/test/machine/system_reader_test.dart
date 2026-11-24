@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/machine/system_reader.dart';
 import 'package:test/test.dart';
 
@@ -8,8 +9,9 @@ import 'support/processes.dart';
 
 /// Linux's reader of what runs on it (S143): each process's parent, name,
 /// memory less its shared pages and busy time from `/proc/<pid>/stat` and
-/// `statm`, the CPUs' time from `/proc/stat`, and RAM from `meminfo`. A
-/// process that ends between the listing and its read is left out.
+/// `statm`, its command line from `cmdline` (S163), the CPUs' time from
+/// `/proc/stat`, and RAM from `meminfo`. A process that ends between the
+/// listing and its read is left out.
 void main() {
   test(
     'Given a shell running a tool that runs a test, three processes started in a scratch folder, '
@@ -100,6 +102,80 @@ void main() {
           );
         });
       });
+    },
+  );
+
+  group(
+    "Given a /proc folder listing process 44, whose command line is `/sdk/bin/dart test --reporter=compact`, 45, the kernel's own, with an empty one, and 46, whose command line is `bash -c ''`, its last argument empty,",
+    () {
+      late Directory proc;
+
+      setUpAll(() async {
+        proc = await Directory.systemTemp.createTemp('proc.');
+        addTearDown(() => proc.delete(recursive: true));
+        for (final pid in [44, 45, 46]) {
+          await Directory('${proc.path}/$pid').create();
+          await File('${proc.path}/$pid/stat').writeAsString(
+            '$pid (dart) S 1 $pid $pid 0 -1 4194304 100 0 0 0 30 12 5 3 20 0 1 0 900 1000000 1000 18446744073709551615\n',
+          );
+          await File(
+            '${proc.path}/$pid/statm',
+          ).writeAsString('2000 1000 400 10 0 500 0\n');
+        }
+        await File(
+          '${proc.path}/44/cmdline',
+        ).writeAsString('/sdk/bin/dart\x00test\x00--reporter=compact\x00');
+        await File('${proc.path}/45/cmdline').writeAsString('');
+        await File(
+          '${proc.path}/46/cmdline',
+        ).writeAsString('bash\x00-c\x00\x00');
+        await File(
+          '${proc.path}/meminfo',
+        ).writeAsString(meminfoOf(total: 60, available: 47));
+      });
+
+      test(
+        'when it is read, then 44 runs its three words, and 45 none.',
+        () async {
+          final reading = await ProcReader(
+            proc: proc.path,
+            pageSize: 4096,
+          ).read();
+
+          expect(
+            [reading.processes![44]!.command, reading.processes![45]!.command],
+            [
+              ['/sdk/bin/dart', 'test', '--reporter=compact'],
+              isEmpty,
+            ],
+          );
+        },
+      );
+
+      test(
+        'when it is read, then 46 keeps its empty argument, as the agents found outside Ruddr read it.',
+        () async {
+          final reading = await ProcReader(
+            proc: proc.path,
+            pageSize: 4096,
+          ).read();
+
+          expect(
+            [
+              reading.processes![46]!.command,
+              OutsideSessions(
+                claudeHome: proc.path,
+                codexHome: proc.path,
+                procRoot: proc.path,
+              ).commandOf(46),
+            ],
+            [
+              ['bash', '-c', ''],
+              ['bash', '-c', ''],
+            ],
+          );
+        },
+      );
     },
   );
 }

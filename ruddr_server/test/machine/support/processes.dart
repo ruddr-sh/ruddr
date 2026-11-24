@@ -89,7 +89,7 @@ final class ScriptedReader implements SystemReader {
 
 /// One process of a scripted reading: [pid] under [parent], holding
 /// [memory] GiB, busy [ticks] of its own and [childTicks] of the children
-/// it waited for, named [name].
+/// it waited for, named [name], running [command], none when not given.
 ProcessSample processOf(
   int pid, {
   required int parent,
@@ -97,6 +97,7 @@ ProcessSample processOf(
   int ticks = 0,
   int childTicks = 0,
   String name = 'sh',
+  List<String> command = const [],
 }) => ProcessSample(
   pid: pid,
   parent: parent,
@@ -105,6 +106,7 @@ ProcessSample processOf(
   memory: (memory * gib).round(),
   ticks: ticks,
   childTicks: childTicks,
+  command: command,
 );
 
 /// [samples] by their pids, as a reading holds them.
@@ -129,6 +131,16 @@ MachineHolder? holderOf(
 }) => machine?.holders
     ?.where((holder) => holder.kind == kind && holder.inVm == inVm)
     .singleOrNull;
+
+/// The part of [holder] of [kind]; null for none.
+MachinePart? partOf(MachineHolder? holder, MachinePartKind kind) =>
+    holder?.parts?.where((part) => part.kind == kind).singleOrNull;
+
+/// [part] as its fact names it: its units, and its commands.
+Map<String, List<String>> factOf(MachinePart part) => {
+  'units': part.units,
+  'commands': part.commands,
+};
 
 /// [holder] as its group, kind, chat, memory, CPU and processes.
 List<Object?> figuresOf(MachineHolder holder) => [

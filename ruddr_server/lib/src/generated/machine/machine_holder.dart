@@ -10,9 +10,11 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../machine/machine_group.dart' as _iy5ukpuk;
 import '../machine/machine_holder_kind.dart' as _icsys690;
+import '../machine/machine_part.dart' as _i1flv6sw;
 
 /// Something that holds the machine's memory and CPU (S143; machine.md,
 /// Where it's busy and where it's held): an agent, with everything it
@@ -29,6 +31,7 @@ abstract class MachineHolder
     this.memory,
     this.cpu,
     this.processes,
+    this.parts,
   });
 
   factory MachineHolder({
@@ -39,6 +42,7 @@ abstract class MachineHolder
     int? memory,
     double? cpu,
     int? processes,
+    List<_i1flv6sw.MachinePart>? parts,
   }) = _MachineHolderImpl;
 
   factory MachineHolder.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -54,6 +58,11 @@ abstract class MachineHolder
       memory: jsonSerialization['memory'] as int?,
       cpu: (jsonSerialization['cpu'] as num?)?.toDouble(),
       processes: jsonSerialization['processes'] as int?,
+      parts: jsonSerialization['parts'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_i1flv6sw.MachinePart>>(
+              jsonSerialization['parts'],
+            ),
     );
   }
 
@@ -84,6 +93,13 @@ abstract class MachineHolder
   /// the rest and the cache.
   int? processes;
 
+  /// Its parts, by kind, each with its share of its figures (S163): an
+  /// agent's own process, then its tests, builds, language servers, tools
+  /// and the rest; the server's own process, hc, its land checks, its
+  /// language servers and the rest. Null for the app, its pages, the rest
+  /// of the system and the cache, which have none.
+  List<_i1flv6sw.MachinePart>? parts;
+
   /// Returns a shallow copy of this [MachineHolder]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -95,6 +111,8 @@ abstract class MachineHolder
     int? memory,
     double? cpu,
     int? processes,
+    List<_i1flv6sw.MachinePart>? parts =
+        const _is.$UndefinedList<_i1flv6sw.MachinePart>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -107,6 +125,7 @@ abstract class MachineHolder
       if (memory != null) 'memory': memory,
       if (cpu != null) 'cpu': cpu,
       if (processes != null) 'processes': processes,
+      if (parts != null) 'parts': parts?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -121,6 +140,8 @@ abstract class MachineHolder
       if (memory != null) 'memory': memory,
       if (cpu != null) 'cpu': cpu,
       if (processes != null) 'processes': processes,
+      if (parts != null)
+        'parts': parts?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
 
@@ -141,6 +162,7 @@ class _MachineHolderImpl extends MachineHolder {
     int? memory,
     double? cpu,
     int? processes,
+    List<_i1flv6sw.MachinePart>? parts,
   }) : super._(
          group: group,
          kind: kind,
@@ -149,6 +171,7 @@ class _MachineHolderImpl extends MachineHolder {
          memory: memory,
          cpu: cpu,
          processes: processes,
+         parts: parts,
        );
 
   /// Returns a shallow copy of this [MachineHolder]
@@ -163,6 +186,8 @@ class _MachineHolderImpl extends MachineHolder {
     Object? memory = _Undefined,
     Object? cpu = _Undefined,
     Object? processes = _Undefined,
+    List<_i1flv6sw.MachinePart>? parts =
+        const _is.$UndefinedList<_i1flv6sw.MachinePart>(),
   }) {
     return MachineHolder(
       group: group ?? this.group,
@@ -172,6 +197,9 @@ class _MachineHolderImpl extends MachineHolder {
       memory: memory is int? ? memory : this.memory,
       cpu: cpu is double? ? cpu : this.cpu,
       processes: processes is int? ? processes : this.processes,
+      parts: parts is _is.UndefinedSentinel
+          ? this.parts?.map((e0) => e0.copyWith()).toList()
+          : parts,
     );
   }
 }

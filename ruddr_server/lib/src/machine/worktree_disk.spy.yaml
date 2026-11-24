@@ -8,3 +8,12 @@ fields:
   ### What it holds, less any worktree or checkout inside it, in bytes;
   ### null when it couldn't be measured.
   size: int?
+  ### What it holds, by kind (S163): its scratch, build outputs, tool
+  ### caches, source and the rest git ignores, each without what's inside
+  ### of another worktree or checkout; null when it couldn't be split, as
+  ### for a folder git can't read.
+  parts: List<DiskPart>?
+  ### When it was last used (S163): the newest change of its files and
+  ### folders, as the walk read it, or of its HEAD, as its reflog says,
+  ### whichever came last; null when neither could be read.
+  usedAt: DateTime?

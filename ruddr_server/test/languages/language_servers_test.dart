@@ -251,6 +251,16 @@ void main() {
       );
 
       test(
+        'when chat 1 pauses, and Machine asks which servers run, '
+        'then one\'s and three\'s, by their pids, each with the folder it serves.',
+        () async {
+          await pool.pause('chat:1');
+
+          expect(pool.running, {1: 'one', 3: 'three'});
+        },
+      );
+
+      test(
         'when Files leaves folder one, '
         'then folder one\'s server runs on, none stopping for it.',
         () {

@@ -47,8 +47,9 @@ final class HeldServer implements LanguageServer {
   /// What each read of a document's code read, by its URI, in order.
   final reads = <String>[];
 
+  /// Its pid while it runs: its place among the servers made, from 1.
   @override
-  int? get pid => stopped ? null : 1;
+  int? get pid => stopped ? null : _servers.made.indexOf(this) + 1;
 
   @override
   List<String> get opened => const [];

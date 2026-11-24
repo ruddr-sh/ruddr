@@ -107,6 +107,13 @@ final class LanguageServers {
     }
   }
 
+  /// The servers held whose process runs, by its pid: the folder each
+  /// serves (S163; machine.md, Server and hc's parts).
+  Map<int, String> get running => {
+    for (final MapEntry(key: (_, folder), :value) in _held.entries)
+      ?value.server.pid: folder,
+  };
+
   /// The servers serving [folder] now, none started for it.
   List<LanguageServer> serving(String folder) => [
     for (final MapEntry(key: (_, served), :value) in _held.entries)

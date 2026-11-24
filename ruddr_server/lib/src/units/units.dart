@@ -3417,6 +3417,37 @@ final class Units implements OwedLines, TeamUnits {
       unit.status == UnitStatus.queued ||
       (unit.status == UnitStatus.held && unit.heldFrom == UnitStatus.queued);
 
+  /// Each open land's runs, by the lock its runner holds while its check
+  /// or its after-land script runs (S163; machine.md, Server and hc's
+  /// parts), as the land's own files name them ([_checkFiles],
+  /// [_afterFiles]), beside its worktree, named by its key: the units it
+  /// lands, and the command it runs, its checks' first lines as they run,
+  /// one after another, or its after-land script.
+  Map<String, ({List<String> units, String command})> get landRuns => {
+    for (final land in _open.values)
+      if (land.worktree != null) ...{
+        _checkFiles(land).run.lock: (
+          units: _landNames(land),
+          command: [
+            for (final check in land.checks)
+              check.trim().split('\n').first.trim(),
+          ].join(' && '),
+        ),
+        if (land.place.after case final after?)
+          _afterFiles(land).lock: (units: _landNames(land), command: after),
+      },
+  };
+
+  /// The unit the member in chat [chatId] has in hand, by name (S163):
+  /// one it fixes, else one it works on or reviews, handed to it; null for
+  /// none, or a chat that's no member.
+  String? inHandOf(int chatId) {
+    final chat = team.agents.chat(chatId);
+    final (coordinator, name) = (chat?.coordinatorChatId, chat?.memberName);
+    if (coordinator == null || name == null) return null;
+    return _inHandOf(coordinator, name)?.name;
+  }
+
   /// The unit member [name] of team [teamId] has in hand: one it fixes, else
   /// one it works on or reviews, handed to it.
   TeamUnit? _inHandOf(int teamId, String name) {

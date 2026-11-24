@@ -49,6 +49,7 @@ import 'src/projects/project_renames.dart';
 import 'src/projects/project_service.dart';
 import 'src/loopback.dart';
 import 'src/machine/disk_service.dart';
+import 'src/machine/machine_holders.dart';
 import 'src/machine/machine_service.dart';
 import 'src/machine/memory_log.dart';
 import 'src/machine/provider_accounts.dart';
@@ -534,6 +535,16 @@ Future<Serverpod> run(List<String> args) async {
     wslDistro: wslDistro,
     git: reviewGit,
     log: (message) => stderr.writeln('files: $message'),
+  );
+  // What the agents' processes and the server's run for, as Machine's
+  // parts name it (S163): a member's unit in hand, a land's runs, and the
+  // language servers, Files' and the reviews' one pool, with the reviews
+  // each serves.
+  machine.known = () => MachineKnown(
+    unitOf: units.inHandOf,
+    lands: units.landRuns,
+    languageServers: decisions.servers.running,
+    reviews: decisions.reviews.languageServers,
   );
   // Every listed chat as it stands, one stream per device (S154), built
   // from the stores above, what moves followed once for every device.

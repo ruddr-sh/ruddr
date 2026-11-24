@@ -8,6 +8,11 @@ fields:
   ### Its folder, the main checkout, less its worktrees and checkouts
   ### inside it.
   folder: int?
+  ### Its folder's parts, by kind, as a worktree's, with its git history
+  ### (S163); null when it couldn't be split.
+  folderParts: List<DiskPart>?
+  ### When its folder was last used, as a worktree's (S163).
+  folderUsedAt: DateTime?
   ### Its worktrees, as `git worktree list` names them, wherever they
   ### sit: none for a folder in no repository. One whose folder is gone
   ### is left out.

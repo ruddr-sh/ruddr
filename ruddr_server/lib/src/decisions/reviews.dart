@@ -63,6 +63,10 @@ final class ReviewService {
   /// Each review as last read from git, by its page's id.
   final _read = <int, _ReadReview>{};
 
+  /// The reviews that asked each language server, by its pid
+  /// ([languageServers]).
+  final _askedBy = <int, Set<int>>{};
+
   /// Each review's work, one at a time, by its page's id.
   final _queues = <int, Future<void>>{};
 
@@ -2739,10 +2743,10 @@ final class ReviewService {
           final read = await _texts.textOf(source.folder, blob);
           if (read == null) return null;
           final uri = Uri.file('$folder/$path').toString();
-          return _servers.asking<CodeRead?>(
+          return _asking<CodeRead?>(
+            pageId,
             source.root,
             path,
-            holder: _holderOf(_pages._rows[pageId]?.chatId ?? 0),
             also: [if (atBase) folder],
             (server) => server.reading(
               uri,
@@ -3218,10 +3222,10 @@ final class ReviewService {
       final commit = atBase ? source.base : source.at;
       var current = true;
       var asked = false;
-      final answer = await _servers.asking<T?>(
+      final answer = await _asking<T?>(
+        pageId,
         source.root,
         path,
-        holder: _holderOf(_pages._rows[pageId]?.chatId ?? 0),
         also: [?written],
         (server) => server.reading(
           uri,
@@ -3735,6 +3739,51 @@ final class ReviewService {
   /// Who chat [chatId]'s reviews are among their language servers'
   /// holders ([LanguageServers.pause]).
   static String _holderOf(int chatId) => 'chat:$chatId';
+
+  /// What [ask] asks for review [pageId] of the server of [path]'s
+  /// language serving [root], with [also] in its workspace, held by the
+  /// review's chat ([LanguageServers.asking]): the server it asked kept as
+  /// one of the review's, by its pid, once the ask started its process.
+  Future<T?> _asking<T>(
+    int pageId,
+    String root,
+    String path,
+    Future<T> Function(LanguageServer server) ask, {
+    List<String> also = const [],
+  }) => _servers.asking<T?>(
+    root,
+    path,
+    holder: _holderOf(_pages._rows[pageId]?.chatId ?? 0),
+    also: also,
+    (server) async {
+      try {
+        return await ask(server);
+      } finally {
+        if (server.pid case final pid?) (_askedBy[pid] ??= {}).add(pageId);
+      }
+    },
+  );
+
+  /// The language servers running that a review asked, by their pid: the
+  /// topics of the pages of the reviews that asked each, whichever chat
+  /// holds the review now (S163; machine.md, Server and hc's parts). One no
+  /// review asked, as one Files started, isn't among them, whatever
+  /// reviews read its folder. A server's that no longer runs is forgotten.
+  Map<int, List<String>> get languageServers {
+    final running = _servers.running;
+    _askedBy.removeWhere((pid, _) => !running.containsKey(pid));
+    return {
+      for (final MapEntry(key: pid, value: pages) in _askedBy.entries)
+        if ([
+              for (final pageId in pages)
+                if (_pages._rows[pageId] case final page?
+                    when _rows.containsKey(pageId))
+                  page.topic,
+            ]
+            case final topics when topics.isNotEmpty)
+          pid: topics,
+    };
+  }
 
   /// Review [pageId]'s row, once the rows kept were read.
   ///

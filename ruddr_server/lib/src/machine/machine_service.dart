@@ -55,6 +55,9 @@ import 'wsl_distro.dart';
 ///   ([ProviderReading]).
 ///
 /// [watch] gives the whole [Machine] now, then at each change.
+///   ([ProviderReading]).
+///
+/// [watch] gives the whole [Machine] now, then at each change.
 final class MachineService {
   MachineService({
     required this.gateway,
@@ -74,9 +77,11 @@ final class MachineService {
     Duration? diskEvery,
     Duration? hcEvery,
     Duration? accountsEvery,
+    MachineKnown Function()? known,
     DateTime Function()? now,
     void Function(String message)? log,
   }) : system = system ?? SystemReader.here(meminfo: meminfo),
+       known = known ?? (() => const MachineKnown()),
        serverPid = serverPid ?? pid,
        restartAfter = restartAfter ?? const Duration(seconds: 30),
        every = every ?? const Duration(seconds: 5),
@@ -102,6 +107,11 @@ final class MachineService {
 
   /// The server's own process, whose tree is Ruddr's with hc's.
   final int serverPid;
+
+  /// What the server's processes and its agents run for now (S163), as
+  /// each reading takes it: set once the units, the reviews and Files are
+  /// made.
+  MachineKnown Function() known;
 
   /// The machine's name, as the network knows it.
   final String? host;
@@ -625,6 +635,7 @@ $out.Flush()
       server: serverPid,
       hc: _hc,
       inVm: inVm,
+      known: known(),
       windows: windows?.holders,
       machineCpus: windows?.cpus,
       machineCpu: windows?.cpu,

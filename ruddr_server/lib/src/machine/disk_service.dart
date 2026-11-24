@@ -6,6 +6,7 @@ import 'dart:math';
 import '../agents/outside_sessions.dart';
 import '../generated/protocol.dart';
 import '../reviews/review_git.dart';
+import 'ecosystems.dart';
 
 /// A project as the disk's walk takes it: its id and its folder, the main
 /// checkout's top.
@@ -14,6 +15,23 @@ typedef DiskProject = ({int id, String folder});
 /// What [folder] holds on the disk, in bytes; null when it couldn't be
 /// measured.
 typedef Sizer = Future<int?> Function(String folder);
+
+/// What a folder or a file holds on the disk, in bytes, and when it or
+/// anything in it last changed, null when that couldn't be read.
+typedef Measured = ({int size, DateTime? newest});
+
+/// What each of [paths] holds, as [Du.own] reads them, by its path; one
+/// that couldn't be measured is left out.
+typedef Measurer = Future<Map<String, Measured>> Function(List<String> paths);
+
+/// What each of [paths] holds, with each folder in those of them that are
+/// [deep], as [Du.measure] reads them in one walk, by its path; one that
+/// couldn't be measured is left out.
+typedef PartsMeasurer =
+    Future<Map<String, Measured>> Function(
+      List<String> paths,
+      Set<String> deep,
+    );
 
 /// Where the disk goes, by project (S144; machine.md, Where it's kept),
 /// sizes only, never what's in a file.
@@ -27,6 +45,24 @@ typedef Sizer = Future<int?> Function(String folder);
 ///   those folders, and Codex's rollouts whose folder is one of them or
 ///   inside one. A rollout's folder is read once, from its first line, and
 ///   kept by file. A part inside another counts as its own only.
+/// - **A worktree's parts** (S163; machine.md, A worktree's parts), the
+///   main checkout's too: the team's scratch, `.ruddr/scratch/` and
+///   `.fidelity`; what git ignores, by its name in the folders' table
+///   ([Ecosystems.folders]), build outputs and tool caches, those inside a
+///   folder it ignores whole too, else the rest it ignores, with what's
+///   left of `.ruddr/`; what it neither tracks nor ignores, untracked, as
+///   `git ls-files` lists both; the main checkout's `.git`, its git
+///   history; and the source, what's left, which git tracks. The walk that
+///   measured the folder whole measures its parts instead, so each is
+///   walked once: each folder that holds a part, a worktree or a checkout
+///   is listed, and counted itself ([ownOf]); the rest are measured whole
+///   in one walk ([measureOf]), so a file linked into two of them counts
+///   once, a folder git ignores whole that the table doesn't know with
+///   each folder in it. Nothing is followed through a link. When it was last used is the newest change the walk
+///   read: in what it measured, of each folder it listed, as a file added
+///   or taken out changes its folder, or of its HEAD, as its reflog's time
+///   says. A Mac's `du` tells no times, so there each part's own time and
+///   each folder's count.
 /// - **Ruddr:** its own data folder.
 /// - **The rest:** where WSL runs inside Windows, what WSL uses inside its
 ///   disk less the projects and Ruddr, C:'s used space less WSL's image,
@@ -50,13 +86,18 @@ final class DiskService {
     this.codexHome,
     ReviewGit? git,
     Sizer? sizeOf,
+    PartsMeasurer? measureOf,
+    Measurer? ownOf,
     Future<int?> Function()? diskUsed,
     Duration? every,
     Duration? stale,
     DateTime Function()? now,
     void Function(String message)? log,
   }) : git = git ?? ReviewGit(),
-       sizeOf = sizeOf ?? Du().sizeOf,
+       sizeOf = sizeOf ?? _du.sizeOf,
+       measureOf = measureOf ?? (sizeOf == null ? _du.measure : _each(sizeOf)),
+       ownOf =
+           ownOf ?? (sizeOf == null && measureOf == null ? _du.own : _nothing),
        diskUsed = diskUsed ?? mainDiskUsed,
        every = every ?? const Duration(hours: 1),
        stale = stale ?? const Duration(minutes: 10),
@@ -92,6 +133,34 @@ final class DiskService {
 
   /// What a folder holds, as [Du] measures it.
   final Sizer sizeOf;
+
+  /// What each of a worktree's parts holds, and when it last changed, in
+  /// one walk, as [Du.measure] reads them, with each folder in those of
+  /// them git ignores whole that the folders' table doesn't know, so the
+  /// table's folders inside one count as theirs; by default, each as
+  /// [sizeOf] measures it, with no time and none of its folders, when
+  /// [sizeOf] is given alone.
+  final PartsMeasurer measureOf;
+
+  /// What each folder walked into to reach a worktree's parts holds
+  /// itself, and when it itself last changed, as [Du.own] reads them; by
+  /// default none, when [sizeOf] or [measureOf] is given.
+  final Measurer ownOf;
+
+  /// The `du` all measure with by default.
+  static final _du = Du();
+
+  /// A measure of nothing.
+  static Future<Map<String, Measured>> _nothing(List<String> paths) async =>
+      const {};
+
+  /// [sizeOf] of each of a list's paths, one at a time, with no time.
+  static PartsMeasurer _each(Sizer sizeOf) =>
+      (paths, _) async => {
+        for (final path in paths)
+          if (await sizeOf(path) case final size?)
+            path: (size: size, newest: null),
+      };
 
   /// The main disk's used space, as [mainDiskUsed] reads it: WSL's own disk
   /// where WSL runs inside Windows.
@@ -236,26 +305,55 @@ final class DiskService {
         if (worktree.path.startsWith(inside)) worktree.path,
     ];
     final folders = [main, for (final w in worktrees) w.path, ...made];
+    bool holds(String outer, String inner) => inner.startsWith('$outer/');
+    // Each folder's own folders inside it: the nearest, not one inside
+    // another of them.
+    List<String> nestedIn(String folder) => [
+      for (final other in folders)
+        if (holds(folder, other) &&
+            !folders.any(
+              (between) => holds(folder, between) && holds(between, other),
+            ))
+          other,
+    ];
 
-    // Each folder whole, one at a time, then each less those inside it.
+    // Each worktree split into its parts, one at a time, its own folders
+    // inside it left out; each checkout, and a worktree that couldn't be
+    // split, whole.
+    final split = <String, _Split?>{};
     final whole = <String, int?>{};
     for (final folder in folders) {
-      whole[folder] = await sizeOf(folder);
+      final parted = made.contains(folder)
+          ? null
+          : await _split(
+              folder,
+              nested: [
+                for (final other in folders)
+                  if (holds(folder, other)) other,
+              ],
+              history: folder == main,
+            );
+      split[folder] = parted;
+      if (parted == null) whole[folder] = await sizeOf(folder);
     }
+    // What a folder holds with its own folders inside it, and without.
+    late final int? Function(String) all;
     int? own(String folder) {
+      if (split[folder] case final parted?) return parted.size;
       final size = whole[folder];
       if (size == null) return null;
-      bool holds(String outer, String inner) => inner.startsWith('$outer/');
-      final nested = [
-        for (final other in folders)
-          if (holds(folder, other) &&
-              !folders.any(
-                (between) => holds(folder, between) && holds(between, other),
-              ))
-            other,
-      ];
-      return max(0, nested.fold(size, (left, n) => left - (whole[n] ?? 0)));
+      return max(
+        0,
+        nestedIn(folder).fold(size, (left, n) => left - (all(n) ?? 0)),
+      );
     }
+
+    all = (folder) {
+      final self = own(folder);
+      if (self == null) return null;
+      if (split[folder] == null) return whole[folder];
+      return nestedIn(folder).fold(self, (sum, n) => sum! + (all(n) ?? 0));
+    };
 
     final scratch = await _claudeFolders(claudeTemp, folders);
     final sessions = await _claudeFolders(
@@ -281,12 +379,16 @@ final class DiskService {
     return ProjectDisk(
       projectId: project.id,
       folder: own(main),
+      folderParts: split[main]?.parts,
+      folderUsedAt: split[main]?.usedAt,
       worktrees: [
         for (final worktree in worktrees)
           WorktreeDisk(
             path: worktree.path,
             branch: worktree.branch,
             size: own(worktree.path),
+            parts: split[worktree.path]?.parts,
+            usedAt: split[worktree.path]?.usedAt,
           ),
       ],
       checkouts: made.isEmpty
@@ -305,6 +407,251 @@ final class DiskService {
       codexSessions: codex,
     );
   }
+
+  /// [folder]'s parts (S163), without [nested], the worktrees and
+  /// checkouts inside it, with its git history when it's the main checkout
+  /// ([history]): its folders listed down to each part, the rest measured
+  /// whole by [measureOf] in one walk, so a file linked into two counts
+  /// once, a folder git ignores whole that the folders' table doesn't know
+  /// with each folder in it, so the table's folders in it count as theirs,
+  /// and each folder listed itself by [ownOf], so the
+  /// parts sum to what the folder holds. Null when git can't say what it
+  /// tracks and ignores, as for a folder in no repository, or it can't be
+  /// listed.
+  Future<_Split?> _split(
+    String folder, {
+    required List<String> nested,
+    required bool history,
+  }) async {
+    final List<String> ignored;
+    final List<String> untracked;
+    try {
+      ignored = await git.ignoredPathsOf(folder);
+      untracked = await git.untrackedPathsOf(folder);
+    } on ReviewGitException {
+      return null;
+    } on ProcessException {
+      return null;
+    }
+    // Each part's top, by its path from [folder]: Ruddr's own as its
+    // scratch and the rest of its folder, whatever git says of them; what
+    // git neither tracks nor ignores else; what it ignores, by the folders'
+    // table.
+    bool ruddrs(String path) =>
+        path == _fidelity ||
+        path.startsWith('$_fidelity/') ||
+        path == checkouts ||
+        path.startsWith('$checkouts/');
+    final tops = <String, DiskPartKind>{
+      for (final entry in untracked)
+        if (_bare(entry) case final path when !ruddrs(path))
+          path: DiskPartKind.untracked,
+      for (final entry in ignored)
+        if (_bare(entry) case final path when !ruddrs(path))
+          path:
+              Ecosystems.folderKindOf(
+                path.substring(path.lastIndexOf('/') + 1),
+              ) ??
+              DiskPartKind.otherIgnored,
+    };
+    // The tops git ignores that the table doesn't know, whose folders are
+    // read by name too.
+    final unknown = {
+      for (final MapEntry(key: path, value: kind) in tops.entries)
+        if (kind == DiskPartKind.otherIgnored) path,
+    };
+    bool there(String path) =>
+        FileSystemEntity.typeSync('$folder/$path', followLinks: false) !=
+        FileSystemEntityType.notFound;
+    if (there(checkouts)) tops[checkouts] = DiskPartKind.otherIgnored;
+    for (final path in [_scratch, _fidelity]) {
+      if (there(path)) tops[path] = DiskPartKind.scratch;
+    }
+    if (history && FileSystemEntity.isDirectorySync('$folder/.git')) {
+      tops['.git'] = DiskPartKind.gitHistory;
+    }
+    final inside = {
+      for (final path in nested)
+        if (path.startsWith('$folder/')) path.substring(folder.length + 1),
+    };
+    bool above(String path, String below) => below.startsWith('$path/');
+
+    // The paths measured whole, each with its kind and the part's top it
+    // is in, null for the source's; and the folders listed to reach them,
+    // each with its own.
+    final leaves = <String, ({DiskPartKind kind, String? top})>{};
+    final opened = <String, ({DiskPartKind kind, String? top})>{};
+    final deep = <String>{};
+    Future<void> walk(String path, DiskPartKind kind, String? top) async {
+      final at = path.isEmpty ? folder : '$folder/$path';
+      opened[at] = (kind: kind, top: top);
+      await for (final entry in Directory(at).list(followLinks: false)) {
+        final name = entry.path.substring(at.length + 1);
+        final child = path.isEmpty ? name : '$path/$name';
+        if (inside.contains(child)) continue;
+        final own = tops[child];
+        final (childKind, childTop) = own == null ? (kind, top) : (own, child);
+        if (entry is Directory &&
+            (tops.keys.any((t) => above(child, t)) ||
+                inside.any((n) => above(child, n)))) {
+          await walk(child, childKind, childTop);
+        } else {
+          leaves[entry.path] = (kind: childKind, top: childTop);
+          if (entry is Directory && unknown.contains(child)) {
+            deep.add(entry.path);
+          }
+        }
+      }
+    }
+
+    try {
+      await walk('', DiskPartKind.source, null);
+    } on FileSystemException {
+      return null;
+    }
+    final measured = await measureOf([...leaves.keys], deep);
+    final own = await ownOf([...opened.keys]);
+    final sizes = <DiskPartKind, int>{};
+    final ofTop = <String, int>{};
+    final found = <DiskPartKind, Set<String>>{};
+    DateTime? newest;
+    void count(
+      ({DiskPartKind kind, String? top}) part,
+      Measured? reading, {
+      int less = 0,
+    }) {
+      final size = max(0, (reading?.size ?? 0) - less);
+      final (:kind, :top) = part;
+      sizes[kind] = (sizes[kind] ?? 0) + size;
+      if (top != null) {
+        ofTop[top] = (ofTop[top] ?? 0) + size;
+        (found[kind] ??= {}).add(top);
+      }
+      if (reading?.newest case final time?
+          when newest == null || time.isAfter(newest!)) {
+        newest = time;
+      }
+    }
+
+    for (final MapEntry(key: path, value: part) in leaves.entries) {
+      if (!deep.contains(path)) {
+        count(part, measured[path]);
+        continue;
+      }
+      // The outermost folders the table knows in it count as theirs.
+      final inner = <String>[];
+      final under = [
+        for (final key in measured.keys)
+          if (key.startsWith('$path/')) key,
+      ]..sort((a, b) => a.length.compareTo(b.length));
+      for (final key in under) {
+        if (inner.any((outer) => key.startsWith('$outer/'))) continue;
+        final kind = Ecosystems.folderKindOf(
+          key.substring(key.lastIndexOf('/') + 1),
+        );
+        if (kind == null) continue;
+        inner.add(key);
+        count((
+          kind: kind,
+          top: key.substring(folder.length + 1),
+        ), measured[key]);
+      }
+      count(
+        part,
+        measured[path],
+        less: inner.fold(0, (sum, key) => sum + measured[key]!.size),
+      );
+    }
+    for (final MapEntry(key: path, value: part) in opened.entries) {
+      count(part, own[path]);
+    }
+    // Its HEAD's last move, as its reflog says, where its files didn't.
+    if (_headMoved(folder) case final moved?
+        when newest == null || moved.isAfter(newest!)) {
+      newest = moved;
+    }
+
+    // A part's top that is a folder of its own, not a link to one.
+    bool isFolder(String top) =>
+        FileSystemEntity.typeSync('$folder/$top', followLinks: false) ==
+        FileSystemEntityType.directory;
+    List<String> namesOf(DiskPartKind kind) {
+      final byName = <String, int>{};
+      for (final top in found[kind] ?? const <String>{}) {
+        if (kind == DiskPartKind.scratch && !isFolder(top)) continue;
+        final name = kind == DiskPartKind.scratch
+            ? top
+            : top.substring(top.lastIndexOf('/') + 1);
+        byName[name] = (byName[name] ?? 0) + ofTop[top]!;
+      }
+      return [...byName.keys]..sort((a, b) => byName[b]!.compareTo(byName[a]!));
+    }
+
+    int countOf(DiskPartKind kind) {
+      if (kind != DiskPartKind.scratch) return found[kind]?.length ?? 0;
+      var folders = 0;
+      for (final top in found[kind] ?? const <String>{}) {
+        if (!isFolder(top)) continue;
+        try {
+          folders += Directory(
+            '$folder/$top',
+          ).listSync(followLinks: false).whereType<Directory>().length;
+        } on FileSystemException {
+          // One gone since holds none.
+        }
+      }
+      return folders;
+    }
+
+    return (
+      size: sizes.values.fold(0, (sum, size) => sum + size),
+      parts: [
+        for (final kind in _partOrder)
+          if (sizes.containsKey(kind))
+            DiskPart(
+              kind: kind,
+              size: sizes[kind]!,
+              names: namesOf(kind),
+              count: countOf(kind),
+            ),
+      ],
+      usedAt: newest?.toUtc(),
+    );
+  }
+
+  /// When [folder]'s HEAD last moved, as its reflog's last change says:
+  /// in its `.git`, or for a linked worktree, in the folder its `.git`
+  /// file names; null when that can't be read.
+  static DateTime? _headMoved(String folder) {
+    try {
+      var gitDir = '$folder/.git';
+      if (FileSystemEntity.isFileSync(gitDir)) {
+        final line = File(gitDir).readAsLinesSync().firstOrNull ?? '';
+        if (!line.startsWith('gitdir: ')) return null;
+        final named = line.substring('gitdir: '.length).trim();
+        gitDir = named.startsWith('/') ? named : '$folder/$named';
+      }
+      final log = File('$gitDir/logs/HEAD');
+      return log.existsSync() ? log.lastModifiedSync() : null;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// The team's scratch in a folder (machine-r2/p2 A), and where it was.
+  static const _scratch = '$checkouts/scratch';
+  static const _fidelity = '.fidelity';
+
+  /// A worktree's parts, in their order.
+  static const _partOrder = [
+    DiskPartKind.scratch,
+    DiskPartKind.buildOutputs,
+    DiskPartKind.toolCaches,
+    DiskPartKind.source,
+    DiskPartKind.untracked,
+    DiskPartKind.otherIgnored,
+    DiskPartKind.gitHistory,
+  ];
 
   /// What Claude keeps in [base] for each of [folders], its folder there
   /// named after each (`OutsideSessions.claudeProjectOf`), together, and
@@ -409,6 +756,11 @@ final class DiskService {
   }
 }
 
+/// A worktree's parts as [DiskService] split it (S163): what it holds
+/// without the worktrees and checkouts inside it, its parts, and when it
+/// was last used.
+typedef _Split = ({int size, List<DiskPart> parts, DateTime? usedAt});
+
 /// `du`'s measure of a folder (S144): the blocks its files take, by their
 /// sizes, as `du -skx` gives them, reading no file, following no link and
 /// staying on the folder's own disk; at the lowest CPU priority, and on
@@ -437,6 +789,185 @@ final class Du {
         'du',
         '-skx',
       ];
+
+  /// Whether `du` tells when what it measures last changed (`--time`):
+  /// GNU's does, a Mac's doesn't.
+  final _timed = !Platform.isMacOS;
+
+  /// What each of [paths] holds, and when it or anything in it last
+  /// changed (S163), as one `du` run reads them all, so a file linked
+  /// into two of them counts once, in the first, as `du` counts a folder
+  /// holding both: with each folder in those of them that are [deep] too,
+  /// by its path, a folder's holding all under it, from the same walk. One
+  /// it couldn't read all of still gives what it read, and one it gives
+  /// nothing of is left out. Where `du` can't tell times, each holds when
+  /// it itself last changed.
+  Future<Map<String, Measured>> measure(
+    List<String> paths, [
+    Set<String> deep = const {},
+  ]) async {
+    if (paths.isEmpty) return {};
+    // Each folder's line is given only for those whose folders are read.
+    final command = deep.isEmpty
+        ? _command
+        : [
+            for (final word in _command)
+              if (!word.startsWith('-') ||
+                  word.startsWith('--') ||
+                  !word.contains('s'))
+                word
+              else if (word.replaceAll('s', '') case final flags
+                  when flags != '-')
+                flags,
+          ];
+    final given = paths.toSet();
+    final read = await _read(
+      command,
+      paths,
+      kept: (path) =>
+          given.contains(path) ||
+          deep.any((folder) => path.startsWith('$folder/')),
+    );
+    return read ?? measure(paths, deep);
+  }
+
+  /// What each folder of [folders] holds itself, as the entry of a folder,
+  /// none of what's in it counted, and when it itself last changed, as a
+  /// file added to it or taken out of it changes it (S163), by its path:
+  /// what `du` adds for each folder it walks into, so a folder's parts and
+  /// the folders opened to reach them sum to what it holds. One that
+  /// couldn't be read is left out.
+  Future<Map<String, Measured>> own(List<String> folders) async {
+    final measured = <String, Measured>{};
+    for (final folder in folders) {
+      if (!_timed) {
+        // A Mac's `stat`: the blocks of 512 bytes the folder takes.
+        final said = await _run(['stat', '-f', '%b', '--', folder]);
+        final blocks = int.tryParse(said?.trim() ?? '');
+        if (blocks == null) continue;
+        measured[folder] = (size: blocks * 512, newest: _changedAt(folder));
+        continue;
+      }
+      // Each name in it left out: what's left is the folder itself.
+      final read = await _read(
+        [
+          ..._command,
+          '--exclude=${_escaped(folder)}/*',
+        ],
+        [folder],
+      );
+      if (read == null) return own(folders);
+      measured.addAll(read);
+    }
+    return measured;
+  }
+
+  /// [path] with the characters a `du` pattern gives a meaning to
+  /// escaped, so it matches itself alone.
+  static String _escaped(String path) =>
+      path.replaceAllMapped(RegExp(r'[\\*?\[\]]'), (match) => '\\${match[0]}');
+
+  /// When [path] itself last changed, a link's own time; null when that
+  /// can't be read.
+  static DateTime? _changedAt(String path) {
+    try {
+      final stat = FileSystemEntity.isLinkSync(path)
+          ? Link(path).statSync()
+          : FileStat.statSync(path);
+      return stat.type == FileSystemEntityType.notFound
+          ? null
+          : stat.modified.toUtc();
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// [command]'s output, its program first; null for one that didn't
+  /// start.
+  static Future<String?> _run(List<String> command) async {
+    try {
+      final result = await Process.run(command.first, command.skip(1).toList());
+      return result.stdout as String;
+    } on ProcessException {
+      return null;
+    }
+  }
+
+  /// What `du`'s [command] reads of [paths], each path it gives that is
+  /// [kept] (by default, all) with what it holds and when it or anything
+  /// in it last changed, by its path, read as `du` writes them, so no more
+  /// than those is kept: GNU's with their times, NUL after each, its paths
+  /// from its input, so none is too long a command; a Mac's a line each,
+  /// its paths as arguments, each with when it itself last changed. Null
+  /// when `ionice` wasn't found, so the run goes again without it.
+  Future<Map<String, Measured>?> _read(
+    List<String> command,
+    List<String> paths, {
+    bool Function(String path)? kept,
+  }) async {
+    final Process process;
+    try {
+      process = await Process.start(command.first, [
+        ...command.skip(1),
+        if (_timed) ...[
+          '--time',
+          '--time-style=+%s',
+          '-0',
+          '--files0-from=-',
+        ] else ...[
+          '--',
+          ...paths,
+        ],
+      ]);
+    } on ProcessException {
+      return {};
+    }
+    if (_timed) {
+      process.stdin.add(utf8.encode(paths.map((path) => '$path\x00').join()));
+    }
+    unawaited(process.stdin.close().catchError((_) {}));
+    unawaited(process.stderr.drain<void>());
+    final measured = <String, Measured>{};
+    void entry(String entry) {
+      final first = entry.indexOf('\t');
+      if (first < 0) return;
+      final units = int.tryParse(entry.substring(0, first));
+      if (units == null) return;
+      final second = _timed ? entry.indexOf('\t', first + 1) : first;
+      if (second < 0) return;
+      final path = entry.substring(second + 1);
+      if (kept != null && !kept(path)) return;
+      final seconds = _timed
+          ? int.tryParse(entry.substring(first + 1, second))
+          : null;
+      measured[path] = (
+        size: units * unit,
+        newest: !_timed
+            ? _changedAt(path)
+            : seconds == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true),
+      );
+    }
+
+    // Each entry as `du` ends it: NUL with `-0`, else a line.
+    final end = _timed ? '\x00' : '\n';
+    var rest = '';
+    await for (final chunk in process.stdout.transform(
+      const Utf8Decoder(allowMalformed: true),
+    )) {
+      final entries = '$rest$chunk'.split(end);
+      rest = entries.removeLast();
+      entries.forEach(entry);
+    }
+    entry(rest);
+    // nice's word for a program it can't find.
+    if (await process.exitCode == 127 && _fixed == null && _idle) {
+      _idle = false;
+      return null;
+    }
+    return measured;
+  }
 
   /// What [folder] holds, in bytes; null when `du` gives no total. One it
   /// couldn't read all of still gives what it read.

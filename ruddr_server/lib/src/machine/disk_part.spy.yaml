@@ -1,0 +1,13 @@
+### One part of a worktree on the disk, by kind (S163; machine.md, A
+### worktree's parts), in bytes. Only a part with something in it is sent.
+class: DiskPart
+fields:
+  kind: DiskPartKind
+  ### What it holds, in bytes.
+  size: int
+  ### The folders and files found of it, by name, the biggest first, as
+  ### `node_modules` and `.venv`, or `.fidelity` for the scratch, `.git`
+  ### for the git history; none for the source.
+  names: List<String>
+  ### How many were found of them: for the scratch, the folders in it.
+  count: int

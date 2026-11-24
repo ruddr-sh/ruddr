@@ -25,3 +25,9 @@ fields:
   ### app's, its pages' web views, or the server's with hc's; null for
   ### the rest and the cache.
   processes: int?
+  ### Its parts, by kind, each with its share of its figures (S163): an
+  ### agent's own process, then its tests, builds, language servers, tools
+  ### and the rest; the server's own process, hc, its land checks, its
+  ### language servers and the rest. Null for the app, its pages, the rest
+  ### of the system and the cache, which have none.
+  parts: List<MachinePart>?

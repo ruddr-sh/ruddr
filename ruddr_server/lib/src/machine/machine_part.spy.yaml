@@ -1,0 +1,27 @@
+### One part of a holder of the machine's memory and CPU, by kind (S163;
+### machine.md, A row opens in place to its parts): its figures, as its
+### holder's are, and what its fact names. Only a part with a process in
+### it is sent.
+class: MachinePart
+fields:
+  kind: MachinePartKind
+  ### What its processes hold in RAM, in bytes, shared pages left out, as
+  ### its holder's.
+  memory: int?
+  ### Its busy time over the last reading, in percent of the whole
+  ### machine, as its holder's.
+  cpu: double?
+  ### How many processes it has.
+  processes: int
+  ### What it runs, the most held first: each runner's command, as
+  ### `flutter test` or `cargo test`, for tests, builds, language servers
+  ### and land checks; each program's name, as `git` or `node`, for tools,
+  ### the rest, the server and hc; none for an agent's own process.
+  commands: List<String>
+  ### The units it runs for, as `A131`: an agent's tests and builds while
+  ### it has one in hand, and each land check's.
+  units: List<String>
+  ### The reviews its language servers serve, by their page's topic.
+  reviews: List<String>
+  ### The worktrees its language servers serve for Files, by their folder.
+  folders: List<String>

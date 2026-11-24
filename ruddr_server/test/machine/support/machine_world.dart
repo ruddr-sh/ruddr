@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/machine_holders.dart';
 import 'package:ruddr_server/src/machine/machine_service.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
 import 'package:ruddr_server/src/machine/system_reader.dart';
@@ -44,7 +45,8 @@ final class MachineWorld {
   /// of [agents], its terminal's process the pid given. The server's own
   /// process is [serverPid], and hc tells its core's and holders' as [hc];
   /// without them, hc can't be asked. A turn comes each [every] while no
-  /// loop gives lines.
+  /// loop gives lines. What the server knows its processes and agents run
+  /// for is [known], none when not given.
   static Future<MachineWorld> start({
     List<Map<String, Object?>>? windows,
     List<(AgentKind, Map<String, Object?>)> labelled = const [],
@@ -65,6 +67,7 @@ final class MachineWorld {
     Duration every = const Duration(milliseconds: 50),
     AccountReads? accounts,
     Duration accountsEvery = const Duration(hours: 1),
+    MachineKnown Function()? known,
   }) async {
     final folder = await Directory.systemTemp.createTemp('machine.');
     addTearDown(() => folder.delete(recursive: true));
@@ -140,6 +143,7 @@ final class MachineWorld {
       serverPid: serverPid ?? 0,
       restartAfter: restartAfter,
       every: every,
+      known: known,
       now: now,
     );
     await world.machine.start();

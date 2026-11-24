@@ -532,21 +532,46 @@ final class ReviewGit {
   /// or worktree in a folder of it is left out, as git leaves it.
   ///
   /// Throws [ReviewGitException] with what git said.
-  Future<List<String>> untrackedFoldersOf(String top) async {
+  Future<List<String>> untrackedFoldersOf(String top) async => [
+    for (final path in await untrackedPathsOf(top))
+      if (path.length > 1 &&
+          path.endsWith('/') &&
+          FileSystemEntity.typeSync('$top/$path.git') ==
+              FileSystemEntityType.notFound)
+        path.substring(0, path.length - 1),
+  ];
+
+  /// What [top]'s working tree ignores (S163; machine.md, A worktree's
+  /// parts): each folder git ignores whole, with `/` after it, and each
+  /// file it ignores outside those, by its path from [top]. A repository
+  /// or worktree in a folder of it is left out, as git leaves it.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<List<String>> ignoredPathsOf(String top) =>
+      _othersOf(top, ['--ignored', '--exclude-standard']);
+
+  /// What [top]'s working tree holds that git neither tracks nor ignores
+  /// (S148, S163): each folder it holds nothing git tracks in, whole, with
+  /// `/` after it, and each file outside those, by its path from [top].
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<List<String>> untrackedPathsOf(String top) =>
+      _othersOf(top, ['--exclude-standard']);
+
+  /// What `git ls-files --others --directory` lists of [top]'s working
+  /// tree with [flags], each path by its path from [top], a folder with
+  /// `/` after it.
+  Future<List<String>> _othersOf(String top, List<String> flags) async {
     final listed = await _out(top, [
       'ls-files',
       '-z',
       '--others',
-      '--exclude-standard',
+      ...flags,
       '--directory',
     ]);
     return [
       for (final path in listed.split('\x00'))
-        if (path.length > 1 &&
-            path.endsWith('/') &&
-            FileSystemEntity.typeSync('$top/$path.git') ==
-                FileSystemEntityType.notFound)
-          path.substring(0, path.length - 1),
+        if (path.isNotEmpty) path,
     ];
   }
 

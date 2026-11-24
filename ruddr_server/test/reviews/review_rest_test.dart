@@ -7,6 +7,7 @@ import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart';
+import '../github/support/fake_github.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../languages/support/fake_languages.dart';
@@ -110,6 +111,16 @@ void main() {
             before: 'fn slow(grip) {\n  return 1\n}\n',
             after: 'fn slow(grip) {\n  return "bled"\n}\n',
           ),
+        );
+
+        test(
+          'when Machine asks the reviews for their language servers, '
+          'then sled\'s is the review review-bleed\'s, by its pid.',
+          () {
+            expect(world.reviews.languageServers, {
+              pid: ['review-bleed'],
+            });
+          },
         );
 
         test(
@@ -370,6 +381,160 @@ void main() {
             expect(started(), ['$pid', isNot('$pid')]);
           });
         });
+      },
+    );
+
+    group(
+      'Given the review of the branch "bleed" of a chat, followed by a device, its map read and none of its code, and sled\'s server started for Files in the same worktree,',
+      () {
+        setUpAll(() async {
+          scratch = await Directory.systemTemp.createTemp('sled.');
+          addTearDown(() => scratch.delete(recursive: true));
+          log = '${scratch.path}/server.log';
+          world = await DecisionWorld.start(
+            sessionBuilder,
+            languages: Languages([sledLanguage(log)]),
+          );
+          repository = await gitRepository(name: 'sled');
+          await commitChanges(
+            repository,
+            'chore: Lay the sled out',
+            branch: 'main',
+            at: '2026-11-15T08:00:00Z',
+            files: {'lib/sled.sled': 'fn slow(grip) {\n  return 1\n}\n'},
+          );
+          await commitChanges(
+            repository,
+            'feat: Bleed the brakes',
+            branch: 'bleed',
+            at: '2026-11-15T09:00:00Z',
+            files: {'lib/sled.sled': 'fn slow(grip) {\n  return "bled"\n}\n'},
+          );
+          first = await world.coordinatorInRepository(repository);
+          pageId = (await world.reviews.openForChat(first.chatId)).id!;
+          await world.reviewViewing(pageId);
+          // As Files asks the pool for a hover in its worktree.
+          await world.decisions.servers.asking<void>(
+            repository,
+            'lib/sled.sled',
+            holder: 'files:$repository',
+            (server) => server.reading(
+              Uri.file('$repository/lib/sled.sled').toString(),
+              'fn slow(grip) {\n  return "bled"\n}\n',
+              () async {},
+            ),
+          );
+          pid = int.parse(started().single);
+        });
+
+        test(
+          'when Machine asks the reviews for their language servers, '
+          'then sled\'s, still running, is none of theirs.',
+          () {
+            expect(runs(pid), isTrue);
+            expect(world.reviews.languageServers, isEmpty);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the PR acme/sled#7, whose commit makes "slow" in lib/sled.sled return "bled" rather than 1, its review opened by chat desk, followed by a device, its code read by sled\'s server, and a second chat beside desk,',
+      () {
+        late Teammate second;
+
+        setUpAll(() async {
+          scratch = await Directory.systemTemp.createTemp('sled.');
+          addTearDown(() => scratch.delete(recursive: true));
+          log = '${scratch.path}/server.log';
+          repository = await gitRepository(name: 'sled');
+          final main = await commitChanges(
+            repository,
+            'chore: Lay the sled out',
+            branch: 'main',
+            at: '2026-11-15T08:00:00Z',
+            files: {'lib/sled.sled': 'fn slow(grip) {\n  return 1\n}\n'},
+          );
+          final bled = await commitChanges(
+            repository,
+            'feat: Bleed the brakes',
+            branch: 'bleed',
+            at: '2026-11-15T09:00:00Z',
+            files: {'lib/sled.sled': 'fn slow(grip) {\n  return "bled"\n}\n'},
+          );
+          final bare = await bareRepository();
+          await pushTo(repository, bare, main, 'refs/heads/main');
+          await pushTo(repository, bare, bled, 'refs/pull/7/head');
+          final gh = await FakeGh.make(token: 'gho_reviews');
+          final github = await FakeGitHub.start(
+            token: 'gho_reviews',
+            login: 'you',
+          );
+          github
+            ..put('/repos/acme/sled/pulls/7', {
+              'number': 7,
+              'title': 'Bleed the brakes',
+              'head': {
+                'sha': bled,
+                'ref': 'bleed',
+                'repo': {'clone_url': bare},
+              },
+              'base': {
+                'sha': main,
+                'ref': 'main',
+                'repo': {'clone_url': bare},
+              },
+            }, modified: DateTime.utc(2026, 11, 15, 9))
+            ..putList(
+              '/repos/acme/sled/pulls/7/commits',
+              [],
+              modified: DateTime.utc(2026, 11, 15, 9),
+            );
+          world = await DecisionWorld.start(
+            sessionBuilder,
+            github: clientOf(github, gh, now: DateTime.now, log: <String>[]),
+            languages: Languages([sledLanguage(log)]),
+          );
+          first = await world.coordinatorOf('desk');
+          second = await world.coordinatorBeside(first);
+          await world.reviews.openFor(
+            first.token,
+            'https://github.com/acme/sled/pull/7',
+          );
+          pageId = (await world.pageRowsOf(first)).single.id!;
+          await world.reviewViewing(pageId);
+          await world.reviews.code(pageId, 'lib/sled.sled');
+          pid = int.parse(started().single);
+        });
+
+        group(
+          'when the second chat opens the same PR\'s review, which moves to it,',
+          () {
+            late String line;
+            late Map<int, List<String>> named;
+
+            setUpAll(() async {
+              line = await world.reviews.openFor(
+                second.token,
+                'https://github.com/acme/sled/pull/7',
+              );
+              named = world.reviews.languageServers;
+            });
+
+            test('then its open says it moved here.', () {
+              expect(line, 'pr-sled-7 · review · moved here');
+            });
+
+            test(
+              'then Machine still names sled\'s server, still running, by the review it serves, whichever chat holds it.',
+              () {
+                expect(named, {
+                  pid: ['pr-sled-7'],
+                });
+              },
+            );
+          },
+        );
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);

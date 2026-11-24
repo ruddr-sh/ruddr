@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:math';
 
+import 'process_command.dart';
+
 /// One process as a system's reader saw it (S143).
 final class ProcessSample {
   const ProcessSample({
@@ -11,6 +13,7 @@ final class ProcessSample {
     required this.memory,
     required this.ticks,
     required this.childTicks,
+    this.command = const [],
   });
 
   final int pid;
@@ -36,6 +39,10 @@ final class ProcessSample {
   /// The busy time of its children that ended and that it waited for,
   /// theirs and their own children's, in the same ticks.
   final int childTicks;
+
+  /// Its command line, its program first (S163), as it was started or as
+  /// it set it since; empty for one with none, as the kernel's own.
+  final List<String> command;
 }
 
 /// One reading of the system the server runs on (S143): its processes and
@@ -81,7 +88,8 @@ abstract interface class SystemReader {
 }
 
 /// Linux's reader (S143), from [proc]: each process's `stat` and `statm`,
-/// the CPUs' time from `stat`, and RAM from [meminfo].
+/// and its command line from `cmdline` (S163), the CPUs' time from `stat`,
+/// and RAM from [meminfo].
 ///
 /// A process holds its resident anonymous memory: `statm`'s resident less
 /// its shared pages, the file pages that every process mapping them would
@@ -142,8 +150,8 @@ final class ProcReader implements SystemReader {
     );
   }
 
-  /// [pid]'s sample; null for one that ended before both its files were
-  /// read.
+  /// [pid]'s sample; null for one that ended before its `stat` and `statm`
+  /// were read. Its command line is none when it ended before that was.
   ProcessSample? _sample(int pid) {
     final String stat;
     final List<String> statm;
@@ -152,6 +160,14 @@ final class ProcReader implements SystemReader {
       statm = File('$proc/$pid/statm').readAsStringSync().split(' ');
     } on FileSystemException {
       return null;
+    }
+    // One that ended since has none to tell, nor one whose command line
+    // isn't UTF-8.
+    List<String>? command;
+    try {
+      command = commandAt(proc, pid);
+    } on FormatException {
+      command = null;
     }
     // Its name, in brackets, may hold spaces and brackets of its own.
     final open = stat.indexOf('(');
@@ -183,6 +199,7 @@ final class ProcReader implements SystemReader {
       memory: max(0, resident - shared) * pageSize,
       ticks: utime + stime,
       childTicks: cutime + cstime,
+      command: command ?? const [],
     );
   }
 

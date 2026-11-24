@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../generated/protocol.dart';
+import '../machine/process_command.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/entry.dart';
 
@@ -686,18 +687,7 @@ final class OutsideSessions {
 
   /// Process [pid]'s command line, its arguments in order; null when it's
   /// gone or can't be read.
-  List<String>? commandOf(int pid) {
-    try {
-      final raw = File('$procRoot/$pid/cmdline').readAsStringSync();
-      final arguments = raw.split('\x00');
-      if (arguments.isNotEmpty && arguments.last.isEmpty) {
-        arguments.removeLast();
-      }
-      return arguments;
-    } on FileSystemException {
-      return null;
-    }
-  }
+  List<String>? commandOf(int pid) => commandAt(procRoot, pid);
 
   /// [folder] without the trailing `/` the agents never write in a `cwd`.
   static String _plain(String folder) {

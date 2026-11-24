@@ -74,6 +74,31 @@ final apparentSize = Du(
   unit: 1,
 ).sizeOf;
 
+/// The du the parts' tests measure with (S163): its apparent sizes in
+/// bytes, so a file counts as the bytes written in it, and a folder's own
+/// entry as none, as du's apparent size counts it.
+final apparentDu = Du(
+  command: ['du', '-sx', '--apparent-size', '-B1'],
+  unit: 1,
+);
+
+/// Sets when everything in [folder], and [folder] itself, last changed to
+/// [at], links' own times too.
+Future<void> touchAll(String folder, DateTime at) async {
+  final stamp = '@${at.millisecondsSinceEpoch ~/ 1000}';
+  final touched = await Process.run('find', [
+    folder,
+    '-exec',
+    'touch',
+    '-h',
+    '-d',
+    stamp,
+    '{}',
+    '+',
+  ]);
+  if (touched.exitCode != 0) throw StateError('${touched.stderr}');
+}
+
 /// [bytes] and what the folders and git's own files around them add.
 Matcher about(int bytes) => inInclusiveRange(bytes, bytes + 256 * kib);
 
