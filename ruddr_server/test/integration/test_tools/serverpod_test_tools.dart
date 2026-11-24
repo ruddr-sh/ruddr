@@ -3917,6 +3917,53 @@ class _PagesEndpoint {
     });
   }
 
+  _ida.Future<String> publishWithDecision(
+    _ist.TestSessionBuilder sessionBuilder,
+    String token,
+    String topic,
+    List<String> answers,
+    String decision, {
+    bool? several,
+    String? pageAt,
+    String? pageOn,
+    String? fromNote,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pages',
+            method: 'publishWithDecision',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pages',
+          methodName: 'publishWithDecision',
+          parameters: _ist.testObjectToJson({
+            'token': token,
+            'topic': topic,
+            'answers': answers,
+            'decision': decision,
+            'several': several,
+            'pageAt': pageAt,
+            'pageOn': pageOn,
+            'fromNote': fromNote,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<String> drop(
     _ist.TestSessionBuilder sessionBuilder,
     String token,

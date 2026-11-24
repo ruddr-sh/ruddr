@@ -6,18 +6,40 @@ import '../generated/protocol.dart';
 /// heading, `## A. <title>`, or `## 1. <title>` for [DecisionKind.several],
 /// with the Markdown under it. `{rec}` ending a heading marks the
 /// recommendation. A check has its question and context only. A `##` line
-/// inside a fenced code block is the block's text, not a heading.
+/// inside a fenced code block is the block's text, not a heading. Lines
+/// end with a line feed, or a carriage return and a line feed, as a file
+/// written on Windows has them.
+///
+/// With [addresses], as every decision its agent writes from S181 on
+/// (decisions.md, A page is published with its decision), an option's
+/// heading ends with its marks in any order: `{rec}`, and `{#<state>}`,
+/// the page's state it's drawn in, its address. Without, as every decision
+/// stored before S181 and Claude's asks, a heading reads as it always did:
+/// `{rec}` alone at its end is a mark, and the rest is its title as
+/// written.
+///
+/// An option naming two states is refused as its Markdown is [written];
+/// one a version stored keeps them in its title, with no address, so that
+/// no read of what's stored fails.
 ///
 /// Throws [AgentException] `invalid` for Markdown that isn't so: no
 /// question first, a `##` heading that isn't an option, options that don't
-/// run A, B, C… (or 1, 2, 3…) from the first, a decision with none, or a
-/// check with some, naming the check's one answer, [answer] (S86).
+/// run A, B, C… (or 1, 2, 3…) from the first, with [addresses] [written]
+/// an option naming two states, a decision with none, or a check with
+/// some, naming the check's one answer, [answer] (S86).
 List<DecisionBlock> decisionBlocks(
   String markdown,
   DecisionKind kind, {
   String answer = 'Done',
-}) =>
-    _parsed(markdown, kind, answer: answer).map((part) => part.block).toList();
+  bool addresses = false,
+  bool written = false,
+}) => _parsed(
+  markdown,
+  kind,
+  answer: answer,
+  addresses: addresses,
+  written: written,
+).map((part) => part.block).toList();
 
 /// The id the option at [index], from 0, has in a decision of [kind]: a
 /// letter, A first, or with several choices a number, 1 first.
@@ -29,19 +51,24 @@ String optionId(DecisionKind kind, int index) => kind == DecisionKind.several
 /// replaced whole by [block], or with [block] appended as the next option
 /// (decisions.md, Patches by block). [block] is the block's Markdown: its
 /// `# ` line alone for `q`, the context's text for `ctx`, and for an option
-/// its heading, `## A. <title>`, then its text. The rest stays as it was
-/// sent.
+/// its heading, `## A. <title>`, then its text, each read with
+/// [addresses] or without, as its decision's are ([decisionBlocks]). The
+/// rest stays as it was sent, its lines ending in line feeds.
 ///
 /// Throws [AgentException] `invalid` for an [id] that is no block of it and
 /// not its next option, a check's option, a [block] not shaped as its
-/// block, or one that would change any other block.
+/// block, with [addresses] an option's naming two states, or one that
+/// would change any other block.
 String patchedDecision(
   String markdown,
   DecisionKind kind,
   String id,
-  String block,
-) {
-  final parts = _parsed(markdown, kind);
+  String block, {
+  bool addresses = false,
+}) {
+  markdown = _lineFed(markdown);
+  block = _lineFed(block);
+  final parts = _parsed(markdown, kind, addresses: addresses);
   final options = parts.length - 2;
   final next = kind == DecisionKind.check ? null : optionId(kind, options);
   final known = parts.where((part) => part.block.id == id).firstOrNull;
@@ -63,6 +90,12 @@ String patchedDecision(
       if (given.isEmpty || !given.first.startsWith('## $id.')) {
         throw _invalid('block $id starts with its heading, "## $id. <title>"');
       }
+      _optionOf(
+        given.first.substring(3).trim(),
+        kind,
+        addresses: addresses,
+        written: true,
+      );
   }
   final lines = markdown.split('\n');
   final List<String> patched;
@@ -83,7 +116,7 @@ String patchedDecision(
   final result = patched.join('\n');
   final List<DecisionBlock> after;
   try {
-    after = decisionBlocks(result, kind);
+    after = decisionBlocks(result, kind, addresses: addresses);
   } on AgentException {
     throw _changesOthers(id);
   }
@@ -127,17 +160,101 @@ final _codeReference = RegExp(r'^\s*\[\[([^\]\n]+)\]\]\s*$');
 AgentException _changesOthers(String id) =>
     _invalid('block $id\'s Markdown would change the other blocks');
 
-(String, String?, String, bool) _shape(DecisionBlock block) =>
-    (block.id, block.title, block.text, block.recommended);
+(String, String?, String, bool, String?) _shape(DecisionBlock block) => (
+  block.id,
+  block.title,
+  block.text,
+  block.recommended,
+  block.address,
+);
+
+/// An option's heading after its letter or number, as a decision's read
+/// without addresses: its title as written, and `{rec}` at its end.
+final _optionHeading = RegExp(r'^(\S+?)\.(?:\s+(.*?))?\s*?(\{rec\})?$');
+
+/// An option's heading after its letter or number, as a decision's read
+/// with addresses (S181): its title, then its marks, each in braces, in any
+/// order: `{rec}` for the recommendation, and `{#<state>}` for its address.
+final _addressedHeading = RegExp(
+  r'^(\S+?)\.(?:\s+(.*?))?((?:\s*\{(?:rec|#[^\s{}]+)\})*)$',
+);
+
+/// One of an option's marks, as [_addressedHeading] ends with them.
+final _optionMark = RegExp(r'\{(rec|#[^\s{}]+)\}');
+
+/// [markdown] with its lines ending in line feeds, a carriage return
+/// before one, or alone, read as one.
+String _lineFed(String markdown) => markdown.replaceAll(RegExp('\r\n?'), '\n');
+
+/// The option [heading], a `##` line after its `## `, names: its id, its
+/// title, whether it's the recommendation, and with [addresses] its address
+/// ([decisionBlocks]); two addresses stay in a stored heading's title.
+///
+/// Throws [AgentException] `invalid` for a heading that is no option of a
+/// decision of [kind], and with [addresses] for one [written] naming two
+/// states.
+({String id, String title, bool rec, String? address}) _optionOf(
+  String heading,
+  DecisionKind kind, {
+  required bool addresses,
+  bool written = false,
+}) {
+  final option = (addresses ? _addressedHeading : _optionHeading).firstMatch(
+    heading,
+  );
+  if (option == null) {
+    throw _invalid(
+      '"## $heading" is no option: an option\'s heading is '
+      '${kind == DecisionKind.several ? '"## 1. <title>"' : '"## A. <title>"'}',
+    );
+  }
+  final title = (option.group(2) ?? '').trim();
+  if (!addresses) {
+    return (
+      id: option.group(1)!,
+      title: title,
+      rec: option.group(3) != null,
+      address: null,
+    );
+  }
+  final marks = [
+    for (final mark in _optionMark.allMatches(option.group(3)!)) mark[1]!,
+  ];
+  final named = [
+    for (final mark in marks)
+      if (mark.startsWith('#')) mark,
+  ];
+  if (named.length > 1 && written) {
+    throw _invalid(
+      'option "${option.group(1)}" names ${named.length} states, '
+      '${named.join(' and ')}: an option names the one it\'s drawn in, '
+      'as {#a-optb}',
+    );
+  }
+  return (
+    id: option.group(1)!,
+    title: named.length > 1
+        ? [
+            if (title.isNotEmpty) title,
+            for (final at in named) '{$at}',
+          ].join(' ')
+        : title,
+    rec: marks.contains('rec'),
+    address: named.length == 1 ? named.single : null,
+  );
+}
 
 /// [markdown]'s blocks, each with the lines it spans, from [start] up to
-/// [end]; a check's refusal names its one [answer].
+/// [end], as [decisionBlocks] reads them, with [addresses] or without,
+/// [written] now or stored; a check's refusal names its one [answer].
 List<({DecisionBlock block, int start, int end})> _parsed(
   String markdown,
   DecisionKind kind, {
   String answer = 'Done',
+  bool addresses = false,
+  bool written = false,
 }) {
-  final lines = markdown.split('\n');
+  final lines = _lineFed(markdown).split('\n');
   var at = 0;
   while (at < lines.length && lines[at].trim().isEmpty) {
     at++;
@@ -150,7 +267,16 @@ List<({DecisionBlock block, int start, int end})> _parsed(
   }
   final context = <String>[];
   final options =
-      <({String id, String title, bool rec, List<String> body, int start})>[];
+      <
+        ({
+          String id,
+          String title,
+          bool rec,
+          String? address,
+          List<String> body,
+          int start,
+        })
+      >[];
   String? fence;
   for (var index = at + 1; index < lines.length; index++) {
     final line = lines[index];
@@ -162,19 +288,17 @@ List<({DecisionBlock block, int start, int end})> _parsed(
       fence = _fenceAfter(line, fence);
       continue;
     }
-    final option = RegExp(
-      r'^(\S+?)\.(?:\s+(.*?))?\s*?(\{rec\})?$',
-    ).firstMatch(heading);
-    if (option == null) {
-      throw _invalid(
-        '"## $heading" is no option: an option\'s heading is '
-        '${kind == DecisionKind.several ? '"## 1. <title>"' : '"## A. <title>"'}',
-      );
-    }
+    final option = _optionOf(
+      heading,
+      kind,
+      addresses: addresses,
+      written: written,
+    );
     options.add((
-      id: option.group(1)!,
-      title: (option.group(2) ?? '').trim(),
-      rec: option.group(3) != null,
+      id: option.id,
+      title: option.title,
+      rec: option.rec,
+      address: option.address,
       body: [],
       start: index,
     ));
@@ -225,6 +349,7 @@ List<({DecisionBlock block, int start, int end})> _parsed(
           title: option.title,
           text: _trimmedLines(option.body).join('\n'),
           recommended: option.rec,
+          address: option.address,
         ),
         start: option.start,
         end: index + 1 < options.length

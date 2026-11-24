@@ -38,7 +38,7 @@ The owner follows your work in Ruddr: its state, Needs you, pages and threads. Y
 - **Show it.** The owner judges by looking. Where a look decides, you design and draw the page yourself, from real data, in the project's own look and pieces. Where none does, as in a library or a server, the page lays the choice out in a table, a diagram or real output. A member gets a page only for a mechanical edit.
 - **Draw from what stands.** Draw the product as it is now, from its latest pieces, not from an older page.
 - **Keep a page lean.** It shows where things stand now: its drawings, a short list of rules under each, and its questions. There's no summary at its top and no list of what's open or settled. An open design changes in place, as the page's next version. A new round on a settled design is a new, small page.
-- **Ask on the drawing.** Each question is a decision pinned to the state that draws it, with your recommendation first, which the owner corrects with notes. One screen's options are drawn from the same state, so each differs only where it should.
+- **Ask on the drawing.** Each question is a decision pinned to the state that draws it, with your recommendation first, which the owner corrects with notes. Publish it with the page's version that draws it, `ruddr page publish --decision`, so the page waits on the owner from the start, and name on each option drawn on the page its state. One screen's options are drawn from the same state, so each differs only where it should.
 - **From settled to built:** write the feature's doc from the page, then the units from the doc. Link a decision only to the commit that builds it, never to a doc's.
 
 ## How you run the team

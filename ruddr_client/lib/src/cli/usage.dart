@@ -96,7 +96,9 @@ const groupIntros = {
       '`design page note n3 on <element> “<its text>” in <state> · “…”`, and\n'
       'their later words in its thread `design page note n5 in n3 · “…”`.\n'
       'Answer them with `note reply` and `note resolve`. A question on the\n'
-      'page is a decision of its topic, pinned to it: `decision open --at`.',
+      'page is a decision of its topic, pinned to it: publish it with the\n'
+      'version that draws it, `page publish --decision`, so the page waits on\n'
+      'the owner from the start, or open it alone with `decision open --at`.',
   'note':
       'The owner\'s notes on your pages, reviews and decisions, each by its\n'
       'topic and number, as design/n3.',
@@ -496,8 +498,11 @@ const commandHelps = [
   $cliName decision open --topic <topic> ... [--at <state>] [--on <selector>] [--from <note>] <<'MD'
       Opens a question on your topic's page: pinned to the state its
       address names, as '#d-card', and the element the selector finds;
-      --from starts its thread with that note of the page's, as n3. Keep
-      the page to drawings and their rules: its questions live in Ruddr.''',
+      --from starts its thread with that note of the page's, as n3. An
+      option drawn on the page names its state on its heading, before or
+      after `{rec}`: `## B. <title> {#b-state}`. Keep the page to drawings
+      and their rules: its questions live in Ruddr. A question the page's
+      next version draws goes with it: `page publish --decision`.''',
   ),
   CommandHelp(
     'decision',
@@ -626,7 +631,15 @@ const commandHelps = [
   $cliName page publish <topic> [--answers <note…>]
       Ends a round: the page's next version, from the file as it is now,
       resolving the notes it answers, as n3. Publish once per round, after
-      your edits. Prints `<topic> · v2 · resolved n3 · opened p9`.''',
+      your edits. Prints `<topic> · v2 · resolved n3 · opened p9`.
+  $cliName page publish <topic> --decision <file> [--several] [--at <state>] [--on <selector>] [--from <note>]
+      Publishes the version with its question, so the page waits on the
+      owner from the start: the file holds the question's Markdown, as
+      `decision open` takes it, and it waits for their answer, pinned to
+      the page by --at, --on or --from, one at least, as `decision open`
+      pins one; --answers goes beside them. Both or neither: a question
+      that can't open publishes no version, and the call says why. Prints
+      `<topic> · v2 · opened p9`.''',
   ),
   CommandHelp(
     'page',

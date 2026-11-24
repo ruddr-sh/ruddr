@@ -15,3 +15,8 @@ fields:
   ### Whether an option is the recommendation, `{rec}` on its heading:
   ### shown as a tag, never preselected.
   recommended: bool
+  ### An option's address (S181; decisions.md, A page is published with its
+  ### decision): the page's state the option is drawn in, `{#a-optb}` on
+  ### its heading, kept as written in its braces, as `#a-optb`; null for
+  ### `q` and `ctx`, an option with nothing to draw, and a server before it.
+  address: String?

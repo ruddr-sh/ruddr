@@ -14,10 +14,29 @@ void main() {
       [block.id, block.title, block.text, block.recommended],
   ];
 
-  /// What reading [markdown] as [kind] threw.
-  Object? refusalOf(String markdown, DecisionKind kind) {
+  /// The options of [blocks] as (id, title, recommended, address).
+  List<(String, String?, bool, String?)> addressed(
+    List<DecisionBlock> blocks,
+  ) => [
+    for (final block in blocks.skip(2))
+      (block.id, block.title, block.recommended, block.address),
+  ];
+
+  /// What reading [markdown] as [kind] threw, with [addresses] and as
+  /// [written] now when given.
+  Object? refusalOf(
+    String markdown,
+    DecisionKind kind, {
+    bool addresses = false,
+    bool written = false,
+  }) {
     try {
-      decisionBlocks(markdown, kind);
+      decisionBlocks(
+        markdown,
+        kind,
+        addresses: addresses,
+        written: written,
+      );
     } on Object catch (error) {
       return error;
     }
@@ -239,6 +258,189 @@ void main() {
           AgentErrorKind.invalid,
           '"## Notes" is no option: an option\'s heading is "## A. <title>"',
         ),
+      );
+    },
+  );
+
+  test(
+    'Given a decision written from S181 on whose option A, recommended, names #a-dropdown after {rec}, B names #b-tabs, and C, "Not now", names none, '
+    'when it is read as one choice with addresses, '
+    'then A is recommended at #a-dropdown, B is at #b-tabs and C has no address, each title without its marks.',
+    () {
+      final blocks = decisionBlocks(
+        '# The model: a dropdown or tabs?\n'
+        '## A. A dropdown in every card {rec} {#a-dropdown}\n'
+        '## B. Tabs up to five {#b-tabs}\n'
+        '## C. Not now',
+        DecisionKind.one,
+        addresses: true,
+      );
+
+      expect(addressed(blocks), [
+        ('A', 'A dropdown in every card', true, '#a-dropdown'),
+        ('B', 'Tabs up to five', false, '#b-tabs'),
+        ('C', 'Not now', false, null),
+      ]);
+    },
+  );
+
+  test(
+    'Given a decision written from S181 on whose option 1 names #s-captures before {rec}, '
+    'when it is read as several choices with addresses, '
+    'then 1 is recommended at #s-captures.',
+    () {
+      final blocks = decisionBlocks(
+        '# Which next steps start now?\n'
+        '## 1. Captures in the app {#s-captures} {rec}',
+        DecisionKind.several,
+        addresses: true,
+      );
+
+      expect(addressed(blocks), [
+        ('1', 'Captures in the app', true, '#s-captures'),
+      ]);
+    },
+  );
+
+  test(
+    'Given a decision whose option B names both #b-tabs and #b-list, '
+    'when it is written now as one choice with addresses, '
+    'then it is refused as invalid: an option names the one state it is drawn in.',
+    () {
+      expect(
+        refusalOf(
+          '# The model?\n## A. A dropdown\n## B. Tabs {#b-tabs} {#b-list}',
+          DecisionKind.one,
+          addresses: true,
+          written: true,
+        ),
+        agentError(
+          AgentErrorKind.invalid,
+          'option "B" names 2 states, #b-tabs and #b-list: an option names '
+          'the one it\'s drawn in, as {#a-optb}',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given a stored version with addresses whose option B, recommended, names both #b-tabs and #b-list, '
+    'when it is read as one choice, '
+    'then B keeps both in its title, recommended, and names no state, so the read never fails.',
+    () {
+      final blocks = decisionBlocks(
+        '# The model?\n## A. A dropdown\n## B. Tabs {#b-tabs} {rec} {#b-list}',
+        DecisionKind.one,
+        addresses: true,
+      );
+
+      expect(addressed(blocks), [
+        ('A', 'A dropdown', false, null),
+        ('B', 'Tabs {#b-tabs} {#b-list}', true, null),
+      ]);
+    },
+  );
+
+  test(
+    'Given a decision stored before S181 whose option A is headed "Explicit heading {#overview}" and B "Show {#overview} {rec} {#details}", '
+    'when it is read as one choice without addresses, '
+    'then each is titled as written, B not recommended, and neither names a state, as before S181.',
+    () {
+      final blocks = decisionBlocks(
+        '# Which documentation example?\n'
+        '## A. Explicit heading {#overview}\n'
+        '## B. Show {#overview} {rec} {#details}',
+        DecisionKind.one,
+      );
+
+      expect(addressed(blocks), [
+        ('A', 'Explicit heading {#overview}', false, null),
+        ('B', 'Show {#overview} {rec} {#details}', false, null),
+      ]);
+    },
+  );
+
+  test(
+    'Given a decision written from S181 on whose version has A at #a-dropdown and B at #b-tabs, '
+    'when B is patched with addresses to name #b-list, '
+    'then B is at #b-list and A keeps #a-dropdown.',
+    () {
+      final patched = patchedDecision(
+        '# The model?\n'
+            '## A. A dropdown {#a-dropdown}\n'
+            '## B. Tabs {#b-tabs}',
+        DecisionKind.one,
+        'B',
+        '## B. Tabs {#b-list}',
+        addresses: true,
+      );
+
+      expect(
+        addressed(decisionBlocks(patched, DecisionKind.one, addresses: true)),
+        [
+          ('A', 'A dropdown', false, '#a-dropdown'),
+          ('B', 'Tabs', false, '#b-list'),
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given a decision written from S181 on whose version has B at #b-tabs, '
+    'when B is patched with addresses to name both #b-list and #b-grid, '
+    'then it is refused as invalid: an option names the one state it is drawn in.',
+    () {
+      Object? refusal;
+      try {
+        patchedDecision(
+          '# The model?\n## A. A dropdown\n## B. Tabs {#b-tabs}',
+          DecisionKind.one,
+          'B',
+          '## B. Tabs {#b-list} {#b-grid}',
+          addresses: true,
+        );
+      } on Object catch (error) {
+        refusal = error;
+      }
+
+      expect(
+        refusal,
+        agentError(
+          AgentErrorKind.invalid,
+          'option "B" names 2 states, #b-list and #b-grid: an option names '
+          'the one it\'s drawn in, as {#a-optb}',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given a decision written from S181 on whose lines end in a carriage return and a line feed, as a file written on Windows, '
+    'when it is read as one choice with addresses, '
+    'then its question and options read as with line feeds, B at #b-tabs.',
+    () {
+      final blocks = decisionBlocks(
+        '# The model?\r\n'
+        'Two ways.\r\n'
+        '## A. A dropdown {rec}\r\n'
+        'One list.\r\n'
+        '## B. Tabs {#b-tabs}\r\n',
+        DecisionKind.one,
+        addresses: true,
+      );
+
+      expect(
+        [
+          [blocks[0].text, blocks[1].text],
+          addressed(blocks),
+        ],
+        [
+          ['The model?', 'Two ways.'],
+          [
+            ('A', 'A dropdown', true, null),
+            ('B', 'Tabs', false, '#b-tabs'),
+          ],
+        ],
       );
     },
   );

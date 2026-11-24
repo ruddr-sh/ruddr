@@ -382,6 +382,52 @@ void main() {
           });
         });
       });
+
+      group('Given a coordinator in the project "docs",', () {
+        late DecisionWorld world;
+        late Teammate coordinator;
+
+        setUpAll(() async {
+          world = await DecisionWorld.start(sessionBuilder);
+          coordinator = await world.coordinatorOf('docs');
+        });
+
+        test(
+          'when its Claude asks "Which heading syntax?", its options labelled "Explicit heading {#overview}" and "Show {#overview} {rec} {#details}", '
+          'then its decision keeps each label as its title, as written, neither recommended nor naming a state.',
+          () async {
+            await world.decisions.ask(
+              coordinator.token,
+              jsonEncode({
+                'questions': [
+                  {
+                    'question': 'Which heading syntax?',
+                    'header': 'Docs',
+                    'options': [
+                      {'label': 'Explicit heading {#overview}'},
+                      {'label': 'Show {#overview} {rec} {#details}'},
+                    ],
+                    'multiSelect': false,
+                  },
+                ],
+              }),
+            );
+            final asked = (await world.rowsOf(coordinator)).single;
+            final view = (await world.viewing(asked.id!)).first;
+
+            expect(
+              [
+                for (final block in view.version!.blocks.skip(2))
+                  (block.title, block.recommended, block.address),
+              ],
+              [
+                ('Explicit heading {#overview}', false, null),
+                ('Show {#overview} {rec} {#details}', false, null),
+              ],
+            );
+          },
+        );
+      });
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );

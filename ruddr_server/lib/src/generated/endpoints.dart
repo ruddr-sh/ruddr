@@ -2720,6 +2720,67 @@ class Endpoints extends _is.EndpointDispatch {
                     params['answers'],
                   ),
         ),
+        'publishWithDecision': _is.MethodConnector(
+          name: 'publishWithDecision',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'topic': _is.ParameterDescription(
+              name: 'topic',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'answers': _is.ParameterDescription(
+              name: 'answers',
+              type: _is.getType<List<String>>(),
+              nullable: false,
+            ),
+            'decision': _is.ParameterDescription(
+              name: 'decision',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'several': _is.ParameterDescription(
+              name: 'several',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
+            'pageAt': _is.ParameterDescription(
+              name: 'pageAt',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'pageOn': _is.ParameterDescription(
+              name: 'pageOn',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'fromNote': _is.ParameterDescription(
+              name: 'fromNote',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint)
+                  .publishWithDecision(
+                    session,
+                    params['token'],
+                    params['topic'],
+                    params['answers'],
+                    params['decision'],
+                    several: params['several'],
+                    pageAt: params['pageAt'],
+                    pageOn: params['pageOn'],
+                    fromNote: params['fromNote'],
+                  ),
+        ),
         'drop': _is.MethodConnector(
           name: 'drop',
           params: {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -101,6 +102,59 @@ void main() {
             });
           },
         );
+      },
+    );
+
+    group(
+      'Given docs/p1 stored before S181, its folder with no addresses mark, its option A headed "Explicit heading {#overview}" and B "Show {#overview} {rec} {#details}",',
+      () {
+        late DecisionWorld world;
+        late Decision kept;
+
+        setUpAll(() async {
+          world = await DecisionWorld.start(sessionBuilder);
+          final caller = await world.coordinatorOf('docs');
+          await world.decisions.open(
+            caller.token,
+            topic: 'docs',
+            kind: DecisionKind.one,
+            waits: true,
+            markdown: '# Which documentation example?\n## A. One\n## B. Two',
+          );
+          kept = (await world.rowsOf(caller)).single;
+          // As a folder written before S181, which has no mark.
+          await File('${world.directory}/${kept.folder}/addresses').delete();
+          await File('${world.directory}/${kept.folder}/v1.md').writeAsString(
+            '# Which documentation example?\n'
+            '## A. Explicit heading {#overview}\n'
+            '## B. Show {#overview} {rec} {#details}',
+          );
+        });
+
+        group('when the server starts again,', () {
+          late DecisionViewEvent view;
+
+          setUpAll(() async {
+            await world.restart();
+            view = (await world.viewing(kept.id!)).first;
+          });
+
+          test(
+            'then it reads A and B titled as written, B not recommended, neither naming a state, as before S181.',
+            () {
+              expect(
+                [
+                  for (final block in view.version!.blocks.skip(2))
+                    (block.id, block.title, block.recommended, block.address),
+                ],
+                [
+                  ('A', 'Explicit heading {#overview}', false, null),
+                  ('B', 'Show {#overview} {rec} {#details}', false, null),
+                ],
+              );
+            },
+          );
+        });
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);

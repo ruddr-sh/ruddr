@@ -6,7 +6,9 @@ notes come as decisions' do,
 `design page note n3 on <element> “<its text>” in <state> · “…”`, and
 their later words in its thread `design page note n5 in n3 · “…”`.
 Answer them with `note reply` and `note resolve`. A question on the
-page is a decision of its topic, pinned to it: `decision open --at`.
+page is a decision of its topic, pinned to it: publish it with the
+version that draws it, `page publish --decision`, so the page waits on
+the owner from the start, or open it alone with `decision open --at`.
 Usage:
   ruddr page open <file> --topic <topic>
       Puts the HTML or Markdown file, in your repository, on your chat as
@@ -18,6 +20,14 @@ Usage:
       Ends a round: the page's next version, from the file as it is now,
       resolving the notes it answers, as n3. Publish once per round, after
       your edits. Prints `<topic> · v2 · resolved n3 · opened p9`.
+  ruddr page publish <topic> --decision <file> [--several] [--at <state>] [--on <selector>] [--from <note>]
+      Publishes the version with its question, so the page waits on the
+      owner from the start: the file holds the question's Markdown, as
+      `decision open` takes it, and it waits for their answer, pinned to
+      the page by --at, --on or --from, one at least, as `decision open`
+      pins one; --answers goes beside them. Both or neither: a question
+      that can't open publishes no version, and the call says why. Prints
+      `<topic> · v2 · opened p9`.
   ruddr page drop <topic>
       Takes your chat's page on <topic>, opened by mistake, off your chat,
       with a line there saying so, and withdraws its open questions; its

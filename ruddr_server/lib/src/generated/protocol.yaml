@@ -107,6 +107,7 @@ ruddr:
 pages:
   - open:
   - publish:
+  - publishWithDecision:
   - drop:
   - reply:
   - resolve:

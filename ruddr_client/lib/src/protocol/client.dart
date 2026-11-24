@@ -1794,6 +1794,37 @@ class EndpointPages extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr page publish --decision` (S181): publishes as [publish] does,
+  /// with [decision], its question's Markdown, opened in the same write:
+  /// both or neither. The question waits for you, of [several] choices or
+  /// one, pinned to the page at [pageAt], on [pageOn] and from [fromNote],
+  /// as `decision open`'s are. A call of its own, so a publish with no
+  /// question sends what it always has. Returns the CLI's line, as
+  /// `decisions · v2 · resolved n3 · opened p9`.
+  _ida.Future<String> publishWithDecision(
+    String token,
+    String topic,
+    List<String> answers,
+    String decision, {
+    bool? several,
+    String? pageAt,
+    String? pageOn,
+    String? fromNote,
+  }) => caller.callServerEndpoint<String>(
+    'pages',
+    'publishWithDecision',
+    {
+      'token': token,
+      'topic': topic,
+      'answers': answers,
+      'decision': decision,
+      'several': several,
+      'pageAt': pageAt,
+      'pageOn': pageOn,
+      'fromNote': fromNote,
+    },
+  );
+
   /// `ruddr page drop`: takes the caller's chat's page on [topic], opened
   /// by mistake, off its chat, and withdraws its open questions (S83).
   /// Returns the CLI's line, as `picker-r2 · dropped · withdrew p1 p2`.

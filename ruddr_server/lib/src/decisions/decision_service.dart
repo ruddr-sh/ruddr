@@ -431,6 +431,11 @@ final class DecisionService {
   /// the default, for something you do or look at; Approve, for a go its
   /// agent acts on once it comes. Throws `invalid` for another word, or
   /// one for a decision, whose answer is its options.
+  ///
+  /// Its options name the page's states they're drawn in (S181;
+  /// decisionBlocks' addresses), as an agent writes them from S181 on;
+  /// without [addresses], as Claude's AskUserQuestion labels open ([ask]),
+  /// its headings read as written, as every decision's before S181 do.
   Future<String> open(
     String token, {
     required String topic,
@@ -442,8 +447,47 @@ final class DecisionService {
     String? pageOn,
     String? fromNote,
     String? checkAnswer,
+    bool addresses = true,
   }) async {
     final caller = await _callerOf(token);
+    final asked = await _asked(
+      caller,
+      topic: topic,
+      kind: kind,
+      waits: waits,
+      goesOnWith: goesOnWith,
+      markdown: markdown,
+      pageAt: pageAt,
+      pageOn: pageOn,
+      fromNote: fromNote,
+      checkAnswer: checkAnswer,
+      addresses: addresses,
+    );
+    final row = await _write(() => _openAsked(caller, asked));
+    final line = '${_idOf(row)} · ${_openedState(row)}';
+    return kind == DecisionKind.check ? line : '$line · v${row.latestVersion}';
+  }
+
+  /// The decision [caller] asks, as [open] takes it, checked before it's
+  /// written: its row to write, with its pins, its v1 [markdown] and the
+  /// lines of its code references, read from the caller's folder now
+  /// ([codeLinesOf]), read with its options' [addresses] or without. A
+  /// page's publish asks its question so too (S181; [PageService.publish]).
+  /// Throws as [open] does, but for its page, which [_pinned] checks as it's
+  /// written.
+  Future<_Asked> _asked(
+    _Caller caller, {
+    required String topic,
+    required DecisionKind kind,
+    required bool waits,
+    String? goesOnWith,
+    required String markdown,
+    String? pageAt,
+    String? pageOn,
+    String? fromNote,
+    String? checkAnswer,
+    bool addresses = true,
+  }) async {
     if (caller.member) {
       throw _invalid(
         'a member opens no decisions: ask your coordinator '
@@ -469,7 +513,13 @@ final class DecisionService {
       );
     }
     final answers = _checkAnswerOf(kind, checkAnswer);
-    final blocks = decisionBlocks(markdown, kind, answer: _wordOf(answers));
+    final blocks = decisionBlocks(
+      markdown,
+      kind,
+      answer: _wordOf(answers),
+      addresses: addresses,
+      written: true,
+    );
     if (goesOnWith != null &&
         !blocks.skip(2).any((block) => block.id == goesOnWith)) {
       throw _invalid('no option "$goesOnWith" to go on with');
@@ -478,46 +528,72 @@ final class DecisionService {
       for (final block in blocks.skip(1))
         ...await codeLinesOf(block, caller.folder),
     ];
-    final at = _pinOf(pageAt);
-    final on = _pinOf(pageOn);
-    final from = _pinOf(fromNote);
-    final row = await _write(() async {
-      Map<String, Object?>? copied;
-      if (at != null || on != null || from != null) {
-        await _read.future;
-        final page = pages._heldBy(caller, topic);
-        if (from != null) {
-          final id = PageService._bareId(topic, from);
-          copied = (await pages._threadOf(page))
-              .where((entry) => entry['kind'] == 'note' && entry['id'] == id)
-              .firstOrNull;
-          if (copied == null) throw _notFound('$topic has no note $from');
-        }
+    return (
+      draft: Decision(
+        projectId: caller.projectId,
+        topic: topic,
+        code: '',
+        chatId: caller.chatId,
+        state: waits ? DecisionState.waiting : DecisionState.notBlocking,
+        kind: kind,
+        checkAnswer: answers,
+        latestVersion: 1,
+        goesOnWith: goesOnWith,
+        folder: '',
+        pageAt: _pinOf(pageAt),
+        pageOn: _pinOf(pageOn),
+      ),
+      markdown: markdown,
+      code: code,
+      from: _pinOf(fromNote),
+      addresses: addresses,
+    );
+  }
+
+  /// [asked], once its pins are checked in the write that opens it: a
+  /// page's question's page is one the caller's chat holds, and the note
+  /// it's from, `--from`, one of the page's, copied in as its thread's
+  /// first. Returns its row to write, opened now, and that note.
+  ///
+  /// Throws [AgentException]: `invalid` for a page another chat holds, or
+  /// one its agent dropped; `notFound` for no page on its topic, or a note
+  /// that is no note on it.
+  Future<({Decision draft, Map<String, Object?>? copied})> _pinned(
+    _Caller caller,
+    _Asked asked,
+  ) async {
+    final topic = asked.draft.topic;
+    Map<String, Object?>? copied;
+    if (isOnPage(asked.draft) || asked.from != null) {
+      await _read.future;
+      final page = pages._heldBy(caller, topic);
+      if (asked.from case final from?) {
+        final id = PageService._bareId(topic, from);
+        copied = (await pages._threadOf(page))
+            .where((entry) => entry['kind'] == 'note' && entry['id'] == id)
+            .firstOrNull;
+        if (copied == null) throw _notFound('$topic has no note $from');
       }
-      return _open(
-        Decision(
-          projectId: caller.projectId,
-          topic: topic,
-          code: '',
-          chatId: caller.chatId,
-          state: waits ? DecisionState.waiting : DecisionState.notBlocking,
-          kind: kind,
-          checkAnswer: answers,
-          latestVersion: 1,
-          goesOnWith: goesOnWith,
-          folder: '',
-          openedAt: _now().toUtc(),
-          pageAt: at,
-          pageOn: on,
-          fromNote: copied?['id'] as String?,
-        ),
-        markdown,
-        code,
-        copied: copied,
-      );
-    });
-    final line = '${_idOf(row)} · ${_openedState(row)}';
-    return kind == DecisionKind.check ? line : '$line · v${row.latestVersion}';
+    }
+    return (
+      draft: asked.draft.copyWith(
+        openedAt: _now().toUtc(),
+        fromNote: copied?['id'] as String?,
+      ),
+      copied: copied,
+    );
+  }
+
+  /// Opens [asked] for [caller], in a write, once [_pinned] checked it.
+  Future<Decision> _openAsked(_Caller caller, _Asked asked) async {
+    final pinned = await _pinned(caller, asked);
+    return _open(
+      pinned.draft,
+      asked.markdown,
+      asked.code,
+      copied: pinned.copied,
+      addresses: asked.addresses,
+    );
   }
 
   /// Opens the server's own check in chat [chatId] (S146; AutoResume), in
@@ -642,12 +718,14 @@ final class DecisionService {
       final asked = askedDecisions(input);
       final ids = <String>[];
       for (final decision in asked) {
+        // Claude's labels stay as it wrote them (quiet.md).
         final line = await open(
           token,
           topic: decision.topic,
           kind: decision.kind,
           waits: true,
           markdown: decision.markdown,
+          addresses: false,
         );
         ids.add(line.split(' · ').first);
       }
@@ -669,12 +747,35 @@ final class DecisionService {
   /// references' [lines] before it, and the page's note [copied] as its
   /// thread's first note, already given, its images with it (S84), the
   /// chat's that holds the page and so the question, under the topic's
-  /// next code; then its row, and tells the watchers.
+  /// next code; then its row ([_written]), and tells the watchers
+  /// ([_announced]).
   Future<Decision> _open(
     Decision draft,
     String markdown,
     List<DecisionCode> lines, {
     Map<String, Object?>? copied,
+    bool addresses = false,
+  }) async => _announced(
+    await _written(
+      draft,
+      markdown,
+      lines,
+      copied: copied,
+      addresses: addresses,
+    ),
+  );
+
+  /// Writes [draft] as [_open] does, its folder, then its row, and tells no
+  /// one of it: a page's publish (S181) tells of its question once its
+  /// version is written too ([_announced]), and takes it back when that
+  /// fails ([_unwritten]). With [addresses], its folder holds
+  /// [_addressesMark] first. Returns its row.
+  Future<Decision> _written(
+    Decision draft,
+    String markdown,
+    List<DecisionCode> lines, {
+    Map<String, Object?>? copied,
+    bool addresses = false,
   }) async {
     await _read.future;
     final prefix = draft.kind == DecisionKind.check ? 'c' : 'p';
@@ -682,6 +783,11 @@ final class DecisionService {
     final code = '$prefix${await _lastNumber(draft, prefix, topicFolder) + 1}';
     final folder = '$topicFolder/$code';
     await Directory('$directory/$folder').create(recursive: true);
+    // Its options name their states from v1 on (S181).
+    if (addresses) {
+      await _writeOnce('$directory/$folder/$_addressesMark', '');
+    }
+    _addressed[folder] = addresses;
     await _writeCode('$directory/$folder', 1, lines);
     await _writeOnce('$directory/$folder/v1.md', markdown);
     if (copied != null) {
@@ -700,7 +806,7 @@ final class DecisionService {
         '${jsonEncode(note)}\n',
       );
     }
-    final inserted = await withSession(
+    return withSession(
       (session) => Decision.db.insertRow(
         session,
         draft.copyWith(
@@ -710,12 +816,36 @@ final class DecisionService {
         ),
       ),
     );
-    _lastNoted[inserted.id!] = copied == null ? 0 : 1;
+  }
+
+  /// Keeps [inserted], a decision [_written] wrote, and tells the watchers
+  /// of it, its chat its card. Returns its row.
+  Future<Decision> _announced(Decision inserted) async {
+    _lastNoted[inserted.id!] = inserted.watchedUpTo;
     final row = await _told(inserted);
     if (_cardOf(row) case final card?) _tellChat(row, card);
     // A decision or a check that opens is news for its chat (S89).
     agents?.news(row.chatId, row.openedAt);
     return row;
+  }
+
+  /// Takes back [inserted], a decision [_written] wrote and told no one of,
+  /// as a page's publish that failed after it does (S181): its row, then
+  /// its folder, so that its code is the topic's next again. What can't be
+  /// taken back is logged: a row left reads as opened once the server
+  /// starts again.
+  Future<void> _unwritten(Decision inserted) async {
+    try {
+      await withSession(
+        (session) => Decision.db.deleteRow(session, inserted),
+      );
+      await Directory(
+        '$directory/${inserted.folder}',
+      ).delete(recursive: true);
+      _addressed.remove(inserted.folder);
+    } on Object catch (error) {
+      _log('${_idOf(inserted)} could not be taken back: $error');
+    }
   }
 
   /// The highest number [prefix]'s codes took in [draft]'s topic, by its
@@ -930,15 +1060,21 @@ final class DecisionService {
     final caller = await _callerOf(token);
     return _write(() async {
       final row = _openRowOf(caller, id);
+      final addresses = await _hasAddresses(row);
       final patched = patchedDecision(
         await _versionOf(row, row.latestVersion),
         row.kind,
         block,
         markdown,
+        addresses: addresses,
       );
       final kept = await _codeOf(row, row.latestVersion) ?? const [];
       final code = [
-        for (final written in decisionBlocks(patched, row.kind).skip(1))
+        for (final written in decisionBlocks(
+          patched,
+          row.kind,
+          addresses: addresses,
+        ).skip(1))
           if (written.id == block)
             ...await codeLinesOf(written, caller.folder)
           else
@@ -3200,9 +3336,31 @@ final class DecisionService {
     );
   }
 
-  /// [row]'s version [version], in blocks.
+  /// [row]'s version [version], in blocks, read with its options' addresses
+  /// when it has them ([_hasAddresses]).
   Future<List<DecisionBlock>> _blocksOf(Decision row, int version) async =>
-      decisionBlocks(await _versionOf(row, version), row.kind);
+      decisionBlocks(
+        await _versionOf(row, version),
+        row.kind,
+        addresses: await _hasAddresses(row),
+      );
+
+  /// The file the folder of a decision its agent opens from S181 on holds,
+  /// written before its v1.md: its options' headings name the page's states
+  /// they're drawn in, their addresses (decisionBlocks). The others', one
+  /// from before, Claude's asks and the server's own checks, read as they
+  /// always did.
+  static const _addressesMark = 'addresses';
+
+  /// Whether each decision's folder, by its path from the data directory,
+  /// holds [_addressesMark], as read once.
+  final _addressed = <String, bool>{};
+
+  /// Whether [row]'s options name their states ([_addressesMark]).
+  Future<bool> _hasAddresses(Decision row) async =>
+      _addressed[row.folder] ??= await File(
+        '$directory/${row.folder}/$_addressesMark',
+      ).exists();
 
   /// The lines of [row]'s version [version]'s code references, as written
   /// with it; null for a version written before they were kept.
@@ -3288,6 +3446,19 @@ final class DecisionService {
 /// A caller of the CLI: its chat, its project and folder, and whether
 /// it's a member, whose questions go to its coordinator (S55).
 typedef _Caller = ({int chatId, int projectId, String folder, bool member});
+
+/// A decision as [DecisionService.open] takes it, checked before it's
+/// written ([DecisionService._asked]): its row to write, but its code, its
+/// folder, its time and the note it's from; its v1 [markdown]; the lines of
+/// its code references; the page's note it's from, as `--from` gave it; and
+/// whether its options name their states (S181).
+typedef _Asked = ({
+  Decision draft,
+  String markdown,
+  List<DecisionCode> code,
+  String? from,
+  bool addresses,
+});
 
 /// [read] of each of [rows], in their order, [_readsAtOnce] under way at a
 /// time. Read one after another, a page of a chat of many decisions and

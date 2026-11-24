@@ -463,4 +463,36 @@ void main() {
       );
     },
   );
+
+  test(
+    'Given a call whose options Claude labels "Explicit heading {#overview}" and "Use \\{#overview}", '
+    'when its decisions are made, '
+    'then each option is titled with its label as written, naming no state.',
+    () {
+      final input = jsonEncode({
+        'questions': [
+          {
+            'question': 'Which heading syntax?',
+            'options': [
+              {'label': 'Explicit heading {#overview}'},
+              {'label': r'Use \{#overview}'},
+            ],
+          },
+        ],
+      });
+
+      final decision = askedDecisions(input).single;
+
+      expect(
+        [
+          for (final block in decisionBlocks(
+            decision.markdown,
+            decision.kind,
+          ).skip(2))
+            (block.title, block.address),
+        ],
+        [('Explicit heading {#overview}', null), (r'Use \{#overview}', null)],
+      );
+    },
+  );
 }

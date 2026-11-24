@@ -21,6 +21,7 @@ abstract class DecisionBlock
     this.title,
     required this.text,
     required this.recommended,
+    this.address,
   });
 
   factory DecisionBlock({
@@ -28,6 +29,7 @@ abstract class DecisionBlock
     String? title,
     required String text,
     required bool recommended,
+    String? address,
   }) = _DecisionBlockImpl;
 
   factory DecisionBlock.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -38,6 +40,7 @@ abstract class DecisionBlock
       recommended: _isc.BoolJsonExtension.fromJson(
         jsonSerialization['recommended'],
       ),
+      address: jsonSerialization['address'] as String?,
     );
   }
 
@@ -58,6 +61,12 @@ abstract class DecisionBlock
   /// shown as a tag, never preselected.
   bool recommended;
 
+  /// An option's address (S181; decisions.md, A page is published with its
+  /// decision): the page's state the option is drawn in, `{#a-optb}` on
+  /// its heading, kept as written in its braces, as `#a-optb`; null for
+  /// `q` and `ctx`, an option with nothing to draw, and a server before it.
+  String? address;
+
   /// Returns a shallow copy of this [DecisionBlock]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -66,6 +75,7 @@ abstract class DecisionBlock
     String? title,
     String? text,
     bool? recommended,
+    String? address,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -75,6 +85,7 @@ abstract class DecisionBlock
       if (title != null) 'title': title,
       'text': text,
       'recommended': recommended,
+      if (address != null) 'address': address,
     };
   }
 
@@ -86,6 +97,7 @@ abstract class DecisionBlock
       if (title != null) 'title': title,
       'text': text,
       'recommended': recommended,
+      if (address != null) 'address': address,
     };
   }
 
@@ -103,11 +115,13 @@ class _DecisionBlockImpl extends DecisionBlock {
     String? title,
     required String text,
     required bool recommended,
+    String? address,
   }) : super._(
          id: id,
          title: title,
          text: text,
          recommended: recommended,
+         address: address,
        );
 
   /// Returns a shallow copy of this [DecisionBlock]
@@ -119,12 +133,14 @@ class _DecisionBlockImpl extends DecisionBlock {
     Object? title = _Undefined,
     String? text,
     bool? recommended,
+    Object? address = _Undefined,
   }) {
     return DecisionBlock(
       id: id ?? this.id,
       title: title is String? ? title : this.title,
       text: text ?? this.text,
       recommended: recommended ?? this.recommended,
+      address: address is String? ? address : this.address,
     );
   }
 }

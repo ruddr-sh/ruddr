@@ -414,16 +414,60 @@ final class PageService {
   /// with each answered note left open by words its agent hasn't had, and
   /// the files the page names that weren't there.
   ///
+  /// With [decision], `--decision`'s Markdown, the version is published
+  /// with its question (S181; decisions.md, A page is published with its
+  /// decision): a decision of the page's topic, of [several] choices or
+  /// one, that waits for you, pinned to the page as `ruddr decision open`
+  /// pins one, at [pageAt], on [pageOn], from [fromNote]. Both or neither,
+  /// in one write: the question is written first, and the version's entry
+  /// names it; no one is told of it until that entry is written, and a
+  /// failure to write it takes the question back. So no read of the page
+  /// finds the version without its question, or the question without its
+  /// version, and one that can't open publishes no version.
+  ///
   /// Throws [AgentException]: `unauthorized` as [open]; `invalid` for a
   /// page another chat holds, or a note that isn't on it; `notFound` for
-  /// no page on the topic, or its file gone from the caller's folder.
+  /// no page on the topic, or its file gone from the caller's folder. With
+  /// [decision], as `ruddr decision open` throws for its Markdown and its
+  /// pins, and `invalid` for a question with no pin; without it, `invalid`
+  /// for a pin or [several].
   Future<String> publish(
     String token, {
     required String topic,
     List<String> answers = const [],
+    String? decision,
+    bool several = false,
+    String? pageAt,
+    String? pageOn,
+    String? fromNote,
   }) async {
     final caller = await _decisions._callerOf(token);
     final root = await _rootOf(caller.folder);
+    final pins = [pageAt, pageOn, fromNote].map(DecisionService._pinOf);
+    if (decision == null && (several || pins.nonNulls.isNotEmpty)) {
+      throw DecisionService._invalid(
+        '--at, --on, --from and --several are a question\'s: publish it '
+        'with --decision <file>',
+      );
+    }
+    if (decision != null && pins.nonNulls.isEmpty) {
+      throw DecisionService._invalid(
+        'a page\'s question is pinned to the state that draws it: give '
+        '--at, --on or --from',
+      );
+    }
+    final asked = decision == null
+        ? null
+        : await _decisions._asked(
+            caller,
+            topic: topic,
+            kind: several ? DecisionKind.several : DecisionKind.one,
+            waits: true,
+            markdown: decision,
+            pageAt: pageAt,
+            pageOn: pageOn,
+            fromNote: fromNote,
+          );
     return _decisions._write(() async {
       final row = _heldBy(caller, topic);
       if (row.kind == PageKind.review) {
@@ -444,12 +488,28 @@ final class PageService {
       if (!await File('$root/${row.file}').exists()) {
         throw DecisionService._notFound('no file ${row.file} in your folder');
       }
+      final pinned = asked == null
+          ? null
+          : await _decisions._pinned(caller, asked);
       final version = await _snapshot(
         root: root,
         path: row.file,
         folder: row.folder,
         number: await _nextVersion(row.folder, row.latestVersion),
       );
+      // Its question is written before the version is published, and no
+      // one is told of it until the version's entry is: a version written
+      // whole but never published is none (_nextVersion), and a question
+      // written for a version that wasn't is taken back.
+      final opened = pinned == null
+          ? null
+          : await _decisions._written(
+              pinned.draft,
+              asked!.markdown,
+              asked.code,
+              copied: pinned.copied,
+              addresses: asked.addresses,
+            );
       _picture(row.folder, version.version, row.file);
       final since = _lastVersionAt(thread) ?? row.openedAt;
       final questions = [
@@ -458,15 +518,23 @@ final class PageService {
               question.openedAt != null &&
               question.openedAt!.isAfter(since))
             question.code,
+        ?opened?.code,
       ];
-      final entry = await _addToThread(row, {
-        'kind': 'version',
-        'version': version.version,
-        'answers': answered,
-        'questions': questions,
-        'missing': version.missing,
-        'upTo': row.watchedUpTo,
-      });
+      final PageEntry entry;
+      try {
+        entry = await _addToThread(row, {
+          'kind': 'version',
+          'version': version.version,
+          'answers': answered,
+          'questions': questions,
+          'missing': version.missing,
+          'upTo': row.watchedUpTo,
+        });
+      } on Object {
+        if (opened != null) await _decisions._unwritten(opened);
+        rethrow;
+      }
+      if (opened != null) await _decisions._announced(opened);
       final published = await _update(
         row.copyWith(latestVersion: version.version),
         (t) => [t.latestVersion],

@@ -19,17 +19,48 @@ final class PageCommand extends RuddrFamily {
         args.value('topic')!,
       ),
     );
+    // --decision publishes the version with its question (S181), read
+    // from the file it names, pinned as `decision open --at` pins one, in a
+    // call of its own, so a publish with none sends what it always has;
+    // --answers takes the notes up to the next option.
     action(
       'publish',
-      const ArgumentShape(
-        positional: ['topic'],
-        options: {'answers': CliOption.remainder},
+      ArgumentShape(
+        positional: const ['topic'],
+        options: const {
+          'answers': CliOption.names,
+          'decision': CliOption.value,
+          'at': CliOption.value,
+          'on': CliOption.value,
+          'from': CliOption.value,
+          'several': CliOption.flag,
+        },
+        validate: (raw, args) => requireArguments(
+          args.names('answers')?.isEmpty != true &&
+              (args.value('decision') != null ||
+                  (args.value('at') == null &&
+                      args.value('on') == null &&
+                      args.value('from') == null &&
+                      !args.flag('several'))),
+        ),
       ),
-      (client, token, args) => client.pages.publish(
-        token,
-        args[0],
-        args.names('answers') ?? const [],
-      ),
+      (client, token, args) async => switch (args.value('decision')) {
+        null => client.pages.publish(
+          token,
+          args[0],
+          args.names('answers') ?? const [],
+        ),
+        final file => client.pages.publishWithDecision(
+          token,
+          args[0],
+          args.names('answers') ?? const [],
+          await context.textOf(file),
+          several: args.flag('several'),
+          pageAt: args.value('at'),
+          pageOn: args.value('on'),
+          fromNote: args.value('from'),
+        ),
+      },
     );
     action(
       'drop',
