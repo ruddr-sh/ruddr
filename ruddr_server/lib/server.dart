@@ -664,6 +664,9 @@ Future<Serverpod> run(List<String> args) async {
     // Files' notes on lines move with their folder (S132).
     threads: threads,
     git: git,
+    // Files' reads of the project's folder are dropped as it moves, and
+    // read again there (S185).
+    folderMoved: RuddrServices.files.moved,
     log: (message) => stderr.writeln('projects: $message'),
   );
   // Delete: each service forgets the chat (S101).

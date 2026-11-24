@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 
 import '../agents/agent_service.dart';
+import '../keyed_reads.dart';
 import '../decisions/code_lines.dart' show linesIn;
 import '../decisions/ref_follow.dart';
 import '../generated/protocol.dart';
@@ -114,9 +115,21 @@ final class FilesService {
   /// Each worktree's files as kept (S148), by its full path.
   final _kept = <String, _KeptTree>{};
 
-  /// Each project's repository's worktrees as last listed, by its id.
+  /// Each project's repository's worktrees as last listed, by its id: by
+  /// the newest listing begun ([_listing]), let go as a rename moves the
+  /// project ([moved]).
   final _listedBy =
       <int, List<({String path, String? branch, String? head})>>{};
+
+  /// Each project's listings of its worktrees, by its id, the newest alone
+  /// kept as its last (S185; SPEC §12.5).
+  final _listings = KeyedReads<int, Null>((_) => null);
+
+  /// Each project's reads that answer what its worktrees are, by its id
+  /// ([worktrees]), or which one a call names ([_worktreeOf]): a rename
+  /// drops them as it moves the project's folder ([moved]), and each is
+  /// read again, whole, where the project is now (S185; SPEC §12.5).
+  final _answers = KeyedReads<int, Null>((_) => null);
 
   /// Whether each worktree is in a folder the working tree around it
   /// ignores, by its full path, as first found.
@@ -155,10 +168,14 @@ final class FilesService {
   ///
   /// Throws [AgentException]: `notFound` for no such project; `invalid`
   /// when git can't list them.
-  Future<List<FilesWorktree>> worktrees(int projectId) async {
+  Future<List<FilesWorktree>> worktrees(int projectId) =>
+      _answered(projectId, () => _worktreesNow(projectId));
+
+  /// Project [projectId]'s worktrees, as [worktrees] reads them.
+  Future<List<FilesWorktree>> _worktreesNow(int projectId) async {
     final project = await _projectOf(projectId);
     if (project.gitDir == null) return const [];
-    final listed = _listedBy[projectId] = await _listed(project);
+    final listed = await _listing(projectId, project);
     final paths = [for (final each in listed) each.path];
     final work = await _workIn(projectId, paths);
     final main = paths.first;
@@ -757,7 +774,7 @@ final class FilesService {
       path,
       hash,
       symbols: false,
-      read: () {
+      read: (_) {
         reading = true;
         return _asking(
           top,
@@ -885,6 +902,58 @@ final class FilesService {
     return project;
   }
 
+  /// Project [projectId]'s worktrees, listed now ([_listed]): kept as its
+  /// last listing ([_listedBy]) only while it's the newest begun, so an
+  /// older one that ends after it answers its own asker and keeps none,
+  /// nor one a rename dropped ([moved]).
+  ///
+  /// Throws [AgentException] `invalid` when git can't list them.
+  Future<List<({String path, String? branch, String? head})>> _listing(
+    int projectId,
+    Project project,
+  ) async {
+    final read = _listings.begin(projectId, at: null, newest: true);
+    try {
+      final listed = await _listed(project);
+      if (read.lands) _listedBy[projectId] = listed;
+      return listed;
+    } finally {
+      read.end();
+    }
+  }
+
+  /// Project [projectId]'s folder moved, as its rename names its new one,
+  /// or its old one again as the rename is taken back (S185;
+  /// ProjectRenames' `folderMoved`): its reads under way are dropped, each
+  /// read again where it is now, and its last listing let go.
+  void moved(int projectId) {
+    _answers.drop(projectId);
+    _listings.drop(projectId);
+    _listedBy.remove(projectId);
+  }
+
+  /// What [read] answers of project [projectId]'s worktrees, one read of
+  /// [_answers] begun before it and asked whether it lands as it answers,
+  /// what it throws too: one a rename dropped is read again, whole, where
+  /// the project is now (S185).
+  Future<T> _answered<T>(int projectId, Future<T> Function() read) async {
+    while (true) {
+      final reading = _answers.begin(projectId, at: null);
+      try {
+        final T answer;
+        try {
+          answer = await read();
+        } on Object {
+          if (reading.lands) rethrow;
+          continue;
+        }
+        if (reading.lands) return answer;
+      } finally {
+        reading.end();
+      }
+    }
+  }
+
   /// [project]'s repository's worktrees, its main one first, then the
   /// others by their paths.
   ///
@@ -912,7 +981,10 @@ final class FilesService {
   /// Throws [AgentException]: `notFound` for no such project; `invalid`
   /// for a worktree not its repository's.
   Future<String> _worktreeOf(int projectId, String worktree) async {
-    final top = await _listedOf(projectId, worktree);
+    final top = await _answered(
+      projectId,
+      () => _listedOf(projectId, worktree),
+    );
     // Asked of now: its quiet starts again, unless a call has its servers.
     if (!_busy.containsKey(top)) _quietFrom(top);
     return top;
@@ -929,7 +1001,7 @@ final class FilesService {
     for (final each in _listedBy[projectId] ?? const []) {
       if (each.path == worktree) return each.path;
     }
-    final listed = _listedBy[projectId] = await _listed(project);
+    final listed = await _listing(projectId, project);
     for (final each in listed) {
       if (each.path == worktree) return each.path;
     }

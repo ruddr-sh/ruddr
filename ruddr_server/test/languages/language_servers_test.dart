@@ -367,7 +367,7 @@ void main() {
         folder,
         'a.sled',
         version,
-        read: () => pool.asking<CodeRead?>(
+        read: (_) => pool.asking<CodeRead?>(
           folder,
           'a.sled',
           (server) => server.reading(
@@ -452,6 +452,86 @@ void main() {
           await codeAt('v1');
 
           expect(reads(), 1);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the pool of sled, and a.sled\'s code at v1 asked in folder one by an asker current as it asks, its read held before its server\'s turn,',
+    () {
+      late HeldServers servers;
+      late LanguageServers pool;
+      late Completer<void> turn;
+      late bool firstCurrent;
+      late Future<CodeRead?> first;
+
+      setUp(() {
+        servers = HeldServers();
+        pool = LanguageServers(languages: sled, serve: servers.serve);
+        addTearDown(pool.close);
+        turn = Completer<void>();
+        firstCurrent = true;
+        first = pool.codeOf(
+          'one',
+          'a.sled',
+          'v1',
+          current: () => firstCurrent,
+          read: (current) async {
+            await turn.future;
+            return pool.asking<CodeRead?>(
+              'one',
+              'a.sled',
+              (server) => server.reading(
+                'file://one/a.sled',
+                'fn brake() {}\n',
+                () async => (
+                  tokens: await server.tokensOf('file://one/a.sled'),
+                  symbols: const <CodeSymbol>[],
+                ),
+                current: current,
+              ),
+              holder: 'chat:1',
+            );
+          },
+        );
+      });
+
+      test(
+        'when that asker moves on, another asker current asks the same code, and the server\'s turn comes, '
+        'then the other\'s code has its tokens, read once: a read is current while any of its askers is.',
+        () async {
+          firstCurrent = false;
+          final second = pool.codeOf(
+            'one',
+            'a.sled',
+            'v1',
+            current: () => true,
+            read: (_) => throw StateError('a.sled read again'),
+          );
+          turn.complete();
+          final code = await second;
+          await first;
+
+          expect(
+            [code?.tokens.length, servers.made.single.reads],
+            [
+              1,
+              ['file://one/a.sled'],
+            ],
+          );
+        },
+      );
+
+      test(
+        'when that asker moves on and the server\'s turn comes, none other asking, '
+        'then it answers none, its server reading nothing.',
+        () async {
+          firstCurrent = false;
+          turn.complete();
+          final code = await first;
+
+          expect([code, servers.made.single.reads], [null, isEmpty]);
         },
       );
     },

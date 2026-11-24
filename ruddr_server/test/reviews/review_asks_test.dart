@@ -545,6 +545,100 @@ void main() {
             });
           },
         );
+
+        test(
+          'when the app asks a tip on "slow" at the head, held by its server once asked, a commit making "slow" return "worn" lands and a device is told it, and the gate opens, '
+          'then the tip answers none: the head it was asked at moved before its server answered (S185).',
+          () async {
+            final tipping = endpoints.reviews.hover(
+              sessionBuilder,
+              pageId,
+              'lib/sled.sled',
+              ReviewSide.head,
+              2,
+              9,
+            );
+            await until(
+              () => serverLines(
+                log,
+              ).any((line) => line.startsWith('held hover ')),
+            );
+            final following = await followedThrough(
+              endpoints,
+              sessionBuilder,
+              pageId,
+            );
+            final worn = await commitChanges(
+              repository,
+              'fix: Wear the brakes',
+              branch: 'bleed',
+              at: '2026-11-15T10:00:00Z',
+              files: {'lib/sled.sled': sledReturning('"worn"')},
+            );
+            await until(
+              () => following.any(
+                (event) =>
+                    event.kind == ReviewEventKind.head &&
+                    event.view!.head == worn,
+              ),
+              within: const Duration(seconds: 30),
+            );
+            await File(gate).writeAsString('');
+            final tip = await tipping;
+
+            expect(tip, isNull);
+          },
+        );
+
+        test(
+          'when the app reads a tip on "slow" ahead at the head, held by its server once asked, and a commit making "slow" return "worn" lands and a device is told it, '
+          'then the tip answers none, its server told to cancel it before the gate opens (S185).',
+          () async {
+            final reading = endpoints.reviews.hover(
+              sessionBuilder,
+              pageId,
+              'lib/sled.sled',
+              ReviewSide.head,
+              2,
+              9,
+              ahead: true,
+            );
+            await until(
+              () => serverLines(
+                log,
+              ).any((line) => line.startsWith('held hover ')),
+            );
+            final following = await followedThrough(
+              endpoints,
+              sessionBuilder,
+              pageId,
+            );
+            final worn = await commitChanges(
+              repository,
+              'fix: Wear the brakes',
+              branch: 'bleed',
+              at: '2026-11-15T10:00:00Z',
+              files: {'lib/sled.sled': sledReturning('"worn"')},
+            );
+            await until(
+              () => following.any(
+                (event) =>
+                    event.kind == ReviewEventKind.head &&
+                    event.view!.head == worn,
+              ),
+              within: const Duration(seconds: 30),
+            );
+            final tip = await reading;
+            await until(
+              () => serverLines(log).any((line) => line.startsWith('cancel ')),
+            );
+            final cancels = serverLines(
+              log,
+            ).where((line) => line.startsWith('cancel ')).length;
+
+            expect([tip, cancels], [null, 1]);
+          },
+        );
       },
     );
 
@@ -599,6 +693,7 @@ void main() {
           () {
             late String sledUri;
             late String? tip;
+            late ReviewCode? code;
             late List<String> lines;
 
             setUpAll(() async {
@@ -641,7 +736,7 @@ void main() {
               );
               await File(gate).writeAsString('');
               tip = await tipping;
-              await holding;
+              code = await holding;
               lines = serverLines(log);
             });
 
@@ -649,6 +744,13 @@ void main() {
               'then the tip answers none: the head it was asked at moved as it waited.',
               () {
                 expect(tip, isNull);
+              },
+            );
+
+            test(
+              'then lib/held.sled\'s code answers none: the head it was read at moved as it waited (S185).',
+              () {
+                expect(code, isNull);
               },
             );
 
@@ -836,6 +938,101 @@ void main() {
                 expect((definitionAnswered, places.length), (true, 0));
               },
             );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the review of the branch "bleed", whose commit "feat: Bleed the brakes" makes "slow" in lib/sled.sled return "bled" rather than 1 and adds lib/held.sled, which returns HOLD, its base not exported yet, '
+      'and sled served by the fake server, which holds the tokens of a text holding HOLD until the gate is there, and a device following it,',
+      () {
+        late String log;
+        late String gate;
+        late int pageId;
+        late List<ReviewEvent> following;
+
+        setUpAll(() async {
+          final scratch = await Directory.systemTemp.createTemp('sled.');
+          addTearDown(() => scratch.delete(recursive: true));
+          log = '${scratch.path}/server.log';
+          gate = '${scratch.path}/gate';
+          addTearDown(() => File(gate).writeAsString(''));
+          final world = await DecisionWorld.start(
+            sessionBuilder,
+            languages: Languages([
+              sledLanguage(log, tokensHeld: (text: 'HOLD', gate: gate)),
+            ]),
+          );
+          RuddrServices.decisions = world.decisions;
+          addTearDown(() => RuddrServices.decisions = null);
+          (:pageId, repository: _) = await branchReview(
+            world,
+            branch: 'bleed',
+            message: 'feat: Bleed the brakes',
+            base: {'lib/sled.sled': sledReturning('1')},
+            head: {
+              'lib/sled.sled': sledReturning('"bled"'),
+              'lib/held.sled': heldSled,
+            },
+          );
+          following = await followedThrough(endpoints, sessionBuilder, pageId);
+        });
+
+        group(
+          'when the app shows lib/held.sled, its code read with the base not exported and its tokens held, a tip on "slow" is asked at the base, which exports it, '
+          'and the device is told the base exported, the gate opens, and the app shows lib/held.sled again,',
+          () {
+            late ReviewCode? held;
+            late ReviewCode? again;
+
+            setUpAll(() async {
+              final holding = endpoints.reviews.code(
+                sessionBuilder,
+                pageId,
+                'lib/held.sled',
+              );
+              await until(
+                () => serverLines(
+                  log,
+                ).any((line) => line.startsWith('held tokens ')),
+              );
+              final tipping = endpoints.reviews.hover(
+                sessionBuilder,
+                pageId,
+                'lib/sled.sled',
+                ReviewSide.base,
+                2,
+                9,
+              );
+              await until(
+                () => following.any(
+                  (event) =>
+                      event.kind == ReviewEventKind.state &&
+                      (event.state!.resolvedBases ?? const []).isNotEmpty,
+                ),
+                within: const Duration(seconds: 30),
+              );
+              await File(gate).writeAsString('');
+              held = await holding;
+              await tipping;
+              again = await endpoints.reviews.code(
+                sessionBuilder,
+                pageId,
+                'lib/held.sled',
+              );
+            });
+
+            test(
+              'then the held code answers none: its base was exported as it read, its one check of it moved (S161, S185).',
+              () {
+                expect(held, isNull);
+              },
+            );
+
+            test('then the code read again says its base resolved.', () {
+              expect(again?.baseResolved, isTrue);
+            });
           },
         );
       },

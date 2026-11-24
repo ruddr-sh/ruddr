@@ -107,9 +107,38 @@ final class ReviewService {
   /// from git once (S172).
   late final _texts = BlobTexts(_git);
 
-  /// Each review's newest read-ahead (S172; [definition], [hover]), by its
-  /// page's id: a newer one cancels it.
-  final _aheads = <int, LspCancel>{};
+  /// Each review's read-aheads (S172; [definition], [hover]), by its
+  /// page's id, its newest alone landing: a newer one drops the one before
+  /// it (S185; [_askAhead]).
+  final _aheads = KeyedReads<int, Null>((_) => null);
+
+  /// Each read of a review's folder's code ([code]), by the review's page's
+  /// id and the folder's key, at its base and head and whether that base
+  /// was exported as the read began, S161's one check of it (rule A): a
+  /// read whose folder moved to another base or head, or whose base was
+  /// exported meanwhile, lands none (S185).
+  late final _codeReads = KeyedReads<(int, String), _CodeAt?>(
+    (key) => switch (_sourceNow(key.$1, key.$2)) {
+      final now? => (
+        base: now.base,
+        head: now.at,
+        exported: _baseExported(key.$1, now),
+      ),
+      null => null,
+    },
+  );
+
+  /// Each other read of a review's folder's files, its lines and its asks
+  /// ([lines], [definition], [hover], [usages], [implementations]), by the
+  /// review's page's id and the folder's key, at its base and head: a
+  /// read whose folder moved to another lands none, nor puts its text in
+  /// the folder's language server (S185; 9dee6aef).
+  late final _endReads = KeyedReads<(int, String), _Ends?>(
+    (key) => switch (_sourceNow(key.$1, key.$2)) {
+      final now? => (base: now.base, head: now.at),
+      null => null,
+    },
+  );
 
   /// How many of [get]'s streams follow each review, by its page's id.
   final _viewers = <int, int>{};
@@ -771,42 +800,31 @@ final class ReviewService {
     ),
   );
 
-  /// What [ask] answers of review [pageId], given the read-ahead's cancel
-  /// when [ahead] ([_readAhead]); [none] at once as a newer read-ahead of
-  /// the review cancels it, wherever it is then: reading a text in git,
-  /// waiting for its server's turn or answered there, or reading its
-  /// places' lines. What it still does after goes unanswered.
+  /// What [ask] answers of review [pageId]; with [ahead], a read-ahead
+  /// (S172), as Ctrl+hover asks one, the review's newest ([_aheads]): its
+  /// order is its arrival's, set here, before any wait, and a newer one
+  /// drops it, which answers [none] at once, wherever it is then: reading
+  /// a text in git, waiting for its server's turn or answered there, or
+  /// reading its places' lines. What it still does after goes unanswered,
+  /// its [LspCancel] cancelled with it: one still waiting for its
+  /// server's turn is never asked, and one asked is told to the server to
+  /// cancel ([LspClient.request]). An ask not ahead has none, and drops
+  /// none.
   Future<T> _askAhead<T>(
     int pageId,
     Future<T> Function(LspCancel? cancel) ask, {
     required bool ahead,
     required T none,
   }) {
-    final cancel = _readAhead(pageId, ahead: ahead);
-    final asked = ask(cancel).whenComplete(
-      () => _readAheadEnded(pageId, cancel),
-    );
-    if (cancel == null) return asked;
-    return Future.any([asked, cancel.whenCancelled.then((_) => none)]);
-  }
-
-  /// A read-ahead of review [pageId] when [ahead] (S172), as Ctrl+hover
-  /// asks one: its order is its arrival's, set here, before any wait, and
-  /// it cancels the review's read-ahead before it, which answers none
-  /// ([_askAhead]): one still waiting for its server's turn is never
-  /// asked, and one asked is told to the server to cancel
-  /// ([LspClient.request]). An ask not ahead has none, and cancels none.
-  LspCancel? _readAhead(int pageId, {required bool ahead}) {
-    if (!ahead) return null;
-    _aheads[pageId]?.cancel();
-    return _aheads[pageId] = LspCancel();
-  }
-
-  /// Read-ahead [cancel] of review [pageId] ended, its newest no more.
-  void _readAheadEnded(int pageId, LspCancel? cancel) {
-    if (cancel != null && identical(_aheads[pageId], cancel)) {
-      _aheads.remove(pageId);
-    }
+    if (!ahead) return ask(null);
+    final read = _aheads.begin(pageId, at: null, newest: true);
+    final cancel = LspCancel();
+    final dropped = read.whenDropped.then((_) {
+      cancel.cancel();
+      return none;
+    });
+    final asked = ask(cancel).whenComplete(read.end);
+    return Future.any([asked, dropped]);
   }
 
   /// Where what's declared at [start] of line [line], from 1, of the file
@@ -849,10 +867,11 @@ final class ReviewService {
   );
 
   /// The places [ask] answers of the file at [path] at [side]
-  /// ([_askingAt]), in their order, as the app shows them ([_placeOf]).
-  /// None for a file of no language, one that end doesn't have or one
-  /// that's generated, one [cancel] cancelled, or when its server can't
-  /// answer, logged as no [what].
+  /// ([_askingAt]), in their order, as the app shows them ([_placeOf]),
+  /// their lines read at the ends it was asked at. None for a file of no
+  /// language, one that end doesn't have or one that's generated, one
+  /// [cancel] cancelled, one whose folder moved before its places' lines
+  /// were read, or when its server can't answer, logged as no [what].
   Future<List<ReviewPlace>> _placesAt(
     int pageId,
     String path,
@@ -862,21 +881,29 @@ final class ReviewService {
     LspCancel? cancel,
   }) async {
     try {
-      final asked = await _askingAt(pageId, path, side, ask, cancel: cancel);
-      if (asked == null) return const [];
-      final files = <String, Future<_PlaceFile>>{};
-      final generated = <String, Future<List<ReviewLine>>>{};
-      return [
-        for (final place in asked.answer)
-          ?await _placeOf(
+      return await _askingAt(
             pageId,
-            asked.source,
-            asked.folders,
-            place,
-            files: files,
-            generated: generated,
-          ),
-      ];
+            path,
+            side,
+            ask,
+            cancel: cancel,
+            then: (source, folders, answer) async {
+              final files = <String, Future<_PlaceFile>>{};
+              final generated = <String, Future<List<ReviewLine>>>{};
+              return [
+                for (final place in answer)
+                  ?await _placeOf(
+                    pageId,
+                    source,
+                    folders,
+                    place,
+                    files: files,
+                    generated: generated,
+                  ),
+              ];
+            },
+          ) ??
+          const [];
     } on LspCancelled {
       return const [];
     } on LspException catch (error) {
@@ -900,7 +927,7 @@ final class ReviewService {
     bool ahead = false,
   }) => _askAhead(pageId, ahead: ahead, none: null, (cancel) async {
     try {
-      final asked = await _askingAt(
+      return await _askingAt<String?, String?>(
         pageId,
         path,
         side,
@@ -910,8 +937,8 @@ final class ReviewService {
           cancel: cancel,
         ),
         cancel: cancel,
+        then: (_, _, answer) async => answer,
       );
-      return asked?.answer;
     } on LspCancelled {
       return null;
     } on LspException catch (error) {
@@ -2624,7 +2651,8 @@ final class ReviewService {
   }
 
   /// [file]'s code at both ends of [source], review [pageId]'s folder it's
-  /// in, as [code] reads it.
+  /// in, as [code] reads it: a read of [_codeReads], none once [source]
+  /// moved to another base or head, or its base was exported, as it read.
   Future<ReviewCode?> _codeOf(
     int pageId,
     _Source source,
@@ -2637,63 +2665,78 @@ final class ReviewService {
     const none = (tokens: <CodeToken>[], symbols: <CodeSymbol>[]);
     // The base's state as the read begins, which the response carries as
     // its evidence (S161, rule A): the base is read only once exported.
-    final resolved = await _baseWritten(pageId, source);
-    final atNew = file.status == ReviewFileStatus.removed
-        ? none
-        : await _endCode(
-            pageId,
-            source,
-            ReviewSide.head,
-            local,
-            symbols: true,
-          );
-    final atOld = file.status == ReviewFileStatus.added
-        ? none
-        : resolved
-        ? await _endCode(
-            pageId,
-            source,
-            ReviewSide.base,
-            basePath,
-            symbols: !file.changes.every(adds),
-          )
-        : null;
-    if (!_isNow(pageId, source.key, source.base, source.at)) return null;
-    // An end not read, as while Pause all holds, is no code yet: the app
-    // asks again (S161). An unresolved base is read at no end.
-    if (atNew == null || (resolved && atOld == null)) return null;
-    final head = atNew;
-    final oldComments = _commentLines(atOld?.tokens ?? const []);
-    final newComments = _commentLines(head.tokens);
-    final symbols = <String, String>{};
-    for (final change in file.changes) {
-      final onHead = adds(change);
-      final symbol = onHead || atOld != null
-          ? _symbolOf(
-              change,
-              onHead: onHead,
-              symbols: onHead ? head.symbols : atOld!.symbols,
-              comments: onHead ? newComments : oldComments,
-            )
-          // A base not read: the head's symbol where its lines went.
-          : _innermost(head.symbols, change.newStart, change.newStart)?.name;
-      if (symbol != null) symbols[change.id] = symbol;
-    }
-    return ReviewCode(
-      base: source.base,
-      head: source.at,
-      path: file.path,
-      oldTokens: _tokensIn(atOld?.tokens ?? const [], {
-        for (final change in file.changes)
-          for (final line in change.lines) ?line.oldLine,
-      }),
-      newTokens: _tokensIn(head.tokens, {
-        for (final change in file.changes)
-          for (final line in change.lines) ?line.newLine,
-      }),
-      symbols: symbols,
-      baseResolved: resolved,
+    final read = _codeReads.begin(
+      (pageId, source.key),
+      at: (
+        base: source.base,
+        head: source.at,
+        exported: _baseExported(pageId, source),
+      ),
     );
+    try {
+      final resolved = read.at!.exported;
+      bool current() => read.lands;
+      final atNew = file.status == ReviewFileStatus.removed
+          ? none
+          : await _endCode(
+              pageId,
+              source,
+              ReviewSide.head,
+              local,
+              symbols: true,
+              current: current,
+            );
+      final atOld = file.status == ReviewFileStatus.added
+          ? none
+          : resolved
+          ? await _endCode(
+              pageId,
+              source,
+              ReviewSide.base,
+              basePath,
+              symbols: !file.changes.every(adds),
+              current: current,
+            )
+          : null;
+      if (!read.lands) return null;
+      // An end not read, as while Pause all holds, is no code yet: the app
+      // asks again (S161). An unresolved base is read at no end.
+      if (atNew == null || (resolved && atOld == null)) return null;
+      final head = atNew;
+      final oldComments = _commentLines(atOld?.tokens ?? const []);
+      final newComments = _commentLines(head.tokens);
+      final symbols = <String, String>{};
+      for (final change in file.changes) {
+        final onHead = adds(change);
+        final symbol = onHead || atOld != null
+            ? _symbolOf(
+                change,
+                onHead: onHead,
+                symbols: onHead ? head.symbols : atOld!.symbols,
+                comments: onHead ? newComments : oldComments,
+              )
+            // A base not read: the head's symbol where its lines went.
+            : _innermost(head.symbols, change.newStart, change.newStart)?.name;
+        if (symbol != null) symbols[change.id] = symbol;
+      }
+      return ReviewCode(
+        base: source.base,
+        head: source.at,
+        path: file.path,
+        oldTokens: _tokensIn(atOld?.tokens ?? const [], {
+          for (final change in file.changes)
+            for (final line in change.lines) ?line.oldLine,
+        }),
+        newTokens: _tokensIn(head.tokens, {
+          for (final change in file.changes)
+            for (final line in change.lines) ?line.newLine,
+        }),
+        symbols: symbols,
+        baseResolved: resolved,
+      );
+    } finally {
+      read.end();
+    }
   }
 
   /// The code of the file at [path] in [source], review [pageId]'s folder,
@@ -2703,8 +2746,10 @@ final class ReviewService {
   /// [source]'s folder, a code read of its one queue, the document at its
   /// path in that end's folder holding its text as it's read, and the
   /// working tree's after ([_leftAt]). Null for an end with no such file,
-  /// a base not written yet ([_baseWritten]), or a read [source] left as
-  /// it waited.
+  /// a base not written yet ([_baseExported]), or a read that's [current]
+  /// no more as its text would go in, its keyed read's ([KeyedRead.lands]):
+  /// one the pool shares with another asker's read of the same code is
+  /// current while either is ([LanguageServers.codeOf]).
   ///
   /// Throws [LspException] when its server can't read it, and
   /// [ReviewGitException] when git can't.
@@ -2714,13 +2759,14 @@ final class ReviewService {
     ReviewSide side,
     String path, {
     required bool symbols,
+    required bool Function() current,
   }) async {
     await _keeping[pageId];
     final atBase = side == ReviewSide.base;
     final commit = atBase ? source.base : source.at;
     final String folder;
     if (atBase) {
-      if (!await _baseWritten(pageId, source)) return null;
+      if (!_baseExported(pageId, source)) return null;
       try {
         folder = await _baseFolder(pageId, source, source.base, [path]);
       } on Exception catch (error) {
@@ -2739,7 +2785,8 @@ final class ReviewService {
         path,
         blob,
         symbols: symbols,
-        read: () async {
+        current: current,
+        read: (current) async {
           final read = await _texts.textOf(source.folder, blob);
           if (read == null) return null;
           final uri = Uri.file('$folder/$path').toString();
@@ -2759,7 +2806,7 @@ final class ReviewService {
               ),
               leaving: () =>
                   _leftAt(pageId, source.key, side, path, commit, read),
-              current: () => _isNow(pageId, source.key, source.base, source.at),
+              current: current,
               code: true,
             ),
           );
@@ -2771,9 +2818,12 @@ final class ReviewService {
   }
 
   /// Whether review [pageId]'s folder [source]'s base is written, as a
-  /// definition or a hover there writes it ([_baseFolder]).
-  Future<bool> _baseWritten(int pageId, _Source source) =>
-      Directory('${_baseSlotOf(pageId, source.key)}/${source.base}').exists();
+  /// definition or a hover there writes it ([_baseFolder]): the one check
+  /// of it (S161, rule A), one look at its folder, made where a read asks
+  /// whether it's current ([_codeReads]) as its server takes its text.
+  bool _baseExported(int pageId, _Source source) => Directory(
+    '${_baseSlotOf(pageId, source.key)}/${source.base}',
+  ).existsSync();
 
   /// The base folders under [bases], review [pageId]'s, leave the language
   /// servers ([_baseGone]), as they go.
@@ -3064,7 +3114,13 @@ final class ReviewService {
     if (shown.isNotEmpty &&
         _decisions.languages.of(path) != null &&
         !_generatedAt(pageId, source, path, local, text)) {
-      // Kept by its blob (S161, S172); a base not written yet has none.
+      // Kept by its blob (S161, S172); a base not written yet has none. Its
+      // text goes in its server only while its folder is at the ends it
+      // was taken at; its answer names them.
+      final at = _endReads.begin(
+        (pageId, source.key),
+        at: (base: source.base, head: source.at),
+      );
       try {
         final read = await _endCode(
           pageId,
@@ -3072,6 +3128,7 @@ final class ReviewService {
           side,
           local,
           symbols: false,
+          current: () => at.lands,
         );
         if (read != null) {
           tokens = _tokensIn(read.tokens, {
@@ -3080,6 +3137,8 @@ final class ReviewService {
         }
       } on LspException catch (error) {
         _decisions._log('review $pageId: no tokens in $path: ${error.message}');
+      } finally {
+        at.end();
       }
     }
     return ReviewLines(
@@ -3093,21 +3152,28 @@ final class ReviewService {
     );
   }
 
-  /// What [ask] asks, for [definition], [hover], [usages] and
-  /// [implementations], of the file at [path], a path carrying its folder,
-  /// at [side], its text there ([_textAt]), from memory once read, in its
-  /// server at its path in that end's folder ([_readingAt]), a renamed
-  /// file's base by its old path; with the folder and the folders it was
-  /// read in. Null for a file of no language, one that end doesn't have,
-  /// or a read-ahead [cancel] cancelled.
+  /// What [then] makes of what [ask] asks, for [definition], [hover],
+  /// [usages] and [implementations], of the file at [path], a path
+  /// carrying its folder, at [side], its text there ([_textAt]), from
+  /// memory once read, in its server at its path in that end's folder
+  /// ([_readingAt]), a renamed file's base by its old path; with the folder
+  /// and the folders it was read in. All of it is one read of that folder
+  /// at its base and head ([_endReads]), from its text to what [then]
+  /// reads of its answer, as a definition's lines: one whose folder moved
+  /// meanwhile lands none, and a read-ahead's [cancel] is cancelled as it
+  /// moves, so its server is told to cancel it at once. Null for a file of
+  /// no language, one that end doesn't have, a read-ahead [cancel]
+  /// cancelled, or a folder that moved.
   ///
   /// Throws [LspException] when its server can't answer.
-  Future<({_Source source, _Folders folders, T answer})?> _askingAt<T>(
+  Future<R?> _askingAt<T, R>(
     int pageId,
     String path,
     ReviewSide side,
     Future<T> Function(LanguageServer server, String uri) ask, {
     LspCancel? cancel,
+    required Future<R> Function(_Source source, _Folders folders, T answer)
+    then,
   }) async {
     await _reviewOf(pageId);
     final atBase = side == ReviewSide.base;
@@ -3122,30 +3188,43 @@ final class ReviewService {
     final found = _sourceFor(pageId, named);
     if (found == null) return null;
     final (:source, :local) = found;
-    final String? text;
-    try {
-      text = (await _textAt(
-        source,
-        atBase ? source.base : source.at,
-        local,
-      ))?.text;
-    } on ReviewGitException {
-      return null;
-    }
-    if (text == null) return null;
-    // A generated file's server is never asked about it (S160).
-    if (_generatedAt(pageId, source, named, local, text)) return null;
-    final read = await _readingAt(
-      pageId,
-      source,
-      local,
-      side,
-      text,
-      ask,
-      cancel: cancel,
+    final read = _endReads.begin(
+      (pageId, source.key),
+      at: (base: source.base, head: source.at),
     );
-    if (read == null) return null;
-    return (source: source, folders: read.folders, answer: read.answer);
+    if (cancel != null) {
+      unawaited(read.whenDropped.then((_) => cancel.cancel()));
+    }
+    try {
+      final String? text;
+      try {
+        text = (await _textAt(
+          source,
+          atBase ? source.base : source.at,
+          local,
+        ))?.text;
+      } on ReviewGitException {
+        return null;
+      }
+      if (text == null) return null;
+      // A generated file's server is never asked about it (S160).
+      if (_generatedAt(pageId, source, named, local, text)) return null;
+      final asked = await _readingAt(
+        pageId,
+        source,
+        local,
+        side,
+        text,
+        ask,
+        read: read,
+        cancel: cancel,
+      );
+      if (asked == null) return null;
+      final made = await then(source, asked.folders, asked.answer);
+      return read.lands ? made : null;
+    } finally {
+      read.end();
+    }
   }
 
   /// Whether the file at [path] of review [pageId], a path carrying its
@@ -3179,14 +3258,15 @@ final class ReviewService {
   /// at the base writes its folder first ([_baseFolder]), which its
   /// server serves from then on. Null for a file of no language, while
   /// Pause all holds, a base git can't write, or a [source] no longer its
-  /// folder's, its base or head moved since: what's read at it is never
-  /// put in its servers, whose documents the current one's resolve
-  /// through. That's asked in the document's turn, as its text would go
-  /// in, whatever the read awaited before ([LanguageServer.reading]'s
-  /// `current`); asked first too, the base folder's guard, so a read at a
-  /// base that moved before it began writes none ([_baseFolder]). A
-  /// read-ahead [cancel] cancelled answers null, asked of no server once
-  /// that came first ([LanguageServer.reading]).
+  /// folder's, its base or head moved since, its [read] of [_endReads]
+  /// dropped: what's read at it is never put in its servers, whose
+  /// documents the current one's resolve through, and its answer lands
+  /// none. That's asked in the document's turn, as its text would go in,
+  /// whatever the read awaited before ([LanguageServer.reading]'s
+  /// `current`), and as it's answered; asked first too, the base folder's
+  /// guard, so a read at a base that moved before it began writes none
+  /// ([_baseFolder]). A read-ahead [cancel] cancelled answers null, asked
+  /// of no server once that came first ([LanguageServer.reading]).
   ///
   /// Throws [LspException] when its server can't read it or answer.
   Future<({_Folders folders, T answer})?> _readingAt<T>(
@@ -3196,10 +3276,11 @@ final class ReviewService {
     ReviewSide side,
     String text,
     Future<T> Function(LanguageServer server, String uri) ask, {
+    required KeyedRead<(int, String), _Ends?> read,
     LspCancel? cancel,
   }) async {
     await _keeping[pageId];
-    if (!_isNow(pageId, source.key, source.base, source.at)) return null;
+    if (!read.lands) return null;
     if (cancel?.cancelled ?? false) return null;
     final atBase = side == ReviewSide.base;
     String? written;
@@ -3220,7 +3301,6 @@ final class ReviewService {
         '${atBase ? folders.base : folders.head}/$path',
       ).toString();
       final commit = atBase ? source.base : source.at;
-      var current = true;
       var asked = false;
       final answer = await _asking<T?>(
         pageId,
@@ -3235,22 +3315,15 @@ final class ReviewService {
             return ask(server, uri);
           },
           leaving: () => _leftAt(pageId, source.key, side, path, commit, text),
-          current: () =>
-              current = _isNow(pageId, source.key, source.base, source.at),
+          current: () => read.lands,
           cancel: cancel,
         ),
       );
-      if (!current || !asked || (cancel?.cancelled ?? false)) return null;
+      if (!read.lands || !asked || (cancel?.cancelled ?? false)) return null;
       return (folders: folders, answer: answer as T);
     } finally {
       if (written != null) _leftBase(pageId, source.key, written);
     }
-  }
-
-  /// Whether [base] and [at] are review [pageId]'s folder [key]'s now.
-  bool _isNow(int pageId, String key, String base, String at) {
-    final now = _sourceNow(pageId, key);
-    return now != null && now.base == base && now.at == at;
   }
 
   /// What the document of [path] at [side] of review [pageId]'s folder
@@ -4651,7 +4724,7 @@ final class ReviewService {
     // (S161, rule A).
     final resolvedBases = [
       for (final source in read.sources)
-        if (await _baseWritten(pageId, source)) source.commitKey(source.base),
+        if (_baseExported(pageId, source)) source.commitKey(source.base),
     ];
     final first = read.sources.firstOrNull;
     return ReviewState(
@@ -4906,8 +4979,15 @@ final class ReviewService {
     }
   }
 
-  /// Tells [get]'s streams of review [pageId] [event].
+  /// Tells [get]'s streams of review [pageId] [event], what it is now:
+  /// each read of its folders under way whose base or head moved, or whose
+  /// base was exported, is dropped first, for good (S185; [_codeReads],
+  /// [_endReads]), though it come back to where it was before the read
+  /// ends.
   void _tell(int pageId, ReviewEvent event) {
+    bool its((int, String) key) => key.$1 == pageId;
+    _codeReads.changed(its);
+    _endReads.changed(its);
     if (!_views.isClosed) _views.add((pageId: pageId, event: event));
   }
 
@@ -5264,6 +5344,14 @@ final class _Source {
 /// The folders a review's language servers serve (S116): its head's, a
 /// PR's worktree or the chat's folder, and its base's, written for it.
 typedef _Folders = ({String head, String base});
+
+/// A review's folder's base and head, as a read of its files is for them
+/// ([ReviewService._endReads]).
+typedef _Ends = ({String base, String head});
+
+/// A review's folder's base and head, and whether that base was exported,
+/// as a read of its code is for them ([ReviewService._codeReads]).
+typedef _CodeAt = ({String base, String head, bool exported});
 
 /// How a review's head is followed: a chat's work's folders' refs and
 /// indexes, or a PR's reads, and whether a read waits to run.

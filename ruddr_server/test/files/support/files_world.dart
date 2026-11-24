@@ -53,12 +53,16 @@ final class FilesWorld {
 
   /// Starts the services on a new fake core, a file read in [languages],
   /// its servers made by [serve] when given, on a server in WSL's distro
-  /// [wslDistro], or outside WSL without one.
+  /// [wslDistro], or outside WSL without one; Files runs [git], with
+  /// [gitEnvironment] beside the scratch configuration, as a test's held
+  /// git.
   static Future<FilesWorld> start(
     TestSessionBuilder sessionBuilder, {
     Languages languages = Languages.none,
     LanguageServer Function(Language language, List<String> folders)? serve,
     String? wslDistro,
+    String git = 'git',
+    Map<String, String> gitEnvironment = const {},
   }) async {
     final projects = ProjectService(
       withSession: <T>(action) => action(sessionBuilder.build()),
@@ -107,7 +111,10 @@ final class FilesWorld {
       servers: servers,
       chatWork: chats.transcripts.work,
       wslDistro: wslDistro,
-      git: ReviewGit(environment: scratchGit),
+      git: ReviewGit(
+        git: git,
+        environment: {...scratchGit, ...gitEnvironment},
+      ),
       timer: timers.create,
       log: (line) => world.logLines.add(line),
     );

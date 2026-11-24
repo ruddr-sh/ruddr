@@ -4,6 +4,7 @@ import 'dart:io';
 
 import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
+import '../keyed_reads.dart';
 import '../state/state_service.dart';
 import '../team/member_asks.dart';
 import '../transcripts/adapter.dart';
@@ -68,6 +69,11 @@ final class ChatList {
   /// Each chat's read of its background commands under way, the next one
   /// after it.
   final _backgroundReads = <int, Future<void>>{};
+
+  /// Each chat's reads of its background commands, by its id: one under
+  /// way as its transcript switched, or as the chat went, is dropped and
+  /// shows none (S185; SPEC §12.5), the read after it the new one's.
+  final _commandReads = KeyedReads<int, Null>((_) => null);
   final _tails = <int, ChatTail>{};
 
   /// The chats whose pause is under way, from its request (§21).
@@ -97,8 +103,11 @@ final class ChatList {
   /// Each chat's thread with its news (S94), as the threads told it.
   final _newsThreads = <int, ChatThread>{};
 
-  /// The chats whose session's start is being read now (S95).
-  final _sessionReads = <int>{};
+  /// Each chat's reads of when its session began (S95), by its id, one
+  /// at a time: one under way as its transcript switched, or as the chat
+  /// went, is dropped and writes none (S185; SPEC §12.5), and the new
+  /// one's is read beside it.
+  final _sessionReads = KeyedReads<int, Null>((_) => null);
 
   /// Whether each chat's record is read for its artifacts ([readArtifacts]).
   var _readsArtifacts = false;
@@ -770,7 +779,9 @@ final class ChatList {
         running.clear();
         // Claude's queue is read anew from the new transcript (L103).
         agents.queueLeft(chatId);
-        // The last transcript's go with it.
+        // The last transcript's go with it, and so do its reads under way.
+        _commandReads.drop(chatId);
+        _sessionReads.drop(chatId);
         _background.remove(chatId);
         _setRunning(chatId);
         _readBackground(chatId);
@@ -862,11 +873,16 @@ final class ChatList {
       _,
     ) async {
       if (_closed || !_tails.containsKey(chatId)) return;
-      final commands = await transcripts.backgroundCommands(chatId);
-      // Its agent may have ended, or its transcript moved, meanwhile.
-      if (_closed || !_tails.containsKey(chatId)) return;
-      _background[chatId] = commands;
-      _setRunning(chatId);
+      final read = _commandReads.begin(chatId, at: null);
+      try {
+        final commands = await transcripts.backgroundCommands(chatId);
+        // Its agent may have ended, or its transcript switched, meanwhile.
+        if (_closed || !_tails.containsKey(chatId) || !read.lands) return;
+        _background[chatId] = commands;
+        _setRunning(chatId);
+      } finally {
+        read.end();
+      }
     });
     final tracked = _backgroundReads[chatId] = read.catchError((Object error) {
       _log('could not read chat $chatId\'s background commands: $error');
@@ -910,6 +926,10 @@ final class ChatList {
   /// not told newer; [unlessUnchanged], only when they changed since the
   /// last read.
   Future<void> _summarize(Chat chat, {bool unlessUnchanged = false}) async {
+    // Its session's start is read from the files it takes, a read begun as
+    // it takes them: one switched to another transcript meanwhile, as a
+    // `/clear` switches it, writes none (S185; [_sessionReads]).
+    final session = _sessionReads.begin(chat.id!, at: null);
     try {
       // Its threads' lines are theirs (S94): its latest message is its own.
       final files = transcripts.chatFiles(
@@ -978,35 +998,43 @@ final class ChatList {
         (_running[chat.id!] ??= {})[call.toolCallId ?? call.id] = call;
         _setRunning(chat.id!);
       }
-      await _readSessionSince(chat.id!, files);
+      await _readSessionSince(chat.id!, files: files, taken: session);
     } on Object catch (error) {
       _log('could not read chat ${chat.id}\'s transcripts: $error');
+    } finally {
+      session.end();
     }
   }
 
   /// Puts on [chatId]'s row when its agent's session began (S95), the
-  /// first time its newest transcript tells, read from [files] or its
-  /// transcripts as they are now: one read at a time.
+  /// first time its newest transcript tells, read from its transcripts as
+  /// they are now, or from the [files] a summary took under its [taken]
+  /// read, begun as it took them: one read at a time, but for one whose
+  /// transcript switched as it read ([_sessionReads]), which writes none.
   Future<void> _readSessionSince(
-    int chatId, [
+    int chatId, {
     List<TranscriptFile>? files,
-  ]) async {
-    if (agents.chat(chatId) == null || !_sessionReads.add(chatId)) return;
+    KeyedRead<int, Null>? taken,
+  }) async {
+    if (agents.chat(chatId) == null || _sessionReads.newestOf(chatId) != null) {
+      return;
+    }
+    final read = taken ?? _sessionReads.begin(chatId, at: null, newest: true);
     try {
-      final read =
+      final listed =
           files ??
           transcripts.chatFiles(
             chatId,
             await transcripts.transcriptsOf(chatId),
           );
-      final since = await sessionStart(read);
+      final since = await sessionStart(listed);
       final row = _rows[chatId];
-      if (row == null || _closed) return;
+      if (row == null || _closed || !read.lands) return;
       _update(chatId, row.copyWith(sessionSince: since));
     } on Object catch (error) {
       _log('could not read when chat $chatId\'s session began: $error');
     } finally {
-      _sessionReads.remove(chatId);
+      if (taken == null) read.end();
     }
   }
 
@@ -1178,7 +1206,8 @@ final class ChatList {
       _title.remove(chatId);
       _context.remove(chatId);
       _newsThreads.remove(chatId);
-      _sessionReads.remove(chatId);
+      _commandReads.drop(chatId);
+      _sessionReads.drop(chatId);
       await _tails.remove(chatId)?.close();
       if (row == null) continue;
       if (row.coordinatorChatId case final coordinator?) {

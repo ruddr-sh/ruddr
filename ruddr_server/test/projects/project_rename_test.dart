@@ -1974,6 +1974,58 @@ void main() {
     );
 
     group(
+      'Given project herdlet with a Claude chat in it, idle, reporting session "s185-undo", '
+      'and hc refusing to run anything in ruddlet, and each move of its folder the rename tells noted,',
+      () {
+        late RenameWorld world;
+        final moves = <int>[];
+
+        setUpAll(() async {
+          world = await RenameWorld.start(builder, name: 'herdlet');
+          await world.claude(
+            session: 's185-undo',
+            model: 'claude-haiku-5-5',
+            effort: 'low',
+          );
+          // Its resume there fails, after the project pointed at ruddlet.
+          final answer = world.chats.core.onCall;
+          world.chats.core.onCall = (method, params) {
+            if (method == 'terminal.run' &&
+                params['cwd'] == '${world.parent}/ruddlet') {
+              throw FakeHcError('spawn_failed', 'no runs in ruddlet');
+            }
+            return answer(method, params);
+          };
+          addTearDown(() => world.chats.core.onCall = answer);
+          world.renames.folderMoved = moves.add;
+        });
+
+        group('when you rename it to ruddlet, refused as nothing moved,', () {
+          late AgentException? error;
+
+          setUpAll(() async {
+            error = await refusalOf(
+              () => world.renames.rename(world.projectId, 'ruddlet'),
+            );
+          });
+
+          test(
+            'then its folder\'s move is told twice, to ruddlet and back, so the reads of either are read again (S185).',
+            () {
+              expect(
+                [error?.kind, moves],
+                [
+                  AgentErrorKind.failed,
+                  [world.projectId, world.projectId],
+                ],
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
       'Given project herdlet with a Claude chat in it, idle, reporting session "s132-undo", '
       'a note of its on herdlet\'s lib/sled.sled, Files\', and hc refusing to run anything in ruddlet,',
       () {

@@ -45,12 +45,21 @@ final class HeldReads {
   final _held = Completer<void>();
   final _released = Completer<void>();
   var _holding = false;
+  var _once = false;
+  var _took = false;
 
   /// Done once a read waits.
   Future<void> get held => _held.future;
 
   /// Holds the reads from now on.
   void hold() => _holding = true;
+
+  /// Holds only the next read that finds bytes (S185): those after it go
+  /// on, as a page asked while it waits reads.
+  void holdNext() {
+    _holding = true;
+    _once = true;
+  }
 
   /// Lets every read go, those waiting and those after.
   void release() {
@@ -73,6 +82,10 @@ final class HeldReads {
 
   Future<void> _beforeRead() async {
     if (!_holding || _released.isCompleted) return;
+    if (_once) {
+      if (_took) return;
+      _took = true;
+    }
     if (!_held.isCompleted) _held.complete();
     await _released.future;
   }
@@ -123,6 +136,181 @@ final class HeldWrittenAt {
     _look();
     if (_holding) await _released.future;
   }
+}
+
+/// The transcript at [path], whose reads that what [run] starts makes are
+/// held as asked (S185), as a world started in it makes its chats': from
+/// [holdStarts], each read of it from its first byte, as its session's
+/// start is read (S95); from [holdLengths], each look at how long it is,
+/// as only its background commands' reads look (S58). Each waits until
+/// [release], [held] telling one waits, and [ended] tells once each read
+/// that waited has closed its handle again. The tail that follows it,
+/// past its start, reads on.
+final class HeldTranscript {
+  HeldTranscript(this.path);
+
+  final String path;
+  final _held = Completer<void>();
+  final _released = Completer<void>();
+  final _ended = Completer<void>();
+  var _starts = false;
+  var _lengths = false;
+  var _waiting = 0;
+
+  /// Done once a read waits.
+  Future<void> get held => _held.future;
+
+  /// Done once each read that waited, let go, has closed its handle.
+  Future<void> get ended => _ended.future;
+
+  /// Holds the reads of it from its first byte from now on.
+  void holdStarts() => _starts = true;
+
+  /// Holds the looks at how long it is from now on.
+  void holdLengths() => _lengths = true;
+
+  /// Lets every read go, those waiting and those after.
+  void release() {
+    if (!_released.isCompleted) _released.complete();
+  }
+
+  /// Runs [body], each file at [path] that it, or what it starts, makes
+  /// read as [holdStarts] and [holdLengths] say.
+  T run<T>(T Function() body) {
+    final outside = Zone.current;
+    return IOOverrides.runZoned(
+      body,
+      createFile: (name) {
+        final file = outside.run(() => File(name));
+        return name == path ? _HeldTranscriptFile(file, this) : file;
+      },
+    );
+  }
+
+  bool get _holding => !_released.isCompleted;
+
+  Future<void> _wait() async {
+    _waiting++;
+    if (!_held.isCompleted) _held.complete();
+    await _released.future;
+  }
+
+  void _done() {
+    if (--_waiting == 0 && !_ended.isCompleted) _ended.complete();
+  }
+}
+
+/// [file], read as [held] says.
+final class _HeldTranscriptFile implements File {
+  _HeldTranscriptFile(this.file, this.held);
+
+  final File file;
+  final HeldTranscript held;
+
+  /// Whether its last look at how long it is waited: the handle it opens
+  /// next is that read's.
+  var _waited = false;
+
+  @override
+  String get path => file.path;
+
+  @override
+  Future<bool> exists() => file.exists();
+
+  @override
+  bool existsSync() => file.existsSync();
+
+  @override
+  Future<int> length() async {
+    if (held._lengths && held._holding) {
+      _waited = true;
+      await held._wait();
+    }
+    return file.length();
+  }
+
+  @override
+  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) async {
+    final waited = _waited;
+    _waited = false;
+    return _HeldTranscriptHandle(
+      await file.open(mode: mode),
+      held,
+      waited: waited,
+    );
+  }
+
+  @override
+  Stream<List<int>> openRead([int? start, int? end]) =>
+      file.openRead(start, end);
+
+  @override
+  Future<DateTime> lastModified() => file.lastModified();
+
+  @override
+  DateTime lastModifiedSync() => file.lastModifiedSync();
+
+  @override
+  Future<FileStat> stat() => file.stat();
+
+  @override
+  FileStat statSync() => file.statSync();
+
+  @override
+  Stream<FileSystemEvent> watch({
+    int events = FileSystemEvent.all,
+    bool recursive = false,
+  }) => file.watch(events: events, recursive: recursive);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError('${invocation.memberName}');
+}
+
+/// [handle] of a [HeldTranscript], whose read from its first byte waits as
+/// [held] says, and which tells it once it's closed when a read of it
+/// waited.
+final class _HeldTranscriptHandle implements RandomAccessFile {
+  _HeldTranscriptHandle(this.handle, this.held, {required this.waited});
+
+  final RandomAccessFile handle;
+  final HeldTranscript held;
+  bool waited;
+  var _position = 0;
+
+  @override
+  Future<int> length() => handle.length();
+
+  @override
+  Future<RandomAccessFile> setPosition(int position) async {
+    await handle.setPosition(position);
+    _position = position;
+    return this;
+  }
+
+  @override
+  Future<Uint8List> read(int count) async {
+    if (!waited && _position == 0 && held._starts && held._holding) {
+      waited = true;
+      await held._wait();
+    }
+    final bytes = await handle.read(count);
+    _position += bytes.length;
+    return bytes;
+  }
+
+  @override
+  Future<void> close() async {
+    try {
+      await handle.close();
+    } finally {
+      if (waited) held._done();
+    }
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError('${invocation.memberName}');
 }
 
 /// [file], whose reads of when it was written wait as [held] says, and

@@ -73,7 +73,7 @@ final class LanguageServers {
   final _moves = <String, int>{};
 
   /// The code kept, the least recently asked first.
-  final _codes = <_CodeKey, Future<CodeRead?>>{};
+  final _codes = <_CodeKey, _SharedCode>{};
 
   var _pausedAll = false;
   var _closed = false;
@@ -174,12 +174,18 @@ final class LanguageServers {
   /// what [read] reads now, as a document's turn in its server, kept for
   /// the next need. None is kept for a read that answers null or throws,
   /// read again next time.
+  ///
+  /// A read under way is every asker's of the same code, each [current]
+  /// to its own: it's current, as [read] is told, while any of them is,
+  /// so an asker whose own moved on never takes it from one that's
+  /// current (S185). An asker with none is always current.
   Future<CodeRead?> codeOf(
     String folder,
     String path,
     String version, {
     bool symbols = true,
-    required Future<CodeRead?> Function() read,
+    bool Function()? current,
+    required Future<CodeRead?> Function(bool Function() current) read,
   }) {
     final key = (
       folder: folder,
@@ -188,21 +194,34 @@ final class LanguageServers {
       version: version,
       symbols: symbols,
     );
+    final asker = current ?? () => true;
     final kept = _codes.remove(key);
-    if (kept != null) return _codes[key] = kept;
-    final reading = read();
-    _codes[key] = reading;
+    if (kept != null) {
+      kept.askers?.add(asker);
+      _codes[key] = kept;
+      return kept.code;
+    }
+    final shared = _SharedCode([asker]);
+    final reading = shared.code = read(shared.current);
+    _codes[key] = shared;
     while (_codes.length > mostRead) {
       _codes.remove(_codes.keys.first);
     }
     void drop() {
-      if (identical(_codes[key], reading)) _codes.remove(key);
+      if (identical(_codes[key], shared)) _codes.remove(key);
     }
 
     unawaited(
-      reading.then((code) {
-        if (code == null) drop();
-      }, onError: (Object _) => drop()),
+      reading.then(
+        (code) {
+          shared.askers = null;
+          if (code == null) drop();
+        },
+        onError: (Object _) {
+          shared.askers = null;
+          drop();
+        },
+      ),
     );
     return reading;
   }
@@ -323,6 +342,22 @@ final class _Held {
 }
 
 /// What a document's code is kept by.
+/// A read of code [LanguageServers.codeOf] shares among its askers, and
+/// keeps once read.
+final class _SharedCode {
+  _SharedCode(this.askers);
+
+  /// Whether each asker is current still, while it's read; none once it
+  /// was.
+  List<bool Function()>? askers;
+
+  /// Its read, under way or done.
+  late final Future<CodeRead?> code;
+
+  /// Whether any of its askers is current, as its server takes its text.
+  bool current() => askers?.any((current) => current()) ?? true;
+}
+
 typedef _CodeKey = ({
   String folder,
   String generation,

@@ -347,5 +347,102 @@ void main() {
         );
       },
     );
+
+    group(
+      'Given the review of the branch "shift", whose commit makes "slow" in lib/b.sled return 2, slow being called by "brake" in lib/a.sled, sled served by the fake server, a tip on "slow" at the head asked once, and a device following the review,',
+      () {
+        late HeldGit git;
+        late DecisionWorld world;
+        late String repository;
+        late int pageId;
+        late List<ReviewEvent> events;
+
+        setUpAll(() async {
+          final scratch = await Directory.systemTemp.createTemp('sled.');
+          addTearDown(() => scratch.delete(recursive: true));
+          git = await HeldGit.make();
+          world = await DecisionWorld.start(
+            sessionBuilder,
+            languages: Languages([sledLanguage('${scratch.path}/server.log')]),
+            git: git.git,
+            gitEnvironment: git.environment,
+          );
+          repository = await gitRepository(name: 'sled');
+          await commitChanges(
+            repository,
+            'chore: Lay the sled out',
+            branch: 'main',
+            at: '2026-11-15T08:00:00Z',
+            files: {
+              'lib/a.sled': 'fn brake(speed) {\n  return slow(speed)\n}\n',
+              'lib/b.sled': 'fn slow(grip) {\n  return 1\n}\n',
+            },
+          );
+          await commitChanges(
+            repository,
+            'feat: Return 2',
+            branch: 'shift',
+            at: '2026-11-15T09:00:00Z',
+            files: {'lib/b.sled': 'fn slow(grip) {\n  return 2\n}\n'},
+          );
+          final coordinator = await world.coordinatorInRepository(repository);
+          pageId = (await world.reviews.openForChat(coordinator.chatId)).id!;
+          events = await world.reviewViewing(pageId);
+          await world.reviews.hover(
+            pageId,
+            'lib/a.sled',
+            ReviewSide.head,
+            2,
+            9,
+          );
+        });
+
+        group(
+          'when the app asks where "slow" on lib/a.sled\'s line 2 is defined at the head, its server answers and git holds its read of lib/b.sled there, a commit moving slow to line 3 lands and the device is told it, and git then answers,',
+          () {
+            late List<ReviewPlace> places;
+
+            setUpAll(() async {
+              // git cat-file --batch, as the place's lines are read.
+              await git.holdAnswer('--batch');
+              final finding = world.reviews.definition(
+                pageId,
+                'lib/a.sled',
+                ReviewSide.head,
+                2,
+                9,
+              );
+              await until(() => git.held, what: 'the place\'s lines held');
+              final moved = await commitChanges(
+                repository,
+                'feat: Move slow down',
+                branch: 'shift',
+                at: '2026-11-15T10:00:00Z',
+                files: {
+                  'lib/b.sled': '// moved\n\nfn slow(grip) {\n  return 3\n}\n',
+                },
+              );
+              await until(
+                () => events.any(
+                  (event) =>
+                      event.kind == ReviewEventKind.head &&
+                      event.view!.head == moved,
+                ),
+                within: const Duration(seconds: 30),
+              );
+              await git.release();
+              places = await finding;
+            });
+
+            test(
+              'then it answers no place: its line 1 at the head it was asked at isn\'t the new head\'s (S185).',
+              () {
+                expect(places, isEmpty);
+              },
+            );
+          },
+        );
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }

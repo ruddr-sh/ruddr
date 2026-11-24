@@ -17,6 +17,7 @@ import 'chat_tail.dart';
 import 'claude_adapter.dart';
 import 'entry.dart';
 import 'launch_reads.dart';
+import '../keyed_reads.dart';
 import 'page_lead.dart';
 import 'pager.dart';
 import 'team_calls.dart';
@@ -539,6 +540,14 @@ final class TranscriptService {
   /// first, or one to take the place of a kept one grown too long.
   final _buildingPages = <int, _NewestPage>{};
 
+  /// Each chat's builds of its current turn (S185; SPEC §12.5), by its
+  /// id, at the newest transcript its rail's tail follows, none without a
+  /// tail: only the newest is kept, and none once the chat is let go or
+  /// its tail follows another transcript as it's built.
+  late final _builds = KeyedReads<int, String?>(
+    (chatId) => _feeding[chatId]?.path,
+  );
+
   /// The tail whose lines each chat's kept newest page takes: its rail's,
   /// one for each live chat ([follow]'s `feedsNewest`).
   final _feeding = <int, ChatTail>{};
@@ -595,7 +604,8 @@ final class TranscriptService {
   /// the start's warming, or whose transcript came after it, is kept so.
   void _letGoNewest(int chatId, {bool readAgain = false}) {
     _keptPages.remove(chatId)?.gone = true;
-    _buildingPages.remove(chatId)?.gone = true;
+    _buildingPages.remove(chatId);
+    _builds.drop(chatId);
     if (readAgain) _readAgain(chatId);
   }
 
@@ -643,8 +653,12 @@ final class TranscriptService {
         }
       }
       if (built || !_keeps(chatId)) return null;
-      final next =
-          _buildingPages[chatId] ?? _buildNewest(chat, chatId, tail, path);
+      // One being built that lands none, its tail stopped or another's
+      // now, is never waited for: this one is built anew (S185).
+      final next = switch (_buildingPages[chatId]) {
+        final building? when building.build.lands => building,
+        _ => _buildNewest(chat, chatId, tail, path),
+      };
       if (!await next.built) return null;
     }
   }
@@ -680,21 +694,27 @@ final class TranscriptService {
     String path,
   ) {
     final kept = _buildingPages[chatId] = _NewestPage(path, ++_serials);
+    // The chat's newest build, for its tail at [path], or no tail.
+    final build = kept.build = _builds.begin(
+      chatId,
+      at: tail == null ? null : path,
+      newest: true,
+    );
     kept.built = () async {
       try {
         if (tail != null) await tail.ready;
         final to = tail?.readTo ?? await _lineEndOf(path);
-        if (kept.gone || (tail != null && tail.path != kept.path)) {
+        if (!build.lands) return false;
+        final rows = await transcriptsOf(chatId);
+        if (!build.lands || rows.isEmpty || rows.last.path != kept.path) {
           return false;
         }
-        final rows = await transcriptsOf(chatId);
-        if (rows.isEmpty || rows.last.path != kept.path) return false;
         final read = await _read(chat, chatId, newestTo: to, rows: rows);
-        if (kept.gone) return false;
+        if (!build.lands) return false;
         final turn = await _turnBefore(chat, chatId, read, rows);
         // Nothing is awaited from here to its keeping: one let go, as an
         // archived chat's or a switched transcript's, is never kept.
-        if (kept.gone || !_keeps(chatId)) return false;
+        if (!build.lands || !_keeps(chatId)) return false;
         kept.fill(
           read,
           to: to,
@@ -721,6 +741,7 @@ final class TranscriptService {
         _log('could not keep chat $chatId\'s newest page: $error');
         return false;
       } finally {
+        build.end();
         if (identical(_buildingPages[chatId], kept)) {
           _buildingPages.remove(chatId);
         }
@@ -2560,7 +2581,12 @@ final class _NewestPage {
   /// Done once it's built: true when it was, and is kept.
   late final Future<bool> built;
 
-  /// Whether it was let go, or another took its place.
+  /// Its build's keyed read ([TranscriptService._builds]): whether what
+  /// it's built for, the chat's tail at [path], stands still.
+  late final KeyedRead<int, String?> build;
+
+  /// Whether it was let go once kept, or another took its place; as it's
+  /// built, its build's keyed read tells it ([TranscriptService._builds]).
   var gone = false;
 
   /// What its transcripts gave, oldest first, and where each is.

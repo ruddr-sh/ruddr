@@ -103,10 +103,26 @@ final class HeldGit {
     final script = File('${folder.path}/git');
     await script.writeAsString(
       '#!/bin/sh\n'
-      '# git, but the first call whose last argument "armed" names, as a\n'
-      '# blob\'s read or an archive\'s commit, or a listing of the blobs\n'
-      '# of the commit it names as list:<commit>, waits for "go".\n'
+      '# git, each call noted in "calls"; but the first call whose last\n'
+      '# argument "armed" names, as a blob\'s read or an archive\'s commit,\n'
+      '# or a listing of the blobs of the commit it names as\n'
+      '# list:<commit>, waits for "go"; and the first whose last argument\n'
+      '# "answered" names runs, then waits for "go" before it gives what it\n'
+      '# read.\n'
+      'printf "%s\\n" "\$*" >> "\$RUDDR_HOLD/calls"\n'
       'for last; do :; done\n'
+      'after=\$(cat "\$RUDDR_HOLD/answered" 2>/dev/null)\n'
+      'if [ -n "\$after" ] && [ "\$last" = "\$after" ] &&\n'
+      '    mv "\$RUDDR_HOLD/answered" "\$RUDDR_HOLD/taken" 2>/dev/null; then\n'
+      '  git "\$@" > "\$RUDDR_HOLD/answer"\n'
+      '  status=\$?\n'
+      '  : > "\$RUDDR_HOLD/held"\n'
+      '  while [ -d "\$RUDDR_HOLD" ] && [ ! -e "\$RUDDR_HOLD/go" ]; do\n'
+      '    sleep 0.01\n'
+      '  done\n'
+      '  cat "\$RUDDR_HOLD/answer"\n'
+      '  exit \$status\n'
+      'fi\n'
       'listed=\n'
       'case " \$* " in\n'
       '  *" --name-only "*) ;;\n'
@@ -154,8 +170,21 @@ final class HeldGit {
   Future<void> holdLast(String last) =>
       File('$_folder/armed').writeAsString(last);
 
+  /// Holds what the next call whose last argument is [last] answers, git
+  /// run already: it's given once [release]d, as a read of a state that
+  /// has moved on since (S185), such as a listing of the worktrees with
+  /// `-z`.
+  Future<void> holdAnswer(String last) =>
+      File('$_folder/answered').writeAsString(last);
+
   /// Whether the read held waits.
   bool get held => File('$_folder/held').existsSync();
+
+  /// Each call made through it, its arguments as one line, in order.
+  Future<List<String>> calls() async {
+    final noted = File('$_folder/calls');
+    return await noted.exists() ? noted.readAsLines() : const <String>[];
+  }
 
   /// Lets the read held go on.
   Future<void> release() async {

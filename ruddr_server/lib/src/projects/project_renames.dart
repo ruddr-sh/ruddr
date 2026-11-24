@@ -57,6 +57,7 @@ final class ProjectRenames {
     this.threads,
     this.git = 'git',
     this.environment,
+    this.folderMoved,
     void Function(String message)? log,
   }) : work = work ?? FolderWork.server,
        _log = log ?? ((_) {});
@@ -83,6 +84,13 @@ final class ProjectRenames {
   /// The git to run, and what its environment adds to the server's.
   final String git;
   final Map<String, String>? environment;
+
+  /// Told a project's id as its row names its new folder, or its old one
+  /// again as a rename is taken back, the first thing after that write:
+  /// the reads of its folder under way, as Files', are dropped then and
+  /// read again where it is (S185; Files' `moved`). None, and none
+  /// are.
+  void Function(int projectId)? folderMoved;
 
   final void Function(String message) _log;
 
@@ -411,6 +419,7 @@ final class ProjectRenames {
       gitDir: movedGit,
       name: name,
     );
+    folderMoved?.call(project.id!);
     undos.add('project ${project.id}\'s folder', () async {
       await projects.moved(
         project.id!,
@@ -418,6 +427,7 @@ final class ProjectRenames {
         gitDir: gitDir,
         name: project.name,
       );
+      folderMoved?.call(project.id!);
     });
     final chats = await agents.moveFolder(from, to);
     undos.add('the chats\' folders', () async {

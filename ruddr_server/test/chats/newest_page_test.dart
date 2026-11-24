@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/timing/call_timing.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
+import 'package:ruddr_server/src/transcripts/chat_tail.dart';
 import 'package:ruddr_server/src/transcripts/chat_map.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
@@ -1757,6 +1758,112 @@ void main() {
                   world.transcripts.keptTurns.containsKey(agent.chatId),
                   isFalse,
                 );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a working Claude chat whose agent ran a session of your message "Plan the parser." and its reply "Planned.", then another of its reply "They pass." alone, so its turn begins in the first, its pages two items at least, its turn kept as its newest page was asked, no warming to read it again, and the next read of its first transcript held,',
+      () {
+        final reads = Reads();
+        late ChatWorld world;
+        late AgentView agent;
+        late String cleared;
+        late HeldReads held;
+
+        setUpAll(() async {
+          final first = '${(await scratchFolder()).path}/first.jsonl';
+          held = HeldReads(first);
+          world = await held.run(() => worldOf(reads, minItems: 2));
+          addTearDown(held.release);
+          (agent, _) = await chatOf(
+            world,
+            [
+              claudePrompt(
+                'p1',
+                'Plan the parser.',
+                DateTime.utc(2026, 11, 20, 9),
+              ),
+              claudeReply(
+                'r1',
+                'Planned.',
+                DateTime.utc(2026, 11, 20, 9, 1),
+                tokens: 1000,
+              ),
+            ],
+            session: 'first',
+            path: first,
+            kind: AgentKind.claude,
+            last: 'Planned.',
+            state: 'working',
+          );
+          final switched = world.list.tailEvents.firstWhere(
+            (told) => told.chatId == agent.chatId && told.event is TailSwitched,
+          );
+          cleared = await world.recordFor(agent, [
+            claudeReply(
+              'r2',
+              'They pass.',
+              DateTime.utc(2026, 11, 20, 9, 3),
+              tokens: 1100,
+            ),
+          ], session: 'cleared');
+          // Its rail's tail follows the second first.
+          await switched;
+          await world.streams.page(agent.chatId);
+          await until(
+            () => world.transcripts.keptTurns.containsKey(agent.chatId),
+          );
+          held.holdNext();
+        });
+
+        group(
+          'when its agent writes "One.", "Two." and "Three.", so its turn is built again in the background, its terminal ends once that build waits reading its first transcript, its record then gains "Four.", and its newest page is asked while that build waits, which is let go once a turn is kept,',
+          () {
+            final kept = <int>[];
+            late ChatPage page;
+
+            setUpAll(() async {
+              final keeping = world.transcripts.turnKept
+                  .where((turn) => turn.chatId == agent.chatId)
+                  .listen((turn) => kept.add(turn.serial));
+              addTearDown(keeping.cancel);
+              await appendLines(cleared, [
+                for (final (index, word) in ['One.', 'Two.', 'Three.'].indexed)
+                  claudeReply(
+                    'r${index + 3}',
+                    word,
+                    DateTime.utc(2026, 11, 20, 9, index + 4),
+                    tokens: 1200 + index,
+                  ),
+              ]);
+              await held.held;
+              world.terminals.exit(agent.id);
+              await until(
+                () =>
+                    world.list.rowOf(agent.chatId)?.stopped == AgentStop.exited,
+              );
+              await appendLines(cleared, [
+                claudeReply(
+                  'r6',
+                  'Four.',
+                  DateTime.utc(2026, 11, 20, 9, 7),
+                  tokens: 1300,
+                ),
+              ]);
+              final asking = world.streams.page(agent.chatId);
+              await until(() => kept.isNotEmpty);
+              held.release();
+              page = await asking;
+            });
+
+            test(
+              'then one turn is kept, built anew for the page, never waiting for the build its ended tail began, and the page ends with "Four." (S185).',
+              () {
+                expect([kept.length, textsOf(page).last], [1, 'Four.']);
               },
             );
           },
