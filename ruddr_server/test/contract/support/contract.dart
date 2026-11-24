@@ -94,16 +94,16 @@ void contract(Kit kit) {
   );
 
   group(
-    'Given the agent\'s recorded session, a task with a tool it ran, then more turns,',
+    'Given the agent\'s recorded first turn, which ran a command with its shell tool,',
     () {
       late List<TranscriptEntry> entries;
       late TranscriptHolds holds;
 
       setUpAll(() {
-        entries = read('transcripts/main.jsonl');
+        entries = read('transcripts/turn.jsonl');
         holds = transcriptHolds(
           kit.way('transcript'),
-          kit.lines('transcripts/main.jsonl'),
+          kit.lines('transcripts/turn.jsonl'),
         );
       });
 
@@ -140,20 +140,22 @@ void contract(Kit kit) {
         );
       });
     },
-    skip: kit.skipOf('words'),
+    // Its launch's first turn.
+    skip: kit.skipOf('words', needs: const ['launch']),
   );
 
   test(
-    'Given the agent\'s recorded session, compacted as you compact it, '
+    'Given the agent\'s recorded session, compacted as a pick compacts it, '
     'when its transcript is read, '
     'then the compaction reads as its line.',
     () {
       expect(
-        itemsOf(read('transcripts/compacted.jsonl'), ChatItemKind.compaction),
+        itemsOf(read('transcripts/pick-1.jsonl'), ChatItemKind.compaction),
         hasLength(1),
       );
     },
-    skip: kit.skipOf('compaction'),
+    // Its pick's compaction.
+    skip: kit.skipOf('compaction', needs: const ['pick']),
   );
 
   test(
@@ -847,13 +849,13 @@ void contract(Kit kit) {
           });
 
           group(
-            'when its recorded session, sent images by their paths, plays into its transcript,',
+            'when its recorded session, sent an image by its path, plays into its transcript,',
             () {
               late List<String> sent;
               late List<String> shown;
 
               setUpAll(() async {
-                final recorded = kit.lines('transcripts/image_paths.jsonl');
+                final recorded = kit.lines('transcripts/image.jsonl');
                 final paths = RegExp(r'(/[^"\s\\]+)/([^/"\s\\]+\.png)');
                 sent = {
                   for (final line in recorded)
@@ -891,7 +893,8 @@ void contract(Kit kit) {
             },
           );
         },
-        skip: kit.skipOf('image'),
+        // A turn of its launch's session.
+        skip: kit.skipOf('image', needs: const ['launch']),
       );
 
       /// How an idle agent's turn stopped once its [session]'s [recording]
@@ -930,7 +933,7 @@ void contract(Kit kit) {
 
               setUpAll(() async {
                 await player.transcript(
-                  'transcripts/login_refused.jsonl',
+                  'transcripts/login.jsonl',
                   agent.path,
                   through: stops,
                 );
@@ -974,7 +977,7 @@ void contract(Kit kit) {
           setUpAll(() async {
             interruption = await stopped(
               'contract-connection',
-              'transcripts/connection_lost.jsonl',
+              'transcripts/connection.jsonl',
             );
           });
 

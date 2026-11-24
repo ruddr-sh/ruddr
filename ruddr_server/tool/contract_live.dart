@@ -1,0 +1,577 @@
+// The contract suite's live tier (S183; docs/features/other-agents.md,
+// Contract tests; test/contract/kits/README.md, The live tier): records
+// agents' kits afresh from the real CLIs on your PATH, logged in, and
+// holds each to the kit it replaces.
+//
+//   dart run tool/contract_live.dart <agent>… [--accept] [--keep-raw]
+//       [--hide <text>=<stand-in>]… [--scratch <folder>]
+//
+// Run it from ruddr_server, with the tests' database up, on demand or when
+// the suite's first check says an agent's live run is due. For each agent
+// it:
+//
+// 1. resolves each agent's CLI once, before any recording, to its absolute
+//    path (Kit.resolve: your PATH's first, a relative folder taken against
+//    the runner's own); that CLI is what the run launches, what it reads
+//    the version of, as the kit says the CLI tells it, and what it stamps
+//    the kit by, and nothing looks it up again;
+// 2. records what the suite's checks read (tool/live/): a session, its
+//    terminals, its account and models, a refused login and a lost
+//    connection, each where its kit supports the check, on the agent's
+//    cheapest model and neutral prompts, in scratch folders, each on a
+//    scratch hc core of its own, never the owner's; what each of the run's
+//    picks wrote into `~/.claude/settings.json` is put back once its
+//    session ends, where it still holds what the pick wrote;
+// 3. sanitizes each into its kit's path, with stand-ins of their length for
+//    the owner's home, git name and email, the account's email,
+//    organisation and plan, and each `--hide`, none of it written in the
+//    repository;
+// 4. compares each recording's shape with its kit's (tool/live/shape.dart):
+//    a difference fails the run, naming the recording, the line and the
+//    field, and keeps the run's recordings for a look, unless `--accept`
+//    takes them as the kit's new shape.
+//
+// Then it runs the suite, and every test that plays the kits, once, on the
+// kits with every agent's recordings in place, each stamped with its
+// installed version: a failure fails the run. Last, it writes each agent's
+// kit: the run's recordings, and its `kit.yaml` stamped with the installed
+// version, each recording the run made by it. Agents whose recordings a
+// test reads together, as the launch's does, are best run together.
+//
+// The run's scratch folder is made in the system's temporary folder, or in
+// `--scratch <folder>`. The raw recordings hold the account's own details:
+// they stay there, and go at the run's end, unless `--keep-raw`; the
+// sanitized ones stay when the run fails, for a look.
+//
+// With `--recorded <folder>`, or `--recorded <agent>=<folder>` for each of
+// several, the run takes the recordings in <folder>, sanitized at their
+// kit's paths, as a live run's, and goes on from 4; `--kits <folder>`
+// holds the kits it compares with and writes, as the runner's own tests
+// run it on copies (test/contract/live_test.dart).
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:ruddr_server/src/agents/outside_sessions.dart'
+    show OutsideSessions;
+
+import '../test/contract/support/kit.dart';
+import 'live/accounts.dart';
+import 'live/agents.dart';
+import 'live/into_kit.dart';
+import 'live/owner_settings.dart';
+import 'live/session.dart';
+import 'live/shape.dart';
+import 'live/stops.dart';
+import 'live/terminal.dart';
+
+export 'live/shape.dart' show groupOf;
+
+/// What a live run records, by its path in a kit: what the suite's
+/// checks read. The kit's other transcripts are earlier probes', which
+/// other tests pin, and stay as they are.
+final liveRecording = RegExp(
+  r'^(launch|resume|pick)\.json$|^models\.jsonl$'
+  r'|^(events|hooks|screens|keys|usage|terminal)/'
+  r'|^transcripts/(launch|turn|image|pick-\d+|resume|login|connection)\.jsonl$',
+);
+
+Future<void> main(List<String> args) async {
+  final List<String> agents;
+  final Options options;
+  try {
+    (agents, options) = _options(args);
+  } on FormatException catch (error) {
+    stderr.writeln('${error.message}\n$usage');
+    exitCode = 64;
+    return;
+  }
+  exitCode = await liveRun(agents, options);
+}
+
+const usage =
+    'usage: dart run tool/contract_live.dart <agent>… [--accept] [--keep-raw] '
+    '[--hide <text>=<stand-in>]… [--scratch <folder>] '
+    '[--recorded [<agent>=]<folder>]… [--kits <folder>]';
+
+typedef Options = ({
+  bool accept,
+  bool keepRaw,
+  Map<String, String> hides,
+  Map<String, String> recorded,
+  String kits,
+  String? scratch,
+});
+
+(List<String>, Options) _options(List<String> args) {
+  final agents = <String>[];
+  var accept = false;
+  var keepRaw = false;
+  final recorded = <String?, String>{};
+  String? scratch;
+  var kits = 'test/contract/kits';
+  final hides = <String, String>{};
+  for (var i = 0; i < args.length; i++) {
+    String value() => i + 1 < args.length
+        ? args[++i]
+        : throw FormatException('${args[i]} needs a value');
+    switch (args[i]) {
+      case '--accept':
+        accept = true;
+      case '--keep-raw':
+        keepRaw = true;
+      case '--recorded':
+        final given = value();
+        final named = RegExp(r'^(\w+)=(.+)$').firstMatch(given);
+        recorded[named?[1]] = named?[2] ?? given;
+      case '--kits':
+        kits = value();
+      case '--scratch':
+        scratch = value();
+      case '--hide':
+        final pair = value();
+        final at = pair.indexOf('=');
+        if (at <= 0) throw FormatException('--hide $pair names no stand-in');
+        hides[pair.substring(0, at)] = pair.substring(at + 1);
+      case final arg when arg.startsWith('-'):
+        throw FormatException('no option $arg');
+      case final arg:
+        agents.add(arg);
+    }
+  }
+  if (agents.isEmpty) throw const FormatException('which agent?');
+  if (recorded.containsKey(null)) {
+    if (agents.length != 1) {
+      throw const FormatException('--recorded <folder> is for one agent');
+    }
+    recorded[agents.single] = recorded.remove(null)!;
+  }
+  return (
+    agents,
+    (
+      accept: accept,
+      keepRaw: keepRaw,
+      hides: hides,
+      recorded: {
+        for (final MapEntry(:key, :value) in recorded.entries) key!: value,
+      },
+      kits: kits,
+      scratch: scratch,
+    ),
+  );
+}
+
+/// One agent's live run: its kit and where it is, its CLI's version, and
+/// the recordings the run made, at their paths in [run], and those of its
+/// kit's it made none of.
+typedef _Run = ({
+  Kit kit,
+  String folder,
+  String cli,
+  String installed,
+  String run,
+  Set<String> recorded,
+  List<String> lost,
+});
+
+/// The live run of [agents]' kits, as [options] say; its exit code.
+Future<int> liveRun(List<String> agents, Options options) async {
+  final scratch = await (switch (options.scratch) {
+    final folder? => Directory(folder)..createSync(recursive: true),
+    null => Directory.systemTemp,
+  }).createTemp('ruddr-live.');
+  var keep = false;
+  try {
+    // Each agent's CLI, once, before any recording: what the run launches,
+    // reads the version of and stamps its kit by.
+    final clis = <String, ({Kit kit, String cli, String installed})>{};
+    for (final agent in agents) {
+      final kit = Kit.read(Directory('${options.kits}/$agent'));
+      final cli = Kit.resolve(kit.program);
+      if (cli == null) {
+        stderr.writeln(
+          '$agent: no ${kit.program} on your PATH, nor in '
+          '~/.local/bin: is it installed?',
+        );
+        return 69;
+      }
+      final installed = kit.installed(cli: cli);
+      if (installed == null) {
+        stderr.writeln(
+          '$agent: $cli: ${kit.versionCommand.join(' ')} names no version',
+        );
+        return 69;
+      }
+      stdout.writeln('$agent: $cli, $installed');
+      clis[agent] = (kit: kit, cli: cli, installed: installed);
+    }
+    final runs = <String, _Run>{};
+    for (final agent in agents) {
+      final folder = '${options.kits}/$agent';
+      final (:kit, :cli, :installed) = clis[agent]!;
+      final run = options.recorded[agent] ?? '${scratch.path}/$agent/run';
+      if (!options.recorded.containsKey(agent)) {
+        final ok = await _record(
+          agent,
+          kit,
+          cli,
+          '${scratch.path}/$agent',
+          run,
+          options,
+        );
+        if (!ok) {
+          keep = options.keepRaw;
+          return 1;
+        }
+      }
+      final recorded = {
+        for (final file in Directory(run).listSync(recursive: true))
+          if (file is File)
+            if (file.path.substring(run.length + 1) case final path
+                when liveRecording.hasMatch(path))
+              path,
+      };
+
+      // Its shape, against its kit's.
+      final lost = [
+        for (final path in kit.recordings.keys)
+          if (liveRecording.hasMatch(path) && !recorded.contains(path)) path,
+      ];
+      final groups = <String, List<String>>{};
+      for (final path in {
+        ...recorded,
+        ...kit.recordings.keys,
+      }.toList()..sort()) {
+        if (liveRecording.hasMatch(path)) {
+          (groups[groupOf(path)] ??= []).add(path);
+        }
+      }
+      final compared = [
+        for (final paths in groups.values)
+          if (paths.any(kit.holds))
+            differences(
+              {
+                for (final path in paths)
+                  if (kit.holds(path))
+                    path: File('$folder/$path').readAsBytesSync(),
+              },
+              {
+                for (final path in paths)
+                  if (recorded.contains(path))
+                    path: File('$run/$path').readAsBytesSync(),
+              },
+            ),
+      ];
+      for (final noted in [for (final one in compared) ...one.noted]) {
+        stdout.writeln('$agent: $noted: noted, as what the model said');
+      }
+      final differs = [
+        for (final path in lost) '$path: the run recorded none of it',
+        for (final one in compared) ...one.differs,
+      ];
+      for (final path in recorded.toList()..sort()) {
+        if (!kit.holds(path)) stdout.writeln('$agent: $path: new');
+      }
+      if (differs.isNotEmpty) {
+        for (final difference in differs) {
+          stdout.writeln('$agent: $difference');
+        }
+        if (!options.accept) {
+          stdout.writeln(
+            '$agent: the run\'s recordings differ from its kit\'s in shape: '
+            'they are in $run',
+          );
+          keep = true;
+          return 1;
+        }
+        stdout.writeln('$agent: taken as its kit\'s new shape (--accept)');
+      }
+      runs[agent] = (
+        kit: kit,
+        folder: folder,
+        cli: cli,
+        installed: installed,
+        run: run,
+        recorded: recorded,
+        lost: lost,
+      );
+    }
+
+    // The suite, once, on the kits with each run's in place.
+    final kits = '${scratch.path}/kits';
+    await Directory(kits).create();
+    final copied = await Process.run('cp', [
+      '-r',
+      for (final entry in Directory(options.kits).listSync())
+        if (entry is Directory && File('${entry.path}/kit.yaml').existsSync())
+          entry.path,
+      kits,
+    ]);
+    if (copied.exitCode != 0) throw StateError('cp: ${copied.stderr}');
+    for (final MapEntry(key: agent, value: run) in runs.entries) {
+      final fresh = '$kits/$agent';
+      for (final path in run.lost) {
+        File('$fresh/$path').deleteSync();
+      }
+      for (final path in run.recorded) {
+        final to = File('$fresh/$path');
+        to.parent.createSync(recursive: true);
+        File('${run.run}/$path').copySync(to.path);
+      }
+      _stamp(fresh, run.kit, run.installed, run.recorded, run.lost);
+    }
+    if (!await _suite(agents, kits, {
+      for (final run in runs.values) run.kit.program: run.cli,
+    })) {
+      stdout.writeln('the suite failed on the run\'s kits: they are in $kits');
+      keep = true;
+      return 1;
+    }
+
+    // Each kit, as the run recorded it.
+    for (final MapEntry(key: agent, value: run) in runs.entries) {
+      final fresh = '$kits/$agent';
+      for (final path in run.lost) {
+        File('${run.folder}/$path').deleteSync();
+      }
+      for (final path in run.recorded) {
+        final to = File('${run.folder}/$path');
+        to.parent.createSync(recursive: true);
+        File('$fresh/$path').copySync(to.path);
+      }
+      File('$fresh/kit.yaml').copySync('${run.folder}/kit.yaml');
+      stdout.writeln(
+        '$agent: ${run.recorded.length} recordings from ${run.installed}, its '
+        'kit stamped ${run.installed}',
+      );
+    }
+    return 0;
+  } finally {
+    for (final agent in agents) {
+      final raw = Directory('${scratch.path}/$agent/raw');
+      if (!options.keepRaw && raw.existsSync()) raw.deleteSync(recursive: true);
+    }
+    if (!keep && !options.keepRaw) scratch.deleteSync(recursive: true);
+  }
+}
+
+/// Records [agent]'s live run, of [cli], into [run], its raw recordings
+/// in [scratch]'s `raw`; whether it went through.
+Future<bool> _record(
+  String agent,
+  Kit kit,
+  String cli,
+  String scratch,
+  String run,
+  Options options,
+) async {
+  final live = LiveAgent.named(agent);
+  final home = Platform.environment['HOME']!;
+  final raw = '$scratch/raw';
+  final hooks = '${Directory.current.path}/hooks';
+  void note(String line) =>
+      stdout.writeln('${DateTime.now().toIso8601String()} $line');
+  final settings = OwnerSettings.keep(home);
+  // Every error of the recording's, a stray one of a stream's too, fails
+  // it; it ends once each probe has stopped its core, and the owner's
+  // settings are put back either way.
+  var failed = false;
+  void failure(Object error, StackTrace stack) {
+    failed = true;
+    stderr.writeln('$agent: the live run failed: $error\n$stack');
+  }
+
+  final ended = Completer<void>();
+  Future<void> recordAll() async {
+    try {
+      // What a pick wrote as your default goes back once its session
+      // ends, so a session you start meanwhile starts on yours.
+      await recordSession(
+        live,
+        kit,
+        '$raw/session',
+        hooks,
+        cli: cli,
+        note: note,
+        settings: settings,
+      );
+      await recordTerminals(
+        live,
+        kit,
+        '$raw/terminal',
+        hooks,
+        cli: cli,
+        note: note,
+      );
+      await recordAccounts(live, '$raw/accounts', cli: cli, note: note);
+      if (kit.unsupported['login'] == null) {
+        await recordLogin(live, '$raw/stops', cli: cli, note: note);
+      }
+      if (kit.unsupported['connection'] == null) {
+        await recordConnection(
+          live,
+          '$raw/stops',
+          hooks,
+          cli: cli,
+          note: note,
+        );
+      }
+    } on Object catch (error, stack) {
+      failure(error, stack);
+    } finally {
+      ended.complete();
+    }
+  }
+
+  runZonedGuarded<void>(() => unawaited(recordAll()), failure);
+  await ended.future;
+  settings.restore().forEach(note);
+  if (failed) return false;
+  final written = await intoKit(
+    live.kind,
+    raw,
+    run,
+    hidesOf(home, raw, options.hides),
+  );
+  note('$agent: ${written.length} recordings sanitized');
+  return true;
+}
+
+/// What a run's recordings hide, each by a stand-in: [given]'s, the
+/// owner's home, as a path and as Claude's name of a project folder in it,
+/// git name and email, and what the account answered of its
+/// own in [raw]: its email, organisation and plan, its machine's name and
+/// installation. The longest first, so none hides part of another.
+Map<String, String> hidesOf(
+  String home,
+  String raw,
+  Map<String, String> given,
+) {
+  const standIn = '/home/someone';
+  final hides = <String, String>{
+    home: standIn,
+    // As Claude names a project folder under it: `-home-<name>-…`.
+    OutsideSessions.claudeProjectOf(home): OutsideSessions.claudeProjectOf(
+      standIn,
+    ),
+    ...given,
+  };
+  for (final (key, standIn) in const [
+    ('user.name', 'Some One'),
+    ('user.email', 'someone@example.com'),
+  ]) {
+    final read = Process.runSync('git', ['config', key]);
+    final value = '${read.stdout}'.trim();
+    if (read.exitCode == 0 && value.length >= 4) hides[value] = standIn;
+  }
+  const own = {
+    'email': 'someone@example.com',
+    'organization': 'Some Organisation',
+    'subscriptionType': 'Claude Plan',
+    'planType': 'plan',
+    'serverName': 'SOME-PC',
+    'installationId': '00000000-0000-0000-0000-000000000000',
+  };
+  void walk(Object? value) {
+    switch (value) {
+      case final Map map:
+        for (final MapEntry(:key, :value) in map.entries) {
+          if (own[key] case final standIn? when value is String) {
+            if (value.length >= 4) hides[value] = standIn;
+          } else {
+            walk(value);
+          }
+        }
+      case final List list:
+        list.forEach(walk);
+      case final String text when text.startsWith('{'):
+        try {
+          walk(jsonDecode(text));
+        } on FormatException {
+          // Not JSON.
+        }
+    }
+  }
+
+  final accounts = Directory('$raw/accounts');
+  if (accounts.existsSync()) {
+    for (final file in accounts.listSync().whereType<File>()) {
+      for (final line in file.readAsLinesSync()) {
+        try {
+          walk(jsonDecode(line));
+        } on FormatException {
+          // Not JSON.
+        }
+      }
+    }
+  }
+  return {
+    for (final key
+        in hides.keys.toList()..sort((a, b) => b.length.compareTo(a.length)))
+      key: hides[key]!,
+  };
+}
+
+/// Writes [fresh]'s `kit.yaml`: [kit]'s, its CLI version [installed], each
+/// of [recorded] by it and its SHA-256, the rest as [kit] had them, but
+/// [lost].
+void _stamp(
+  String fresh,
+  Kit kit,
+  String installed,
+  Set<String> recorded,
+  List<String> lost,
+) {
+  final yaml = File('$fresh/kit.yaml');
+  final text = yaml.readAsStringSync();
+  final head = text
+      .substring(0, text.indexOf(RegExp(r'^recordings:$', multiLine: true)))
+      .replaceFirst(RegExp(r'^cli: .*$', multiLine: true), 'cli: $installed');
+  final stamps = {
+    for (final MapEntry(:key, :value) in kit.recordings.entries)
+      if (!lost.contains(key)) key: value,
+    for (final path in recorded)
+      path: (
+        cli: installed,
+        sha256: '${sha256.convert(File('$fresh/$path').readAsBytesSync())}',
+      ),
+  };
+  yaml.writeAsStringSync(
+    '${head}recordings:\n'
+    '${[for (final path in stamps.keys.toList()..sort()) '  $path: {cli: ${stamps[path]!.cli}, sha256: ${stamps[path]!.sha256}}\n'].join()}',
+  );
+}
+
+/// Whether the suite, and every test that plays the kits, passes on the
+/// kits in [kits]: each of [agents]' suite, and each test file but the
+/// kits' own that reads them through the player or the kit.
+Future<bool> _suite(
+  List<String> agents,
+  String kits,
+  Map<String, String> clis,
+) async {
+  final tests = [
+    for (final agent in agents) 'test/contract/${agent}_test.dart',
+    for (final file in Directory('test').listSync(recursive: true))
+      if (file is File &&
+          file.path.endsWith('_test.dart') &&
+          !file.path.startsWith('test/contract/') &&
+          RegExp(
+            r'contract/support/(player|kit)\.dart',
+          ).hasMatch(file.readAsStringSync()))
+        file.path,
+  ]..sort();
+  stdout.writeln('the suite on the run\'s kits: ${tests.join(' ')}');
+  final ran = await Process.start(
+    Platform.resolvedExecutable,
+    ['test', '-P', 'hc', ...tests],
+    environment: {
+      'RUDDR_CONTRACT_KITS': kits,
+      for (final MapEntry(key: program, value: cli) in clis.entries)
+        Kit.cliVariable(program): cli,
+    },
+    mode: ProcessStartMode.inheritStdio,
+  );
+  return await ran.exitCode == 0;
+}

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:hc_client/testing.dart' show ScratchCore;
+
 import '../../agents/support/fake_terminals.dart';
 import 'kit.dart';
 
@@ -17,7 +19,11 @@ import 'kit.dart';
 ///   answers;
 /// - a transcript ([transcript]) is written where the server follows it;
 /// - a program's conversation is replayed by `play_process.dart`, which
-///   runs in the program's place ([program]).
+///   runs in the program's place ([program]);
+/// - an agent's terminal is replayed by `play_terminal.dart`, which runs
+///   in the agent's CLI's place on a scratch core ([onPath]), and keeps
+///   the arguments it was given ([argsIn]) and what was typed into it
+///   ([typedIn]).
 final class Player {
   Player(this.kit);
 
@@ -182,5 +188,63 @@ final class Player {
     final made = await Process.run('chmod', ['+x', file.path]);
     if (made.exitCode != 0) throw StateError('chmod: ${made.stderr}');
     return file.path;
+  }
+
+  /// The agent's CLI [name] on [core]'s login shells' PATH, played from
+  /// the terminal [recording]: `$HOME/bin` first, as the owner's profile
+  /// puts `~/.local/bin` (D12), then hc's own; [exports] exported.
+  Future<void> onPath(
+    ScratchCore core,
+    String name,
+    String recording, {
+    Map<String, String> exports = const {},
+  }) async {
+    final bin = await Directory('${core.home}/bin').create();
+    await terminalScript(bin.path, name, recording);
+    await File('${core.home}/.profile').writeAsString(
+      [
+        'PATH="\$HOME/bin:${File(core.hcBinary).parent.path}:\$PATH"',
+        for (final MapEntry(:key, :value) in exports.entries)
+          'export $key=$value',
+        '',
+      ].join('\n'),
+    );
+  }
+
+  /// The input the agent gave its hook for [event] in the terminal
+  /// [recording], as recorded: the first.
+  Map<String, Object?> hookInput(String recording, String event) => [
+    for (final line in kit.lines(recording))
+      if (jsonDecode(line) case {
+        'hook': final String name,
+        'stdin': final String stdin,
+      } when name == event)
+        (jsonDecode(stdin) as Map).cast<String, Object?>(),
+  ].first;
+
+  /// The arguments the player's terminal in [home] was given.
+  static List<String> argsIn(String home) {
+    final file = File('$home/args');
+    if (!file.existsSync()) return const [];
+    return file.readAsStringSync().split('\x00')..removeLast();
+  }
+
+  /// What was typed into the player's terminal in [home], byte for byte,
+  /// from its [from]-th read on.
+  static String typedIn(String home, {int from = 0}) {
+    final file = File('$home/typed');
+    if (!file.existsSync()) return '';
+    final reads = file.readAsLinesSync();
+    return latin1.decode([
+      for (final read in reads.skip(from))
+        for (var i = 0; i + 1 < read.length; i += 2)
+          int.parse(read.substring(i, i + 2), radix: 16),
+    ]);
+  }
+
+  /// How many reads the player's terminal in [home] made so far.
+  static int readsIn(String home) {
+    final file = File('$home/typed');
+    return file.existsSync() ? file.readAsLinesSync().length : 0;
   }
 }

@@ -142,6 +142,74 @@ void main() {
     },
   );
 
+  /// A scratch folder, gone after the test.
+  Future<String> scratchFolder() async {
+    final scratch = await Directory.systemTemp.createTemp('installed.');
+    addTearDown(() => scratch.delete(recursive: true));
+    return scratch.path;
+  }
+
+  /// A codex in [folder] that says it's [version].
+  Future<void> codexIn(String folder, String version) async {
+    final codex = File('$folder/codex');
+    await codex.create(recursive: true);
+    await codex.writeAsString('#!/bin/sh\necho codex-cli $version\n');
+    await Process.run('chmod', ['+x', codex.path]);
+  }
+
+  test(
+    'Given a project whose node_modules/.bin holds a codex, and a home whose .local/bin holds another, '
+    'when Codex\'s CLI is resolved from the project on the PATH ./node_modules/.bin:/usr/bin:/bin, '
+    'then it\'s the project\'s, by its absolute path.',
+    () async {
+      final scratch = await scratchFolder();
+      await codexIn('$scratch/project/node_modules/.bin', '0.170.1');
+      await codexIn('$scratch/home/.local/bin', '0.171.2');
+
+      final cli = Kit.resolve(
+        'codex',
+        path: './node_modules/.bin:/usr/bin:/bin',
+        from: '$scratch/project',
+        home: '$scratch/home',
+      );
+
+      expect(cli, '$scratch/project/node_modules/.bin/codex');
+    },
+  );
+
+  test(
+    'Given a home whose .local/bin holds a codex, '
+    'when Codex\'s CLI is resolved on the PATH /usr/bin:/bin, '
+    'then it\'s the home\'s.',
+    () async {
+      final home = await scratchFolder();
+      await codexIn('$home/.local/bin', '0.170.1');
+
+      final cli = Kit.resolve('codex', path: '/usr/bin:/bin', home: home);
+
+      expect(cli, '$home/.local/bin/codex');
+    },
+  );
+
+  test(
+    'Given a copy of Codex\'s kit, a project\'s codex that says it\'s 0.170.1, and a home whose .local/bin holds one that says it\'s 0.171.2, '
+    'when its installed version is read by the project\'s codex, '
+    'then it\'s 0.170.1.',
+    () async {
+      final kit = Kit.read(await copyOf('codex'));
+      final scratch = await scratchFolder();
+      await codexIn('$scratch/project/node_modules/.bin', '0.170.1');
+      await codexIn('$scratch/home/.local/bin', '0.171.2');
+
+      final installed = kit.installed(
+        cli: '$scratch/project/node_modules/.bin/codex',
+        home: '$scratch/home',
+      );
+
+      expect(installed, '0.170.1');
+    },
+  );
+
   group(
     'Given Codex\'s kit, which says Codex has no ask tool,',
     () {
@@ -330,7 +398,7 @@ void main() {
 
       test(
         'when the suite runs on it, '
-        'then its pick and its resume show skipped, each with its kit\'s reason, and every other check passes.',
+        'then its pick and its resume show skipped, each with its kit\'s reason, its compaction with its pick\'s, and every other check passes.',
         () {
           expect(
             {
@@ -342,6 +410,8 @@ void main() {
             {
               'the agent doesn\'t support it: none in this copy: pick',
               'the agent doesn\'t support it: none in this copy: resume',
+              'it needs its pick, which is skipped: '
+                  'the agent doesn\'t support it: none in this copy: pick',
             },
           );
           expect([
@@ -376,7 +446,7 @@ void main() {
 
       test(
         'when the suite runs on it, '
-        'then its launch shows skipped with its kit\'s reason, its pick and its resume with their launch\'s, and none fails.',
+        'then its launch shows skipped with its kit\'s reason, its pick, its resume, its first turn\'s words and its image with their launch\'s, and none fails.',
         () {
           expect(
             {

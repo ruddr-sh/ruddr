@@ -910,7 +910,13 @@ the kit's recordings through the server's real readers. A kit
 thing, and why it skips what it doesn't support; the suite never reads the
 agent's name. `dart test test/contract` runs it; its first check says when
 a newer CLI is installed than the kit was recorded from, so its live run
-is due.
+is due. `dart run tool/contract_live.dart claude codex` is that live run
+(S183): it records each kit afresh from the CLI on your PATH, logged in,
+on its cheapest model in scratch folders and scratch hc cores, fails on a
+recording whose shape differs from its kit's, naming the recording, the
+line and the field, and writes the kits once the suite, and every test
+that plays them, passes on them (test/contract/kits/README.md, The live
+tier).
 
 ## Chats
 

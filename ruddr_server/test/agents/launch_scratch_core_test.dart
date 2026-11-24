@@ -12,222 +12,248 @@ import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../contract/support/kit.dart';
+import '../contract/support/player.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/fake_agents.dart';
 
 /// Launches through the real recipe, login shell included, on a scratch core
-/// of the test's own, with fake agents: `dart test -P hc`.
+/// of the test's own, with each agent's CLI played from its kit's recorded
+/// terminal (S183; test/contract), and a silent stand-in for one that hangs:
+/// `dart test -P hc`.
 void main() {
+  final claude = Player(Kit.named('claude'));
+  final codex = Player(Kit.named('codex'));
+  const launch = 'terminal/launch.jsonl';
+
   withServerpod('Agents on scratch cores', (sessionBuilder, endpoints) {
-    group('Given a scratch core whose login shell finds a fake Claude,', () {
-      late ScratchCore core;
-      late AgentService agents;
-
-      setUpAll(() async {
-        (core, agents) = await scratchAgents(sessionBuilder, talking: 'claude');
-      });
-      group(
-        'when Claude is launched with a model and a task with spaces and quotes and reports ready,',
-        () {
-          late AgentView launched;
-          late AgentView ready;
-          late List<String> arguments;
-          late Map<String, String> labels;
-          late String screen;
-
-          setUpAll(() async {
-            launched = await agents.launch(
-              LaunchRequest(
-                kind: AgentKind.claude,
-                cwd: core.home,
-                model: 'haiku',
-                task: 'Say "hi there" and stop',
-              ),
-            );
-            await until(
-              () =>
-                  agents.agents[launched.id]?.status?.state == AgentState.idle,
-            );
-            ready = agents.agents[launched.id]!;
-            await until(
-              () =>
-                  agents.gateway.terminals[launched.id]?.labels.containsKey(
-                    'ruddr.transcript',
-                  ) ??
-                  false,
-            );
-            labels = agents.gateway.terminals[launched.id]!.labels;
-            final recorded = await File(
-              '${core.home}/claude.args',
-            ).readAsString();
-            arguments = recorded.split('\x00')..removeLast();
-            screen = await _screenOnce(
-              agents,
-              launched.id,
-              'got: Say "hi there" and stop',
-            );
-          });
-
-          test(
-            'then the login shell found the fake on PATH and it got the recipe\'s arguments intact, with no task.',
-            () {
-              expect(arguments, [
-                '--settings',
-                '${Directory.current.path}/hooks/claude-settings.json',
-                '--plugin-dir',
-                '${Directory.current.path}/hooks/plugin',
-                '--plugin-dir',
-                '${Directory.current.path}/hooks/quiet',
-                '--model',
-                'haiku',
-              ]);
-            },
-          );
-
-          test('then the task was typed in once, after it was ready.', () {
-            expect(screen, contains('got: Say "hi there" and stop'));
-            expect(
-              'got: '.allMatches(screen).length,
-              1,
-              reason: screen,
-            );
-          });
-
-          test('then the fleet shows it ready and not stopped.', () {
-            expect(
-              (ready.status!.state, ready.stopped),
-              (
-                AgentState.idle,
-                null,
-              ),
-            );
-          });
-
-          test(
-            'then the SessionStart hook from its settings labelled its session, transcript and source.',
-            () {
-              expect(
-                {
-                  for (final key in [
-                    'ruddr.session',
-                    'ruddr.transcript',
-                    'ruddr.source',
-                  ])
-                    key: labels[key],
-                },
-                {
-                  'ruddr.session': 's-1',
-                  'ruddr.transcript': '${core.home}/s-1.jsonl',
-                  'ruddr.source': 'startup',
-                },
-              );
-            },
-          );
-
-          test(
-            'then the hook also left the session\'s own label with its path and source.',
-            () {
-              final session =
-                  jsonDecode(labels['ruddr.s.s-1']!) as Map<String, Object?>;
-
-              expect(
-                (session['path'], session['source'], session['at'] is int),
-                (
-                  '${core.home}/s-1.jsonl',
-                  'startup',
-                  true,
-                ),
-              );
-            },
-          );
-        },
-      );
-    });
-
-    group('Given a ready Claude agent on a fresh scratch core,', () {
-      late AgentService agents;
-      late AgentView launched;
-
-      setUpAll(() async {
-        final (core, service) = await scratchAgents(
-          sessionBuilder,
-          talking: 'claude',
-        );
-        agents = service;
-        launched = await agents.launch(
-          LaunchRequest(kind: AgentKind.claude, cwd: core.home),
-        );
-        await until(
-          () => agents.agents[launched.id]?.status?.state == AgentState.idle,
-        );
-      });
-
-      group('when a message is sent,', () {
-        late int turnBefore;
-        late int turnAfter;
-        late String screen;
+    group(
+      'Given a scratch core whose login shell finds Claude, played from its recorded launch,',
+      () {
+        late ScratchCore core;
+        late AgentService agents;
 
         setUpAll(() async {
-          turnBefore = agents.gateway.terminals[launched.id]!.turn;
-          await agents.send(launched.id, 'second line please');
+          (core, agents) = await scratchAgents(
+            sessionBuilder,
+            (core) => claude.onPath(core, 'claude', launch),
+          );
+        });
+        group(
+          'when Claude is launched with a model and a task with spaces and quotes and reports ready,',
+          () {
+            late AgentView launched;
+            late AgentView ready;
+            late List<String> arguments;
+            late Map<String, String> labels;
+            late String typed;
+
+            setUpAll(() async {
+              launched = await agents.launch(
+                LaunchRequest(
+                  kind: AgentKind.claude,
+                  cwd: core.home,
+                  model: 'haiku',
+                  task: 'Say "hi there" and stop',
+                ),
+              );
+              await until(
+                () =>
+                    agents.agents[launched.id]?.status?.state ==
+                    AgentState.idle,
+              );
+              ready = agents.agents[launched.id]!;
+              await until(
+                () =>
+                    agents.gateway.terminals[launched.id]?.labels.containsKey(
+                      'ruddr.transcript',
+                    ) ??
+                    false,
+              );
+              labels = agents.gateway.terminals[launched.id]!.labels;
+              arguments = Player.argsIn(core.home);
+              typed = await _typedThroughItsTurn(
+                agents,
+                launched.id,
+                core.home,
+              );
+            });
+
+            test(
+              'then the login shell found it on PATH and it got the recipe\'s arguments intact, with no task.',
+              () {
+                expect(arguments, [
+                  '--settings',
+                  '${Directory.current.path}/hooks/claude-settings.json',
+                  '--plugin-dir',
+                  '${Directory.current.path}/hooks/plugin',
+                  '--plugin-dir',
+                  '${Directory.current.path}/hooks/quiet',
+                  '--model',
+                  'haiku',
+                ]);
+              },
+            );
+
+            test('then the task was typed in once, after it was ready.', () {
+              expect(
+                'Say "hi there" and stop'.allMatches(typed).length,
+                1,
+                reason: typed,
+              );
+            });
+
+            test('then the fleet shows it ready and not stopped.', () {
+              expect(
+                (ready.status!.state, ready.stopped),
+                (
+                  AgentState.idle,
+                  null,
+                ),
+              );
+            });
+
+            test(
+              'then the SessionStart hook from its settings labelled the session, transcript and source Claude gave it, its transcript in the replay\'s home.',
+              () {
+                final given = claude.hookInput(launch, 'SessionStart');
+
+                expect(
+                  {
+                    for (final key in [
+                      'ruddr.session',
+                      'ruddr.transcript',
+                      'ruddr.source',
+                    ])
+                      key: labels[key],
+                  },
+                  {
+                    'ruddr.session': given['session_id'],
+                    'ruddr.transcript':
+                        '${core.home}/${_name(given['transcript_path'])}',
+                    'ruddr.source': given['source'],
+                  },
+                );
+              },
+            );
+
+            test(
+              'then the hook also left the session\'s own label with its path and source.',
+              () {
+                final given = claude.hookInput(launch, 'SessionStart');
+                final session =
+                    jsonDecode(labels['ruddr.s.${given['session_id']}']!)
+                        as Map<String, Object?>;
+
+                expect(
+                  (session['path'], session['source'], session['at'] is int),
+                  (
+                    '${core.home}/${_name(given['transcript_path'])}',
+                    given['source'],
+                    true,
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a ready Claude agent on a fresh scratch core, played from its recorded launch,',
+      () {
+        late ScratchCore core;
+        late AgentService agents;
+        late AgentView launched;
+
+        setUpAll(() async {
+          (core, agents) = await scratchAgents(
+            sessionBuilder,
+            (core) => claude.onPath(core, 'claude', launch),
+          );
+          launched = await agents.launch(
+            LaunchRequest(kind: AgentKind.claude, cwd: core.home),
+          );
           await until(
-            () =>
-                agents.gateway.terminals[launched.id]!.turn > turnBefore &&
-                agents.agents[launched.id]!.status?.state == AgentState.done,
+            () => agents.agents[launched.id]?.status?.state == AgentState.idle,
           );
-          screen = (await agents.gateway.read(launched.id, lines: 0)).text;
-          turnAfter = agents.gateway.terminals[launched.id]!.turn;
         });
 
-        test('then the agent read it on its screen.', () {
-          expect(screen, contains('got: second line please'));
+        group('when a message is sent,', () {
+          late int turnBefore;
+          late int turnAfter;
+          late String typed;
+
+          setUpAll(() async {
+            turnBefore = agents.gateway.terminals[launched.id]!.turn;
+            await agents.send(launched.id, 'second line please');
+            await until(
+              () =>
+                  agents.gateway.terminals[launched.id]!.turn > turnBefore &&
+                  agents.agents[launched.id]!.status?.state == AgentState.done,
+            );
+            typed = Player.typedIn(core.home);
+            turnAfter = agents.gateway.terminals[launched.id]!.turn;
+          });
+
+          test('then the agent read it, once.', () {
+            expect(
+              'second line please'.allMatches(typed).length,
+              1,
+              reason: typed,
+            );
+          });
+
+          test('then its turn went up as its status left working.', () {
+            expect(turnAfter, greaterThan(turnBefore));
+          });
         });
+      },
+    );
 
-        test('then its turn went up as its status left working.', () {
-          expect(turnAfter, greaterThan(turnBefore));
-        });
-      });
-    });
+    group(
+      'Given another ready Claude agent on a fresh scratch core, played from its recorded launch,',
+      () {
+        late AgentService agents;
+        late AgentView launched;
 
-    group('Given another ready Claude agent on a fresh scratch core,', () {
-      late AgentService agents;
-      late AgentView launched;
-
-      setUpAll(() async {
-        final (core, service) = await scratchAgents(
-          sessionBuilder,
-          talking: 'claude',
-        );
-        agents = service;
-        launched = await agents.launch(
-          LaunchRequest(kind: AgentKind.claude, cwd: core.home),
-        );
-        await until(
-          () => agents.agents[launched.id]?.status?.state == AgentState.idle,
-        );
-      });
-
-      test(
-        'when it is stopped, '
-        'then hc no longer has its terminal.',
-        () async {
-          await agents.stop(launched.id);
-          await until(() => !agents.agents.containsKey(launched.id));
-          Object? afterStop;
-          try {
-            await agents.gateway.get(launched.id);
-          } on Exception catch (error) {
-            afterStop = error;
-          }
-
-          expect(
-            afterStop,
-            isA<HcException>().having((e) => e.kind, 'kind', 'not_found'),
+        setUpAll(() async {
+          final (core, service) = await scratchAgents(
+            sessionBuilder,
+            (core) => claude.onPath(core, 'claude', launch),
           );
-        },
-      );
-    });
+          agents = service;
+          launched = await agents.launch(
+            LaunchRequest(kind: AgentKind.claude, cwd: core.home),
+          );
+          await until(
+            () => agents.agents[launched.id]?.status?.state == AgentState.idle,
+          );
+        });
+
+        test(
+          'when it is stopped, '
+          'then hc no longer has its terminal.',
+          () async {
+            await agents.stop(launched.id);
+            await until(() => !agents.agents.containsKey(launched.id));
+            Object? afterStop;
+            try {
+              await agents.gateway.get(launched.id);
+            } on Exception catch (error) {
+              afterStop = error;
+            }
+
+            expect(
+              afterStop,
+              isA<HcException>().having((e) => e.kind, 'kind', 'not_found'),
+            );
+          },
+        );
+      },
+    );
 
     group(
       'Given a scratch core whose login shell finds a silent Codex with 3 s to start,',
@@ -238,8 +264,7 @@ void main() {
         setUpAll(() async {
           (core, agents) = await scratchAgents(
             sessionBuilder,
-            talking: 'claude',
-            silent: 'codex',
+            (core) => installSilentAgent(core, 'codex'),
             attentionAfter: const Duration(seconds: 3),
           );
         });
@@ -280,73 +305,81 @@ void main() {
       },
     );
 
-    group('Given a scratch core whose login shell finds a fake Codex,', () {
-      late ScratchCore core;
-      late AgentService agents;
+    group(
+      'Given a scratch core whose login shell finds Codex, played from its recorded launch,',
+      () {
+        late ScratchCore core;
+        late AgentService agents;
 
-      setUpAll(() async {
-        (core, agents) = await scratchAgents(sessionBuilder, talking: 'codex');
-      });
+        setUpAll(() async {
+          (core, agents) = await scratchAgents(
+            sessionBuilder,
+            (core) => codex.onPath(core, 'codex', launch),
+          );
+        });
 
-      group(
-        'when Codex is launched with a model and a task starting with a dash,',
-        () {
-          late List<String> arguments;
-          late String screen;
+        group(
+          'when Codex is launched with a model and a task starting with a dash,',
+          () {
+            late List<String> arguments;
+            late String typed;
 
-          setUpAll(() async {
-            final launched = await agents.launch(
-              LaunchRequest(
-                kind: AgentKind.codex,
-                cwd: core.home,
-                model: 'gpt-6-luna',
-                task: r'--help "a b"; $(printf unsafe)',
-              ),
-            );
-            await until(
-              () =>
-                  agents.agents[launched.id]?.status?.state == AgentState.idle,
-            );
-            final recorded = await File(
-              '${core.home}/codex.args',
-            ).readAsString();
-            arguments = recorded.split('\x00')..removeLast();
-            screen = await _screenOnce(
-              agents,
-              launched.id,
-              r'got: --help "a b"; $(printf unsafe)',
-            );
-          });
+            setUpAll(() async {
+              final launched = await agents.launch(
+                LaunchRequest(
+                  kind: AgentKind.codex,
+                  cwd: core.home,
+                  model: 'gpt-6-luna',
+                  task: r'--help "a b"; $(printf unsafe)',
+                ),
+              );
+              await until(
+                () =>
+                    agents.agents[launched.id]?.status?.state ==
+                    AgentState.idle,
+              );
+              arguments = Player.argsIn(core.home);
+              typed = await _typedThroughItsTurn(
+                agents,
+                launched.id,
+                core.home,
+              );
+            });
 
-          test('then its argv holds only the launch flags.', () {
-            expect(arguments, [
-              '--no-daemon',
-              '-c',
-              'check_for_update_on_startup=false',
-              '-m',
-              'gpt-6-luna',
-            ]);
-          });
+            test('then its argv holds only the launch flags.', () {
+              expect(arguments, [
+                '--no-daemon',
+                '-c',
+                'check_for_update_on_startup=false',
+                '-m',
+                'gpt-6-luna',
+              ]);
+            });
 
-          test('then the whole task is typed once after readiness.', () {
-            expect(screen, contains(r'got: --help "a b"; $(printf unsafe)'));
-            expect('got: '.allMatches(screen).length, 1, reason: screen);
-          });
-        },
-      );
-    });
+            test('then the whole task is typed once after readiness.', () {
+              expect(
+                r'--help "a b"; $(printf unsafe)'.allMatches(typed).length,
+                1,
+                reason: typed,
+              );
+            });
+          },
+        );
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }
 
+/// A scratch core whose login shells find the agents [install] puts on
+/// their PATH, and the agent service on it.
 Future<(ScratchCore, AgentService)> scratchAgents(
-  TestSessionBuilder sessionBuilder, {
-  required String talking,
-  String? silent,
+  TestSessionBuilder sessionBuilder,
+  Future<void> Function(ScratchCore core) install, {
   Duration attentionAfter = const Duration(seconds: 20),
 }) async {
   final core = await ScratchCore.start();
   addTearDown(core.stop);
-  await installFakeAgents(core, talking: talking, silent: silent);
+  await install(core);
   final agents = AgentService(
     gateway: HcGateway(
       socketPath: core.socketPath,
@@ -365,17 +398,22 @@ Future<(ScratchCore, AgentService)> scratchAgents(
   return (core, agents);
 }
 
-/// [agentId]'s screen once it shows [text], or after 30 s.
-Future<String> _screenOnce(
+/// What was typed into the played agent [agentId], in [home], once the
+/// turn its task started ended: all the server typed for its launch, as
+/// the agent's recording goes on only once it has read the whole task.
+Future<String> _typedThroughItsTurn(
   AgentService agents,
   String agentId,
-  String text,
+  String home,
 ) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 30));
-  var screen = (await agents.screen(agentId)).text;
-  while (!screen.contains(text) && DateTime.now().isBefore(deadline)) {
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    screen = (await agents.screen(agentId)).text;
-  }
-  return screen;
+  await until(
+    () =>
+        (agents.gateway.terminals[agentId]?.turn ?? 0) > 0 &&
+        agents.agents[agentId]?.status?.state == AgentState.done,
+    what: 'the end of the turn its task started',
+  );
+  return Player.typedIn(home);
 }
+
+/// The name of the file at [path].
+String _name(Object? path) => '$path'.split('/').last;

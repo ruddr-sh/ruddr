@@ -2,7 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:hc_client/testing.dart' show ScratchCore;
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/programs.dart' show isRunnable;
+import 'package:ruddr_server/src/machine/this_machine.dart'
+    show MachineOs, ThisMachine;
 import 'package:yaml/yaml.dart';
 
 /// An agent's kit (S179; other-agents.md, Contract tests): what live runs
@@ -178,21 +182,111 @@ final class Kit {
       if (line.isNotEmpty) line,
   ];
 
-  /// Whether the live run is due, and why: the installed CLI, as
-  /// [versionCommand] says it, is newer than [cli]; null when it isn't, or
-  /// when [versionCommand] doesn't run here or names no version.
-  String? liveRunDue() {
+  /// The program the agent's CLI is, as its launch names it: `claude`,
+  /// `codex`.
+  String get program => kind.name;
+
+  /// The CLI [program] is, resolved once for a whole live run, which
+  /// launches it, reads its version and stamps its kit by it: the first
+  /// file of that name that runs (isRunnable, the server's own check) in [path]'s folders, the caller's PATH
+  /// unless given, a relative folder taken against [from], the current
+  /// folder unless given; then in the folders the server looks for a
+  /// program in (ThisMachine.usualPlaces, [home]'s `.local/bin` first).
+  /// Its path is absolute, as found; null when there's none.
+  static String? resolve(
+    String program, {
+    String? path,
+    String? from,
+    String? home,
+  }) {
+    for (final folder in _folders(path: path, from: from, home: home)) {
+      if (isRunnable('$folder/$program')) return '$folder/$program';
+    }
+    return null;
+  }
+
+  /// The PATH a live run runs its CLI with, which a script's interpreter
+  /// is found on: [resolve]'s folders, each absolute, then hc's.
+  static String livePath({String? path, String? from, String? home}) => {
+    ..._folders(path: path, from: from, home: home),
+    if (ScratchCore.binary case final hc?) File(hc).parent.path,
+  }.join(':');
+
+  /// The folders [resolve] looks in, in order, each absolute.
+  static Iterable<String> _folders({
+    String? path,
+    String? from,
+    String? home,
+  }) {
+    final here = from ?? Directory.current.path;
+    return {
+      for (final folder in (path ?? Platform.environment['PATH'] ?? '').split(
+        ':',
+      ))
+        // An empty one is the current folder, as a shell takes it.
+        if (folder.isEmpty)
+          here
+        else if (folder.startsWith('/'))
+          folder
+        else
+          File('$here/$folder').absolute.uri.normalizePath().toFilePath(),
+      ...ThisMachine.usualPlaces(
+        Platform.isMacOS ? MachineOs.macOS : MachineOs.linux,
+        home: home ?? Platform.environment['HOME'],
+      ),
+    }.map(
+      (folder) => folder.endsWith('/') && folder.length > 1
+          ? folder.substring(0, folder.length - 1)
+          : folder,
+    );
+  }
+
+  /// The installed CLI's version: what [versionCommand] says, run by
+  /// [cli], the live run's resolved CLI, where it names [program]. Without
+  /// [cli], the one the live run gave the suite it runs, else [resolve]'s,
+  /// as the kit tier reads whether the live run is due. A command that
+  /// names another program runs as it is. Null when it doesn't run or
+  /// names no version.
+  String? installed({String? cli, String? home}) {
+    final owner = home ?? Platform.environment['HOME']!;
+    final String first;
+    if (versionCommand.first != program) {
+      // A command of its own, as a test's made-up CLI's.
+      first = versionCommand.first;
+    } else if (cli ??
+            Platform.environment[cliVariable(program)] ??
+            resolve(program, home: owner)
+        case final path?) {
+      first = path;
+    } else {
+      return null;
+    }
+    final command = [first, ...versionCommand.skip(1)];
     final ProcessResult ran;
     try {
-      ran = Process.runSync(
-        versionCommand.first,
-        versionCommand.skip(1).toList(),
-      );
+      ran = Process.runSync('env', [
+        '-i',
+        'HOME=$owner',
+        'PATH=${livePath(home: owner)}',
+        'LANG=C.UTF-8',
+        ...command,
+      ]);
     } on ProcessException {
       return null;
     }
-    final installed = versionIn('${ran.stdout}');
-    if (ran.exitCode != 0 || installed == null) return null;
+    return ran.exitCode == 0 ? versionIn('${ran.stdout}') : null;
+  }
+
+  /// The variable a live run gives the suite it runs [program]'s resolved
+  /// CLI in, so the suite reads the version of the CLI the run ran.
+  static String cliVariable(String program) =>
+      'RUDDR_CONTRACT_CLI_${program.toUpperCase()}';
+
+  /// Whether the live run is due, and why: the installed CLI ([installed])
+  /// is newer than [cli]; null when it isn't, or names no version.
+  String? liveRunDue() {
+    final installed = this.installed();
+    if (installed == null) return null;
     return newer(installed, than: cli)
         ? 'live run due: its kit is from $cli, and $installed is installed'
         : null;

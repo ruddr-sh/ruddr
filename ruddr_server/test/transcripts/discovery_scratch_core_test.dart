@@ -16,16 +16,21 @@ import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
 import '../agents/agent_service_test.dart' show eventually;
-import '../agents/support/fake_agents.dart';
+import '../contract/support/kit.dart';
+import '../contract/support/player.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/fixtures.dart';
 
 /// Discovery through the real hook's labels, on a scratch core of the
-/// test's own with a fake Claude: `dart test -P hc`.
+/// test's own, Claude played from its kit's recorded launch (S183;
+/// test/contract): `dart test -P hc`.
 void main() {
+  final claude = Player(Kit.named('claude'));
+  const launch = 'terminal/launch.jsonl';
+
   withServerpod(
-    'Given a scratch core whose login shells find a fake claude, and the agent and transcript services following it,',
+    'Given a scratch core whose login shells find Claude, played from its recorded launch, and the agent and transcript services following it,',
     (sessionBuilder, endpoints) {
       late ScratchCore core;
       late AgentService agents;
@@ -34,7 +39,7 @@ void main() {
       setUpAll(() async {
         core = await ScratchCore.start();
         addTearDown(core.stop);
-        await installFakeAgents(core, talking: 'claude');
+        await claude.onPath(core, 'claude', launch);
         final gateway = HcGateway(
           socketPath: core.socketPath,
           filter: ServerHc.filter,
@@ -80,12 +85,25 @@ void main() {
             );
           });
 
-          test('then the chat has its transcript, from the hook\'s label.', () {
-            expect(
-              [for (final row in rows) (row.sessionId, row.path, row.source)],
-              [('s-1', '${core.home}/s-1.jsonl', 'startup')],
-            );
-          });
+          test(
+            'then the chat has the transcript Claude gave its hook, in the replay\'s home, from the hook\'s label.',
+            () {
+              final given = claude.hookInput(launch, 'SessionStart');
+
+              expect(
+                [
+                  for (final row in rows) (row.sessionId, row.path, row.source),
+                ],
+                [
+                  (
+                    given['session_id'],
+                    '${core.home}/${'${given['transcript_path']}'.split('/').last}',
+                    given['source'],
+                  ),
+                ],
+              );
+            },
+          );
 
           group('and the agent writes the main probe transcript there,', () {
             late List<TailEvent> events;
@@ -100,7 +118,7 @@ void main() {
                 await tail.close();
               });
               await appendLines(
-                '${core.home}/s-1.jsonl',
+                rows.single.path,
                 fixtureLines('claude/main.jsonl'),
               );
               await until(

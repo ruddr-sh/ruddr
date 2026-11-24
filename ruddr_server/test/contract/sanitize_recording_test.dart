@@ -1,0 +1,149 @@
+import 'dart:convert';
+
+import 'package:test/test.dart';
+
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
+
+import '../../tool/contract_live.dart' show hidesOf;
+import '../../tool/sanitize_recording.dart' as sanitizer;
+
+/// What the recordings' sanitizer keeps of a live run's recording (S179,
+/// S183; tool/sanitize_recording.dart): what's of the owner's hidden
+/// wherever it falls, and what a reader would read of its shape.
+void main() {
+  /// A terminal recording whose output came in [chunks].
+  String terminalOf(List<String> chunks) => [
+    for (final chunk in chunks)
+      jsonEncode({'out': base64.encode(utf8.encode(chunk))}),
+  ].join('\n');
+
+  /// The output of [recording], a terminal's, chunk by chunk.
+  List<String> outputOf(String recording) => [
+    for (final line in const LineSplitter().convert(recording))
+      utf8.decode(base64.decode((jsonDecode(line) as Map)['out'] as String)),
+  ];
+
+  /// Claude's usage reading, whose five hours' window is [window].
+  String claudeUsage(Map<String, Object?> window) => [
+    jsonEncode({
+      'in': jsonEncode({
+        'type': 'control_request',
+        'request_id': 'ruddr-2',
+        'request': {'subtype': 'get_usage'},
+      }),
+    }),
+    jsonEncode({
+      'out': jsonEncode({
+        'type': 'control_response',
+        'response': {
+          'subtype': 'success',
+          'request_id': 'ruddr-2',
+          'response': {
+            'rate_limits_available': true,
+            'rate_limits': {'five_hour': window},
+          },
+        },
+      }),
+    }),
+  ].join('\n');
+
+  /// The five hours' window [recording], Claude's usage reading, holds.
+  Object? fiveHoursIn(String recording) {
+    final said =
+        jsonDecode(
+              (jsonDecode(const LineSplitter().convert(recording).last)
+                      as Map)['out']
+                  as String,
+            )
+            as Map;
+    return (((said['response'] as Map)['response'] as Map)['rate_limits']
+        as Map)['five_hour'];
+  }
+
+  group(
+    'Given a terminal recording whose output splits an organisation\'s name, Madeup Org, across two chunks, "Account: Made" and "up Org",',
+    () {
+      late String recording;
+
+      setUpAll(() {
+        recording = terminalOf(['Account: Made', 'up Org']);
+      });
+
+      group('when it is sanitized with that name hidden,', () {
+        late List<String> output;
+
+        setUpAll(() {
+          output = outputOf(
+            sanitizer.terminal(recording, {'Madeup Org': 'Someone Co'}),
+          );
+        });
+
+        test('then its output holds the name\'s stand-in, never the name.', () {
+          expect(output.join(), 'Account: Someone Co');
+        });
+
+        test('then each chunk keeps its length.', () {
+          expect(
+            [for (final chunk in output) chunk.length],
+            ['Account: Made'.length, 'up Org'.length],
+          );
+        });
+      });
+    },
+  );
+
+  test(
+    'Given a home, /home/madeup, '
+    'when a live run\'s hides are read for it, '
+    'then the name Claude gives a project folder in it, -home-madeup, stands as the stand-in home\'s, -home-someone.',
+    () {
+      final hides = hidesOf('/home/madeup', '/nonexistent', const {});
+
+      expect(
+        hides[OutsideSessions.claudeProjectOf('/home/madeup')],
+        OutsideSessions.claudeProjectOf('/home/someone'),
+      );
+    },
+  );
+
+  test(
+    'Given Claude\'s usage reading whose five hours\' utilization is a string, '
+    'when it is sanitized, '
+    'then its made-up utilization is a string too, and its reset a string.',
+    () {
+      final window = fiveHoursIn(
+        sanitizer.conversation(
+          claudeUsage({
+            'utilization': '27',
+            'resets_at': '2030-01-01T00:00:00Z',
+          }),
+          const {},
+        ),
+      );
+
+      expect(
+        switch (window) {
+          {'utilization': final used, 'resets_at': final reset} => (
+            used.runtimeType,
+            reset.runtimeType,
+          ),
+          _ => window,
+        },
+        (String, String),
+      );
+    },
+  );
+
+  test(
+    'Given Claude\'s usage reading whose five hours\' window holds no reset, '
+    'when it is sanitized, '
+    'then its made-up window holds none either.',
+    () {
+      final window = fiveHoursIn(
+        sanitizer.conversation(claudeUsage({'utilization': 27}), const {}),
+      );
+
+      expect((window as Map?)?.keys, ['utilization']);
+    },
+  );
+}

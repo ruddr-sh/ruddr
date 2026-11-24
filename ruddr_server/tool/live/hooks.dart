@@ -1,0 +1,68 @@
+// The hooks a live run's agent runs (S183): a copy of the repository's,
+// each named one behind a wrapper that keeps its input and when it ran and
+// ended, then runs the real one with that input, its answer and its exit
+// as the real one's.
+import 'dart:io';
+
+/// The hooks whose input a live run keeps.
+const recordedHooks = ['on-session-start', 'on-permission', 'on-ask'];
+
+/// A copy of [repoHooks] in [into], its [recordedHooks] each keeping, in
+/// [out], its input as `<ns>-<name>.json` and its end as `<ns>-<name>.end`,
+/// `<ns>` the time it ran, in nanoseconds since the epoch; [into].
+Future<String> recordingHooks(String repoHooks, String into, String out) async {
+  await Directory(out).create(recursive: true);
+  final copied = await Process.run('cp', ['-r', repoHooks, into]);
+  if (copied.exitCode != 0) throw StateError('cp: ${copied.stderr}');
+  for (final name in recordedHooks) {
+    final hook = File('$into/$name.sh');
+    if (!hook.existsSync()) continue;
+    await hook.rename('$into/$name.real.sh');
+    await File('$into/$name.sh').writeAsString(
+      '#!/bin/sh\n'
+      'at=\$(date +%s%N)\n'
+      'j=\$(cat)\n'
+      'printf \'%s\' "\$j" > "$out/\$at-$name.json"\n'
+      'printf \'%s\' "\$j" | "$into/$name.real.sh"\n'
+      'code=\$?\n'
+      'date +%s%N > "$out/\$at-$name.end"\n'
+      'exit \$code\n',
+    );
+    final made = await Process.run('chmod', ['+x', '$into/$name.sh']);
+    if (made.exitCode != 0) throw StateError('chmod: ${made.stderr}');
+  }
+  return into;
+}
+
+/// One hook a live run kept: its name, its input, and when it ran and
+/// ended, in nanoseconds since the epoch.
+typedef KeptHook = ({String name, String input, int at, int? end});
+
+/// The hooks kept in [out], in the order they ran.
+List<KeptHook> keptHooks(String out) {
+  final folder = Directory(out);
+  if (!folder.existsSync()) return const [];
+  final kept = <KeptHook>[];
+  for (final file in folder.listSync().whereType<File>()) {
+    final name = file.uri.pathSegments.last;
+    final match = RegExp(r'^(\d+)-(.+)\.json$').firstMatch(name);
+    if (match == null) continue;
+    final ended = File('$out/${match[1]}-${match[2]}.end');
+    kept.add((
+      name: match[2]!,
+      input: file.readAsStringSync(),
+      at: int.parse(match[1]!),
+      end: ended.existsSync()
+          ? int.parse(ended.readAsStringSync().trim())
+          : null,
+    ));
+  }
+  return kept..sort((a, b) => a.at.compareTo(b.at));
+}
+
+/// The event a hook script is the agent's hook for.
+const hookEvents = {
+  'on-session-start': 'SessionStart',
+  'on-permission': 'PermissionRequest',
+  'on-ask': 'PreToolUse',
+};

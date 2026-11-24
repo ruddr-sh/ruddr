@@ -23,6 +23,8 @@
 // A conversation's windows each take the next made-up figure and reset,
 // in the order they come: [madeUpUsed]% then one more each, the reset an
 // hour later each, so a reader that drops or swaps one reads otherwise.
+// Each made-up value is of the recorded one's kind, and a window holds only
+// what it held, so a live run's shape check sees what the reader would.
 //
 // Each `--hide` puts its stand-in in place of its text, everywhere, in
 // every kind; a stand-in of a terminal's output has its text's length, so
@@ -97,8 +99,10 @@ String _lines(String text, String Function(String line) each) => [
     if (line.isNotEmpty) '${each(line)}\n',
 ].join();
 
-/// A conversation's lines, each answer as its readers read it.
+/// A conversation's lines, each answer as its readers read it, its
+/// windows made up from the first figure on.
 String conversation(String text, Map<String, String> hides) {
+  _madeUp = 0;
   // What each request asked, by its id: Claude's control request's subtype,
   // Codex's method.
   final asked = <String, String>{};
@@ -205,45 +209,95 @@ Object? answer(Object? message, Map<String, String> asked) => switch (message) {
   _ => <String, Object?>{},
 };
 
-/// Claude's windows, their figures and times made up: the five hours', the
-/// week's and each model's own week, as the usage reader reads them.
+/// A made-up stand-in for [recorded] of its own kind, so what its reader
+/// would make of its shape survives the sanitizer: [number] for a number,
+/// [text] for a string, a bool and null as they are, and an empty map or
+/// list for one.
+Object? _likeIt(
+  Object? recorded, {
+  num number = 0,
+  String text = 'made up',
+}) => switch (recorded) {
+  num _ => number,
+  String _ => text,
+  bool _ || null => recorded,
+  Map _ => const <String, Object?>{},
+  _ => const <Object?>[],
+};
+
+/// Claude's windows, their figures and times made up, each of its own
+/// kind, and only those it holds: the five hours', the week's and each
+/// model's own week, as the usage reader reads them.
 Object? _claudeLimits(Object? limits) {
-  if (limits is! Map) return limits;
-  Map<String, Object?> madeUp() {
-    final next = _nextWindow();
-    return {'utilization': next.used, 'resets_at': _iso(next.resetsAt)};
-  }
-
-  Object? window(Object? value) => value is Map ? madeUp() : null;
-  return {
-    'five_hour': window(limits['five_hour']),
-    'seven_day': window(limits['seven_day']),
-    if (limits['model_scoped'] case final List models)
-      'model_scoped': [
-        for (final model in models)
-          if (model is Map)
-            {'display_name': model['display_name'], ...madeUp()},
-      ],
-  };
-}
-
-/// Codex's windows, their figures and times made up, as the usage reader
-/// reads them.
-Object? _codexLimits(Object? limits) {
-  if (limits is! Map) return limits;
+  if (limits is! Map) return _likeIt(limits);
   Object? window(Object? value) {
-    if (value is! Map) return null;
+    if (value is! Map) return _likeIt(value);
     final next = _nextWindow();
     return {
-      'usedPercent': next.used,
-      'windowDurationMins': value['windowDurationMins'],
-      'resetsAt': next.resetsAt,
+      if (value.containsKey('utilization'))
+        'utilization': _likeIt(
+          value['utilization'],
+          number: next.used,
+          text: '${next.used}',
+        ),
+      if (value.containsKey('resets_at'))
+        'resets_at': _likeIt(
+          value['resets_at'],
+          number: next.resetsAt,
+          text: _iso(next.resetsAt),
+        ),
     };
   }
 
   return {
-    'primary': window(limits['primary']),
-    'secondary': window(limits['secondary']),
+    for (final key in const ['five_hour', 'seven_day'])
+      if (limits.containsKey(key)) key: window(limits[key]),
+    if (limits.containsKey('model_scoped'))
+      'model_scoped': switch (limits['model_scoped']) {
+        final List models => [
+          for (final model in models)
+            if (model is Map)
+              {
+                if (model.containsKey('display_name'))
+                  'display_name': model['display_name'],
+                ...(window(model)! as Map),
+              }
+            else
+              _likeIt(model),
+        ],
+        final other => _likeIt(other),
+      },
+  };
+}
+
+/// Codex's windows, their figures and times made up, each of its own kind,
+/// and only those it holds, as the usage reader reads them.
+Object? _codexLimits(Object? limits) {
+  if (limits is! Map) return _likeIt(limits);
+  Object? window(Object? value) {
+    if (value is! Map) return _likeIt(value);
+    final next = _nextWindow();
+    return {
+      if (value.containsKey('usedPercent'))
+        'usedPercent': _likeIt(
+          value['usedPercent'],
+          number: next.used,
+          text: '${next.used}',
+        ),
+      if (value.containsKey('windowDurationMins'))
+        'windowDurationMins': value['windowDurationMins'],
+      if (value.containsKey('resetsAt'))
+        'resetsAt': _likeIt(
+          value['resetsAt'],
+          number: next.resetsAt,
+          text: _iso(next.resetsAt),
+        ),
+    };
+  }
+
+  return {
+    for (final key in const ['primary', 'secondary'])
+      if (limits.containsKey(key)) key: window(limits[key]),
   };
 }
 
@@ -259,39 +313,79 @@ String event(String line) {
 }
 
 /// A hook's input, as the hooks read it: its event, its tool, and its
-/// tool's input, which Allow?'s card and a question's decisions show.
+/// tool's input, which Allow?'s card and a question's decisions show; and
+/// a session's start's session, transcript and source, which its labels
+/// name (on-session-start.sh).
 Map<String, Object?> hook(Object? input) {
   if (input is! Map) {
     throw const FormatException('a hook\'s input is an object');
   }
   return {
-    for (final key in const ['hook_event_name', 'tool_name', 'tool_input'])
+    for (final key in [
+      'hook_event_name',
+      'tool_name',
+      'tool_input',
+      if (input['hook_event_name'] == 'SessionStart') ...[
+        'session_id',
+        'transcript_path',
+        'source',
+      ],
+    ])
       if (input.containsKey(key)) key: input[key],
   };
 }
 
 /// A terminal's events, their bytes with each hidden text as a stand-in of
-/// its length.
+/// its length: hidden in each way's whole stream, its output's and its
+/// input's, so a text that two chunks split is hidden too, and each chunk
+/// keeps its length and its place.
 String terminal(String text, Map<String, String> hides) {
   final sameLength = {
     for (final MapEntry(:key, :value) in hides.entries)
-      key: value.length == key.length
-          ? value
-          : (value * (key.length ~/ value.length + 1)).substring(0, key.length),
+      key: _ofLength(value, utf8.encode(key).length),
   };
-  return _lines(text, (line) {
-    final entry = jsonDecode(line) as Map<String, Object?>;
-    return jsonEncode({
-      for (final MapEntry(:key, :value) in entry.entries)
-        key: switch ((key, value)) {
-          ('out' || 'in', final String bytes) => base64.encode(
-            hiddenBytes(base64.decode(bytes), sameLength),
-          ),
-          (_, final String text) => hidden(text, hides),
-          _ => value,
-        },
-    });
-  });
+  final entries = [
+    for (final line in const LineSplitter().convert(text))
+      if (line.isNotEmpty) jsonDecode(line) as Map<String, Object?>,
+  ];
+  // Each way's stream, hidden whole, then cut where its chunks were.
+  final streams = <String, List<int>>{};
+  for (final way in const ['out', 'in']) {
+    final stream = <int>[
+      for (final entry in entries)
+        if (entry[way] case final String bytes) ...base64.decode(bytes),
+    ];
+    streams[way] = hiddenBytes(stream, sameLength);
+  }
+  // Where each way's next chunk starts in its hidden stream.
+  final at = {'out': 0, 'in': 0};
+  List<int> next(String way, int length) =>
+      streams[way]!.sublist(at[way]!, at[way] = at[way]! + length);
+  return [
+    for (final entry in entries)
+      '${jsonEncode({
+        for (final MapEntry(:key, :value) in entry.entries) key: switch ((key, value)) {
+            ('out' || 'in', final String bytes) => base64.encode(
+              next(key, base64.decode(bytes).length),
+            ),
+            (_, final String text) => hidden(text, hides),
+            _ => value,
+          },
+      })}\n',
+  ].join();
+}
+
+/// [standIn]'s ASCII characters, repeated or cut to [length]: as many
+/// bytes as the text it stands for, in UTF-8.
+String _ofLength(String standIn, int length) {
+  final ascii = [
+    for (final rune in standIn.runes)
+      if (rune < 128) rune,
+  ];
+  final from = ascii.isEmpty ? 'x'.codeUnits : ascii;
+  return String.fromCharCodes([
+    for (var i = 0; i < length; i++) from[i % from.length],
+  ]);
 }
 
 /// [bytes] with each of [hides]' texts, as UTF-8, as its stand-in: byte by

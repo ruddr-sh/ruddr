@@ -11,15 +11,19 @@ import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../contract/support/kit.dart';
+import '../contract/support/player.dart';
 import '../hc/support/losing_proxy.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
-import 'support/fake_agents.dart';
 
 /// A launch whose answer the real hc sent and the server never got (SPEC
 /// §12.3), on a scratch core of the test's own behind a proxy that loses
-/// it: `dart test -P hc`.
+/// it, Claude played from its kit's recorded launch (S183; test/contract):
+/// `dart test -P hc`.
 void main() {
+  final claude = Player(Kit.named('claude'));
+
   withServerpod(
     'A launch hc ran on a scratch core',
     (
@@ -27,7 +31,7 @@ void main() {
       endpoints,
     ) {
       group(
-        'Given a scratch core with a fake Claude, reached through a proxy that loses the answer to the first launch with its connection,',
+        'Given a scratch core with Claude played from its recorded launch, reached through a proxy that loses the answer to the first launch with its connection,',
         () {
           late ScratchCore core;
           late LosingProxy proxy;
@@ -36,7 +40,7 @@ void main() {
           setUpAll(() async {
             core = await ScratchCore.start();
             addTearDown(core.stop);
-            await installFakeAgents(core, talking: 'claude');
+            await claude.onPath(core, 'claude', 'terminal/launch.jsonl');
             proxy = await LosingProxy.start(core.socketPath);
             addTearDown(proxy.stop);
             agents = AgentService(

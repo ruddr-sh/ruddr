@@ -1,5 +1,5 @@
-// The player's terminal (S179; Player.terminalScript): runs in a terminal
-// in place of an agent whose terminal a kit recorded, `{"out": …}`,
+// The player's terminal (S179, S183; Player.terminalScript): runs in a
+// terminal in place of an agent whose terminal a kit recorded, `{"out": …}`,
 // `{"in": …}`, `{"hook": …}` and `{"hookEnded": …}` lines, as the agent's
 // own CLI would, with the command line it was launched with, and replays
 // it:
@@ -11,11 +11,14 @@
 //   query, it waits for not;
 // - each hook where the agent ran it: the one its `--settings` names for
 //   that event, given the recorded input and the agent's environment,
-//   waited for where the agent waited for it.
+//   waited for where the agent waited for it. The input's transcript is
+//   the replay's own, in its home: `$HOME/<its name>`.
 //
-// It keeps what the hooks answered in `$HOME/decision` and the keys each
-// wait read, in hex, in `$HOME/typed`, for a test to read, and runs on
-// once the recording ends, as an agent at rest, until its input closes.
+// It keeps, for a test to read, the arguments it was given, each ended by
+// a NUL, in `$HOME/args`; what the hooks answered in `$HOME/decision`; and
+// each piece of input it read, in hex, as a line of `$HOME/typed`, in
+// order. It runs on once the recording ends, as an agent at rest, reading
+// its input until it closes.
 //
 //   dart play_terminal.dart <recording> [the agent's arguments…]
 import 'dart:async';
@@ -28,6 +31,9 @@ const pasteEnd = '\x1b[201~';
 
 Future<void> main(List<String> args) async {
   final home = Platform.environment['HOME']!;
+  File('$home/args').writeAsStringSync(
+    [for (final arg in args.skip(1)) '$arg\x00'].join(),
+  );
   final settingsAt = args.indexOf('--settings');
   final settings = settingsAt < 0 ? null : args[settingsAt + 1];
   final hooks = switch (settings) {
@@ -46,7 +52,13 @@ Future<void> main(List<String> args) async {
   }
   final given = <int>[];
   var wake = Completer<void>();
+  final typedLog = File('$home/typed');
   final input = stdin.listen((bytes) {
+    typedLog.writeAsStringSync(
+      '${[for (final byte in bytes) byte.toRadixString(16).padLeft(2, '0')].join()}\n',
+      mode: FileMode.append,
+      flush: true,
+    );
     given.addAll(bytes);
     if (!wake.isCompleted) wake.complete();
   });
@@ -55,12 +67,7 @@ Future<void> main(List<String> args) async {
       final text = latin1.decode(given);
       final at = text.indexOf(latin1.decode(end));
       if (at >= 0) {
-        final read = given.sublist(0, at + end.length);
         given.removeRange(0, at + end.length);
-        File('$home/typed').writeAsStringSync(
-          '${[for (final byte in read) byte.toRadixString(16).padLeft(2, '0')].join()}\n',
-          mode: FileMode.append,
-        );
         return;
       }
       wake = Completer<void>();
@@ -84,7 +91,7 @@ Future<void> main(List<String> args) async {
           await waitFor([typed.last]);
         }
       case {'hook': final String name, 'stdin': final String recorded}:
-        running[name] = _run(_hookOf(hooks, name), recorded);
+        running[name] = _run(_hookOf(hooks, name), _replays(recorded, home));
       case {'hookEnded': final String name}:
         final answered = await running.remove(name)!;
         File('$home/decision').writeAsStringSync(answered);
@@ -102,6 +109,17 @@ String _hookOf(Object? hooks, String event) {
     return command;
   }
   throw StateError('the settings name no $event hook');
+}
+
+/// [recorded], a hook's input, as the replay's own: its transcript in
+/// [home], by its name.
+String _replays(String recorded, String home) {
+  final input = jsonDecode(recorded);
+  if (input case {'transcript_path': final String path}) {
+    input['transcript_path'] = '$home/${path.split('/').last}';
+    return jsonEncode(input);
+  }
+  return recorded;
 }
 
 /// What [command] answers, given [recorded] on its input, as the agent

@@ -1,0 +1,242 @@
+// A live run's scratch hc core (S183; AGENTS.md, hc): a core of the run's
+// own, with its own HC_SESSION and XDG folders, started with a clean
+// environment and stopped when the run is done, never the owner's. Its
+// login shell's profile gives the agent the owner's HOME and XDG_DATA_HOME,
+// where Claude keeps itself and its login, the PATH the run's CLI runs
+// with (Kit.livePath), and a BROWSER that opens nothing, so no window
+// opens on the owner's desktop. Each launch runs the CLI the run resolved
+// once (Kit.resolve), by its path: none looks it up again.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:hc_client/hc_client.dart';
+import 'package:hc_client/testing.dart' show ScratchCore;
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
+
+import '../../test/contract/support/kit.dart';
+
+/// A scratch core, its connection, and a folder beside it for the agent
+/// to work in.
+final class ProbeCore {
+  ProbeCore._(this.core, this.hc, this.work, this.cli);
+
+  /// Starts a scratch core whose launches run [cli], the run's resolved
+  /// CLI, and whose login shells export [exports] besides.
+  static Future<ProbeCore> start({
+    required String cli,
+    Map<String, String> exports = const {},
+  }) => startIn(
+    owner: Platform.environment['HOME']!,
+    cli: cli,
+    exports: exports,
+  );
+
+  static Future<ProbeCore> startIn({
+    required String owner,
+    required String cli,
+    Map<String, String> exports = const {},
+  }) async {
+    final core = await ScratchCore.start();
+    try {
+      await File('${core.home}/.profile').writeAsString(
+        [
+          'export HOME="$owner"',
+          'export XDG_DATA_HOME="$owner/.local/share"',
+          'export BROWSER=/bin/true',
+          for (final MapEntry(:key, :value) in exports.entries)
+            "export $key='${value.replaceAll("'", "'\\''")}'",
+          'PATH="${Kit.livePath(home: owner)}"',
+          '',
+        ].join('\n'),
+      );
+      final work = await Directory(
+        '${Directory(core.home).parent.path}/work',
+      ).create();
+      final hc = await HcConnection.open(core.socketPath);
+      return ProbeCore._(core, hc, work.path, cli);
+    } catch (_) {
+      await core.stop();
+      rethrow;
+    }
+  }
+
+  final ScratchCore core;
+  final HcConnection hc;
+
+  /// The CLI each launch runs, by its absolute path.
+  final String cli;
+
+  /// The folder the agent works in: a scratch folder of the core's.
+  final String work;
+
+  /// The core's own folder, beside its home.
+  String get root => Directory(core.home).parent.path;
+
+  /// Runs [recipe] in a new terminal, in [cwd] or [work], its program
+  /// behind [wrap] when given, as `script` logs it; its address.
+  Future<String> run(
+    LaunchRecipe recipe, {
+    String? cwd,
+    List<String> Function(String program)? wrap,
+  }) async {
+    final program = _run(
+      recipe.argv.skip(LaunchRecipe.loginShell.length).toList(),
+    );
+    final argv = [
+      ...LaunchRecipe.loginShell,
+      ...wrap == null ? program : wrap(_quoted(program)),
+    ];
+    final result = await hc.call('terminal.run', {
+      'argv': argv,
+      'cwd': cwd ?? work,
+      'env': recipe.env,
+      'labels': recipe.labels,
+    }, timeout: const Duration(seconds: 60));
+    return (result as Map)['address'] as String;
+  }
+
+  /// [program], a launch's, running [cli] in place of the CLI it names.
+  List<String> _run(List<String> program) {
+    final named = program.first;
+    if (named != File(cli).uri.pathSegments.last) {
+      throw StateError('the launch runs $named, where the run\'s CLI is $cli');
+    }
+    return [cli, ...program.skip(1)];
+  }
+
+  /// The argv hc ran [terminal]'s launch with, its CLI named as the
+  /// server's recipe names it, as a kit records it: the run's resolved
+  /// path is only where the run found it.
+  Future<List<Object?>> launchedArgv(String terminal) async {
+    final name = File(cli).uri.pathSegments.last;
+    return [
+      for (final word in (await get(terminal))['argv']! as List)
+        word == cli ? name : word,
+    ];
+  }
+
+  Future<Map<String, Object?>> get(String terminal) async =>
+      ((await hc.call('terminal.get', {'terminal': terminal})) as Map).cast();
+
+  Future<Map<String, Object?>> labels(String terminal) async =>
+      ((await get(terminal))['labels'] as Map? ?? {}).cast();
+
+  Future<String?> labelOf(String terminal, String key) async =>
+      (await labels(terminal))[key] as String?;
+
+  /// The turns hc counted of [terminal]'s agent.
+  Future<int> turnOf(String terminal) async =>
+      ((await get(terminal))['turn'] as int?) ?? 0;
+
+  Future<String?> stateOf(String terminal) async =>
+      ((await get(terminal))['status'] as Map?)?['state'] as String?;
+
+  /// hc's `terminal.read` of [terminal], as it answered.
+  Future<Map<String, Object?>> read(String terminal) async =>
+      ((await hc.call('terminal.read', {'terminal': terminal})) as Map).cast();
+
+  Future<String> screenText(String terminal) async =>
+      HcScreen.fromJson(await read(terminal)).text;
+
+  Future<void> send(String terminal, String text) => hc.call(
+    'terminal.send',
+    {'terminal': terminal, 'text': text},
+    timeout: const Duration(seconds: 60),
+  );
+
+  Future<void> keys(String terminal, List<String> keys) =>
+      hc.call('terminal.keys', {'terminal': terminal, 'keys': keys});
+
+  Future<void> label(String terminal, Map<String, String> labels) =>
+      hc.call('terminal.label', {'terminal': terminal, 'labels': labels});
+
+  /// Ends [terminal], as a pause ends one, and waits for its end.
+  Future<void> kill(String terminal) async {
+    await hc.call('terminal.kill', {'terminal': terminal});
+    await until(
+      () async => (await get(terminal))['state'] == 'live' ? null : true,
+      'its end',
+    );
+  }
+
+  /// Ends the core and its programs.
+  Future<void> stop() async {
+    hc.close();
+    await core.stop();
+  }
+
+  /// The ask of a hook that waits for its answer in [labels]: its id.
+  static String? askIn(Map<String, Object?> labels) {
+    for (final key in labels.keys) {
+      if (key.startsWith('ruddr.ask.')) {
+        return key.substring('ruddr.ask.'.length);
+      }
+    }
+    return null;
+  }
+
+  /// Until [terminal]'s agent is idle, answering its folder's trust with
+  /// Enter.
+  Future<void> settle(String terminal) => until<bool>(() async {
+    final state = await stateOf(terminal);
+    if (state == 'idle' || state == 'done') return true;
+    if ((await screenText(terminal)).contains('trust')) {
+      await keys(terminal, ['enter']);
+      await Future<void>.delayed(const Duration(seconds: 2));
+    }
+    return null;
+  }, 'its rest');
+
+  /// Until [terminal]'s agent worked and rests again: past turn [since]
+  /// when given; allowing what a hook asks meanwhile when [allow].
+  Future<void> rested(
+    String terminal, {
+    int? since,
+    bool allow = false,
+    Duration within = const Duration(minutes: 3),
+  }) async {
+    await Future<void>.delayed(const Duration(seconds: 1));
+    await until(within: within, () async {
+      if (allow) {
+        final labels = await this.labels(terminal);
+        if (askIn(labels) case final ask?
+            when !labels.containsKey('ruddr.reply.$ask')) {
+          await label(terminal, {'ruddr.reply.$ask': 'allow'});
+        }
+      }
+      if (since != null && await turnOf(terminal) <= since) return null;
+      final state = await stateOf(terminal);
+      return state == 'idle' || state == 'done' ? true : null;
+    }, 'its rest');
+  }
+}
+
+/// [found]'s value once it has one, asked every quarter second for up to
+/// [within].
+///
+/// Throws [StateError] naming [what] when it has none by then.
+Future<T> until<T>(
+  Future<T?> Function() found,
+  String what, {
+  Duration within = const Duration(minutes: 3),
+}) async {
+  final deadline = DateTime.now().add(within);
+  while (true) {
+    final value = await found();
+    if (value != null) return value;
+    if (DateTime.now().isAfter(deadline)) {
+      throw StateError('never came: $what');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+  }
+}
+
+/// [words] as one command line of a POSIX shell.
+String _quoted(List<String> words) => [
+  for (final word in words) "'${word.replaceAll("'", "'\\''")}'",
+].join(' ');
+
+/// [lines] as JSON lines.
+String jsonLines(Iterable<Object?> lines) =>
+    [for (final line in lines) '${jsonEncode(line)}\n'].join();

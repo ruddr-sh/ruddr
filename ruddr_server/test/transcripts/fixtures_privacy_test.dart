@@ -39,8 +39,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are forty-six of them.', () {
-      expect(fixtures.length, 46);
+        'then there are fifty-one of them.', () {
+      expect(fixtures.length, 51);
     });
 
     test(
@@ -364,6 +364,28 @@ void main() {
       );
 
       test(
+        'when every word in them is read, '
+        'then none names a plan of Claude\'s, as its banner shows yours.',
+        () {
+          const plans = [
+            'Claude Pro',
+            'Claude Max',
+            'Claude Team',
+            'Claude Enterprise',
+            'Claude Ultra',
+          ];
+          expect(
+            [
+              for (final MapEntry(key: path, value: text) in recordings.entries)
+                for (final plan in plans)
+                  if (text.contains(plan)) '$path: $plan',
+            ],
+            isEmpty,
+          );
+        },
+      );
+
+      test(
         'when every key in them is read, '
         'then none names an account, an organisation, a plan or a machine.',
         () {
@@ -390,6 +412,23 @@ void main() {
       );
 
       test(
+        'when every project folder of Claude\'s in them is read, '
+        'then each is in the stand-in\'s home, never in who ran it\'s.',
+        () {
+          expect(
+            {
+              for (final text in recordings.values)
+                for (final match in RegExp(
+                  r'-home-([A-Za-z0-9]+)-',
+                ).allMatches(text))
+                  match.group(1),
+            },
+            everyElement('someone'),
+          );
+        },
+      );
+
+      test(
         'when every home folder in them is read, '
         'then each is the stand-in\'s, never who ran it.',
         () {
@@ -410,21 +449,28 @@ void main() {
 }
 
 /// [file]'s text, and a terminal recording's bytes as text too: its
-/// `in` and `out`, which a kit keeps in base64.
+/// output and its input, which a kit keeps in base64, each way as one
+/// stream, so a word two chunks split reads whole.
 String _readable(File file) {
   final text = file.readAsStringSync();
   if (!file.parent.path.endsWith('/terminal')) return text;
+  final streams = {'out': <int>[], 'in': <int>[]};
+  final rest = <String>[];
+  for (final line in const LineSplitter().convert(text)) {
+    if (line.isEmpty) continue;
+    for (final MapEntry(:key, :value)
+        in (jsonDecode(line) as Map<String, Object?>).entries) {
+      switch ((key, value)) {
+        case ('in' || 'out', final String bytes):
+          streams[key]!.addAll(base64.decode(bytes));
+        case (_, final value):
+          rest.add('$value');
+      }
+    }
+  }
   return [
-    for (final line in const LineSplitter().convert(text))
-      if (line.isNotEmpty)
-        for (final MapEntry(:key, :value)
-            in (jsonDecode(line) as Map<String, Object?>).entries)
-          switch ((key, value)) {
-            ('in' || 'out', final String bytes) => utf8.decode(
-              base64.decode(bytes),
-              allowMalformed: true,
-            ),
-            (_, final value) => '$value',
-          },
+    for (final stream in streams.values)
+      utf8.decode(stream, allowMalformed: true),
+    ...rest,
   ].join('\n');
 }

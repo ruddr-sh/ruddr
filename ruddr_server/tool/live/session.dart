@@ -1,0 +1,446 @@
+// A live run's session (S183; S179's probe, made the live tier's): the
+// agent as the server runs one, on a scratch hc core of the run's own, in
+// a scratch folder, on its cheapest model and neutral prompts. Its launch
+// as the server launches a chat you talk to; a first turn that runs one
+// command with its shell tool; words with an image's path, as the server
+// types an image; a pick as Picks types it; its resume on what it runs on
+// then; then Allow?, and the question where its kit has one, in a session
+// of its own from its launch. It keeps hc's events by phase, the hooks'
+// input, the screens the server reads, the command lines hc ran and where
+// each phase's transcript ended: raw, for into_kit.dart.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:hc_client/hc_client.dart';
+import 'package:image/image.dart' as image;
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
+import 'package:ruddr_server/src/chats/chat_images.dart';
+import 'package:ruddr_server/src/chats/picks.dart' show asksToSwitch;
+import 'package:ruddr_server/src/generated/protocol.dart';
+
+import '../../test/contract/support/kit.dart';
+import 'agents.dart';
+import 'hooks.dart';
+import 'owner_settings.dart';
+import 'probe_core.dart';
+
+/// The role the run's agent is launched with.
+const role = 'You are a probe agent. Answer in as few words as you can.';
+
+/// The chat the run's agent stands for, as the server numbers its images'
+/// folder.
+const chat = 1;
+
+/// Records [agent]'s session, as [kit] says it does what it does, into
+/// [out], its hooks copied from [repoHooks]; each pick and switch noted in
+/// [settings], which puts back what it wrote as your default once its
+/// session ended; each launch running [cli], the run's resolved CLI.
+Future<void> recordSession(
+  LiveAgent agent,
+  Kit kit,
+  String out,
+  String repoHooks, {
+  required String cli,
+  void Function(String line) note = print,
+  OwnerSettings? settings,
+}) async {
+  await Directory(out).create(recursive: true);
+  final probe = await ProbeCore.start(cli: cli);
+  var phase = 'launch';
+  final events = <Map<String, Object?>>[];
+  try {
+    final hooks = await recordingHooks(
+      repoHooks,
+      '${probe.root}/hooks',
+      '$out/hooks',
+    );
+    final subscription = await probe.hc.subscribe({'app': 'ruddr'});
+    subscription.notifications.listen(
+      (notification) {
+        if (notification is HcEvent) {
+          events.add({
+            'phase': phase,
+            'type': notification.type,
+            'terminal': notification.terminal,
+            'data': notification.data,
+          });
+        }
+      },
+      // The core's end, as the run stops it.
+      onError: (Object _) {},
+    );
+    LaunchRecipe recipeOf(
+      String model,
+      String effort, {
+      String? session,
+      String? mode,
+    }) => sessionRecipe(
+      agent,
+      hooks,
+      probe.work,
+      model: model,
+      effort: effort,
+      session: session,
+      mode: mode,
+    );
+    Future<void> write(String name, Object? json) =>
+        File('$out/$name').writeAsString(jsonEncode(json));
+
+    // Its launch, as a chat you talk to's.
+    var terminal = await probe.run(recipeOf(agent.model, 'low'));
+    await write(
+      'launch.json',
+      await launchRecord(
+        probe,
+        terminal,
+        model: agent.model,
+        effort: 'low',
+        hooks: hooks,
+      ),
+    );
+    await probe.settle(terminal);
+    note('${agent.name}: launched');
+
+    // Its transcript, and how far it went at each phase's end.
+    String? transcript;
+    final marks = <String, int>{};
+    // Each phase ends once its transcript is quiet: what the agent writes
+    // after a turn of its own accord, as its title, is that turn's.
+    Future<void> mark(String phase) async {
+      final path = transcript;
+      if (path == null || !File(path).existsSync()) return;
+      await _quiet(File(path));
+      marks[phase] = File(path).readAsLinesSync().length;
+    }
+
+    Future<void> transcriptNamed() async {
+      transcript = await until(
+        () => probe.labelOf(terminal, 'ruddr.transcript'),
+        'its transcript',
+        within: const Duration(seconds: 30),
+      );
+    }
+
+    if (await probe.labelOf(terminal, 'ruddr.transcript') != null) {
+      await transcriptNamed();
+      await mark('launch');
+    }
+
+    // A first turn with a call of its shell tool: words, a call and its
+    // end.
+    phase = 'turn';
+    var turn = await probe.turnOf(terminal);
+    await probe.send(
+      terminal,
+      'Run `ls` with ${agent.shell}, then reply with how many entries it '
+      'lists.',
+    );
+    await probe.rested(terminal, since: turn, allow: true);
+    await transcriptNamed();
+    await mark('turn');
+    note('${agent.name}: its first turn');
+
+    // Words with an image, as the server types them: the words, then the
+    // image's path on a line of its own.
+    phase = 'image';
+    final saved = ChatImages(directory: '${probe.root}/images').save(chat, [
+      ChatImage(
+        // A name that tells nothing of its colour, so the agent looks.
+        name: 'square.png',
+        bytes: ByteData.sublistView(
+          image.encodePng(
+            image.Image(width: 8, height: 8)..clear(image.ColorRgb8(0, 0, 255)),
+          ),
+        ),
+      ),
+    ]);
+    turn = await probe.turnOf(terminal);
+    await probe.send(
+      terminal,
+      ChatImages.messageWith(
+        'Reply with one word: the main color of this image.',
+        saved,
+      ),
+    );
+    await probe.rested(terminal, since: turn, allow: true);
+    await mark('image');
+    note('${agent.name}: its image');
+
+    // The pick, as Picks types it: its compaction first, then each
+    // command, answered when it asks, until the session names it.
+    // What its commands write as your default is noted from just before
+    // the first goes in to a moment after the last is named, never over
+    // its compaction's minutes.
+    var noting = false;
+    for (var i = 0; i < agent.typed.length; i++) {
+      final command = agent.typed[i];
+      phase = 'pick-${i + 1}';
+      final before = File(transcript!).readAsStringSync().length;
+      if (command != '/compact' && !noting) {
+        settings?.picking();
+        noting = true;
+      }
+      await probe.send(terminal, command);
+      if (command == '/compact') {
+        await probe.rested(terminal);
+        await until(
+          () async => _compacted(File(transcript!).readAsStringSync(), before)
+              ? true
+              : null,
+          'its compaction',
+        );
+      } else {
+        await _answerSwitch(
+          probe,
+          terminal,
+          saveAs: command.startsWith('/model')
+              ? '$out/screen-switch-model.json'
+              : null,
+        );
+        final effort = command.startsWith('/effort');
+        await until(() async {
+          if (kit.way('runsOn') == 'labels') {
+            final labels = await probe.labels(terminal);
+            return effort
+                ? labels[LaunchRecipe.effortLabel] == 'medium'
+                : labels[LaunchRecipe.modelLabel] == agent.picked
+                ? true
+                : null;
+          }
+          return File(
+                transcript!,
+              ).readAsStringSync().substring(before).contains('"medium"')
+              ? true
+              : null;
+        }, 'its session naming $command');
+      }
+      await mark(phase);
+    }
+    if (noting) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      settings?.picked();
+    }
+    await write('pick.json', {
+      'model': agent.picked,
+      'effort': 'medium',
+      'typed': agent.typed,
+    });
+    note('${agent.name}: picked');
+
+    // Its end, as a pause ends it, and its resume as the server resumes
+    // it: on what it runs on now.
+    final session = await until(
+      () => probe.labelOf(terminal, 'ruddr.session'),
+      'its session',
+    );
+    phase = 'end';
+    await probe.kill(terminal);
+    // Once its session ended, which may read the file as it changes.
+    settings?.restore().forEach(note);
+    phase = 'resume';
+    terminal = await probe.run(
+      recipeOf(agent.picked, 'medium', session: session),
+    );
+    await write(
+      'resume.json',
+      await launchRecord(
+        probe,
+        terminal,
+        model: agent.picked,
+        effort: 'medium',
+        hooks: hooks,
+        session: session,
+      ),
+    );
+    await probe.settle(terminal);
+    await mark('resume');
+    note('${agent.name}: resumed');
+    phase = 'end';
+    await probe.kill(terminal);
+    await write('marks.json', marks);
+    await File('$out/transcript.txt').writeAsString(transcript!);
+
+    // Allow? in a session of its own, from its launch, which asks you.
+    phase = 'permission';
+    if (kit.way('allow') == 'hook') {
+      // Outside the owner's own mode, which may ask nothing.
+      terminal = await probe.run(
+        recipeOf(agent.model, 'low', mode: 'default'),
+      );
+      await probe.settle(terminal);
+      await probe.send(
+        terminal,
+        'Run `touch notes.txt` with ${agent.shell}, then reply done.',
+      );
+      final ask = await until(
+        () async => ProbeCore.askIn(await probe.labels(terminal)),
+        'its ask',
+      );
+      await write('screen-permission.json', await probe.read(terminal));
+      await probe.label(terminal, {'ruddr.reply.$ask': 'allow'});
+      await probe.rested(terminal);
+      note('${agent.name}: Allow? answered');
+      if (kit.unsupported['question'] == null) {
+        phase = 'question';
+        await probe.send(
+          terminal,
+          'Use the AskUserQuestion tool to ask me one question: red or '
+          'blue? Then reply with my answer.',
+        );
+        await until(
+          () async =>
+              keptHooks(
+                '$out/hooks',
+              ).any((hook) => hook.name == 'on-ask')
+              ? true
+              : null,
+          'its question\'s hook',
+        );
+        await until(
+          () async => await probe.stateOf(terminal) == 'blocked' ? true : null,
+          'its question',
+        );
+        await write('screen-question.json', await probe.read(terminal));
+        await probe.keys(terminal, ['enter']);
+        await probe.rested(terminal);
+        note('${agent.name}: its question answered');
+      }
+    } else {
+      // Its escalations reviewed by you, rather than by itself.
+      final recipe = recipeOf(agent.model, 'low');
+      terminal = await probe.run(
+        LaunchRecipe(
+          argv: [...recipe.argv, '-c', 'approvals_reviewer="user"'],
+          env: recipe.env,
+          labels: recipe.labels,
+        ),
+      );
+      await probe.settle(terminal);
+      await probe.send(
+        terminal,
+        'Run `touch ${probe.root}/outside.txt` with ${agent.shell}, outside '
+        'the sandbox: request escalated permissions for it, so that I '
+        'approve it. Then reply done.',
+      );
+      await until(
+        () async => await probe.stateOf(terminal) == 'blocked' ? true : null,
+        'its ask',
+      );
+      await write('screen-permission.json', await probe.read(terminal));
+      await probe.keys(terminal, ['enter']);
+      await write('permission_keys.json', ['enter']);
+      await probe.rested(terminal);
+      note('${agent.name}: Allow? answered');
+    }
+    // A switch of model in a session that has turns to lose its cache
+    // of, which its own asks about, where it asks: its screen then.
+    if (kit.unsupported['switch'] == null) {
+      phase = 'switch';
+      settings?.picking();
+      await probe.send(terminal, '/model ${agent.picked}');
+      await _answerSwitch(
+        probe,
+        terminal,
+        saveAs: '$out/screen-switch-model.json',
+      );
+      await Future<void>.delayed(const Duration(seconds: 2));
+      settings?.picked();
+    }
+    phase = 'end';
+    await probe.kill(terminal);
+    settings?.restore().forEach(note);
+    phase = 'done';
+    await Future<void>.delayed(const Duration(seconds: 1));
+  } finally {
+    await File('$out/events.jsonl').writeAsString(jsonLines(events));
+    await probe.stop();
+  }
+}
+
+/// Until [file] has been the same length for 4 s, or 30 s went by.
+Future<void> _quiet(File file) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 30));
+  var length = file.lengthSync();
+  var since = DateTime.now();
+  while (DateTime.now().isBefore(deadline) &&
+      DateTime.now().difference(since) < const Duration(seconds: 4)) {
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    final now = file.lengthSync();
+    if (now != length) (length, since) = (now, DateTime.now());
+  }
+}
+
+/// Whether [text], a transcript, says a compaction past [from].
+bool _compacted(String text, int from) {
+  final since = text.substring(from);
+  return since.contains('"compact_boundary"') ||
+      since.contains('"type":"compacted"');
+}
+
+/// The launch a session's run makes of [agent], as the server would: a
+/// chat's, on [model] and [effort], its hooks in [hooks], quiet, with the
+/// probe's [role]; resuming [session] in [work] when given.
+LaunchRecipe sessionRecipe(
+  LiveAgent agent,
+  String hooks,
+  String work, {
+  required String model,
+  required String effort,
+  String? session,
+  String? mode,
+}) => LaunchRecipe.forAgent(
+  kind: agent.kind,
+  chatId: chat,
+  hooksDirectory: hooks,
+  model: model,
+  effort: effort,
+  permissionMode: mode,
+  instructions: role,
+  quiet: true,
+  session: session,
+  cwd: session == null ? null : work,
+);
+
+/// What a kit records of [terminal]'s launch in [probe] (`launch.json`,
+/// `resume.json`): what it was launched on, and the argv hc ran, its CLI
+/// named as the server's recipe names it (ProbeCore.launchedArgv), as the
+/// kit's is.
+Future<Map<String, Object?>> launchRecord(
+  ProbeCore probe,
+  String terminal, {
+  required String model,
+  required String effort,
+  required String hooks,
+  String? session,
+}) async => {
+  'model': model,
+  'effort': effort,
+  'role': role,
+  'hooks': hooks,
+  'cwd': probe.work,
+  'session': ?session,
+  'argv': await probe.launchedArgv(terminal),
+};
+
+/// Answers the agent asking to switch its model or effort with Enter, its
+/// first choice, as Picks does, when it asks within 10 s: as the server
+/// reads that it asks (`asksToSwitch`), its screen kept in [saveAs] when
+/// given.
+Future<void> _answerSwitch(
+  ProbeCore probe,
+  String terminal, {
+  String? saveAs,
+}) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 10));
+  while (DateTime.now().isBefore(deadline)) {
+    final read = await probe.read(terminal);
+    if (asksToSwitch(HcScreen.fromJson(read).text)) {
+      if (saveAs != null) await File(saveAs).writeAsString(jsonEncode(read));
+      await probe.keys(terminal, ['enter']);
+      return;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+  }
+}
