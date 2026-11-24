@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
-import 'package:ruddr_flutter/src/shell/decision_card.dart';
 import 'package:ruddr_flutter/src/shell/info_run.dart';
 import 'package:ruddr_flutter/src/shell/live_line.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
@@ -526,30 +525,19 @@ void main() {
         },
       );
 
-      testWidgets('when the chat shows, '
-          "then your note stands as P8's compact card, out of the run.", (
-        tester,
-      ) async {
+      testWidgets('when you open its run, '
+          "then your note's line is a line of it.", (tester) async {
         await showChatOn(tester, backend, DecisionsPage.designPages.id);
 
+        await tapLine(tester, DecisionsPage.repliedWords);
+
+        final run = find.ancestor(
+          of: lineOf(DecisionsPage.repliedWords),
+          matching: find.byType(InfoRun),
+        );
         expect(
-          (
-            card: find
-                .descendant(
-                  of: find.byType(DecisionAnswerCard),
-                  matching: lineOf('Your note on P8 · A'),
-                )
-                .evaluate()
-                .length,
-            run: find
-                .descendant(
-                  of: find.byType(InfoRun),
-                  matching: lineOf('Your note on P8 · A'),
-                )
-                .evaluate()
-                .length,
-          ),
-          (card: 1, run: 0),
+          find.descendant(of: run, matching: lineOf('Your note on P8 · A')),
+          findsOneWidget,
         );
       });
 

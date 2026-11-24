@@ -275,8 +275,9 @@ class PageCardView extends ConsumerWidget {
 /// questions it withdrew, or its coming back (S83); or its move from one
 /// chat to another (S114), which in the chat it came to names the chat it
 /// came from, and in the chat it left the chat it went to. On the desktop
-/// it opens the page there: at the note, or at the version. A line of its
-/// run, as a decision's is.
+/// it opens the page there: at the note, or at the version; on the phone,
+/// your words' lines open it full screen. A line of its run, as a
+/// decision's is.
 class PageLineView extends ConsumerWidget {
   const PageLineView({
     super.key,
@@ -301,18 +302,47 @@ class PageLineView extends ConsumerWidget {
     final entry = line.entry;
     final words = (entry.words ?? '').trim();
     final review = page?.review ?? false;
+    // It opens the page, at the note or at the version, in the side panel
+    // or on the phone full screen, as its card's Open page does (L56).
+    final VoidCallback? open = switch (page) {
+      final page? => () {
+        // A commit's line opens its review on the commit's lens.
+        if (entry case PageEntry(
+          kind: PageEntryKind.commit,
+          :final address?,
+        ) when review) {
+          ref.read(reviewPlaceProvider(page.id).notifier).showCommit(address);
+        }
+        ref
+            .read(sidePanelProvider.notifier)
+            .openPage(
+              page.id,
+              shows: switch (entry.note) {
+                final note? => PageNoteShows(note),
+                null => const PageList(),
+              },
+            );
+      },
+      null => null,
+    };
+    // Your own words keep their way to the page while the line rests for
+    // its run, as your note's and your answer's on a decision do (A139):
+    // what they're on opens it.
+    final onWhat = review ? reviewLinesLabel(entry.path ?? '') : label;
     final row = switch (entry.kind) {
       // A review's names its file and lines (S115; round 2's docked state).
       PageEntryKind.note => InfoLineRow(
         glyph: resting ? Glyphs.chevronRight : Glyphs.pin,
-        what: review
-            ? 'Your note on ${reviewLinesLabel(entry.path ?? '')}'
-            : 'Your note on $label',
+        what: 'Your note on $onWhat',
+        link: onWhat,
+        onLink: open,
         detail: words.isEmpty ? null : InfoDetail.quote(words),
       ),
       PageEntryKind.write => InfoLineRow(
         glyph: resting ? Glyphs.chevronRight : Glyphs.message,
         what: 'You wrote in a note on $label',
+        link: label,
+        onLink: open,
         detail: words.isEmpty ? null : InfoDetail.quote(words),
       ),
       PageEntryKind.version => InfoLineRow(
@@ -366,32 +396,21 @@ class PageLineView extends ConsumerWidget {
       PageEntryKind.edit => null,
     };
     if (row == null) return const SizedBox.shrink();
-    // Resting, the line opens its run; on the phone, a page opens from its
-    // card, its questions and the chat's Pages (L56).
-    if (resting || FormFactor.of(context) == FormFactor.phone || page == null) {
+    // Resting, the line opens its run, but from your words' link. On the
+    // phone, a page opens from its card, its questions and the chat's Pages
+    // (L56), and from your words' lines (A139).
+    final yours =
+        entry.kind == PageEntryKind.note || entry.kind == PageEntryKind.write;
+    if (resting ||
+        open == null ||
+        (!yours && FormFactor.of(context) == FormFactor.phone)) {
       return row;
     }
-    final panel = ref.read(sidePanelProvider.notifier);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () {
-          // A commit's line opens its review on the commit's lens.
-          if (entry case PageEntry(
-            kind: PageEntryKind.commit,
-            :final address?,
-          ) when review) {
-            ref.read(reviewPlaceProvider(page.id).notifier).showCommit(address);
-          }
-          panel.openPage(
-            page.id,
-            shows: switch (entry.note) {
-              final note? => PageNoteShows(note),
-              null => const PageList(),
-            },
-          );
-        },
+        onTap: open,
         child: row,
       ),
     );

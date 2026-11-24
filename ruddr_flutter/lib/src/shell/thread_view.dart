@@ -1632,12 +1632,6 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             now: widget.now,
             ringed: widget.ringed,
           ),
-          // Your answer or note on a decision, as its compact card (L196).
-          DecisionAnswerPiece(:final item) => DecisionAnswerCard(
-            line: item,
-            chat: widget.chat.id,
-            ringed: widget.ringed,
-          ),
           // A thread's line, under what it started from (threads.md).
           ThreadLinePiece(:final item) => ChatThreadLine(
             line: item,

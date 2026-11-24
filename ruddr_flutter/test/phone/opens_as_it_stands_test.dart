@@ -4,7 +4,7 @@ import 'package:ruddr_flutter/src/shell/draft_sync.dart';
 
 import '../shell/decision_card_test.dart' show cardWords;
 import '../shell/opens_as_it_stands_test.dart'
-    show answerCardOf, settledP8, writtenIn;
+    show answerLineOf, settledP8, writtenIn;
 import '../shell/warm_chat_test.dart' show rowOf;
 import '../support/app.dart';
 import '../support/decision_fixtures.dart';
@@ -61,7 +61,7 @@ void main() {
     () {
       late FakeBackend backend;
 
-      setUp(() => backend = settledP8());
+      setUp(() => backend = settledP8(DecisionsPage.designPagesSettledThread));
 
       testWidgets(
         'when Design pages opens from its row, '
@@ -82,27 +82,27 @@ void main() {
           );
         },
       );
+    },
+  );
 
-      testWidgets(
-        'when Design pages opens from its row, '
-        "then every frame from the first draws your answer's card out of the folded runs: P8's question, You answered P8 with A's title, and Settled · A.",
-        (tester) async {
-          await startOnHome(tester, backend);
+  testWidgets(
+    "Given Design pages' thread once P8 settled on your answer of A, your answer's line its last, its row naming A as chosen, and the phone on Home, "
+    'when Design pages opens from its row, '
+    "then every frame from the first draws the run under P8's card resting on your answer's line: You answered P8, with A's title.",
+    (tester) async {
+      final backend = settledP8([
+        ...DecisionsPage.designPagesThread,
+        DecisionsPage.p8AnswerLine,
+      ]);
+      await startOnHome(tester, backend);
 
-          final frames = await switchThrough(tester, [
-            DecisionsPage.designPages.id,
-          ], (_) => wordsIn(tester, answerCardOf(DecisionsPage.p8AnswerLine)));
+      final frames = await switchThrough(tester, [
+        DecisionsPage.designPages.id,
+      ], (_) => wordsIn(tester, answerLineOf(DecisionsPage.p8AnswerLine)));
 
-          expect(
-            frames,
-            everyElement([
-              "Where does the live app's window go?",
-              'You answered P8',
-              'A · Docked, with Expand',
-              'Settled · A',
-            ]),
-          );
-        },
+      expect(
+        frames,
+        everyElement(['You answered P8', 'A · Docked, with Expand']),
       );
     },
   );

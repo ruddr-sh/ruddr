@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/open_item.dart';
+import 'package:ruddr_flutter/src/shell/page_card.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
@@ -1340,6 +1341,55 @@ void main() {
       greaterThanOrEqualTo(tester.getTopRight(thePage).dx),
     );
   });
+
+  testWidgets(
+    "Given your note's line in the chat after the page's v1 line, the run it closes resting on it, "
+    "when the page's name in it is clicked, "
+    "then the page opens with the note's thread in the margin beside it.",
+    (tester) async {
+      final backend = PagesPage.backend(
+        row: PagesPage.page.copyWith(seenVersion: 1),
+        view: PagesPage.v1,
+        lines: [
+          PageLine(
+            id: 'page:1:v1',
+            at: DateTime(2026, 11, 6, 14),
+            page: PagesPage.id,
+            entry: PageEntry(
+              kind: PageEntryKind.version,
+              at: DateTime(2026, 11, 6, 14),
+              version: 1,
+            ),
+          ),
+          PageLine(
+            id: 'page:1:n1:0',
+            at: PagesPage.note.at,
+            page: PagesPage.id,
+            entry: PagesPage.note,
+          ),
+        ],
+      );
+      await startWithPage(tester, backend, FakePageWeb());
+
+      await tester.tapOnText(
+        find.textRange.ofSubstring(
+          'Decisions page',
+          descendentOf: find.byWidgetPredicate(
+            (widget) =>
+                widget is PageLineView &&
+                widget.line.id == 'page:1:n1:0' &&
+                widget.resting,
+          ),
+        ),
+      );
+      await letPageSettle(tester);
+
+      expect(
+        tester.getTopLeft(threadOn(PagesPage.ruleText)).dx,
+        greaterThanOrEqualTo(tester.getTopRight(thePage).dx),
+      );
+    },
+  );
 
   group(
     'Given P9, which v2 opened from your note, its thread holding that note as the server copies it, in the margin beside the page,',

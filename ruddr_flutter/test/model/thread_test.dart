@@ -1,4 +1,5 @@
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
@@ -19,7 +20,6 @@ String shapeOf(ThreadEntry entry) => switch (entry) {
   RunsOnLine(:final item) => 'runs on: ${item.id}',
   Attention(:final item) => 'attention: ${item.id}',
   DecisionCardPiece(:final item) => 'card: ${item.id}',
-  DecisionAnswerPiece(:final item) => 'answer card: ${item.id}',
   PageCardPiece(:final item) => 'page card: ${item.id}',
   ThreadLinePiece(:final item) => 'thread line: ${item.id}',
   NowLine(thinking: true) => 'now: thinking',
@@ -852,7 +852,7 @@ void main() {
   test(
     'Given a member\'s mail that starts a turn, the agent\'s words, the line for your note on P8 and the agent\'s words after it, '
     'when the thread is drawn from the chat\'s start, '
-    'then your note is P8\'s compact card out of the mail\'s run, and the words after it a run, as your note starts a turn you didn\'t start.',
+    'then your note\'s line and the words after it are lines of the mail\'s run, as your note starts a turn you didn\'t start.',
     () {
       final at = DateTime(2026, 11, 6, 14, 36);
 
@@ -870,18 +870,14 @@ void main() {
 
       final entries = entriesOf(items, fromStart: true);
 
-      expect(entries.map(shapeOf), [
-        'run: mail a',
-        'answer card: decision:8:n1',
-        'run: b',
-      ]);
+      expect(entries.map(shapeOf), ['run: mail a decision:8:n1 b']);
     },
   );
 
   test(
     'Given a member\'s mail that starts a turn, the agent\'s words, the line for your answer on P8 and the agent\'s words after it, '
     'when the thread is drawn from the chat\'s start, '
-    'then your answer is P8\'s compact card out of the mail\'s run, and the words after it a run, as your answer starts a turn you didn\'t start.',
+    'then your answer\'s line and the words after it are lines of the mail\'s run, as your answer starts a turn you didn\'t start.',
     () {
       final at = DateTime(2026, 11, 6, 14, 43);
 
@@ -899,18 +895,14 @@ void main() {
 
       final entries = entriesOf(items, fromStart: true);
 
-      expect(entries.map(shapeOf), [
-        'run: mail a',
-        'answer card: decision:8:n3',
-        'run: b',
-      ]);
+      expect(entries.map(shapeOf), ['run: mail a decision:8:n3 b']);
     },
   );
 
   test(
     'Given your message, the agent\'s call that waits for notes, the line for your note on P8 it waited for and the agent\'s words after it, '
     'when the thread is drawn from the chat\'s start, '
-    'then your note is P8\'s compact card after the call\'s run, and the words the agent\'s bubble, as the turn stays yours.',
+    'then your note\'s line joins the call\'s run and the words are the agent\'s bubble, as the turn stays yours.',
     () {
       final at = DateTime(2026, 11, 6, 14, 36);
 
@@ -930,8 +922,7 @@ void main() {
 
       expect(entries.map(shapeOf), [
         'yours: ask',
-        'run: watch',
-        'answer card: decision:8:n1',
+        'run: watch decision:8:n1',
         'agent: b',
       ]);
     },
@@ -940,7 +931,7 @@ void main() {
   test(
     'Given a member\'s mail that starts a turn and the agent\'s words, the line for your note on P8, the agent\'s reply in its thread and its words, a second member\'s mail and the agent\'s words, and after them your message and the agent\'s reply, '
     'when the thread is drawn from the chat\'s start, '
-    'then everything before your message is runs around your note\'s compact card, and your message and the reply to it are bubbles.',
+    'then everything before your message is one run, and your message and the reply to it are bubbles.',
     () {
       final at = DateTime(2026, 11, 6, 14, 36);
 
@@ -969,9 +960,7 @@ void main() {
       final entries = entriesOf(items, fromStart: true);
 
       expect(entries.map(shapeOf), [
-        'run: mail a',
-        'answer card: decision:8:n1',
-        'run: reply b mail-2 c',
+        'run: mail a decision:8:n1 reply b mail-2 c',
         'yours: next',
         'agent: d',
       ]);
@@ -1028,6 +1017,67 @@ void main() {
         'run: mail ls',
         'card: decision:8',
         'run: send',
+      ]);
+    },
+  );
+
+  test(
+    'Given a member\'s mail that starts a turn, the agent\'s words, and then what the agent opens: P8\'s card, a check\'s card, its page\'s card and a thread\'s line, '
+    'when the thread is drawn from the chat\'s start, '
+    'then each of them stands on its own after the turn\'s run, none folding into it.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 31);
+
+      final items = [
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'Both presets are captured.',
+          terminal: 't5',
+        ),
+        AgentMessage(id: 'a', at: at, text: 'Two places for the window.'),
+        DecisionCard(id: 'decision:8', at: at, decision: const DecisionId(8)),
+        DecisionCard(id: 'decision:31', at: at, decision: const DecisionId(31)),
+        PageCard(id: 'page-card:1', at: at, page: const PageId(1)),
+        ThreadLine(id: 'thread:4', at: at, thread: const ChatThreadId(4)),
+      ];
+
+      final entries = entriesOf(items, fromStart: true);
+
+      expect(entries.map(shapeOf), [
+        'run: mail a',
+        'card: decision:8',
+        'card: decision:31',
+        'page card: page-card:1',
+        'thread line: thread:4',
+      ]);
+    },
+  );
+
+  test(
+    'Given a member\'s mail that starts a turn and the agent\'s words, and then, typed in at one moment, the line for your answer on P8 and P9\'s card the agent opened, '
+    'when the thread is drawn from the chat\'s start, '
+    'then your answer is a line of the turn\'s run, and P9\'s card stands on its own after it.',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 43);
+
+      final items = [
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'Both presets are captured.',
+          terminal: 't5',
+        ),
+        AgentMessage(id: 'a', at: at, text: 'Two places for the window.'),
+        answerLineOn(at),
+        DecisionCard(id: 'decision:9', at: at, decision: const DecisionId(9)),
+      ];
+
+      final entries = entriesOf(items, fromStart: true);
+
+      expect(entries.map(shapeOf), [
+        'run: mail a decision:8:n3',
+        'card: decision:9',
       ]);
     },
   );

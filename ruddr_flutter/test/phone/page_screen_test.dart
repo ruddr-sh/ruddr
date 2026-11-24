@@ -4,10 +4,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/phone/page_screen.dart';
 import 'package:ruddr_flutter/src/phone/push.dart';
+import 'package:ruddr_flutter/src/shell/page_card.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 
@@ -374,6 +376,45 @@ void main() {
           ['Home', 'ChatScreen'],
         ],
       );
+    },
+  );
+
+  testWidgets(
+    "Given Design pages open on the phone, your note on the decisions page the one line of the run under the page's card, "
+    "when your note's words in its line are tapped, "
+    'then the page takes the whole screen.',
+    (tester) async {
+      final backend = PagesPage.backend(
+        row: PagesPage.page.copyWith(seenVersion: 1),
+        view: PagesPage.v1,
+        lines: [
+          PageLine(
+            id: 'page:1:n1:0',
+            at: PagesPage.note.at,
+            page: PagesPage.id,
+            entry: PagesPage.note,
+          ),
+        ],
+      );
+      await startPhoneWithPage(
+        tester,
+        backend,
+        webWith(n4: n4OnPhone, n1: n1OnPhone),
+      );
+      await showChat(tester, PagesPage.chat.id);
+
+      await tester.tapOnText(
+        find.textRange.ofSubstring(
+          "Can't this integration be too hard",
+          descendentOf: find.byWidgetPredicate(
+            (widget) =>
+                widget is PageLineView && widget.line.id == 'page:1:n1:0',
+          ),
+        ),
+      );
+      await letPageSettle(tester);
+
+      expect(tester.getRect(find.byType(PagePane)), Offset.zero & phoneDrawing);
     },
   );
 

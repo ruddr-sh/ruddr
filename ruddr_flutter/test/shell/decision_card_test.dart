@@ -74,9 +74,8 @@ double headOpen(WidgetTester tester, String head) => tester
 /// Where the decision card's foot is, from the window's top.
 double cardFoot(WidgetTester tester) => tester.getBottomLeft(decisionCard).dy;
 
-/// The thread's runs, its decision card and the compact cards of your
-/// notes and answers from the top, as `card`, `run:` then each of its
-/// lines' ids, and `yours:` then your line's id.
+/// The thread's runs and its decision card from the top, as `card` and
+/// `run:` then each of its lines' ids.
 List<String> runsAndCard(WidgetTester tester) {
   final pieces = [
     for (final element
@@ -84,10 +83,7 @@ List<String> runsAndCard(WidgetTester tester) {
             .descendant(
               of: find.byType(ThreadView),
               matching: find.byWidgetPredicate(
-                (widget) =>
-                    widget is InfoRun ||
-                    widget is DecisionCardView ||
-                    widget is DecisionAnswerCard,
+                (widget) => widget is InfoRun || widget is DecisionCardView,
               ),
             )
             .evaluate())
@@ -96,7 +92,6 @@ List<String> runsAndCard(WidgetTester tester) {
         words: switch (element.widget) {
           InfoRun(:final run) =>
             'run: ${run.lines.map((line) => line.id).join(' ')}',
-          DecisionAnswerCard(:final line) => 'yours: ${line.id}',
           _ => 'card',
         },
       ),
@@ -228,6 +223,30 @@ void main() {
           expect(
             wordsIn(tester, find.byType(DecisionPane)),
             contains(DecisionsPage.p8Question),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you click P8 in the line its run rests on, the patch\'s, '
+        'then the run opens, and P8 stays closed.',
+        (tester) async {
+          await showChatOn(tester, backend, DecisionsPage.designPages.id);
+
+          await tester.tapOnText(
+            find.textRange.ofSubstring(
+              'P8',
+              descendentOf: find.byType(DecisionLineView),
+            ),
+          );
+          await settle(tester);
+
+          expect(
+            [
+              find.byType(DecisionPane).evaluate().length,
+              find.byType(DecisionLineView).evaluate().length,
+            ],
+            [0, 2],
           );
         },
       );
@@ -452,7 +471,7 @@ void main() {
 
       testWidgets(
         "when P8's agent settles it on A, "
-        "then once it has shrunk, its card still stands after the word to the prototyper's run, followed by your note's card and the patch's run.",
+        "then once it has shrunk, its card still stands between the two runs, the word to the prototyper's and your note's and the patch's.",
         (tester) async {
           await showChatOn(tester, backend, DecisionsPage.designPages.id);
 
@@ -465,8 +484,7 @@ void main() {
           expect(runsAndCard(tester), [
             'run: ${DecisionsPage.toPrototyper.id}',
             'card',
-            'yours: ${DecisionsPage.p8NoteLine.id}',
-            'run: ${DecisionsPage.p8PatchLine.id}',
+            'run: ${DecisionsPage.p8NoteLine.id} ${DecisionsPage.p8PatchLine.id}',
           ]);
         },
       );
@@ -601,18 +619,46 @@ void main() {
 
       testWidgets(
         'when the chat shows, '
-        "then P8's card stands after the run of the word to the prototyper, and your note's and your answer's cards each where you gave them, out of the runs.",
+        "then P8's card stands once, between the run of the word to the prototyper and the run under it, which holds your note and your answer as its lines and rests on the coordinator's words on the settle.",
         (tester) async {
           await showChatOn(tester, backend, DecisionsPage.designPages.id);
 
           expect(runsAndCard(tester), [
             'run: ${DecisionsPage.toPrototyper.id}',
             'card',
-            'yours: ${DecisionsPage.p8NoteLine.id}',
-            'run: ${DecisionsPage.p8PatchLine.id}',
-            'yours: ${DecisionsPage.p8AnswerLine.id}',
-            'run: settled-p8',
+            'run: ${DecisionsPage.p8NoteLine.id} ${DecisionsPage.p8PatchLine.id} '
+                '${DecisionsPage.p8AnswerLine.id} settled-p8',
           ]);
+        },
+      );
+
+      testWidgets(
+        "when you open the run under P8's card and click P8 in your answer's line, "
+        'then P8 opens in the side panel.',
+        (tester) async {
+          await showChatOn(tester, backend, DecisionsPage.designPages.id);
+          await tapLine(
+            tester,
+            "Settled P8 on A. B's captures are gone, and the implementer builds A "
+            'next.',
+          );
+
+          await tester.tapOnText(
+            find.textRange.ofSubstring(
+              'P8',
+              descendentOf: find.byWidgetPredicate(
+                (widget) =>
+                    widget is DecisionLineView &&
+                    widget.line.id == DecisionsPage.p8AnswerLine.id,
+              ),
+            ),
+          );
+          await settle(tester);
+
+          expect(
+            wordsIn(tester, find.byType(DecisionPane)),
+            contains(DecisionsPage.p8Question),
+          );
         },
       );
 
@@ -628,6 +674,48 @@ void main() {
           contains(DecisionsPage.p8Question),
         );
       });
+    },
+  );
+
+  testWidgets(
+    "Given Design pages' thread once P8 settled on your answer of A, the run under P8's card closed and resting on your answer's line, its row naming A as chosen, "
+    "when you click P8 in your answer's line, "
+    'then P8 opens in the side panel.',
+    (tester) async {
+      final backend = DecisionsPage.backend(
+        decisions: DecisionsPage.decisionsWith(
+          DecisionsPage.p8.copyWith(
+            state: DecisionState.settled,
+            chosen: const [TitledOption('A', 'Docked, with Expand')],
+          ),
+        ),
+        views: {DecisionsPage.p8.id: DecisionsPage.p8Settled},
+        threads: {
+          DecisionsPage.designPages.id: [
+            ...DecisionsPage.designPagesThread,
+            DecisionsPage.p8AnswerLine,
+          ],
+        },
+      );
+      await showChatOn(tester, backend, DecisionsPage.designPages.id);
+
+      await tester.tapOnText(
+        find.textRange.ofSubstring(
+          'P8',
+          descendentOf: find.byWidgetPredicate(
+            (widget) =>
+                widget is DecisionLineView &&
+                widget.line.id == DecisionsPage.p8AnswerLine.id &&
+                widget.resting,
+          ),
+        ),
+      );
+      await settle(tester);
+
+      expect(
+        wordsIn(tester, find.byType(DecisionPane)),
+        contains(DecisionsPage.p8Question),
+      );
     },
   );
 

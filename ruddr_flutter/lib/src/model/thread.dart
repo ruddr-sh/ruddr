@@ -913,19 +913,6 @@ final class DecisionCardPiece extends ThreadEntry {
   List<ThreadItem> get items => [item];
 }
 
-/// Your note or your answer on a decision, which stands alone as the
-/// decision's compact card where you gave it, never folding into a run, as
-/// a settled decision's card doesn't (L196; decisions.md, *The agent
-/// settles*). It starts a turn you didn't start, as its line did.
-final class DecisionAnswerPiece extends ThreadEntry {
-  const DecisionAnswerPiece(this.item);
-
-  final DecisionLine item;
-
-  @override
-  List<ThreadItem> get items => [item];
-}
-
 /// A thread's line, which stands alone under what started it, as a
 /// page's card does (threads.md, *The chat shows its line alone*).
 final class ThreadLinePiece extends ThreadEntry {
@@ -1178,7 +1165,12 @@ List<ThreadEntry> entriesOf(
       // start, as a member's mail does; one the agent waited for in a call
       // stays in its turn. One from before the chat was made starts a turn
       // of yours, and so does a finished job's notice whose call was made
-      // in one.
+      // in one. Your note or answer is a line of its run, as the agent's
+      // own lines are: the decision or the page holds it, and what the agent
+      // opened keeps its card (A139; the owner on design page 27, n3: "This
+      // is a system message to the agent and already registered properly on
+      // the discussion/page/thread, so there is no need to highlight it back
+      // here").
       case FromAgent() ||
           Notice(live: false) ||
           DecisionLine(yours: true) ||
@@ -1189,11 +1181,7 @@ List<ThreadEntry> entriesOf(
               (item is Notice && yourCalls.contains(item.callId));
         }
         turnEnded = false;
-        if (item is DecisionLine) {
-          entries.add(DecisionAnswerPiece(item));
-        } else {
-          addLine(item);
-        }
+        addLine(item);
       case Notice() || TooLarge() || DecisionLine() || PageLine():
         addLine(item);
       case ToolCall() || Artifact() || TeamCall() || StateChange():

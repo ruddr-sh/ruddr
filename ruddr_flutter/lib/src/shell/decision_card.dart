@@ -514,7 +514,7 @@ class _CardOption extends StatelessWidget {
 /// answer, with what you picked; or a patch, with the version it made and
 /// its block. Never a copy of the talk, which the decision's thread holds.
 /// Its decision's code opens the decision on a click or a tap, as its
-/// card's Open decision does, but while it rests for its run.
+/// card's Open decision does, but a patch's while it rests for its run.
 /// It is a line of its run, as the agent's words after it are (the owner,
 /// 2026-11-10: "a thread should not interrupt the folding of new events
 /// until my next message on the chat itself").
@@ -548,12 +548,15 @@ class DecisionLineView extends ConsumerWidget {
           ),
         );
     final code = decision?.codeLabel ?? 'the decision';
+    final entry = line.entry;
     // Its code, the decision's name, opens it, as its card's Open decision
-    // does; resting, the line opens its run.
-    final VoidCallback? open = decision == null || resting
+    // does. Resting, a patch's line opens its run, while your note's and
+    // your answer's keep their way to the decision, as their cards did
+    // before they folded into the run (A139).
+    final VoidCallback? open =
+        decision == null || (resting && entry.kind == DecisionEntryKind.patch)
         ? null
         : () => openDecisionFromChat(context, ref, id);
-    final entry = line.entry;
     switch (entry.kind) {
       case DecisionEntryKind.note:
         final pin = entry.pin ?? 'q';
@@ -596,8 +599,7 @@ class DecisionLineView extends ConsumerWidget {
     }
   }
 
-  /// What an answer of [options] picked, as its line and its compact card
-  /// say it: one option
+  /// What an answer of [options] picked, as its line says it: one option
   /// with its title as [view] has it, several by their numbers, none, or a
   /// check's answer given, Done or Approved.
   static String picked(
@@ -617,107 +619,5 @@ class DecisionLineView extends ConsumerWidget {
       return title == null ? option : '$option · $title';
     }
     return options.join(', ');
-  }
-}
-
-/// Your answer or your note on a decision, as the decision's compact card
-/// where you gave it (L196; decisions.md, *The agent settles*): its
-/// question, then your line as a run draws it ([DecisionLineView]), as
-/// `You answered P8 · A · Docked` or your note with its words, then Settled
-/// with the option chosen once it's settled. It stands alone, never folding
-/// into a run, and a click on it opens the decision. It draws as its chat's
-/// model holds the decision, or a page of its history read (A131).
-class DecisionAnswerCard extends ConsumerWidget {
-  const DecisionAnswerCard({
-    super.key,
-    required this.line,
-    required this.chat,
-    this.ringed = false,
-  });
-
-  final DecisionLine line;
-
-  /// The chat whose thread holds it.
-  final ChatId chat;
-
-  /// Whether it is ringed, as its decision's head went back to it.
-  final bool ringed;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final id = line.decision;
-    final held = ref.watch(chatDecisionProvider((chat, id)));
-    if (held == null) return const SizedBox.shrink();
-    final ChatDecision(:decision, :view) = held;
-    final palette = Palette.of(context);
-    final settled =
-        decision.state == DecisionState.settled ||
-        decision.state == DecisionState.built ||
-        decision.state == DecisionState.withdrawn;
-    void open() => openDecisionFromChat(context, ref, id);
-    return Align(
-      alignment: Alignment.topLeft,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: Sizes.of(context).cardWidth),
-        child: CardRing(
-          on: ringed,
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: open,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: palette.surface,
-                  borderRadius: BorderRadius.circular(Radii.float),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-                      child: MessageLine(
-                        view.question,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          height: 1.35,
-                          color: palette.ink,
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: DecisionLineView(line: line, chat: chat),
-                    ),
-                    CardFoot(
-                      child: settled
-                          ? Row(
-                              key: const ValueKey('settled'),
-                              children: [
-                                Flexible(
-                                  // Where it stands, in short: the line
-                                  // above says what you answered.
-                                  child: DecisionPill(
-                                    words: settledStandsOf(decision),
-                                    look:
-                                        decision.state ==
-                                            DecisionState.withdrawn
-                                        ? DecisionStands.answered
-                                        : DecisionStands.done,
-                                  ),
-                                ),
-                              ],
-                            )
-                          : const SizedBox.shrink(key: ValueKey('open')),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

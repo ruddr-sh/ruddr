@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/decision_card.dart';
 import 'package:ruddr_flutter/src/shell/draft_sync.dart';
+import 'package:ruddr_flutter/src/shell/info_run.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 
 import '../support/agents_page_fixtures.dart';
@@ -37,9 +38,13 @@ Future<void> startOnSearch(WidgetTester tester, FakeBackend backend) async {
   await settle(tester);
 }
 
-/// The compact card of your line [line] in the open chat's thread.
-Finder answerCardOf(DecisionLine line) => find.byWidgetPredicate(
-  (widget) => widget is DecisionAnswerCard && widget.line.id == line.id,
+/// The line of your note or answer [line] as a line of its run in the open
+/// chat's thread, never a card of its own (A139).
+Finder answerLineOf(DecisionLine line) => find.descendant(
+  of: find.byType(InfoRun),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is DecisionLineView && widget.line.id == line.id,
+  ),
 );
 
 /// Holds the server's read of [chat]'s model until the test completes
@@ -68,9 +73,9 @@ String writtenIn(WidgetTester tester, ChatId chat) {
       .text;
 }
 
-/// Design pages' thread once P8 settled on your answer of A, its row naming
-/// A as chosen.
-FakeBackend settledP8() => DecisionsPage.backend(
+/// Design pages with [thread] once P8 settled on your answer of A, its row
+/// naming A as chosen.
+FakeBackend settledP8(List<ThreadItem> thread) => DecisionsPage.backend(
   decisions: DecisionsPage.decisionsWith(
     DecisionsPage.p8.copyWith(
       state: DecisionState.settled,
@@ -78,9 +83,7 @@ FakeBackend settledP8() => DecisionsPage.backend(
     ),
   ),
   views: {DecisionsPage.p8.id: DecisionsPage.p8Settled},
-  threads: {
-    DecisionsPage.designPages.id: DecisionsPage.designPagesSettledThread,
-  },
+  threads: {DecisionsPage.designPages.id: thread},
 );
 
 void main() {
@@ -126,7 +129,7 @@ void main() {
     () {
       late FakeBackend backend;
 
-      setUp(() => backend = settledP8());
+      setUp(() => backend = settledP8(DecisionsPage.designPagesSettledThread));
 
       testWidgets(
         'when Design pages opens from its row, '
@@ -147,27 +150,27 @@ void main() {
           );
         },
       );
+    },
+  );
 
-      testWidgets(
-        'when Design pages opens from its row, '
-        "then every frame from the first draws your answer's card out of the folded runs: P8's question, You answered P8 with A's title, and Settled · A.",
-        (tester) async {
-          await startOnSearch(tester, backend);
+  testWidgets(
+    "Given Design pages' thread once P8 settled on your answer of A, your answer's line its last, its row naming A as chosen, and the window on Search, "
+    'when Design pages opens from its row, '
+    "then every frame from the first draws the run under P8's card resting on your answer's line: You answered P8, with A's title.",
+    (tester) async {
+      final backend = settledP8([
+        ...DecisionsPage.designPagesThread,
+        DecisionsPage.p8AnswerLine,
+      ]);
+      await startOnSearch(tester, backend);
 
-          final frames = await switchThrough(tester, [
-            DecisionsPage.designPages.id,
-          ], (_) => wordsIn(tester, answerCardOf(DecisionsPage.p8AnswerLine)));
+      final frames = await switchThrough(tester, [
+        DecisionsPage.designPages.id,
+      ], (_) => wordsIn(tester, answerLineOf(DecisionsPage.p8AnswerLine)));
 
-          expect(
-            frames,
-            everyElement([
-              "Where does the live app's window go?",
-              'You answered P8',
-              'A · Docked, with Expand',
-              'Settled · A',
-            ]),
-          );
-        },
+      expect(
+        frames,
+        everyElement(['You answered P8', 'A · Docked, with Expand']),
       );
     },
   );
