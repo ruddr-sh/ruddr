@@ -130,6 +130,28 @@ void main() {
     );
 
     test(
+      'Given a fresh start of the reviewer, '
+      'when it is read, '
+      'then it is a fresh start naming the reviewer, with no text.',
+      () {
+        expect(teamCallOf('ruddr agent fresh reviewer\n'), (
+          kind: ChatItemKind.freshAgent,
+          toName: 'reviewer',
+          text: '',
+        ));
+      },
+    );
+
+    test(
+      'Given a fresh start of the reviewer with a pipe after it, '
+      'when it is read, '
+      'then it is no team line.',
+      () {
+        expect(teamCallOf('ruddr agent fresh reviewer | tail -1'), isNull);
+      },
+    );
+
+    test(
       'Given an agent ls, '
       'when it is read, '
       'then it is no team line: it changes nothing to show.',

@@ -41,6 +41,10 @@ enum ChatItemKind implements _isc.SerializableModel {
   /// A worktree made beside the repository: the branch in text.
   madeWorktree,
 
+  /// A member started fresh by its coordinator (S178; "Started reviewer
+  /// fresh"): toName and toChatId, no text.
+  freshAgent,
+
   /// An agent's pause and its resume (SPEC §21), at `at`, from the
   /// server's records, not the transcript: in its own chat with nothing
   /// more; in its coordinator's ("Paused reviewer") with the member's name
@@ -109,9 +113,9 @@ enum ChatItemKind implements _isc.SerializableModel {
   /// Where its agent started fresh (S101; agents.md, Start fresh): a new
   /// session in the same chat from its role's instructions alone, the
   /// earlier messages above it; from the server's records, at `at`, when
-  /// the new session's agent came in, with id `fresh:<id>`. A member's
-  /// shows in its coordinator's chat too, naming it in toName and
-  /// toChatId. Undo takes it away.
+  /// the new session's agent came in, with id `fresh:<id>`, in its own
+  /// chat alone: its coordinator's shows the call (freshAgent; S178). Undo
+  /// takes it away.
   startedFresh,
   unknown;
 
@@ -143,6 +147,8 @@ enum ChatItemKind implements _isc.SerializableModel {
         return ChatItemKind.toAgent;
       case 'madeWorktree':
         return ChatItemKind.madeWorktree;
+      case 'freshAgent':
+        return ChatItemKind.freshAgent;
       case 'paused':
         return ChatItemKind.paused;
       case 'resumed':

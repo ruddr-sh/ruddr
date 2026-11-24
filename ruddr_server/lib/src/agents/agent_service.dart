@@ -4882,8 +4882,9 @@ final class AgentService {
     }
   }
 
-  /// Records [chatId]'s Start fresh, its agent in, and tells its watchers,
-  /// and its coordinator's, of it (S101). One its role started (S125),
+  /// Records [chatId]'s Start fresh, its agent in, and tells its watchers
+  /// of it (S101), its line in its own chat alone: its coordinator's shows
+  /// the call that started it, if any (S178). One its role started (S125),
   /// which kept no session to go back to, is kept told as it's recorded:
   /// its coordinator, whose team's role says so, is owed no line of it,
   /// after a restart too. A failed write is logged, and no line shows.
@@ -4911,9 +4912,7 @@ final class AgentService {
     }
     (_freshes[chatId] ??= []).add(fresh);
     if (_liveLines.isClosed) return;
-    for (final (:chatId, :line) in _freshLines(fresh)) {
-      _liveLines.add((chatId: chatId, line: line));
-    }
+    _liveLines.add((chatId: chatId, line: _freshLine(fresh)));
     if (chat.coordinatorChatId case final coordinator? when !byRole) {
       _freshOwed.add(coordinator);
     }
@@ -4928,44 +4927,28 @@ final class AgentService {
     }
     _freshes[chatId]?.removeWhere((each) => each.id == fresh.id);
     if (_linesGone.isClosed) return;
-    for (final (:chatId, :line) in _freshLines(fresh)) {
-      _linesGone.add((chatId: chatId, id: line.id));
-    }
+    _linesGone.add((chatId: chatId, id: _freshLine(fresh).id));
   }
 
-  /// [fresh]'s line for each chat that shows it: its own, and its
-  /// coordinator's, naming the member.
-  List<({int chatId, ChatItem line})> _freshLines(ChatFresh fresh) {
-    final chat = _chats[fresh.chatId];
-    ChatItem line({String? name, int? to}) => ChatItem(
-      id: 'fresh:${fresh.id}',
-      kind: ChatItemKind.startedFresh,
-      toName: name,
-      toChatId: to,
-      truncated: false,
-      running: false,
-      queued: false,
-      at: fresh.at,
-    );
-    return [
-      (chatId: fresh.chatId, line: line()),
-      if (chat?.coordinatorChatId case final coordinator?)
-        (
-          chatId: coordinator,
-          line: line(name: chat!.memberName, to: fresh.chatId),
-        ),
-    ];
-  }
+  /// [fresh]'s line, in its own chat alone (S178): a member's coordinator
+  /// shows the `ruddr agent fresh` call that started it, if any, as its
+  /// team line (ChatItemKind.freshAgent), which a new session there never
+  /// had.
+  ChatItem _freshLine(ChatFresh fresh) => ChatItem(
+    id: 'fresh:${fresh.id}',
+    kind: ChatItemKind.startedFresh,
+    truncated: false,
+    running: false,
+    queued: false,
+    at: fresh.at,
+  );
 
-  /// The lines of the Start freshes [chatId] shows (S101): its agent's,
-  /// and its members' for a coordinator, oldest first.
+  /// The lines of the Start freshes of [chatId]'s agent (S101; S178),
+  /// oldest first.
   List<ChatItem> freshLinesOf(int chatId) => [
-    for (final MapEntry(key: started, value: freshes) in _freshes.entries)
-      if (started == chatId || _chats[started]?.coordinatorChatId == chatId)
-        for (final fresh in freshes)
-          for (final shown in _freshLines(fresh))
-            if (shown.chatId == chatId) shown.line,
-  ]..sort((a, b) => a.at.compareTo(b.at));
+    for (final fresh in _freshes[chatId] ?? const <ChatFresh>[])
+      _freshLine(fresh),
+  ];
 
   /// The coordinators owed a watch line of a member's Start fresh, as it
   /// comes (S101).

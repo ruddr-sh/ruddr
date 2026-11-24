@@ -447,6 +447,7 @@ final class _Told implements TranscriptReading {
         _artifactsIn(_linksInMessage(item.text ?? ''), item.at);
       case ChatItemKind.startedAgent ||
           ChatItemKind.madeWorktree ||
+          ChatItemKind.freshAgent ||
           ChatItemKind.stateUpdated ||
           ChatItemKind.stateDropped:
         _last = null;

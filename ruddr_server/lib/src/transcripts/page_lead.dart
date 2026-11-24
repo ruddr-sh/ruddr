@@ -237,7 +237,8 @@ _Step _stepOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.artifact ||
   ChatItemKind.startedAgent ||
   ChatItemKind.toAgent ||
-  ChatItemKind.madeWorktree => _Step.goesOn,
+  ChatItemKind.madeWorktree ||
+  ChatItemKind.freshAgent => _Step.goesOn,
   ChatItemKind.stateUpdated || ChatItemKind.stateDropped =>
     item.stateBlock == null ? _Step.none : _Step.goesOn,
   ChatItemKind.thinking ||
@@ -468,7 +469,8 @@ _Drawn _drawnOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.artifact ||
   ChatItemKind.startedAgent ||
   ChatItemKind.toAgent ||
-  ChatItemKind.madeWorktree => _Drawn.line,
+  ChatItemKind.madeWorktree ||
+  ChatItemKind.freshAgent => _Drawn.line,
   ChatItemKind.stateUpdated || ChatItemKind.stateDropped =>
     item.stateBlock == null ? _Drawn.none : _Drawn.line,
   ChatItemKind.decisionLine => switch ((item.decisionId, item.entry?.kind)) {

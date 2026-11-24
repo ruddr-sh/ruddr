@@ -451,6 +451,11 @@ enum TeamCallKind {
 
   /// It makes a worktree beside the repository: `ruddr worktree add`.
   worktree,
+
+  /// It starts a member fresh, in a new session: `ruddr agent fresh`
+  /// (S178), its line in the coordinator's chat where the member's own
+  /// chat shows where it started fresh.
+  fresh,
 }
 
 /// An artifact the agent published: its title, and its address, which its

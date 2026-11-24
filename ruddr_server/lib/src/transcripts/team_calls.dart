@@ -38,6 +38,7 @@ final _send = RegExp(
   '<<([\'"]?)([A-Za-z_][A-Za-z0-9_]*)\\2\$',
 );
 final _worktree = RegExp('^$teamCommand worktree add ([^ ]+)\$');
+final _fresh = RegExp('^$teamCommand agent fresh ($_name)\$');
 final _flag = RegExp(' --(name|worktree) ([^ ]+)');
 final _trailing = RegExp(r'\n+$');
 
@@ -64,7 +65,8 @@ bool _isBranchWord(String word) =>
 ///   then the task and `MD`;
 /// - `ruddr agent send <name> <<'MD'`, or `chat:<n>` for the name, then
 ///   the message and `MD`;
-/// - `ruddr worktree add <branch>`.
+/// - `ruddr worktree add <branch>`;
+/// - `ruddr agent fresh <name>` (S178).
 ///
 /// The here-document's word may be any, quoted or not, and only its last
 /// line ends it: a line of just that word before it, which a shell would
@@ -76,6 +78,9 @@ TeamCall? teamCallOf(String command) {
   final lines = command.trimLeft().replaceFirst(_trailing, '').split('\n');
   final first = lines.first.trimRight();
   if (lines.length == 1) {
+    if (_fresh.firstMatch(first) case final fresh?) {
+      return (kind: ChatItemKind.freshAgent, toName: fresh[1], text: '');
+    }
     final worktree = _worktree.firstMatch(first);
     if (worktree == null || !_isBranchWord(worktree[1]!)) return null;
     return (kind: ChatItemKind.madeWorktree, toName: null, text: worktree[1]!);
@@ -113,11 +118,18 @@ String startedLine(String name, int chatId) => 'started $name, chat $chatId';
 /// The one line `ruddr agent send` prints: the name sent to, then its chat.
 String sentLine(String name, int chatId) => 'sent to $name, chat $chatId';
 
+/// The one line `ruddr agent fresh` prints (S178): the member's name, then
+/// its chat, which the call's team line takes ([printedChatOf]).
+String freshLine(String name, int chatId) =>
+    'started $name fresh, chat $chatId';
+
 final _started = RegExp('^started $_name, chat ([1-9][0-9]{0,17})\$');
 final _sent = RegExp('^sent to $_sendTo, chat ([1-9][0-9]{0,17})\$');
+final _freshened = RegExp('^started $_name fresh, chat ([1-9][0-9]{0,17})\$');
 
-/// What a team call's [output] says, when it is just [startedLine] or
-/// [sentLine]: the kind of call that prints it, and the chat. Else null.
+/// What a team call's [output] says, when it is just [startedLine],
+/// [sentLine] or [freshLine]: the kind of call that prints it, and the
+/// chat. Else null.
 ({ChatItemKind kind, int chatId})? printedChatOf(String output) {
   final text = output.trim();
   if (_started.firstMatch(text) case final started?) {
@@ -125,6 +137,9 @@ final _sent = RegExp('^sent to $_sendTo, chat ([1-9][0-9]{0,17})\$');
   }
   if (_sent.firstMatch(text) case final sent?) {
     return (kind: ChatItemKind.toAgent, chatId: int.parse(sent[1]!));
+  }
+  if (_freshened.firstMatch(text) case final fresh?) {
+    return (kind: ChatItemKind.freshAgent, chatId: int.parse(fresh[1]!));
   }
   return null;
 }

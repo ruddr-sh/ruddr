@@ -455,10 +455,15 @@ class _InfoLineState extends ConsumerState<InfoLine> {
         detail: _detailOf(item, widget.chat.folder),
       ),
     };
-    // A member's start opens its chat in place, once the server tells
-    // which, and an artifact's line opens it by its address (L52).
+    // A member's start, or its fresh start (S178), opens its chat in place,
+    // once the server tells which, and an artifact's line opens it by its
+    // address (L52).
     final VoidCallback? open = switch (item) {
-      TeamCall(kind: TeamCallKind.started, refusal: null, :final toChat?)
+      TeamCall(
+        kind: TeamCallKind.started || TeamCallKind.fresh,
+        refusal: null,
+        :final toChat?,
+      )
           when words == null =>
         () => ref.read(openChatIdProvider.notifier).open(toChat),
       Artifact(:final url?) => () => openWebPage(
@@ -621,7 +626,8 @@ class _InfoLineState extends ConsumerState<InfoLine> {
   /// rail's rows have it, or one drawn from its name: Started and the
   /// member, its vendor and the task's first line; To and the member, with
   /// the message's way out, and its first words; Made worktree and the
-  /// branch, under the branch's icon. A refused call says Not, what it would
+  /// branch, under the branch's icon; Started the member fresh (S178). A
+  /// refused call says Not, what it would
   /// have done and why. A resting line keeps its face after its chevron.
   Widget _teamLine(TeamCall item) {
     final member = _chatOf(item.toChat);
@@ -663,6 +669,8 @@ class _InfoLineState extends ConsumerState<InfoLine> {
         (TeamCallKind.sent, _?) => 'Not sent: $name',
         (TeamCallKind.worktree, null) => 'Made worktree',
         (TeamCallKind.worktree, _?) => 'Not made: worktree',
+        (TeamCallKind.fresh, null) => 'Started $name fresh',
+        (TeamCallKind.fresh, _?) => 'Not started fresh: $name',
       },
       detail: switch ((item.kind, reason)) {
         (_, final reason?) => InfoDetail.plain(reason),

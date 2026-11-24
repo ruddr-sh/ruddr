@@ -2446,7 +2446,8 @@ final class _WithTeamTargets implements TranscriptAdapter {
   /// another Claude session, whose chat its session tells ([_WithSenderChats]).
   static bool _isTeamLine(ChatItem item) =>
       (item.kind == ChatItemKind.startedAgent ||
-          item.kind == ChatItemKind.toAgent) &&
+          item.kind == ChatItemKind.toAgent ||
+          item.kind == ChatItemKind.freshAgent) &&
       item.toName != null &&
       item.toolName != ClaudeAdapter.sendMessage;
 

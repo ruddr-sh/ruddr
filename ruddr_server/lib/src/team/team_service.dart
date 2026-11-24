@@ -6,7 +6,7 @@ import '../chats/compactions.dart';
 import '../chats/picks.dart';
 import '../generated/protocol.dart';
 import '../roles/roles.dart';
-import '../transcripts/team_calls.dart' show chatNumberOf;
+import '../transcripts/team_calls.dart' show chatNumberOf, freshLine;
 import 'worktrees.dart';
 
 /// The agents' team, as the agents' CLI drives it (SPEC §19, §20): a
@@ -442,7 +442,7 @@ final class TeamService {
     final member = _memberNamed(caller.chat.id!, name);
     if (member == null) throw _notFound(name);
     await agents.startFresh(member.id!);
-    return 'started $name fresh, chat ${member.id}';
+    return freshLine(name, member.id!);
   }
 
   /// `ruddr agent compact`: compacts the caller's member [name] at its
@@ -705,7 +705,8 @@ final class TeamService {
 
   /// The chat a team line of [chatId]'s names (§19), from the chat its
   /// call printed it acted on, [printed]: for a start
-  /// ([ChatItemKind.startedAgent]), a member of [chatId]'s; for a send
+  /// ([ChatItemKind.startedAgent]) or a fresh start
+  /// ([ChatItemKind.freshAgent]; S178), a member of [chatId]'s; for a send
   /// ([ChatItemKind.toAgent]), one of [chatId]'s team, its coordinator
   /// too, but not [chatId] itself. Null for any other chat.
   int? lineTarget(int chatId, ChatItemKind kind, int printed) {
@@ -714,7 +715,8 @@ final class TeamService {
     if (chat == null || target == null || printed == chatId) return null;
     final team = chat.coordinatorChatId ?? chatId;
     final inTeam = switch (kind) {
-      ChatItemKind.startedAgent => target.coordinatorChatId == chatId,
+      ChatItemKind.startedAgent ||
+      ChatItemKind.freshAgent => target.coordinatorChatId == chatId,
       ChatItemKind.toAgent =>
         target.coordinatorChatId == team || printed == team,
       _ => false,

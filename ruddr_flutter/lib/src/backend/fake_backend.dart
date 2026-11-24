@@ -2591,20 +2591,10 @@ class FakeBackend implements Backend {
               )
             : each,
     ];
+    // Its line in its own chat alone, as the server's (S178).
     write(chat, [
       Pause(id: 'fresh:${_made++}', at: now, resumed: true, fresh: true),
     ]);
-    if (fresh.coordinator case final coordinator?) {
-      write(coordinator, [
-        Pause(
-          id: 'fresh:${_made++}',
-          at: now,
-          resumed: true,
-          fresh: true,
-          member: fresh.memberName,
-        ),
-      ]);
-    }
   }
 
   @override

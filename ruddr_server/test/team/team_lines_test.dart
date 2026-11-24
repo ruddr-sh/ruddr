@@ -40,7 +40,8 @@ void main() {
     ) async => [
       for (final item in (await world.streams.page(chatId)).items)
         if (item.kind == ChatItemKind.startedAgent ||
-            item.kind == ChatItemKind.toAgent)
+            item.kind == ChatItemKind.toAgent ||
+            item.kind == ChatItemKind.freshAgent)
           (item.id, item.kind, item.toName, item.toChatId, item.text),
     ];
 
@@ -202,6 +203,68 @@ void main() {
         );
       },
     );
+
+    group('Given a coordinator with an implementer,', () {
+      late ChatWorld world;
+      late Teammate coordinator;
+      late Teammate implementer;
+
+      setUpAll(() async {
+        world = await teamWorld(sessionBuilder);
+        coordinator = await coordinatorIn(world);
+        implementer = await startIn(world, coordinator, 'implementer');
+      });
+
+      group(
+        'when the coordinator\'s transcript records its `ruddr agent fresh implementer`, and what the CLI printed of it,',
+        () {
+          late List<(String, ChatItemKind, String?, int?, String?)> lines;
+
+          setUpAll(() async {
+            final path = '${(await scratchFolder()).path}/fresh.jsonl';
+            await writeLines(path, [
+              bash('fresh', 'ruddr agent fresh implementer', DateTime.now()),
+              jsonEncode({
+                'type': 'user',
+                'uuid': 'fresh-printed',
+                'timestamp': DateTime.now().toUtc().toIso8601String(),
+                'message': {
+                  'content': [
+                    {
+                      'type': 'tool_result',
+                      'tool_use_id': 'toolu_fresh',
+                      'content':
+                          'started implementer fresh, chat ${implementer.chatId}\n',
+                    },
+                  ],
+                },
+              }),
+            ]);
+            await world.labelSession(
+              coordinator.agent.id,
+              sessionId: 'fresh',
+              path: path,
+            );
+            lines = await linesOf(world, coordinator.chatId);
+          });
+
+          test(
+            'then its run shows the call as a team line, starting implementer fresh in its chat.',
+            () {
+              expect(lines, [
+                (
+                  'fresh',
+                  ChatItemKind.freshAgent,
+                  'implementer',
+                  implementer.chatId,
+                  '',
+                ),
+              ]);
+            },
+          );
+        },
+      );
+    });
 
     group('Given a coordinator with an implementer and a reviewer,', () {
       late ChatWorld world;

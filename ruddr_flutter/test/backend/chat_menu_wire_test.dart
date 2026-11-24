@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/backend/wire.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 
 import '../support/fake_api.dart';
@@ -32,39 +33,50 @@ void main() {
     expect(chat.archived, isFalse);
   });
 
-  group("Given the server's records of a fresh start,", () {
-    test("when the app maps its agent's in its own chat, "
-        'then it is where the agent started fresh, of no member.', () {
-      final item = itemOf(
-        itemOfKind(wire.ChatItemKind.startedFresh).copyWith(id: 'fresh-1'),
-      );
+  test("Given the server's record of an agent's fresh start, "
+      "when the app maps it in the agent's own chat, "
+      'then it is where the agent started fresh, of no member.', () {
+    final item = itemOf(
+      itemOfKind(wire.ChatItemKind.startedFresh).copyWith(id: 'fresh-1'),
+    );
 
-      expect(
-        switch (item) {
-          Pause(:final fresh, :final member) => (fresh, member),
-          _ => null,
-        },
-        (true, null),
-      );
-    });
-
-    test("when the app maps the reviewer's in its coordinator's chat, "
-        'then it is where the reviewer started fresh.', () {
-      final item = itemOf(
-        itemOfKind(
-          wire.ChatItemKind.startedFresh,
-        ).copyWith(id: 'fresh-2', toName: 'reviewer'),
-      );
-
-      expect(
-        switch (item) {
-          Pause(:final fresh, :final member) => (fresh, member),
-          _ => null,
-        },
-        (true, 'reviewer'),
-      );
-    });
+    expect(
+      switch (item) {
+        Pause(:final fresh, :final member) => (fresh, member),
+        _ => null,
+      },
+      (true, null),
+    );
   });
+
+  test(
+    "Given the coordinator's `ruddr agent fresh reviewer`, its team line from the server, naming chat 23, "
+    'when the app maps it, '
+    "then it is the coordinator's fresh start of reviewer, in chat 23.",
+    () {
+      final item = itemOf(
+        itemOfKind(wire.ChatItemKind.freshAgent).copyWith(
+          id: 'fresh-call',
+          text: '',
+          toolCallId: 'call-fresh',
+          toName: 'reviewer',
+          toChatId: 23,
+        ),
+      );
+
+      expect(
+        switch (item) {
+          TeamCall(:final kind, :final toName, :final toChat) => (
+            kind,
+            toName,
+            toChat,
+          ),
+          _ => null,
+        },
+        (TeamCallKind.fresh, 'reviewer', ChatId(23)),
+      );
+    },
+  );
 
   group('Given Search listed,', () {
     late FakeApi api;

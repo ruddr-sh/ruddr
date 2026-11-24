@@ -1523,12 +1523,12 @@ ThreadItem? itemOf(wire.ChatItem item) {
       member: item.toName,
     ),
     // Where the agent started fresh, from the server's records (S101;
-    // agents.md, Start fresh): its line across the chat.
+    // agents.md, Start fresh): its line across its own chat alone, as its
+    // coordinator's shows the call that started it (S178).
     wire.ChatItemKind.startedFresh => Pause(
       id: id,
       at: at,
       resumed: true,
-      member: item.toName,
       fresh: true,
     ),
     // Where the agent came to run on what you picked, from the server's
@@ -1542,7 +1542,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
     // place of its tool call; what the CLI printed comes with Codex's.
     wire.ChatItemKind.startedAgent ||
     wire.ChatItemKind.toAgent ||
-    wire.ChatItemKind.madeWorktree =>
+    wire.ChatItemKind.madeWorktree ||
+    wire.ChatItemKind.freshAgent =>
       TeamCall(
         id: id,
         at: at,
@@ -1550,6 +1551,7 @@ ThreadItem? itemOf(wire.ChatItem item) {
         kind: switch (item.kind) {
           wire.ChatItemKind.startedAgent => TeamCallKind.started,
           wire.ChatItemKind.toAgent => TeamCallKind.sent,
+          wire.ChatItemKind.freshAgent => TeamCallKind.fresh,
           _ => TeamCallKind.worktree,
         },
         text: text ?? '',

@@ -42,15 +42,11 @@ String pauseLabel(Pause pause, DateTime now) {
 }
 
 /// What the line where an agent started fresh says (design page 17, Started
-/// fresh): `Started fresh at 01:14 · a new session` in its own chat, and
-/// `reviewer started fresh at 01:14` in its coordinator's.
-String freshLabel(Pause fresh, DateTime now) {
-  final when = whenLabelOf('started fresh', fresh.at, now);
-  return switch (fresh.member) {
-    final member? => '$member $when',
-    null => 'S${when.substring(1)} · a new session',
-  };
-}
+/// fresh): `Started fresh at 01:14 · a new session`, in its own chat alone;
+/// its coordinator's shows the call that started it (S178; the owner's n6 on
+/// page 27).
+String freshLabel(Pause fresh, DateTime now) =>
+    '${whenLabelOf('Started fresh', fresh.at, now)} · a new session';
 
 /// [what] and when it was, at [at], as a pause's line says it: at its time
 /// today, then yesterday, then on its date, as `Paused at 18:42`; Pause

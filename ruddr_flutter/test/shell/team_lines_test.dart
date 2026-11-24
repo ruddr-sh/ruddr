@@ -120,6 +120,16 @@ final refusedDesigner = TeamCall(
   refusal: 'refused: no role designer',
 );
 
+/// Search's fresh start of its reviewer, which the CLI did, in its chat.
+final freshReviewer = TeamCall(
+  id: 'fresh-reviewer',
+  at: DateTime(2026, 11, 6, 14, 13),
+  kind: TeamCallKind.fresh,
+  text: '',
+  toName: 'reviewer',
+  toChat: TeamState.reviewer.id,
+);
+
 /// Search's worktree for the empty state, and where the CLI made it.
 final worktree = TeamCall(
   id: 'worktree',
@@ -180,6 +190,64 @@ void main() {
 
     expect(queue.inThread('Started reviewer-2'), findsOneWidget);
   });
+
+  testWidgets(
+    "Given Search's thread ending in its fresh start of the reviewer, "
+    'when the chat opens, '
+    'then the line reads Started reviewer fresh, with nothing after it.',
+    (tester) async {
+      await openThread(tester, TeamState.search.id, [
+        asked,
+        freshReviewer,
+      ], chats: TeamState.atRest);
+
+      expect(wordsOf(tester, 'Started reviewer fresh'), [
+        'Started reviewer fresh',
+      ]);
+    },
+  );
+
+  testWidgets(
+    "Given Search's thread ending in its fresh start of the reviewer, "
+    'when its line is tapped, '
+    "then the reviewer's chat opens in place, with Back to Search.",
+    (tester) async {
+      await openThread(tester, TeamState.search.id, [
+        asked,
+        freshReviewer,
+      ], chats: TeamState.atRest);
+
+      await tester.tap(queue.inThread('Started reviewer fresh'));
+      await settle(tester);
+
+      expect(find.widgetWithText(Button, 'Search'), findsOneWidget);
+      expect(fresh.inChatArea('reviewer'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "Given Search's thread ending in a fresh start of a designer the CLI refused, "
+    'when the chat opens, '
+    "then the line reads Not started fresh: designer and the CLI's reason.",
+    (tester) async {
+      await openThread(tester, TeamState.search.id, [
+        asked,
+        TeamCall(
+          id: 'fresh-designer',
+          at: DateTime(2026, 11, 6, 14, 14),
+          kind: TeamCallKind.fresh,
+          text: '',
+          toName: 'designer',
+          refusal: 'refused: no designer in your team',
+        ),
+      ], chats: TeamState.atRest);
+
+      expect(wordsOf(tester, 'Not started fresh: designer'), [
+        'Not started fresh: designer',
+        'no designer in your team',
+      ]);
+    },
+  );
 
   testWidgets("Given Search's thread ending in its start of the reviewer, "
       'when its line is tapped, '

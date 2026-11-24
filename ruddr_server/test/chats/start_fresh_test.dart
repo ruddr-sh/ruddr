@@ -271,6 +271,7 @@ void main() {
           () {
             late String printed;
             late ChatPage page;
+            late ChatPage reviewPage;
             late Chat row;
             late List<String> owed;
 
@@ -280,6 +281,7 @@ void main() {
                 'review',
               );
               page = await world.streams.page(coordinator.chatId);
+              reviewPage = await world.streams.page(member.id!);
               row = world.chatOf(member.id!);
               owed = [
                 for (final line in FreshLines(
@@ -294,15 +296,14 @@ void main() {
             });
 
             test(
-              'then the coordinator\'s chat shows its Start fresh line, naming review.',
+              'then review\'s own chat shows its Start fresh line, and the coordinator\'s none.',
               () {
                 expect(
+                  [linesIn(reviewPage), linesIn(page)],
                   [
-                    for (final item in page.items)
-                      if (item.kind == ChatItemKind.startedFresh)
-                        (item.toName, item.toChatId),
+                    [ChatItemKind.startedFresh],
+                    <ChatItemKind>[],
                   ],
-                  [('review', member.id)],
                 );
               },
             );
