@@ -14,6 +14,7 @@ import '../widgets/buttons.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/share_bar.dart';
 import '../widgets/tip.dart';
 import '../widgets/whole_pixels.dart';
 import 'bar_panel.dart';
@@ -75,6 +76,16 @@ class _Vendors extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => _nextChange(machine, now),
     );
+    // Codex's windows move by your Reset now; any other reading came on its
+    // own (A135's ruling).
+    final codexCause = useShareCause(
+      [
+        for (final window in machine.remaining)
+          if (window.vendor == AgentKind.codex) window,
+      ],
+      ref.watch(codexResetProvider.select((reset) => reset.asked)),
+      same: listEquals,
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -86,6 +97,7 @@ class _Vendors extends HookConsumerWidget {
             machine: machine,
             now: now,
             first: index == 0,
+            cause: vendor == AgentKind.codex ? codexCause : ShareCause.itsOwn,
           ),
       ],
     );
@@ -141,11 +153,16 @@ class _Vendor extends StatelessWidget {
     required this.machine,
     required this.now,
     required this.first,
+    required this.cause,
   });
 
   final AgentKind vendor;
   final Machine machine;
   final DateTime now;
+
+  /// What moved its windows' reading: your Reset now, or a reading of its
+  /// own.
+  final ShareCause cause;
 
   /// Whether it is the panel's first, with no line over it.
   final bool first;
@@ -202,6 +219,7 @@ class _Vendor extends StatelessWidget {
                 name: name,
                 window: window,
                 now: now,
+                cause: cause,
               ),
             if (resets != null)
               _Resets(key: const ValueKey(#resets), left: resets),
@@ -232,10 +250,14 @@ class _Window extends StatelessWidget {
     required this.name,
     required this.window,
     required this.now,
+    required this.cause,
   });
 
   /// Which window, as 5 h, Week or a model's own.
   final String name;
+
+  /// What moved its reading, which its bar moves by.
+  final ShareCause cause;
 
   final UsageWindow? window;
   final DateTime now;
@@ -266,6 +288,7 @@ class _Window extends StatelessWidget {
     final muted = TextStyle(color: palette.ink3);
     final bar = MachineBar(
       share: figure.shown,
+      cause: cause,
       fill: level,
       pace: window == null ? null : paceOf(window, now),
       paceTip: window == null ? null : paceTip(window, now),
@@ -359,10 +382,15 @@ class MachineBar extends StatelessWidget {
   const MachineBar({
     super.key,
     required this.share,
+    this.cause = ShareCause.itsOwn,
     this.fill,
     this.pace,
     this.paceTip,
   });
+
+  /// What moved its reading: your own action glides its fill in, and a
+  /// reading of its own stands at once (A135's ruling).
+  final ShareCause cause;
 
   /// The whole percent it fills, or null for none.
   final int? share;
@@ -389,40 +417,16 @@ class MachineBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final shape = BorderRadius.circular(3);
-    final track = SizedBox(
+    final track = ShareBar(
+      share: switch (share) {
+        final share? => share / 100,
+        null => null,
+      },
+      cause: cause,
+      fill: fill,
       height: _height,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: palette.well,
-              borderRadius: shape,
-              border: PixelBorder.allOf(context, color: palette.line),
-            ),
-          ),
-          if (share case final share? when share > 0)
-            FractionallySizedBox(
-              alignment: Alignment.centerLeft,
-              widthFactor: share / 100,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: fill ?? palette.ink3,
-                  borderRadius: shape,
-                ),
-              ),
-            ),
-        ],
-      ),
     );
     final pace = this.pace;
-    if (pace == null) {
-      return SizedBox(
-        height: _mark,
-        child: Center(child: track),
-      );
-    }
     final mark = Center(
       child: SizedBox(
         width: _markWidth,
@@ -442,17 +446,20 @@ class MachineBar extends StatelessWidget {
           clipBehavior: Clip.none,
           alignment: Alignment.center,
           children: [
+            // Its track stands in one place whether its mark does or not,
+            // so that a fill gliding in goes on as a reset takes the mark.
             Positioned(left: 0, right: 0, child: track),
-            Positioned(
-              left: pace * room.maxWidth - _markRoom / 2,
-              top: 0,
-              bottom: 0,
-              width: _markRoom,
-              child: switch (paceTip) {
-                final tip? => Tip(tip: tip, above: true, child: mark),
-                null => mark,
-              },
-            ),
+            if (pace != null)
+              Positioned(
+                left: pace * room.maxWidth - _markRoom / 2,
+                top: 0,
+                bottom: 0,
+                width: _markRoom,
+                child: switch (paceTip) {
+                  final tip? => Tip(tip: tip, above: true, child: mark),
+                  null => mark,
+                },
+              ),
           ],
         ),
       ),
@@ -483,7 +490,7 @@ class _Resets extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final sheet = Popover.inSheet(context);
-    final (:underWay, :failure) = ref.watch(codexResetProvider);
+    final (:underWay, :failure, asked: _) = ref.watch(codexResetProvider);
     return SizedBox(
       height: sheet ? _sheetHeight : _height,
       child: Row(

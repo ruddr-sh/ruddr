@@ -5,10 +5,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/shell/providers_panel.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/share_bar.dart';
 
 import '../support/keys.dart';
 import '../support/machine.dart';
@@ -61,6 +63,18 @@ List<String> confirmWords(WidgetTester tester) => [
   ))
     if (text.text.toPlainText() case final words when words.isNotEmpty) words,
 ];
+
+/// How much of [bar], a window's bar in Providers, its fill covers as laid
+/// out now, in whole percent, rounded.
+int filledOf(WidgetTester tester, Finder bar) {
+  final fill = find.descendant(
+    of: find.descendant(of: bar, matching: find.byType(FractionallySizedBox)),
+    matching: find.byType(DecoratedBox),
+  );
+  final track = find.descendant(of: bar, matching: find.byType(ShareBar));
+  return (tester.getSize(fill).width / tester.getSize(track).width * 100)
+      .round();
+}
 
 void main() {
   group("Given design page 24's providers, Codex's account holding 2 resets,", () {
@@ -250,6 +264,59 @@ void main() {
           '1 available',
           'Reset now',
         ]);
+      },
+    );
+
+    testWidgets(
+      "when you click Claude and the next reading has Claude's 5 h at 22% left, "
+      "then in the reading's own frame its bar's fill covers 22% of it, as its words read.",
+      (tester) async {
+        await showDesktop(tester, backend);
+        await openProvidersPanel(tester, Glyphs.claude);
+
+        await tellMachine(
+          tester,
+          backend,
+          ProvidersDrawn.machine.copyWith(
+            remaining: [
+              UsageWindow(
+                vendor: AgentKind.claude,
+                kind: UsageWindowKind.fiveHours,
+                usedPercent: 78,
+                resetsAt: ProvidersDrawn.claudeFiveHours.resetsAt,
+                minutes: ProvidersDrawn.claudeFiveHours.minutes,
+                readAt: ProvidersDrawn.claudeReadAt,
+              ),
+              ProvidersDrawn.claudeWeek,
+              ProvidersDrawn.fable,
+              ProvidersDrawn.codexWeek,
+            ],
+          ),
+        );
+
+        expect(filledOf(tester, barBeside(tester, '22% left')), 22);
+      },
+    );
+
+    testWidgets(
+      "when you click Claude, Reset now and Reset now in its confirm, and the reading of Codex's week started over is midway through its motion, "
+      "then the week's bar has filled part of the way from its 68% to the whole.",
+      (tester) async {
+        await showDesktop(tester, backend);
+        await openProvidersPanel(tester, Glyphs.claude);
+        await tapInProviders(tester, resetNow);
+
+        await tester.tap(inResetSheet(find.text('Reset now')));
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(midMotion);
+
+        // Codex's week, its last window.
+        final filled = filledOf(
+          tester,
+          inProvidersPanel(find.byType(MachineBar)).last,
+        );
+        expect(filled > 68 && filled < 100, isTrue);
       },
     );
 

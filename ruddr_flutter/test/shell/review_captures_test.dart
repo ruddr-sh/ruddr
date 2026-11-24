@@ -80,7 +80,115 @@ Future<void> showDocked(WidgetTester tester) async {
   await openReviewDocked(tester);
 }
 
+/// The review given the window, the picker's first change reviewed, its
+/// list on [key], as page 4's list draws it (A135): its progress, then the
+/// key, Files with each file's lines, or Commits with History, All
+/// changes and each commit on two lines.
+Future<void> showList(WidgetTester tester, String key) async {
+  await startWithReview(
+    tester,
+    ReviewPage.backend(
+      review: ReviewPage.reviewOf(state: ReviewPage.stateOf(marked: {'c1'})),
+    ),
+  );
+  await openReviewExpanded(tester);
+  await tester.tap(inReviewList(find.text(key)));
+  await letPageSettle(tester);
+}
+
+/// History in the code's place, the review given the window, its list on
+/// Commits (A135's answer 1).
+Future<void> showHistory(WidgetTester tester) async {
+  await showList(tester, 'Commits');
+  await tester.tap(inReviewList(find.text('History')));
+  await letPageSettle(tester);
+}
+
 void main() {
+  testWidgets(
+    "Given the review given the window, the picker's first change reviewed, its list on Files as page 4 draws it, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showList(tester, 'Files');
+
+      final size = await captureWindow(tester, 'review-list-files.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the review given the window, the picker's first change reviewed, its list on Files as page 4 draws it, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showList(tester, 'Files');
+
+      final size = await captureWindow(tester, 'review-list-files.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the review given the window, the picker's first change reviewed, its list on Commits as page 4 draws it, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showList(tester, 'Commits');
+
+      final size = await captureWindow(tester, 'review-list-commits.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the review given the window, the picker's first change reviewed, its list on Commits as page 4 draws it, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showList(tester, 'Commits');
+
+      final size = await captureWindow(tester, 'review-list-commits.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given History in the code's place, the review given the window, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showHistory(tester);
+
+      final size = await captureWindow(tester, 'review-history.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given History in the code's place, the review given the window, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showHistory(tester);
+
+      final size = await captureWindow(tester, 'review-history.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
   testWidgets(
     'Given the review given the window as the chain state draws it, in the light theme, '
     'when the window is captured, '

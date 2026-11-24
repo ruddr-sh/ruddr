@@ -182,7 +182,8 @@ List<ReviewKey> reviewKeysOf(Review review) => review.ofTeam
     : const [ReviewKey.files, ReviewKey.commits];
 
 /// What a review's code shows: a file's changes, a commit's changes alone,
-/// or the changes since your review, each a lens but the file.
+/// the changes since your review, or every change, each a lens but the
+/// file; or History in its place (A135).
 @immutable
 sealed class ReviewShows {
   const ReviewShows();
@@ -258,6 +259,33 @@ final class ReviewLandedShows extends ReviewShows {
 
   @override
   int get hashCode => (ReviewLandedShows).hashCode;
+}
+
+/// All changes, under the Commits key (page 4's `.pmenu`, `index.html:509`):
+/// every change of the review, all of them bright, as a lens over every
+/// file.
+final class ReviewAllShows extends ReviewShows {
+  const ReviewAllShows();
+
+  @override
+  bool operator ==(Object other) => other is ReviewAllShows;
+
+  @override
+  int get hashCode => (ReviewAllShows).hashCode;
+}
+
+/// History, under the Commits key (page 4's `.pmenu`, `index.html:508`):
+/// the review's commits, newest first, in the code's place, each a click
+/// from its lens (A135's answer 1: the first design's History without its graph,
+/// checks and reviews).
+final class ReviewHistoryShows extends ReviewShows {
+  const ReviewHistoryShows();
+
+  @override
+  bool operator ==(Object other) => other is ReviewHistoryShows;
+
+  @override
+  int get hashCode => (ReviewHistoryShows).hashCode;
 }
 
 /// Whether [shows] is a lens on the bar, Since your review or Landed since
@@ -351,6 +379,21 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
   void showCommit(String commit) => state = state._with(
     key: ReviewKey.commits,
     shows: ReviewCommitShows(commit),
+    goes: true,
+  );
+
+  /// Shows every change of the review, All changes, the list on its
+  /// commits.
+  void showAll() => state = state._with(
+    key: ReviewKey.commits,
+    shows: const ReviewAllShows(),
+    goes: true,
+  );
+
+  /// Shows History in the code's place, the list on its commits.
+  void showHistory() => state = state._with(
+    key: ReviewKey.commits,
+    shows: const ReviewHistoryShows(),
     goes: true,
   );
 
@@ -528,6 +571,40 @@ List<ReviewFile> filesInListOrder(Review review) {
   ];
 }
 
+/// Where [review] stands as its list's progress counts it (page 4's
+/// `.rsum`): how many of its changes are left to mark, of how many it
+/// holds, generated code's left out (S160), All changes' count.
+({int left, int all}) progressOf(Review review) {
+  final marked = review.state.marked;
+  var all = 0;
+  var left = 0;
+  for (final file in review.files) {
+    if (file.generated) continue;
+    for (final change in file.changes) {
+      all++;
+      if (!marked.contains(change.id)) left++;
+    }
+  }
+  return (left: left, all: all);
+}
+
+/// [review]'s commits as History lists them (A135's answer 1): newest
+/// first, what isn't committed yet left out, as git's history has none of
+/// it.
+List<ReviewCommit> historyOf(Review review) {
+  final commits = [
+    for (final commit in review.commits)
+      if (!commit.uncommitted) commit,
+  ];
+  // Stable, so that commits of one moment keep the review's order.
+  final indexed = commits.indexed.toList()
+    ..sort((a, b) {
+      final by = b.$2.at.compareTo(a.$2.at);
+      return by != 0 ? by : b.$1.compareTo(a.$1);
+    });
+  return [for (final (_, commit) in indexed) commit];
+}
+
 /// A file's part of what the code shows: its changes there, each whole,
 /// and, a unit's file in a team's review (S131), the round whose patch it
 /// is.
@@ -574,6 +651,11 @@ List<ReviewSection> sectionsOf(Review review, ReviewShows shows) {
     case ReviewLandedShows():
       // What landed is its coordinator's folder's, keyed empty.
       takes = (file, _) => review.ofTeam && file.folderKey.isEmpty;
+    case ReviewAllShows():
+      takes = (_, _) => true;
+    // History lists the commits in the code's place, with no code.
+    case ReviewHistoryShows():
+      return const [];
   }
   return [
     for (final generated in [false, true])
@@ -605,9 +687,13 @@ List<ReviewSection> countedOf(
 /// The commits whose lines a lens keeps bright, the others' faded, by
 /// their keys ([ReviewCommit.key]), a line's in its file's folder
 /// ([ReviewFile.commitKey]): a commit's own, those since your review, or
-/// those that landed; null for a file's or a unit's, all bright.
+/// those that landed; null for a file's, a unit's or All changes', all
+/// bright.
 Set<String>? brightOf(Review review, ReviewShows shows) => switch (shows) {
-  ReviewFileShows() || ReviewUnitShows() => null,
+  ReviewFileShows() ||
+  ReviewUnitShows() ||
+  ReviewAllShows() ||
+  ReviewHistoryShows() => null,
   ReviewCommitShows(:final commit) => {review.commitOf(commit)?.key ?? commit},
   ReviewSinceShows() => {...review.state.since},
   ReviewLandedShows() => {for (final commit in review.landed) commit.key},

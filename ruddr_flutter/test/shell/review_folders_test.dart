@@ -251,6 +251,7 @@ void main() {
             await clickWorkLine(tester);
 
             expect(reviewListed(tester), [
+              '4 changes to review',
               'Files',
               'Commits',
               'TO REVIEW',
@@ -258,15 +259,15 @@ void main() {
               'herdr · projects',
               '· where it started · not committed',
               'SAVINGS.md',
-              '1',
+              '+1',
               'herdr-optimizer · measure-tokens',
               '· a worktree it made · 2 commits',
               'measure_tokens.dart',
-              '1',
+              '+1',
               'measure_tokens_test.dart',
-              '1',
+              '+1',
               'usage.dart',
-              '1',
+              '+1',
             ]);
           },
         );
@@ -281,16 +282,18 @@ void main() {
             await tester.tap(inReviewList(find.text('Commits')));
             await letPageSettle(tester);
 
-            expect(reviewListed(tester).skip(4), [
+            expect(reviewListed(tester).skip(8), [
               'herdr · projects',
               '· where it started · not committed',
               'Not committed',
               '1',
               'herdr-optimizer · measure-tokens',
               '· a worktree it made · 2 commits',
-              'feat: Measure each turn in tokens',
+              'Measure each turn in tokens',
+              'e1e1e1e · feat · Nov 6',
               '2',
-              'test: The measure',
+              'The measure',
+              'e2e2e2e · test · Nov 6',
               '1',
             ]);
           },
@@ -383,16 +386,16 @@ void main() {
 
             await clickWorkLine(tester);
 
-            expect(reviewListed(tester).skip(8), [
+            expect(reviewListed(tester).skip(9), [
               'herdr-optimizer · measure-tokens',
               '· a worktree it made · 2 commits · not committed',
               'measure_tokens.dart',
-              '1',
+              '+1',
               'measure_tokens_test.dart',
-              '1',
+              '+1',
               'usage.dart',
               'not committed',
-              '1',
+              '+1',
             ]);
           },
         );
@@ -459,12 +462,13 @@ void main() {
             await tester.tap(inReviewList(find.text('REVIEWED')));
             await letPageSettle(tester);
 
-            expect(reviewListed(tester).skip(12), [
+            expect(reviewListed(tester).skip(17), [
               'REVIEWED',
               '1',
               'herdr-optimizer · measure-tokens',
               '· a worktree it made · 2 commits',
-              'test: The measure',
+              'The measure',
+              'e2e2e2e · test · Nov 6',
             ]);
           },
         );

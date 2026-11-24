@@ -254,6 +254,7 @@ void main() {
             await openTeamReview(tester, backend);
 
             expect(reviewListed(tester), [
+              '6 changes to review',
               'Units',
               'Files',
               'Commits',
@@ -369,7 +370,7 @@ void main() {
             await tester.tap(inReviewList(find.text('Files')));
             await letPageSettle(tester);
 
-            expect(reviewListed(tester).skip(3).take(17), [
+            expect(reviewListed(tester).skip(4).take(17), [
               'WAITING ON YOU',
               '1',
               'A110',
@@ -380,11 +381,11 @@ void main() {
               'pebble_sync · sync-v2',
               '· landed since main · 1 commit',
               'retry.dart',
-              '1',
+              '+1',
               'S125',
               '· A role says when its agents start fresh',
               'starts_fresh.spy.yaml',
-              '1',
+              '+1',
               'L167',
               '· Back first collapses an expanded panel',
             ]);

@@ -93,4 +93,40 @@ void main() {
       expect(size, phoneDrawing);
     },
   );
+
+  testWidgets(
+    "Given the review's list on the phone on Commits, as page 4 draws its commits, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a phone drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showCommits(tester);
+
+      final size = await captureWindow(tester, 'review-phone-commits.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the review's list on the phone on Commits, as page 4 draws its commits, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a phone drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showCommits(tester);
+
+      final size = await captureWindow(tester, 'review-phone-commits.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+}
+
+/// The review's list on the phone on Commits (A135): its progress, History
+/// and All changes, and each commit on two lines.
+Future<void> showCommits(WidgetTester tester) async {
+  await openReviewOnPhone(tester, phoneBackend());
+  await tester.tap(inReviewList(find.text('Commits')));
+  await letPageSettle(tester);
 }

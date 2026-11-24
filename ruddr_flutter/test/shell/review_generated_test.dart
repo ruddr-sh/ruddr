@@ -162,6 +162,7 @@ void main() {
           await openTeamReview(tester, backend);
 
           expect(reviewListed(tester), [
+            '1 change to review',
             'Units',
             'Files',
             'Commits',
@@ -184,7 +185,7 @@ void main() {
           await tester.tap(generatedHead);
           await letPageSettle(tester);
 
-          expect(reviewListed(tester).skip(7), [
+          expect(reviewListed(tester).skip(8), [
             'GENERATED',
             '1',
             'S150 The protocol regenerated',
@@ -242,13 +243,13 @@ void main() {
           await tester.tap(inReviewList(find.text('Files')));
           await letPageSettle(tester);
 
-          expect(reviewListed(tester).skip(3), [
+          expect(reviewListed(tester).skip(4), [
             'TO REVIEW',
             '1',
             'S147',
             '· One stream of every chat',
             'chat_list.dart',
-            '1',
+            '+1',
             'GENERATED',
             '2',
           ]);
@@ -266,17 +267,17 @@ void main() {
           await tester.tap(generatedHead);
           await letPageSettle(tester);
 
-          expect(reviewListed(tester).skip(9), [
+          expect(reviewListed(tester).skip(10), [
             'GENERATED',
             '2',
             'S147',
             '· One stream of every chat',
             'chat_list_row.dart',
-            '1',
+            '+3',
             'S150',
             '· The protocol regenerated',
             'protocol.dart',
-            '1',
+            '+1',
           ]);
         },
       );
@@ -320,18 +321,20 @@ void main() {
           await tester.tap(generatedHead);
           await letPageSettle(tester);
 
-          expect(reviewListed(tester).skip(3), [
+          expect(reviewListed(tester).skip(7), [
             'TO REVIEW',
             '1',
             'S147',
             '· One stream of every chat',
             'S147, its patch',
+            'c1c1c1c · Nov 14',
             '1',
             'GENERATED',
             '1',
             'S150',
             '· The protocol regenerated',
             'S150, its patch',
+            'c2c2c2c · Nov 14',
             'Generated',
           ]);
         },
@@ -604,7 +607,7 @@ void main() {
           expect(
             [
               [for (final mark in backend.reviewMarks) mark.changes],
-              reviewListed(tester).skip(9),
+              reviewListed(tester).skip(10),
               [
                 for (final marker in tester.widgetList<StateMarker>(
                   inReviewList(find.byType(StateMarker)),
@@ -622,9 +625,11 @@ void main() {
                 'S147',
                 '· One stream of every chat',
                 'chat_list_row.dart',
+                '+3',
                 'S150',
                 '· The protocol regenerated',
                 'protocol.dart',
+                '+1',
               ],
               [Stand.next, Stand.done, Stand.done],
             ],

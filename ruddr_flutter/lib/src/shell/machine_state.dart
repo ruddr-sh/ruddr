@@ -292,8 +292,9 @@ class MachineTilePick extends Notifier<MachineTile> {
 /// A): under way from your confirm until the server answers, whether
 /// Providers stays open or not, or what kept the last one from resetting,
 /// until Reset now is pressed again. The new count comes with the machine's
-/// reading.
-typedef CodexResetting = ({bool underWay, Object? failure});
+/// reading. How many resets you asked here: the reading of Codex's windows
+/// that comes after one moves by your action (A135's ruling).
+typedef CodexResetting = ({bool underWay, Object? failure, int asked});
 
 /// Reset now as this device asked it ([CodexResetting]), outliving the
 /// panel, so that Providers opened again while a reset is under way says
@@ -305,21 +306,24 @@ final codexResetProvider = NotifierProvider<CodexReset, CodexResetting>(
 /// Keeps Reset now as this device asked it ([codexResetProvider]).
 class CodexReset extends Notifier<CodexResetting> {
   @override
-  CodexResetting build() => (underWay: false, failure: null);
+  CodexResetting build() => (underWay: false, failure: null, asked: 0);
 
   /// Reset now, confirmed: Codex resets its windows, unless a reset is under
   /// way already, beside which it would spend a second of the account's
   /// resets.
   Future<void> reset() async {
     if (state.underWay) return;
-    state = (underWay: true, failure: null);
+    final asked = state.asked + 1;
+    state = (underWay: true, failure: null, asked: asked);
     Object? failure;
     try {
       await ref.read(backendProvider).resetCodex();
     } catch (error) {
       failure = error;
     }
-    if (ref.mounted) state = (underWay: false, failure: failure);
+    if (ref.mounted) {
+      state = (underWay: false, failure: failure, asked: asked);
+    }
   }
 }
 

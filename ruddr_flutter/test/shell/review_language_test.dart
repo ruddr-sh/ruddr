@@ -600,7 +600,7 @@ void main() {
           await tester.tap(inReviewList(find.text('Commits')));
           await letPageSettle(tester);
           await tester.tap(
-            inReviewList(find.text('fix: Keep the picked model once')),
+            inReviewList(find.text('Keep the picked model once')),
           );
           await letPageSettle(tester);
           await ctrlClickWord(tester, line42, 'model');

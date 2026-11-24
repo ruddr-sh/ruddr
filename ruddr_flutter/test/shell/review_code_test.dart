@@ -91,6 +91,7 @@ void main() {
           await openReviewExpanded(tester);
 
           expect(reviewListed(tester), [
+            '1 change to review',
             'Files',
             'Commits',
             'WAITING ON YOU',
@@ -111,10 +112,11 @@ void main() {
         await tester.tap(inReviewList(find.text('REVIEWED')));
         await letPageSettle(tester);
 
-        expect(reviewListed(tester).skip(5), [
+        expect(reviewListed(tester).skip(6), [
           'REVIEWED',
           '1',
           'picker_test.dart',
+          '+3',
         ]);
       });
 
@@ -129,11 +131,16 @@ void main() {
           await letPageSettle(tester);
 
           expect(reviewListed(tester), [
+            '1 change to review',
             'Files',
             'Commits',
+            'History',
+            'All changes',
+            '3',
             'TO REVIEW',
             '1',
-            'fix: Keep the picked model once',
+            'Keep the picked model once',
+            'c2c2c2c · fix · Nov 6',
             '1',
             'REVIEWED',
             '1',
@@ -314,12 +321,13 @@ void main() {
         await letPageSettle(tester);
 
         expect(reviewListed(tester), [
+          '1 change to review',
           'Files',
           'Commits',
           'TO REVIEW',
           '1',
           'picker_test.dart',
-          '1',
+          '+3',
           'REVIEWED',
           '1',
         ]);
@@ -520,9 +528,7 @@ void main() {
         await tester.tap(inReviewList(find.text('Commits')));
         await letPageSettle(tester);
 
-        await tester.tap(
-          inReviewList(find.text('feat: Pick a model by its name')),
-        );
+        await tester.tap(inReviewList(find.text('Pick a model by its name')));
         await letPageSettle(tester);
 
         expect(lensHeads(tester), ['${ReviewPage.picker} 1 change']);
@@ -551,9 +557,7 @@ void main() {
         await openReviewExpanded(tester);
         await tester.tap(inReviewList(find.text('Commits')));
         await letPageSettle(tester);
-        await tester.tap(
-          inReviewList(find.text('feat: Pick a model by its name')),
-        );
+        await tester.tap(inReviewList(find.text('Pick a model by its name')));
         await letPageSettle(tester);
 
         await tester.tap(find.widgetWithText(Button, 'Mark commit reviewed'));

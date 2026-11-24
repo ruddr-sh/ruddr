@@ -134,7 +134,7 @@ void main() {
             (
               screen: 1,
               listed:
-                  'Units / Files / Commits / TO REVIEW / 1 / '
+                  '1 change to review / Units / Files / Commits / TO REVIEW / 1 / '
                   'A1 Conflict resolution / '
                   'implementer · in review, round 3 · 1 file',
             ),

@@ -150,14 +150,6 @@ String workFolderLabel(WorkFolder folder) => folder.uncommitted
     ? '${folder.name} · not committed'
     : '${folder.name} · ${folder.branch}';
 
-/// [count] of lines as a row says it, a thousand and more in thousands, as
-/// 3.1k.
-String _linesLabel(int count) {
-  if (count < 1000) return '$count';
-  final thousands = (count / 1000).toStringAsFixed(1);
-  return '${thousands.endsWith('.0') ? thousands.substring(0, thousands.length - 2) : thousands}k';
-}
-
 /// Whether [row], of the chat named [name], holds what Find looks for: in
 /// its chat's name, a folder's name or branch, a unit, or its PR's title.
 bool workFinds(String find, WorkRow row, String name) => findsIn(find, [
@@ -539,12 +531,12 @@ class WorkChanges extends StatelessWidget {
         children: [
           TextSpan(text: '$files ${files == 1 ? 'file' : 'files'} · '),
           TextSpan(
-            text: '+${_linesLabel(row.added)}',
+            text: '+${linesLabel(row.added)}',
             style: TextStyle(color: palette.positive),
           ),
           const TextSpan(text: ' '),
           TextSpan(
-            text: '−${_linesLabel(row.removed)}',
+            text: '−${linesLabel(row.removed)}',
             style: TextStyle(color: palette.negative),
           ),
         ],

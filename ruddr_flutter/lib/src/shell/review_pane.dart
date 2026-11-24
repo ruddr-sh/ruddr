@@ -39,6 +39,7 @@ import 'review_list.dart';
 import 'review_state.dart';
 import 'side_panel.dart' show sideWidthsProvider;
 import 'side_widths.dart';
+import 'time.dart' show clockProvider, dayLabel;
 import 'on_its_way.dart';
 
 /// A review, a page of its chat (review.md, *Round 2: Ruddr's own*; round 2
@@ -845,10 +846,17 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (left != null) places.go(left.id);
   }
 
-  Future<void> _mark(List<String> changes, bool marked) => _quietly(
-    ref.read(backendProvider).markReview(widget.page, changes, marked),
-    "while marking a review's changes",
-  );
+  Future<void> _mark(List<String> changes, bool marked) {
+    _yourMarks++;
+    return _quietly(
+      ref.read(backendProvider).markReview(widget.page, changes, marked),
+      "while marking a review's changes",
+    );
+  }
+
+  /// How many times you marked the review's changes, or took a mark back,
+  /// here: what moves its progress next is yours (A135's ruling).
+  var _yourMarks = 0;
 
   /// Opens [row], a fold or a reviewed change's divider, growing its lines
   /// open from it (motion.md, *The review*): a fold's read at its end
@@ -1203,6 +1211,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     );
   }
 
+  /// [_quietly], for a mark of yours: what moves the review's progress
+  /// next is yours (A135's ruling).
+  Future<void> _yoursQuietly(Future<void> mark, String doing) {
+    _yourMarks++;
+    return _quietly(mark, doing);
+  }
+
   Future<void> _quietly(Future<void> future, String doing) async {
     try {
       await future;
@@ -1432,19 +1447,20 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     Widget codeOf(double width) {
       final head = _CodeHead(
         review: review,
+        now: ref.read(clockProvider).now(),
         shows: shows,
         sections: counted,
         marked: marked,
         language: _language,
         onBack: expanded ? null : places.back,
         onMarkFile: (path) => unawaited(
-          _quietly(
+          _yoursQuietly(
             ref.read(backendProvider).markReviewFile(widget.page, path, true),
             "while marking a review's file",
           ),
         ),
         onMarkCommit: (sha) => unawaited(
-          _quietly(
+          _yoursQuietly(
             ref.read(backendProvider).markReviewCommit(widget.page, sha, true),
             "while marking a review's commit",
           ),
@@ -1552,7 +1568,17 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       fit: StackFit.expand,
                       children: [...previous, ?current],
                     ),
-                    child: KeyedSubtree(key: ValueKey(shows), child: code),
+                    child: KeyedSubtree(
+                      key: ValueKey(shows),
+                      // History lists the commits in the code's place.
+                      child: switch ((shows, review)) {
+                        (ReviewHistoryShows(), final review?) => ReviewHistory(
+                          review: review,
+                          onCommit: places.showCommit,
+                        ),
+                        _ => code,
+                      },
+                    ),
                   ),
                   if (review != null && standing.left > 0)
                     Positioned(
@@ -1683,7 +1709,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             onFile: places.showFile,
             onCommit: places.showCommit,
             onUnit: places.showUnit,
+            onHistory: places.showHistory,
+            onAll: places.showAll,
             onMark: (changes) => unawaited(_mark(changes, true)),
+            yourMarks: _yourMarks,
           );
     final Widget body = LayoutBuilder(
       builder: (context, room) {
@@ -1837,6 +1866,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       children: [
         _CodeHead(
           review: review,
+          now: ref.read(clockProvider).now(),
           shows: shows,
           sections: sections,
           marked: marked,
@@ -1848,31 +1878,41 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           onMarkChanges: (_) {},
         ),
         Expanded(
-          child: ListenableBuilder(
-            listenable: _layout,
-            builder: (context, _) => ReviewPhoneCode(
-              layout: _layout,
-              wraps: ref.watch(codeWrapsProvider),
-              across: _phoneAcross,
-              scroll: _scroll,
-              list: _phoneList,
-              lightOf: _lightOf,
-              language: _language,
-              // The server reads a file's code as it's shown (S161).
-              onShown: (path) =>
-                  ref.read(backendProvider).showReviewFile(widget.page, path),
-              marked: marked,
-              bright: review == null || shows == null
-                  ? null
-                  : brightOf(review, shows),
-              notes: noted,
-              taken: _composing ? _new : null,
-              onMark: (change, marked) => unawaited(_mark([change.id], marked)),
-              onNote: _startNote,
-              onThread: _openThread,
-              onOpen: (fold) => unawaited(_open(fold)),
+          child: switch ((shows, review)) {
+            // History lists the commits in the code's place.
+            (ReviewHistoryShows(), final review?) => ReviewHistory(
+              review: review,
+              onCommit: ref
+                  .read(reviewPlaceProvider(widget.page).notifier)
+                  .showCommit,
             ),
-          ),
+            _ => ListenableBuilder(
+              listenable: _layout,
+              builder: (context, _) => ReviewPhoneCode(
+                layout: _layout,
+                wraps: ref.watch(codeWrapsProvider),
+                across: _phoneAcross,
+                scroll: _scroll,
+                list: _phoneList,
+                lightOf: _lightOf,
+                language: _language,
+                // The server reads a file's code as it's shown (S161).
+                onShown: (path) =>
+                    ref.read(backendProvider).showReviewFile(widget.page, path),
+                marked: marked,
+                bright: review == null || shows == null
+                    ? null
+                    : brightOf(review, shows),
+                notes: noted,
+                taken: _composing ? _new : null,
+                onMark: (change, marked) =>
+                    unawaited(_mark([change.id], marked)),
+                onNote: _startNote,
+                onThread: _openThread,
+                onOpen: (fold) => unawaited(_open(fold)),
+              ),
+            ),
+          },
         ),
       ],
     );
@@ -2088,13 +2128,16 @@ class _BarLens extends StatelessWidget {
 /// of its changes are left, with Mark file reviewed while any is; a
 /// commit's subject and sha, with Mark commit reviewed; a unit's name and
 /// its file, or how many it holds, with Mark unit reviewed (S131; round 3's
-/// `.cd-h`); Since your review's commits, or those Landed since main. On
+/// `.cd-h`); Since your review's commits, or those Landed since main; All
+/// changes; or History, with how many commits it lists and the days they
+/// span (A135). On
 /// the [phone] (A103; round 2's pcode head), 36 tall:
 /// the file's name alone, then how many changes it shows, with no button,
 /// a box marking each change.
 class _CodeHead extends StatelessWidget {
   const _CodeHead({
     required this.review,
+    required this.now,
     required this.shows,
     required this.sections,
     required this.marked,
@@ -2107,6 +2150,9 @@ class _CodeHead extends StatelessWidget {
   });
 
   final Review? review;
+
+  /// The time History's days are said at.
+  final DateTime now;
   final ReviewShows? shows;
   final List<ReviewSection> sections;
   final Set<String> marked;
@@ -2219,6 +2265,33 @@ class _CodeHead extends StatelessWidget {
           style: strong.copyWith(fontFamily: Fonts.ui),
           rest: '$count ${count == 1 ? 'commit' : 'commits'} · $counts',
         );
+      case ReviewAllShows():
+        what = (
+          name: 'All changes',
+          style: strong.copyWith(fontFamily: Fonts.ui),
+          rest: counts,
+        );
+      // How many commits it lists, and the days they span, as the first design's
+      // History says them.
+      case ReviewHistoryShows():
+        final commits = review == null
+            ? const <ReviewCommit>[]
+            : historyOf(review);
+        final days = {
+          for (final commit in commits) dayLabel(commit.at, now),
+        }.toList();
+        what = (
+          name: 'History',
+          style: strong.copyWith(fontFamily: Fonts.ui),
+          rest: [
+            '${commits.length} ${commits.length == 1 ? 'commit' : 'commits'}',
+            switch (days) {
+              [] => null,
+              [final day] => day,
+              [final newest, ..., final oldest] => '$oldest – $newest',
+            },
+          ].nonNulls.join(' · '),
+        );
       case null:
         what = null;
     }
@@ -2270,8 +2343,10 @@ class _CodeHead extends StatelessWidget {
                     ),
             ),
             // Wrap, then its button, its icon alone where the code is
-            // narrow, as docked beside its threads.
-            if (what != null) CodeWrapButton(phone: phone),
+            // narrow, as docked beside its threads; History has no code to
+            // wrap.
+            if (what != null && shows is! ReviewHistoryShows)
+              CodeWrapButton(phone: phone),
             if (action != null)
               room.maxWidth < _wordsFrom
                   ? IconButtonGhost(

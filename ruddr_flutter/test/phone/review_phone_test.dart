@@ -163,14 +163,15 @@ void main() {
           await openReviewOnPhone(tester, backend);
 
           expect(reviewListed(tester), [
+            '3 changes to review',
             'Files',
             'Commits',
             'TO REVIEW',
             '2',
             'picker.dart',
-            '2',
+            '+4 −1',
             'picker_test.dart',
-            '1',
+            '+3',
           ]);
         },
       );

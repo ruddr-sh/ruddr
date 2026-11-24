@@ -286,6 +286,39 @@ class ReviewFile {
   /// Its name, as its row leads with it: `sync_streams.dart`.
   String get name => path.split('/').last;
 
+  /// How many lines its changes add and remove, as its row counts them
+  /// (round 3's `.ct-r .n`): their lines', or, for a change the review
+  /// carries none of, as a generated file's before its fold opens (S160),
+  /// what its counts say, as numstat does. Counted once for each file, the
+  /// first time its row asks, as its changes never change ([_lines]).
+  ({int added, int removed}) get lines => _lines[this] ??= _linesOf(changes);
+
+  /// Each file's lines once counted. A file is const, as its fixtures
+  /// are, so it can't hold them in a late field of its own.
+  static final _lines = Expando<({int added, int removed})>('lines');
+
+  static ({int added, int removed}) _linesOf(List<ReviewChange> changes) {
+    var added = 0;
+    var removed = 0;
+    for (final change in changes) {
+      if (change.lines.isEmpty) {
+        added += change.newCount;
+        removed += change.oldCount;
+        continue;
+      }
+      for (final line in change.lines) {
+        switch (line.kind) {
+          case ReviewLineKind.added:
+            added++;
+          case ReviewLineKind.removed:
+            removed++;
+          case ReviewLineKind.context:
+        }
+      }
+    }
+    return (added: added, removed: removed);
+  }
+
   /// It with [changes] for its own, as a generated file's one change with
   /// its lines once its fold opens (S160).
   ReviewFile withChanges(List<ReviewChange> changes) => ReviewFile(
@@ -386,6 +419,26 @@ class ReviewCommit {
 
   /// Its first seven characters, as git shows it short.
   String get short => shortSha(sha);
+
+  /// Its subject as its row reads it, and its type: a conventional
+  /// commit's words after its `type(scope):`, their first letter
+  /// capitalised, and that type alone, as page 4 writes them
+  /// (`index.html:515`) and knot reads them; else the subject whole,
+  /// with no type.
+  ({String words, String? type}) get kind {
+    final match = _conventional.firstMatch(subject.trim());
+    final words = match?.group(2) ?? '';
+    if (match == null || words.isEmpty) {
+      return (words: subject.trim(), type: null);
+    }
+    return (
+      words: '${words[0].toUpperCase()}${words.substring(1)}',
+      type: match.group(1),
+    );
+  }
+
+  /// A conventional commit's subject: its type, its scope and its words.
+  static final _conventional = RegExp(r'^(\w+)(?:\([^)]*\))?!?:\s*(.*)$');
 
   @override
   bool operator ==(Object other) =>
@@ -517,6 +570,25 @@ class ReviewUnit {
   @override
   int get hashCode =>
       Object.hash(key, name, title, member, reviewer, status, round);
+}
+
+/// [count] of lines as a row says it, in Code's Work and a review's list, a
+/// thousand and more in thousands, as 3.1k.
+String linesLabel(int count) {
+  if (count < 1000) return '$count';
+  final thousands = (count / 1000).toStringAsFixed(1);
+  return '${thousands.endsWith('.0') ? thousands.substring(0, thousands.length - 2) : thousands}k';
+}
+
+/// What [file]'s row in a review's list counts (round 3's `.ct-r .n`): the
+/// lines it adds and those it removes, as `+10 −1`, each only once it has
+/// any, as `+142`; empty for none.
+String fileLinesLabel(ReviewFile file) {
+  final (:added, :removed) = file.lines;
+  return [
+    if (added > 0) '+${linesLabel(added)}',
+    if (removed > 0) '−${linesLabel(removed)}',
+  ].join(' ');
 }
 
 /// [sha]'s first seven characters, as git shows a commit short.

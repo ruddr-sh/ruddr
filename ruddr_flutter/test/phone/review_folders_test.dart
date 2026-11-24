@@ -151,11 +151,11 @@ void main() {
             (
               screen: 1,
               listed:
-                  'Files / Commits / TO REVIEW / 4 / '
+                  '4 changes to review / Files / Commits / TO REVIEW / 4 / '
                   'herdr · projects / · where it started · not committed / '
-                  'SAVINGS.md / 1 / '
+                  'SAVINGS.md / +1 / '
                   'herdr-optimizer · measure-tokens / · a worktree it made · 2 commits / '
-                  'measure_tokens.dart / 1 / measure_tokens_test.dart / 1 / usage.dart / 1',
+                  'measure_tokens.dart / +1 / measure_tokens_test.dart / +1 / usage.dart / +1',
             ),
           );
         });
