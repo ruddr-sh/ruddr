@@ -146,6 +146,7 @@ class MachineHolder {
     this.memory,
     this.cpu,
     this.processes,
+    this.parts = const [],
   });
 
   final MachineGroup group;
@@ -166,6 +167,69 @@ class MachineHolder {
   /// How many processes it has: an agent's with all it started, the app's,
   /// its pages' web views, or the server's with hc's.
   final int? processes;
+
+  /// Its parts, by kind, in the server's order (S163; machine.md, *An
+  /// agent's parts*, *Server and hc's parts*): an agent's own process, then
+  /// its tests, builds, language servers, tools and the rest; the server's
+  /// own process, hc, its land checks, its language servers and the rest.
+  /// None for the app, its pages, the rest and the cache.
+  final List<MachinePart> parts;
+}
+
+/// What a part of a holder is (S163): an agent's own process, the
+/// server's or hc's, or what they run, by kind: tests, builds, language
+/// servers, the agents' tools, Ruddr's land checks, and the rest.
+enum MachinePartKind {
+  agent,
+  tests,
+  builds,
+  languageServers,
+  tools,
+  landChecks,
+  server,
+  hc,
+  other,
+}
+
+/// One part of a holder of the machine's memory and CPU (S163; machine.md,
+/// *A row opens in place to its parts*): its figures, as its holder's are,
+/// and what its fact names.
+@immutable
+class MachinePart {
+  const MachinePart({
+    required this.kind,
+    this.memory,
+    this.cpu,
+    this.processes = 0,
+    this.commands = const [],
+    this.units = const [],
+    this.reviews = const [],
+    this.folders = const [],
+  });
+
+  final MachinePartKind kind;
+
+  /// What its processes hold in RAM, in bytes, as its holder's.
+  final int? memory;
+
+  /// Its busy time, in percent of the whole machine, as its holder's.
+  final double? cpu;
+
+  /// How many processes it has.
+  final int processes;
+
+  /// What it runs, the most held first: a runner's command, as
+  /// `flutter test`, or a program's name, as `git`.
+  final List<String> commands;
+
+  /// The units it runs for, as `A131`.
+  final List<String> units;
+
+  /// The reviews its language servers serve, by their page's topic.
+  final List<String> reviews;
+
+  /// The worktrees its language servers serve for Files, by their folder.
+  final List<String> folders;
 }
 
 /// Where the disk goes (S144; machine.md, *Where it's kept*), as one walk
@@ -216,6 +280,8 @@ class ProjectDisk {
   const ProjectDisk({
     required this.project,
     this.folder,
+    this.folderParts,
+    this.folderUsedAt,
     this.worktrees = const [],
     this.checkouts,
     this.checkoutCount = 0,
@@ -230,6 +296,13 @@ class ProjectDisk {
   /// Its folder, the main checkout, less its worktrees and checkouts inside
   /// it.
   final int? folder;
+
+  /// Its folder's parts, by kind, as a worktree's, with its git history
+  /// (S163); null when it couldn't be split.
+  final List<DiskPart>? folderParts;
+
+  /// When its folder was last used, as a worktree's (S163).
+  final DateTime? folderUsedAt;
 
   /// Its worktrees, wherever they sit.
   final List<WorktreeDisk> worktrees;
@@ -261,7 +334,13 @@ class ProjectDisk {
 /// One of a project's worktrees on the disk (S144).
 @immutable
 class WorktreeDisk {
-  const WorktreeDisk({required this.path, this.branch, this.size});
+  const WorktreeDisk({
+    required this.path,
+    this.branch,
+    this.size,
+    this.parts,
+    this.usedAt,
+  });
 
   /// Its folder, absolute.
   final String path;
@@ -272,6 +351,51 @@ class WorktreeDisk {
   /// What it holds, less what's inside it of others; null when it couldn't
   /// be measured.
   final int? size;
+
+  /// What it holds, by kind, in the server's order (S163); null when it
+  /// couldn't be split.
+  final List<DiskPart>? parts;
+
+  /// When it was last used (S163): its files' newest change, or its HEAD's,
+  /// whichever came last; null when neither could be read.
+  final DateTime? usedAt;
+}
+
+/// What a part of a worktree on the disk is (S163; machine.md, *A
+/// worktree's parts*): the team's scratch, what its builds leave, its
+/// tools' caches, its source, what git neither tracks nor ignores, the rest
+/// git ignores, and a project's own folder's git history.
+enum DiskPartKind {
+  scratch,
+  buildOutputs,
+  toolCaches,
+  source,
+  untracked,
+  otherIgnored,
+  gitHistory,
+}
+
+/// One part of a worktree on the disk, by kind (S163), in bytes.
+@immutable
+class DiskPart {
+  const DiskPart({
+    required this.kind,
+    required this.size,
+    this.names = const [],
+    this.count = 0,
+  });
+
+  final DiskPartKind kind;
+
+  /// What it holds, in bytes.
+  final int size;
+
+  /// The folders and files found of it, by name, the biggest first, as
+  /// `node_modules`, or `.fidelity` for the scratch; none for the source.
+  final List<String> names;
+
+  /// How many were found of them: for the scratch, the folders in it.
+  final int count;
 }
 
 /// The sum of the figures of [parts] that were read, or null when none

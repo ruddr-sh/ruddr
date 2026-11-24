@@ -259,6 +259,24 @@ List<String> machineWordsFrom(WidgetTester tester, String from) {
   return words.sublist(words.indexOf(from));
 }
 
+/// The chevrons in the Machine panel on the row of [label]: one where the
+/// row opens, none where it doesn't.
+Finder chevronsOn(WidgetTester tester, String label) {
+  final row = tester.getRect(inMachinePanel(find.text(label)));
+  return find.byElementPredicate((element) {
+    if (element.widget case Glyph(data: Glyphs.chevronRight)) {
+      if (element.findAncestorWidgetOfExactType<MachinePanel>() == null) {
+        return false;
+      }
+      final y = tester
+          .getCenter(find.byElementPredicate((each) => each == element))
+          .dy;
+      return y >= row.top && y <= row.bottom;
+    }
+    return false;
+  });
+}
+
 /// Clicks [finder] in the Providers panel, as Reset now, or in what it
 /// opened, as its confirm, and lets what it opens or closes come to its
 /// end.

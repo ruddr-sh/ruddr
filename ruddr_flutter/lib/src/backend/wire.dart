@@ -1130,8 +1130,66 @@ MachineHolder? machineHolderOf(wire.MachineHolder holder) {
     memory: holder.memory,
     cpu: holder.cpu,
     processes: holder.processes,
+    parts: List.unmodifiable([
+      for (final part in holder.parts ?? const <wire.MachinePart>[])
+        ?machinePartOf(part),
+    ]),
   );
 }
+
+/// [part] as its holder's row opens to it (S163), or null for one of a
+/// kind the app doesn't know (SPEC §12.1).
+MachinePart? machinePartOf(wire.MachinePart part) {
+  final kind = switch (part.kind) {
+    wire.MachinePartKind.agent => MachinePartKind.agent,
+    wire.MachinePartKind.tests => MachinePartKind.tests,
+    wire.MachinePartKind.builds => MachinePartKind.builds,
+    wire.MachinePartKind.languageServers => MachinePartKind.languageServers,
+    wire.MachinePartKind.tools => MachinePartKind.tools,
+    wire.MachinePartKind.landChecks => MachinePartKind.landChecks,
+    wire.MachinePartKind.server => MachinePartKind.server,
+    wire.MachinePartKind.hc => MachinePartKind.hc,
+    wire.MachinePartKind.other => MachinePartKind.other,
+    wire.MachinePartKind.unknown => null,
+  };
+  if (kind == null) return null;
+  return MachinePart(
+    kind: kind,
+    memory: part.memory,
+    cpu: part.cpu,
+    processes: part.processes,
+    commands: List.unmodifiable(part.commands),
+    units: List.unmodifiable(part.units),
+    reviews: List.unmodifiable(part.reviews),
+    folders: List.unmodifiable(part.folders),
+  );
+}
+
+/// [parts] as a worktree's row opens to them (S163), those of a kind the
+/// app doesn't know left out (SPEC §12.1); null when it couldn't be split.
+List<DiskPart>? diskPartsOf(List<wire.DiskPart>? parts) => switch (parts) {
+  final parts? => List.unmodifiable([
+    for (final part in parts)
+      if (switch (part.kind) {
+            wire.DiskPartKind.scratch => DiskPartKind.scratch,
+            wire.DiskPartKind.buildOutputs => DiskPartKind.buildOutputs,
+            wire.DiskPartKind.toolCaches => DiskPartKind.toolCaches,
+            wire.DiskPartKind.source => DiskPartKind.source,
+            wire.DiskPartKind.untracked => DiskPartKind.untracked,
+            wire.DiskPartKind.otherIgnored => DiskPartKind.otherIgnored,
+            wire.DiskPartKind.gitHistory => DiskPartKind.gitHistory,
+            wire.DiskPartKind.unknown => null,
+          }
+          case final kind?)
+        DiskPart(
+          kind: kind,
+          size: part.size,
+          names: List.unmodifiable(part.names),
+          count: part.count,
+        ),
+  ]),
+  null => null,
+};
 
 /// [disk] as the Machine panel's Disk shows it (S144).
 DiskReading diskReadingOf(wire.DiskReading disk) => DiskReading(
@@ -1141,12 +1199,16 @@ DiskReading diskReadingOf(wire.DiskReading disk) => DiskReading(
       ProjectDisk(
         project: ProjectId(project.projectId),
         folder: project.folder,
+        folderParts: diskPartsOf(project.folderParts),
+        folderUsedAt: project.folderUsedAt,
         worktrees: List.unmodifiable([
           for (final worktree in project.worktrees)
             WorktreeDisk(
               path: worktree.path,
               branch: worktree.branch,
               size: worktree.size,
+              parts: diskPartsOf(worktree.parts),
+              usedAt: worktree.usedAt,
             ),
         ]),
         checkouts: project.checkouts,

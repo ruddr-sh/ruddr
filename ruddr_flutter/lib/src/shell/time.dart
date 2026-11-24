@@ -168,6 +168,15 @@ String archivedAgoLabel(DateTime at, DateTime now) =>
       final days => '$days days ago',
     };
 
+/// When [at], a worktree's last use, was, as its row in Machine says it
+/// (design page 24's round 2, `#d-wt`): `used today`, `used yesterday`,
+/// `used 10 days ago`.
+String usedLabel(DateTime at, DateTime now) => switch (_daysAgo(at, now)) {
+  <= 0 => 'used today',
+  1 => 'used yesterday',
+  final days => 'used $days days ago',
+};
+
 /// When [archivedLabel] and [archivedAgoLabel] may next change after
 /// [now]: at its next minute.
 DateTime archivedLabelChanges(DateTime now) =>

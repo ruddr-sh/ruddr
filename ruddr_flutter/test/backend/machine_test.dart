@@ -343,6 +343,77 @@ void main() {
       },
     );
 
+    test(
+      "when a reading comes with an agent's own process, its tests for A131 and a part of a kind the app doesn't know, "
+      "then the agent's holder has its own process and its tests, as read, and nothing of the other.",
+      () async {
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              holders: [
+                wire.MachineHolder(
+                  group: wire.MachineGroup.work,
+                  kind: wire.MachineHolderKind.agent,
+                  inVm: true,
+                  chatId: 7,
+                  memory: 4 * gb,
+                  parts: [
+                    wire.MachinePart(
+                      kind: wire.MachinePartKind.agent,
+                      memory: gb,
+                      cpu: 1.5,
+                      processes: 1,
+                      commands: [],
+                      units: [],
+                      reviews: [],
+                      folders: [],
+                    ),
+                    wire.MachinePart(
+                      kind: wire.MachinePartKind.tests,
+                      memory: 3 * gb,
+                      cpu: 4,
+                      processes: 5,
+                      commands: ['flutter test'],
+                      units: ['A131'],
+                      reviews: [],
+                      folders: [],
+                    ),
+                    wire.MachinePart(
+                      kind: wire.MachinePartKind.unknown,
+                      memory: gb,
+                      processes: 1,
+                      commands: ['zig test'],
+                      units: [],
+                      reviews: [],
+                      folders: [],
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+
+        expect(
+          [
+            for (final part in machines.said.single.holders!.single.parts)
+              (
+                part.kind,
+                part.memory,
+                part.cpu,
+                part.processes,
+                part.commands.join(', '),
+                part.units.join(', '),
+              ),
+          ],
+          [
+            (MachinePartKind.agent, gb, 1.5, 1, '', ''),
+            (MachinePartKind.tests, 3 * gb, 4.0, 5, 'flutter test', 'A131'),
+          ],
+        );
+      },
+    );
+
     test("when a reading comes where the machine's processes weren't read, "
         'then the machine has no holders, rather than none of them.', () async {
       await api.tellMachine(reading(wire.Machine()));
@@ -509,6 +580,81 @@ void main() {
           (disk.ruddr, disk.vmOther, disk.hostOther, disk.vmFree, disk.other),
           (210 << 20, 184 * gb, 398 * gb, 213 * gb, null),
         );
+      },
+    );
+
+    test(
+      "when a reading comes with a worktree's parts, one of a kind the app doesn't know, when it was last used, and its project's folder's parts, "
+      'then the worktree and the folder have their parts, as read, and when each was last used, and nothing of the other part.',
+      () async {
+        final used = DateTime.utc(2026, 11, 6, 13, 2);
+        final folderUsed = DateTime.utc(2026, 10, 27, 9, 40);
+        await api.tellDisk(
+          wire.DiskEvent(
+            kind: wire.DiskEventKind.reading,
+            disk: wire.DiskReading(
+              at: DateTime.utc(2026, 11, 6, 14, 17),
+              projects: [
+                wire.ProjectDisk(
+                  projectId: 3,
+                  folder: 2 * gb,
+                  folderParts: [
+                    wire.DiskPart(
+                      kind: wire.DiskPartKind.gitHistory,
+                      size: gb,
+                      names: ['.git'],
+                      count: 1,
+                    ),
+                  ],
+                  folderUsedAt: folderUsed,
+                  worktrees: [
+                    wire.WorktreeDisk(
+                      path: '/home/you/code/herdr-cloud',
+                      branch: 'cloud',
+                      size: 15 * gb,
+                      parts: [
+                        wire.DiskPart(
+                          kind: wire.DiskPartKind.scratch,
+                          size: 14 * gb,
+                          names: ['.fidelity'],
+                          count: 104,
+                        ),
+                        wire.DiskPart(
+                          kind: wire.DiskPartKind.unknown,
+                          size: gb,
+                          names: ['.zig-cache'],
+                          count: 1,
+                        ),
+                      ],
+                      usedAt: used,
+                    ),
+                  ],
+                  checkoutCount: 0,
+                  scratchpadFolders: 0,
+                ),
+              ],
+            ),
+          ),
+        );
+        final project = disks.said.single.projects.single;
+        final worktree = project.worktrees.single;
+
+        expect(
+          [
+            for (final part in project.folderParts!)
+              (part.kind, part.size, part.names.join(', '), part.count),
+          ],
+          [(DiskPartKind.gitHistory, gb, '.git', 1)],
+        );
+        expect(project.folderUsedAt, folderUsed);
+        expect(
+          [
+            for (final part in worktree.parts!)
+              (part.kind, part.size, part.names.join(', '), part.count),
+          ],
+          [(DiskPartKind.scratch, 14 * gb, '.fidelity', 104)],
+        );
+        expect(worktree.usedAt, used);
       },
     );
 

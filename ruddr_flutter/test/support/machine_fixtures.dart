@@ -392,3 +392,507 @@ abstract final class MachineDrawn {
     other: 532 * gb,
   );
 }
+
+/// Design page 24's round 2 (design/machine/detail.html, `#d-agent` to
+/// `#d-wt`): This PC as [MachineDrawn.pc] is, but read as the round's
+/// drawing reads it, with Ruddr's own team as its agents, each with its
+/// parts, Server and hc with its own, and herdr's worktrees on the disk,
+/// each with its parts and when it was last used.
+abstract final class MachineDetail {
+  static const gb = MachinePage.gb;
+  static const mb = MachineDrawn.mb;
+
+  /// [count] GB, in bytes.
+  static int gbOf(double count) => MachinePage.gbOf(count);
+
+  /// When the figures were read, as the shell page's were.
+  static final readAt = MachinePage.readAt;
+
+  /// Ruddr's coordinator, in herdr, with its eight members.
+  static final coordinator = Chat(
+    id: const ChatId(70),
+    name: 'Ruddr Coordinator',
+    project: Projects.herdr.name,
+    projectId: Projects.herdr.id,
+    palette: Projects.herdr.palette,
+    folder: Projects.herdr.folder,
+    seed: 'aa53',
+    latest: 'herdr-cloud holds 34.1 GB, most of it the team scratch.',
+    latestAt: DateTime(2026, 11, 6, 14, 30),
+    runsOn: const RunsOn('Opus', 'max'),
+  );
+
+  /// One of [coordinator]'s members, named [name], running on [model].
+  static Chat member(
+    int id,
+    String name, {
+    required String seed,
+    AgentKind kind = AgentKind.claude,
+    String model = 'Opus',
+  }) => TeamState.member(
+    id: id,
+    name: name,
+    title: name,
+    of: coordinator,
+    kind: kind,
+    seed: seed,
+  ).copyWith(runsOn: RunsOn(model, 'high'));
+
+  static final appImplementer = member(71, 'app-implementer', seed: 'akq2');
+  static final lightImplementer = member(72, 'light-implementer', seed: 'a9x1');
+  static final serverImplementer = member(
+    73,
+    'server-implementer',
+    seed: 'am3k',
+  );
+  static final platformImplementer = member(
+    74,
+    'platform-implementer',
+    seed: 'ap4t',
+  );
+  static final serverReviewer = member(
+    75,
+    'server-reviewer',
+    seed: 'asr9',
+    kind: AgentKind.codex,
+    model: 'Sol 6.2',
+  );
+  static final appReviewer = member(
+    76,
+    'app-reviewer',
+    seed: 'ar8c',
+    kind: AgentKind.codex,
+    model: 'Sol 6.2',
+  );
+  static final navigator = member(77, 'navigator', seed: 'anv8');
+  static final serverImplementer2 = member(
+    78,
+    'server-implementer-2',
+    seed: 'as2x',
+  );
+
+  static final members = [
+    appImplementer,
+    lightImplementer,
+    serverImplementer,
+    platformImplementer,
+    serverReviewer,
+    appReviewer,
+    navigator,
+    serverImplementer2,
+  ];
+
+  /// The team's chats: its coordinator, on its model, then its members.
+  static final chats = [
+    TeamState.teamOf(coordinator, members).copyWith(runsOn: coordinator.runsOn),
+    ...members,
+  ];
+
+  /// A part of a holder: [memory] GB of it, [cpu]% of the machine, in
+  /// [processes] processes, running [commands] for [units].
+  static MachinePart part(
+    MachinePartKind kind, {
+    required double memory,
+    double cpu = 0,
+    int processes = 1,
+    List<String> commands = const [],
+    List<String> units = const [],
+    List<String> reviews = const [],
+  }) => MachinePart(
+    kind: kind,
+    memory: gbOf(memory),
+    cpu: cpu,
+    processes: processes,
+    commands: commands,
+    units: units,
+    reviews: reviews,
+  );
+
+  /// The agent of [chat], in WSL, with its [parts], holding what they hold.
+  static MachineHolder agent(Chat chat, List<MachinePart> parts) =>
+      MachineHolder(
+        group: MachineGroup.work,
+        kind: HolderKind.agent,
+        inVm: true,
+        chat: chat.id,
+        memory: sumOf([for (final part in parts) part.memory]),
+        cpu: parts.fold<double>(0, (sum, part) => sum + (part.cpu ?? 0)),
+        processes: parts.fold<int>(0, (sum, part) => sum + part.processes),
+        parts: parts,
+      );
+
+  /// The agent tools app-implementer runs: git, dart and 15 more.
+  static const tools = [
+    'git',
+    'dart',
+    'bash',
+    'node',
+    'rg',
+    'sed',
+    'grep',
+    'python3',
+    'find',
+    'cat',
+    'awk',
+    'sort',
+    'head',
+    'tail',
+    'jq',
+    'curl',
+    'make',
+  ];
+
+  /// This PC: CPU at 23%, 46 of 80 GB in use with WSL holding 41, C: 89%
+  /// full with 105 GB free. Ruddr Coordinator's agent the largest, then
+  /// app-implementer's, its own process, A131's flutter test and its
+  /// tools, light-implementer's and server-implementer's, and five more;
+  /// Ruddr's app and pages, and its server with hc, its land check for
+  /// L203 and S147's review's language server; Windows' apps, the rest of
+  /// WSL, and WSL's cache.
+  static final pc = Machine(
+    cpu: 23,
+    ramTotal: 80 * gb,
+    ramUsed: 46 * gb,
+    wslHolds: 41 * gb,
+    diskTotal: 1000 * gb,
+    diskFree: 105 * gb,
+    wslDiskHolds: 496 * gb,
+    remaining: MachinePage.drawn.remaining,
+    host: 'desk',
+    os: 'Windows 11',
+    vm: 'WSL',
+    holders: [
+      agent(coordinator, [
+        part(MachinePartKind.agent, memory: .4, cpu: 1),
+        part(
+          MachinePartKind.tests,
+          memory: 4.9,
+          cpu: 3,
+          processes: 24,
+          commands: ['dart test'],
+          units: ['S163'],
+        ),
+        part(
+          MachinePartKind.languageServers,
+          memory: .6,
+          cpu: 1,
+          processes: 2,
+          commands: ['dart language-server'],
+        ),
+        part(
+          MachinePartKind.tools,
+          memory: .3,
+          cpu: 1,
+          processes: 14,
+          commands: ['git', 'bash'],
+        ),
+      ]),
+      agent(appImplementer, [
+        part(MachinePartKind.agent, memory: 350 / 1024, cpu: 1),
+        part(
+          MachinePartKind.tests,
+          memory: 3.1,
+          cpu: 3,
+          processes: 5,
+          commands: ['flutter test'],
+          units: ['A131'],
+        ),
+        part(
+          MachinePartKind.tools,
+          memory: 450 / 1024,
+          cpu: 1,
+          processes: 17,
+          commands: tools,
+        ),
+      ]),
+      agent(lightImplementer, [
+        part(MachinePartKind.agent, memory: .3, cpu: .5),
+        part(
+          MachinePartKind.tests,
+          memory: 1.1,
+          cpu: 1,
+          processes: 4,
+          commands: ['flutter test'],
+          units: ['L210'],
+        ),
+        part(
+          MachinePartKind.tools,
+          memory: .2,
+          cpu: .5,
+          processes: 4,
+          commands: ['git', 'dart'],
+        ),
+      ]),
+      agent(serverImplementer, [
+        part(MachinePartKind.agent, memory: .3, cpu: .5),
+        part(
+          MachinePartKind.tests,
+          memory: .7,
+          cpu: .3,
+          processes: 3,
+          commands: ['dart test'],
+          units: ['S186'],
+        ),
+        part(
+          MachinePartKind.tools,
+          memory: .2,
+          cpu: .2,
+          processes: 3,
+          commands: ['git'],
+        ),
+      ]),
+      agent(platformImplementer, [
+        part(MachinePartKind.agent, memory: .4, cpu: .2),
+        part(
+          MachinePartKind.tools,
+          memory: .2,
+          cpu: .1,
+          processes: 3,
+          commands: ['git', 'dart'],
+        ),
+      ]),
+      agent(serverReviewer, [
+        part(MachinePartKind.agent, memory: .3, cpu: .2),
+        part(
+          MachinePartKind.tools,
+          memory: .2,
+          cpu: .1,
+          processes: 2,
+          commands: ['git'],
+        ),
+      ]),
+      agent(appReviewer, [
+        part(MachinePartKind.agent, memory: .3, cpu: .2),
+        part(
+          MachinePartKind.tools,
+          memory: .1,
+          cpu: .1,
+          processes: 2,
+          commands: ['git'],
+        ),
+      ]),
+      agent(navigator, [
+        part(MachinePartKind.agent, memory: .2, cpu: .1),
+        part(MachinePartKind.tools, memory: .1, cpu: .1, commands: ['git']),
+      ]),
+      agent(serverImplementer2, [
+        part(MachinePartKind.agent, memory: .2, cpu: .1),
+        part(MachinePartKind.tools, memory: .1, cpu: .1, commands: ['git']),
+      ]),
+      MachineHolder(
+        group: MachineGroup.ruddr,
+        kind: HolderKind.app,
+        memory: 400 * mb,
+        cpu: 1,
+        processes: 1,
+      ),
+      MachineHolder(
+        group: MachineGroup.ruddr,
+        kind: HolderKind.pages,
+        memory: 500 * mb,
+        cpu: .4,
+        processes: 7,
+      ),
+      MachineHolder(
+        group: MachineGroup.ruddr,
+        kind: HolderKind.server,
+        inVm: true,
+        memory: gbOf(4.6),
+        cpu: 1,
+        processes: 12,
+        parts: [
+          part(
+            MachinePartKind.server,
+            memory: 1,
+            cpu: .4,
+            commands: ['ruddr-server'],
+          ),
+          part(
+            MachinePartKind.hc,
+            memory: 17 / 1024,
+            cpu: .1,
+            commands: ['hc serve'],
+          ),
+          part(
+            MachinePartKind.landChecks,
+            memory: 3,
+            cpu: .4,
+            processes: 8,
+            commands: ['flutter test'],
+            units: ['L203'],
+          ),
+          part(
+            MachinePartKind.languageServers,
+            memory: 600 / 1024,
+            cpu: .1,
+            processes: 2,
+            commands: ['dart language-server'],
+            reviews: ['S147'],
+          ),
+        ],
+      ),
+      MachineHolder(
+        group: MachineGroup.other,
+        kind: HolderKind.other,
+        memory: gbOf(24.5),
+        cpu: 5,
+      ),
+      MachineHolder(
+        group: MachineGroup.other,
+        kind: HolderKind.other,
+        inVm: true,
+        memory: gbOf(1.3),
+        cpu: 1,
+      ),
+      MachineHolder(
+        group: MachineGroup.held,
+        kind: HolderKind.cache,
+        inVm: true,
+        memory: gbOf(20.1),
+      ),
+    ],
+  );
+
+  /// When a worktree was last used, [days] days before the figures were
+  /// read: an hour before them, that day.
+  static DateTime usedDaysAgo(int days) =>
+      readAt.subtract(Duration(days: days, hours: 1));
+
+  /// One of herdr's worktrees, in `~/code`, named [name], on
+  /// [branch], with its [parts], last used [days] days before.
+  static WorktreeDisk worktree(
+    String name,
+    String? branch, {
+    required int days,
+    required List<DiskPart> parts,
+  }) => WorktreeDisk(
+    path: '/home/you/code/$name',
+    branch: branch,
+    size: sumOf([for (final part in parts) part.size]),
+    parts: parts,
+    usedAt: usedDaysAgo(days),
+  );
+
+  /// A worktree's [kind] of part, holding [gigabytes] GB, of [names].
+  static DiskPart disk(
+    DiskPartKind kind,
+    double gigabytes, {
+    List<String> names = const [],
+    int count = 0,
+  }) => DiskPart(kind: kind, size: gbOf(gigabytes), names: names, count: count);
+
+  /// herdr-cloud: its scratch's 33.6 GB in `.fidelity`'s 104 folders, its
+  /// tool caches' 100 MB in `.dart_tool`, its source's 380 MB, and 20 MB
+  /// untracked in `notes.md`; used today.
+  static final herdrCloud = worktree(
+    'herdr-cloud',
+    'cloud',
+    days: 0,
+    parts: [
+      disk(DiskPartKind.scratch, 33.6, names: ['.fidelity'], count: 104),
+      disk(DiskPartKind.toolCaches, .1, names: ['.dart_tool'], count: 1),
+      disk(DiskPartKind.source, .38),
+      disk(DiskPartKind.untracked, .02, names: ['notes.md'], count: 1),
+    ],
+  );
+
+  /// A worktree's tool caches and its source: [caches] GB in `.dart_tool`,
+  /// and [source] GB.
+  static List<DiskPart> cachesAndSource(double caches, double source) => [
+    disk(DiskPartKind.toolCaches, caches, names: ['.dart_tool'], count: 1),
+    disk(DiskPartKind.source, source),
+  ];
+
+  /// Where the PC's disk goes: herdr's 68.7 GB, its folder, nine
+  /// worktrees, its lands and reviews, its scratchpads and its sessions;
+  /// the shell page's other projects; Ruddr's data; Windows' and the rest
+  /// of WSL's; and what WSL's disk holds free.
+  static final pcDisk = DiskReading(
+    at: MachineDrawn.measuredAt,
+    projects: [
+      for (final project in MachineDrawn.pcDisk.projects)
+        if (project.project == Projects.herdr.id)
+          ProjectDisk(
+            project: Projects.herdr.id,
+            folder: gbOf(1.7),
+            folderParts: [
+              disk(DiskPartKind.toolCaches, .4, names: ['.dart_tool']),
+              disk(DiskPartKind.source, .4),
+              disk(DiskPartKind.gitHistory, .9, names: ['.git']),
+            ],
+            folderUsedAt: usedDaysAgo(0),
+            worktrees: [
+              herdrCloud,
+              worktree(
+                'command-phone',
+                'phone',
+                days: 10,
+                parts: [
+                  disk(
+                    DiskPartKind.buildOutputs,
+                    4,
+                    names: ['build'],
+                    count: 1,
+                  ),
+                  ...cachesAndSource(2.7, .4),
+                ],
+              ),
+              worktree(
+                'command-light',
+                'light',
+                days: 0,
+                parts: cachesAndSource(6.1, .4),
+              ),
+              worktree(
+                'herdr-platform',
+                'platform',
+                days: 0,
+                parts: cachesAndSource(.5, .4),
+              ),
+              worktree(
+                'kestrel-app2',
+                'app2',
+                days: 5,
+                parts: cachesAndSource(.3, .4),
+              ),
+              worktree(
+                's136-wt',
+                null,
+                days: 2,
+                parts: cachesAndSource(.06, .2),
+              ),
+              worktree(
+                's141-wt',
+                null,
+                days: 2,
+                parts: cachesAndSource(.04, .2),
+              ),
+              worktree(
+                'herdr-cli',
+                'cli',
+                days: 4,
+                parts: [disk(DiskPartKind.source, .2)],
+              ),
+              worktree(
+                'herdr-cloud-deploy',
+                null,
+                days: 0,
+                parts: [disk(DiskPartKind.source, .05)],
+              ),
+            ],
+            checkouts: gbOf(1.8),
+            checkoutCount: 7,
+            scratchpads: gbOf(7.7),
+            scratchpadFolders: 3,
+            claudeSessions: gbOf(6.0),
+            codexSessions: gbOf(1.5),
+          )
+        else
+          project,
+    ],
+    ruddr: MachineDrawn.pcDisk.ruddr,
+    vmOther: MachineDrawn.pcDisk.vmOther,
+    hostOther: MachineDrawn.pcDisk.hostOther,
+    vmFree: MachineDrawn.pcDisk.vmFree,
+  );
+}

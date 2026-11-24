@@ -272,8 +272,8 @@ class _NoMark extends _Mark {
 /// One row of where the picked tile goes: its mark, its name and, for a
 /// worktree, its branch, its figure, by which its bar fills against the
 /// list's largest, and its fact. [under] are the rows it opens to, as
-/// "N more"'s rest or a project's worktrees; [project] is the project it
-/// opens in place.
+/// "N more"'s rest, a project's worktrees, or an agent's, the server's or
+/// a worktree's parts; [project] is the project it opens in place.
 @immutable
 class _Line {
   const _Line({
@@ -284,6 +284,7 @@ class _Line {
     this.fact = '',
     this.branch,
     this.under = const [],
+    this.gathers = false,
     this.project,
     this.group = MachineGroup.work,
     Object? id,
@@ -300,6 +301,12 @@ class _Line {
   final String figure;
   final String fact;
   final List<_Line> under;
+
+  /// Whether its rows stand in its place once it opens, as "N more"'s, each
+  /// with its own figure, so that it drops its own (machine.md, *An opened
+  /// "N more" or "Other" row*); else they're its parts, under it.
+  final bool gathers;
+
   final ProjectId? project;
 
   /// The colour of its bar.
@@ -403,6 +410,7 @@ class _Detail extends HookConsumerWidget {
               .where((each) => each.id == held.project)
               .firstOrNull,
           when: when,
+          now: now,
           onMeasure: measure,
           onBack: () => opened.value = null,
         ),
@@ -521,6 +529,7 @@ class _Detail extends HookConsumerWidget {
       required String fact,
       required MachineGroup group,
       List<_Line> under = const [],
+      bool gathers = false,
       Object? id,
     }) {
       final value = _sumOfValues([for (final h in holders) valueOf(h)]);
@@ -532,9 +541,25 @@ class _Detail extends HookConsumerWidget {
         figure: figureOf(value),
         fact: fact,
         under: under,
+        gathers: gathers,
         group: group,
       );
     }
+
+    // A holder's parts, in the server's order, each with its share of the
+    // holder's figure (machine.md, *A row opens in place to its parts*).
+    List<_Line> partsOf(MachineHolder holder, {Chat? chat}) => [
+      for (final part in holder.parts)
+        _Line(
+          id: part.kind,
+          mark: const _NoMark(),
+          name: _partName(part.kind),
+          value: cpu ? part.cpu : part.memory?.toDouble(),
+          figure: figureOf(cpu ? part.cpu : part.memory?.toDouble()),
+          fact: _partFact(part, chat: chat),
+          group: holder.group,
+        ),
+    ];
 
     final agents = _keptOrder(
       [
@@ -554,6 +579,7 @@ class _Detail extends HookConsumerWidget {
             name: chat.shownName,
             fact: processes([agent]),
             group: MachineGroup.work,
+            under: partsOf(agent, chat: chat),
           ),
           null => lineOf(
             [agent],
@@ -562,6 +588,7 @@ class _Detail extends HookConsumerWidget {
             name: 'An agent',
             fact: processes([agent]),
             group: MachineGroup.work,
+            under: partsOf(agent),
           ),
         },
     ];
@@ -619,6 +646,7 @@ class _Detail extends HookConsumerWidget {
           name: 'Server and hc',
           fact: side([server]),
           group: MachineGroup.ruddr,
+          under: partsOf(server),
         ),
     ];
     final vm = machine.vm;
@@ -658,6 +686,7 @@ class _Detail extends HookConsumerWidget {
           fact: processes(rest),
           group: MachineGroup.work,
           under: agentLines(rest),
+          gathers: true,
         ),
     ];
     return [
@@ -696,6 +725,7 @@ class _Detail extends HookConsumerWidget {
       MachineGroup group = MachineGroup.work,
       ProjectId? project,
       List<_Line> under = const [],
+      bool gathers = false,
       Object? id,
     }) => _Line(
       id: id,
@@ -707,6 +737,7 @@ class _Detail extends HookConsumerWidget {
       group: group,
       project: project,
       under: under,
+      gathers: gathers,
     );
     final held = _keptOrder(
       [...disk.projects]
@@ -747,6 +778,7 @@ class _Detail extends HookConsumerWidget {
             for (final each in rest) projectOf(each)?.name ?? 'A project',
           ].join(', '),
           under: projectLines(rest),
+          gathers: true,
         ),
     ];
     final other = [
@@ -813,6 +845,94 @@ class _Detail extends HookConsumerWidget {
   }
 }
 
+/// A holder's part's name (design page 24's round 2, `#d-agent` and
+/// `#d-server`).
+String _partName(MachinePartKind kind) => switch (kind) {
+  MachinePartKind.agent => 'Main agent process',
+  MachinePartKind.tests => 'Tests',
+  MachinePartKind.builds => 'Builds',
+  MachinePartKind.languageServers => 'Language servers',
+  MachinePartKind.tools => 'Agent tools',
+  MachinePartKind.landChecks => 'Land checks',
+  MachinePartKind.server => 'Main process',
+  MachinePartKind.hc => 'Herdr-core (hc)',
+  MachinePartKind.other => 'Other processes',
+};
+
+/// What a holder's [part] says beside its figure (machine.md, *An agent's
+/// parts*, *Server and hc's parts*): an agent's own process, its program
+/// and model, as `Claude, Opus`, from its [chat]; a run's units and
+/// command, as `A131 · flutter test`; language servers' reviews, as
+/// `S147's review`, else their folders; else what it runs.
+String _partFact(MachinePart part, {Chat? chat}) => switch (part.kind) {
+  MachinePartKind.agent => switch (chat) {
+    final chat? => [chat.kind.label, ?chat.runsOn?.model].join(', '),
+    null => '',
+  },
+  MachinePartKind.tests ||
+  MachinePartKind.builds ||
+  MachinePartKind.landChecks => [
+    if (part.units.isNotEmpty) part.units.join(', '),
+    if (part.commands.isNotEmpty) _listed(part.commands),
+  ].join(' · '),
+  MachinePartKind.languageServers when part.reviews.isNotEmpty =>
+    '${_listed([for (final review in part.reviews) "$review's"])} '
+        '${part.reviews.length == 1 ? 'review' : 'reviews'}',
+  MachinePartKind.languageServers when part.folders.isNotEmpty => _listed([
+    for (final folder in part.folders) folder.split('/').last,
+  ]),
+  _ => _listed(part.commands),
+};
+
+/// A worktree's part's name (design page 24's round 2, `#d-wt`).
+String _diskPartName(DiskPartKind kind) => switch (kind) {
+  DiskPartKind.scratch => 'Scratch',
+  DiskPartKind.buildOutputs => 'Build outputs',
+  DiskPartKind.toolCaches => 'Tool caches',
+  DiskPartKind.source => 'Source',
+  DiskPartKind.untracked => 'Untracked',
+  DiskPartKind.otherIgnored => 'Other ignored files',
+  DiskPartKind.gitHistory => 'Git history',
+};
+
+/// What a worktree's [part] says beside its figure (machine.md, *A
+/// worktree's parts*): the folders found, as `.dart_tool`, the scratch's
+/// with how many folders it holds, as `.fidelity, 104 folders`; the
+/// source what it is, files git tracks.
+String _diskPartFact(DiskPart part) => switch (part) {
+  DiskPart(kind: DiskPartKind.source) => 'tracked by git',
+  DiskPart(kind: DiskPartKind.scratch, :final count) when count > 0 => [
+    if (part.names.isNotEmpty) _listed(part.names),
+    countLabel(count, 'folder'),
+  ].join(', '),
+  DiskPart(:final names) when names.isNotEmpty => _listed(names),
+  DiskPart(:final count) when count > 0 => countLabel(count, 'file'),
+  _ => '',
+};
+
+/// [names] as a fact lists them: the first two, then how many more, as
+/// `git, dart and 15 more`.
+String _listed(List<String> names) => switch (names) {
+  [] => '',
+  [final one] => one,
+  [final one, final two] => '$one and $two',
+  [final one, final two, ...final rest] => '$one, $two and ${rest.length} more',
+};
+
+/// [parts] as the rows a worktree or a project's folder opens to, in the
+/// server's order, each with its share of the row's figure.
+List<_Line> _diskPartLines(List<DiskPart>? parts) => [
+  for (final part in parts ?? const <DiskPart>[])
+    _Line(
+      id: part.kind,
+      mark: const _NoMark(),
+      name: _diskPartName(part.kind),
+      value: part.size.toDouble(),
+      figure: sizeLabel(part.size),
+      fact: _diskPartFact(part),
+    ),
+];
+
 /// The sum of [values] read, or null when none was.
 double? _sumOfValues(Iterable<double?> values) {
   double? sum;
@@ -832,6 +952,7 @@ class _ProjectDetail extends StatelessWidget {
     required this.held,
     required this.project,
     required this.when,
+    required this.now,
     required this.onMeasure,
     required this.onBack,
   });
@@ -839,6 +960,9 @@ class _ProjectDetail extends StatelessWidget {
   final ProjectDisk held;
   final Project? project;
   final String? when;
+
+  /// What a worktree's last use is told against.
+  final DateTime now;
   final VoidCallback? onMeasure;
   final VoidCallback onBack;
 
@@ -863,7 +987,7 @@ class _ProjectDetail extends StatelessWidget {
       line(held.folder, 'Its folder', switch (project) {
         final project? => homeShortened(project.folder),
         null => '',
-      }),
+      }, under: _diskPartLines(held.folderParts)),
       if (worktrees.isNotEmpty)
         line(
           held.worktreesSize,
@@ -878,6 +1002,11 @@ class _ProjectDetail extends StatelessWidget {
                 branch: worktree.branch ?? 'detached',
                 value: worktree.size?.toDouble(),
                 figure: sizeLabel(worktree.size),
+                fact: switch (worktree.usedAt) {
+                  final at? => usedLabel(at, now),
+                  null => '',
+                },
+                under: _diskPartLines(worktree.parts),
               ),
           ],
         ),
@@ -1041,8 +1170,10 @@ class _DetailHead extends StatelessWidget {
 
 /// Where the picked tile goes (design page 24's `.wl`): each group's
 /// colour, title and total, then its rows; a row that opens shows its rows
-/// under it, folding open downward from it (motion.md, *Lists*). Each
-/// row's bar fills against the list's largest figure.
+/// under it, folding open downward from it (motion.md, *Lists*), and one
+/// row is open at a time among those beside it: opening another closes it,
+/// with what it opened (machine.md, *A row opens in place to its parts*).
+/// Each row's bar fills against the list's largest figure.
 class _List extends HookWidget {
   const _List({
     required this.groups,
@@ -1065,27 +1196,74 @@ class _List extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final open = useState<Set<Object>>(const {});
+    // The rows open, from the list's own down to the one open within the
+    // last: one at each level.
+    final open = useState<List<Object>>(const []);
+    Iterable<double?> valuesOf(_Line line) sync* {
+      yield line.value;
+      for (final under in line.under) {
+        yield* valuesOf(under);
+      }
+    }
+
     final largest =
         [
           for (final group in groups)
-            for (final line in group.lines) ...[
-              line.value,
-              for (final under in line.under) under.value,
-            ],
+            for (final line in group.lines) ...valuesOf(line),
         ].whereType<double>().fold(
           0.0,
           (most, value) => value > most ? value : most,
         );
-    VoidCallback? tapOf(_Line line) => switch (line) {
+    bool isOpen(_Line line, int level) =>
+        open.value.length > level && open.value[level] == line.id;
+    VoidCallback? tapOf(_Line line, int level) => switch (line) {
       _Line(:final project?) when onOpen != null => () => onOpen!(project),
       _Line(under: [_, ...]) => () {
-        final ids = {...open.value};
-        if (!ids.remove(line.id)) ids.add(line.id);
-        open.value = ids;
+        final within = open.value.take(level).toList();
+        open.value = isOpen(line, level) ? within : [...within, line.id];
       },
       _ => null,
     };
+    // [line]'s row at [level], set in [depth] steps, and what it opens to:
+    // "N more"'s rows stand where it does, its parts a step in.
+    List<Widget> rowsOf(
+      _Line line, {
+      required Object key,
+      required int level,
+      required int depth,
+    }) {
+      final opened = isOpen(line, level);
+      return [
+        _LineRow(
+          key: ValueKey(('line', key)),
+          line: line,
+          largest: largest,
+          open: opened,
+          onTap: tapOf(line, level),
+          depth: depth,
+          subdued: subdued,
+        ),
+        if (line.under.isNotEmpty)
+          Fold(
+            key: ValueKey(('under', key)),
+            child: opened
+                // Its rows come and go in place too.
+                ? GlideColumn(
+                    children: [
+                      for (final under in line.under)
+                        ...rowsOf(
+                          under,
+                          key: under.id,
+                          level: level + 1,
+                          depth: line.gathers ? depth : depth + 1,
+                        ),
+                    ],
+                  )
+                : null,
+          ),
+      ];
+    }
+
     // Built once it has rows, so that those it opens with show at once;
     // after them, a row that comes opens in place as those below glide
     // down, and one that goes folds away as they glide up (motion.md).
@@ -1099,35 +1277,8 @@ class _List extends HookWidget {
               group: group,
               first: index == 0,
             ),
-          for (final line in group.lines) ...[
-            _LineRow(
-              key: ValueKey(('line', group.group, line.id)),
-              line: line,
-              largest: largest,
-              open: open.value.contains(line.id),
-              onTap: tapOf(line),
-            ),
-            if (line.under.isNotEmpty)
-              Fold(
-                key: ValueKey(('under', group.group, line.id)),
-                child: open.value.contains(line.id)
-                    // Its rows come and go in place too.
-                    ? GlideColumn(
-                        children: [
-                          for (final under in line.under)
-                            _LineRow(
-                              key: ValueKey(under.id),
-                              line: under,
-                              largest: largest,
-                              onTap: tapOf(under),
-                              sub: under.mark is _NoMark,
-                              subdued: subdued,
-                            ),
-                        ],
-                      )
-                    : null,
-              ),
-          ],
+          for (final line in group.lines)
+            ...rowsOf(line, key: (group.group, line.id), level: 0, depth: 0),
         ],
       ],
     );
@@ -1197,8 +1348,9 @@ class _GroupHead extends StatelessWidget {
 
 /// One row of a list (design page 24's `.wr`, and the phone's `.pr`): its
 /// mark, its name, its bar, its figure and its fact, and a chevron where it
-/// opens, turned while open. On the phone, its fact goes under its name
-/// and its bar is left out.
+/// opens, turned while open; "N more" open, its rows standing in its place,
+/// keeps its mark and name alone. On the phone, its fact goes under its
+/// name and its bar is left out.
 class _LineRow extends HookWidget {
   const _LineRow({
     super.key,
@@ -1206,7 +1358,7 @@ class _LineRow extends HookWidget {
     required this.largest,
     this.open = false,
     this.onTap,
-    this.sub = false,
+    this.depth = 0,
     this.subdued = false,
   });
 
@@ -1215,8 +1367,10 @@ class _LineRow extends HookWidget {
   final bool open;
   final VoidCallback? onTap;
 
-  /// Whether it's a row under another, as a worktree, set in under it.
-  final bool sub;
+  /// How many steps it's set in under the list's own rows: a worktree or
+  /// a part one, a worktree's part two (design page 24's round 2, `.sub`
+  /// and `.sub2`).
+  final int depth;
 
   /// Whether its bar draws fainter.
   final bool subdued;
@@ -1238,6 +1392,19 @@ class _LineRow extends HookWidget {
     final palette = Palette.of(context);
     final sheet = Popover.inSheet(context);
     final hovered = useState(false);
+    final sub = depth > 0;
+    final ink = switch (depth) {
+      0 => palette.ink,
+      1 => palette.ink2,
+      _ => palette.ink3,
+    };
+    final setIn = switch (depth) {
+      0 => 0.0,
+      1 => 12.0,
+      _ => 26.0,
+    };
+    // Its rows stand in its place, each with its own figure.
+    final gone = open && line.gathers;
     final markWidget = _markOf(context, line.mark, sheet: sheet);
     final name = Text.rich(
       TextSpan(
@@ -1255,10 +1422,10 @@ class _LineRow extends HookWidget {
       ),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(color: sub ? palette.ink2 : palette.ink),
+      style: TextStyle(color: ink),
     );
     final figureText = Text(
-      line.figure,
+      gone ? '' : line.figure,
       textAlign: TextAlign.right,
       maxLines: 1,
       style: TextStyle(
@@ -1266,9 +1433,10 @@ class _LineRow extends HookWidget {
         fontSize: sheet ? 12.5 : (sub ? 11 : 11.5),
         fontWeight: FontWeight.w500,
         fontFeatures: const [FontFeature.tabularFigures()],
-        color: sub ? palette.ink2 : palette.ink,
+        color: ink,
       ),
     );
+    final fact = gone ? '' : line.fact;
     final turn = SizedBox(
       width: chevron,
       child: onTap == null
@@ -1293,7 +1461,7 @@ class _LineRow extends HookWidget {
             ),
             Expanded(
               child: Padding(
-                padding: EdgeInsets.only(left: sub ? 12 : 0),
+                padding: EdgeInsets.only(left: setIn),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -1302,9 +1470,9 @@ class _LineRow extends HookWidget {
                       style: const TextStyle(height: 1.3),
                       child: name,
                     ),
-                    if (line.fact.isNotEmpty)
+                    if (fact.isNotEmpty)
                       Text(
-                        line.fact,
+                        fact,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -1335,25 +1503,27 @@ class _LineRow extends HookWidget {
             ),
             Expanded(
               child: Padding(
-                padding: EdgeInsets.only(left: sub ? 12 : 0),
+                padding: EdgeInsets.only(left: setIn),
                 child: name,
               ),
             ),
             SizedBox(
               width: bar,
-              child: Opacity(
-                opacity: sub && subdued ? .7 : 1,
-                child: StackedBar(
-                  parts: [if (share > 0) BarPart(line.group, share)],
-                  height: 4,
-                ),
-              ),
+              child: gone
+                  ? null
+                  : Opacity(
+                      opacity: sub && subdued ? .7 : 1,
+                      child: StackedBar(
+                        parts: [if (share > 0) BarPart(line.group, share)],
+                        height: 4,
+                      ),
+                    ),
             ),
             SizedBox(width: figure, child: figureText),
             SizedBox(
-              width: fact,
+              width: _LineRow.fact,
               child: Text(
-                line.fact,
+                fact,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: palette.ink3),
