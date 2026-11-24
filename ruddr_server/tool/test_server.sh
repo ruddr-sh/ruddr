@@ -10,6 +10,9 @@
 #
 #   tool/test_server.sh [target]
 #
+# It installs Cursor's SDK first, with tool/cursor_sdk.sh, where the package
+# reads Cursor's history and the SDK isn't there yet.
+#
 # target is the entry point, relative to this package: bin/main.dart unless
 # given. DART_BIN names the dart to build with; the default is the one on
 # PATH. The builds live in .dart_tool/test_server/. A build stays while a
@@ -24,6 +27,12 @@ mkdir -p "$cache"
 
 cd "$package"
 [ -f "$target" ] || { echo "test_server.sh: no $target" >&2; exit 64; }
+# Cursor's SDK beside its reader, as the tests read Cursor's history
+# through it (S186): once, until its lock changes; in a package that has
+# that reader.
+if [ -f "$package/cursor/package-lock.json" ]; then
+  "$package/tool/cursor_sdk.sh"
+fi
 name=$(printf '%s' "$target" | tr '/.' '__')
 
 # The folders of the packages the lock takes from a path, as ruddr_client

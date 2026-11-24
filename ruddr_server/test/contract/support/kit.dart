@@ -19,7 +19,7 @@ import 'package:yaml/yaml.dart';
 final class Kit {
   Kit._(
     this.folder, {
-    required this.kind,
+    required this.agent,
     required this.cli,
     required this.versionCommand,
     required this.ways,
@@ -56,11 +56,9 @@ final class Kit {
       'version': final YamlList version,
       'recordings': final YamlMap recordings,
     }) {
-      final kind = AgentKind.values.where((kind) => kind.name == agent);
-      if (kind.isEmpty) throw KitException('${file.path}: no agent $agent');
       return Kit._(
         folder.path,
-        kind: kind.single,
+        agent: agent,
         cli: cli,
         versionCommand: [for (final word in version) '$word'],
         ways: {
@@ -100,8 +98,17 @@ final class Kit {
   /// The kit's folder.
   final String folder;
 
-  /// The agent it records.
-  final AgentKind kind;
+  /// The agent it records, by its name: one the server runs, or one it
+  /// runs once its folder is behind the contract, as Cursor's kit holds
+  /// its history's recordings before S187 (S186).
+  final String agent;
+
+  /// The agent it records, as the server runs it.
+  ///
+  /// Throws [KitException] for an agent the server doesn't run yet.
+  AgentKind get kind =>
+      AgentKind.values.where((kind) => kind.name == agent).firstOrNull ??
+      (throw KitException('$folder/kit.yaml: no agent $agent'));
 
   /// The CLI version of its last live run.
   final String cli;

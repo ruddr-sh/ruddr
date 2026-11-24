@@ -334,7 +334,8 @@ void main() {
                     (file) =>
                         !file.parent.path.endsWith('/transcripts') &&
                         (file.path.endsWith('.jsonl') ||
-                            file.path.endsWith('.json')),
+                            file.path.endsWith('.json') ||
+                            file.path.endsWith('.sqlite')),
                   ))
             file.path: _readable(file),
         };
@@ -450,8 +451,13 @@ void main() {
 
 /// [file]'s text, and a terminal recording's bytes as text too: its
 /// output and its input, which a kit keeps in base64, each way as one
-/// stream, so a word two chunks split reads whole.
+/// stream, so a word two chunks split reads whole; and a store's bytes,
+/// as Cursor's kit keeps its CLI's (S186), each a character, so the text
+/// its blobs hold reads as it is.
 String _readable(File file) {
+  if (file.path.endsWith('.sqlite')) {
+    return latin1.decode(file.readAsBytesSync());
+  }
   final text = file.readAsStringSync();
   if (!file.parent.path.endsWith('/terminal')) return text;
   final streams = {'out': <int>[], 'in': <int>[]};
