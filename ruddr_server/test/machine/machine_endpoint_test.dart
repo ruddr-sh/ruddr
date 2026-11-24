@@ -1,6 +1,5 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/disk_service.dart';
-import 'package:ruddr_server/src/machine/provider_accounts.dart';
 import 'package:ruddr_server/src/reviews/review_git.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
@@ -8,7 +7,7 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/disk_folders.dart' show machineWith;
-import 'support/fake_accounts.dart';
+import 'support/given_accounts.dart';
 import 'support/machine_world.dart';
 
 /// The app's `machine.watch` (S47; SPEC §23): the machine's stream, as the
@@ -125,19 +124,13 @@ void main() {
         late List<MachineEvent> events;
 
         setUpAll(() async {
-          final accounts = await FakeAccounts.start();
-          await accounts.codexHolds(
-            rateLimits: {
-              'primary': codexWindow(
-                used: 25,
-                minutes: 10080,
-                resetsAt: DateTime.utc(2026, 11, 15),
-              ),
-            },
-            resetsLeft: 2,
-          );
           final world = await MachineWorld.start(
-            accounts: ProviderAccounts(codex: accounts.codex),
+            accounts: GivenAccounts(
+              codex: [
+                weekWindow(used: 25, resetsAt: DateTime.utc(2026, 11, 15)),
+              ],
+              codexResets: 2,
+            ),
             now: () => DateTime.utc(2026, 11, 10, 9),
           );
           RuddrServices.machine = world.machine;

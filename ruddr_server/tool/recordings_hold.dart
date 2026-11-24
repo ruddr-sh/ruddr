@@ -1,0 +1,195 @@
+// What a kit's recording holds, read straight from its lines by none of the
+// server's code (S179; test/contract): what the contract holds the
+// server's readers to, so a reader that loses a turn's end, empties a
+// reply or drops a window fails its check. A transcript by the format its
+// kit names (kit.yaml's `ways.transcript`), never by its agent's name; an
+// account's answer by its own shape.
+import 'dart:convert';
+
+/// What a transcript holds: the turns that ended, the agent's words in
+/// order, and the id of each tool call it made.
+typedef TranscriptHolds = ({
+  int turnEnds,
+  List<String> words,
+  List<String> calls,
+});
+
+/// The transcript formats [transcriptHolds] reads, by the name a kit gives
+/// its own.
+const transcriptFormats = {'claude-code', 'codex-rollout'};
+
+/// What [lines], a transcript in [format], hold.
+///
+/// Throws [ArgumentError] for a format it doesn't read, naming it: a new
+/// agent's kit names its own, and this learns it.
+TranscriptHolds transcriptHolds(String? format, Iterable<String> lines) {
+  if (!transcriptFormats.contains(format)) {
+    throw ArgumentError.value(
+      format,
+      'format',
+      'no reading of this transcript format (${transcriptFormats.join(', ')})',
+    );
+  }
+  var turnEnds = 0;
+  final words = <String>[];
+  final calls = <String>[];
+  for (final line in lines) {
+    final json = _object(line);
+    if (json == null) continue;
+    switch ((format, json)) {
+      // Claude Code's: a turn's end is its duration line; a reply's
+      // blocks, its words and its tool calls.
+      case ('claude-code', {'type': 'system', 'subtype': 'turn_duration'}):
+        turnEnds++;
+      case (
+            'claude-code',
+            {'type': 'assistant', 'message': {'content': final List content}},
+          )
+          when json['isApiErrorMessage'] != true:
+        for (final block in content) {
+          switch (block) {
+            case {'type': 'text', 'text': final String text}:
+              words.add(text);
+            case {'type': 'tool_use', 'id': final String id}:
+              calls.add(id);
+          }
+        }
+      // Codex's rollout: a turn's end is its task's completion; its words,
+      // each agent message's parts; its calls, the tools it called.
+      case (
+        'codex-rollout',
+        {'type': 'event_msg', 'payload': {'type': 'task_complete'}},
+      ):
+        turnEnds++;
+      case (
+        'codex-rollout',
+        {
+          'type': 'event_msg',
+          'payload': {
+            'type': 'item_completed',
+            'item': {'type': 'AgentMessage', 'content': final List content},
+          },
+        },
+      ):
+        words.add(
+          [
+            for (final part in content)
+              if (part case {'text': final String text}) text,
+          ].join(),
+        );
+      case (
+        'codex-rollout',
+        {
+          'type': 'response_item',
+          'payload': {
+            'type': 'custom_tool_call' || 'function_call',
+            'call_id': final String id,
+          },
+        },
+      ):
+        calls.add(id);
+    }
+  }
+  return (turnEnds: turnEnds, words: words, calls: calls);
+}
+
+/// One window an account answered: its use in percent, its reset, its
+/// length in minutes and its kind, as the window's name in the answer says
+/// (`fiveHours`, `week`, `model` or `unknown`), and a model's own window's
+/// model.
+typedef Answered = ({
+  double used,
+  DateTime? resetsAt,
+  int? minutes,
+  String kind,
+  String? name,
+});
+
+/// What a usage reading's conversation [lines], as `{"out": …}` lines,
+/// answered: each window of the account's, and the resets it holds, null
+/// when it says none.
+({List<Answered> windows, int? resetsLeft}) usageAnswered(
+  Iterable<String> lines,
+) {
+  final windows = <Answered>[];
+  int? resetsLeft;
+  for (final line in lines) {
+    final said = switch (_object(line)) {
+      {'out': final String said} => _object(said),
+      _ => null,
+    };
+    switch (said) {
+      // Claude's get_usage answer: its five hours, its week and each
+      // model's own week, by their names.
+      case {
+        'response': {
+          'response': {'rate_limits': final Map limits},
+        },
+      }:
+        for (final (window, kind, name) in [
+          (limits['five_hour'], 'fiveHours', null),
+          (limits['seven_day'], 'week', null),
+          for (final model in switch (limits['model_scoped']) {
+            final List models => models,
+            _ => const [],
+          })
+            (model, 'model', (model as Map?)?['display_name'] as String?),
+        ]) {
+          if (window case {'utilization': final num used}) {
+            windows.add((
+              used: used.toDouble(),
+              resetsAt: switch (window['resets_at']) {
+                final String at => DateTime.parse(at),
+                _ => null,
+              },
+              minutes: kind == 'fiveHours' ? 300 : 10080,
+              kind: kind,
+              name: name,
+            ));
+          }
+        }
+      // Codex's account/rateLimits/read answer: its primary and secondary
+      // windows, each its own length, and the resets the account holds.
+      case {'result': {'rateLimits': final Map limits} && final Map result}:
+        for (final window in [limits['primary'], limits['secondary']]) {
+          if (window case {'usedPercent': final num used}) {
+            final minutes = window['windowDurationMins'] as int?;
+            windows.add((
+              used: used.toDouble(),
+              resetsAt: switch (window['resetsAt']) {
+                final int at => DateTime.fromMillisecondsSinceEpoch(
+                  at * 1000,
+                  isUtc: true,
+                ),
+                _ => null,
+              },
+              minutes: minutes,
+              kind: switch (minutes) {
+                300 => 'fiveHours',
+                10080 => 'week',
+                _ => 'unknown',
+              },
+              name: null,
+            ));
+          }
+        }
+        if (result['rateLimitResetCredits'] case {
+          'availableCount': final int count,
+        }) {
+          resetsLeft = count;
+        }
+    }
+  }
+  return (windows: windows, resetsLeft: resetsLeft);
+}
+
+Map<String, Object?>? _object(String line) {
+  try {
+    return switch (jsonDecode(line)) {
+      final Map<String, Object?> json => json,
+      _ => null,
+    };
+  } on FormatException {
+    return null;
+  }
+}

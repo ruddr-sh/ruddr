@@ -1,0 +1,226 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:yaml/yaml.dart';
+
+/// An agent's kit (S179; other-agents.md, Contract tests): what live runs
+/// and probes recorded of it, and nothing written by hand. Its `kit.yaml`
+/// names the agent, the CLI version of its last live run, how the CLI says
+/// its version, the way it does what agents do in more than one way, the
+/// checks it doesn't support with the reason, and each recording with the
+/// version it came from and its SHA-256: a recording one byte off fails
+/// the check that reads it, naming it.
+final class Kit {
+  Kit._(
+    this.folder, {
+    required this.kind,
+    required this.cli,
+    required this.versionCommand,
+    required this.ways,
+    required this.unsupported,
+    required this.unrecorded,
+    required this.recordings,
+  });
+
+  /// The kits' folder: the repository's, or for a run of the suite on
+  /// copies of them, as kit_test.dart's, `RUDDR_CONTRACT_KITS`.
+  static String get kits =>
+      Platform.environment['RUDDR_CONTRACT_KITS'] ?? 'test/contract/kits';
+
+  static final _read = <String, Kit>{};
+
+  /// The kit in [kits]' folder [name], read once.
+  static Kit named(String name) =>
+      _read[name] ??= Kit.read(Directory('$kits/$name'));
+
+  /// The kit in [folder], as its `kit.yaml` says.
+  ///
+  /// Throws [KitException] when it says less than a kit does.
+  static Kit read(Directory folder) {
+    final file = File('${folder.path}/kit.yaml');
+    final Object? yaml;
+    try {
+      yaml = loadYaml(file.readAsStringSync());
+    } on Object catch (error) {
+      throw KitException('${file.path} could not be read: $error');
+    }
+    if (yaml case {
+      'agent': final String agent,
+      'cli': final String cli,
+      'version': final YamlList version,
+      'recordings': final YamlMap recordings,
+    }) {
+      final kind = AgentKind.values.where((kind) => kind.name == agent);
+      if (kind.isEmpty) throw KitException('${file.path}: no agent $agent');
+      return Kit._(
+        folder.path,
+        kind: kind.single,
+        cli: cli,
+        versionCommand: [for (final word in version) '$word'],
+        ways: {
+          for (final MapEntry(:key, :value)
+              in ((yaml['ways'] as YamlMap?) ?? YamlMap()).entries)
+            '$key': '$value',
+        },
+        unsupported: {
+          for (final MapEntry(:key, :value)
+              in ((yaml['unsupported'] as YamlMap?) ?? YamlMap()).entries)
+            '$key': '$value',
+        },
+        unrecorded: {
+          for (final MapEntry(:key, :value)
+              in ((yaml['unrecorded'] as YamlMap?) ?? YamlMap()).entries)
+            '$key': '$value',
+        },
+        recordings: {
+          for (final MapEntry(:key, :value) in recordings.entries)
+            if (value case {
+              'cli': final String cli,
+              'sha256': final String sha256,
+            })
+              '$key': (cli: cli, sha256: sha256)
+            else
+              '$key': throw KitException(
+                '${file.path}: $key names no cli and sha256',
+              ),
+        },
+      );
+    }
+    throw KitException(
+      '${file.path} names no agent, cli, version and recordings',
+    );
+  }
+
+  /// The kit's folder.
+  final String folder;
+
+  /// The agent it records.
+  final AgentKind kind;
+
+  /// The CLI version of its last live run.
+  final String cli;
+
+  /// How the installed CLI says its version: a command and its arguments.
+  final List<String> versionCommand;
+
+  /// The way the agent does what agents do in more than one way, by the
+  /// check's name: `hook` or `screen` for `allow`.
+  final Map<String, String> ways;
+
+  /// The checks the agent doesn't support, by name, with the reason.
+  final Map<String, String> unsupported;
+
+  /// The checks its kit holds no recording for, by name, with the reason:
+  /// what a live run can't produce on demand, as a usage limit.
+  final Map<String, String> unrecorded;
+
+  /// Each recording, by its path in [folder], with the CLI version it came
+  /// from and its SHA-256.
+  final Map<String, ({String cli, String sha256})> recordings;
+
+  /// Whether the kit holds [recording].
+  bool holds(String recording) => recordings.containsKey(recording);
+
+  /// The way the agent does [check]; null when its kit names none.
+  String? way(String check) => ways[check];
+
+  /// Why [check] is skipped for this agent: the kit's reason, or for a
+  /// check that [needs] others, as a resume needs its launch, the reason
+  /// one of them is skipped; null when it runs.
+  String? skipOf(String check, {List<String> needs = const []}) =>
+      switch ((unsupported[check], unrecorded[check])) {
+        (final reason?, _) => 'the agent doesn\'t support it: $reason',
+        (_, final reason?) => 'its kit holds no recording of it: $reason',
+        _ => [
+          for (final needed in needs)
+            if (skipOf(needed) case final reason?)
+              'it needs its $needed, which is skipped: $reason',
+        ].firstOrNull,
+      };
+
+  /// [recording], a JSON object, as recorded.
+  Map<String, Object?> json(String recording) =>
+      (jsonDecode(utf8.decode(bytes(recording))) as Map).cast();
+
+  /// The path of [recording], once its bytes are the ones recorded.
+  ///
+  /// Throws [KitException] naming it when the kit doesn't list it, or it's
+  /// gone or one byte off.
+  String path(String recording) {
+    bytes(recording);
+    return File('$folder/$recording').absolute.path;
+  }
+
+  /// [recording]'s bytes, as recorded.
+  ///
+  /// Throws [KitException] naming it when the kit doesn't list it, or it's
+  /// gone or one byte off.
+  List<int> bytes(String recording) {
+    final listed = recordings[recording];
+    final name = '$folder/$recording';
+    if (listed == null) throw KitException('$name isn\'t in its kit');
+    final file = File(name);
+    if (!file.existsSync()) throw KitException('$name is gone');
+    final bytes = file.readAsBytesSync();
+    if ('${sha256.convert(bytes)}' != listed.sha256) {
+      throw KitException(
+        '$name isn\'t as recorded: its SHA-256 differs from its kit\'s',
+      );
+    }
+    return bytes;
+  }
+
+  /// The lines of [recording], as recorded.
+  List<String> lines(String recording) => [
+    for (final line in utf8.decode(bytes(recording)).split('\n'))
+      if (line.isNotEmpty) line,
+  ];
+
+  /// Whether the live run is due, and why: the installed CLI, as
+  /// [versionCommand] says it, is newer than [cli]; null when it isn't, or
+  /// when [versionCommand] doesn't run here or names no version.
+  String? liveRunDue() {
+    final ProcessResult ran;
+    try {
+      ran = Process.runSync(
+        versionCommand.first,
+        versionCommand.skip(1).toList(),
+      );
+    } on ProcessException {
+      return null;
+    }
+    final installed = versionIn('${ran.stdout}');
+    if (ran.exitCode != 0 || installed == null) return null;
+    return newer(installed, than: cli)
+        ? 'live run due: its kit is from $cli, and $installed is installed'
+        : null;
+  }
+
+  /// The first version [text] names, as `2.1.331` in
+  /// `2.1.331 (Claude Code)`; null for none.
+  static String? versionIn(String text) =>
+      RegExp(r'\d+(?:\.\d+)+').firstMatch(text)?.group(0);
+
+  /// Whether version [a] is newer than [than], part by part.
+  static bool newer(String a, {required String than}) {
+    final (left, right) = (a.split('.'), than.split('.'));
+    for (var i = 0; i < left.length || i < right.length; i++) {
+      final l = i < left.length ? int.parse(left[i]) : 0;
+      final r = i < right.length ? int.parse(right[i]) : 0;
+      if (l != r) return l > r;
+    }
+    return false;
+  }
+}
+
+/// A kit that says less than a kit does, or a recording not as recorded.
+final class KitException implements Exception {
+  KitException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}

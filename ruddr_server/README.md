@@ -893,9 +893,24 @@ outside it and no second block in it, holds its place in the queue but never
 shows queued, like one from another agent. Anything else is yours: a message
 that only contains the tag, or your words between two examples of it.
 
-The adapters' fixtures, in `test/transcripts/fixtures/`, are probe sessions
-cut down by `dart run tool/sanitize_transcript.dart` (its README says how
-they were recorded). Never run it on the owner's own transcripts.
+The adapters' fixtures are the agents' kits' transcripts, in
+`test/contract/kits/<agent>/transcripts/`: probe sessions cut down by
+`dart run tool/sanitize_transcript.dart` (the kits' README says how they
+were recorded). Never run it on the owner's own transcripts.
+
+## Contract tests
+
+`test/contract` runs one suite, blind, on each agent's kit (S179;
+docs/features/other-agents.md, Contract tests): what Ruddr reads of an
+agent, its launch and resume, its words, tools and turns, its status, an
+Allow? and its answer, a question, a pick, an image, a stop's cause, a
+login refused, its models and its usage, each played byte for byte from
+the kit's recordings through the server's real readers. A kit
+(`test/contract/kits/<agent>/kit.yaml`) says the way its agent does each
+thing, and why it skips what it doesn't support; the suite never reads the
+agent's name. `dart test test/contract` runs it; its first check says when
+a newer CLI is installed than the kit was recorded from, so its live run
+is due.
 
 ## Chats
 

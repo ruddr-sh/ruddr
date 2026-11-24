@@ -1,37 +1,52 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
 import 'package:test/test.dart';
 
+import '../contract/support/kit.dart';
+import '../contract/support/player.dart';
 import 'support/fake_accounts.dart';
 
 /// Each vendor's account read through its own program (S145): run in an
 /// empty folder of the reads' own, one for every read, removed once they
 /// close, a read that began before it too; a read that fails says why; a
 /// program that never answers is stopped, by SIGKILL when it ignores
-/// SIGTERM.
+/// SIGTERM. The programs are the players of each agent's recorded kit
+/// (S179), but for the hang no live run can record.
 void main() {
-  group('Given Claude\'s account reading its week 35% used,', () {
-    late FakeAccounts accounts;
+  final claude = Player(Kit.named('claude'));
+  final codex = Player(Kit.named('codex'));
 
-    setUpAll(() async {
-      accounts = await FakeAccounts.start();
-      await accounts.claudeHolds({
-        'seven_day': claudeWindow(
-          used: 35,
-          resetsAt: DateTime.utc(2026, 11, 15),
-        ),
-      });
-    });
+  /// A scratch file for where a player ran, gone after the test or group.
+  Future<String> notes() async {
+    final folder = await Directory.systemTemp.createTemp('notes.');
+    addTearDown(() => folder.delete(recursive: true));
+    return '${folder.path}/ran.json';
+  }
 
+  /// Where the player that wrote [notes] ran: its folder, and what that
+  /// held.
+  Future<({String path, List<String> holds})> ranIn(String notes) async {
+    final json = jsonDecode(await File(notes).readAsString()) as Map;
+    return (
+      path: json['folder'] as String,
+      holds: (json['holds'] as List).cast<String>(),
+    );
+  }
+
+  group('Given Claude\'s recorded account, logged in,', () {
     group('when its account is read and the reads close,', () {
       late ({String path, List<String> holds}) folder;
 
       setUpAll(() async {
-        final reads = ProviderAccounts(claude: accounts.claude);
+        final ran = await notes();
+        final reads = ProviderAccounts(
+          claude: claude.program('usage/logged_in.jsonl', notes: ran),
+        );
         await reads.readClaude();
         await reads.close();
-        folder = await accounts.claudeFolder();
+        folder = await ranIn(ran);
       });
 
       test(
@@ -56,30 +71,8 @@ void main() {
   });
 
   group(
-    'Given Claude\'s account reading its week 35% used, and Codex\'s its week 25% used with 2 resets left,',
+    'Given Claude\'s and Codex\'s recorded accounts, logged in,',
     () {
-      late FakeAccounts accounts;
-
-      setUpAll(() async {
-        accounts = await FakeAccounts.start();
-        await accounts.claudeHolds({
-          'seven_day': claudeWindow(
-            used: 35,
-            resetsAt: DateTime.utc(2026, 11, 15),
-          ),
-        });
-        await accounts.codexHolds(
-          rateLimits: {
-            'primary': codexWindow(
-              used: 25,
-              minutes: 10080,
-              resetsAt: DateTime.utc(2026, 11, 15),
-            ),
-          },
-          resetsLeft: 2,
-        );
-      });
-
       group(
         'when both are read at once, the reads\' first, and the reads close,',
         () {
@@ -87,14 +80,15 @@ void main() {
           late String codexRanIn;
 
           setUpAll(() async {
+            final (claudeRan, codexRan) = (await notes(), await notes());
             final reads = ProviderAccounts(
-              claude: accounts.claude,
-              codex: accounts.codex,
+              claude: claude.program('usage/logged_in.jsonl', notes: claudeRan),
+              codex: codex.program('usage/logged_in.jsonl', notes: codexRan),
             );
             await Future.wait([reads.readClaude(), reads.readCodex()]);
             await reads.close();
-            claudeRanIn = (await accounts.claudeFolder()).path;
-            codexRanIn = await accounts.codexFolder();
+            claudeRanIn = (await ranIn(claudeRan)).path;
+            codexRanIn = (await ranIn(codexRan)).path;
           });
 
           test('then Claude and Codex ran in the same folder.', () {
@@ -115,19 +109,7 @@ void main() {
     },
   );
 
-  group('Given Claude\'s account reading its week 35% used,', () {
-    late FakeAccounts accounts;
-
-    setUpAll(() async {
-      accounts = await FakeAccounts.start();
-      await accounts.claudeHolds({
-        'seven_day': claudeWindow(
-          used: 35,
-          resetsAt: DateTime.utc(2026, 11, 15),
-        ),
-      });
-    });
-
+  group('Given Claude\'s recorded account, logged in,', () {
     group(
       'when the reads\' first read starts, and the reads close before its folder is made,',
       () {
@@ -137,7 +119,10 @@ void main() {
         setUpAll(() async {
           under = await Directory.systemTemp.createTemp('accounts-under.');
           addTearDown(() => under.delete(recursive: true));
-          final reads = ProviderAccounts(claude: accounts.claude, under: under);
+          final reads = ProviderAccounts(
+            claude: claude.program('usage/logged_in.jsonl'),
+            under: under,
+          );
           final reading = reads.readClaude();
           await reads.close();
           try {
@@ -165,34 +150,42 @@ void main() {
     );
   });
 
-  group('Given Claude refusing to tell its account\'s usage,', () {
-    late FakeAccounts accounts;
+  test(
+    'Given Claude\'s recorded account, logged out in a home of no login, '
+    'when its account is read, '
+    'then it reads no windows: Claude says it has none.',
+    () async {
+      final reads = ProviderAccounts(
+        claude: claude.program('usage/logged_out.jsonl'),
+      );
+      addTearDown(reads.close);
 
-    setUpAll(() async {
-      accounts = await FakeAccounts.start();
-      await accounts.claudeFails('refuse');
-    });
+      expect(await reads.readClaude(), isNull);
+    },
+  );
 
-    test(
-      'when its account is read, '
-      'then the read fails with Claude\'s refusal.',
-      () async {
-        final reads = ProviderAccounts(claude: accounts.claude);
-        addTearDown(reads.close);
+  test(
+    'Given Codex\'s recorded account, logged out in a home of no login, '
+    'when its account is read, '
+    'then the read fails with Codex\'s refusal.',
+    () async {
+      final reads = ProviderAccounts(
+        codex: codex.program('usage/logged_out.jsonl'),
+      );
+      addTearDown(reads.close);
 
-        await expectLater(
-          reads.readClaude(),
-          throwsA(
-            isA<AccountException>().having(
-              (error) => error.message,
-              'message',
-              'Claude refused: usage unavailable',
-            ),
+      await expectLater(
+        reads.readCodex(),
+        throwsA(
+          isA<AccountException>().having(
+            (error) => error.message,
+            'message',
+            'Codex refused: codex account authentication required to read rate limits',
           ),
-        );
-      },
-    );
-  });
+        ),
+      );
+    },
+  );
 
   group(
     'Given Codex\'s app server that never answers its account\'s read, and ignores SIGTERM,',

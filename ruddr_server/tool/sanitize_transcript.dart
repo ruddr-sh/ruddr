@@ -188,6 +188,14 @@ const codexGoals = {
 /// message, which names the request.
 const codexFailures = {'payload.error.codex_error_info.*'};
 
+/// The fields that tell what Codex's session runs on from here (S85;
+/// RunsOnEntry), on its `thread_settings_applied`: its model and its
+/// reasoning effort, and none of its other settings (S179).
+const codexRunsOn = {
+  'payload.thread_settings.model',
+  'payload.thread_settings.reasoning_effort',
+};
+
 /// The fields the Codex adapter reads to skip a line.
 const codexClassified = {
   'timestamp',
@@ -241,6 +249,7 @@ String sanitizeLine(AgentKind kind, String line) {
           ...codexCommands,
           ...codexGoals,
           ...codexFailures,
+          ...codexRunsOn,
         },
         (true, false) => {...codexClassified, ...codexCommands, ...codexGoals},
         (false, true) => {

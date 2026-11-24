@@ -1,0 +1,186 @@
+import 'dart:convert';
+import 'dart:io';
+
+import '../../agents/support/fake_terminals.dart';
+import 'kit.dart';
+
+/// The one player every agent's recordings play through (S179;
+/// other-agents.md, Contract tests): it hands each recording, byte for
+/// byte as recorded, to what the server reads it from, and the server's
+/// real readers do the rest. Only what tells one terminal from another is
+/// normalized: the terminal hc gave the live run, and its identity labels,
+/// become the replay's.
+///
+/// - hc's events for a terminal ([events]) go out on the fake core, as hc
+///   sent them;
+/// - a screen hc read ([screen]) is what the fake core's `terminal.read`
+///   answers;
+/// - a transcript ([transcript]) is written where the server follows it;
+/// - a program's conversation is replayed by `play_process.dart`, which
+///   runs in the program's place ([program]).
+final class Player {
+  Player(this.kit);
+
+  final Kit kit;
+
+  /// The labels that tell which chat, agent and launch a terminal is
+  /// Ruddr's: the replay's own, never the recording's.
+  static const identity = {'app', 'ruddr.agent', 'ruddr.chat', 'ruddr.launch'};
+
+  /// The events hc's terminal sent: status, turn, labels and title, as
+  /// recorded; a terminal's creation and its program are the replay's own.
+  static const played = {'status', 'turn', 'labels', 'title'};
+
+  /// The label that names where an agent writes its transcript.
+  static const transcriptLabel = 'ruddr.transcript';
+
+  /// The label that names the session an agent runs, and the start of the
+  /// one that says when its session started (`ruddr.s.<session>`).
+  static const sessionLabel = 'ruddr.session';
+  static const sessionAt = 'ruddr.s.';
+
+  /// Plays [recording], hc's events for one terminal, on [terminal] of
+  /// [terminals], in order, through the first that [through] holds of when
+  /// given, and keeps their labels and status as [terminal]'s, as hc keeps
+  /// what it sent. With [transcript] and [session], the replay's own, the
+  /// labels naming where the agent wrote its transcript and which session
+  /// it ran name those instead.
+  void events(
+    FakeTerminals terminals,
+    String terminal,
+    String recording, {
+    bool Function(Map<String, Object?> event)? through,
+    String? transcript,
+    String? session,
+  }) {
+    final own = {
+      for (final MapEntry(:key, :value)
+          in ((terminals.records[terminal]!['labels'] as Map?) ?? const {})
+              .entries)
+        if (identity.contains(key)) '$key': '$value',
+    };
+    for (final line in kit.lines(recording)) {
+      final event = jsonDecode(line) as Map<String, Object?>;
+      final type = event['type'] as String;
+      if (!played.contains(type)) continue;
+      final data = switch ((type, event['data'])) {
+        ('labels', {'labels': final Map labels}) => {
+          'labels': {
+            for (final MapEntry(:key, :value) in labels.entries)
+              if (!identity.contains(key))
+                switch ('$key') {
+                  final key when session != null && key.startsWith(sessionAt) =>
+                    '$sessionAt$session',
+                  final key => key,
+                }: value,
+            ...own,
+            if (transcript != null && labels.containsKey(transcriptLabel))
+              transcriptLabel: transcript,
+            if (session != null && labels.containsKey(sessionLabel))
+              sessionLabel: session,
+          },
+        },
+        (_, final data) => data,
+      };
+      final record = terminals.records[terminal]!;
+      switch ((type, data)) {
+        case ('labels', {'labels': final Map labels}):
+          record['labels'] = labels;
+        case ('status', {'status': final Map status}):
+          record['status'] = status;
+          record['reported'] = true;
+      }
+      terminals.push(terminal, type, data);
+      if (through?.call(event) ?? false) return;
+    }
+  }
+
+  /// Has [terminals]' `terminal.read` of [terminal] answer the screen hc
+  /// read in [recording].
+  void screen(FakeTerminals terminals, String terminal, String recording) {
+    final read = jsonDecode(utf8.decode(kit.bytes(recording))) as Map;
+    terminals.screens[terminal] = read['text'] as String;
+  }
+
+  /// Appends the transcript [recording] to the one at [path], byte for
+  /// byte, as its agent wrote it; with [through], only its lines up to the
+  /// first [through] holds for, as the agent had written them by then.
+  Future<void> transcript(
+    String recording,
+    String path, {
+    bool Function(String line)? through,
+  }) async {
+    final bytes = kit.bytes(recording);
+    if (through == null) {
+      await File(path).writeAsBytes(bytes, mode: FileMode.append);
+      return;
+    }
+    final lines = const LineSplitter().convert(utf8.decode(bytes));
+    final last = lines.indexWhere(through);
+    if (last < 0) {
+      throw KitException('${kit.folder}/$recording holds no such line');
+    }
+    await File(path).writeAsString(
+      [for (final line in lines.take(last + 1)) '$line\n'].join(),
+      mode: FileMode.append,
+    );
+  }
+
+  /// The command line of a program that answers as the program
+  /// [recording] holds the conversation of did, line for line; with
+  /// [notes], one that first writes there where it runs (play_process.dart).
+  List<String> program(String recording, {String? notes}) => [
+    Platform.resolvedExecutable,
+    '${Directory.current.path}/test/contract/support/play_process.dart',
+    kit.path(recording),
+    ?notes,
+  ];
+
+  /// The texts the terminal [recording] was given as pastes, in order: what
+  /// was typed into its agent.
+  List<String> pasted(String recording) => [
+    for (final line in kit.lines(recording))
+      if (jsonDecode(line) case {'in': final String bytes})
+        if (utf8.decode(base64.decode(bytes), allowMalformed: true)
+            case final text when text.startsWith('\x1b[200~'))
+          text.substring(6, text.indexOf('\x1b[201~')),
+  ];
+
+  /// The agent's CLI [name] in [folder], played from the terminal
+  /// [recording] (play_terminal.dart): a script that runs the player's
+  /// terminal with the arguments the agent is launched with.
+  Future<String> terminalScript(
+    String folder,
+    String name,
+    String recording,
+  ) async {
+    final file = File('$folder/$name');
+    await file.writeAsString(
+      '#!/bin/sh\n'
+      'exec \'${Platform.resolvedExecutable}\' '
+      '\'${Directory.current.path}/test/contract/support/play_terminal.dart\' '
+      '\'${kit.path(recording)}\' "\$@"\n',
+    );
+    final made = await Process.run('chmod', ['+x', file.path]);
+    if (made.exitCode != 0) throw StateError('chmod: ${made.stderr}');
+    return file.path;
+  }
+
+  /// [program] as a program of its own in [folder], named [name], for a
+  /// server that runs its programs by their path: a script that runs it.
+  Future<String> script(
+    String folder,
+    String name,
+    String recording, {
+    String? notes,
+  }) async {
+    final file = File('$folder/$name');
+    await file.writeAsString(
+      '#!/bin/sh\n'
+      'exec ${[for (final word in program(recording, notes: notes)) "'$word'"].join(' ')}\n',
+    );
+    final made = await Process.run('chmod', ['+x', file.path]);
+    if (made.exitCode != 0) throw StateError('chmod: ${made.stderr}');
+    return file.path;
+  }
+}

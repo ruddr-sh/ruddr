@@ -63,7 +63,7 @@ final class MachineWorld {
     int? serverPid,
     ({int core, List<int> holders})? hc,
     Duration every = const Duration(milliseconds: 50),
-    ProviderAccounts? accounts,
+    AccountReads? accounts,
     Duration accountsEvery = const Duration(hours: 1),
   }) async {
     final folder = await Directory.systemTemp.createTemp('machine.');

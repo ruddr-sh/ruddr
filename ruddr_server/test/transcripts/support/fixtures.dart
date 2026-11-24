@@ -5,9 +5,17 @@ import 'package:ruddr_server/src/transcripts/adapter.dart';
 import 'package:ruddr_server/src/transcripts/entry.dart';
 import 'package:test/test.dart';
 
-/// The path of the probe fixture [name], such as `claude/main.jsonl`
-/// (fixtures/README.md).
-String fixture(String name) => 'test/transcripts/fixtures/$name';
+import '../../contract/support/kit.dart';
+
+/// The path of the probe fixture [name], such as `claude/main.jsonl`: a
+/// recorded transcript of that agent's kit, once its bytes are as recorded
+/// (S179; test/contract/kits/README.md).
+String fixture(String name) {
+  final slash = name.indexOf('/');
+  return Kit.named(
+    name.substring(0, slash),
+  ).path('transcripts/${name.substring(slash + 1)}');
+}
 
 /// The lines of the probe fixture [name].
 List<String> fixtureLines(String name) => File(fixture(name)).readAsLinesSync();

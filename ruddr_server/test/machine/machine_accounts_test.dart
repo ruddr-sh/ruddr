@@ -4,6 +4,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import 'support/fake_accounts.dart';
+import 'support/given_accounts.dart';
 import 'support/machine_world.dart';
 
 /// Each vendor's windows with their lengths, and each vendor's account
@@ -140,26 +141,17 @@ void main() {
       late List<MachineEvent> events;
 
       setUpAll(() async {
-        final accounts = await FakeAccounts.start();
-        await accounts.codexHolds(
-          rateLimits: {
-            'primary': codexWindow(
-              used: 60,
-              minutes: 300,
-              resetsAt: DateTime.utc(2026, 11, 10, 11),
-            ),
-            'secondary': codexWindow(
-              used: 25,
-              minutes: 10080,
-              resetsAt: DateTime.utc(2026, 11, 15),
-            ),
-          },
-          resetsLeft: 2,
-        );
         world = await MachineWorld.start(
-          accounts: ProviderAccounts(
-            codex: accounts.codex,
-            now: () => DateTime.utc(2026, 11, 10, 8, 50),
+          accounts: GivenAccounts(
+            codex: [
+              fiveHoursWindow(
+                used: 60,
+                resetsAt: DateTime.utc(2026, 11, 10, 11),
+              ),
+              weekWindow(used: 25, resetsAt: DateTime.utc(2026, 11, 15)),
+            ],
+            codexResets: 2,
+            at: () => DateTime.utc(2026, 11, 10, 8, 50),
           ),
           now: () => now,
         );
@@ -292,28 +284,21 @@ void main() {
       late List<MachineEvent> events;
 
       setUpAll(() async {
-        final accounts = await FakeAccounts.start();
-        await accounts.claudeHolds({
-          'five_hour': claudeWindow(
-            used: 12,
-            resetsAt: DateTime.utc(2026, 11, 10, 11),
-          ),
-          'seven_day': claudeWindow(
-            used: 36,
-            resetsAt: DateTime.utc(2026, 11, 15),
-          ),
-          'model_scoped': [
-            claudeModel(
-              'Fable',
-              used: 29,
-              resetsAt: DateTime.utc(2026, 11, 15),
-            ),
-          ],
-        });
         world = await MachineWorld.start(
-          accounts: ProviderAccounts(
-            claude: accounts.claude,
-            now: () => DateTime.utc(2026, 11, 10, 8, 50),
+          accounts: GivenAccounts(
+            claude: [
+              fiveHoursWindow(
+                used: 12,
+                resetsAt: DateTime.utc(2026, 11, 10, 11),
+              ),
+              weekWindow(used: 36, resetsAt: DateTime.utc(2026, 11, 15)),
+              modelWindow(
+                'Fable',
+                used: 29,
+                resetsAt: DateTime.utc(2026, 11, 15),
+              ),
+            ],
+            at: () => DateTime.utc(2026, 11, 10, 8, 50),
           ),
           now: () => now,
         );
@@ -375,20 +360,6 @@ void main() {
       late List<MachineEvent> events;
 
       setUpAll(() async {
-        final accounts = await FakeAccounts.start();
-        await accounts.claudeHolds({
-          'seven_day': claudeWindow(
-            used: 35,
-            resetsAt: DateTime.utc(2026, 11, 15),
-          ),
-          'model_scoped': [
-            claudeModel(
-              'Fable',
-              used: 29,
-              resetsAt: DateTime.utc(2026, 11, 15),
-            ),
-          ],
-        });
         world = await MachineWorld.start(
           labelled: [
             (
@@ -402,9 +373,16 @@ void main() {
               },
             ),
           ],
-          accounts: ProviderAccounts(
-            claude: accounts.claude,
-            now: () => DateTime.utc(2026, 11, 10, 8, 50),
+          accounts: GivenAccounts(
+            claude: [
+              weekWindow(used: 35, resetsAt: DateTime.utc(2026, 11, 15)),
+              modelWindow(
+                'Fable',
+                used: 29,
+                resetsAt: DateTime.utc(2026, 11, 15),
+              ),
+            ],
+            at: () => DateTime.utc(2026, 11, 10, 8, 50),
           ),
           now: () => now,
         );
@@ -459,21 +437,13 @@ void main() {
       late MachineWorld world;
 
       setUpAll(() async {
-        final accounts = await FakeAccounts.start();
-        await accounts.codexHolds(
-          rateLimits: {
-            'primary': codexWindow(
-              used: 25,
-              minutes: 10080,
-              resetsAt: DateTime.utc(2026, 11, 15),
-            ),
-          },
-          resetsLeft: 0,
-        );
         world = await MachineWorld.start(
-          accounts: ProviderAccounts(
-            codex: accounts.codex,
-            now: () => DateTime.utc(2026, 11, 10, 8, 50),
+          accounts: GivenAccounts(
+            codex: [
+              weekWindow(used: 25, resetsAt: DateTime.utc(2026, 11, 15)),
+            ],
+            codexResets: 0,
+            at: () => DateTime.utc(2026, 11, 10, 8, 50),
           ),
           accountsEvery: const Duration(milliseconds: 50),
           now: () => now,
@@ -511,31 +481,20 @@ void main() {
     'Given a Claude agent running and no Codex agent, both accounts readable, '
     'and the accounts read every 50 ms while an agent of their vendor runs,',
     () {
-      late FakeAccounts accounts;
+      late GivenAccounts accounts;
 
       setUpAll(() async {
-        accounts = await FakeAccounts.start();
-        await accounts.claudeHolds({
-          'seven_day': claudeWindow(
-            used: 35,
-            resetsAt: DateTime.utc(2026, 11, 15),
-          ),
-        });
-        await accounts.codexHolds(
-          rateLimits: {
-            'primary': codexWindow(
-              used: 25,
-              minutes: 10080,
-              resetsAt: DateTime.utc(2026, 11, 15),
-            ),
-          },
-          resetsLeft: 0,
+        accounts = GivenAccounts(
+          claude: [
+            weekWindow(used: 35, resetsAt: DateTime.utc(2026, 11, 15)),
+          ],
+          codex: [
+            weekWindow(used: 25, resetsAt: DateTime.utc(2026, 11, 15)),
+          ],
+          codexResets: 0,
         );
         final world = await MachineWorld.start(
-          accounts: ProviderAccounts(
-            claude: accounts.claude,
-            codex: accounts.codex,
-          ),
+          accounts: accounts,
           accountsEvery: const Duration(milliseconds: 50),
           now: () => now,
         );
@@ -544,20 +503,19 @@ void main() {
 
       test(
         'when Claude\'s account has been read twice, '
-        'then Codex\'s app server was never started.',
+        'then Codex\'s account was never read.',
         () async {
           await until(
             () =>
-                accounts
-                    .claudeCalls()
-                    .where((call) => call == 'get_usage')
+                accounts.reads
+                    .where((read) => read == AgentKind.claude)
                     .length >=
                 2,
             within: const Duration(seconds: 30),
             what: 'Claude\'s account to be read twice',
           );
 
-          expect(accounts.codexCalls(), isEmpty);
+          expect(accounts.reads, isNot(contains(AgentKind.codex)));
         },
       );
     },

@@ -13,13 +13,19 @@ import 'package:ruddr_server/src/approvals/approval_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../contract/support/kit.dart';
+import '../contract/support/player.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
-import 'support/fake_claude.dart';
 
 /// The real `PermissionRequest` hook from `hooks/claude-settings.json`, run
-/// by a fake Claude on a scratch core of the test's own: `dart test -P hc`.
+/// on a scratch core of the test's own where Claude's terminal is played
+/// from its kit (S179; test/contract): its output byte for byte, its hook
+/// run with the input it was given, where Claude ran it, and each answer
+/// as Claude's probe gave it: `dart test -P hc`.
 void main() {
+  final player = Player(Kit.named('claude'));
+
   withServerpod(
     'The permission hook on a scratch core',
     (
@@ -27,17 +33,17 @@ void main() {
       endpoints,
     ) {
       group(
-        'Given a Claude agent on a scratch core whose fake runs the PermissionRequest hook from its settings,',
+        'Given a scratch core whose Claude is played from its recorded terminal, running the PermissionRequest hook from its settings,',
         () {
           late ScratchCore core;
           late AgentService agents;
           late ApprovalService approvals;
           late AgentView agent;
+          late String recording;
 
           setUp(() async {
             core = await ScratchCore.start();
             addTearDown(core.stop);
-            await installFakeClaude(core);
             agents = AgentService(
               gateway: HcGateway(
                 socketPath: core.socketPath,
@@ -57,40 +63,50 @@ void main() {
               await agents.close();
             });
             await until(() => agents.gateway.connected);
+          });
+
+          /// Launches Claude, played from its terminal's recording
+          /// [terminal], its hook giving up after [timeout] seconds, as
+          /// that recording's probe ran it, and waits for it to rest.
+          Future<void> launch(String terminal, {int? timeout}) async {
+            recording = 'terminal/$terminal.jsonl';
+            final bin = await Directory('${core.home}/bin').create();
+            await player.terminalScript(bin.path, 'claude', recording);
+            await File('${core.home}/.profile').writeAsString(
+              'PATH="\$HOME/bin:${File(core.hcBinary).parent.path}:\$PATH"\n'
+              '${timeout == null ? '' : 'export RUDDR_APPROVAL_TIMEOUT=$timeout\n'}',
+            );
             agent = await agents.launch(
               LaunchRequest(kind: AgentKind.claude, cwd: core.home),
             );
-            await waitFor(
+            await until(
               () => agents.agents[agent.id]?.status?.state == AgentState.idle,
             );
-          });
+          }
 
-          /// Has the fake ask for [command] as [name], its hook giving up
-          /// after [timeout] seconds, and waits for a card of [kind].
-          Future<ApprovalRequest> ask(
-            String name,
-            String command, {
-            int timeout = 3500,
+          /// Types the recorded task into Claude, and waits for a card of
+          /// [kind].
+          Future<ApprovalRequest> ask({
             ApprovalKind kind = ApprovalKind.hook,
           }) async {
-            await agents.send(agent.id, '$name $timeout $command');
+            await agents.send(agent.id, player.pasted(recording).single);
             ApprovalRequest? card() => agents.agents[agent.id]?.pendingApprovals
                 .where((approval) => approval.kind == kind)
                 .firstOrNull;
-            await waitFor(() => card() != null);
+            await until(() => card() != null);
             return card()!;
           }
 
-          /// What the fake did with [name]'s request, once it finished the
-          /// turn: the hook's output, or `dialog:` and the key it read.
-          Future<String> outcome(String name) async {
-            final file = File('${core.home}/$name.decision');
-            await waitFor(
-              () =>
-                  file.existsSync() &&
-                  agents.agents[agent.id]?.status?.state == AgentState.done,
+          /// What Claude's hook answered, once its turn ended, and the keys
+          /// each of Claude's waits read.
+          Future<({String decision, List<String> typed})> outcome() async {
+            await until(
+              () => agents.agents[agent.id]?.status?.state == AgentState.done,
             );
-            return (await file.readAsString()).trim();
+            return (
+              decision: File('${core.home}/decision').readAsStringSync().trim(),
+              typed: File('${core.home}/typed').readAsLinesSync(),
+            );
           }
 
           Map<String, String> approvalLabels() => {
@@ -102,20 +118,21 @@ void main() {
                 key: value,
           };
 
-          group('when it asks to run ls -la and you allow it,', () {
+          group('when it asks to run touch notes.txt and you allow it,', () {
             late ApprovalRequest card;
             late ApprovalAnswer answer;
             late String decision;
 
             setUp(() async {
-              card = await ask('list', 'ls -la');
+              await launch('allow');
+              card = await ask();
               answer = await approvals.answer(card.id, allow: true);
-              decision = await outcome('list');
-              await waitFor(() => approvalLabels().isEmpty);
+              decision = (await outcome()).decision;
+              await until(() => approvalLabels().isEmpty);
             });
 
             test('then its card named the tool and the command.', () {
-              expect((card.tool, card.summary), ('Bash', 'ls -la'));
+              expect((card.tool, card.summary), ('Bash', 'touch notes.txt'));
             });
 
             test('then the answer is done, as Allow.', () {
@@ -144,9 +161,10 @@ void main() {
             late String decision;
 
             setUp(() async {
-              final card = await ask('remove', 'rm -rf build');
+              await launch('deny');
+              final card = await ask();
               answer = await approvals.answer(card.id, allow: false);
-              decision = await outcome('remove');
+              decision = (await outcome()).decision;
             });
 
             test('then the answer is done, as Deny.', () {
@@ -177,14 +195,15 @@ void main() {
               late Map<String, String> left;
 
               setUp(() async {
-                final card = await ask('dist', 'rm -rf dist');
+                await launch('deny_why');
+                final card = await ask();
                 answer = await approvals.answer(
                   card.id,
                   allow: false,
                   reason: 'Denied by your coordinator: Stay inside build/.',
                 );
-                decision = await outcome('dist');
-                await waitFor(() => approvalLabels().isEmpty);
+                decision = (await outcome()).decision;
+                await until(() => approvalLabels().isEmpty);
                 left = {
                   for (final MapEntry(:key, :value)
                       in agents.gateway.terminals[agent.id]!.labels.entries)
@@ -219,23 +238,19 @@ void main() {
           );
 
           group(
-            'when its hook gives up on cat notes.txt and you allow Claude\'s own dialog,',
+            'when its hook gives up on touch later.txt and you allow Claude\'s own dialog,',
             () {
               late ApprovalRequest card;
               late int turn;
               late ApprovalAnswer answer;
-              late String decision;
+              late ({String decision, List<String> typed}) told;
 
               setUp(() async {
-                card = await ask(
-                  'read',
-                  'cat notes.txt',
-                  timeout: 1,
-                  kind: ApprovalKind.dialog,
-                );
+                await launch('dialog', timeout: 1);
+                card = await ask(kind: ApprovalKind.dialog);
                 turn = agents.gateway.terminals[agent.id]!.turn;
                 answer = await approvals.answer(card.id, allow: true);
-                decision = await outcome('read');
+                told = await outcome();
               });
 
               test(
@@ -243,7 +258,7 @@ void main() {
                 () {
                   expect(
                     (card.id, card.tool, card.summary),
-                    ('dialog:${agent.id}:$turn', 'Bash', 'cat notes.txt'),
+                    ('dialog:${agent.id}:$turn', 'Bash', 'touch later.txt'),
                   );
                 },
               );
@@ -255,9 +270,12 @@ void main() {
                 );
               });
 
-              test('then the dialog read Enter.', () {
-                expect(decision, 'dialog:0d');
-              });
+              test(
+                'then the hook told Claude nothing, and its dialog read Enter.',
+                () {
+                  expect((told.decision, told.typed.last), ('', '0d'));
+                },
+              );
             },
           );
         },

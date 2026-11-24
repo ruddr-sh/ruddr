@@ -3,9 +3,12 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-/// The committed fixtures hold probe sessions only, and only what the chat
-/// uses of them (AGENTS.md, Sensitive content; fixtures/README.md): this
-/// fails when a fixture holds what a session loaded or who ran it.
+import '../contract/support/kit.dart';
+
+/// The committed fixtures, every agent kit's recorded transcripts, hold
+/// probe sessions only, and only what the chat uses of them (AGENTS.md,
+/// Sensitive content; test/contract/kits/README.md): this fails when one
+/// holds what a session loaded or who ran it.
 void main() {
   group('Given every committed transcript fixture,', () {
     late Map<String, List<Map<String, Object?>>> fixtures;
@@ -13,10 +16,14 @@ void main() {
     setUpAll(() {
       fixtures = {
         for (final file
-            in Directory('test/transcripts/fixtures')
+            in Directory(Kit.kits)
                 .listSync(recursive: true)
                 .whereType<File>()
-                .where((file) => file.path.endsWith('.jsonl')))
+                .where(
+                  (file) =>
+                      file.parent.path.endsWith('/transcripts') &&
+                      file.path.endsWith('.jsonl'),
+                ))
           file.path: [
             for (final line in file.readAsLinesSync())
               if (line.isNotEmpty) jsonDecode(line) as Map<String, Object?>,
@@ -32,8 +39,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are thirty-eight of them.', () {
-      expect(fixtures.length, 38);
+        'then there are forty-six of them.', () {
+      expect(fixtures.length, 46);
     });
 
     test(
@@ -210,6 +217,9 @@ void main() {
           'payload.turn_attribution.turn_trigger',
           // Why a turn ended short (S146).
           'payload.error.codex_error_info.*',
+          // What the session runs on from here (S85, S179).
+          'payload.thread_settings.model',
+          'payload.thread_settings.reasoning_effort',
         };
         Iterable<String> fields(Object? value, String path) sync* {
           switch (value) {
@@ -276,6 +286,7 @@ void main() {
         expect(summaries, [
           '[summary removed by the sanitizer]',
           '[summary removed by the sanitizer]',
+          '[summary removed by the sanitizer]',
         ]);
       },
     );
@@ -307,4 +318,113 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given every committed recording of the kits but their transcripts,',
+    () {
+      late Map<String, String> recordings;
+
+      setUpAll(() {
+        recordings = {
+          for (final file
+              in Directory(Kit.kits)
+                  .listSync(recursive: true)
+                  .whereType<File>()
+                  .where(
+                    (file) =>
+                        !file.parent.path.endsWith('/transcripts') &&
+                        (file.path.endsWith('.jsonl') ||
+                            file.path.endsWith('.json')),
+                  ))
+            file.path: _readable(file),
+        };
+      });
+
+      test('when they are listed, '
+          'then there are some.', () {
+        expect(recordings, isNotEmpty);
+      });
+
+      test(
+        'when every word in them is read, '
+        'then none is an email.',
+        () {
+          expect(
+            [
+              for (final MapEntry(key: path, value: text) in recordings.entries)
+                if (RegExp(
+                  r'[\w.+-]+@[\w-]+\.[a-z]{2,}',
+                  caseSensitive: false,
+                ).hasMatch(text))
+                  path,
+            ],
+            isEmpty,
+          );
+        },
+      );
+
+      test(
+        'when every key in them is read, '
+        'then none names an account, an organisation, a plan or a machine.',
+        () {
+          const named = [
+            '"email"',
+            '"accountId"',
+            '"account"',
+            '"organization"',
+            '"organization_uuid"',
+            '"installationId"',
+            '"serverName"',
+            '"planType"',
+            '"subscription_type"',
+          ];
+          expect(
+            [
+              for (final MapEntry(key: path, value: text) in recordings.entries)
+                for (final key in named)
+                  if (text.contains(key)) '$path: $key',
+            ],
+            isEmpty,
+          );
+        },
+      );
+
+      test(
+        'when every home folder in them is read, '
+        'then each is the stand-in\'s, never who ran it.',
+        () {
+          expect(
+            {
+              for (final text in recordings.values)
+                for (final match in RegExp(
+                  r'/home/([^/"\s\\]+)',
+                ).allMatches(text))
+                  match.group(1),
+            },
+            everyElement('someone'),
+          );
+        },
+      );
+    },
+  );
+}
+
+/// [file]'s text, and a terminal recording's bytes as text too: its
+/// `in` and `out`, which a kit keeps in base64.
+String _readable(File file) {
+  final text = file.readAsStringSync();
+  if (!file.parent.path.endsWith('/terminal')) return text;
+  return [
+    for (final line in const LineSplitter().convert(text))
+      if (line.isNotEmpty)
+        for (final MapEntry(:key, :value)
+            in (jsonDecode(line) as Map<String, Object?>).entries)
+          switch ((key, value)) {
+            ('in' || 'out', final String bytes) => utf8.decode(
+              base64.decode(bytes),
+              allowMalformed: true,
+            ),
+            (_, final value) => '$value',
+          },
+  ].join('\n');
 }

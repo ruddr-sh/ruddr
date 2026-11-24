@@ -131,7 +131,7 @@ final class MachineService {
   final String? codexSessions;
 
   /// Each vendor's account, read through its own program; null reads none.
-  final ProviderAccounts? accounts;
+  final AccountReads? accounts;
 
   /// How often a vendor's account is read while one of the app's agents of
   /// that vendor runs.
@@ -484,10 +484,7 @@ $out.Flush()
     if (reader == null || _closed) return Future.value();
     return _accountReads[vendor] ??= () async {
       try {
-        final reading = await switch (vendor) {
-          AgentKind.claude => reader.readClaude(),
-          _ => reader.readCodex(),
-        };
+        final reading = await reader.read(vendor);
         if (reading != null) _keepAccount(vendor, reading);
       } on AccountException {
         // Its other sources' windows stand: the reader logged why.

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
@@ -88,7 +89,8 @@ final class ChatWorld {
   /// archived keep their turns, as `run` has them (S151); the warming,
   /// once started, waits for [warmingPace] before each chat. A compaction
   /// line takes its cause from [compactionCause], as `run` has its
-  /// transcripts read the compactions' log.
+  /// transcripts read the compactions' log. A chat's model and effort
+  /// read by their names in [models], as `run` reads them in its config's.
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -117,6 +119,7 @@ final class ChatWorld {
     Future<void> Function(ChatWorld world)? beforeRows,
     Future<void> Function()? warmingPace,
     CompactionCause? Function(int chatId, DateTime at)? compactionCause,
+    ModelLists? models,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -151,6 +154,7 @@ final class ChatWorld {
       pasteHold: pasteHold,
       outside: outside,
       images: images,
+      models: models,
       sessionPoll: sessionPoll ?? const Duration(milliseconds: 500),
     );
     final team = TeamService(

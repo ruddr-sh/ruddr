@@ -1,43 +1,41 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_client/ruddr_client.dart';
 import 'package:test/test.dart';
 
+import '../contract/support/kit.dart';
+import '../contract/support/player.dart';
 import '../server_start_test.dart' show StartedServer;
-import 'support/fake_accounts.dart';
 
 /// The server's shutdown ends its account reads (S145): the folder they
 /// ran in goes with it.
 void main() {
   group(
-    'Given a server whose Claude and Codex are their stand-ins, Claude\'s week 35% used and Codex\'s 25% with 2 resets left,',
+    'Given a server whose Claude and Codex are their recorded kits\' players, logged in,',
     () {
-      late FakeAccounts accounts;
+      late String notes;
       late StartedServer server;
       var stopped = false;
 
       setUpAll(() async {
-        accounts = await FakeAccounts.start();
-        await accounts.claudeHolds({
-          'seven_day': claudeWindow(
-            used: 35,
-            resetsAt: DateTime.utc(2026, 11, 25),
-          ),
-        });
-        await accounts.codexHolds(
-          rateLimits: {
-            'primary': codexWindow(
-              used: 25,
-              minutes: 10080,
-              resetsAt: DateTime.utc(2026, 11, 25),
-            ),
-          },
-          resetsLeft: 2,
-        );
+        final folder = await Directory.systemTemp.createTemp('players.');
+        addTearDown(() => folder.delete(recursive: true));
+        notes = '${folder.path}/codex-ran.json';
         server = await StartedServer.start(
           environment: {
-            'RUDDR_CLAUDE': await accounts.claudeProgram(),
-            'RUDDR_CODEX': await accounts.codexProgram(),
+            'RUDDR_CLAUDE': await Player(
+              Kit.named('claude'),
+            ).script(folder.path, 'claude', 'usage/logged_in.jsonl'),
+            'RUDDR_CODEX':
+                await Player(
+                  Kit.named('codex'),
+                ).script(
+                  folder.path,
+                  'codex',
+                  'usage/logged_in.jsonl',
+                  notes: notes,
+                ),
           },
         );
         addTearDown(() async {
@@ -56,7 +54,9 @@ void main() {
           } finally {
             client.close();
           }
-          ranIn = await accounts.codexFolder();
+          ranIn =
+              (jsonDecode(await File(notes).readAsString()) as Map)['folder']
+                  as String;
           addTearDown(() async {
             if (Directory(ranIn).existsSync()) {
               await Directory(ranIn).delete(recursive: true);

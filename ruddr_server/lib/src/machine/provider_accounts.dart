@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import '../generated/protocol.dart';
 import '../process_end.dart';
 import 'usage_reading.dart';
 
@@ -47,7 +48,25 @@ final class AccountException implements Exception {
 /// longer than [wait] fails the read. Each read's program is told to end
 /// by its input's close, then stopped by its pid as the server stops what
 /// it starts ([endProcess]): SIGTERM, then SIGKILL.
-final class ProviderAccounts {
+/// What reads each vendor's account for the Machine (S145): its windows,
+/// and Codex's reset. [ProviderAccounts] reads them through each vendor's
+/// own program; a test gives its own windows (S179).
+abstract interface class AccountReads {
+  /// [vendor]'s windows, as its account gives them now; null when it has
+  /// none.
+  ///
+  /// Throws [AccountException] when the read fails.
+  Future<UsageReading?> read(AgentKind vendor);
+
+  /// Has Codex use one of its account's resets, when it holds one, and
+  /// reads the account again.
+  Future<(CodexReset, UsageReading?)> resetCodex();
+
+  /// Ends the reads under way.
+  Future<void> close();
+}
+
+final class ProviderAccounts implements AccountReads {
   ProviderAccounts({
     this.claude,
     this.codex,
@@ -121,6 +140,17 @@ final class ProviderAccounts {
   final _talks = <_Talk>{};
   var _closed = false;
 
+  /// [vendor]'s windows, as its account gives them now: [readClaude]'s or
+  /// [readCodex]'s (S179, one read for any agent, as the contract tests
+  /// read it).
+  ///
+  /// Throws [AccountException] when the read fails.
+  @override
+  Future<UsageReading?> read(AgentKind vendor) => switch (vendor) {
+    AgentKind.claude => readClaude(),
+    _ => readCodex(),
+  };
+
   /// Claude's windows, as its account gives them now; null when there is
   /// no [claude], or its account has none.
   ///
@@ -155,6 +185,7 @@ final class ProviderAccounts {
   /// otherwise; null when that read held nothing or failed.
   ///
   /// Throws [AccountException] when there is no [codex] or a call fails.
+  @override
   Future<(CodexReset, UsageReading?)> resetCodex() async {
     final command = codex;
     if (command == null) {
@@ -191,6 +222,7 @@ final class ProviderAccounts {
   /// Fails every read still under way and waits for its program to end,
   /// then removes the folder they ran in. A read asked for after it fails
   /// at once; one that began before it never starts its program.
+  @override
   Future<void> close() async {
     _closed = true;
     for (final talk in [..._talks]) {

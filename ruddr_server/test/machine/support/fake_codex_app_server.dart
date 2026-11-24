@@ -9,9 +9,12 @@
 //   `reset` while it holds one and `noCredit` after; a reset uses one and
 //   starts each window over, at 0% used;
 // - `fails`: `exit` to end at the account's read, before answering it,
-//   `refuse` to answer it with an error, `hang` to never answer it, nor
-//   end when its input does, nor at SIGTERM, which it ignores from its
-//   start: only SIGKILL stops it.
+//   `hang` to never answer it, nor end when its input does, nor at SIGTERM,
+//   which it ignores from its start: only SIGKILL stops it.
+//
+// It stands for the failures no live run can produce, and a reset, which a
+// live run would spend (fake_accounts.dart); a refusal while logged out is
+// Codex's kit's recording (S179).
 //
 // Each request's method goes on a line of `account.json.calls`, its pid to
 // `account.json.pid`, and the folder it runs in to `account.json.folder`.
@@ -64,11 +67,6 @@ Future<void> main(List<String> args) async {
         switch (account['fails']) {
           case 'exit':
             exit(1);
-          case 'refuse':
-            send({
-              'id': id,
-              'error': {'code': -32603, 'message': 'not signed in'},
-            });
           case 'hang':
             // Stuck: it answers nothing more, and neither its input ending
             // nor SIGTERM ends it; only SIGKILL does.

@@ -1,0 +1,1085 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:ruddr_server/src/agents/model_lists.dart';
+import 'package:ruddr_server/src/chats/chat_images.dart';
+import 'package:ruddr_server/src/chats/picks.dart' show asksToSwitch;
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/provider_accounts.dart';
+import 'package:ruddr_server/src/machine/usage_reading.dart';
+import 'package:ruddr_server/src/roles/roles.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart';
+import 'package:ruddr_server/src/transcripts/entry.dart';
+import 'package:test/test.dart';
+
+import '../../../tool/recordings_hold.dart';
+import '../../approvals/support/approval_world.dart';
+import '../../chats/support/chat_world.dart';
+import '../../chats/support/fake_clock.dart';
+import '../../chats/support/pause_world.dart';
+import '../../chats/support/resume_world.dart';
+import '../../decisions/support/decision_world.dart';
+import '../../hc/support/waits.dart';
+import '../../integration/test_tools/serverpod_test_tools.dart';
+import '../../team/support/team_support.dart' show Teammate;
+import '../../transcripts/support/fixtures.dart' show scratchFolder;
+import 'kit.dart';
+import 'player.dart';
+
+/// Why the models check is skipped for every agent: the gap is Ruddr's, not
+/// the agent's, and the models unit turns the check on (S179).
+const modelsGap =
+    'Ruddr reads no models list from the agent yet (Models from the agent)';
+
+/// Why the check of a limit's question is skipped for every agent: Ruddr's
+/// gap, which S182 closes.
+const limitQuestionGap = 'Ruddr answers no limit question yet (S182)';
+
+/// The first bytes of a PNG: what the server knows one by.
+final _png = ByteData.sublistView(
+  Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1]),
+);
+
+/// The contract every agent keeps (S179; other-agents.md, Contract tests):
+/// one suite, run blind on [kit], the agent's recorded kit, with no branch
+/// on the agent's name. Each check plays its recordings through the
+/// [Player] into the server, through the path the agent's own run takes
+/// there, its real readers the agent's by its kind, and holds what the
+/// server makes of them to what the recording holds, read by none of the
+/// server's code (tool/recordings_hold.dart); where agents do a thing in
+/// more than one way, the kit names the agent's. A check the agent doesn't
+/// support, or that its kit holds no recording for, is skipped with its
+/// kit's reason, and never fails. Each agent's file runs it:
+/// `test/contract/<agent>_test.dart`.
+void contract(Kit kit) {
+  final adapter = adapterFor(kit.kind);
+  final player = Player(kit);
+
+  /// What the agent's adapter makes of each line of [recording].
+  List<TranscriptEntry> read(String recording) => [
+    for (final line in kit.lines(recording)) adapter.parse(line),
+  ];
+
+  /// Whether [line] ends the agent's turn short, as its adapter reads it.
+  bool stops(String line) => switch (adapter.parse(line)) {
+    ItemEntry(failure: _?) || TurnFinished(failure: _?) => true,
+    _ => false,
+  };
+
+  /// The items of [kind] among [entries], in order.
+  List<ChatItem> itemsOf(List<TranscriptEntry> entries, ChatItemKind kind) => [
+    for (final entry in entries)
+      if (entry case ItemEntry(:final item) when item.kind == kind) item,
+  ];
+
+  /// The model lists the server reads, its own config's.
+  ModelLists models() => ModelLists(path: 'config/models.yaml');
+
+  /// The model and effort [recording] names, the model by the lists' name.
+  (String, String) named(String recording) {
+    final recorded = kit.json(recording);
+    return (
+      models().nameOf(kit.kind, recorded['model']! as String),
+      recorded['effort']! as String,
+    );
+  }
+
+  test(
+    'Given the agent\'s kit, '
+    'when the installed CLI says its version, '
+    'then the kit is as new as it, or its live run is due.',
+    () {},
+    skip: kit.liveRunDue(),
+  );
+
+  group(
+    'Given the agent\'s recorded session, a task with a tool it ran, then more turns,',
+    () {
+      late List<TranscriptEntry> entries;
+      late TranscriptHolds holds;
+
+      setUpAll(() {
+        entries = read('transcripts/main.jsonl');
+        holds = transcriptHolds(
+          kit.way('transcript'),
+          kit.lines('transcripts/main.jsonl'),
+        );
+      });
+
+      test(
+        'when its transcript is read, '
+        'then its words read as its own, each as it wrote them, in order.',
+        () {
+          expect(
+            [
+              for (final item in itemsOf(entries, ChatItemKind.assistantText))
+                item.text,
+            ],
+            allOf(equals(holds.words), isNotEmpty),
+          );
+        },
+      );
+
+      test('when its transcript is read, '
+          'then each tool it called reads as a call.', () {
+        expect(
+          {
+            for (final item in itemsOf(entries, ChatItemKind.toolCall))
+              ?item.toolCallId,
+          },
+          allOf(containsAll(holds.calls), isNotEmpty),
+        );
+      });
+
+      test('when its transcript is read, '
+          'then each turn\'s end reads.', () {
+        expect(
+          entries.whereType<TurnFinished>().length,
+          allOf(equals(holds.turnEnds), greaterThan(0)),
+        );
+      });
+    },
+    skip: kit.skipOf('words'),
+  );
+
+  test(
+    'Given the agent\'s recorded session, compacted as you compact it, '
+    'when its transcript is read, '
+    'then the compaction reads as its line.',
+    () {
+      expect(
+        itemsOf(read('transcripts/compacted.jsonl'), ChatItemKind.compaction),
+        hasLength(1),
+      );
+    },
+    skip: kit.skipOf('compaction'),
+  );
+
+  test(
+    'Given the agent\'s recorded screen as you pick another model, '
+    'when the server reads it, '
+    'then it asks whether to switch, as a pick answers.',
+    () {
+      expect(
+        asksToSwitch(
+          kit.json('screens/switch_model.json')['text']! as String,
+        ),
+        isTrue,
+      );
+    },
+    skip: kit.skipOf('switch'),
+  );
+
+  test(
+    'Given the agent\'s recorded models list, '
+    'when the server reads it, '
+    'then its models read.',
+    () => fail(modelsGap),
+    skip: kit.skipOf('models') ?? modelsGap,
+  );
+
+  test(
+    'Given the agent asked a limit\'s question, '
+    'when Ruddr answers it, '
+    'then the agent waits and goes on.',
+    () => fail(limitQuestionGap),
+    skip: kit.skipOf('limit_question') ?? limitQuestionGap,
+  );
+
+  group(
+    'Given its account\'s recorded windows, '
+    'when the server reads its usage,',
+    () {
+      late UsageReading? reading;
+      late ({List<Answered> windows, int? resetsLeft}) answered;
+
+      setUpAll(() async {
+        final program = player.program('usage/logged_in.jsonl');
+        final accounts = ProviderAccounts(claude: program, codex: program);
+        addTearDown(accounts.close);
+        answered = usageAnswered(kit.lines('usage/logged_in.jsonl'));
+        reading = await accounts.read(kit.kind);
+      });
+
+      test(
+        'then each window the account answered reads, with its use, its reset, its length, its kind and its model, in order.',
+        () {
+          expect(
+            [
+              for (final window in reading?.windows ?? const <UsageWindow>[])
+                (
+                  window.usedPercent,
+                  window.resetsAt,
+                  window.minutes,
+                  window.kind?.name,
+                  window.name,
+                ),
+            ],
+            allOf(
+              equals([
+                for (final window in answered.windows)
+                  (
+                    window.used,
+                    window.resetsAt,
+                    window.minutes,
+                    window.kind,
+                    window.name,
+                  ),
+              ]),
+              isNotEmpty,
+            ),
+          );
+        },
+      );
+
+      test('then the resets the account holds read as it answered.', () {
+        expect(reading?.resetsLeft, answered.resetsLeft);
+      });
+    },
+    skip: kit.skipOf('usage'),
+  );
+
+  withServerpod(
+    'The contract, through the server',
+    (builder, _) {
+      /// What [world]'s chat of [agent] runs on now: its model and effort.
+      (String, String)? runsOn(PauseWorld world, int chatId) =>
+          switch (world.agents.runsOnOf(chatId)) {
+            final runs? => (runs.model, runs.effort),
+            null => null,
+          };
+
+      /// The session a launched chat's replay runs, as its labels and its
+      /// command lines name it, in place of the recorded run's.
+      const replaySession = 'contract-session';
+
+      /// Plays [phase]'s recordings on [agentId], as the agent's run had
+      /// them then: hc's events, then what its transcript gained, at
+      /// [transcript], each that its kit holds, as the replay's session.
+      Future<void> play(
+        PauseWorld world,
+        String agentId,
+        String phase,
+        String transcript,
+      ) async {
+        if (kit.holds('events/$phase.jsonl')) {
+          player.events(
+            world.terminals,
+            agentId,
+            'events/$phase.jsonl',
+            transcript: transcript,
+            session: replaySession,
+          );
+        }
+        if (kit.holds('transcripts/$phase.jsonl')) {
+          await player.transcript('transcripts/$phase.jsonl', transcript);
+        }
+      }
+
+      /// A chat of the agent the server launches on its recorded launch's
+      /// model, effort and role, in a folder of its own, its hooks the
+      /// recorded run's; its launch and its first turn played, as the
+      /// replay's session, once it runs on them.
+      Future<
+        ({PauseWorld world, AgentView agent, String folder, String transcript})
+      >
+      launched() async {
+        final launch = kit.json('launch.json');
+        final roles = await scratchFolder();
+        await File('${roles.path}/contract.md').writeAsString(
+          '---\nagent: ${kit.kind.name}\n---\n${launch['role']}\n',
+        );
+        final world = await PauseWorld.start(
+          builder,
+          models: models(),
+          roles: Roles(directory: roles.path),
+          hooksDirectory: launch['hooks']! as String,
+          picking: (
+            compactWait: const Duration(seconds: 10),
+            takeWithin: const Duration(seconds: 10),
+          ),
+        );
+        final folder = (await scratchFolder()).path;
+        final agent = await world.agents.launch(
+          LaunchRequest(
+            kind: kit.kind,
+            cwd: folder,
+            model: launch['model'] as String?,
+            effort: launch['effort'] as String?,
+            role: 'contract',
+          ),
+        );
+        await until(() => world.agents.agents.containsKey(agent.id));
+        final transcript = '${(await scratchFolder()).path}/session.jsonl';
+        await File(transcript).writeAsString('');
+        await play(world, agent.id, 'launch', transcript);
+        await world.labelSession(
+          agent.id,
+          sessionId: replaySession,
+          path: transcript,
+        );
+        await play(world, agent.id, 'turn', transcript);
+        await until(
+          () => runsOn(world, agent.chatId) == named('launch.json'),
+          what: 'its chat to run on its launch',
+        );
+        return (
+          world: world,
+          agent: agent,
+          folder: folder,
+          transcript: transcript,
+        );
+      }
+
+      /// Has [session]'s agent answer each command its recorded pick typed
+      /// with what that command's phase recorded, and picks what it
+      /// picked, as you pick it; returns once the chat's line says how the
+      /// pick went.
+      Future<void> pickAsRecorded(
+        ({PauseWorld world, AgentView agent, String folder, String transcript})
+        session,
+      ) async {
+        final (:world, :agent, folder: _, :transcript) = session;
+        final pick = kit.json('pick.json');
+        final typed = (pick['typed']! as List).cast<String>();
+        world.terminals.answeringSend = (terminal, text) async {
+          final at = typed.indexOf(text);
+          if (at >= 0) {
+            await play(world, terminal, 'pick-${at + 1}', transcript);
+          }
+        };
+        final (model, effort) = named('pick.json');
+        await world.picks!.pick(agent.chatId, model: model, effort: effort);
+        await until(
+          () => world.agents.pickLinesOf(agent.chatId).isNotEmpty,
+          what: 'its pick\'s line',
+        );
+      }
+
+      /// [argv], a command line the server had hc run in [folder], with the
+      /// recorded run's folder and session, [recorded]'s, in place of the
+      /// replay's.
+      List<String> normalized(
+        List<String> argv,
+        String folder,
+        Map<String, Object?> recorded,
+      ) => [
+        for (final word in argv)
+          word
+              .replaceAll(folder, '${recorded['cwd']}')
+              .replaceAll(replaySession, '${recorded['session']}'),
+      ];
+
+      group(
+        'Given the agent\'s recorded launch, its model, effort and role, '
+        'when the server launches a chat of it on them, and its launch plays,',
+        () {
+          late ({
+            PauseWorld world,
+            AgentView agent,
+            String folder,
+            String transcript,
+          })
+          session;
+
+          setUpAll(() async {
+            session = await launched();
+          });
+
+          test(
+            'then hc ran the command line the agent was launched with.',
+            () {
+              final launch = kit.json('launch.json');
+
+              expect(
+                normalized(
+                  session.world.runsOf(session.agent.chatId).single,
+                  session.folder,
+                  launch,
+                ),
+                launch['argv'],
+              );
+            },
+          );
+
+          test('then the chat runs on its launch\'s model and effort.', () {
+            expect(
+              runsOn(session.world, session.agent.chatId),
+              named('launch.json'),
+            );
+          });
+        },
+        skip: kit.skipOf('launch'),
+      );
+
+      group(
+        'Given a chat of the agent launched and its first turn played, whose agent answers each command its recorded pick typed with what it recorded then,',
+        () {
+          late ({
+            PauseWorld world,
+            AgentView agent,
+            String folder,
+            String transcript,
+          })
+          session;
+
+          setUpAll(() async {
+            session = await launched();
+          });
+
+          group('when you pick what it picked,', () {
+            setUpAll(() async {
+              await pickAsRecorded(session);
+            });
+
+            test(
+              'then the server typed each command it recorded, in order.',
+              () {
+                expect(
+                  session.world.typedInto(session.agent.id),
+                  kit.json('pick.json')['typed'],
+                );
+              },
+            );
+
+            test('then the chat runs on the pick.', () {
+              expect(
+                runsOn(session.world, session.agent.chatId),
+                named('pick.json'),
+              );
+            });
+          });
+        },
+        skip: kit.skipOf('pick', needs: const ['launch']),
+      );
+
+      group(
+        'Given a chat of the agent launched, picked as its session was when its kit records a pick, and paused,',
+        () {
+          late ({
+            PauseWorld world,
+            AgentView agent,
+            String folder,
+            String transcript,
+          })
+          session;
+
+          setUpAll(() async {
+            session = await launched();
+            if (kit.skipOf('pick') == null) await pickAsRecorded(session);
+            await session.world.pauses.pause(session.agent.chatId);
+            await until(
+              () =>
+                  session.world.agents.chat(session.agent.chatId)?.pausedAt !=
+                  null,
+              what: 'its chat to be paused',
+            );
+          });
+
+          group('when you resume it, and its resume plays,', () {
+            late List<String> argv;
+            late (String, String)? resumedOn;
+
+            setUpAll(() async {
+              final world = session.world;
+              final chatId = session.agent.chatId;
+              final resumed = await world.agents.resume(chatId);
+              await play(world, resumed.id, 'resume', session.transcript);
+              await until(
+                () => runsOn(world, chatId) == named('resume.json'),
+                what: 'its chat to run on its resume',
+              );
+              argv = world.runsOf(chatId).last;
+              resumedOn = runsOn(world, chatId);
+            });
+
+            test(
+              'then hc ran the command line the agent came back with.',
+              () {
+                final resume = kit.json('resume.json');
+
+                expect(
+                  normalized(argv, session.folder, resume),
+                  resume['argv'],
+                );
+              },
+            );
+
+            test('then it runs on the model and effort it ran with.', () {
+              expect(resumedOn, named('resume.json'));
+            });
+          });
+        },
+        skip: kit.skipOf('resume', needs: const ['launch']),
+      );
+
+      group(
+        'Given a watched chat of the agent, and its recorded session from its launch through a turn that asked your permission,',
+        () {
+          late List<AgentState> recorded;
+          late List<AgentState> shown;
+
+          setUpAll(() async {
+            final world = await ChatWorld.start(builder);
+            final agent = await world.launch(kind: kit.kind);
+            final events = <ChatEvent>[];
+            final watching = world.streams
+                .watch(agent.chatId)
+                .listen(events.add);
+            addTearDown(watching.cancel);
+            recorded = _states([
+              for (final line in kit.lines('events/permission.jsonl'))
+                if (jsonDecode(line) case {
+                  'type': 'status',
+                  'data': {'status': {'state': final String state}},
+                })
+                  AgentState.fromJson(state),
+            ]);
+            player.events(world.terminals, agent.id, 'events/permission.jsonl');
+            List<AgentState> states() => _states([
+              for (final event in events)
+                if (event.kind == ChatEventKind.status) ?event.status?.state,
+            ]);
+            await until(
+              () => _endsWith(states(), recorded),
+              what: 'the chat to show the recorded states',
+            );
+            shown = states();
+          });
+
+          test(
+            'when its states play, '
+            'then the chat shows it at rest, then working, then blocked.',
+            () {
+              expect(
+                shown,
+                containsAllInOrder([
+                  AgentState.idle,
+                  AgentState.working,
+                  AgentState.blocked,
+                ]),
+              );
+            },
+          );
+
+          test(
+            'when its states play, '
+            'then the chat shows each state it reported, in order, to its last.',
+            () {
+              expect(shown.skip(shown.length - recorded.length), recorded);
+            },
+          );
+        },
+        skip: kit.skipOf('status'),
+      );
+
+      group(
+        'Given the agent, whose Allow? asks through its hook, and its recorded turn that asked to run a command,',
+        () {
+          late ApprovalWorld world;
+          late AgentView agent;
+          late Map<String, Object?> asked;
+
+          setUpAll(() async {
+            world = await ApprovalWorld.start(builder);
+            final folder = await scratchFolder();
+            agent = await world.agents.launch(
+              LaunchRequest(kind: kit.kind, cwd: folder.path),
+            );
+            await until(() => world.agents.agents.containsKey(agent.id));
+            asked = kit.json('hooks/permission.json');
+          });
+
+          group('when its hook\'s ask plays, and you allow it,', () {
+            late ApprovalRequest? card;
+            late Map<String, String> labels;
+
+            setUpAll(() async {
+              player.events(
+                world.terminals,
+                agent.id,
+                'events/permission.jsonl',
+                through: (event) => _asks(event),
+              );
+              ApprovalRequest? pending() => world
+                  .agents
+                  .agents[agent.id]
+                  ?.pendingApprovals
+                  .where((approval) => approval.kind == ApprovalKind.hook)
+                  .firstOrNull;
+              await until(() => pending() != null);
+              card = pending();
+              await world.approvals.answer(card!.id, allow: true);
+              labels = (world.terminals.records[agent.id]!['labels'] as Map)
+                  .cast<String, String>();
+            });
+
+            test('then its card names the tool and the command it asked.', () {
+              expect(
+                (card?.tool, card?.summary),
+                (
+                  asked['tool_name'],
+                  (asked['tool_input']! as Map)['command'],
+                ),
+              );
+            });
+
+            test('then its hook is told you allowed it.', () {
+              expect(
+                labels.entries
+                    .where((label) => label.key.startsWith('ruddr.reply.'))
+                    .map((label) => label.value),
+                ['allow'],
+              );
+            });
+          });
+        },
+        skip:
+            kit.skipOf('allow') ??
+            (kit.way('allow') == 'hook' ? null : 'its kit asks on its screen'),
+      );
+
+      group(
+        'Given a watched chat of the agent, whose Allow? asks on its screen, and its recorded turn that asked to run a command,',
+        () {
+          late ApprovalWorld world;
+          late AgentView agent;
+          late List<ChatEvent> events;
+
+          setUpAll(() async {
+            world = await ApprovalWorld.start(builder);
+            final folder = await scratchFolder();
+            agent = await world.agents.launch(
+              LaunchRequest(kind: kit.kind, cwd: folder.path),
+            );
+            await until(() => world.agents.agents.containsKey(agent.id));
+            events = [];
+            final watching = world.streams
+                .watch(agent.chatId)
+                .listen(events.add);
+            addTearDown(watching.cancel);
+            await until(() => events.isNotEmpty);
+          });
+
+          group(
+            'when its screen and its block play, and you press the keys that answered it,',
+            () {
+              late List<String?> attention;
+              late List<String> pressed;
+
+              setUpAll(() async {
+                player.screen(
+                  world.terminals,
+                  agent.id,
+                  'screens/permission.json',
+                );
+                player.events(
+                  world.terminals,
+                  agent.id,
+                  'events/permission.jsonl',
+                  through: (event) => _blocks(event),
+                );
+                await until(
+                  () => events.any(
+                    (event) => event.kind == ChatEventKind.needsAttention,
+                  ),
+                );
+                attention = [
+                  for (final event in events)
+                    if (event.kind == ChatEventKind.needsAttention)
+                      event.screenText,
+                ];
+                final keys =
+                    jsonDecode(
+                          utf8.decode(kit.bytes('keys/permission.json')),
+                        )
+                        as List;
+                for (final key in keys) {
+                  await world.agents.keys(agent.id, key as String);
+                }
+                pressed = [...world.terminals.pressed];
+              });
+
+              test('then the chat brings its screen\'s question to you.', () {
+                expect(attention, [
+                  kit.json('screens/permission.json')['text'],
+                ]);
+              });
+
+              test('then your keys reach its terminal.', () {
+                expect(pressed, [
+                  for (final key
+                      in jsonDecode(
+                            utf8.decode(kit.bytes('keys/permission.json')),
+                          )
+                          as List)
+                    '${agent.id} $key',
+                ]);
+              });
+            },
+          );
+        },
+        skip:
+            kit.skipOf('allow') ??
+            (kit.way('allow') == 'screen'
+                ? null
+                : 'its kit asks through its hook'),
+      );
+
+      group(
+        'Given a chat of the agent in a project, and its recorded call that asks you questions, '
+        'when the server takes the call as its hook sends it,',
+        () {
+          late List<Map<String, Object?>> questions;
+          late List<Decision> rows;
+          late List<String> versions;
+
+          setUpAll(() async {
+            final world = await DecisionWorld.start(builder);
+            final Teammate caller = await world.coordinatorOf('contract');
+            final call = kit.json('hooks/question.json')['tool_input']! as Map;
+            questions = [
+              for (final question in call['questions']! as List)
+                (question as Map).cast<String, Object?>(),
+            ];
+            await world.decisions.ask(caller.token, jsonEncode(call));
+            rows = await world.rowsOf(caller);
+            versions = [
+              for (final row in rows)
+                await File(
+                  '${world.folderOf(caller, row.topic, row.code)}/v1.md',
+                ).readAsString(),
+            ];
+          });
+
+          test(
+            'then each question opens a decision of its own, waiting for your answer.',
+            () {
+              expect(
+                [for (final row in rows) row.state],
+                allOf(
+                  equals([for (final _ in questions) DecisionState.waiting]),
+                  isNotEmpty,
+                ),
+              );
+            },
+          );
+
+          test('then each decision is headed by its question\'s words.', () {
+            expect(
+              [for (final version in versions) version.split('\n').first],
+              [for (final question in questions) '# ${question['question']}'],
+            );
+          });
+        },
+        skip:
+            kit.skipOf('question') ??
+            (kit.way('question') == 'hook'
+                ? null
+                : 'its kit asks no question through a hook'),
+      );
+
+      group(
+        'Given a ready chat of the agent, its images kept in a folder,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+          late String images;
+
+          setUpAll(() async {
+            images = '${(await scratchFolder()).path}/images';
+            world = await ChatWorld.start(
+              builder,
+              images: ChatImages(directory: images),
+            );
+            agent = await world.launch(kind: kit.kind);
+            world.terminals.status(agent.id, 'idle');
+            await until(
+              () =>
+                  world.agents.agents[agent.id]?.status?.state ==
+                  AgentState.idle,
+            );
+          });
+
+          group('when you send it words with an image,', () {
+            late String typed;
+            late List<String> saved;
+            late List<List<int>> held;
+
+            setUpAll(() async {
+              await world.agents.sendToChat(
+                agent.chatId,
+                'Reply with one word: the main color of this image.',
+                images: [ChatImage(name: 'blue.png', bytes: _png)],
+              );
+              typed = [
+                for (final (method, params) in world.core.calls)
+                  if (method == 'terminal.send' &&
+                      params['terminal'] == agent.id)
+                    params['text']! as String,
+              ].last;
+              saved = [
+                for (final file in Directory(
+                  '$images/${agent.chatId}',
+                ).listSync().whereType<File>())
+                  if (file.path.endsWith('.png')) file.path,
+              ];
+              held = [for (final path in saved) File(path).readAsBytesSync()];
+            });
+
+            test(
+              'then the agent is typed its words, then the image\'s path on a line of its own.',
+              () {
+                expect(
+                  typed,
+                  [
+                    'Reply with one word: the main color of this image.',
+                    ...saved,
+                  ].join('\n'),
+                );
+              },
+            );
+
+            test('then that path holds the image you sent, byte for byte.', () {
+              expect(held, [_png.buffer.asUint8List()]);
+            });
+          });
+
+          group(
+            'when its recorded session, sent images by their paths, plays into its transcript,',
+            () {
+              late List<String> sent;
+              late List<String> shown;
+
+              setUpAll(() async {
+                final recorded = kit.lines('transcripts/image_paths.jsonl');
+                final paths = RegExp(r'(/[^"\s\\]+)/([^/"\s\\]+\.png)');
+                sent = {
+                  for (final line in recorded)
+                    for (final match in paths.allMatches(line)) match.group(2)!,
+                }.toList();
+                final folders = {
+                  for (final line in recorded)
+                    for (final match in paths.allMatches(line)) match.group(1)!,
+                };
+                // The images where the server keeps the chat's: the probe's
+                // folder, in the recording, is the chat's.
+                String moved(String line) => folders.fold(
+                  line,
+                  (line, folder) =>
+                      line.replaceAll(folder, '$images/${agent.chatId}'),
+                );
+                final path = '${(await scratchFolder()).path}/images.jsonl';
+                await File(
+                  path,
+                ).writeAsString(
+                  [for (final line in recorded) '${moved(line)}\n'].join(),
+                );
+                await world.labelSession(
+                  agent.id,
+                  sessionId: 'contract-images',
+                  path: path,
+                );
+                final items = (await world.streams.page(agent.chatId)).items;
+                shown = {for (final item in items) ...?item.images}.toList();
+              });
+
+              test('then the chat shows each image it was sent, in order.', () {
+                expect(shown, allOf(equals(sent), isNotEmpty));
+              });
+            },
+          );
+        },
+        skip: kit.skipOf('image'),
+      );
+
+      /// How an idle agent's turn stopped once its [session]'s [recording]
+      /// played into its transcript, through the line that stopped it, as
+      /// the agent had written it then.
+      Future<Interruption?> stopped(String session, String recording) async {
+        final world = await ResumeWorld.start(
+          builder,
+          clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
+        );
+        final agent = await world.idleAgent(session, kind: kit.kind);
+        await player.transcript(recording, agent.path, through: stops);
+        await until(() => world.interruptionOf(agent.chatId) != null);
+        return world.interruptionOf(agent.chatId);
+      }
+
+      group(
+        'Given an idle agent of a project, and the decisions where its checks open,',
+        () {
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            world = await ResumeWorld.start(
+              builder,
+              clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
+              checks: true,
+            );
+            agent = await world.idleAgent('contract-login', kind: kit.kind);
+          });
+
+          group(
+            'when its recorded session, refused its login, plays into its transcript through its stop,',
+            () {
+              late Decision? check;
+
+              setUpAll(() async {
+                await player.transcript(
+                  'transcripts/login_refused.jsonl',
+                  agent.path,
+                  through: stops,
+                );
+                await until(() => world.interruptionOf(agent.chatId) != null);
+                final projectId = world.chats.agents
+                    .chat(agent.chatId)!
+                    .projectId!;
+                check = world.decisions!.decisionIn(projectId, 'login/c1');
+              });
+
+              test(
+                'then its turn stops on its login, with no next try but your check.',
+                () {
+                  expect(
+                    (
+                      world.interruptionOf(agent.chatId)?.cause,
+                      world.interruptionOf(agent.chatId)?.nextTryAt,
+                    ),
+                    (InterruptionCause.login, null),
+                  );
+                },
+              );
+
+              test('then a check opens in its chat, for you to log it in.', () {
+                expect(
+                  (check?.kind, check?.state, check?.chatId),
+                  (DecisionKind.check, DecisionState.waiting, agent.chatId),
+                );
+              });
+            },
+          );
+        },
+        skip: kit.skipOf('login'),
+      );
+
+      group(
+        'Given an idle agent, and its recorded session whose connection was lost mid-turn,',
+        () {
+          late Interruption? interruption;
+
+          setUpAll(() async {
+            interruption = await stopped(
+              'contract-connection',
+              'transcripts/connection_lost.jsonl',
+            );
+          });
+
+          test(
+            'when it plays into its transcript through its stop, '
+            'then its turn stops on its connection, with its next try.',
+            () {
+              expect(
+                (interruption?.cause, interruption?.nextTryAt != null),
+                (InterruptionCause.connection, true),
+              );
+            },
+          );
+        },
+        skip: kit.skipOf('connection'),
+      );
+
+      group(
+        'Given an idle agent, and its recorded session stopped by a usage limit,',
+        () {
+          late Interruption? interruption;
+
+          setUpAll(() async {
+            interruption = await stopped(
+              'contract-usage-limit',
+              'transcripts/usage_limit.jsonl',
+            );
+          });
+
+          test(
+            'when it plays into its transcript through its stop, '
+            'then its turn stops on the limit, with its next try at the reset.',
+            () {
+              expect(
+                (
+                  interruption?.cause,
+                  interruption?.resetsAt != null,
+                  interruption?.nextTryAt == interruption?.resetsAt,
+                ),
+                (InterruptionCause.usageLimit, true, true),
+              );
+            },
+          );
+        },
+        skip: kit.skipOf('usage_limit'),
+      );
+
+      group(
+        'Given an idle agent, and its recorded session stopped by a full service,',
+        () {
+          late Interruption? interruption;
+
+          setUpAll(() async {
+            interruption = await stopped(
+              'contract-capacity',
+              'transcripts/capacity.jsonl',
+            );
+          });
+
+          test(
+            'when it plays into its transcript through its stop, '
+            'then its turn stops on the capacity, with its next try.',
+            () {
+              expect(
+                (interruption?.cause, interruption?.nextTryAt != null),
+                (InterruptionCause.capacity, true),
+              );
+            },
+          );
+        },
+        skip: kit.skipOf('capacity'),
+      );
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
+}
+
+/// [states] with each that repeats the one before it left out.
+List<AgentState> _states(List<AgentState> states) => [
+  for (var i = 0; i < states.length; i++)
+    if (i == 0 || states[i] != states[i - 1]) states[i],
+];
+
+/// Whether [states] end with [tail], in order.
+bool _endsWith(List<AgentState> states, List<AgentState> tail) =>
+    states.length >= tail.length &&
+    [
+      for (var i = 0; i < tail.length; i++)
+        states[states.length - tail.length + i] == tail[i],
+    ].every((same) => same);
+
+/// Whether hc [event] is the labels that carry a hook's ask.
+bool _asks(Map<String, Object?> event) => switch (event) {
+  {'type': 'labels', 'data': {'labels': final Map labels}} => labels.keys.any(
+    (key) => '$key'.startsWith('ruddr.ask.'),
+  ),
+  _ => false,
+};
+
+/// Whether hc [event] is a status that blocks on a permission.
+bool _blocks(Map<String, Object?> event) => switch (event) {
+  {
+    'type': 'status',
+    'data': {'status': {'state': 'blocked', 'kind': 'permission'}},
+  } =>
+    true,
+  _ => false,
+};
