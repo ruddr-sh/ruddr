@@ -1,9 +1,7 @@
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
-import 'package:ruddr_flutter/src/shell/machine_panel.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import '../support/app.dart';
@@ -11,16 +9,6 @@ import '../support/fixtures.dart';
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
-
-/// Where the Machine panel draws the bar nearest [label]'s line.
-Rect barBeside(WidgetTester tester, String label) {
-  final line = tester.getRect(inMachinePanel(find.text(label))).center.dy;
-  double away(Rect bar) => (bar.center.dy - line).abs();
-  return tester
-      .widgetList(inMachinePanel(find.byType(MachineBar)))
-      .map((bar) => tester.getRect(find.byWidget(bar)))
-      .reduce((a, b) => away(a) <= away(b) ? a : b);
-}
 
 void main() {
   group("Given the page's machine,", () {
@@ -68,7 +56,7 @@ void main() {
       },
     );
 
-    testWidgets('when you tap its foot, '
+    testWidgets("when you tap the machine's half of its foot, "
         'then the Machine panel rises as a sheet across the screen.', (
       tester,
     ) async {
@@ -83,66 +71,26 @@ void main() {
       expect(sheet.bottom, greaterThanOrEqualTo(screen.bottom - 1e-9));
     });
 
-    testWidgets(
-      'when you tap its foot, '
-      "then the sheet reads Remaining's resets and Fable's own window, which the foot leaves out.",
-      (tester) async {
-        await showPhone(tester, backend);
+    testWidgets("when you tap the machine's half of its foot, "
+        'then the sheet reads no window of a vendor, Pause all at its foot.', (
+      tester,
+    ) async {
+      await showPhone(tester, backend);
 
-        await openMachineSheet(tester);
+      await openMachineSheet(tester);
 
-        final words = panelWords(tester);
-        // Up to Pause all, at the sheet's foot.
-        expect(
-          words.sublist(
-            words.indexOf('Remaining'),
-            words.indexOf('Hold to pause all'),
-          ),
-          [
-            'Remaining',
-            'Claude',
-            'week',
-            '39%',
-            'resets in 2d 18h',
-            'Fable',
-            '71%',
-            'resets in 2d 18h',
-            '5 h',
-            '66%',
-            'resets in 2h 10m',
-            'Codex',
-            'week',
-            '28%',
-            'resets in 2d 16h',
-          ],
-        );
-      },
-    );
+      final words = panelWords(tester);
+      expect(words.where((words) => words.startsWith('resets in')), isEmpty);
+      expect(words, contains('Hold to pause all'));
+    });
 
     testWidgets(
-      'when you tap its foot, '
-      "then in the sheet each of Remaining's windows' words sit under its bar, from the bar's start.",
-      (tester) async {
-        await showPhone(tester, backend);
-
-        await openMachineSheet(tester);
-
-        final codex = barBeside(tester, 'Codex');
-        final words = tester.getRect(
-          inMachinePanel(find.text('resets in 2d 16h')),
-        );
-        expect(words.top, greaterThan(codex.bottom));
-        expect(words.left, moreOrLessEquals(codex.left));
-      },
-    );
-
-    testWidgets(
-      'when you tap its foot, '
+      "when you tap the machine's half of its foot, "
       "then the sheet rises from the screen's foot within the motion limit.",
       (tester) async {
         await showPhone(tester, backend);
 
-        await tester.tap(machineFoot);
+        await tester.tap(onFoot(findGlyph(Glyphs.ram)));
         await tester.pump();
         await tester.pump(midMotion);
         final rising = tester.getRect(machinePanel).top;

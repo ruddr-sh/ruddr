@@ -5649,6 +5649,58 @@ class FakeBackend implements Backend {
   /// Where the disk goes, as the server measured it last.
   DiskReading? get disk => _disk;
 
+  /// How many times each vendor's account was asked to be read, as
+  /// Providers opens.
+  var providerReads = 0;
+
+  /// Counts the ask; what it reads comes when the test gives it
+  /// ([machine]).
+  @override
+  Future<void> readProviders() async => providerReads++;
+
+  /// What Reset now waits for, while it's set, as from a slow server; and
+  /// what it fails with once that comes, while it's set, as from Codex's
+  /// app server failing.
+  Future<void>? resetHeld;
+  Object? resetFailure;
+
+  /// How many resets Codex used.
+  var codexResets = 0;
+
+  /// Codex uses one of its account's resets: its windows start over, and
+  /// its reading holds one fewer, as each watch of the machine is told.
+  /// With none, or before its account was read, none is used, as the
+  /// server refuses it.
+  @override
+  Future<void> resetCodex() async {
+    if (resetHeld case final held?) await held;
+    if (resetFailure case final failure?) throw failure;
+    final left = _machine.providers
+        .where((reading) => reading.vendor == AgentKind.codex)
+        .firstOrNull
+        ?.resetsLeft;
+    if (left == null || left <= 0) {
+      throw const Refused("Codex's account holds no reset");
+    }
+    codexResets++;
+    machine = _machine.copyWith(
+      remaining: [
+        for (final window in _machine.remaining)
+          window.vendor == AgentKind.codex ? window.startedOver() : window,
+      ],
+      providers: [
+        for (final reading in _machine.providers)
+          reading.vendor == AgentKind.codex
+              ? ProviderReading(
+                  vendor: reading.vendor,
+                  readAt: reading.readAt,
+                  resetsLeft: left - 1,
+                )
+              : reading,
+      ],
+    );
+  }
+
   /// Tells each watch of the disk its new reading, as the server does once
   /// a walk ends.
   set disk(DiskReading? disk) {

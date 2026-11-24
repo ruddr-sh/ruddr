@@ -215,7 +215,7 @@ void main() {
 
           await openMachinePanel(tester, findGlyph(Glyphs.ram));
 
-          expect(machineWordsBetween(tester, 'AGENTS', 'REMAINING'), [
+          expect(machineWordsFrom(tester, 'AGENTS'), [
             'AGENTS',
             '15.0 GB',
             'Retry fix',
@@ -269,7 +269,7 @@ void main() {
 
           await openMachinePanel(tester, findGlyph(Glyphs.cpu));
 
-          expect(machineWordsBetween(tester, 'RUDDR', 'REMAINING'), [
+          expect(machineWordsFrom(tester, 'RUDDR'), [
             'RUDDR',
             '2%',
             'The app and its pages',
@@ -368,7 +368,7 @@ void main() {
 
           await openMachinePanel(tester, findGlyph(Glyphs.disk));
 
-          expect(machineWordsBetween(tester, "Where it's kept", 'REMAINING'), [
+          expect(machineWordsFrom(tester, "Where it's kept"), [
             "Where it's kept",
             'measured 14 min ago',
             "WSL's disk holds 496 GB",
@@ -416,7 +416,7 @@ void main() {
 
           await tapInMachine(tester, find.text('herdr'));
 
-          expect(machineWordsBetween(tester, 'herdr', 'REMAINING'), [
+          expect(machineWordsFrom(tester, 'herdr'), [
             'herdr',
             '47.9 GB',
             'measured 14 min ago',
@@ -807,7 +807,7 @@ void main() {
       await openMachinePanel(tester, barFigure(Glyphs.cpu));
 
       expect(
-        machineWordsBetween(tester, "Where it's busy", 'REMAINING'),
+        machineWordsFrom(tester, "Where it's busy"),
         contains('implementer'),
       );
       expect(
@@ -863,18 +863,18 @@ void main() {
     });
 
     testWidgets("when the next reading has Search's agent too, holding 1 GB, "
-        "then Search's row starts opening in place as Remaining glides down.", (
+        "then Search's row starts opening in place as the panel grows to it.", (
       tester,
     ) async {
       await showDesktop(tester, backend);
       await openMachinePanel(tester, findGlyph(Glyphs.ram));
-      final stood = belowTiles(tester, find.text('REMAINING'));
+      final stood = tester.getSize(machinePanel).height;
 
       await tellMachine(tester, backend, agentsHolding(retryFix: 2, search: 1));
       await tester.pump(midMotion);
-      final gliding = belowTiles(tester, find.text('REMAINING'));
+      final gliding = tester.getSize(machinePanel).height;
       await tester.pump(motionLimit);
-      final glided = belowTiles(tester, find.text('REMAINING'));
+      final glided = tester.getSize(machinePanel).height;
 
       expect(gliding, inExclusiveRange(stood, glided));
     });
@@ -893,7 +893,7 @@ void main() {
         );
         await tester.pump(motionLimit);
 
-        expect(machineWordsBetween(tester, 'Retry fix', 'REMAINING'), [
+        expect(machineWordsFrom(tester, 'Retry fix'), [
           'Retry fix',
           '2.0 GB',
           'Search',
@@ -906,7 +906,7 @@ void main() {
   testWidgets(
     "Given reduced motion and This PC on Memory, Retry fix's agent alone holding 2 GB, "
     "when the next reading has Search's agent too, holding 1 GB, "
-    "then one frame opens Search's row whole, Remaining where it ends.",
+    "then one frame opens Search's row whole, the panel as tall as it ends.",
     (tester) async {
       setReducedMotion(tester);
       final backend = FakeBackend(
@@ -917,10 +917,10 @@ void main() {
       await openMachinePanel(tester, findGlyph(Glyphs.ram));
 
       await tellMachine(tester, backend, agentsHolding(retryFix: 2, search: 1));
-      final first = belowTiles(tester, find.text('REMAINING'));
+      final first = tester.getSize(machinePanel).height;
       await tester.pump(motionLimit);
 
-      expect(first, belowTiles(tester, find.text('REMAINING')));
+      expect(first, tester.getSize(machinePanel).height);
       expect(inMachinePanel(find.text('Search')), findsOneWidget);
     },
   );
@@ -952,20 +952,17 @@ void main() {
           );
 
           expect(tester.getTopLeft(inMachinePanel(find.text('Search'))), stood);
-          expect(machineWordsBetween(tester, 'Search', 'REMAINING'), [
-            'Search',
-            '3.0 GB',
-          ]);
+          expect(machineWordsFrom(tester, 'Search'), ['Search', '3.0 GB']);
         },
       );
 
       testWidgets(
         "when the next reading has Search's agent gone, "
-        "then Search's row starts folding away in place as Remaining glides up.",
+        "then Search's row starts folding away in place as the panel shrinks from it.",
         (tester) async {
           await showDesktop(tester, backend);
           await openMachinePanel(tester, findGlyph(Glyphs.ram));
-          final stood = belowTiles(tester, find.text('REMAINING'));
+          final stood = tester.getSize(machinePanel).height;
 
           await tellMachine(
             tester,
@@ -973,9 +970,9 @@ void main() {
             agentsHolding(retryFix: 2, search: null),
           );
           await tester.pump(midMotion);
-          final gliding = belowTiles(tester, find.text('REMAINING'));
+          final gliding = tester.getSize(machinePanel).height;
           await tester.pump(motionLimit);
-          final glided = belowTiles(tester, find.text('REMAINING'));
+          final glided = tester.getSize(machinePanel).height;
 
           expect(gliding, inExclusiveRange(glided, stood));
         },
@@ -1070,47 +1067,6 @@ void main() {
       final gliding = belowTiles(tester, find.text('Lands and reviews'));
       await tester.pump(motionLimit);
       final glided = belowTiles(tester, find.text('Lands and reviews'));
-
-      expect(gliding, inExclusiveRange(stood, glided));
-    },
-  );
-
-  testWidgets(
-    "Given This PC's Remaining with Claude's week and Fable's and Codex's week, "
-    "when the next reading has Claude's five hours too, "
-    "then Claude's 5 h row starts opening in place as Codex's glides down.",
-    (tester) async {
-      final backend = FakeBackend(
-        machine: Machine(
-          cpu: 48,
-          remaining: [
-            MachinePage.claudeWeek,
-            MachinePage.fable,
-            MachinePage.codexWeek,
-          ],
-        ),
-      );
-      await showDesktop(tester, backend);
-      await openMachinePanel(tester, findGlyph(Glyphs.cpu));
-      final stood = belowTiles(tester, find.text('Codex'));
-
-      await tellMachine(
-        tester,
-        backend,
-        Machine(
-          cpu: 48,
-          remaining: [
-            MachinePage.claudeFiveHours,
-            MachinePage.claudeWeek,
-            MachinePage.fable,
-            MachinePage.codexWeek,
-          ],
-        ),
-      );
-      await tester.pump(midMotion);
-      final gliding = belowTiles(tester, find.text('Codex'));
-      await tester.pump(motionLimit);
-      final glided = belowTiles(tester, find.text('Codex'));
 
       expect(gliding, inExclusiveRange(stood, glided));
     },
@@ -1289,7 +1245,7 @@ void main() {
 
         await openMachinePanel(tester, findGlyph(Glyphs.disk));
 
-        expect(machineWordsBetween(tester, 'OTHER', 'REMAINING'), [
+        expect(machineWordsFrom(tester, 'OTHER'), [
           'OTHER',
           '532 GB',
           'Other',
@@ -1327,7 +1283,7 @@ void main() {
 
       await openMachinePanel(tester, findGlyph(Glyphs.ram));
 
-      expect(machineWordsBetween(tester, 'Server and hc', 'REMAINING'), [
+      expect(machineWordsFrom(tester, 'Server and hc'), [
         'Server and hc',
         '–',
         'WSL',

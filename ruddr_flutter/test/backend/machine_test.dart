@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
 
@@ -348,6 +349,87 @@ void main() {
 
       expect(machines.said.single.holders, isNull);
     });
+
+    test(
+      "when a reading comes with Claude's and Codex's readings, Codex's with its account's 2 resets, and a vendor's the app doesn't know, "
+      'then the machine has Claude read when it was and Codex read with its 2 resets, and nothing of the other.',
+      () async {
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              providers: [
+                wire.ProviderReading(
+                  vendor: wire.AgentKind.claude,
+                  readAt: DateTime.utc(2026, 11, 6, 14, 29),
+                ),
+                wire.ProviderReading(
+                  vendor: wire.AgentKind.codex,
+                  readAt: DateTime.utc(2026, 11, 6, 14, 30),
+                  resetsLeft: 2,
+                ),
+                wire.ProviderReading(
+                  vendor: wire.AgentKind.unknown,
+                  readAt: DateTime.utc(2026, 11, 6, 14, 30),
+                ),
+              ],
+            ),
+          ),
+        );
+
+        expect(
+          [
+            for (final reading in machines.said.single.providers)
+              (reading.vendor, reading.readAt, reading.resetsLeft),
+          ],
+          [
+            (AgentKind.claude, DateTime.utc(2026, 11, 6, 14, 29), null),
+            (AgentKind.codex, DateTime.utc(2026, 11, 6, 14, 30), 2),
+          ],
+        );
+      },
+    );
+
+    test(
+      "when a reading comes with Claude's five hours and Codex's week, each with its length and when it was read, "
+      'then each window has its length in minutes and when it was read.',
+      () async {
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              remaining: [
+                wire.UsageWindow(
+                  vendor: wire.AgentKind.claude,
+                  kind: wire.UsageWindowKind.fiveHours,
+                  usedPercent: 18,
+                  resetsAt: DateTime.utc(2026, 11, 6, 17, 43),
+                  minutes: 300,
+                  readAt: DateTime.utc(2026, 11, 6, 14, 29),
+                ),
+                wire.UsageWindow(
+                  vendor: wire.AgentKind.codex,
+                  kind: wire.UsageWindowKind.week,
+                  usedPercent: 32,
+                  resetsAt: DateTime.utc(2026, 11, 12, 21, 31),
+                  minutes: 10080,
+                  readAt: DateTime.utc(2026, 11, 6, 14, 30),
+                ),
+              ],
+            ),
+          ),
+        );
+
+        expect(
+          [
+            for (final window in machines.said.single.remaining)
+              (window.minutes, window.readAt),
+          ],
+          [
+            (300, DateTime.utc(2026, 11, 6, 14, 29)),
+            (10080, DateTime.utc(2026, 11, 6, 14, 30)),
+          ],
+        );
+      },
+    );
   });
 
   group("Given the disk's stream,", () {
@@ -449,4 +531,54 @@ void main() {
       ['measureDisk'],
     ]);
   });
+
+  test('Given the machine, '
+      "when Providers opens and asks to read each vendor's account, "
+      'then the server is asked to.', () async {
+    final api = FakeApi();
+
+    await backendOver(api).readProviders();
+
+    expect(api.calls, [
+      ['readProviders'],
+    ]);
+  });
+
+  test('Given the machine, '
+      'when Reset now resets Codex, '
+      'then the server is asked to.', () async {
+    final api = FakeApi();
+
+    await backendOver(api).resetCodex();
+
+    expect(api.calls, [
+      ['resetCodex'],
+    ]);
+  });
+
+  test(
+    "Given Codex's account holding no reset, "
+    'when Reset now resets Codex, '
+    "then it fails as the server's refusal, in its words, that trying again won't change.",
+    () async {
+      final api = FakeApi()
+        ..resetFailure = wire.AgentException(
+          kind: wire.AgentErrorKind.invalid,
+          message: "Codex's account holds no reset",
+        );
+
+      final failure = await backendOver(api).resetCodex().then<Object?>(
+        (_) => null,
+        onError: (Object error) => error,
+      );
+
+      expect(
+        switch (failure) {
+          Refused(:final reason, :final passes) => (reason, passes),
+          _ => failure,
+        },
+        ("Codex's account holds no reset", false),
+      );
+    },
+  );
 }

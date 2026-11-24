@@ -564,6 +564,12 @@ abstract interface class ServerApi {
   /// `machine.measureDisk()`.
   Future<void> measureDisk();
 
+  /// `machine.readProviders()`.
+  Future<void> readProviders();
+
+  /// `machine.resetCodex()`.
+  Future<void> resetCodex();
+
   /// `calls.watch(place)`: each call made while the app watches, routed by
   /// where [place] says it is.
   Stream<wire.CallEvent> watchCalls(Stream<wire.AppPlace> place);
@@ -1337,6 +1343,12 @@ class ClientApi implements ServerApi {
 
   @override
   Future<void> measureDisk() => client.machine.measureDisk();
+
+  @override
+  Future<void> readProviders() => client.machine.readProviders();
+
+  @override
+  Future<void> resetCodex() => client.machine.resetCodex();
 
   @override
   Stream<wire.CallEvent> watchCalls(Stream<wire.AppPlace> place) =>

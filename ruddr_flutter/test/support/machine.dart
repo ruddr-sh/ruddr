@@ -3,8 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/phone/machine_foot.dart';
+import 'package:ruddr_flutter/src/shell/bar_panel.dart';
 import 'package:ruddr_flutter/src/shell/machine_panel.dart';
+import 'package:ruddr_flutter/src/shell/providers_panel.dart';
 import 'package:ruddr_flutter/src/shell/status_bar.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart' show TabMark;
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/hold_button.dart';
@@ -16,8 +19,8 @@ import 'machine_fixtures.dart';
 import 'motion.dart';
 import 'phone.dart';
 
-// The status bar, the Machine panel and the phone's foot, as their tests
-// open them and read them.
+// The status bar, its Providers and Machine panels and the phone's foot, as
+// their tests open them and read them.
 
 /// Starts the app on [backend] in a desktop window the size of the shell
 /// page's, or [window], at the time its figures were read, and lets the
@@ -75,6 +78,80 @@ final machinePanel = find.byType(MachinePanel);
 Finder inMachinePanel(Finder finder) =>
     find.descendant(of: machinePanel, matching: finder);
 
+/// The Providers panel, over the status bar or in the phone's sheet.
+final providersPanel = find.byType(ProvidersPanel);
+
+/// What [finder] finds in the Providers panel.
+Finder inProvidersPanel(Finder finder) =>
+    find.descendant(of: providersPanel, matching: finder);
+
+/// The words the Providers panel reads, in reading order, from its head.
+List<String> providersWords(WidgetTester tester) =>
+    wordsIn(tester, providersPanel);
+
+/// The bar in the Providers panel nearest [label]'s line, as a window's
+/// figure.
+Finder barBeside(WidgetTester tester, String label) {
+  final line = tester.getRect(inProvidersPanel(find.text(label))).center.dy;
+  double away(Element bar) =>
+      (tester
+                  .getRect(find.byElementPredicate((each) => each == bar))
+                  .center
+                  .dy -
+              line)
+          .abs();
+  final nearest = inProvidersPanel(
+    find.byType(MachineBar),
+  ).evaluate().reduce((a, b) => away(a) <= away(b) ? a : b);
+  return find.byElementPredicate((each) => each == nearest);
+}
+
+/// The pace mark on [bar], a window's bar in Providers: the ink's mark
+/// standing over and under it.
+Finder paceMarkOn(WidgetTester tester, Finder bar) {
+  final ink = Palette.of(tester.element(bar)).ink;
+  return find.descendant(
+    of: bar,
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is DecoratedBox &&
+          widget.decoration is BoxDecoration &&
+          (widget.decoration as BoxDecoration).color == ink,
+    ),
+  );
+}
+
+/// The marks of the status bar's figures that stand on their ground with
+/// the pointer away, as one whose panel shows does, from the bar's left
+/// end.
+List<GlyphData> litOnBar(WidgetTester tester) {
+  final raised = Palette.of(tester.element(statusBar)).hoverRaised;
+  return [
+    for (final ground
+        in find
+            .descendant(
+              of: statusBar,
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is DecoratedBox &&
+                    widget.decoration is BoxDecoration &&
+                    (widget.decoration as BoxDecoration).color == raised,
+              ),
+            )
+            .evaluate())
+      if (ground.findAncestorWidgetOfExactType<BarPanel>() == null &&
+          ground.findAncestorWidgetOfExactType<HoldButton>() == null)
+        for (final glyph
+            in find
+                .descendant(
+                  of: find.byElementPredicate((each) => each == ground),
+                  matching: find.byType(Glyph),
+                )
+                .evaluate())
+          (glyph.widget as Glyph).data,
+  ];
+}
+
 /// The machine's line at Home's foot.
 final machineFoot = find.byType(MachineFoot);
 
@@ -108,8 +185,8 @@ List<String> _machineWords(WidgetTester tester, Finder finder) => [
         words,
 ];
 
-/// Clicks [finder] in the status bar, and lets the Machine panel it opens
-/// grow to its end.
+/// Clicks [finder] in the status bar, and lets the panel it opens, Machine
+/// or Providers, grow to its end.
 Future<void> openMachinePanel(WidgetTester tester, Finder finder) async {
   await tester.tap(onBar(finder));
   await tester.pump();
@@ -117,20 +194,34 @@ Future<void> openMachinePanel(WidgetTester tester, Finder finder) async {
   await tester.pump();
 }
 
-/// [glyph]'s figure in the status bar itself, outside the Machine panel
-/// over it, whose tiles draw the same marks.
+/// Clicks [vendor]'s figure in the status bar, and lets Providers grow to
+/// its end.
+Future<void> openProvidersPanel(WidgetTester tester, GlyphData vendor) =>
+    openMachinePanel(tester, barFigure(vendor));
+
+/// [glyph]'s figure in the status bar itself, outside the panels over it,
+/// whose tiles and vendors draw the same marks.
 Finder barFigure(GlyphData glyph) => find.byElementPredicate(
   (element) =>
       element.widget is Glyph &&
       (element.widget as Glyph).data == glyph &&
       element.findAncestorWidgetOfExactType<StatusBar>() != null &&
-      element.findAncestorWidgetOfExactType<MachinePanel>() == null,
+      element.findAncestorWidgetOfExactType<BarPanel>() == null,
 );
 
-/// Taps Home's foot, and lets the Machine panel's sheet it opens rise to
-/// its end.
+/// Taps the machine's half of Home's foot, at RAM, and lets the Machine
+/// panel's sheet it opens rise to its end.
 Future<void> openMachineSheet(WidgetTester tester) async {
-  await tester.tap(machineFoot);
+  await tester.tap(onFoot(findGlyph(Glyphs.ram)));
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
+
+/// Taps the vendors' half of Home's foot, at Claude's mark, and lets the
+/// Providers panel's sheet it opens rise to its end.
+Future<void> openProvidersSheet(WidgetTester tester) async {
+  await tester.tap(onFoot(findGlyph(Glyphs.claude)));
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();
@@ -160,4 +251,20 @@ Future<void> tapInMachine(WidgetTester tester, Finder finder) async {
 List<String> machineWordsBetween(WidgetTester tester, String from, String to) {
   final words = panelWords(tester);
   return words.sublist(words.indexOf(from), words.indexOf(to));
+}
+
+/// The words the Machine panel reads from [from] to its end.
+List<String> machineWordsFrom(WidgetTester tester, String from) {
+  final words = panelWords(tester);
+  return words.sublist(words.indexOf(from));
+}
+
+/// Clicks [finder] in the Providers panel, as Reset now, or in what it
+/// opened, as its confirm, and lets what it opens or closes come to its
+/// end.
+Future<void> tapInProviders(WidgetTester tester, Finder finder) async {
+  await tester.tap(finder);
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
 }

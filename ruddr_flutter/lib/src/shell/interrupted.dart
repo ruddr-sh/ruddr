@@ -118,20 +118,6 @@ String _hoursOf(Interruption interruption, DateTime? until) {
   return '$whole ${whole == 1 ? 'hour' : 'hours'}';
 }
 
-/// When a next try is, at [now]: its time on its day, "17:42"; within the
-/// week, its weekday too, "Fri 00:10"; and later, its date, "Nov 28 00:10".
-String tryLabel(DateTime at, DateTime now) {
-  final day = at.toLocal();
-  String two(int n) => n.toString().padLeft(2, '0');
-  final time = '${two(day.hour)}:${two(day.minute)}';
-  final days = daysUntil(at, now);
-  if (days <= 0) return time;
-  if (days < 7) return '${_weekdays[day.weekday - 1]} $time';
-  return '${dayLabel(at, now)} $time';
-}
-
-const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
 /// [n] as an ordinal: 2nd, 3rd, 4th, 11th, 21st.
 String ordinal(int n) {
   final teen = n % 100 >= 11 && n % 100 <= 13;

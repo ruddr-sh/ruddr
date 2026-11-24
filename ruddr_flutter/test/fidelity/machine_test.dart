@@ -12,6 +12,7 @@ import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
+import '../support/threads.dart' show restOn;
 
 /// The shell page's chats with Search's thread, and [machine].
 FakeBackend pageBackend(Machine machine) => FakeBackend(
@@ -110,30 +111,30 @@ void main() {
   );
 
   testWidgets(
-    "Given the Machine panel open from Claude's figure over Search's chat drawing in the light theme, "
+    "Given the Providers panel open from Claude's figure over Search's chat drawing in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showSearchWithMachine(tester, MachinePage.drawn);
-      await openMachinePanel(tester, findGlyph(Glyphs.claude));
+      await openProvidersPanel(tester, Glyphs.claude);
 
-      final size = await captureWindow(tester, 'machine-panel-left.light');
+      final size = await captureWindow(tester, 'providers-panel.light');
 
       expect(size, desktopDrawing);
     },
   );
 
   testWidgets(
-    "Given the Machine panel open from Claude's figure over Search's chat drawing in the dark theme, "
+    "Given the Providers panel open from Claude's figure over Search's chat drawing in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await showSearchWithMachine(tester, MachinePage.drawn);
-      await openMachinePanel(tester, findGlyph(Glyphs.claude));
+      await openProvidersPanel(tester, Glyphs.claude);
 
-      final size = await captureWindow(tester, 'machine-panel-left.dark');
+      final size = await captureWindow(tester, 'providers-panel.dark');
 
       expect(size, desktopDrawing);
     },
@@ -429,6 +430,119 @@ void main() {
       await tapInMachine(tester, find.text('Disk'));
 
       final size = await captureWindow(tester, 'machine-page24-pdisk.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given This PC's Providers, as design page 24's #d-prov draws it, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showDesktop(
+        tester,
+        page24Backend(ProvidersDrawn.machine, MachineDrawn.pcDisk),
+      );
+      await openProvidersPanel(tester, Glyphs.claude);
+
+      final size = await captureWindow(tester, 'providers-page24.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given This PC's Providers, as design page 24's #d-prov draws it, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showDesktop(
+        tester,
+        page24Backend(ProvidersDrawn.machine, MachineDrawn.pcDisk),
+      );
+      await openProvidersPanel(tester, Glyphs.claude);
+
+      final size = await captureWindow(tester, 'providers-page24.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given This PC's Providers with the pointer on Codex's week's pace mark, as design page 24's #d-pace draws it, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showDesktop(
+        tester,
+        page24Backend(ProvidersDrawn.machine, MachineDrawn.pcDisk),
+      );
+      await openProvidersPanel(tester, Glyphs.claude);
+      await restOn(tester, paceMarkOn(tester, barBeside(tester, '68% left')));
+
+      final size = await captureWindow(tester, 'providers-page24-pace.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given This PC's Providers with Reset now's confirm open, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showDesktop(
+        tester,
+        page24Backend(ProvidersDrawn.machine, MachineDrawn.pcDisk),
+      );
+      await openProvidersPanel(tester, Glyphs.claude);
+      await tapInProviders(tester, inProvidersPanel(find.text('Reset now')));
+
+      final size = await captureWindow(
+        tester,
+        'providers-page24-confirm.light',
+      );
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given This PC's Providers sheet, as design page 24's #p-pprov draws it, in the light theme, "
+    'when the window is captured, '
+    "then the capture is the size of a phone drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showPhone(
+        tester,
+        page24Backend(ProvidersDrawn.machine, MachineDrawn.pcDisk),
+      );
+      await openProvidersSheet(tester);
+
+      final size = await captureWindow(tester, 'providers-page24-pprov.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given This PC's Providers sheet, as design page 24's #p-pprov draws it, in the dark theme, "
+    'when the window is captured, '
+    "then the capture is the size of a phone drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showPhone(
+        tester,
+        page24Backend(ProvidersDrawn.machine, MachineDrawn.pcDisk),
+      );
+      await openProvidersSheet(tester);
+
+      final size = await captureWindow(tester, 'providers-page24-pprov.dark');
 
       expect(size, phoneDrawing);
     },

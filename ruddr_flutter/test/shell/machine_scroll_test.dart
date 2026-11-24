@@ -50,8 +50,8 @@ double gapUnderBracket(WidgetTester tester, String label) =>
 const drawnGap = 2.0;
 
 void main() {
-  group('Given This PC on design page 24 in a window 1280 by 560, '
-      'too short for all its rows under Machine\'s tiles and bar,', () {
+  group('Given This PC on design page 24 in a window 1280 by 480, '
+      "and its rows taller than the room under Machine's tiles and bar,", () {
     late FakeBackend backend;
 
     setUp(() {
@@ -65,15 +65,14 @@ void main() {
 
     testWidgets(
       'when you click RAM and turn the wheel down over its rows, '
-      "then the rows move up under the tiles, Where it's held, the bar and Remaining, which keep their place.",
+      "then the rows move up under the tiles, Where it's held and the bar, which keep their place.",
       (tester) async {
-        await showDesktop(tester, backend, window: const Size(1280, 560));
+        await showDesktop(tester, backend, window: const Size(1280, 480));
         await openMachinePanel(tester, findGlyph(Glyphs.ram));
         final still = [
           find.text('Memory'),
           find.text("Where it's held"),
           find.byType(MachineBigBar),
-          find.text('REMAINING'),
         ];
         final stood = placesInPanel(tester, still);
         final row = inPanel(tester, find.text('Server and hc')).top;
@@ -87,7 +86,7 @@ void main() {
 
     testWidgets('when you click RAM, '
         'then Machine draws no scrollbar.', (tester) async {
-      await showDesktop(tester, backend, window: const Size(1280, 560));
+      await showDesktop(tester, backend, window: const Size(1280, 480));
 
       await openMachinePanel(tester, findGlyph(Glyphs.ram));
 
@@ -98,7 +97,7 @@ void main() {
       'when you click Disk, herdr and Worktrees, and turn the wheel down over its rows, '
       'then they move up under ‹, herdr and its total, which keep their place.',
       (tester) async {
-        await showDesktop(tester, backend, window: const Size(1280, 560));
+        await showDesktop(tester, backend, window: const Size(1280, 480));
         await openMachinePanel(tester, findGlyph(Glyphs.disk));
         await tapInMachine(tester, find.text('herdr'));
         await tapInMachine(tester, find.text('Worktrees'));

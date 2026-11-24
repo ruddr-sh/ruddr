@@ -19,6 +19,7 @@ import 'interrupted.dart';
 import 'machine_state.dart';
 import 'out_of_reach.dart';
 import 'pause_all.dart';
+import 'providers_panel.dart';
 import 'quick_note.dart';
 import 'time.dart';
 import 'window_frame.dart';
@@ -34,8 +35,10 @@ import 'window_keys.dart' show Keys;
 /// the desktop the note button before them, past a line ([QuickNoteCorner]).
 /// A figure the
 /// server doesn't have reads –. A new reading changes the figures where
-/// they are, with no motion (motion.md, *Nothing else moves*), and a figure
-/// opens the Machine panel over its own end of the bar, above it.
+/// they are, with no motion (motion.md, *Nothing else moves*). A vendor's
+/// figure opens Providers over the bar's left end, and the machine's open
+/// Machine over its right (machine.md, *Two panels*), above it, the figure
+/// whose panel shows lit.
 ///
 /// While the server can't be reached, it is painted in the warning's tint,
 /// and at its start "Can't reach the server", since when and when it tries
@@ -65,12 +68,25 @@ class StatusBar extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => nextResetChange(machine, now),
     );
-    // Each end opens the panel over itself: its control spans the bar's
+    // Each end opens its panel over itself: its control spans the bar's
     // height, from the window's edge, so the panel stands where the
-    // drawing's does.
+    // drawing's does. One rule for the whole bar (A125): the figure whose
+    // panel shows is lit; another figure of the same end moves the panel to
+    // itself, which stays open, and the lit one closes it. Providers shows
+    // both vendors, so only its light moves; Machine shows the lit figure's
+    // tile (L200).
+    final providersFrom = useState<AgentKind?>(null);
+    void Function() shows(AgentKind vendor, VoidCallback toggle) => () {
+      final lit = providersFrom.value;
+      providersFrom.value = vendor;
+      if (lit == null || lit == vendor) toggle();
+    };
     final vendorsEnd = Popover(
       over: true,
       overLeft: true,
+      onOpen: (open) {
+        if (!open) providersFrom.value = null;
+      },
       anchor: (context, toggle) => Padding(
         padding: const EdgeInsets.only(left: 10),
         child: Row(
@@ -82,12 +98,13 @@ class StatusBar extends HookConsumerWidget {
                 vendor: vendor,
                 machine: machine,
                 now: now,
-                onTap: toggle,
+                on: providersFrom.value == vendor,
+                onTap: shows(vendor, toggle),
               ),
           ],
         ),
       ),
-      panel: (context, close) => MachinePanel(onClose: close, left: true),
+      panel: (context, close) => ProvidersPanel(onClose: close),
     );
     // app.css's `.sb-sep`.
     final line = Center(
@@ -103,7 +120,9 @@ class StatusBar extends HookConsumerWidget {
     // that opened it (machine.md, *Two panels*). Open on another tile, a
     // figure swaps it to its own and leaves it open; on its own, it closes
     // it (L200).
-    final machineOpen = useRef(false);
+    final machineOpen = useState(false);
+    final tile = ref.watch(machineTileProvider);
+    bool lit(MachineTile figure) => machineOpen.value && tile == figure;
     void Function() opens(MachineTile tile, VoidCallback toggle) => () {
       final shown = machineOpen.value ? ref.read(machineTileProvider) : null;
       ref.read(machineTileProvider.notifier).pick(tile);
@@ -125,18 +144,21 @@ class StatusBar extends HookConsumerWidget {
                 glyph: Glyphs.cpu,
                 figure: cpuOf(machine),
                 tip: cpuTip(machine),
+                on: lit(MachineTile.cpu),
                 onTap: opens(MachineTile.cpu, toggle),
               ),
               _MachineItem(
                 glyph: Glyphs.ram,
                 figure: ramOf(machine),
                 tip: ramTip(machine),
+                on: lit(MachineTile.memory),
                 onTap: opens(MachineTile.memory, toggle),
               ),
               _MachineItem(
                 glyph: Glyphs.disk,
                 figure: diskOf(machine),
                 tip: diskTip(machine),
+                on: lit(MachineTile.disk),
                 onTap: opens(MachineTile.disk, toggle),
               ),
             ],
@@ -228,23 +250,26 @@ GlyphData markOf(AgentKind vendor) => switch (vendor) {
 };
 
 /// One of the machine's figures in the bar: its icon, how much is in use,
-/// and its mini bar of it.
+/// and its mini bar of it; lit ([on]) while Machine shows its tile.
 class _MachineItem extends StatelessWidget {
   const _MachineItem({
     required this.glyph,
     required this.figure,
     required this.tip,
+    required this.on,
     required this.onTap,
   });
 
   final GlyphData glyph;
   final Figure figure;
   final String tip;
+  final bool on;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => _Item(
     tip: tip,
+    on: on,
     onTap: onTap,
     children: [
       Glyph(glyph, size: _Item.glyph, color: Palette.of(context).ink2),
@@ -256,18 +281,21 @@ class _MachineItem extends StatelessWidget {
 
 /// A vendor's remaining in the bar, as Orca shows it: its mark, a mini bar
 /// of its week left, that share and the time to its reset, then each
-/// model's own window after a dot, its share and its name.
+/// model's own window after a dot, its share and its name; lit ([on])
+/// while Providers shows from it.
 class _VendorItem extends StatelessWidget {
   const _VendorItem({
     required this.vendor,
     required this.machine,
     required this.now,
+    required this.on,
     required this.onTap,
   });
 
   final AgentKind vendor;
   final Machine machine;
   final DateTime now;
+  final bool on;
   final VoidCallback onTap;
 
   @override
@@ -276,6 +304,7 @@ class _VendorItem extends StatelessWidget {
     final left = leftOf(week);
     return _Item(
       tip: vendorTip(machine, vendor, now),
+      on: on,
       onTap: onTap,
       children: [
         Glyph(
@@ -298,9 +327,9 @@ class _VendorItem extends StatelessWidget {
 }
 
 /// What a figure of the bar is drawn on (app.css's `.sb-it`): on no ground
-/// until hovered, its tip saying what it reads, and a click on it opening
-/// the Machine panel; or the note button (design page 20's `.sb-it.nb`), on
-/// its ground while its dialog is open ([on]), its tip naming its [keys].
+/// until hovered, or while what it opened shows ([on]), as its panel or
+/// the note button's dialog (design page 20's `.sb-it.nb`); its tip saying
+/// what it reads, or naming its [keys].
 class _Item extends HookWidget {
   const _Item({
     required this.tip,

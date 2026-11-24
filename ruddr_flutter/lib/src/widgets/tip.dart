@@ -53,6 +53,7 @@ class Tip extends StatelessWidget {
     required this.tip,
     this.keys,
     this.excludeFromSemantics = false,
+    this.above = false,
     required this.child,
   });
 
@@ -61,6 +62,11 @@ class Tip extends StatelessWidget {
 
   /// Whether screen readers leave it out, as where the control says it.
   final bool excludeFromSemantics;
+
+  /// Whether it stands over the control where there's room, rather than
+  /// under it, as a window's pace mark's stands over its bar (design page
+  /// 24's `.ptip`).
+  final bool above;
 
   final Widget child;
 
@@ -72,6 +78,7 @@ class Tip extends StatelessWidget {
       return Tooltip(
         message: tip,
         excludeFromSemantics: excludeFromSemantics,
+        preferBelow: above ? false : null,
         child: child,
       );
     }
@@ -105,6 +112,7 @@ class Tip extends StatelessWidget {
         boxShadow: palette.shadow2,
       ),
       excludeFromSemantics: excludeFromSemantics,
+      preferBelow: above ? false : null,
       child: child,
     );
   }

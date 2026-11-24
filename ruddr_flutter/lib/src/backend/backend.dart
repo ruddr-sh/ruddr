@@ -898,6 +898,16 @@ abstract interface class Backend {
   /// Measures the disk now, as ↻ asks: the reading comes on [watchDisk].
   Future<void> measureDisk();
 
+  /// Reads each vendor's account now, as Providers opens (S145): what it
+  /// reads comes on [watchMachine].
+  Future<void> readProviders();
+
+  /// Reset now (S145; machine.md, *Providers*): Codex uses one of its
+  /// account's resets and its windows start over, the account then read
+  /// again, as [watchMachine] tells. One the server refuses, as with no
+  /// reset left, is [Refused].
+  Future<void> resetCodex();
+
   /// Each call made while the app watches (SPEC §24; calls.md), from
   /// [places], where the app is: it sends one at once, at each change and
   /// every 60 s, and the server routes each call by every app's. There's no

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -114,6 +116,90 @@ List<UsageWindow> modelsOf(Machine machine, AgentKind vendor) => [
     if (window.vendor == vendor && window.kind == UsageWindowKind.model) window,
 ];
 
+/// What the server last heard of [vendor], if it heard anything.
+ProviderReading? providerOf(Machine machine, AgentKind vendor) =>
+    machine.providers.where((reading) => reading.vendor == vendor).firstOrNull;
+
+/// [vendor]'s windows as Providers lists them (machine.md, *Providers*):
+/// its five hours when it has one, its week whether or not it was read,
+/// then its models' own, each with its name.
+List<(String, UsageWindow?)> windowsOf(Machine machine, AgentKind vendor) => [
+  if (fiveHoursOf(machine, vendor) case final hours?) ('5 h', hours),
+  ('Week', weekOf(machine, vendor)),
+  for (final model in modelsOf(machine, vendor)) (model.name!, model),
+];
+
+/// Where [window]'s pace mark stands on its bar at [now] (machine/p5 A):
+/// at the share of its time still to run, from its length and its reset;
+/// none without either, or once past its reset.
+double? paceOf(UsageWindow window, DateTime now) {
+  final (minutes, resetsAt) = (window.minutes, window.resetsAt);
+  if (minutes == null || minutes <= 0 || resetsAt == null) return null;
+  final left =
+      resetsAt.difference(now).inMicroseconds /
+      Duration(minutes: minutes).inMicroseconds;
+  if (left <= 0) return null;
+  return math.min(left, 1.0);
+}
+
+/// When [window] runs out at the pace it has kept, or null when it lasts
+/// past its reset, or nothing tells. The run-out time is a straight line
+/// from what's used over the time gone: by its reading, at [now] when the
+/// server didn't say when, the window had run from its start and used its
+/// share, so it uses the rest at that rate and runs out once the time gone
+/// is 100 over that share of what it was then.
+DateTime? runOutOf(UsageWindow window, DateTime now) {
+  final (minutes, resetsAt) = (window.minutes, window.resetsAt);
+  if (minutes == null || minutes <= 0 || resetsAt == null) return null;
+  final start = resetsAt.subtract(Duration(minutes: minutes));
+  final gone = (window.readAt ?? now).difference(start);
+  final used = window.usedPercent;
+  if (gone <= Duration.zero || used <= 0) return null;
+  final out = start.add(gone * (100 / used));
+  return out.isBefore(resetsAt) ? out : null;
+}
+
+/// What resting on [window]'s pace mark says at [now] (machine/p5 A): when
+/// it runs out at this pace, and how long before its reset, as "At this
+/// pace it runs out Sun 05:00, 5 days before it resets"; or that it lasts
+/// past its reset. None where it has no mark.
+String? paceTip(UsageWindow window, DateTime now) {
+  if (paceOf(window, now) == null) return null;
+  final out = runOutOf(window, now);
+  if (out == null) return 'At this pace it lasts past its reset';
+  return 'At this pace it runs out ${tryLabel(out, now)}, '
+      '${gapLabel(window.resetsAt!.difference(out))} before it resets';
+}
+
+/// What the phone's line under [window]'s bar adds at [now] when it would
+/// run out before its reset (machine.md, *Providers*), as "at this pace,
+/// out Sun 05:00"; none while it lasts, or has no mark.
+String? paceLine(UsageWindow window, DateTime now) {
+  if (paceOf(window, now) == null) return null;
+  final out = runOutOf(window, now);
+  return out == null ? null : 'at this pace, out ${tryLabel(out, now)}';
+}
+
+/// [span] in its largest unit, rounded: days from a day, hours from an
+/// hour, else minutes, at least one, as "5 days" or "1 hour".
+String gapLabel(Duration span) {
+  String count(int count, String unit) =>
+      '$count $unit${count == 1 ? '' : 's'}';
+  const minute = Duration.microsecondsPerMinute;
+  final minutes = span.inMicroseconds / minute;
+  if (minutes >= _day) return count((minutes / _day).round(), 'day');
+  if (minutes >= 60) return count((minutes / 60).round(), 'hour');
+  return count(math.max(1, minutes.round()), 'minute');
+}
+
+/// What Providers says of when [vendor] was read at [now], as "read 2 min
+/// ago"; "no reading yet" before it was.
+String readLabel(Machine machine, AgentKind vendor, DateTime now) =>
+    switch (providerOf(machine, vendor)?.readAt) {
+      final at? => 'read ${spanLabel(now.difference(at))} ago',
+      null => 'no reading yet',
+    };
+
 /// [vendor]'s five hours, if it was read.
 UsageWindow? fiveHoursOf(Machine machine, AgentKind vendor) => machine.remaining
     .where(
@@ -188,7 +274,8 @@ double? vmShareOf(Machine machine, MachineTile tile) {
 
 /// The tile picked last while the app runs (A126): the one whose figure on
 /// the status bar opened Machine, or the one you picked in it; CPU at
-/// first. The phone's foot, one figure for all, opens on it.
+/// first. The machine's half of the phone's foot, one figure for all three,
+/// opens on it.
 final machineTileProvider = NotifierProvider<MachineTilePick, MachineTile>(
   MachineTilePick.new,
 );
@@ -199,6 +286,41 @@ class MachineTilePick extends Notifier<MachineTile> {
   MachineTile build() => MachineTile.cpu;
 
   void pick(MachineTile tile) => state = tile;
+}
+
+/// Where Reset now stands on this device while the app runs (machine/p4
+/// A): under way from your confirm until the server answers, whether
+/// Providers stays open or not, or what kept the last one from resetting,
+/// until Reset now is pressed again. The new count comes with the machine's
+/// reading.
+typedef CodexResetting = ({bool underWay, Object? failure});
+
+/// Reset now as this device asked it ([CodexResetting]), outliving the
+/// panel, so that Providers opened again while a reset is under way says
+/// so and offers no second one.
+final codexResetProvider = NotifierProvider<CodexReset, CodexResetting>(
+  CodexReset.new,
+);
+
+/// Keeps Reset now as this device asked it ([codexResetProvider]).
+class CodexReset extends Notifier<CodexResetting> {
+  @override
+  CodexResetting build() => (underWay: false, failure: null);
+
+  /// Reset now, confirmed: Codex resets its windows, unless a reset is under
+  /// way already, beside which it would spend a second of the account's
+  /// resets.
+  Future<void> reset() async {
+    if (state.underWay) return;
+    state = (underWay: true, failure: null);
+    Object? failure;
+    try {
+      await ref.read(backendProvider).resetCodex();
+    } catch (error) {
+      failure = error;
+    }
+    if (ref.mounted) state = (underWay: false, failure: failure);
+  }
 }
 
 /// Where the disk goes, by project (S144), watched while Machine shows,

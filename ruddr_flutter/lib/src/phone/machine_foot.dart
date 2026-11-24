@@ -9,6 +9,7 @@ import '../shell/machine_panel.dart';
 import '../shell/machine_state.dart';
 import '../shell/out_of_reach.dart';
 import '../shell/pause_all.dart';
+import '../shell/providers_panel.dart';
 import '../shell/status_bar.dart';
 import '../shell/time.dart';
 import '../theme/palette.dart';
@@ -25,10 +26,11 @@ import '../widgets/whole_pixels.dart';
 /// *The status bar*): the status bar's line, shorter, under a rule, in its
 /// order. Each vendor's week left behind its own mark, then CPU, RAM and
 /// Disk as icons with how much is in use, plain, and – for a figure the
-/// server doesn't have.
-/// A tap opens the Machine panel as a sheet, where the resets and the
-/// models' own windows are, and Pause all at its foot (phone.md, *Pause all
-/// leaves Home's foot*; L129): the foot keeps the machine's line alone. While
+/// server doesn't have. Its two halves each open their panel as a sheet
+/// (machine.md, *Two panels*): the vendors Providers, where the resets and
+/// the models' own windows are, and the machine's Machine, with Pause all
+/// at its foot (phone.md, *Pause all leaves Home's foot*; L129): the foot
+/// keeps the machine's line alone. While
 /// Pause all pauses, holds or resumes, what the bar says of it takes a line
 /// of its own over them, opening and folding there (the owner's answer on
 /// A86, 1). So do the agents interrupted, and the next try (S146), a tap on
@@ -67,95 +69,128 @@ class MachineFoot extends ConsumerWidget {
   }
 }
 
-/// The foot's machine line, which opens the Machine panel's sheet, with
-/// Pause all at its foot ([_MachineHold]).
+/// The foot's machine line (the machine page's `.ph-stat`): its two halves,
+/// the vendors' and the machine's past a line between them, each opening
+/// its own panel's sheet, Providers or Machine, with Pause all at
+/// Machine's foot ([_MachineHold]).
 class _Figures extends ConsumerWidget {
   const _Figures({required this.pulls});
 
   final PauseAllPulls pulls;
 
+  /// The room at the line's ends, which each half takes its taps in, and
+  /// between a half's figures.
+  static const _side = 14.0;
+  static const _gap = 12.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final machine = ref.watch(machineProvider).value ?? const Machine();
-    final figures = [
-      for (final vendor in vendors)
-        (markOf(vendor), vendor.label, leftOf(weekOf(machine, vendor))),
-      null,
-      (Glyphs.cpu, 'CPU', cpuOf(machine)),
-      (Glyphs.ram, 'RAM', ramOf(machine)),
-      (Glyphs.disk, 'Disk', diskOf(machine)),
-    ];
-    return Popover(
+    Widget half({
+      required String label,
+      required List<(GlyphData, String, Figure)> figures,
+      required EdgeInsets room,
+      required Widget Function(BuildContext context, VoidCallback close) panel,
+    }) => Popover(
       anchor: (context, toggle) => Semantics(
         button: true,
-        label: 'Machine',
+        label: label,
         value: [
-          for (final figure in figures)
-            if (figure case (_, final name, final figure))
-              '$name ${figure.label}',
+          for (final (_, name, figure) in figures) '$name ${figure.label}',
         ].join(', '),
         onTap: toggle,
         excludeSemantics: true,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: toggle,
-          child: Container(
-            height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(Radii.card),
-            ),
-            // Spread over the box, or on a phone too narrow for them, as
-            // small as they must be to stay whole.
-            child: LayoutBuilder(
-              builder: (context, room) => FittedBox(
-                fit: BoxFit.scaleDown,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minWidth: room.maxWidth),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Padding(
+            padding: room,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: _gap,
+              children: [
+                for (final (glyph, _, figure) in figures)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 5,
                     children: [
-                      for (final figure in figures)
-                        switch (figure) {
-                          (final glyph, _, final figure) => Row(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: 5,
-                            children: [
-                              Glyph(glyph, size: 14, color: palette.ink3),
-                              Text(
-                                figure.label,
-                                style: TextStyle(
-                                  fontFamily: Fonts.mono,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w500,
-                                  height: 1,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                  color: palette.ink2,
-                                ),
-                              ),
-                            ],
-                          ),
-                          null => SizedBox(
-                            width: 1,
-                            height: 14,
-                            child: ColoredBox(color: palette.line2),
-                          ),
-                        },
+                      Glyph(glyph, size: 14, color: palette.ink3),
+                      Text(
+                        figure.label,
+                        style: TextStyle(
+                          fontFamily: Fonts.mono,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          height: 1,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: palette.ink2,
+                        ),
+                      ),
                     ],
                   ),
-                ),
-              ),
+              ],
             ),
           ),
         ),
       ),
+      panel: panel,
+    );
+    final providers = half(
+      label: 'Providers',
+      figures: [
+        for (final vendor in vendors)
+          (markOf(vendor), vendor.label, leftOf(weekOf(machine, vendor))),
+      ],
+      room: const EdgeInsets.only(left: _side),
+      panel: (context, close) => ProvidersPanel(onClose: close),
+    );
+    final figures = half(
+      label: 'Machine',
+      figures: [
+        (Glyphs.cpu, 'CPU', cpuOf(machine)),
+        (Glyphs.ram, 'RAM', ramOf(machine)),
+        (Glyphs.disk, 'Disk', diskOf(machine)),
+      ],
+      room: const EdgeInsets.only(right: _side),
       panel: (context, close) => MachinePanel(
         onClose: close,
         foot: _MachineHold(pulls: pulls, close: close),
+      ),
+    );
+    return Container(
+      height: 40,
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(Radii.card),
+      ),
+      // Its halves at its ends, the line midway between them, or on a
+      // phone too narrow for them, as small as they must be to stay whole.
+      child: LayoutBuilder(
+        builder: (context, room) => FittedBox(
+          fit: BoxFit.scaleDown,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: room.maxWidth),
+            child: SizedBox(
+              height: room.maxHeight,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  providers,
+                  Center(
+                    child: SizedBox(
+                      width: 1,
+                      height: 14,
+                      child: ColoredBox(color: palette.line2),
+                    ),
+                  ),
+                  figures,
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

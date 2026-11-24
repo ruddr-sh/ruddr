@@ -1057,8 +1057,9 @@ StateEntry? stateEntryOf(wire.StateEntry entry) {
   );
 }
 
-/// [machine] as the status bar and the Machine panel show it (SPEC §23),
-/// each of its windows as [usageWindowOf] reads it.
+/// [machine] as the status bar and its panels show it (SPEC §23), each of
+/// its windows as [usageWindowOf] reads it, and what the server heard of
+/// each vendor it knows (S145).
 Machine machineOf(wire.Machine machine) => Machine(
   cpu: machine.cpu,
   ramTotal: machine.ramTotal,
@@ -1070,6 +1071,10 @@ Machine machineOf(wire.Machine machine) => Machine(
   remaining: List.unmodifiable([
     for (final window in machine.remaining ?? const <wire.UsageWindow>[])
       ?usageWindowOf(window),
+  ]),
+  providers: List.unmodifiable([
+    for (final reading in machine.providers ?? const <wire.ProviderReading>[])
+      ?providerReadingOf(reading),
   ]),
   host: machine.host,
   os: machine.os,
@@ -1147,6 +1152,23 @@ DiskReading diskReadingOf(wire.DiskReading disk) => DiskReading(
   other: disk.other,
 );
 
+/// [reading] as Providers shows it, or null for a vendor the app doesn't
+/// know (SPEC §12.1).
+ProviderReading? providerReadingOf(wire.ProviderReading reading) =>
+    switch (reading.vendor) {
+      wire.AgentKind.claude => ProviderReading(
+        vendor: AgentKind.claude,
+        readAt: reading.readAt,
+        resetsLeft: reading.resetsLeft,
+      ),
+      wire.AgentKind.codex => ProviderReading(
+        vendor: AgentKind.codex,
+        readAt: reading.readAt,
+        resetsLeft: reading.resetsLeft,
+      ),
+      wire.AgentKind.unknown || null => null,
+    };
+
 /// [window] as the window shows it, or null for one it can't: a vendor or a
 /// kind it doesn't know, no share, or a model's window with no name.
 UsageWindow? usageWindowOf(wire.UsageWindow window) {
@@ -1170,6 +1192,8 @@ UsageWindow? usageWindowOf(wire.UsageWindow window) {
     usedPercent: used,
     name: window.name,
     resetsAt: window.resetsAt,
+    minutes: window.minutes,
+    readAt: window.readAt,
   );
 }
 

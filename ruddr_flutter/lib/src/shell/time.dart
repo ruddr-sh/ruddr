@@ -286,6 +286,21 @@ int daysUntil(DateTime at, DateTime now) {
   ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
 }
 
+/// When [at], a time to come, is at [now], as an interruption's next try
+/// and a window's run-out say it: its time on its day, "17:42"; within the
+/// week, its weekday too, "Fri 00:10"; and later, its date, "Nov 28 00:10".
+String tryLabel(DateTime at, DateTime now) {
+  final day = at.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  final time = '${two(day.hour)}:${two(day.minute)}';
+  final days = daysUntil(at, now);
+  if (days <= 0) return time;
+  if (days < 7) return '${_weekdays[day.weekday - 1]} $time';
+  return '${dayLabel(at, now)} $time';
+}
+
+const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
 /// What a chat's thread ends with from 15 days before Claude starts deleting
 /// its history at [at] (SPEC §9.1): "Claude deletes this chat's history from
 /// Dec 2, in 12 days", then "in 1 day", and "today" on the day. Once the day

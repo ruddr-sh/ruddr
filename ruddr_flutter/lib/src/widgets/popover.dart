@@ -494,15 +494,21 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// floats too ([_within]): a tap on it is in each of them, so that none
   /// closes for it, as a menu's in New team's sheet doesn't close the
   /// sheet (A90).
-  Widget _owned(Widget panel) {
-    Widget owned = _Within(
+  Widget _owned(Widget panel) => _inWithin(
+    _Within(
       popovers: [..._within, this],
       child: SelectionContainer.disabled(child: panel),
-    );
+    ),
+  );
+
+  /// [child] inside each popover this one stands in ([_within]), so that a
+  /// tap on it closes none of them.
+  Widget _inWithin(Widget child) {
+    var inside = child;
     for (final popover in _within) {
-      owned = TapRegion(groupId: popover, child: owned);
+      inside = TapRegion(groupId: popover, child: inside);
     }
-    return owned;
+    return inside;
   }
 
   void _hide() {
@@ -635,6 +641,10 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// out, as the scrim fades in, and folding back into it. Laid out with the
   /// overlay, rather than from where the control is at each frame, so that
   /// nothing runs while it stands open.
+  ///
+  /// The scrim is the sheet's, so a click on it closes the sheet alone: for
+  /// each popover the sheet stands in, as Reset now's confirm in Providers
+  /// (A125), it is inside, as the sheet is ([_owned]).
   Widget _sheetOver(
     BuildContext context, {
     required Size window,
@@ -645,13 +655,15 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     return Stack(
       children: [
         Positioned.fill(
-          child: FadeTransition(
-            opacity: _growing,
-            child: PointerGate.around(
-              this.context,
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                child: ColoredBox(color: Palette.of(context).scrim),
+          child: _inWithin(
+            FadeTransition(
+              opacity: _growing,
+              child: PointerGate.around(
+                this.context,
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  child: ColoredBox(color: Palette.of(context).scrim),
+                ),
               ),
             ),
           ),

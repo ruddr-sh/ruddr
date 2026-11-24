@@ -2260,6 +2260,12 @@ final class ServerBackend implements Backend {
   @override
   Future<void> measureDisk() => _api.measureDisk();
 
+  @override
+  Future<void> readProviders() => _refusedIn(_api.readProviders);
+
+  @override
+  Future<void> resetCodex() => _refusedIn(_api.resetCodex);
+
   /// Each opening of `calls.watch` sends the newest of [places] at once,
   /// since the server routes each call by where the app is, then each place
   /// after it. A call of a kind the app doesn't know, or an event of one,

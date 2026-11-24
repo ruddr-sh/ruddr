@@ -6,7 +6,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
-import 'package:ruddr_flutter/src/shell/machine_panel.dart';
+import 'package:ruddr_flutter/src/shell/providers_panel.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/shell/stacked_bar.dart';
 import 'package:ruddr_flutter/src/shell/status_bar.dart';
@@ -28,6 +28,10 @@ import '../support/threads.dart' show iconNamed, restOn;
 /// The colour [text] is drawn in, in the Machine panel.
 Color? colourIn(WidgetTester tester, String text) =>
     tester.widget<Text>(inMachinePanel(find.text(text))).style?.color;
+
+/// The colour [text] is drawn in, in the Providers panel.
+Color? colourInProviders(WidgetTester tester, String text) =>
+    tester.widget<Text>(inProvidersPanel(find.text(text))).style?.color;
 
 /// The colour [text] is drawn in, in the status bar.
 Color? colourOnBar(WidgetTester tester, String text) =>
@@ -209,39 +213,134 @@ void main() {
 
     testWidgets(
       'when you click Codex, '
-      "then the Machine panel opens over the status bar's left end, above it and inside the window.",
+      "then the Providers panel opens over the status bar's left end, above it and inside the window.",
       (tester) async {
         await showDesktop(tester, backend);
 
-        await openMachinePanel(tester, findGlyph(Glyphs.codex));
+        await openProvidersPanel(tester, Glyphs.codex);
 
         final bar = tester.getRect(statusBar);
-        final panel = tester.getRect(machinePanel);
+        final panel = tester.getRect(providersPanel);
         expect(panel.bottom, lessThan(bar.top));
         expect(panel.left, bar.left);
         expect(
-          tester.getRect(inMachinePanel(find.text('Machine'))).left,
+          tester.getRect(inProvidersPanel(find.text('Providers'))).left,
           greaterThan(bar.left),
         );
         expect(
-          tester.getRect(inMachinePanel(findGlyph(Glyphs.x))).right,
+          tester.getRect(inProvidersPanel(findGlyph(Glyphs.x))).right,
           lessThan(bar.center.dx),
         );
       },
     );
 
-    testWidgets('when you click CPU and then Claude, '
-        "then the Machine panel stands over the status bar's left end alone.", (
+    testWidgets(
+      'when you click CPU and then Claude, '
+      "then the Providers panel stands over the status bar's left end alone, Claude's figure lit.",
+      (tester) async {
+        await showDesktop(tester, backend);
+        await openMachinePanel(tester, findGlyph(Glyphs.cpu));
+
+        await openProvidersPanel(tester, Glyphs.claude);
+        await tester.pump(motionLimit);
+
+        expect(
+          (
+            machine: tester.any(machinePanel),
+            providers: tester.getRect(providersPanel).left,
+          ),
+          (machine: false, providers: tester.getRect(statusBar).left),
+        );
+        expect(litOnBar(tester), [Glyphs.claude]);
+      },
+    );
+
+    testWidgets(
+      'when you click Claude and then CPU, '
+      "then the Machine panel stands over the status bar's right end alone, CPU's figure lit.",
+      (tester) async {
+        await showDesktop(tester, backend);
+        await openProvidersPanel(tester, Glyphs.claude);
+
+        await openMachinePanel(tester, findGlyph(Glyphs.cpu));
+        await tester.pump(motionLimit);
+
+        expect(
+          (
+            providers: tester.any(providersPanel),
+            machine: tester.getRect(machinePanel).right,
+          ),
+          (providers: false, machine: tester.getRect(statusBar).right),
+        );
+        expect(litOnBar(tester), [Glyphs.cpu]);
+      },
+    );
+
+    testWidgets(
+      'when you click Claude and then Codex, '
+      "then the Providers panel stays open, Codex's figure lit and Claude's no longer.",
+      (tester) async {
+        await showDesktop(tester, backend);
+        await openProvidersPanel(tester, Glyphs.claude);
+
+        await openProvidersPanel(tester, Glyphs.codex);
+
+        expect(providersPanel, findsOneWidget);
+        expect(litOnBar(tester), [Glyphs.codex]);
+      },
+    );
+
+    testWidgets(
+      'when you click Codex and then Claude, '
+      "then the Providers panel stays open, Claude's figure lit and Codex's no longer.",
+      (tester) async {
+        await showDesktop(tester, backend);
+        await openProvidersPanel(tester, Glyphs.codex);
+
+        await openProvidersPanel(tester, Glyphs.claude);
+
+        expect(providersPanel, findsOneWidget);
+        expect(litOnBar(tester), [Glyphs.claude]);
+      },
+    );
+
+    testWidgets('when you click Claude, then Codex, then Codex again, '
+        'then the Providers panel, open till then, closes, no figure lit.', (
       tester,
     ) async {
       await showDesktop(tester, backend);
+      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, Glyphs.codex);
+      final open = tester.any(providersPanel);
+
+      await openProvidersPanel(tester, Glyphs.codex);
+
+      expect((open, tester.any(providersPanel)), (true, false));
+      expect(litOnBar(tester), isEmpty);
+    });
+
+    testWidgets(
+      'when you click CPU and then RAM, '
+      "then the Machine panel stays open on Memory, RAM's figure lit and CPU's no longer.",
+      (tester) async {
+        await showDesktop(tester, backend);
+        await openMachinePanel(tester, findGlyph(Glyphs.cpu));
+
+        await openMachinePanel(tester, barFigure(Glyphs.ram));
+
+        expect(pickedTile(tester), 'Memory');
+        expect(litOnBar(tester), [Glyphs.ram]);
+      },
+    );
+
+    testWidgets('when you click CPU and then pick Disk in the Machine panel, '
+        "then Disk's figure is lit and CPU's no longer.", (tester) async {
+      await showDesktop(tester, backend);
       await openMachinePanel(tester, findGlyph(Glyphs.cpu));
 
-      await openMachinePanel(tester, findGlyph(Glyphs.claude));
-      await tester.pump(motionLimit);
+      await tapInMachine(tester, find.text('Disk'));
 
-      expect(machinePanel, findsOneWidget);
-      expect(tester.getRect(machinePanel).left, tester.getRect(statusBar).left);
+      expect(litOnBar(tester), [Glyphs.disk]);
     });
 
     testWidgets(
@@ -271,62 +370,83 @@ void main() {
     );
 
     testWidgets(
-      'when you click CPU, '
-      "then Remaining reads Claude's week, Fable's own and its five hours, then Codex's week, each with its share left and when it resets.",
+      'when you click Claude, '
+      "then the Providers panel reads Claude's five hours, its week and Fable's own, then Codex's week, each with its share left and when it resets, under each vendor read a minute ago.",
       (tester) async {
         await showDesktop(tester, backend);
 
-        await openMachinePanel(tester, findGlyph(Glyphs.cpu));
+        await openProvidersPanel(tester, Glyphs.claude);
 
-        final words = panelWords(tester);
-        expect(words.sublist(words.indexOf('REMAINING')), [
-          'REMAINING',
+        expect(providersWords(tester), [
+          'Providers',
           'Claude',
-          'week',
-          '39%',
+          'read 1 min ago',
+          '5 h',
+          '66% left',
+          'resets in 2h 10m',
+          'Week',
+          '39% left',
           'resets in 2d 18h',
           'Fable',
-          '71%',
+          '71% left',
           'resets in 2d 18h',
-          '5 h',
-          '66%',
-          'resets in 2h 10m',
           'Codex',
-          'week',
-          '28%',
+          'read 1 min ago',
+          'Week',
+          '28% left',
           'resets in 2d 16h',
         ]);
       },
     );
 
+    testWidgets('when you click CPU, '
+        'then the Machine panel reads no window of a vendor.', (tester) async {
+      await showDesktop(tester, backend);
+
+      await openMachinePanel(tester, findGlyph(Glyphs.cpu));
+
+      expect(
+        panelWords(
+          tester,
+        ).where((words) => words.startsWith('resets in') || words == 'Claude'),
+        isEmpty,
+      );
+    });
+
+    testWidgets('when you click CPU, '
+        "then Disk's percent is orange, and CPU's and Memory's green.", (
+      tester,
+    ) async {
+      await showDesktop(tester, backend);
+
+      await openMachinePanel(tester, findGlyph(Glyphs.cpu));
+
+      final palette = paletteOf(tester);
+      expect(
+        [
+          for (final text in ['48%', '55%', '87%']) colourIn(tester, text),
+        ],
+        [palette.levelOk, palette.levelOk, palette.levelWarn],
+      );
+    });
+
     testWidgets(
-      'when you click CPU, '
-      "then Disk's and both weeks' percents are orange, and the rest green.",
+      'when you click Claude, '
+      "then both weeks' shares left are orange, and Fable's and the five hours' green.",
       (tester) async {
         await showDesktop(tester, backend);
 
-        await openMachinePanel(tester, findGlyph(Glyphs.cpu));
+        await openProvidersPanel(tester, Glyphs.claude);
 
         final palette = paletteOf(tester);
         expect(
           [
-            for (final text in [
-              '48%',
-              '55%',
-              '87%',
-              '39%',
-              '71%',
-              '66%',
-              '28%',
-            ])
-              colourIn(tester, text),
+            for (final text in ['66% left', '39% left', '71% left', '28% left'])
+              colourInProviders(tester, text),
           ],
           [
             palette.levelOk,
-            palette.levelOk,
             palette.levelWarn,
-            palette.levelWarn,
-            palette.levelOk,
             palette.levelOk,
             palette.levelWarn,
           ],
@@ -335,25 +455,25 @@ void main() {
     );
 
     testWidgets(
-      'when you click CPU, '
-      "then each of Remaining's bars fills as far as its window reads, in its percent's colour.",
+      'when you click Claude, '
+      "then each window's bar fills as far as it reads, in its share's colour.",
       (tester) async {
         await showDesktop(tester, backend);
 
-        await openMachinePanel(tester, findGlyph(Glyphs.cpu));
+        await openProvidersPanel(tester, Glyphs.claude);
 
         final palette = paletteOf(tester);
         expect(
           [
             for (final bar in tester.widgetList<MachineBar>(
-              inMachinePanel(find.byType(MachineBar)),
+              inProvidersPanel(find.byType(MachineBar)),
             ))
               (bar.share, bar.fill),
           ],
           [
+            (66, palette.levelOk),
             (39, palette.levelWarn),
             (71, palette.levelOk),
-            (66, palette.levelOk),
             (28, palette.levelWarn),
           ],
         );
@@ -428,7 +548,7 @@ void main() {
 
     testWidgets(
       'when you click Claude, '
-      'then the Machine panel grows from its bottom left corner over the bar within the motion limit.',
+      'then the Providers panel grows from its bottom left corner over the bar within the motion limit.',
       (tester) async {
         await showDesktop(tester, backend);
 
@@ -438,11 +558,11 @@ void main() {
         await tester.tap(onBar(findGlyph(Glyphs.claude)));
         await tester.pump();
         await tester.pump(midMotion);
-        final growing = tester.getRect(machinePanel);
+        final growing = tester.getRect(providersPanel);
         await tester.pump(motionLimit - midMotion);
-        final atLimit = tester.getRect(machinePanel);
+        final atLimit = tester.getRect(providersPanel);
         await tester.pump(motionLimit);
-        final grown = tester.getRect(machinePanel);
+        final grown = tester.getRect(providersPanel);
 
         expect(growing.width, inExclusiveRange(0, grown.width));
         expect(growing.bottomLeft, offsetMoreOrLessEquals(grown.bottomLeft));
@@ -472,21 +592,21 @@ void main() {
 
     testWidgets(
       'when you click Claude and then ✕, '
-      'then the Machine panel folds back into its bottom left corner within the motion limit.',
+      'then the Providers panel folds back into its bottom left corner within the motion limit.',
       (tester) async {
         await showDesktop(tester, backend);
-        await openMachinePanel(tester, findGlyph(Glyphs.claude));
-        final open = tester.getRect(machinePanel);
+        await openProvidersPanel(tester, Glyphs.claude);
+        final open = tester.getRect(providersPanel);
 
-        await tester.tap(inMachinePanel(findGlyph(Glyphs.x)));
+        await tester.tap(inProvidersPanel(findGlyph(Glyphs.x)));
         await tester.pump();
         await tester.pump(midMotion);
-        final folding = tester.getRect(machinePanel);
+        final folding = tester.getRect(providersPanel);
         await tester.pump(motionLimit);
 
         expect(folding.width, inExclusiveRange(0, open.width));
         expect(folding.bottomLeft, offsetMoreOrLessEquals(open.bottomLeft));
-        expect(machinePanel, findsNothing);
+        expect(providersPanel, findsNothing);
       },
     );
   });
@@ -536,29 +656,50 @@ void main() {
       );
     });
 
+    testWidgets('when you click CPU, '
+        "then the Machine panel's three tiles read – on empty bars.", (
+      tester,
+    ) async {
+      await showDesktop(tester, backend);
+
+      await openMachinePanel(tester, findGlyph(Glyphs.cpu));
+
+      expect(inMachinePanel(find.text('–')), findsNWidgets(3));
+      expect([
+        for (final bar in tester.widgetList<StackedBar>(
+          inMachinePanel(find.byType(StackedBar)),
+        ))
+          bar.parts,
+      ], everyElement(isEmpty));
+    });
+
     testWidgets(
-      'when you click CPU, '
-      "then the Machine panel's five figures, its three tiles' and each vendor's week, read – on empty bars.",
+      'when you click Claude, '
+      "then each vendor says it has no reading yet, its week reading – on an empty bar with no pace mark and no reset.",
       (tester) async {
         await showDesktop(tester, backend);
 
-        await openMachinePanel(tester, findGlyph(Glyphs.cpu));
+        await openProvidersPanel(tester, Glyphs.claude);
 
-        expect(inMachinePanel(find.text('–')), findsNWidgets(5));
-        expect([
-          for (final bar in tester.widgetList<StackedBar>(
-            inMachinePanel(find.byType(StackedBar)),
-          ))
-            bar.parts,
-        ], everyElement(isEmpty));
+        expect(providersWords(tester), [
+          'Providers',
+          'Claude',
+          'no reading yet',
+          'Week',
+          '–',
+          'Codex',
+          'no reading yet',
+          'Week',
+          '–',
+        ]);
         expect(
           [
             for (final bar in tester.widgetList<MachineBar>(
-              inMachinePanel(find.byType(MachineBar)),
+              inProvidersPanel(find.byType(MachineBar)),
             ))
-              bar.share,
+              (bar.share, bar.pace),
           ],
-          [null, null],
+          [(null, null), (null, null)],
         );
       },
     );

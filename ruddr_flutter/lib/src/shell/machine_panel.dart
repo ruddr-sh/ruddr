@@ -17,17 +17,15 @@ import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
-import '../widgets/selection_lines.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
-import '../widgets/whole_pixels.dart';
 import '../widgets/tip.dart';
 import '../widgets/view_swap.dart';
 import 'chat_area.dart' show viewRise;
+import 'bar_panel.dart';
 import 'chat_avatar.dart';
 import 'machine_state.dart';
 import 'project_view.dart' show homeShortened;
-import 'read_selection.dart';
 import 'stacked_bar.dart';
 import 'time.dart';
 import 'on_its_way.dart';
@@ -36,20 +34,13 @@ import 'on_its_way.dart';
 /// phone's `#p-pmem` and `#p-pdisk`; machine.md, *Machine*): the machine's
 /// name and system, then three tiles, CPU, Memory and Disk, each with its
 /// share, coloured at its levels, one fact and its bar, and under them where
-/// the picked one goes. Until A125 lifts it into Providers, today's
-/// Remaining stands at its foot (the coordinator's answer on A126, 1).
+/// the picked one goes.
 ///
-/// It floats over the end of the status bar whose figure opened it, 8 px in
-/// from the window's edge there, [width] wide. In the phone's sheet it is
-/// a sheet at the phone's size, its rows' facts under their names, then its
-/// [foot], Pause all.
+/// It floats over the status bar's right end, as the machine's figures open
+/// it ([BarPanel]). In the phone's sheet it is a sheet at the phone's size,
+/// its rows' facts under their names, then its [foot], Pause all.
 class MachinePanel extends HookConsumerWidget {
-  const MachinePanel({
-    super.key,
-    required this.onClose,
-    this.left = false,
-    this.foot,
-  });
+  const MachinePanel({super.key, required this.onClose, this.foot});
 
   /// What its ✕ does: it closes the panel.
   final VoidCallback onClose;
@@ -57,29 +48,17 @@ class MachinePanel extends HookConsumerWidget {
   /// What stands under its figures in the phone's sheet, as Pause all.
   final Widget? foot;
 
-  /// Whether it floats over the bar's left end, as a vendor's figure opens
-  /// it, rather than its right, as the machine's do.
-  final bool left;
-
-  /// Its width, as the page gives it. Its line goes around it, as the page's
-  /// outline does.
+  /// Its width, as the page gives it.
   static const width = 520.0;
-
-  /// How far it stands in from the window's edge.
-  static const inset = 8.0;
-
-  /// How thick its line is.
-  static const _line = 1.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final machine = ref.watch(machineProvider).value ?? const Machine();
     final disk = ref.watch(diskProvider).value;
     final tile = ref.watch(machineTileProvider);
     final now = useTime(
       ref.watch(clockProvider),
-      (now) => _nextChange(machine, disk, now),
+      (now) => disk == null ? null : archivedLabelChanges(now),
     );
     final sheet = Popover.inSheet(context);
     // Disk picked while Machine shows, its last reading over ten minutes
@@ -120,207 +99,18 @@ class MachinePanel extends HookConsumerWidget {
         now: now,
       ),
     );
-    final remaining = _Section(
-      name: 'Remaining',
-      rows: [
-        for (final vendor in vendors) ..._windowRows(machine, vendor, now),
-      ],
-    );
-    final system = machineSystem(machine);
-    if (sheet) {
-      return SheetPanel(
-        width: width,
-        padding: EdgeInsets.zero,
-        child: ReadSelection(
-          child: DefaultTextStyle.merge(
-            style: TextStyle(fontSize: _Row.sheetWords, color: palette.ink),
-            // Fading at its foot while more stands below (A96).
-            child: SheetFade(
-              child: GlideScrollView(
-                controller: Popover.scrollOf(context),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 10,
-                  children: [
-                    SheetTitle(
-                      title: Text.rich(
-                        TextSpan(
-                          text: machineName(machine),
-                          children: [
-                            if (system case final system?)
-                              TextSpan(
-                                text: '  $system',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w400,
-                                  color: palette.ink3,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    tiles,
-                    detail,
-                    remaining,
-                    ?foot,
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-    final panel = Container(
-      width: width + 2 * _line,
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(Radii.float),
-        border: PixelBorder.allOf(context, color: palette.line, width: _line),
-        boxShadow: Shadows.float(Theme.of(context).brightness),
-      ),
-      child: DefaultTextStyle.merge(
-        style: TextStyle(fontSize: FontSizes.s, color: palette.ink),
-        // Its head, the tiles, the detail's head and bar, and Remaining
-        // stand still; only the picked tile's rows scroll between them,
-        // once they're taller than the room left (the owner, machine-r2
-        // n25; L211).
-        child: SelectionLines(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _Head(
-                name: machineName(machine),
-                system: system,
-                onClose: onClose,
-              ),
-              Flexible(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 14,
-                    children: [
-                      tiles,
-                      Flexible(child: detail),
-                      remaining,
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    return Padding(
-      padding: left
-          ? const EdgeInsets.only(left: inset)
-          : const EdgeInsets.only(right: inset),
-      child: ReadSelection(child: panel),
-    );
-  }
-
-  /// When what the panel says next changes after [now] on its own: a
-  /// window's reset counting down, or the disk's "measured N min ago".
-  static DateTime? _nextChange(
-    Machine machine,
-    DiskReading? disk,
-    DateTime now,
-  ) {
-    final reset = nextResetChange(machine, now);
-    if (disk == null) return reset;
-    final minute = archivedLabelChanges(now);
-    return reset == null || minute.isBefore(reset) ? minute : reset;
-  }
-
-  /// [vendor]'s rows: its week, whether or not it was read, its models' own
-  /// windows, then its five hours, each with when it resets; the vendor
-  /// named on the first.
-  static List<Widget> _windowRows(
-    Machine machine,
-    AgentKind vendor,
-    DateTime now,
-  ) {
-    final windows = [
-      ('week', weekOf(machine, vendor)),
-      for (final model in modelsOf(machine, vendor)) (model.name!, model),
-      if (fiveHoursOf(machine, vendor) case final hours?) ('5 h', hours),
-    ];
-    return [
-      for (final (index, (part, window)) in windows.indexed)
-        _Row(
-          key: ValueKey((vendor, part)),
-          name: index == 0 ? vendor.label : '',
-          part: part,
-          figure: leftOf(window),
-          words: switch (resetLabel(window?.resetsAt, now)) {
-            final reset? => 'resets in $reset',
-            null => null,
-          },
-        ),
-    ];
-  }
-}
-
-/// The panel's head (design page 24's `.mp-h`): the machine's name and its
-/// system, and ✕, over its line.
-class _Head extends StatelessWidget {
-  const _Head({required this.name, this.system, required this.onClose});
-
-  final String name;
-  final String? system;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return Container(
-      height: 42,
-      padding: const EdgeInsets.only(left: 14, right: 8),
-      decoration: BoxDecoration(
-        border: PixelBorder.of(
-          context,
-          bottom: BorderSide(color: palette.line),
-        ),
-      ),
-      child: Row(
-        spacing: 8,
-        children: [
-          Text(
-            name,
-            style: const TextStyle(
-              fontSize: FontSizes.m,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          // The system's name takes the room up to ✕, so ✕ stands at the
-          // end: a loose Flexible beside a Spacer kept half of it (L208).
-          if (system case final system?)
-            Expanded(
-              child: Text(
-                system,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: palette.ink3),
-              ),
-            )
-          else
-            const Spacer(),
-          Tip(
-            tip: 'Close',
-            child: IconButtonGhost(
-              glyph: Glyphs.x,
-              label: 'Close',
-              onPressed: onClose,
-            ),
-          ),
-        ],
-      ),
+    return BarPanel(
+      title: machineName(machine),
+      system: machineSystem(machine),
+      width: width,
+      onClose: onClose,
+      // Its head, the tiles, and the detail's head and bar stand still;
+      // only the picked tile's rows scroll under them, once they're taller
+      // than the room left (the owner, machine-r2 n25; L211). The phone's
+      // sheet scrolls whole.
+      children: sheet
+          ? [tiles, detail, ?foot]
+          : [tiles, Flexible(child: detail)],
     );
   }
 }
@@ -403,7 +193,7 @@ class _Tiles extends StatelessWidget {
                       height: 1,
                       letterSpacing: -.02 * 18,
                       fontFeatures: const [FontFeature.tabularFigures()],
-                      color: _levelColour(palette, figure.level) ?? palette.ink,
+                      color: levelColour(palette, figure.level) ?? palette.ink,
                     ),
                   ),
                   // The phone's tiles, a third of its width, keep their
@@ -446,14 +236,6 @@ class _Tiles extends StatelessWidget {
     MachineTile.disk => Glyphs.disk,
   };
 }
-
-/// A level's colour, or none for a figure drawn plain.
-Color? _levelColour(Palette palette, Level? level) => switch (level) {
-  Level.ok => palette.levelOk,
-  Level.warn => palette.levelWarn,
-  Level.bad => palette.levelBad,
-  null => null,
-};
 
 /// What one of a list's rows marks it with: an agent's face, a part's
 /// colour, a project's, the circle of "N more", or none for a worktree.
@@ -1669,215 +1451,4 @@ class _ProjectSquare extends StatelessWidget {
       borderRadius: BorderRadius.circular(3),
     ),
   );
-}
-
-/// A part of the panel (app.css's `.dr-s`): its name, then its rows, each
-/// keyed, which come and go in place (motion.md); in the phone's sheet with
-/// a sheet's room round its name (design page 21's `.sh-lbl`).
-class _Section extends StatelessWidget {
-  const _Section({required this.name, required this.rows});
-
-  final String name;
-  final List<Widget> rows;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      if (Popover.inSheet(context))
-        Padding(
-          padding: const EdgeInsets.only(top: 10, bottom: 8),
-          child: Text(
-            name,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              height: 1.3,
-              color: Palette.of(context).ink3,
-            ),
-          ),
-        )
-      else
-        Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Text(
-            name.toUpperCase(),
-            style: TextStyle(
-              fontSize: FontSizes.xs,
-              fontWeight: FontWeight.w600,
-              height: 1.3,
-              letterSpacing: .08 * FontSizes.xs,
-              color: Palette.of(context).ink3,
-            ),
-          ),
-        ),
-      GlideColumn(children: rows),
-    ],
-  );
-}
-
-/// One of Remaining's windows (app.css's `.lim`): what it is and of what,
-/// its bar, its percent and its words, its bar and percent coloured by its
-/// level. In the phone's sheet it is at the phone's size, its words under
-/// its bar and percent (design page 21's `.plim`).
-class _Row extends StatelessWidget {
-  const _Row({
-    super.key,
-    this.name = '',
-    this.part = '',
-    required this.figure,
-    this.words,
-  });
-
-  /// Its vendor, on the vendor's first row.
-  final String name;
-
-  /// Which window, as week, a model or 5 h.
-  final String part;
-
-  final Figure figure;
-
-  /// When it resets.
-  final String? words;
-
-  /// How tall a row is.
-  static const _height = 23.0;
-
-  /// The room between its columns.
-  static const _gap = 10.0;
-
-  /// How wide its first two columns are.
-  static const _name = 52.0;
-  static const _part = 56.0;
-
-  /// In the phone's sheet: a row's line, the room over and under it, its
-  /// part's and its percent's width, and its words' sizes.
-  static const _sheetHeight = 22.0;
-  static const _sheetRoom = 4.0;
-  static const _sheetPart = _part;
-  static const _sheetFigure = 40.0;
-  static const sheetWords = 14.0;
-  static const _sheetSmall = 12.5;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final level = _levelColour(palette, figure.level);
-    final muted = TextStyle(color: palette.ink3);
-    final stacked = Popover.inSheet(context);
-    final bar = MachineBar(share: figure.shown, fill: level);
-    final line = SizedBox(
-      height: stacked ? _sheetHeight : _height,
-      child: Row(
-        spacing: _gap,
-        children: [
-          SizedBox(width: _name, child: _Words(name)),
-          SizedBox(
-            width: stacked ? _sheetPart : _part,
-            child: _Words(
-              part,
-              style: stacked ? muted.copyWith(fontSize: 13) : muted,
-            ),
-          ),
-          if (stacked)
-            Expanded(child: bar)
-          else
-            SizedBox(width: 112, child: bar),
-          SizedBox(
-            width: stacked ? _sheetFigure : 36,
-            child: Text(
-              figure.label,
-              textAlign: TextAlign.right,
-              maxLines: 1,
-              style: TextStyle(
-                fontFamily: Fonts.mono,
-                fontSize: stacked ? FontSizes.s : 11.5,
-                fontWeight: FontWeight.w500,
-                height: 1,
-                fontFeatures: const [FontFeature.tabularFigures()],
-                color: level ?? palette.ink,
-              ),
-            ),
-          ),
-          if (!stacked) Expanded(child: _Words(words ?? '', style: muted)),
-        ],
-      ),
-    );
-    if (!stacked) return line;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: _sheetRoom),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          line,
-          if (words case final words?)
-            Padding(
-              padding: const EdgeInsets.only(
-                left: _name + _sheetPart + 2 * _gap,
-              ),
-              child: _Words(
-                words,
-                style: muted.copyWith(fontSize: _sheetSmall),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A row's words, on one line, ending in … where they don't fit.
-class _Words extends StatelessWidget {
-  const _Words(this.text, {this.style});
-
-  final String text;
-  final TextStyle? style;
-
-  @override
-  Widget build(BuildContext context) =>
-      Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
-}
-
-/// A window's bar in Remaining (app.css's `.bar`): its [share] filled in
-/// [fill], its level's colour, or plain, and empty while there is none.
-class MachineBar extends StatelessWidget {
-  const MachineBar({super.key, required this.share, this.fill});
-
-  /// The whole percent it fills, or null for none.
-  final int? share;
-
-  /// What it fills in; plain without one.
-  final Color? fill;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final shape = BorderRadius.circular(3);
-    return SizedBox(
-      height: 6,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: palette.well,
-              borderRadius: shape,
-              border: PixelBorder.allOf(context, color: palette.line),
-            ),
-          ),
-          if (share case final share? when share > 0)
-            FractionallySizedBox(
-              alignment: Alignment.centerLeft,
-              widthFactor: share / 100,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: fill ?? palette.ink3,
-                  borderRadius: shape,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
 }

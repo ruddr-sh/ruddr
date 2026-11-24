@@ -52,7 +52,8 @@ abstract final class MachinePage {
   /// The machine as drawn: CPU at 48%, RAM 44 of 80 GB really in use (55%),
   /// Windows' own at 67% with WSL holding 22 GB and using 13, C: 87% full
   /// with 124 of 930 GB free, and the windows above, in the server's order:
-  /// Claude's five hours, its week and Fable's, then Codex's week.
+  /// Claude's five hours, its week and Fable's, then Codex's week, both
+  /// vendors read as the figures were.
   static final drawn = drawnWith(cpu: 48);
 
   /// The machine as drawn, with its CPU at [cpu]% instead, and WSL's disk
@@ -67,6 +68,96 @@ abstract final class MachinePage {
     diskFree: 124 * gb,
     wslDiskHolds: wslDiskHolds,
     remaining: [claudeFiveHours, claudeWeek, fable, codexWeek],
+    providers: [
+      ProviderReading(vendor: AgentKind.claude, readAt: readAt),
+      ProviderReading(vendor: AgentKind.codex, readAt: readAt),
+    ],
+  );
+}
+
+/// Design page 24's providers (design/machine/index.html, `#d-prov`,
+/// `#d-pace` and `#p-pprov`), on its PC ([MachineDrawn.pc]), read as the
+/// shell page's figures were ([MachinePage.readAt]): Claude's five hours
+/// with 82% left, resetting in 3h 12m, its week with 53% and Fable's with
+/// all of it, resetting in 2d 20h, read 2 minutes before; Codex's week with
+/// 68% left, resetting in 6d 7h, read a minute before, and its account's 2
+/// resets. Each window's length is its own: 300 minutes, or a week's 10080.
+abstract final class ProvidersDrawn {
+  /// When the page's figures were read.
+  static final now = MachinePage.readAt;
+
+  /// When Claude's windows and Codex's were read.
+  static final claudeReadAt = now.subtract(const Duration(minutes: 2));
+  static final codexReadAt = now.subtract(const Duration(minutes: 1));
+
+  /// A week, in minutes.
+  static const week = 7 * 24 * 60;
+
+  /// Claude's five hours: 82% left, resetting in 3h 12m, lasting past it.
+  static final claudeFiveHours = UsageWindow(
+    vendor: AgentKind.claude,
+    kind: UsageWindowKind.fiveHours,
+    usedPercent: 18,
+    resetsAt: now.add(const Duration(hours: 3, minutes: 12)),
+    minutes: 300,
+    readAt: claudeReadAt,
+  );
+
+  /// Claude's week: 53% left, resetting in 2d 20h, lasting past it.
+  static final claudeWeek = UsageWindow(
+    vendor: AgentKind.claude,
+    kind: UsageWindowKind.week,
+    usedPercent: 47,
+    resetsAt: now.add(const Duration(days: 2, hours: 20)),
+    minutes: week,
+    readAt: claudeReadAt,
+  );
+
+  /// Fable's own: all of it left, resetting with Claude's week.
+  static final fable = UsageWindow(
+    vendor: AgentKind.claude,
+    kind: UsageWindowKind.model,
+    name: 'Fable',
+    usedPercent: 0,
+    resetsAt: now.add(const Duration(days: 2, hours: 20)),
+    minutes: week,
+    readAt: claudeReadAt,
+  );
+
+  /// Codex's week: 68% left, resetting in 6d 7h, 17 hours into it, so that
+  /// at this pace it runs out on Sunday at 02:35, 5 days before it resets.
+  static final codexWeek = UsageWindow(
+    vendor: AgentKind.codex,
+    kind: UsageWindowKind.week,
+    usedPercent: 32,
+    resetsAt: now.add(const Duration(days: 6, hours: 7)),
+    minutes: week,
+    readAt: codexReadAt,
+  );
+
+  /// The PC with the providers as drawn, and Codex's account holding
+  /// [resets].
+  static Machine machineWith({int resets = 2}) => MachineDrawn.pc.copyWith(
+    remaining: [claudeFiveHours, claudeWeek, fable, codexWeek],
+    providers: [
+      ProviderReading(vendor: AgentKind.claude, readAt: claudeReadAt),
+      ProviderReading(
+        vendor: AgentKind.codex,
+        readAt: codexReadAt,
+        resetsLeft: resets,
+      ),
+    ],
+  );
+
+  /// The PC with the providers as drawn.
+  static final machine = machineWith();
+
+  /// The PC with Claude's windows as drawn, and Codex not read yet.
+  static final codexUnread = MachineDrawn.pc.copyWith(
+    remaining: [claudeFiveHours, claudeWeek, fable],
+    providers: [
+      ProviderReading(vendor: AgentKind.claude, readAt: claudeReadAt),
+    ],
   );
 }
 

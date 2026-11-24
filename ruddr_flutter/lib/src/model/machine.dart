@@ -5,8 +5,8 @@ import 'project.dart' show ProjectId;
 
 /// The machine as the server last read it (SPEC §23; shell.md, *RAM as
 /// really used*, *Only the main disk*): Windows' CPU, RAM and C:, WSL's use
-/// of RAM and of its disk, and each vendor's remaining. A figure no source
-/// gave is null.
+/// of RAM and of its disk, each vendor's remaining, and what the server
+/// last heard of each vendor (S145). A figure no source gave is null.
 @immutable
 class Machine {
   const Machine({
@@ -18,6 +18,7 @@ class Machine {
     this.diskFree,
     this.wslDiskHolds,
     this.remaining = const [],
+    this.providers = const [],
     this.host,
     this.os,
     this.vm,
@@ -52,6 +53,10 @@ class Machine {
   /// Each vendor's windows, as last read: none for a vendor not read yet.
   final List<UsageWindow> remaining;
 
+  /// When the server last heard each vendor, and what Codex's account
+  /// holds (S145; machine.md, *Providers*): none for a vendor not read yet.
+  final List<ProviderReading> providers;
+
   /// The machine's name, as the network knows it (S143; machine.md, *Its
   /// head*).
   final String? host;
@@ -68,6 +73,55 @@ class Machine {
   /// parts, the rest, and the VM's cache; null where the system's processes
   /// can't be read.
   final List<MachineHolder>? holders;
+
+  /// It with [remaining] and [providers] as given, as a vendor's reading
+  /// changes them alone, the rest as it was.
+  Machine copyWith({
+    List<UsageWindow>? remaining,
+    List<ProviderReading>? providers,
+  }) => Machine(
+    cpu: cpu,
+    ramTotal: ramTotal,
+    ramUsed: ramUsed,
+    wslHolds: wslHolds,
+    diskTotal: diskTotal,
+    diskFree: diskFree,
+    wslDiskHolds: wslDiskHolds,
+    remaining: remaining ?? this.remaining,
+    providers: providers ?? this.providers,
+    host: host,
+    os: os,
+    vm: vm,
+    holders: holders,
+  );
+}
+
+/// What the server last heard of a vendor (S145; machine.md, *Providers*):
+/// when its newest windows were read, from any of its sources, and the
+/// resets Codex's account holds.
+@immutable
+class ProviderReading {
+  const ProviderReading({required this.vendor, this.readAt, this.resetsLeft});
+
+  final AgentKind vendor;
+
+  /// When its newest windows were read, as Providers' "read 2 min ago"
+  /// says; null before any was.
+  final DateTime? readAt;
+
+  /// How many resets Codex's account holds, as its last read said; null for
+  /// Claude, or before Codex's account was read.
+  final int? resetsLeft;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ProviderReading &&
+      other.vendor == vendor &&
+      other.readAt == readAt &&
+      other.resetsLeft == resetsLeft;
+
+  @override
+  int get hashCode => Object.hash(vendor, readAt, resetsLeft);
 }
 
 /// A part's colour on the machine's bars (machine.md, *One bar, four
@@ -244,6 +298,8 @@ class UsageWindow {
     required this.usedPercent,
     this.name,
     this.resetsAt,
+    this.minutes,
+    this.readAt,
   });
 
   final AgentKind vendor;
@@ -258,4 +314,37 @@ class UsageWindow {
 
   /// When it starts again; none once past it, until a newer reading.
   final DateTime? resetsAt;
+
+  /// How long it runs, in minutes (S145): 300 for the five hours, 10080 for
+  /// a week; null when unknown, which places no pace mark.
+  final int? minutes;
+
+  /// When its share used was read; null when the server didn't say.
+  final DateTime? readAt;
+
+  /// It started over: none of it used, with no reset, as past its reset or
+  /// once reset, until a newer reading.
+  UsageWindow startedOver() => UsageWindow(
+    vendor: vendor,
+    kind: kind,
+    usedPercent: 0,
+    name: name,
+    minutes: minutes,
+    readAt: readAt,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is UsageWindow &&
+      other.vendor == vendor &&
+      other.kind == kind &&
+      other.usedPercent == usedPercent &&
+      other.name == name &&
+      other.resetsAt == resetsAt &&
+      other.minutes == minutes &&
+      other.readAt == readAt;
+
+  @override
+  int get hashCode =>
+      Object.hash(vendor, kind, usedPercent, name, resetsAt, minutes, readAt);
 }

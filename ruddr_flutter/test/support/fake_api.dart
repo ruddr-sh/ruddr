@@ -1889,6 +1889,18 @@ class FakeApi implements ServerApi {
   @override
   Future<void> measureDisk() async => calls.add(['measureDisk']);
 
+  @override
+  Future<void> readProviders() async => calls.add(['readProviders']);
+
+  /// What `machine.resetCodex()` throws, while it's set.
+  Object? resetFailure;
+
+  @override
+  Future<void> resetCodex() async {
+    calls.add(['resetCodex']);
+    if (resetFailure case final failure?) throw failure;
+  }
+
   /// Sends [event] on the disk's stream opened last, and lets it arrive.
   Future<void> tellDisk(wire.DiskEvent event) async {
     disks.last.add(event);
