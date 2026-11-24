@@ -135,6 +135,7 @@ double lineOpacityOf(WidgetTester tester, String text) {
   ) {
     final widget = ancestor.widget;
     if (widget is Opacity) opacity *= widget.opacity;
+    if (widget is FadeTransition) opacity *= widget.opacity.value;
     return widget is! ReviewCode;
   });
   return opacity;

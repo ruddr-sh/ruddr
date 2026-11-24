@@ -41,6 +41,8 @@ class FilesFileScreen extends HookConsumerWidget {
     final places = ref.read(filesPlaceProvider(project).notifier);
     final scroll = useScrollController();
     final list = useMemoized(ListController.new);
+    // Its lines' tokens and spans, kept with them as the desktop's are.
+    final drawn = useMemoized(CodeLineCache.new);
     useEffect(() => list.dispose, [list]);
     final noteFocus = useFocusNode();
     // The lines a new note takes while it's written, and whether the sheet
@@ -199,6 +201,7 @@ class FilesFileScreen extends HookConsumerWidget {
                   children: [
                     ReviewPhoneCode(
                       rows: rows,
+                      lines: drawn,
                       scroll: scroll,
                       list: list,
                       language: language,

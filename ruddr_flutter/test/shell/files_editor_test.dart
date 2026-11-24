@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/files_state.dart';
 import 'package:ruddr_flutter/src/shell/files_view.dart';
+import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewPeek;
 import 'package:ruddr_flutter/src/theme/palette.dart';
 
 import '../support/calls.dart' show containerOf;
@@ -421,6 +422,35 @@ void main() {
               files: backend.filesAsked.length,
             ),
             (peek: true, definitions: asked.definitions, files: asked.files),
+          );
+        },
+      );
+
+      testWidgets(
+        "when gateway.dart opens, hcSocketPath is clicked with Ctrl held, and the code's head is clicked on its path, "
+        'then its definition folds away.',
+        (tester) async {
+          await showHerdrFiles(tester, backend);
+          await openFileInFiles(tester, CodeFiles.gateway);
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await tester.tapAt(
+            wordIn(tester, filesLineText(gatewayCall), 'hcSocketPath'),
+          );
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+          await letPageSettle(tester);
+          final shown = inFilesCode(find.byType(ReviewPeek)).evaluate().length;
+
+          await tester.tap(inFilesCode(find.text(CodeFiles.gateway)));
+          await letPageSettle(tester);
+
+          expect(
+            (
+              shown: shown,
+              definition: inFilesCode(
+                find.byType(ReviewPeek),
+              ).evaluate().length,
+            ),
+            (shown: 1, definition: 0),
           );
         },
       );

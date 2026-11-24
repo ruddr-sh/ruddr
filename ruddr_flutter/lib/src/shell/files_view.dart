@@ -35,6 +35,7 @@ import '../widgets/view_swap.dart';
 import 'chat_area.dart' show viewRise;
 import 'chat_avatar.dart';
 import 'chat_threads.dart';
+import 'code_layout.dart';
 import 'code_peek.dart';
 import 'composer.dart';
 import 'files_state.dart';
@@ -962,55 +963,50 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// Whether you put the margin away.
   bool _putAway = false;
 
-  /// The rows last laid out, where each starts, and as they come to rest.
-  List<CodeRow> _rows = const [];
-  List<double> _offsets = const [codeTop + codeFoot];
-  List<CodeRow> _settled = const [];
-  List<double> _settledOffsets = const [codeTop + codeFoot];
+  /// The rows laid out, where each starts, and as they come to rest, in
+  /// the code view the review's code shares (A133).
+  final _layout = CodeLayout();
+  List<CodeRow> get _rows => _layout.rows;
+  List<CodeRow> get _settled => _layout.settled;
+  List<double> get _settledOffsets => _layout.settledOffsets;
 
-  /// The read of the file its rows were last made of, those rows, where
-  /// each starts, its language, and what its head says of it
-  /// ([fileHeadOf]); then the peek as it grew and as it settled when the
-  /// rows last took it. A build makes them again only once these change,
-  /// not for each frame of another motion.
+  /// The read of the file its rows were last made of, those rows, its
+  /// language, and what its head says of it ([fileHeadOf]); then what the
+  /// rows were last laid out with. A build makes them again only once these
+  /// change, never for a frame of a motion.
   FilesShown? _readFor;
   List<CodeRow> _plain = const [];
-  List<double> _plainOffsets = const [codeTop + codeFoot];
   CodeLanguage _language = CodeLanguage.none;
   String? _head;
-  Object? _grownFor = _unlaid;
-  Object? _settledFor = _unlaid;
+  Object? _laidFor;
 
-  /// What no peek is: rows not laid out yet.
-  static const _unlaid = Object();
-
-  /// Lays the rows out for [read], the file as it's shown, with the peek
-  /// as it grows, [grown], and as it settles, [settled]: what changed
-  /// alone, its rows again only for another text.
-  void _layOut(FilesShown? read, CodePeekDrawn? grown, CodePeekDrawn? settled) {
-    if (!identical(read, _readFor) || identical(_grownFor, _unlaid)) {
+  /// Lays the rows out for [read], the file as it's shown, with [peek],
+  /// growing as it moves: what changed alone, its rows again only for
+  /// another text.
+  void _layOut(FilesShown? read, CodePeekHeld<String>? peek) {
+    if (!identical(read, _readFor) || _laidFor == null) {
       final text = read?.file.text;
       if (read == null || text != _readFor?.file.text || _plain.isEmpty) {
         _plain = fileRowsOf(widget.path, read?.file.lines ?? const []);
-        _plainOffsets = codeOffsetsOf(_plain);
       }
       _readFor = read;
       _head = read == null ? null : fileHeadOf(read.file);
       _language = filesLanguageOf(widget.path, read);
-      _grownFor = _settledFor = _unlaid;
     }
-    if (grown != _grownFor) {
-      _grownFor = grown;
-      _rows = withPeek(_plain, grown);
-      _offsets = grown == null ? _plainOffsets : codeOffsetsOf(_rows);
-    }
-    if (settled != _settledFor) {
-      _settledFor = settled;
-      _settled = withPeek(_plain, settled);
-      _settledOffsets = settled == null
-          ? _plainOffsets
-          : codeOffsetsOf(_settled);
-    }
+    final moves =
+        peek != null &&
+        (popups.growth.isAnimating || popups.settle.isAnimating);
+    final laidFor = (
+      _plain,
+      peek,
+      moves,
+      popups.growth.status == AnimationStatus.reverse,
+    );
+    if (laidFor == _laidFor) return;
+    _laidFor = laidFor;
+    final settled = withPeek(_plain, peekSettled(peek));
+    if (!moves) return _layout.lay(settled);
+    _layout.lay(withPeek(_plain, peekGrowing(peek)), settled: settled);
   }
 
   /// The go to a line it went for last.
@@ -1042,6 +1038,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   void dispose() {
     _leaveEscapes();
     _scroll.dispose();
+    _layout.dispose();
     _cards.dispose();
     _rested.dispose();
     _marginInCurved.dispose();
@@ -1103,7 +1100,9 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// Opens the definition of [name], on [row]'s line, in a peek under it
   /// (A102): at once when Ctrl+hover read it ahead (A129).
   Future<void> _openPeek(CodeLine row, CodeToken name) => askPeek(
-    row.id,
+    row,
+    name,
+    widget.path,
     (asked) => _peekOf(row, name, asked),
     key: _peekKeyOf(row, name),
     onShown: () => revealPeek(_settled, _settledOffsets, _scroll),
@@ -1126,7 +1125,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// lines around it, coloured, when it's in the worktree, its file read
   /// as Files keeps it; one of the SDK's its one line; none for no
   /// definition, or once [asked] says no longer.
-  Future<({CodePeekRead read, String at})?> _peekOf(
+  Future<CodePeekRead?> _peekOf(
     CodeLine row,
     CodeToken name,
     bool Function() asked,
@@ -1178,15 +1177,12 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       );
     }
     return (
-      read: (
-        place: place,
-        first: shown.first,
-        lines: shown.lines,
-        tokens: shown.tokens,
-        inReview: inWorktree,
-        inDiff: false,
-      ),
-      at: widget.path,
+      place: place,
+      first: shown.first,
+      lines: shown.lines,
+      tokens: shown.tokens,
+      inReview: inWorktree,
+      inDiff: false,
     );
   }
 
@@ -1196,7 +1192,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
 
   /// Opens the peek's file in Files, at its definition, closing the peek.
   void _openPeekFile() {
-    final place = peekHeld?.read.place;
+    final place = peekHeld?.read?.place;
     if (place == null) return;
     closePeek();
     ref
@@ -1293,8 +1289,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       final peek? when peek.at == widget.path => peek,
       _ => null,
     };
-    _layOut(read, peekGrowing(peek), peekSettled(peek));
-    final rows = _rows;
+    _layOut(read, peek);
     final language = _language;
     // A found line's go takes the code there, once its lines are here.
     if (read != null && goes != _wentFor) {
@@ -1400,8 +1395,8 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         child: ValueListenableBuilder(
           valueListenable: _rested,
           builder: (context, rested, _) => ReviewCode(
-            rows: rows,
-            offsets: _offsets,
+            layout: _layout,
+            popups: popups,
             language: language,
             scroll: _scroll,
             marked: const {},
@@ -1423,12 +1418,14 @@ class _FilesCodeState extends ConsumerState<FilesCode>
               unawaited(_openPeek(row, name));
             },
             onLink: _readPeekAhead,
-            onRest: (on) => restName = on,
             hoverOf: _hoverOf,
             peekOf: (peek) => ReviewPeek(
               peek.read,
+              name: peek.name,
+              settle: peek.settle,
+              failed: peek.failed,
               onClose: closePeek,
-              onOpenFile: peek.read.inReview ? _openPeekFile : null,
+              onOpenFile: peek.read?.inReview ?? false ? _openPeekFile : null,
             ),
             onRinged: () {
               final key = linesOf(rested) != null ? rested : focusedKey;
@@ -1498,13 +1495,18 @@ class _FilesCodeState extends ConsumerState<FilesCode>
                     rects: _cards,
                     rested: _rested,
                     scroll: _scroll,
-                    offsetOf: (line) {
-                      final at = _rows.indexWhere(
-                        (row) => row is CodeLine && row.line.newLine == line,
-                      );
-                      return at < 0 || at >= _offsets.length
-                          ? null
-                          : _offsets[at];
+                    moved: _layout.moved,
+                    // A line's row, by its id, as Files' rows name it
+                    // ([fileRowsOf]).
+                    offsetOf: (line) => switch (_layout.indexOf((
+                      'line',
+                      widget.path,
+                      null,
+                      line,
+                      line,
+                    ))) {
+                      final at? => _layout.offsetOf(at),
+                      null => null,
                     },
                     composer: switch (_new) {
                       final lines? => (
@@ -1557,6 +1559,7 @@ class _FilesMargin extends ConsumerWidget {
     required this.rects,
     required this.rested,
     required this.scroll,
+    required this.moved,
     required this.offsetOf,
     required this.composer,
     required this.onClose,
@@ -1570,6 +1573,9 @@ class _FilesMargin extends ConsumerWidget {
   final ValueNotifier<Map<String, Rect>> rects;
   final ValueNotifier<String?> rested;
   final ScrollController scroll;
+
+  /// Ticks as the code's rows move, as a definition grows open.
+  final Listenable moved;
   final double? Function(int line) offsetOf;
   final FilesComposer? composer;
   final VoidCallback onClose;
@@ -1651,7 +1657,7 @@ class _FilesMargin extends ConsumerWidget {
                   top: marginHead + marginGap,
                   elementOf: elementOf,
                   levels: (path, notes),
-                  relayout: scroll,
+                  relayout: Listenable.merge([scroll, moved]),
                   rects: rects,
                   resting: rested,
                   cards: cards,

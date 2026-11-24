@@ -1,0 +1,524 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/review.dart'
+    show CodeSide, ReviewPosition;
+import 'package:ruddr_flutter/src/shell/review_code.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
+
+import '../support/motion.dart';
+import '../support/pages.dart';
+import '../support/review_fixtures.dart';
+import '../support/reviews.dart';
+import 'review_language_test.dart'
+    show line10, line12, line42, modelAt, openPicker, watchAt;
+
+// The code's popups, one at a time (A133; the review's speed page, causes
+// 11 and 12): a definition takes the tip's place, and no tip opens while it
+// stands; a click outside closes either, as the app's popovers do; and a
+// definition opens at once under its line, the line of what's on its way
+// standing where its lines will come once the wait has held a while, its
+// lines fading in as they come, as a tip's words do.
+
+/// The picker's line 43, whose `state` has no definition its language
+/// finds.
+const line43 = '    state = model;';
+
+/// Where `Widget`, on line 10, stands, as its language is asked of it.
+const widgetAt = (
+  page: ReviewPage.id,
+  path: ReviewPage.picker,
+  side: CodeSide.head,
+  line: 10,
+  start: 2,
+);
+
+/// What the picker's language says of `model`, on line 42.
+const modelSaid = 'The model picked.';
+
+/// The review's picker, its code read by its language, which says
+/// [hovers] of its names.
+FakeBackend pickerBackend({Map<ReviewPosition, String>? hovers}) =>
+    ReviewPage.backend(
+      review: ReviewPage.reviewOf().withCode(
+        ReviewPage.picker,
+        ReviewPage.pickerCode,
+      ),
+      hovers: hovers,
+    );
+
+/// Clicks [word] of the line reading [text] with Ctrl held, and lets a
+/// frame pass, the code's motions left to go.
+Future<void> ctrlClickOnly(
+  WidgetTester tester,
+  String text,
+  String word,
+) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await tester.tapAt(wordIn(tester, codeTextOf(text), word));
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await tester.pump();
+}
+
+/// A point at the end of the line reading [text], past its words: a
+/// click there is on the code, outside every popup.
+Offset pastTheEndOf(WidgetTester tester, String text) {
+  final line = tester.getRect(codeLine(text));
+  return Offset(line.right - 24, line.center.dy);
+}
+
+/// How many times [text] stands in the definition's card.
+int inDefinition(String text) => find
+    .descendant(of: theDefinition, matching: find.text(text))
+    .evaluate()
+    .length;
+
+/// How many times [text] stands in the tip.
+int inHover(String text) =>
+    find.descendant(of: theHover, matching: find.text(text)).evaluate().length;
+
+/// Lets frames pass until the definition's lines have come, a few at most.
+Future<void> untilItsLinesCome(WidgetTester tester) async {
+  for (var frame = 0; frame < 10; frame++) {
+    if (definitionLines(tester).isNotEmpty) return;
+    await tester.pump();
+  }
+}
+
+/// How opaque the definition's first line is drawn, through every fade
+/// between it and the definition.
+double definitionLineOpacityOf(WidgetTester tester) {
+  var opacity = 1.0;
+  tester
+      .element(
+        find
+            .descendant(
+              of: theDefinition,
+              matching: find.byType(ReviewPeekLine),
+            )
+            .first,
+      )
+      .visitAncestorElements((ancestor) {
+        final widget = ancestor.widget;
+        if (widget is Opacity) opacity *= widget.opacity;
+        if (widget is FadeTransition) opacity *= widget.opacity.value;
+        return widget is! ReviewPeek;
+      });
+  return opacity;
+}
+
+void main() {
+  group(
+    "Given the review given the window, the picker picked, its code read by its language, which says of model on line 42 what it is,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = pickerBackend(
+          hovers: {...ReviewPage.hovers, modelAt: modelSaid},
+        ),
+      );
+
+      testWidgets(
+        'when the pointer rests on model for less than the hover delay, model is clicked with Ctrl held, and the hover delay passes, '
+        'then its definition stands, and no tip.',
+        (tester) async {
+          await openPicker(tester, backend);
+          final mouse = await restOnWord(tester, line42, 'model');
+          addTearDown(mouse.removePointer);
+          await tester.pump(Motion.hoverDelay ~/ 2);
+
+          await ctrlClickWord(tester, line42, 'model');
+          await tester.pump(Motion.hoverDelay);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              definition: theDefinition.evaluate().length,
+              tip: theHover.evaluate().length,
+            ),
+            (definition: 1, tip: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the pointer rests on model until its tip shows, and model is clicked with Ctrl held, '
+        'then in the next frame its definition stands, and the tip has gone.',
+        (tester) async {
+          await openPicker(tester, backend);
+          final mouse = await restOnWord(tester, line42, 'model');
+          addTearDown(mouse.removePointer);
+          await tester.pump(Motion.hoverDelay);
+          await letPageSettle(tester);
+          final shown = theHover.evaluate().length;
+
+          await ctrlClickOnly(tester, line42, 'model');
+
+          expect(
+            (
+              shown: shown,
+              definition: theDefinition.evaluate().length,
+              tip: theHover.evaluate().length,
+            ),
+            (shown: 1, definition: 1, tip: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when model is clicked with Ctrl held, and the pointer rests on watch on line 12 for the hover delay, '
+        'then its definition stands, and no tip opens over it.',
+        (tester) async {
+          await openPicker(tester, backend);
+          await ctrlClickWord(tester, line42, 'model');
+
+          final mouse = await restOnWord(tester, line12, 'watch');
+          addTearDown(mouse.removePointer);
+          await tester.pump(Motion.hoverDelay);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              definition: theDefinition.evaluate().length,
+              tip: theHover.evaluate().length,
+            ),
+            (definition: 1, tip: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when model is clicked with Ctrl held, and the code is clicked past the end of line 10, '
+        'then its definition folds away.',
+        (tester) async {
+          await openPicker(tester, backend);
+          await ctrlClickWord(tester, line42, 'model');
+          final shown = theDefinition.evaluate().length;
+
+          await tester.tapAt(pastTheEndOf(tester, line10));
+          await letPageSettle(tester);
+
+          expect(
+            (shown: shown, definition: theDefinition.evaluate().length),
+            (shown: 1, definition: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the pointer rests on watch on line 12 until its tip shows, and the code is clicked past the end of line 10, '
+        'then the tip folds away.',
+        (tester) async {
+          await openPicker(tester, backend);
+          final mouse = await restOnWord(tester, line12, 'watch');
+          addTearDown(mouse.removePointer);
+          await tester.pump(Motion.hoverDelay);
+          await letPageSettle(tester);
+          final shown = theHover.evaluate().length;
+
+          await tester.tapAt(pastTheEndOf(tester, line10));
+          await letPageSettle(tester);
+
+          expect(
+            (shown: shown, tip: theHover.evaluate().length),
+            (shown: 1, tip: 0),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the review given the window, the picker picked, its code read by its language, which answers as slowly as each test holds it,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = pickerBackend());
+
+      testWidgets(
+        'when model on line 42 is clicked with Ctrl held while its definition is on its way, '
+        'then its card stands under line 42 once it has grown, Definition its head, with no lines yet.',
+        (tester) async {
+          final held = Completer<void>();
+          addTearDown(held.complete);
+          backend.reviewLanguageHeld[modelAt] = held.future;
+          await openPicker(tester, backend);
+
+          await ctrlClickOnly(tester, line42, 'model');
+          await tester.pump(motionLimit);
+
+          expect(
+            (
+              head: find
+                  .descendant(
+                    of: theDefinition,
+                    matching: find.text('Definition'),
+                  )
+                  .evaluate()
+                  .length,
+              lines: definitionLines(tester).length,
+              under:
+                  tester.getRect(theDefinition).top >=
+                  tester.getBottomLeft(codeLine(line42)).dy,
+            ),
+            (head: 1, lines: 0, under: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when model on line 42 is clicked with Ctrl held while its definition is on its way, and 600 ms pass, '
+        "then \"Reading model's definition\" stands in its card, under its head.",
+        (tester) async {
+          final held = Completer<void>();
+          addTearDown(held.complete);
+          backend.reviewLanguageHeld[modelAt] = held.future;
+          await openPicker(tester, backend);
+
+          await ctrlClickOnly(tester, line42, 'model');
+          await tester.pump(const Duration(milliseconds: 600));
+
+          final reading = find.descendant(
+            of: theDefinition,
+            matching: find.text("Reading model's definition"),
+          );
+          expect(
+            (
+              reading: reading.evaluate().length,
+              under:
+                  tester.getTopLeft(reading).dy >
+                  tester
+                      .getBottomLeft(
+                        find.descendant(
+                          of: theDefinition,
+                          matching: find.text('Definition'),
+                        ),
+                      )
+                      .dy,
+            ),
+            (reading: 1, under: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when model on line 42 is clicked with Ctrl held while its definition is on its way, and it comes, '
+        'then midway its lines are fading in.',
+        (tester) async {
+          final held = Completer<void>();
+          backend.reviewLanguageHeld[modelAt] = held.future;
+          await openPicker(tester, backend);
+          await ctrlClickOnly(tester, line42, 'model');
+          await tester.pump(motionLimit);
+
+          held.complete();
+          await untilItsLinesCome(tester);
+          await tester.pump(midMotion);
+          final fading = definitionLineOpacityOf(tester);
+
+          expect(fading, inExclusiveRange(0, 1));
+        },
+      );
+
+      testWidgets(
+        'when Widget on line 10 is clicked with Ctrl held while its definition in the SDK is on its way, and it comes, '
+        "then midway its card is gliding from its room to its one line's height.",
+        (tester) async {
+          final held = Completer<void>();
+          backend.reviewLanguageHeld[widgetAt] = held.future;
+          await openPicker(tester, backend);
+          await ctrlClickOnly(tester, line10, 'Widget');
+          await tester.pump(motionLimit);
+          final room = tester.getSize(theDefinition).height;
+
+          held.complete();
+          await untilItsLinesCome(tester);
+          await tester.pump(midMotion);
+          final midway = tester.getSize(theDefinition).height;
+          await letPageSettle(tester);
+          final settled = tester.getSize(theDefinition).height;
+
+          expect(midway, inExclusiveRange(settled, room));
+        },
+      );
+
+      testWidgets(
+        'when state on line 43, which has no definition, is clicked with Ctrl held while its language looks, and it finds none, '
+        'then the card that stood folds back.',
+        (tester) async {
+          final held = Completer<void>();
+          backend.reviewLanguageHeld[(
+                page: ReviewPage.id,
+                path: ReviewPage.picker,
+                side: CodeSide.head,
+                line: 43,
+                start: 4,
+              )] =
+              held.future;
+          await openPicker(tester, backend);
+          await ctrlClickOnly(tester, line43, 'state');
+          await tester.pump(motionLimit);
+          final stood = theDefinition.evaluate().length;
+
+          held.complete();
+          await letPageSettle(tester);
+
+          expect(
+            (stood: stood, definition: theDefinition.evaluate().length),
+            (stood: 1, definition: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the pointer rests on watch on line 12 for the hover delay while what its language says is on its way, '
+        "then its tip stands, \"Reading watch\" in it.",
+        (tester) async {
+          final held = Completer<void>();
+          addTearDown(held.complete);
+          backend.reviewLanguageHeld[watchAt] = held.future;
+          await openPicker(tester, backend);
+
+          final mouse = await restOnWord(tester, line12, 'watch');
+          addTearDown(mouse.removePointer);
+          await tester.pump(Motion.hoverDelay);
+          await tester.pump(motionLimit);
+
+          expect(
+            find.descendant(of: theHover, matching: find.text('Reading watch')),
+            findsOneWidget,
+          );
+        },
+      );
+      testWidgets(
+        "when model on line 42 is clicked with Ctrl held while its definition is on its way, and the server doesn't answer in 20 s, "
+        "then its card stands, saying it couldn't read model's definition, and why.",
+        (tester) async {
+          final held = Completer<void>();
+          backend.reviewLanguageHeld[modelAt] = held.future;
+          await openPicker(tester, backend);
+          await ctrlClickOnly(tester, line42, 'model');
+          await tester.pump(motionLimit);
+
+          held.completeError(
+            TimeoutException('Not answered', const Duration(seconds: 20)),
+          );
+          await letPageSettle(tester);
+
+          expect(
+            (
+              definition: theDefinition.evaluate().length,
+              failed: inDefinition("Couldn't read model's definition"),
+              why: inDefinition("The server didn't answer in 20 s"),
+            ),
+            (definition: 1, failed: 1, why: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        "when model on line 42 is clicked with Ctrl held, the server doesn't answer in 20 s, and the line saying so is clicked, "
+        'then its definition is read again, and its lines come.',
+        (tester) async {
+          final held = Completer<void>();
+          backend.reviewLanguageHeld[modelAt] = held.future;
+          await openPicker(tester, backend);
+          await ctrlClickOnly(tester, line42, 'model');
+          await tester.pump(motionLimit);
+          held.completeError(
+            TimeoutException('Not answered', const Duration(seconds: 20)),
+          );
+          await letPageSettle(tester);
+          backend.reviewLanguageHeld.remove(modelAt);
+
+          await tester.tap(
+            find.descendant(
+              of: theDefinition,
+              matching: find.text("Couldn't read model's definition"),
+            ),
+          );
+          await letPageSettle(tester);
+
+          expect(
+            definitionLines(tester),
+            contains('@41 void pick(Model model) {'),
+          );
+        },
+      );
+
+      testWidgets(
+        "when the pointer rests on watch on line 12 for the hover delay, and the server doesn't answer in 20 s what its language says, "
+        "then its tip says it couldn't read watch, and why.",
+        (tester) async {
+          final held = Completer<void>();
+          backend.reviewLanguageHeld[watchAt] = held.future;
+          await openPicker(tester, backend);
+          final mouse = await restOnWord(tester, line12, 'watch');
+          addTearDown(mouse.removePointer);
+          await tester.pump(Motion.hoverDelay);
+          await tester.pump(motionLimit);
+
+          held.completeError(
+            TimeoutException('Not answered', const Duration(seconds: 20)),
+          );
+          await letPageSettle(tester);
+
+          expect(
+            (
+              failed: inHover("Couldn't read watch"),
+              why: inHover("The server didn't answer in 20 s"),
+            ),
+            (failed: 1, why: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        "when the pointer rests on watch on line 12 for the hover delay, leaves, comes back for its words, which come, and the first read then fails, "
+        'then its tip stays, with its words.',
+        (tester) async {
+          final first = Completer<void>();
+          backend.reviewLanguageHeld[watchAt] = first.future;
+          await openPicker(tester, backend);
+          final mouse = await restOnWord(tester, line12, 'watch');
+          addTearDown(mouse.removePointer);
+          await tester.pump(Motion.hoverDelay);
+          await tester.pump(const Duration(milliseconds: 500));
+          await mouse.moveTo(Offset.zero);
+          await tester.pump(const Duration(milliseconds: 120));
+          await letPageSettle(tester);
+          backend.reviewLanguageHeld.remove(watchAt);
+          await mouse.moveTo(wordIn(tester, codeTextOf(line12), 'watch'));
+          await tester.pump(Motion.hoverDelay);
+          await letPageSettle(tester);
+
+          first.completeError(
+            TimeoutException('Not answered', const Duration(seconds: 20)),
+          );
+          await letPageSettle(tester);
+
+          expect(
+            (
+              tip: theHover.evaluate().length,
+              words: find
+                  .descendant(
+                    of: theHover,
+                    matching: find.textContaining(
+                      'Returns the value of a provider',
+                      findRichText: true,
+                    ),
+                  )
+                  .evaluate()
+                  .length,
+            ),
+            (tip: 1, words: 1),
+          );
+        },
+      );
+    },
+  );
+}

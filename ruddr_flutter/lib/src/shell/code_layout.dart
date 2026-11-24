@@ -1,0 +1,458 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:flutter/widgets.dart';
+
+import '../theme/motion.dart';
+import 'review_code.dart';
+
+// The rows of a pane of code as they're laid out (A133; lifted from Files'
+// rows worked out once, A118), for Files and the review alike: where each
+// starts, which stands where, and the row of each note's lines, worked out
+// once each time the rows change, never for a frame. A row that moves, a
+// fold growing open, a change folding into its divider or a definition's
+// card growing, moves its own height alone, and the code follows it with no
+// build.
+
+/// The rows a pane of code shows and where they stand: those laid out with
+/// [lay], their places worked out once; while some of them move, their
+/// heights as they move, the code placed again on [moved] once for each
+/// frame of it, however many move, with no build; once all have come to
+/// rest, the rows at rest, told to its listeners.
+class CodeLayout extends ChangeNotifier {
+  List<CodeRow> _rows = const [];
+  List<CodeRow> _settled = const [];
+
+  /// The rows as they stand now: those moving while any moves, then those
+  /// at rest.
+  List<CodeRow> get rows => _rows;
+
+  /// The rows as they come to rest, where a pick or a peek aims.
+  List<CodeRow> get settled => _settled;
+
+  /// Down the code, where each of [rows] starts but for the heights of
+  /// those that move, and, last, how tall the still ones are all together;
+  /// those that move, by their indexes in order; and what they move by.
+  List<double> _still = const [0];
+  List<int> _moving = const [];
+  Set<Animation<double>> _motions = const {};
+
+  /// How tall the moving rows are together, up to each of them in order,
+  /// as they stand this frame: worked out once a frame, as the first place
+  /// is asked after their motions moved, so that each place asked is a
+  /// search, not a sum, however many rows move, as a large change's lines
+  /// do as it folds into its divider.
+  List<double>? _movedBy;
+
+  /// Where each of [settled] starts, and, last, how tall they all are with
+  /// the room at their foot, once asked; each row's index by its id, once
+  /// asked; and the first row of each lines asked of, as found.
+  List<double>? _settledOffsets;
+  Map<Object, int>? _ids;
+  final _found = <CodeLines, int?>{};
+
+  final _moved = _Ticks();
+
+  /// Whether its rows moved since [moved] last ticked; and whether it's
+  /// gone.
+  bool _untold = false;
+  bool _gone = false;
+
+  /// Its lines' tokens and spans, kept with them as the rows change
+  /// ([CodeLineCache]), for the desktop's code and the phone's.
+  final lines = CodeLineCache();
+
+  /// Ticks as the rows that move do, once a frame, for what follows their
+  /// places, as the code's list and a margin's cards.
+  Listenable get moved => _moved;
+
+  /// Lays out [rows], those of them that move moving as their motions go
+  /// ([CodeRow.motions]), and [settled], as they'll stand at rest, [rows]
+  /// unless given: [rows] stand until none of their motions moves, then
+  /// [settled] do. Its listeners hear of it once.
+  void lay(List<CodeRow> rows, {List<CodeRow>? settled}) {
+    for (final motion in _motions) {
+      motion
+        ..removeListener(_ticked)
+        ..removeStatusListener(_rested);
+    }
+    _settled = settled ?? rows;
+    _settledOffsets = null;
+    _motions = {
+      if (!identical(rows, _settled))
+        for (final row in rows) ...row.motions,
+    };
+    if (_motions.any((motion) => motion.isAnimating)) {
+      for (final motion in _motions) {
+        motion
+          ..addListener(_ticked)
+          ..addStatusListener(_rested);
+      }
+      _place(rows);
+    } else {
+      _motions = const {};
+      _place(_settled);
+    }
+    notifyListeners();
+  }
+
+  /// [rows] stand: where each still one starts, and which move.
+  void _place(List<CodeRow> rows) {
+    _rows = rows;
+    _ids = null;
+    _found.clear();
+    final still = List<double>.filled(rows.length + 1, 0);
+    final moving = <int>[];
+    var y = 0.0;
+    for (final (at, row) in rows.indexed) {
+      still[at] = y;
+      if (row.motions.isEmpty || _motions.isEmpty) {
+        y += row.height;
+      } else {
+        moving.add(at);
+      }
+    }
+    still[rows.length] = y;
+    _still = still;
+    _moving = moving;
+    _movedBy = null;
+  }
+
+  /// The rows' motions moved: their places are worked out again as asked,
+  /// and [moved] ticks once all of the frame's motions have. Flutter moves
+  /// every animation of a frame first, then runs what they leave for the
+  /// frame's microtasks, then builds and lays it out: [moved] ticks there,
+  /// once, however many motions moved.
+  void _ticked() {
+    _movedBy = null;
+    if (_untold) return;
+    _untold = true;
+    scheduleMicrotask(_tell);
+  }
+
+  void _tell() {
+    if (!_untold || _gone) return;
+    _untold = false;
+    _moved.tick();
+  }
+
+  /// A motion ended: once none moves, the rows at rest stand.
+  void _rested(AnimationStatus status) {
+    if (status.isAnimating || _motions.any((motion) => motion.isAnimating)) {
+      return;
+    }
+    for (final motion in _motions) {
+      motion
+        ..removeListener(_ticked)
+        ..removeStatusListener(_rested);
+    }
+    _motions = const {};
+    _place(_settled);
+    _untold = false;
+    _moved.tick();
+    notifyListeners();
+  }
+
+  /// Where row [index] of [rows] starts down the code, [codeTop] in, as
+  /// those above it stand now; at [index] past them, where their foot is.
+  double offsetOf(int index) {
+    final y = codeTop + _still[index];
+    if (_moving.isEmpty) return y;
+    final movedBy = _movedBy ??= _movingHeights();
+    // How many of the moving rows stand above [index].
+    var low = 0, high = _moving.length;
+    while (low < high) {
+      final middle = (low + high) ~/ 2;
+      if (_moving[middle] < index) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    return y + movedBy[low];
+  }
+
+  /// How tall the moving rows are together up to each of them, as they
+  /// stand now: none before the first, all of them past the last.
+  List<double> _movingHeights() {
+    final heights = List<double>.filled(_moving.length + 1, 0);
+    for (final (at, row) in _moving.indexed) {
+      heights[at + 1] = heights[at] + _rows[row].height;
+    }
+    return heights;
+  }
+
+  /// How tall the code is, with the room at its foot, as it stands now.
+  double get extent => offsetOf(_rows.length) + codeFoot;
+
+  /// Where each of [settled] starts, and, last, how tall they all are with
+  /// the room at their foot.
+  List<double> get settledOffsets =>
+      _settledOffsets ??= codeOffsetsOf(_settled);
+
+  /// The index of the row named [id] among [rows]; none for one that
+  /// isn't there.
+  int? indexOf(Object id) =>
+      (_ids ??= {for (final (at, row) in _rows.indexed) row.id: at})[id];
+
+  /// The row [down] the code, past its top, as it stands now: the first
+  /// above it, the last past them all; none for no rows.
+  int? rowAt(double down) {
+    if (_rows.isEmpty) return null;
+    if (down < codeTop) return 0;
+    var low = 0, high = _rows.length - 1;
+    while (low < high) {
+      final middle = (low + high + 1) ~/ 2;
+      if (offsetOf(middle) <= down) {
+        low = middle;
+      } else {
+        high = middle - 1;
+      }
+    }
+    return low;
+  }
+
+  /// The first row of [rows] that is one of [lines]; none while none is.
+  /// Found once for each lines as long as the rows stand.
+  int? rowOf(CodeLines lines) => _found.putIfAbsent(lines, () {
+    final at = _rows.indexWhere((row) => isIn(row, lines));
+    return at < 0 ? null : at;
+  });
+
+  @override
+  void dispose() {
+    for (final motion in _motions) {
+      motion
+        ..removeListener(_ticked)
+        ..removeStatusListener(_rested);
+    }
+    _gone = true;
+    _moved.dispose();
+    super.dispose();
+  }
+}
+
+class _Ticks extends ChangeNotifier {
+  void tick() => notifyListeners();
+}
+
+/// The list of a pane of code's rows (A133): each row as tall as [layout]
+/// has it, placed again for each tick of its [CodeLayout.moved], with no
+/// build, as a row grows or folds. Where each row starts, and which row a
+/// scroll offset falls in, are looked up in [layout]'s offsets, never summed
+/// again over the rows above, for each frame of a scroll or a motion.
+class CodeRowsSliver extends SliverVariedExtentList {
+  CodeRowsSliver({super.key, required super.delegate, required this.layout})
+    : super(
+        itemExtentBuilder: (index, _) =>
+            index < layout.rows.length ? layout.rows[index].height : null,
+      );
+
+  final CodeLayout layout;
+
+  @override
+  RenderSliverVariedExtentList createRenderObject(BuildContext context) =>
+      _RenderCodeRows(
+        childManager: context as SliverMultiBoxAdaptorElement,
+        itemExtentBuilder: itemExtentBuilder,
+        rows: layout,
+      );
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderSliverVariedExtentList renderObject,
+  ) {
+    super.updateRenderObject(context, renderObject);
+    (renderObject as _RenderCodeRows).rows = layout;
+  }
+}
+
+class _RenderCodeRows extends RenderSliverVariedExtentList {
+  _RenderCodeRows({
+    required super.childManager,
+    required super.itemExtentBuilder,
+    required CodeLayout rows,
+  }) : _layout = rows;
+
+  CodeLayout _layout;
+  set rows(CodeLayout layout) {
+    if (identical(layout, _layout)) return;
+    if (attached) {
+      _layout.moved.removeListener(markNeedsLayout);
+      layout.moved.addListener(markNeedsLayout);
+    }
+    _layout = layout;
+    markNeedsLayout();
+  }
+
+  /// Where row [index] starts in the list, as [_layout] places it; past
+  /// the rows, where their foot is.
+  double _offsetOf(int index) =>
+      _layout.offsetOf(math.min(index, _layout.rows.length)) - codeTop;
+
+  /// The row [scrollOffset] falls in, as Flutter's own list finds it: the
+  /// last that starts above it, the first for none.
+  int _indexAt(double scrollOffset) {
+    final count = _layout.rows.length;
+    if (scrollOffset <= 0 || count == 0) return 0;
+    var low = 0, high = count - 1;
+    while (low < high) {
+      final middle = (low + high + 1) ~/ 2;
+      if (_offsetOf(middle) < scrollOffset) {
+        low = middle;
+      } else {
+        high = middle - 1;
+      }
+    }
+    return low;
+  }
+
+  @override
+  double indexToLayoutOffset(double itemExtent, int index) => _offsetOf(index);
+
+  @override
+  int getMinChildIndexForScrollOffset(double scrollOffset, double itemExtent) =>
+      _indexAt(scrollOffset);
+
+  @override
+  int getMaxChildIndexForScrollOffset(double scrollOffset, double itemExtent) =>
+      _indexAt(scrollOffset);
+
+  @override
+  double computeMaxScrollOffset(
+    SliverConstraints constraints,
+    double itemExtent,
+  ) => _offsetOf(_layout.rows.length);
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _layout.moved.addListener(markNeedsLayout);
+  }
+
+  @override
+  void detach() {
+    _layout.moved.removeListener(markNeedsLayout);
+    super.detach();
+  }
+}
+
+/// The code's one clock for its lines' motions (A133): each motion by its
+/// key, from where it stood as it started, over its time, on the app's
+/// curve, all on one ticker that ticks while any moves. What reads a motion
+/// listens to it alone, with no build, so no line needs a clock of its own.
+class CodeClock {
+  CodeClock(TickerProvider vsync) {
+    _ticker = vsync.createTicker(_ticked);
+  }
+
+  late final Ticker _ticker;
+  Duration _now = Duration.zero;
+  final _motions = <Object, CodeMotion>{};
+
+  /// [key]'s motion to [to] over [duration], from where the one before it
+  /// for [key] stands, else from [from]; one of no time stands at [to] at
+  /// once.
+  CodeMotion move(
+    Object key, {
+    required double from,
+    required double to,
+    required Duration duration,
+  }) {
+    final start = _motions.remove(key)?.value ?? from;
+    final motion = CodeMotion._(this, start, to, _now, duration);
+    if (duration == Duration.zero || start == to) {
+      motion._end();
+      return motion;
+    }
+    _motions[key] = motion;
+    if (!_ticker.isActive) {
+      _now = Duration.zero;
+      motion._from = Duration.zero;
+      unawaited(_ticker.start());
+    }
+    return motion;
+  }
+
+  /// [key]'s motion while it moves; none once it has come to rest.
+  CodeMotion? of(Object key) => _motions[key];
+
+  /// Stops [key]'s motion where it stands.
+  void stop(Object key) {
+    final motion = _motions.remove(key);
+    motion?._rest(motion.value);
+  }
+
+  void _ticked(Duration elapsed) {
+    _now = elapsed;
+    for (final motion in [..._motions.values]) {
+      motion._ticked(elapsed);
+      if (!motion.isAnimating) {
+        _motions.removeWhere((_, each) => identical(each, motion));
+      }
+    }
+    if (_motions.isEmpty) _ticker.stop();
+  }
+
+  void dispose() {
+    _motions.clear();
+    _ticker.dispose();
+  }
+}
+
+/// A motion of the code's clock ([CodeClock]): from [_start] to [_to] over
+/// its time on the app's curve, moving forward until it comes to rest.
+class CodeMotion extends Animation<double>
+    with
+        AnimationEagerListenerMixin,
+        AnimationLocalListenersMixin,
+        AnimationLocalStatusListenersMixin {
+  CodeMotion._(this._clock, this._start, this._to, this._from, this._time)
+    : _value = _start;
+
+  final CodeClock _clock;
+  final double _start;
+  final double _to;
+  Duration _from;
+  final Duration _time;
+  double _value;
+  AnimationStatus _status = AnimationStatus.forward;
+
+  @override
+  double get value => _value;
+
+  @override
+  AnimationStatus get status => _status;
+
+  void _ticked(Duration now) {
+    if (_status != AnimationStatus.forward) return;
+    final t = ((now - _from).inMicroseconds / _time.inMicroseconds).clamp(
+      0.0,
+      1.0,
+    );
+    _value = _start + (_to - _start) * Motion.curve.transform(t);
+    notifyListeners();
+    if (t >= 1) _end();
+  }
+
+  /// Comes to rest at its end, as told to its listeners.
+  void _end() => _rest(_to);
+
+  /// Comes to rest at [at], as told to its listeners.
+  void _rest(double at) {
+    if (_status == AnimationStatus.completed) return;
+    _value = at;
+    _status = AnimationStatus.completed;
+    notifyListeners();
+    notifyStatusListeners(_status);
+  }
+
+  @override
+  String toString() =>
+      'CodeMotion(${_start.toStringAsFixed(2)} → '
+      '${_to.toStringAsFixed(2)}, ${_value.toStringAsFixed(2)}, '
+      '${_clock._motions.length} moving)';
+}

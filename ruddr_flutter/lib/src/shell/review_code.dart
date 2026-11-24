@@ -5,6 +5,7 @@ import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:positioned_sliver_list/positioned_sliver_list.dart';
 
 import '../shell.dart' show Shell;
@@ -12,7 +13,6 @@ import '../model/code_grammar.dart';
 import '../model/highlight.dart';
 import '../model/page.dart';
 import '../model/review.dart';
-import '../theme/motion.dart';
 import '../theme/highlight.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -22,11 +22,15 @@ import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unselected.dart';
+import '../widgets/view_swap.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/tip.dart';
 import '../widgets/zoom.dart';
+import 'code_layout.dart';
+import 'code_peek.dart';
 import 'decision_view.dart' show ChoiceMark;
 import 'message_text.dart';
+import 'on_its_way.dart' show OnItsWayLine, ViewFailed, useOnItsWay;
 import 'review_state.dart';
 import 'window_keys.dart' show Keys;
 import '../widgets/primary_key.dart';
@@ -97,6 +101,11 @@ sealed class CodeRow {
 
   /// What names it among the code's rows, the same as long as it stands.
   Object get id;
+
+  /// What its height moves by, as it grows or folds (A133): its own motion
+  /// alone, which the code follows with no build; none for a row that
+  /// stands still.
+  Iterable<Animation<double>> get motions => const [];
 }
 
 /// A file's head in a lens over several files (`.sec-h`): its name and how
@@ -165,20 +174,26 @@ final class CodeFold extends CodeRow {
   Object get id => ('fold', key);
 }
 
-/// Lines growing open from their divider, [grown] of the way (motion.md,
-/// *The review*: lines shown from a divider open downward from it): a
-/// fold's, or a reviewed [change]'s; one row as tall as it has grown, its
-/// lines cut at its foot.
+/// Lines growing open from their divider as [growth] goes (motion.md, *The
+/// review*: lines shown from a divider open downward from it): a fold's, or
+/// a reviewed [change]'s; one row as tall as it has grown, its lines cut at
+/// its foot.
 final class CodeOpening extends CodeRow {
-  const CodeOpening(super.file, this.lines, this.grown, {this.change});
+  const CodeOpening(super.file, this.lines, this.growth, {this.change});
 
   final List<ReviewLine> lines;
-  final double grown;
+  final Animation<double> growth;
   final ReviewChange? change;
+
+  /// How far it has grown.
+  double get grown => growth.value;
 
   @override
   double get height =>
       codeFoldHeight + (lines.length * codeLineHeight - codeFoldHeight) * grown;
+
+  @override
+  Iterable<Animation<double>> get motions => [growth];
 
   @override
   Object get id => (
@@ -248,22 +263,51 @@ typedef CodePeekRead = ({
   bool inDiff,
 });
 
-/// A definition's peek under the line that names it, [under], [grown] of
-/// the way (motion.md, *The review*: a peek grows from where it was asked
-/// and folds back there); one row as tall as it has grown, cut at its
-/// foot.
+/// A definition's peek under the line that names it, [under], as [growth]
+/// goes (motion.md, *The review*: a peek grows from where it was asked and
+/// folds back there); one row as tall as it has grown, cut at its foot. It
+/// opens at once, at a definition's room ([peekRoom]), while its [read] is
+/// on its way; once it comes, its height glides to its own as [settle]
+/// goes, from [from], as its lines fade in (A133). [name] is the name it
+/// was asked on, as the code spells it; [failed], once its reading failed,
+/// which stands in its room, saying why (loading.md).
 final class CodePeek extends CodeRow {
-  const CodePeek(super.file, this.read, this.grown, {required this.under});
+  const CodePeek(
+    super.file,
+    this.read,
+    this.growth, {
+    required this.under,
+    required this.name,
+    this.settle = kAlwaysCompleteAnimation,
+    this.from,
+    this.failed,
+  });
 
-  final CodePeekRead read;
-  final double grown;
+  final CodePeekRead? read;
+  final ViewFailed? failed;
+  final Animation<double> growth;
+  final Animation<double> settle;
   final Object under;
+  final String name;
+
+  /// How tall it stood before its read came, which it glides from; none
+  /// for one that opened with it.
+  final double? from;
 
   /// How tall it stands open.
-  double get whole => peekHeightOf(read);
+  double get whole {
+    final read = this.read;
+    if (read == null) return peekRoom;
+    final to = peekHeightOf(read);
+    final from = this.from;
+    return from == null ? to : from + (to - from) * settle.value;
+  }
 
   @override
-  double get height => whole * grown;
+  double get height => whole * growth.value;
+
+  @override
+  Iterable<Animation<double>> get motions => [growth, settle];
 
   @override
   Object get id => ('peek', under);
@@ -290,32 +334,52 @@ double peekHeightOf(CodePeekRead read) =>
     (read.inDiff ? _peekFoot : 0) +
     _peekBottom;
 
+/// How many lines a definition in the review's repository shows: 4 above
+/// its own and 6 under it, as page 4 draws it.
+const peekLines = 11;
+
+/// How tall a peek stands open while its definition is on its way: a
+/// definition's room in the review's repository ([peekLines]), with no foot.
+const peekRoom =
+    _peekTop +
+    _peekHead +
+    _peekActions +
+    peekLines * codeLineHeight +
+    _peekLinesFoot +
+    _peekBottom;
+
 /// What names a reviewed [change] among what the code opened.
 String reviewedKeyOf(ReviewChange change) => 'reviewed:${change.id}';
 
 /// A line of a change, the change's first one carrying its box; a line a
 /// fold opened belongs to none. As its change, just reviewed, folds into
-/// its divider, [folded] of the way (motion.md, *The review*), its first
-/// line grows to the divider's height as the divider fades in over it, and
-/// its others fold away under it, the code below gliding up.
+/// its divider as [folding] goes (motion.md, *The review*), its first line
+/// grows to the divider's height as the divider fades in over it, and its
+/// others fold away under it, the code below gliding up.
 final class CodeLine extends CodeRow {
   const CodeLine(
     super.file,
     this.change,
     this.line, {
     required this.first,
-    this.folded = 0,
+    this.folding,
   });
 
   final ReviewChange? change;
   final ReviewLine line;
   final bool first;
-  final double folded;
+  final Animation<double>? folding;
+
+  /// How far it has folded.
+  double get folded => folding?.value ?? 0;
 
   @override
   double get height => first
       ? codeLineHeight + (codeFoldHeight - codeLineHeight) * folded
       : codeLineHeight * (1 - folded);
+
+  @override
+  Iterable<Animation<double>> get motions => [?folding];
 
   @override
   Object get id => ('line', file.path, change?.id, line.oldLine, line.newLine);
@@ -324,29 +388,29 @@ final class CodeLine extends CodeRow {
 /// The rows of [sections], each file's head first with [heads], as a lens
 /// over several files shows them, and a fold between two changes that have
 /// lines between them: its lines in its place once [opened] holds them, by
-/// its key, while [growing] grows them open, by its key, of the way. A
-/// generated file stands folded into one divider (S160), after its head in
-/// a lens, until [unfolded] names it, by its key, and its lines are read;
-/// its one change holds its hunks, with a fold where their numbers jump.
+/// its key, while [growing] grows them open, by its key, as its motion
+/// goes. A generated file stands folded into one divider (S160), after its
+/// head in a lens, until [unfolded] names it, by its key, and its lines are
+/// read; its one change holds its hunks, with a fold where their numbers
+/// jump.
 ///
 /// A change of [marked] stands folded into its divider, unless [unfolded]
-/// names it; one [folding] holds folds into it, as far as it says.
+/// names it; one [folding] holds folds into it, as its motion goes.
 List<CodeRow> codeRowsOf(
   List<ReviewSection> sections, {
   required bool heads,
   Set<String> marked = const {},
   Set<String> unfolded = const {},
-  Map<String, double> folding = const {},
+  Map<String, Animation<double>> folding = const {},
   Map<String, List<String>> opened = const {},
-  (String, double)? growing,
-  ({Object under, CodePeekRead read, double grown})? peek,
+  (String, Animation<double>)? growing,
+  CodePeekDrawn? peek,
 }) {
   final rows = <CodeRow>[];
   void foldOf(CodeFold fold) {
     switch ((opened[fold.key], growing)) {
-      case (final read?, (final key, final grown))
-          when key == fold.key && grown < 1:
-        rows.add(CodeOpening(fold.file, fold.linesOf(read), grown));
+      case (final read?, (final key, final growth)) when key == fold.key:
+        rows.add(CodeOpening(fold.file, fold.linesOf(read), growth));
       case (final read?, _):
         for (final line in fold.linesOf(read)) {
           rows.add(CodeLine(fold.file, null, line, first: false));
@@ -356,7 +420,11 @@ List<CodeRow> codeRowsOf(
     }
   }
 
-  void linesOf(ReviewFile file, ReviewChange change, {double folded = 0}) {
+  void linesOf(
+    ReviewFile file,
+    ReviewChange change, {
+    Animation<double>? folding,
+  }) {
     final lines = change.lines;
     var run = 0;
     int? lastOld;
@@ -382,7 +450,7 @@ List<CodeRow> codeRowsOf(
         }
         run = at;
       }
-      rows.add(CodeLine(file, change, line, first: at == 0, folded: folded));
+      rows.add(CodeLine(file, change, line, first: at == 0, folding: folding));
       lastOld = line.oldLine ?? lastOld;
       lastNew = line.newLine ?? lastNew;
     }
@@ -405,12 +473,11 @@ List<CodeRow> codeRowsOf(
       switch (growing) {
         // Opening from its divider once its lines are read, as a click on
         // it does.
-        case (final growing, final grown)
-            when growing == key && grown < 1 && read:
+        case (final growing, final growth) when growing == key && read:
           rows.add(
             CodeOpening(file, [
               for (final change in changes) ...change.lines,
-            ], grown),
+            ], growth),
           );
           continue;
         case _ when !read || !unfolded.contains(key):
@@ -428,14 +495,14 @@ List<CodeRow> codeRowsOf(
       final reviewed = marked.contains(change.id);
       switch ((folding[change.id], growing)) {
         // Opening from its divider, as a click on it does.
-        case (_, (final key, final grown))
-            when reviewed && key == reviewedKeyOf(change) && grown < 1:
-          rows.add(CodeOpening(file, change.lines, grown, change: change));
+        case (_, (final key, final growth))
+            when reviewed && key == reviewedKeyOf(change):
+          rows.add(CodeOpening(file, change.lines, growth, change: change));
         case _ when !reviewed || unfolded.contains(change.id):
           linesOf(file, change);
         // Just reviewed: its lines settle, then fold into its divider.
-        case (final folded?, _) when folded < 1:
-          linesOf(file, change, folded: folded);
+        case (final folding?, _):
+          linesOf(file, change, folding: folding);
         case _:
           rows.add(CodeReviewed(file, change));
       }
@@ -447,16 +514,22 @@ List<CodeRow> codeRowsOf(
 
 /// [rows] with a definition's [peek] under the line that names it, while
 /// that stands among them; as they are for none.
-List<CodeRow> withPeek(
-  List<CodeRow> rows,
-  ({Object under, CodePeekRead read, double grown})? peek,
-) {
+List<CodeRow> withPeek(List<CodeRow> rows, CodePeekDrawn? peek) {
   if (peek == null) return rows;
   final at = rows.indexWhere((row) => row.id == peek.under);
   if (at < 0) return rows;
   return [
     ...rows.take(at + 1),
-    CodePeek(rows[at].file, peek.read, peek.grown, under: peek.under),
+    CodePeek(
+      rows[at].file,
+      peek.read,
+      peek.growth,
+      under: peek.under,
+      name: peek.name,
+      settle: peek.settle,
+      from: peek.from,
+      failed: peek.failed,
+    ),
     ...rows.skip(at + 1),
   ];
 }
@@ -557,6 +630,95 @@ class CodeLanguage {
   /// one in none, or not read yet.
   String? symbolOf(ReviewFile file, ReviewChange? change) =>
       change == null ? null : code[file.path]?.symbols[change.id];
+
+  /// What [file]'s lines at [side] take their tokens from, each the same
+  /// until its colours change (A133): a line's tokens are worked out again
+  /// only once one of them changed, for each colour version.
+  CodeSources sourcesOf(ReviewFile file, CodeSide side) => (
+    grammar: grammar[file.path],
+    grammarOpened: grammarOpened[(file.path, side)],
+    code: code[file.path],
+    opened: opened[(file.path, side)],
+  );
+}
+
+/// What a file's lines at an end take their tokens from ([CodeLanguage]).
+typedef CodeSources = ({
+  Object? grammar,
+  Object? grammarOpened,
+  Object? code,
+  Object? opened,
+});
+
+/// Each line's tokens and its text's spans, kept with the line (A133), for
+/// the desktop's code and the phone's alike: worked out again only once
+/// the sources they come from, its text or the theme changed, as each
+/// colour version comes; as many lines as a few screens hold, starting
+/// again past them as a line comes.
+class CodeLineCache {
+  final _tokens = <Object, ({CodeSources sources, List<CodeToken> tokens})>{};
+  final _spans =
+      <
+        (Object, Object),
+        ({String text, List<CodeToken> tokens, Palette palette, TextSpan span})
+      >{};
+
+  /// How many lines it keeps at most, past which it starts again.
+  static const kept = 1024;
+
+  /// Keeps [value] for [key] in [held], starting it again once it holds
+  /// [kept] lines and [key] is a new one.
+  void _keep<K, V>(Map<K, V> held, K key, V value) {
+    if (held.length >= kept && !held.containsKey(key)) held.clear();
+    held[key] = value;
+  }
+
+  /// [row]'s tokens as [language] reads them: its grammar's, refined by its
+  /// language's server's.
+  List<CodeToken> tokensOf(CodeLanguage language, CodeLine row) {
+    final sources = language.sourcesOf(row.file, sideOf(row.line));
+    final keptTokens = _tokens[row.id];
+    if (keptTokens != null && _same(keptTokens.sources, sources)) {
+      return keptTokens.tokens;
+    }
+    final tokens = language.tokensOf(row.file, row.line);
+    _keep(_tokens, row.id, (sources: sources, tokens: tokens));
+    return tokens;
+  }
+
+  /// [row]'s text drawn in [look], as [draw] draws it from its [text] and
+  /// its [tokens]' colours in [palette].
+  TextSpan spanOf(
+    CodeLine row,
+    String text,
+    List<CodeToken> tokens,
+    Palette palette, {
+    required Object look,
+    required TextSpan Function() draw,
+  }) {
+    final key = (row.id, look);
+    final keptSpan = _spans[key];
+    if (keptSpan != null &&
+        keptSpan.text == text &&
+        identical(keptSpan.tokens, tokens) &&
+        identical(keptSpan.palette, palette)) {
+      return keptSpan.span;
+    }
+    final span = draw();
+    _keep(_spans, key, (
+      text: text,
+      tokens: tokens,
+      palette: palette,
+      span: span,
+    ));
+    return span;
+  }
+
+  static bool _same(CodeSources a, CodeSources b) =>
+      identical(a.grammar, b.grammar) &&
+      identical(a.grammarOpened, b.grammarOpened) &&
+      identical(a.code, b.code) &&
+      identical(a.opened, b.opened);
 }
 
 /// Lines of a file, from [first] to [last] at an end of the review, [side],
@@ -658,39 +820,47 @@ bool foldsIn(CodeRow row, CodeLines lines) {
 }
 
 /// The rows of a review's code, scrolling under its head (round 2's
-/// `.cd-b`): [rows] at [offsets], each line's text in the code's font, its
+/// `.cd-b`): [layout]'s rows, each line's text in the code's font, its
 /// ground an added or a removed line's, and its gutter: its box on a
 /// change's first line, which [onMark] marks or takes back, its number and
-/// its sign. A change you marked fades, but for its box; with [bright], a
-/// lens's, the lines of the other commits fade further. The change in front
-/// of you, [front], has the accent's bar at its start. The lines of the
-/// thread whose card is focused or rested on are ringed, [ringed], and a
-/// click on them opens the card, [onRinged]; those a new note takes,
-/// [taken], are ringed on the accent's soft ground.
+/// its sign. A change you marked fades, but for its box, as [lightOf] says;
+/// with [bright], a lens's, the lines of the other commits fade further.
+/// The change in front of you, [front], has the accent's bar at its start.
+/// The lines of the thread whose card is focused or rested on are ringed,
+/// [ringed], and a click on them opens the card, [onRinged]; those a new
+/// note takes, [taken], are ringed on the accent's soft ground.
 ///
 /// A drag down the gutter, over its numbers and signs, takes the lines it
 /// passes for a new note, [onNote], as Ctrl+click on a line takes that
 /// line, and a click does with [noting]; any other click puts its change in
 /// front of you, [onStand], or, on a line of no change, as a file read
 /// whole in Files (A118), puts the line in front of you, [onLine]. A click
-/// on a fold, or on a reviewed change's divider, opens it, [onOpen]. A line at the head is noted there; a line a
-/// change removed, at the base.
+/// on a fold, or on a reviewed change's divider, opens it, [onOpen]. A line
+/// at the head is noted there; a line a change removed, at the base.
 ///
-/// With Ctrl held, ⌘ on macOS, the name under the pointer is a link, as an
-/// editor shows it (A129): underlined in the link's ink, the pointer a
-/// hand, and [onLink] told, so that its definition is read ahead of the
-/// click that opens it.
+/// Its popups are [popups]' (A133), one at a time. With Ctrl held, ⌘ on
+/// macOS, the name under the pointer is a link, as an editor shows it
+/// (A129): underlined in the link's ink, the pointer a hand, and [onLink]
+/// told, so that its definition is read ahead of the click that opens it,
+/// [onName]. Resting on a name opens its tip, with what [hoverOf] says of
+/// it; a definition's peek stands as a row, drawn by [peekOf]. A click
+/// outside either closes it, as the app's popovers do.
+///
+/// Its rows are built once each as they come into view, and again only
+/// once what they draw changes, each line's colours worked out once for
+/// each colour version (A133); a row that moves moves its own height alone.
 class ReviewCode extends StatefulWidget {
   const ReviewCode({
     super.key,
-    required this.rows,
-    required this.offsets,
+    required this.layout,
+    required this.popups,
     required this.scroll,
     required this.marked,
     required this.onMark,
     required this.onNote,
     required this.onStand,
     required this.onOpen,
+    this.lightOf,
     this.bright,
     this.front,
     this.ringed,
@@ -701,11 +871,20 @@ class ReviewCode extends StatefulWidget {
     this.language = CodeLanguage.none,
     this.onName,
     this.onLink,
-    this.onRest,
     this.hoverOf,
     this.peekOf,
     this.onLine,
   });
+
+  /// The rows, where they stand.
+  final CodeLayout layout;
+
+  /// The code's popups: the link, the tip and the definition.
+  final CodePopups<Object?> popups;
+
+  /// How much of its light a change's lines keep, as its marks move; whole
+  /// for none.
+  final Animation<double>? Function(ReviewChange change)? lightOf;
 
   /// A click on a line of no change.
   final ValueChanged<CodeLine>? onLine;
@@ -717,24 +896,17 @@ class ReviewCode extends StatefulWidget {
   /// with [onName] (A129).
   final void Function(CodeLine row, CodeToken name)? onLink;
 
-  /// Where the pointer rests: a name of a line, which F12 takes to its
-  /// definition; none off every name.
-  final ValueChanged<({CodeLine row, CodeToken name})?>? onRest;
-
   /// What a name's language says of it, which resting on it shows.
   final Future<String?> Function(CodeLine row, CodeToken name)? hoverOf;
 
   /// A definition's peek as the code draws it under its line.
   final Widget Function(CodePeek peek)? peekOf;
 
-  final List<CodeRow> rows;
-  final List<double> offsets;
-
-  /// What the code's language reads of it: its tokens and its symbols.
   /// Each row's file's path as the row is built, shown (S161): a review
   /// asks its code then, as the server reads it only for files shown.
   final ValueChanged<String>? onShown;
 
+  /// What the code's language reads of it: its tokens and its symbols.
   final CodeLanguage language;
   final ScrollController scroll;
   final Set<String> marked;
@@ -749,11 +921,18 @@ class ReviewCode extends StatefulWidget {
   final ValueChanged<CodeRow> onOpen;
   final VoidCallback? onRinged;
 
+  /// How much of their light a change's lines keep, marked or not, when
+  /// no motion moves it.
+  static const lit = AlwaysStoppedAnimation<double>(1);
+  static const dimmed = AlwaysStoppedAnimation<double>(
+    ReviewLineRow.reviewedLight,
+  );
+
   @override
   State<ReviewCode> createState() => _ReviewCodeState();
 }
 
-class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
+class _ReviewCodeState extends State<ReviewCode> {
   /// Where a drag down the gutter started and where it is, by the rows'
   /// indexes, while it goes.
   int? _from;
@@ -762,83 +941,25 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
   /// Where the last press went down, which a click on a name reads.
   Offset? _downAt;
 
-  /// The name the pointer rests on, by its row's id, which holds as rows
-  /// come and go; what the hover shows once its language answers, and on
-  /// which name; what waits the app's hover delay; what puts the hover away
-  /// once the pointer has left both the name and it (A102).
-  ({Object row, CodeToken name})? _restingOn;
-  ({Object row, CodeToken name, String text})? _hover;
-
-  /// Where the hover's name stood when last drawn.
-  Rect _hoverAt = Rect.zero;
-  Timer? _resting;
-  Timer? _leaving;
-  final _hoverPortal = OverlayPortalController();
-  late final _hoverGrowth = AnimationController(vsync: this);
-  late final _hoverGrowing = Motion.curved(_hoverGrowth);
-
-  /// Where the pointer is over the code, while it is; and the name it
-  /// shows as a link while Ctrl is held over it, by its row's id (A129).
+  /// Where the pointer is over the code, while it is.
   Offset? _pointer;
-  ({Object row, CodeToken name})? _link;
 
-  /// How far [_link] was shown as it became the link, which it comes on
-  /// from; the names shown as links before it, each fading back from as far
-  /// as it was shown then; and how far the motion between has gone, their
-  /// colours turning over Motion.short (motion.md: what changes moves from
-  /// where it was).
-  double _linkFrom = 0;
-  List<({({Object row, CodeToken name}) link, double from})> _linksFading =
-      const [];
-  late final _linkShowing = AnimationController(vsync: this, value: 1)
-    ..addListener(_linkMoved);
-  late final _linkShown = Motion.curved(_linkShowing);
+  /// Where the tip's name stood when last drawn, and what shows it while
+  /// this code rested on it ([CodePopups.tipOwner]).
+  Rect _tipAt = Rect.zero;
+  final _tipPortal = OverlayPortalController();
 
-  void _linkMoved() {
-    if (mounted) setState(() {});
-  }
-
-  /// How far [link] is shown as a link now: [_link] coming on, one fading
-  /// back, else none.
-  double _shownOf(({Object row, CodeToken name})? link) {
-    if (link == null) return 0;
-    final moved = _linkShown.value;
-    if (_sameName(link, _link)) return _linkFrom + (1 - _linkFrom) * moved;
-    for (final fading in _linksFading) {
-      if (_sameName(link, fading.link)) return fading.from * (1 - moved);
-    }
-    return 0;
-  }
-
-  /// [link] shows as the link from now on, coming on from as far as it's
-  /// shown, as the one before it, and those still fading, fade back from
-  /// where they are.
-  void _showLink(({Object row, CodeToken name})? link) {
-    final from = _shownOf(link);
-    final fading = [
-      for (final was in [?_link, for (final each in _linksFading) each.link])
-        if (!_sameName(was, link) && _shownOf(was) > 0)
-          (link: was, from: _shownOf(was)),
-    ];
-    _link = link;
-    _linkFrom = from;
-    _linksFading = fading;
-    unawaited(_linkShowing.forward(from: 0));
-  }
-
-  /// The links [row]'s line shows, each as far as it's shown.
-  List<CodeLinkShown> _linksOf(CodeLine row) => [
-    if (_link case final link? when link.row == row.id)
-      (name: link.name, shown: _shownOf(link)),
-    for (final fading in _linksFading)
-      if (fading.link.row == row.id)
-        (name: fading.link.name, shown: _shownOf(fading.link)),
-  ];
+  /// Each row as last built, with what it was built from: built again only
+  /// once that changed (A133). Its lines' tokens and spans are kept with
+  /// them, in the layout's [CodeLayout.lines].
+  final _built = <Object, ({Object drawn, Widget widget})>{};
 
   @override
   void initState() {
     super.initState();
     widget.scroll.addListener(_scrolled);
+    widget.layout.addListener(_laid);
+    widget.popups.addListener(_popped);
     HardwareKeyboard.instance.addHandler(_keyed);
   }
 
@@ -849,64 +970,66 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
       oldWidget.scroll.removeListener(_scrolled);
       widget.scroll.addListener(_scrolled);
     }
+    if (oldWidget.layout != widget.layout) {
+      oldWidget.layout.removeListener(_laid);
+      widget.layout.addListener(_laid);
+    }
+    if (oldWidget.popups != widget.popups) {
+      oldWidget.popups.removeListener(_popped);
+      widget.popups.addListener(_popped);
+    }
     // What the code reads of its names may have changed under a pointer
     // held still with Ctrl down, as its language's tokens come: the link
     // follows, as this build draws it, and is read ahead once it's drawn.
     final link = _linkFor(_pointer);
-    if (_sameName(link?.link, _link)) {
-      // The same name, read as another kind: it stays as far as it's shown.
-      _link = link?.link;
-    } else {
-      _showLink(link?.link);
-      if (link != null) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _link == link.link) {
-            widget.onLink?.call(link.row, link.link.name);
-          }
-        });
-      }
+    final was = widget.popups.link;
+    widget.popups.showLink(link?.link, tell: false);
+    if (link != null && !CodePopups.sameName(link.link, was)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.popups.link == link.link) {
+          widget.onLink?.call(link.row, link.link.name);
+        }
+      });
     }
-  }
-
-  /// Whether [a] and [b] are the same name on the same row, of whatever
-  /// kind each reads it as.
-  static bool _sameName(
-    ({Object row, CodeToken name})? a,
-    ({Object row, CodeToken name})? b,
-  ) =>
-      a?.row == b?.row &&
-      a?.name.start == b?.name.start &&
-      a?.name.length == b?.name.length;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _hoverGrowth.duration = Motion.of(context).short;
-    _linkShowing.duration = Motion.of(context).short;
   }
 
   @override
   void dispose() {
     widget.scroll.removeListener(_scrolled);
+    widget.layout.removeListener(_laid);
+    widget.popups.removeListener(_popped);
     HardwareKeyboard.instance.removeHandler(_keyed);
-    _resting?.cancel();
-    _leaving?.cancel();
-    _hoverGrowing.dispose();
-    _hoverGrowth.dispose();
-    _linkShown.dispose();
-    _linkShowing.dispose();
     super.dispose();
   }
 
-  /// The code moved under the pointer: the hover folds away, following its
+  /// The rows changed: those built stay for what they draw, as many as
+  /// a few screens hold.
+  void _laid() {
+    if (!mounted) return;
+    setState(() {
+      if (_built.length > CodeLineCache.kept) _built.clear();
+    });
+  }
+
+  /// The tip or the link changed: the tip shows while this code rested on
+  /// its name.
+  void _popped() {
+    if (!mounted) return;
+    final popups = widget.popups;
+    if (popups.tip != null && identical(popups.tipOwner, this)) {
+      _tipPortal.show();
+    } else if (popups.tip == null || !identical(popups.tipOwner, this)) {
+      _tipPortal.hide();
+    }
+    setState(() {});
+  }
+
+  /// The code moved under the pointer: the tip folds away, following its
   /// name as it goes, and what the pointer rests on is read again as it
   /// moves.
   void _scrolled() {
     _linkAt(_pointer);
-    if (_restingOn == null && _hover == null) return;
-    _restOn(null);
-    _putHoverAway();
-    if (_hover != null) setState(() {});
+    widget.popups.moved();
   }
 
   /// Ctrl went down or up, ⌘ on macOS: the name under the pointer shows as
@@ -918,10 +1041,10 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
 
   /// The name at [at], by its row's id, and its line, while Ctrl is held
   /// there; none off every name, or with Ctrl up.
-  ({CodeLine row, ({Object row, CodeToken name}) link})? _linkFor(Offset? at) {
+  ({CodeLine row, CodeName link})? _linkFor(Offset? at) {
     if (at == null || !primaryHeld() || widget.onName == null) return null;
     final index = _rowAt(at.dy);
-    final row = index == null ? null : widget.rows[index];
+    final row = index == null ? null : widget.layout.rows[index];
     if (row is! CodeLine) return null;
     final name = _nameAt(row, at.dx);
     return name == null ? null : (row: row, link: (row: row.id, name: name));
@@ -932,8 +1055,8 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
   void _linkAt(Offset? at) {
     if (!mounted) return;
     final link = _linkFor(at);
-    if (_sameName(link?.link, _link)) return;
-    setState(() => _showLink(link?.link));
+    if (CodePopups.sameName(link?.link, widget.popups.link)) return;
+    widget.popups.showLink(link?.link);
     if (link != null) widget.onLink?.call(link.row, link.link.name);
   }
 
@@ -951,7 +1074,7 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
   /// The name of [row]'s line [x] across the code is on; none off its text,
   /// or off every name.
   CodeToken? _nameAt(CodeLine row, double x) {
-    final tokens = widget.language.tokensOf(row.file, row.line);
+    final tokens = _tokensOf(row);
     if (!tokens.any((token) => token.kind.isName)) return null;
     // Across the line's text, in its own pixels.
     final along = (x - _gutterEnd) / codeScale;
@@ -973,7 +1096,7 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
   /// Where [name] of the line at row [index] stands in the code, as it's
   /// scrolled.
   Rect _rectOf(int index, CodeToken name) {
-    final row = widget.rows[index] as CodeLine;
+    final row = widget.layout.rows[index] as CodeLine;
     final painter = _painterOf(row);
     final from = painter.getOffsetForCaret(
       TextPosition(offset: name.start),
@@ -985,7 +1108,7 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
     );
     painter.dispose();
     final top =
-        widget.offsets[index] -
+        widget.layout.offsetOf(index) -
         (widget.scroll.hasClients ? widget.scroll.offset : 0);
     return Rect.fromLTRB(
       _gutterEnd + from.dx * codeScale,
@@ -998,11 +1121,21 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
   void _hovered(PointerHoverEvent event) {
     _pointer = event.localPosition;
     final at = _rowAt(event.localPosition.dy);
-    final row = at == null ? null : widget.rows[at];
+    final row = at == null ? null : widget.layout.rows[at];
     final name = row is CodeLine ? _nameAt(row, event.localPosition.dx) : null;
-    _restOn(name == null || row == null ? null : (row: row.id, name: name));
+    _restOn(row is CodeLine && name != null ? (row, name) : null);
     _linkAt(_pointer);
   }
+
+  /// The pointer comes to rest on [on], a name of a line, or off every
+  /// name ([CodePopups.restOn]).
+  void _restOn((CodeLine, CodeToken)? on) => widget.popups.restOn(
+    on == null ? null : (row: on.$1.id, name: on.$2),
+    owner: this,
+    row: on?.$1,
+    read: widget.hoverOf,
+    shown: (row) => _shownLine(row) != null,
+  );
 
   /// The pointer left the code: no name rests under it, and none is a link.
   void _left(PointerExitEvent event) {
@@ -1013,122 +1146,33 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
 
   /// The line the code shows as row [id]; none once it's gone, as when its
   /// change folded.
-  CodeLine? _shownLine(Object id) =>
-      switch (widget.rows.where((row) => row.id == id).firstOrNull) {
-        final CodeLine line => line,
-        _ => null,
-      };
-
-  /// The pointer comes to rest on [on], or off every name: after the app's
-  /// hover delay, its language's words on it show under it, and the hover
-  /// on another name goes; off it, the hover goes once the pointer hasn't
-  /// crossed into it.
-  void _restOn(({Object row, CodeToken name})? on) {
-    if (on == _restingOn) return;
-    _restingOn = on;
-    _resting?.cancel();
-    final row = on == null ? null : _shownLine(on.row);
-    widget.onRest?.call(row == null ? null : (row: row, name: on!.name));
-    if (on == null) return _leaveHover();
-    if (_hover case final hover?) {
-      // Back on the name the hover is on: it stays, as it was.
-      if (hover.row == on.row && hover.name == on.name) return _keepHover();
-      _putHoverAway();
-    }
-    final hoverOf = widget.hoverOf;
-    if (hoverOf == null || row == null) return;
-    _resting = Timer(Motion.hoverDelay, () async {
-      final String? said;
-      try {
-        said = await hoverOf(row, on.name);
-      } catch (_) {
-        return;
-      }
-      // Its answer comes for the name still rested on, on a line the code
-      // still shows.
-      if (!mounted ||
-          _restingOn != on ||
-          _shownLine(on.row) == null ||
-          said == null ||
-          said.trim().isEmpty) {
-        return;
-      }
-      _leaving?.cancel();
-      setState(() => _hover = (row: on.row, name: on.name, text: said!));
-      _hoverPortal.show();
-      unawaited(_hoverGrowth.forward(from: 0));
-    });
-  }
-
-  /// The pointer came back to the hover or to its name before it went: it
-  /// stays, growing back whole if it was folding away.
-  void _keepHover() {
-    _leaving?.cancel();
-    if (_hover == null) return;
-    if (_hoverGrowth.status == AnimationStatus.reverse) {
-      unawaited(_hoverGrowth.forward());
-    }
-  }
-
-  /// The pointer left the name: the hover goes after a moment, unless the
-  /// pointer crossed into it, as a tip's does.
-  void _leaveHover() {
-    _leaving?.cancel();
-    if (_hover == null) return;
-    _leaving = Timer(_leaveAfter, _putHoverAway);
-  }
-
-  /// How long the hover waits once the pointer leaves it or its name, as a
-  /// tip does ([Popover]'s), so that it can cross between them.
-  static const _leaveAfter = Duration(milliseconds: 100);
-
-  /// Folds the hover back into its name, as what floats does (motion.md),
-  /// then takes it away, unless it came again meanwhile.
-  void _putHoverAway() {
-    _leaving?.cancel();
-    if (_hover == null || _hoverGrowth.status == AnimationStatus.reverse) {
-      return;
-    }
-    _hoverGrowth.reverse().whenCompleteOrCancel(() {
-      if (!mounted || _hoverGrowth.status != AnimationStatus.dismissed) {
-        return;
-      }
-      _hoverPortal.hide();
-      setState(() => _hover = null);
-    });
-  }
+  CodeLine? _shownLine(Object id) => switch (widget.layout.indexOf(id)) {
+    final at? => switch (widget.layout.rows[at]) {
+      final CodeLine line => line,
+      _ => null,
+    },
+    null => null,
+  };
 
   /// The row at [y] down the code, scrolled, or null past them.
-  int? _rowAt(double y) {
-    final offsets = widget.offsets;
-    final down = y + (widget.scroll.hasClients ? widget.scroll.offset : 0);
-    if (down < codeTop) return widget.rows.isEmpty ? null : 0;
-    var low = 0, high = widget.rows.length - 1;
-    if (high < 0) return null;
-    while (low < high) {
-      final middle = (low + high + 1) ~/ 2;
-      if (offsets[middle] <= down) {
-        low = middle;
-      } else {
-        high = middle - 1;
-      }
-    }
-    return low;
-  }
+  int? _rowAt(double y) => widget.layout.rowAt(
+    y + (widget.scroll.hasClients ? widget.scroll.offset : 0),
+  );
 
   /// The lines of a file from row [a] to row [b], as a drag over them takes
   /// them: the file the first line is in, at the end that line is noted at,
   /// those of its lines that are there; null for none.
   CodeLines? _linesOf(int a, int b) {
+    final rows = widget.layout.rows;
     final from = a < b ? a : b, to = a < b ? b : a;
     final first = [
-      for (var at = from; at <= to; at++) widget.rows[at],
+      for (var at = from; at <= to && at < rows.length; at++) rows[at],
     ].whereType<CodeLine>().firstOrNull;
     if (first == null) return null;
     final side = sideOf(first.line);
     int? low, high;
-    for (var at = from; at <= to; at++) {
-      final row = widget.rows[at];
+    for (var at = from; at <= to && at < rows.length; at++) {
+      final row = rows[at];
       if (row is! CodeLine || row.file.path != first.file.path) continue;
       final number = numberAt(row.line, side);
       if (number == null) continue;
@@ -1150,7 +1194,7 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
     final x = event.localPosition.dx;
     if (x < _boxEnd || x >= _gutterEnd) return;
     final at = _rowAt(event.localPosition.dy);
-    if (at == null || widget.rows[at] is! CodeLine) return;
+    if (at == null || widget.layout.rows[at] is! CodeLine) return;
     setState(() => _from = _to = at);
   }
 
@@ -1196,48 +1240,127 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
     widget.onLine?.call(row);
   }
 
+  /// [row]'s tokens: its grammar's, refined by its language's server's,
+  /// worked out again only once one of their sources changed.
+  List<CodeToken> _tokensOf(CodeLine row) =>
+      widget.layout.lines.tokensOf(widget.language, row);
+
+  /// [row]'s text as drawn, its tokens in their colours: worked out again
+  /// only once its text, its tokens or the theme changed; with links, as
+  /// far as each is shown now.
+  TextSpan _spanOf(CodeLine row, Palette palette, {bool links = false}) {
+    final text = row.line.text.isEmpty ? ' ' : row.line.text;
+    final tokens = _tokensOf(row);
+    if (links) {
+      return codeSpan(
+        text,
+        tokens,
+        codeLineStyle(palette),
+        palette,
+        links: widget.popups.linksOf(row.id),
+      );
+    }
+    return widget.layout.lines.spanOf(
+      row,
+      text,
+      tokens,
+      palette,
+      look: ReviewCode,
+      draw: () => codeSpan(text, tokens, codeLineStyle(palette), palette),
+    );
+  }
+
   /// [row]'s line as the code draws it, its change's marks, the lens's
   /// fade, the ring and the lines a note takes on it, at real size.
-  Widget _lineOf(CodeLine row, CodeLines? taken) {
+  Widget _lineOf(CodeLine row, CodeLines? taken, Palette palette) {
     final change = row.change;
-    return CodeRealSize(
+    final marked = change != null && widget.marked.contains(change.id);
+    Widget drawn(TextSpan span) => CodeRealSize(
       child: ReviewLineRow(
         row: row,
-        marked: change != null && widget.marked.contains(change.id),
+        marked: marked,
+        light: change == null
+            ? ReviewCode.lit
+            : widget.lightOf?.call(change) ??
+                  (marked ? ReviewCode.dimmed : ReviewCode.lit),
         faded: fadedIn(widget.bright, row),
         front: change != null && widget.front == change.id,
         ringed: isIn(row, widget.ringed),
         taken: isIn(row, taken),
-        tokens: widget.language.tokensOf(row.file, row.line),
-        links: _linksOf(row),
+        span: span,
         onMark: (marked) {
           if (change != null) widget.onMark(change, marked);
         },
         onTap: () => _tap(row),
       ),
     );
+    // A name shown as a link, or fading back, follows its motion alone.
+    if (widget.popups.linksOn(row.id)) {
+      return ListenableBuilder(
+        listenable: widget.popups.linkShowing,
+        builder: (context, _) => drawn(_spanOf(row, palette, links: true)),
+      );
+    }
+    return drawn(_spanOf(row, palette));
+  }
+
+  /// What [row] is drawn from, beyond its id: built again only once that
+  /// changes.
+  Object _drawnFrom(CodeRow row, CodeLines? taken, Palette palette) {
+    switch (row) {
+      case CodeLine(:final change):
+        final marked = change != null && widget.marked.contains(change.id);
+        return (
+          row.line,
+          row.first,
+          row.folding,
+          marked,
+          change == null ? null : widget.lightOf?.call(change),
+          fadedIn(widget.bright, row),
+          change != null && widget.front == change.id,
+          isIn(row, widget.ringed),
+          isIn(row, taken),
+          _tokensOf(row),
+          widget.popups.linksOn(row.id) ? Object() : null,
+          palette,
+          change == null ? null : widget.language.symbolOf(row.file, change),
+        );
+      case CodeOpening():
+        return Object();
+      case CodePeek():
+        return Object();
+      default:
+        return (row, palette, widget.language);
+    }
+  }
+
+  /// [row] as built last, while what it's drawn from stands; else built
+  /// again.
+  Widget _builtRow(CodeRow row, CodeLines? taken, Palette palette) {
+    final drawn = _drawnFrom(row, taken, palette);
+    final kept = _built[row.id];
+    if (kept != null && kept.drawn == drawn) return kept.widget;
+    final widget = KeyedSubtree(
+      key: ValueKey<Object>(row.id),
+      child: _drawnRow(row, taken, palette),
+    );
+    _built[row.id] = (drawn: drawn, widget: widget);
+    return widget;
   }
 
   @override
   Widget build(BuildContext context) {
+    final palette = Palette.of(context);
     final from = _from, to = _to;
     final dragged = from == null || to == null ? null : _linesOf(from, to);
     final taken = dragged ?? widget.taken;
-    final rows = widget.rows;
-    final places = {for (final (at, row) in rows.indexed) row.id: at};
-    // The name the hover is on, found by its row as rows come and go.
-    final hover = _hover;
-    final hoverRow = hover == null ? null : places[hover.row];
-    final hoverAt = hover == null
-        ? Rect.zero
-        : hoverRow == null
-        // Its line gone, it folds away where it stood.
-        ? _hoverAt
-        : _rectOf(hoverRow, hover.name);
-    _hoverAt = hoverAt;
-    // Its line gone, as when its change folded, it goes too.
-    if (hover != null && hoverRow == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _putHoverAway());
+    final layout = widget.layout;
+    final rows = layout.rows;
+    final popups = widget.popups;
+    final tip = popups.tip;
+    // Its line gone, as when its change folded, the tip goes too.
+    if (tip != null && layout.indexOf(tip.row) == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => popups.putTipAway());
     }
     return Semantics(
       container: true,
@@ -1252,46 +1375,75 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
           onExit: _left,
           // A name shown as a link takes a link's hand, as an editor's
           // does (A129).
-          cursor: _link == null ? MouseCursor.defer : SystemMouseCursors.click,
+          cursor: popups.link == null
+              ? MouseCursor.defer
+              : SystemMouseCursors.click,
           child: Stack(
             children: [
               Unselected(
-                child: ListView.builder(
+                child: CustomScrollView(
                   controller: widget.scroll,
-                  padding: const EdgeInsets.only(
-                    top: codeTop,
-                    bottom: codeFoot,
-                  ),
-                  itemCount: rows.length,
-                  itemExtentBuilder: (index, _) =>
-                      index < rows.length ? rows[index].height : null,
-                  // Each row's element follows it as rows above it come and
-                  // go.
-                  findChildIndexCallback: (key) =>
-                      key is ValueKey<Object> ? places[key.value] : null,
-                  itemBuilder: (context, index) {
-                    widget.onShown?.call(rows[index].file.path);
-                    return KeyedSubtree(
-                      key: ValueKey<Object>(rows[index].id),
-                      child: _drawnRow(rows[index], taken),
-                    );
-                  },
+                  semanticChildCount: rows.length,
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.only(
+                        top: codeTop,
+                        bottom: codeFoot,
+                      ),
+                      sliver: CodeRowsSliver(
+                        layout: layout,
+                        delegate: SliverChildBuilderDelegate(
+                          (context, index) {
+                            widget.onShown?.call(rows[index].file.path);
+                            return _builtRow(rows[index], taken, palette);
+                          },
+                          childCount: rows.length,
+                          // Each row's element follows it as rows above it
+                          // come and go.
+                          findChildIndexCallback: (key) =>
+                              key is ValueKey<Object>
+                              ? layout.indexOf(key.value)
+                              : null,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              // The name the hover is on, which it floats under (A102).
-              Positioned.fromRect(
-                rect: hoverAt,
-                child: Floating(
-                  controller: _hoverPortal,
-                  place: const FloatBelow(gap: 4),
-                  growth: _hoverGrowing,
-                  floating: (context) => MouseRegion(
-                    onEnter: (_) => _keepHover(),
-                    onExit: (_) => _leaveHover(),
-                    child: ReviewHover(hover?.text ?? ''),
-                  ),
-                  child: const SizedBox.expand(),
-                ),
+              // The name the tip is on, which it floats under (A102),
+              // following it as the rows above it move.
+              ListenableBuilder(
+                listenable: layout.moved,
+                builder: (context, _) {
+                  final at = tip == null ? null : layout.indexOf(tip.row);
+                  if (tip != null && at != null) {
+                    _tipAt = _rectOf(at, tip.name);
+                  }
+                  return Positioned.fromRect(
+                    rect: tip == null ? Rect.zero : _tipAt,
+                    child: Floating(
+                      controller: _tipPortal,
+                      place: const FloatBelow(gap: 4),
+                      growth: popups.tipGrowing,
+                      floating: (context) => MouseRegion(
+                        onEnter: (_) => popups.keepTip(),
+                        onExit: (_) => popups.leftTip(),
+                        // A click outside it puts it away, as a popover's
+                        // does (popover.dart).
+                        child: TapRegion(
+                          groupId: popups,
+                          onTapOutside: (_) => popups.putTipAway(),
+                          child: ReviewHover(
+                            popups.tip?.text,
+                            name: popups.tip?.spelled ?? '',
+                            failed: popups.tip?.failed,
+                          ),
+                        ),
+                      ),
+                      child: const SizedBox.expand(),
+                    ),
+                  );
+                },
               ),
             ],
           ),
@@ -1301,97 +1453,109 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
   }
 
   /// [row] as the code draws it, [taken] the lines a new note takes.
-  Widget _drawnRow(CodeRow row, CodeLines? taken) => switch (row) {
-    // Growing from under its line, cut at its foot.
-    final CodePeek peek => ClipRect(
-      child: OverflowBox(
-        alignment: Alignment.topCenter,
-        minHeight: 0,
-        maxHeight: peek.whole,
-        child: widget.peekOf?.call(peek) ?? const SizedBox.shrink(),
-      ),
-    ),
-    final CodeHead head => CodeRealSize(
-      child: ReviewHeadRow(
-        head,
-        symbol: widget.language.symbolOf(head.file, head.first),
-      ),
-    ),
-    final CodeFold fold => CodeRealSize(
-      child: ReviewFoldRow(
-        fold,
-        symbol: widget.language.symbolOf(fold.file, fold.next),
-        onOpen: () => widget.onOpen(fold),
-      ),
-    ),
-    final CodeReviewed reviewed => CodeRealSize(
-      child: ReviewFoldRow(
-        reviewed,
-        symbol: widget.language.symbolOf(reviewed.file, reviewed.change),
-        onOpen: () => widget.onOpen(reviewed),
-      ),
-    ),
-    final CodeGenerated generated => ReviewFoldRow(
-      generated,
-      onOpen: () => widget.onOpen(generated),
-    ),
-    // Growing open, its lines from its top, cut at its foot.
-    final CodeOpening opening => ClipRect(
-      child: OverflowBox(
-        alignment: Alignment.topCenter,
-        minHeight: 0,
-        maxHeight: opening.lines.length * codeLineHeight,
-        child: Column(
-          children: [
-            for (final (at, line) in opening.lines.indexed)
-              SizedBox(
-                height: codeLineHeight,
-                child: _lineOf(
-                  CodeLine(
-                    opening.file,
-                    opening.change,
-                    line,
-                    first: opening.change != null && at == 0,
+  Widget _drawnRow(CodeRow row, CodeLines? taken, Palette palette) =>
+      switch (row) {
+        // Growing from under its line, cut at its foot, as tall as it
+        // stands as it settles into what it read; a click outside it
+        // closes it, as a popover's does.
+        final CodePeek peek => TapRegion(
+          groupId: widget.popups,
+          onTapOutside: (_) => widget.popups.close(),
+          child: ListenableBuilder(
+            listenable: peek.settle,
+            builder: (context, child) => ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.topCenter,
+                minHeight: 0,
+                maxHeight: peek.whole,
+                child: child,
+              ),
+            ),
+            child: widget.peekOf?.call(peek) ?? const SizedBox.shrink(),
+          ),
+        ),
+        final CodeHead head => CodeRealSize(
+          child: ReviewHeadRow(
+            head,
+            symbol: widget.language.symbolOf(head.file, head.first),
+          ),
+        ),
+        final CodeFold fold => CodeRealSize(
+          child: ReviewFoldRow(
+            fold,
+            symbol: widget.language.symbolOf(fold.file, fold.next),
+            onOpen: () => widget.onOpen(fold),
+          ),
+        ),
+        final CodeReviewed reviewed => CodeRealSize(
+          child: ReviewFoldRow(
+            reviewed,
+            symbol: widget.language.symbolOf(reviewed.file, reviewed.change),
+            onOpen: () => widget.onOpen(reviewed),
+          ),
+        ),
+        final CodeGenerated generated => ReviewFoldRow(
+          generated,
+          onOpen: () => widget.onOpen(generated),
+        ),
+        // Growing open, its lines from its top, cut at its foot.
+        final CodeOpening opening => ClipRect(
+          child: OverflowBox(
+            alignment: Alignment.topCenter,
+            minHeight: 0,
+            maxHeight: opening.lines.length * codeLineHeight,
+            child: Column(
+              children: [
+                for (final (at, line) in opening.lines.indexed)
+                  SizedBox(
+                    height: codeLineHeight,
+                    child: _lineOf(
+                      CodeLine(
+                        opening.file,
+                        opening.change,
+                        line,
+                        first: opening.change != null && at == 0,
+                      ),
+                      taken,
+                      palette,
+                    ),
                   ),
-                  taken,
+              ],
+            ),
+          ),
+        ),
+        // A line stands in one way, folding or not, so that what it draws
+        // keeps its own fades as its change folds into its divider: cut to
+        // its height, the divider fading in over its first line.
+        final CodeLine row => Stack(
+          clipBehavior: Clip.hardEdge,
+          children: [
+            OverflowBox(
+              alignment: Alignment.topCenter,
+              minHeight: 0,
+              maxHeight: codeLineHeight,
+              child: _lineOf(row, taken, palette),
+            ),
+            if (row case CodeLine(first: true, :final folding?, :final change?))
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                height: codeFoldHeight,
+                child: FadeTransition(
+                  opacity: folding,
+                  child: CodeRealSize(
+                    child: ReviewFoldRow(
+                      CodeReviewed(row.file, change),
+                      symbol: widget.language.symbolOf(row.file, change),
+                      onOpen: () {},
+                    ),
+                  ),
                 ),
               ),
           ],
         ),
-      ),
-    ),
-    // A line stands in one way, folding or not, so that what it draws
-    // keeps its own fades as its change folds into its divider: cut to its
-    // height, the divider fading in over its first line.
-    final CodeLine row => Stack(
-      clipBehavior: Clip.hardEdge,
-      children: [
-        OverflowBox(
-          alignment: Alignment.topCenter,
-          minHeight: 0,
-          maxHeight: codeLineHeight,
-          child: _lineOf(row, taken),
-        ),
-        if (row case CodeLine(first: true, folded: > 0, :final change?))
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            height: codeFoldHeight,
-            child: Opacity(
-              opacity: row.folded,
-              child: CodeRealSize(
-                child: ReviewFoldRow(
-                  CodeReviewed(row.file, change),
-                  symbol: widget.language.symbolOf(row.file, change),
-                  onOpen: () {},
-                ),
-              ),
-            ),
-          ),
-      ],
-    ),
-  };
+      };
 }
 
 /// A file's head in a lens (`.sec-h`): its name, bold in the code's font,
@@ -1543,26 +1707,28 @@ class ReviewFoldRow extends StatelessWidget {
 }
 
 /// A line of a change (`.cl`): the change's box on its first line, its
-/// number and its sign in the gutter, and its text, on an added or a
-/// removed line's ground. A reviewed change's lines fade, but for its box,
-/// as it's marked and back as the mark is taken back, at Motion.short.
+/// number and its sign in the gutter, and its text, [span], on an added or
+/// a removed line's ground. A reviewed change's lines fade, but for its
+/// box, as it's marked and back as the mark is taken back, as [light] goes,
+/// the code's one clock's (A133), with no build.
 class ReviewLineRow extends StatelessWidget {
   const ReviewLineRow({
     super.key,
     required this.row,
     required this.marked,
+    required this.light,
     required this.faded,
     required this.front,
     required this.ringed,
     required this.taken,
+    required this.span,
     required this.onMark,
     required this.onTap,
-    this.tokens = const [],
-    this.links = const [],
   });
 
   final CodeLine row;
   final bool marked;
+  final Animation<double> light;
   final bool faded;
   final bool front;
   final bool ringed;
@@ -1570,28 +1736,15 @@ class ReviewLineRow extends StatelessWidget {
   final ValueChanged<bool> onMark;
   final VoidCallback onTap;
 
-  /// Its text's tokens, which draw it highlighted (A102); none draws it
-  /// plain.
-  final List<CodeToken> tokens;
-
-  /// The names of it Ctrl+hover shows as links (A129), each as far as it's
-  /// shown.
-  final List<CodeLinkShown> links;
+  /// Its text as drawn, its tokens in their colours (A102), and the names
+  /// of it Ctrl+hover shows as links (A129).
+  final InlineSpan span;
 
   /// How much of their light a reviewed change's lines keep (`.cl.done`).
   static const reviewedLight = .45;
 
   @override
   Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: marked ? reviewedLight : 1),
-      duration: Motion.of(context).short,
-      curve: Motion.curve,
-      builder: (context, done, _) => _drawn(context, done),
-    );
-  }
-
-  Widget _drawn(BuildContext context, double done) {
     final palette = Palette.of(context);
     final line = row.line;
     final ground = switch (line.kind) {
@@ -1616,8 +1769,8 @@ class ReviewLineRow extends StatelessWidget {
                 )
               : null,
         ),
-        Opacity(
-          opacity: done,
+        FadeTransition(
+          opacity: light,
           child: Container(
             width: _numberColumn,
             height: codeLinePixels,
@@ -1643,8 +1796,8 @@ class ReviewLineRow extends StatelessWidget {
             ),
           ),
         ),
-        Opacity(
-          opacity: done,
+        FadeTransition(
+          opacity: light,
           child: SizedBox(
             width: _signColumn,
             child: Text(
@@ -1659,18 +1812,12 @@ class ReviewLineRow extends StatelessWidget {
           ),
         ),
         Expanded(
-          child: Opacity(
-            opacity: done,
+          child: FadeTransition(
+            opacity: light,
             child: Padding(
               padding: const EdgeInsets.only(right: 12),
               child: Text.rich(
-                codeSpan(
-                  line.text.isEmpty ? ' ' : line.text,
-                  tokens,
-                  codeLineStyle(palette),
-                  palette,
-                  links: links,
-                ),
+                span,
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.clip,
@@ -1728,16 +1875,33 @@ const codeTypeSize = 12.5;
 /// Go to it in this diff, at its foot, for a line one of the changes shows.
 /// A card on the surface, outlined and raised, in from the code's left by
 /// its boxes' column.
+///
+/// It opens at once (A133): while its definition, [read], is on its way,
+/// Definition and Close alone, and, once the wait has held a while, the
+/// line of what's on its way where its lines will come, reading [name]'s
+/// definition (loading.md); its place, its lines and what goes with them
+/// fade in as they come, as [settle] goes.
 class ReviewPeek extends StatelessWidget {
   const ReviewPeek(
     this.read, {
     super.key,
+    required this.name,
     required this.onClose,
+    this.settle = kAlwaysCompleteAnimation,
+    this.failed,
     this.onOpenFile,
     this.onGoTo,
   });
 
-  final CodePeekRead read;
+  final CodePeekRead? read;
+
+  /// Its reading's failure, once it failed, which stands where its lines
+  /// will come, saying why, the line reading it again (loading.md).
+  final ViewFailed? failed;
+
+  /// The name it was asked on, as the code spells it.
+  final String name;
+  final Animation<double> settle;
   final VoidCallback onClose;
   final VoidCallback? onOpenFile;
   final VoidCallback? onGoTo;
@@ -1745,8 +1909,10 @@ class ReviewPeek extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final place = read.place;
+    final read = this.read;
+    final place = read?.place;
     final onGoTo = this.onGoTo;
+    final onOpenFile = this.onOpenFile;
     return Padding(
       padding: const EdgeInsets.fromLTRB(_boxEnd, _peekTop, 12, _peekBottom),
       child: Semantics(
@@ -1782,25 +1948,32 @@ class ReviewPeek extends StatelessWidget {
                             color: palette.ink,
                           ),
                         ),
-                        Flexible(
-                          child: Text(
-                            '${place.path}:${place.line}',
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: Fonts.mono,
-                              fontSize: 11.5,
-                              color: palette.ink2,
+                        if (place != null)
+                          Flexible(
+                            child: FadeTransition(
+                              opacity: settle,
+                              child: Text(
+                                '${place.path}:${place.line}',
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: Fonts.mono,
+                                  fontSize: 11.5,
+                                  color: palette.ink2,
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                        if (placeInRepository(place))
-                          Text(
-                            'this repo',
-                            style: TextStyle(
-                              fontSize: FontSizes.s,
-                              color: palette.ink3,
+                        if (place != null && placeInRepository(place))
+                          FadeTransition(
+                            opacity: settle,
+                            child: Text(
+                              'this repo',
+                              style: TextStyle(
+                                fontSize: FontSizes.s,
+                                color: palette.ink3,
+                              ),
                             ),
                           ),
                       ],
@@ -1814,12 +1987,15 @@ class ReviewPeek extends StatelessWidget {
                     child: Row(
                       spacing: 4,
                       children: [
-                        if (onOpenFile case final onOpenFile?)
-                          Button(
-                            label: 'Open file',
-                            look: ButtonLook.ghost,
-                            small: true,
-                            onPressed: onOpenFile,
+                        if (read != null && onOpenFile != null)
+                          FadeTransition(
+                            opacity: settle,
+                            child: Button(
+                              label: 'Open file',
+                              look: ButtonLook.ghost,
+                              small: true,
+                              onPressed: onOpenFile,
+                            ),
                           ),
                         Button(
                           label: 'Close',
@@ -1831,37 +2007,48 @@ class ReviewPeek extends StatelessWidget {
                     ),
                   ),
                 ),
-                for (final (at, line) in read.lines.indexed)
-                  ReviewPeekLine(
-                    number: read.first + at,
-                    text: line,
-                    tokens: read.tokens[read.first + at] ?? const [],
-                    defined: read.first + at == place.line,
-                  ),
-                const SizedBox(height: _peekLinesFoot),
-                if (read.inDiff && onGoTo != null)
-                  Container(
-                    height: _peekFoot,
-                    padding: const EdgeInsets.fromLTRB(12, 7, 12, 10),
-                    alignment: Alignment.centerLeft,
-                    decoration: BoxDecoration(
-                      border: PixelBorder.of(
-                        context,
-                        top: BorderSide(color: palette.line),
-                      ),
-                    ),
-                    child: HeadLink(
-                      label: 'Go to it in this diff',
-                      onPressed: onGoTo,
-                      child: Text(
-                        'Go to it in this diff',
-                        style: TextStyle(
-                          fontSize: FontSizes.s,
-                          color: palette.ink2,
-                          decoration: TextDecoration.underline,
-                          decorationColor: palette.accent,
-                        ),
-                      ),
+                if (read == null)
+                  _PeekReading(name, failed: failed)
+                else
+                  FadeTransition(
+                    opacity: settle,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final (at, line) in read.lines.indexed)
+                          ReviewPeekLine(
+                            number: read.first + at,
+                            text: line,
+                            tokens: read.tokens[read.first + at] ?? const [],
+                            defined: read.first + at == read.place.line,
+                          ),
+                        const SizedBox(height: _peekLinesFoot),
+                        if (read.inDiff && onGoTo != null)
+                          Container(
+                            height: _peekFoot,
+                            padding: const EdgeInsets.fromLTRB(12, 7, 12, 10),
+                            alignment: Alignment.centerLeft,
+                            decoration: BoxDecoration(
+                              border: PixelBorder.of(
+                                context,
+                                top: BorderSide(color: palette.line),
+                              ),
+                            ),
+                            child: HeadLink(
+                              label: 'Go to it in this diff',
+                              onPressed: onGoTo,
+                              child: Text(
+                                'Go to it in this diff',
+                                style: TextStyle(
+                                  fontSize: FontSizes.s,
+                                  color: palette.ink2,
+                                  decoration: TextDecoration.underline,
+                                  decorationColor: palette.accent,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
               ],
@@ -1869,6 +2056,31 @@ class ReviewPeek extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Where a peek's lines will come while its definition is on its way:
+/// nothing until the wait has held [onItsWayAfter], then the line of what's
+/// on its way, reading [name]'s definition; once it failed, at once, what
+/// failed and why, the line reading it again, and the line of what's on its
+/// way at once as it's read again, the wait having held (loading.md).
+class _PeekReading extends HookWidget {
+  const _PeekReading(this.name, {this.failed});
+
+  final String name;
+  final ViewFailed? failed;
+
+  @override
+  Widget build(BuildContext context) {
+    final failed = this.failed;
+    final held = useOnItsWay(true) != null;
+    if (failed == null && !held) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+      child: failed == null
+          ? OnItsWayLine(what: "Reading $name's definition")
+          : OnItsWayLine.failed(failed),
     );
   }
 }
@@ -1942,11 +2154,18 @@ class ReviewPeekLine extends StatelessWidget {
 /// What a name's language says of it, under it as the pointer rests on it
 /// (A102): its Markdown drawn as a message's is, on a card like the
 /// peek's, no wider than [_widest], and no taller than the room under its
-/// name, scrolling what's longer.
+/// name, scrolling what's longer. While [text] is on its way, the line of
+/// what's on its way stands in it, reading [name] (A133; loading.md), and
+/// the words fade in as they come; once its reading failed, what failed and
+/// why stands in it, the line reading it again.
 class ReviewHover extends StatelessWidget {
-  const ReviewHover(this.text, {super.key});
+  const ReviewHover(this.text, {super.key, required this.name, this.failed});
 
-  final String text;
+  final String? text;
+  final ViewFailed? failed;
+
+  /// The name it's on, as the code spells it.
+  final String name;
 
   static const _widest = 480.0;
 
@@ -1970,29 +2189,46 @@ class ReviewHover extends StatelessWidget {
           // scrolling.
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                MessageText(text),
-                // F12 opens its definition, as Ctrl+click does (A102;
-                // navigation.md, *Doors, menus and keys*, rule 5).
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    'Its definition (${keyName(Keys.definition)})',
-                    style: TextStyle(
-                      fontSize: FontSizes.xs,
-                      color: palette.ink3,
-                    ),
-                  ),
+            child: ViewSwap(
+              rise: 0,
+              expand: false,
+              child: switch ((text, failed)) {
+                (final text?, _) => KeyedSubtree(
+                  key: const ValueKey('said'),
+                  child: _said(palette, text),
                 ),
-              ],
+                (null, final failed?) => KeyedSubtree(
+                  key: const ValueKey('failed'),
+                  child: OnItsWayLine.failed(failed),
+                ),
+                (null, null) => KeyedSubtree(
+                  key: const ValueKey('reading'),
+                  child: OnItsWayLine(what: 'Reading $name'),
+                ),
+              },
             ),
           ),
         ),
       ),
     );
   }
+
+  /// What its language says, then F12 for its definition.
+  Widget _said(Palette palette, String text) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      MessageText(text),
+      // F12 opens its definition, as Ctrl+click does (A102;
+      // navigation.md, *Doors, menus and keys*, rule 5).
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(
+          'Its definition (${keyName(Keys.definition)})',
+          style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+        ),
+      ),
+    ],
+  );
 }
 
 /// An added line's ground and a removed one's (round 2's `--add` and
@@ -2061,12 +2297,22 @@ class ReviewPhoneCode extends StatelessWidget {
     this.taken,
     this.list,
     this.onShown,
+    this.lightOf,
     this.language = CodeLanguage.none,
+    required this.lines,
   });
 
   /// What the code's language reads of it: its tokens and its symbols, as
   /// the desktop's code takes them.
   final CodeLanguage language;
+
+  /// Its lines' tokens and spans, kept with them, as the desktop's are
+  /// ([CodeLineCache]).
+  final CodeLineCache lines;
+
+  /// How much of its light a change's lines keep, as its marks move, as
+  /// the desktop's ([ReviewCode.lightOf]); whole for none.
+  final Animation<double>? Function(ReviewChange change)? lightOf;
 
   /// Each row's file's path as the row is built, shown (S161): a review
   /// asks its code then, as the server reads it only for files shown.
@@ -2099,27 +2345,64 @@ class ReviewPhoneCode extends StatelessWidget {
   static const _foldHeight = 26.0;
   static const _lineHeight = 19.0;
 
+  /// [row]'s text as the phone draws it, past its spaces under its own
+  /// indent, its tokens in their colours: kept with the line ([lines]).
+  TextSpan phoneSpanOf(CodeLine row, Palette palette) {
+    final line = row.line;
+    final text = line.text.trimLeft();
+    final spaces = line.text.length - text.length;
+    final tokens = lines.tokensOf(language, row);
+    return lines.spanOf(
+      row,
+      line.text,
+      tokens,
+      palette,
+      look: ReviewPhoneCode,
+      draw: () => codeSpan(
+        text.isEmpty ? ' ' : line.text,
+        tokens,
+        TextStyle(
+          fontFamily: Fonts.code,
+          fontSize: _size,
+          height: _lineHeight / _size,
+          color: palette.codeInks.ink,
+        ),
+        palette,
+        from: text.isEmpty ? 0 : spaces,
+      ),
+    );
+  }
+
   /// The thread of yours on [row]'s line, the first of them; none for none.
   String? _threadOn(CodeLine row) =>
       notes.where((each) => isIn(row, each.lines)).firstOrNull?.note;
 
-  Widget _lineOf(CodeLine row, double indent) => ReviewPhoneLine(
-    row: row,
-    tokens: language.tokensOf(row.file, row.line),
-    marked: row.change != null && marked.contains(row.change!.id),
-    faded: fadedIn(bright, row),
-    thread: _threadOn(row),
-    taken: isIn(row, taken),
-    indent: indent,
-    onMark: (marked) {
-      if (row.change case final change?) onMark(change, marked);
-    },
-    onThread: onThread,
-    onNote: onNote,
-  );
+  Widget _lineOf(CodeLine row, double indent, Palette palette) {
+    final change = row.change;
+    final reviewed = change != null && marked.contains(change.id);
+    return ReviewPhoneLine(
+      row: row,
+      span: phoneSpanOf(row, palette),
+      marked: reviewed,
+      light: change == null
+          ? ReviewCode.lit
+          : lightOf?.call(change) ??
+                (reviewed ? ReviewCode.dimmed : ReviewCode.lit),
+      faded: fadedIn(bright, row),
+      thread: _threadOn(row),
+      taken: isIn(row, taken),
+      indent: indent,
+      onMark: (marked) {
+        if (row.change case final change?) onMark(change, marked);
+      },
+      onThread: onThread,
+      onNote: onNote,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final palette = Palette.of(context);
     // A space of the code's type, which the indent of a wrapped line is
     // measured in (`1ch`).
     final space = TextPainter(
@@ -2151,7 +2434,7 @@ class ReviewPhoneCode extends StatelessWidget {
             onShown?.call(rows[index].file.path);
             return KeyedSubtree(
               key: ValueKey<Object>(rows[index].id),
-              child: _drawnRow(rows[index], indent),
+              child: _drawnRow(rows[index], indent, palette),
             );
           },
         ),
@@ -2160,90 +2443,97 @@ class ReviewPhoneCode extends StatelessWidget {
   }
 
   /// [row] as the phone's code draws it, [indent] a space of its type.
-  Widget _drawnRow(CodeRow row, double indent) => switch (row) {
-    CodePeek() => const SizedBox.shrink(),
-    final CodeHead head => ReviewHeadRow(
-      head,
-      symbol: language.symbolOf(head.file, head.first),
-    ),
-    final CodeFold fold => SizedBox(
-      height: _foldHeight,
-      child: ReviewFoldRow(
-        fold,
-        symbol: language.symbolOf(fold.file, fold.next),
-        onOpen: () => onOpen(fold),
-      ),
-    ),
-    final CodeReviewed reviewed => SizedBox(
-      height: _foldHeight,
-      child: ReviewFoldRow(
-        reviewed,
-        symbol: language.symbolOf(reviewed.file, reviewed.change),
-        onOpen: () => onOpen(reviewed),
-      ),
-    ),
-    final CodeGenerated generated => SizedBox(
-      height: codeFoldHeight,
-      child: ReviewFoldRow(generated, onOpen: () => onOpen(generated)),
-    ),
-    // Growing open from its divider's height to its lines' whole height,
-    // its lines from its top, cut at its foot, as the desktop's grows.
-    final CodeOpening opening => _Toward(
-      height: _foldHeight,
-      toward: 1 - opening.grown,
-      child: Column(
-        children: [
-          for (final (at, line) in opening.lines.indexed)
-            _lineOf(
-              CodeLine(
-                opening.file,
-                opening.change,
-                line,
-                first: opening.change != null && at == 0,
-              ),
-              indent,
-            ),
-        ],
-      ),
-    ),
-    // A line stands in one way, folding or not, so that what it draws
-    // keeps its own fades as its change folds into its divider: its first
-    // line from its own height to the divider's as the divider fades in
-    // over it, the others down to none under it, each gliding between the
-    // two so that the code below glides up to its rest.
-    final CodeLine row => _Toward(
-      height: row.first ? _foldHeight : 0,
-      toward: row.folded,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          _lineOf(row, indent),
-          if (row case CodeLine(first: true, folded: > 0, :final change?))
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              height: _foldHeight,
-              child: Opacity(
-                opacity: row.folded,
-                child: ReviewFoldRow(
-                  CodeReviewed(row.file, change),
-                  symbol: language.symbolOf(row.file, change),
-                  onOpen: () {},
+  Widget _drawnRow(CodeRow row, double indent, Palette palette) =>
+      switch (row) {
+        CodePeek() => const SizedBox.shrink(),
+        final CodeHead head => ReviewHeadRow(
+          head,
+          symbol: language.symbolOf(head.file, head.first),
+        ),
+        final CodeFold fold => SizedBox(
+          height: _foldHeight,
+          child: ReviewFoldRow(
+            fold,
+            symbol: language.symbolOf(fold.file, fold.next),
+            onOpen: () => onOpen(fold),
+          ),
+        ),
+        final CodeReviewed reviewed => SizedBox(
+          height: _foldHeight,
+          child: ReviewFoldRow(
+            reviewed,
+            symbol: language.symbolOf(reviewed.file, reviewed.change),
+            onOpen: () => onOpen(reviewed),
+          ),
+        ),
+        final CodeGenerated generated => SizedBox(
+          height: codeFoldHeight,
+          child: ReviewFoldRow(generated, onOpen: () => onOpen(generated)),
+        ),
+        // Growing open from its divider's height to its lines' whole height,
+        // its lines from its top, cut at its foot, as the desktop's grows.
+        final CodeOpening opening => _Toward(
+          height: _foldHeight,
+          toward: ReverseAnimation(opening.growth),
+          child: Column(
+            children: [
+              for (final (at, line) in opening.lines.indexed)
+                _lineOf(
+                  CodeLine(
+                    opening.file,
+                    opening.change,
+                    line,
+                    first: opening.change != null && at == 0,
+                  ),
+                  indent,
+                  palette,
                 ),
-              ),
-            ),
-        ],
-      ),
-    ),
-  };
+            ],
+          ),
+        ),
+        // A line stands in one way, folding or not, so that what it draws
+        // keeps its own fades as its change folds into its divider: its first
+        // line from its own height to the divider's as the divider fades in
+        // over it, the others down to none under it, each gliding between the
+        // two so that the code below glides up to its rest.
+        final CodeLine row => _Toward(
+          height: row.first ? _foldHeight : 0,
+          toward: row.folding ?? kAlwaysDismissedAnimation,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              _lineOf(row, indent, palette),
+              if (row case CodeLine(
+                first: true,
+                :final folding?,
+                :final change?,
+              ))
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  height: _foldHeight,
+                  child: FadeTransition(
+                    opacity: folding,
+                    child: ReviewFoldRow(
+                      CodeReviewed(row.file, change),
+                      symbol: language.symbolOf(row.file, change),
+                      onOpen: () {},
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      };
 }
 
 /// Its child laid out whole, from its top, as tall as it is at [toward] 0
 /// and [height] tall at 1, gliding between the two in between, and cut at
 /// its foot: how the phone's code, whose lines wrap to any height, grows
 /// a fold's lines open from its divider and folds a reviewed change's
-/// lines into theirs (motion.md, *The review*).
+/// lines into theirs (motion.md, *The review*). It follows [toward] as it
+/// moves, laid out again with no build (A133).
 class _Toward extends SingleChildRenderObjectWidget {
   const _Toward({
     required this.height,
@@ -2252,7 +2542,7 @@ class _Toward extends SingleChildRenderObjectWidget {
   });
 
   final double height;
-  final double toward;
+  final Animation<double> toward;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
@@ -2268,6 +2558,18 @@ class _Toward extends SingleChildRenderObjectWidget {
 class _RenderToward extends RenderProxyBox {
   _RenderToward(this._height, this._toward);
 
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _toward.addListener(markNeedsLayout);
+  }
+
+  @override
+  void detach() {
+    _toward.removeListener(markNeedsLayout);
+    super.detach();
+  }
+
   double _height;
   set height(double value) {
     if (value == _height) return;
@@ -2275,9 +2577,13 @@ class _RenderToward extends RenderProxyBox {
     markNeedsLayout();
   }
 
-  double _toward;
-  set toward(double value) {
-    if (value == _toward) return;
+  Animation<double> _toward;
+  set toward(Animation<double> value) {
+    if (identical(value, _toward)) return;
+    if (attached) {
+      _toward.removeListener(markNeedsLayout);
+      value.addListener(markNeedsLayout);
+    }
     _toward = value;
     markNeedsLayout();
   }
@@ -2298,7 +2604,7 @@ class _RenderToward extends RenderProxyBox {
     );
     _whole = child.size.height;
     size = constraints.constrain(
-      Size(constraints.maxWidth, _whole + (_height - _whole) * _toward),
+      Size(constraints.maxWidth, _whole + (_height - _whole) * _toward.value),
     );
   }
 
@@ -2307,7 +2613,7 @@ class _RenderToward extends RenderProxyBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     if (child == null) return;
-    if (_toward == 0) {
+    if (_toward.value == 0) {
       _clip.layer = null;
       return context.paintChild(child!, offset);
     }
@@ -2348,34 +2654,31 @@ class ReviewPhoneLine extends StatelessWidget {
     required this.onMark,
     required this.onThread,
     required this.onNote,
-    this.tokens = const [],
+    required this.light,
+    required this.span,
   });
 
   final CodeLine row;
   final bool marked;
+
+  /// How much of its light it keeps, as its change's mark moves.
+  final Animation<double> light;
   final bool faded;
   final String? thread;
   final bool taken;
   final double indent;
 
-  /// Its text's tokens, which draw it highlighted, as the desktop's line
-  /// (A102); none draws it plain.
-  final List<CodeToken> tokens;
+  /// Its text, highlighted as the desktop's line is (A102), past its spaces
+  /// under its own indent: kept with the line ([ReviewPhoneCode.phoneSpanOf]).
+  final TextSpan span;
   final ValueChanged<bool> onMark;
   final ValueChanged<String> onThread;
   final ValueChanged<CodeLines> onNote;
 
   /// A reviewed change's lines fade, but for its box, as it's marked and
-  /// back as the mark is taken back, as the desktop's do.
+  /// back as the mark is taken back, as the desktop's do ([light]).
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(end: marked ? ReviewLineRow.reviewedLight : 1),
-    duration: Motion.of(context).short,
-    curve: Motion.curve,
-    builder: (context, done, _) => _drawn(context, done),
-  );
-
-  Widget _drawn(BuildContext context, double done) {
+  Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final line = row.line;
     final text = line.text.trimLeft();
@@ -2405,8 +2708,8 @@ class ReviewPhoneLine extends StatelessWidget {
           else
             const SizedBox(width: 13),
           Expanded(
-            child: Opacity(
-              opacity: done,
+            child: FadeTransition(
+              opacity: light,
               child: Text(
                 '${line.number ?? ''}',
                 textAlign: TextAlign.right,
@@ -2421,8 +2724,8 @@ class ReviewPhoneLine extends StatelessWidget {
           ),
           SizedBox(
             width: ReviewPhoneCode._sign,
-            child: Opacity(
-              opacity: done,
+            child: FadeTransition(
+              opacity: light,
               child: Text(
                 sign.$1,
                 textAlign: TextAlign.center,
@@ -2460,30 +2763,14 @@ class ReviewPhoneLine extends StatelessWidget {
                 children: [
                   gutter,
                   Expanded(
-                    child: Opacity(
-                      opacity: done,
+                    child: FadeTransition(
+                      opacity: light,
                       child: Padding(
                         padding: EdgeInsets.only(
                           left: spaces * indent,
                           right: 12,
                         ),
-                        child: Text.rich(
-                          codeSpan(
-                            text.isEmpty ? ' ' : line.text,
-                            tokens,
-                            TextStyle(
-                              fontFamily: Fonts.code,
-                              fontSize: ReviewPhoneCode._size,
-                              height:
-                                  ReviewPhoneCode._lineHeight /
-                                  ReviewPhoneCode._size,
-                              color: palette.codeInks.ink,
-                            ),
-                            palette,
-                            // Under its own indent, past its spaces.
-                            from: text.isEmpty ? 0 : spaces,
-                          ),
-                        ),
+                        child: Text.rich(span),
                       ),
                     ),
                   ),
