@@ -121,22 +121,21 @@ Future<CodexHookInstall> installCodexSessionStartHook({
 }
 
 /// The rules a Codex member needs for the team through Ruddr (S79, S107,
-/// L161, S165; team/p9 A), run with no approval and outside its sandbox: a
+/// L161; team/p9 A), run with no approval and outside its sandbox: a
 /// member's verbs of `ruddr unit`, `next`, `show`, `done`, `ask`,
-/// `findings` and `pass`, `ruddr agent send` to any of its targets,
+/// `findings` and `pass`, and `ruddr agent send` to any of its targets,
 /// `coordinator`, the member's own by their tie whatever its role or name,
-/// a sibling's name or `chat:<n>`, so the rule names none, and `ruddr
-/// agent compact`, whose server says whom a caller may compact. The rest
-/// of `ruddr agent` still asks. Codex matches a command's own words only:
-/// one fed by a here-document, a redirect or a pipe is off the rule, so
-/// `done`, `ask`, `findings`, `send` and `compact` read their text from
-/// `--file` too (docs/probes/s107-probe.txt).
+/// a sibling's name or `chat:<n>`, so the rule names none. The rest of
+/// `ruddr agent` still asks, `ruddr agent compact` too since S175, as no
+/// member compacts (rollback/p1 A). Codex matches a command's own words
+/// only: one fed by a here-document, a redirect or a pipe is off the rule,
+/// so `done`, `ask`, `findings` and `send` read their text from `--file`
+/// too (docs/probes/s107-probe.txt).
 const codexUnitRule =
     'prefix_rule(pattern=["ruddr", "unit", '
     '["next", "show", "done", "ask", "findings", "pass"]], '
     'decision="allow")\n'
-    'prefix_rule(pattern=["ruddr", "agent", "send"], decision="allow")\n'
-    'prefix_rule(pattern=["ruddr", "agent", "compact"], decision="allow")\n';
+    'prefix_rule(pattern=["ruddr", "agent", "send"], decision="allow")\n';
 
 /// Writes [codexUnitRule] as `rules/ruddr.rules` in [codexHome], the file
 /// of Ruddr's own beside the owner's, as the server starts (S107): whole,

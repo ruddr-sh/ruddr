@@ -140,9 +140,11 @@ final class AgentCommand extends RuddrFamily {
         args.tail(2).firstOrNull,
       ),
     );
-    // compact names whom it compacts, itself with no name, and takes its
-    // focus piped in, if any, or from --file, as send takes its message
-    // (S165).
+    // compact names the member it compacts, and takes its focus piped in,
+    // if any, or from --file, as send takes its message (S165). A call
+    // naming none still goes to the server, which says why it refuses it
+    // to that caller, member or coordinator: no agent compacts itself
+    // (S175).
     action(
       'compact',
       ArgumentShape(

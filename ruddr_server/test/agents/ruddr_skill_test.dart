@@ -24,7 +24,7 @@ void main() {
       });
 
       test(
-        'then the calls it names are each unit\'s, a member\'s and a reviewer\'s, and those its rules send to: a mail, a settle, a thread\'s reply, the asks to be woken and a compaction.',
+        'then the calls it names are each unit\'s, a member\'s and a reviewer\'s, and those its rules send to: a mail, a settle, a thread\'s reply and the asks to be woken.',
         () {
           expect(callsIn(skill), {
             'unit next',
@@ -33,7 +33,6 @@ void main() {
             'unit findings',
             'unit pass',
             'agent send',
-            'agent compact',
             'decision settle',
             'thread reply',
             'wake land',
@@ -123,8 +122,8 @@ void main() {
         expect(skill.trimRight(), endsWith('Anything else: `ruddr --help`.'));
       });
 
-      test('then it stays a core, under 4.25 KB.', () {
-        expect(utf8.encode(skill).length, lessThan(4352));
+      test('then it stays a core, under 4 KB.', () {
+        expect(utf8.encode(skill).length, lessThan(4096));
       });
     });
   });

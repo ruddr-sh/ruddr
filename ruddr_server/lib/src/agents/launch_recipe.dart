@@ -176,24 +176,29 @@ final class LaunchRecipe {
   /// agent's own compaction, `ruddr agent compact` with its focus, in the
   /// CLI's skill, and its `--file` in the members' rule (S165), which
   /// changes both kinds' launches: an agent knows no call that compacts it,
-  /// and Codex reads its rule only as it starts.
-  static const version = 25;
+  /// and Codex reads its rule only as it starts; 26 that own compaction
+  /// out again, its line in the CLI's skill and its rule in the members'
+  /// (S175; rollback/p1 A), which changes both kinds' launches, forward,
+  /// never back to 24's: an agent launched under 25 drops the line and the
+  /// rule, which a coordinator alone now has a use for.
+  static const version = 26;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
-  /// launched under an older one is behind (§8.6). Codex's is 25, the
-  /// members' rule for their compaction (S165), as 22 was for their sends
-  /// (L161) and 18 for their `ruddr unit` verbs (S107): 4 to 17, 21, 23 and
-  /// 24 changed only Claude's plugins and settings, and Codex's taught copy
-  /// of the skills follows their hash (S45) with no relaunch. Claude's is
-  /// 25, the CLI's skill's own compaction (S165), as 24 was its ask to be
+  /// launched under an older one is behind (§8.6). Codex's is 26, the
+  /// members' rule without their compaction (S175), as 25 was with it
+  /// (S165), 22 for their sends (L161) and 18 for their `ruddr unit` verbs
+  /// (S107): 4 to 17, 21, 23 and 24 changed only Claude's plugins and
+  /// settings, and Codex's taught copy of the skills follows their hash
+  /// (S45) with no relaunch. Claude's is 26, the CLI's skill without its
+  /// own compaction (S175), as 25 was with it (S165), 24 its ask to be
   /// woken (S157), 23 the skill a core (S122) and 21 a review's
   /// calls (S115): 18's and 22's `--file` only add a
   /// way its here-documents already have, its settings allowing
   /// `ruddr agent` already, and 19's and 20's sentences come with the lines
   /// that need them (S110, L131b).
   static int latestFor(AgentKind kind) => switch (kind) {
-    AgentKind.codex => 25,
-    AgentKind.claude || AgentKind.unknown => 25,
+    AgentKind.codex => 26,
+    AgentKind.claude || AgentKind.unknown => 26,
   };
 
   /// The label that carries the version an agent was launched under.

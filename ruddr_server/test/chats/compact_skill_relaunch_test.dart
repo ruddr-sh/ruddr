@@ -8,16 +8,17 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
 
-/// An agent's own compaction, `ruddr agent compact` (S165): the CLI's
-/// skill says when to call it, and the members' rule lets Codex call it
-/// with `--file`, which Codex reads only as it starts. Both reach the
-/// chats already running through launch 25 (SPEC §8.6).
+/// An agent's own compaction, `ruddr agent compact` (S165), out again
+/// (S175; rollback/p1 A): the CLI's skill no longer says when to call it,
+/// nor the members' rule lets Codex call it, which Codex reads only as it
+/// starts. Both reach the chats launched under launch 25 through launch 26
+/// (SPEC §8.6), forward, never back to 24's.
 void main() {
   withServerpod(
-    'The skill\'s compaction reaches running agents',
+    'The skill\'s compaction leaves running agents',
     (builder, _) {
       group(
-        'Given a chat\'s own Claude launched under launch 24 by a server whose hooks are the real ones, reporting session "s165-old", its turn ended, and a Codex on gpt-6-astra at effort xhigh launched under launch 24, reporting thread "s165-codex", its turn ended,',
+        'Given a chat\'s own Claude launched under launch 25 by a server whose hooks are the real ones, reporting session "s175-old", its turn ended, and a Codex on gpt-6-astra at effort xhigh launched under launch 25, reporting thread "s175-codex", its turn ended,',
         () {
           final hooks = '${Directory.current.path}/hooks';
           late PauseWorld before;
@@ -28,22 +29,22 @@ void main() {
             before = await PauseWorld.start(builder, hooksDirectory: hooks);
             claude = await claudeIn(
               before,
-              session: 's165-old',
+              session: 's175-old',
               state: 'done',
             );
             codex = await codexIn(
               before,
-              session: 's165-codex',
+              session: 's175-codex',
               model: 'gpt-6-astra',
               effort: 'xhigh',
               state: 'idle',
             );
-            asLaunchedUnder(before, claude, 24);
-            asLaunchedUnder(before, codex, 24);
+            asLaunchedUnder(before, claude, 25);
+            asLaunchedUnder(before, codex, 25);
             await before.close();
           });
 
-          group('when the server starts with launch 25 or a later one,', () {
+          group('when the server starts with launch 26 or a later one,', () {
             late PauseWorld after;
             late List<String> claudeRun;
             late String? claudeLaunch;
@@ -80,38 +81,38 @@ void main() {
             });
 
             test(
-              'then its Claude comes back on its session with the plugins of launch 25 or later.',
+              'then its Claude comes back on its session with the plugins of launch 26 or later.',
               () {
-                expect(int.parse(claudeLaunch ?? ''), greaterThanOrEqualTo(25));
+                expect(int.parse(claudeLaunch ?? ''), greaterThanOrEqualTo(26));
                 expect(
                   claudeRun,
                   containsAllInOrder([
                     '--plugin-dir',
                     '$hooks/plugin',
                     '--resume',
-                    's165-old',
+                    's175-old',
                   ]),
                 );
               },
             );
 
             test(
-              'then the skill it comes back with says to end a turn with `ruddr agent compact` at a natural break or over ~200k.',
+              'then the skill it comes back with names no compaction: neither a natural break\'s nor `ruddr agent compact`.',
               () {
                 expect(
                   skill,
-                  contains(
-                    '- At a natural break (a land, a settled round, a new topic) or over ~200k: end your turn with\n'
-                    '  `ruddr agent compact`, its focus what you\'ll carry.\n',
+                  allOf(
+                    isNot(contains('At a natural break')),
+                    isNot(contains('ruddr agent compact')),
                   ),
                 );
               },
             );
 
             test(
-              'then its Codex comes back on its thread, on gpt-6-astra at effort xhigh, under launch 25 or later.',
+              'then its Codex comes back on its thread, on gpt-6-astra at effort xhigh, under launch 26 or later.',
               () {
-                expect(int.parse(codexLaunch ?? ''), greaterThanOrEqualTo(25));
+                expect(int.parse(codexLaunch ?? ''), greaterThanOrEqualTo(26));
                 expect(
                   codexRun,
                   containsAllInOrder([
@@ -121,7 +122,7 @@ void main() {
                     '-c',
                     'model_reasoning_effort=xhigh',
                     'resume',
-                    's165-codex',
+                    's175-codex',
                   ]),
                 );
               },

@@ -116,10 +116,11 @@ class TeamEndpoint extends Endpoint {
   Future<String> fresh(Session session, String token, String name) =>
       RuddrServices.team.fresh(token, name);
 
-  /// `ruddr agent compact`: compacts the caller's agent, or its member
-  /// [name], at its turn's end, keeping [focus] (S165), what comes for it
-  /// meanwhile going in after. Returns the CLI's line, as `you compact at
-  /// this turn's end, chat 5` (TeamService.compact).
+  /// `ruddr agent compact`: compacts the caller's member [name] at its
+  /// turn's end, keeping [focus] (S165), what comes for it meanwhile going
+  /// in after; no agent compacts itself (S175), so a member's call, or one
+  /// with no [name], is refused. Returns the CLI's line, as `review
+  /// compacts at its turn's end, chat 18` (TeamService.compact).
   Future<String> compact(
     Session session,
     String token,

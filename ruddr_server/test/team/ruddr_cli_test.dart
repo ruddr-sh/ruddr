@@ -994,13 +994,11 @@ void main() {
     'Given a chat the server launched, its agent idle, and the token its agent got,',
     () {
       late String token;
-      late int chatId;
-      late String terminal;
 
       setUpAll(() async {
         token = await launchedToken();
-        chatId = lastLaunchedChat();
-        terminal = terminals.records.entries
+        final chatId = lastLaunchedChat();
+        final terminal = terminals.records.entries
             .singleWhere(
               (record) =>
                   (record.value['labels'] as Map)['ruddr.chat'] == '$chatId',
@@ -1009,43 +1007,24 @@ void main() {
         terminals.status(terminal, 'idle');
       });
 
-      group(
-        'when its agent compacts itself with the focus "S165 in hand." and "Next: compactions.dart." piped in on two lines (S165),',
-        () {
-          late ProcessResult compacted;
-          late List<Object?> typed;
-
-          setUpAll(() async {
-            compacted = await ruddr(
-              ['agent', 'compact'],
-              token: token,
-              input: 'S165 in hand.\nNext: compactions.dart.\n',
-            );
-            List<Object?> sent() => [
-              for (final (method, params) in core.calls)
-                if (method == 'terminal.send' && params['terminal'] == terminal)
-                  params['text'],
-            ];
-            await until(() => sent().isNotEmpty);
-            typed = sent();
-          });
-
-          test(
-            'then it prints that it compacts at this turn\'s end, in its chat, and exits 0.',
-            () {
-              expect(
-                (compacted.stdout, compacted.exitCode),
-                ('you compact at this turn\'s end, chat $chatId\n', 0),
-                reason: '${compacted.stderr}',
-              );
-            },
+      test(
+        'when its agent compacts itself, naming none, with the focus "S175 in hand." piped in (S175), '
+        'then it prints the refusal, which names the form a coordinator compacts its member with, and exits 1.',
+        () async {
+          final compacted = await ruddr(
+            ['agent', 'compact'],
+            token: token,
+            input: 'S175 in hand.\n',
           );
 
-          test(
-            'then /compact goes into its agent with the focus on one line.',
-            () {
-              expect(typed, ['/compact S165 in hand. Next: compactions.dart.']);
-            },
+          expect(
+            (compacted.stdout, compacted.exitCode),
+            (
+              'refused: no agent compacts itself: name your member, '
+                  '`ruddr agent compact <name>`\n',
+              1,
+            ),
+            reason: '${compacted.stderr}',
           );
         },
       );

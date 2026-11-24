@@ -564,7 +564,7 @@ Future<Serverpod> run(List<String> args) async {
     log: compactions,
     logLine: (message) => stderr.writeln('compaction: $message'),
   );
-  // An agent compacts itself, or its member, through the team (S165).
+  // A coordinator compacts its member through the team (S165, S175).
   team.compactor = compactor;
   // What needs you, told once per item where you are (§24): pushed as the
   // owner's Firebase service account, once its file is there (calls/c1),

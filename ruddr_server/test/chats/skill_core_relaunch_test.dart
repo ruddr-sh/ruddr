@@ -19,7 +19,7 @@ void main() {
     (builder, _) {
       group(
         'Given a chat\'s own Claude launched under launch 22 by a server whose hooks are the real ones, reporting session "s122-old", its turn ended, '
-        'and a Codex launched under launch 25, its turn ended,',
+        'and a Codex launched under launch 26, its turn ended,',
         () {
           final hooks = '${Directory.current.path}/hooks';
           late PauseWorld before;
@@ -37,7 +37,7 @@ void main() {
               state: 'idle',
             );
             asLaunchedUnder(before, old, 22);
-            asLaunchedUnder(before, codex, 25);
+            asLaunchedUnder(before, codex, 26);
             await before.close();
           });
 

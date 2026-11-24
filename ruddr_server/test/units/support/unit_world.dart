@@ -21,7 +21,7 @@ import 'package:test/test.dart';
 
 import '../../chats/support/chat_world.dart';
 import '../../chats/support/compaction_world.dart'
-    show claudePrompt, claudeReply, claudeTurnEnd;
+    show claudeCompaction, claudePrompt, claudeReply, claudeTurnEnd;
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../team/support/team_support.dart';
@@ -29,11 +29,11 @@ import '../../transcripts/support/fixtures.dart' show appendLines, writeLines;
 
 /// The team through Ruddr as `run` wires it (S79): a chat world whose
 /// coordinators start members in the `implementer` and `reviewer` roles,
-/// both on Claude, joining projects; the compactor on its chat list; the
-/// decisions, which type the units' lines; the state, whose items show
-/// them; and the units, with their files and the team's settings in a data
-/// directory of their own. Stopped after the test or group that started
-/// it.
+/// both on Claude, joining projects; the compactor on its chat list, whose
+/// log names each compaction line's cause; the decisions, which type the
+/// units' lines; the state, whose items show them; and the units, with
+/// their files and the team's settings in a data directory of their own.
+/// Stopped after the test or group that started it.
 final class UnitWorld {
   UnitWorld._(
     this.chats,
@@ -78,6 +78,8 @@ final class UnitWorld {
     }
     Future<T> withSession<T>(Future<T> Function(Session) action) =>
         action(sessionBuilder.build());
+    final log = CompactionLog(withSession: withSession);
+    await log.start();
     final chats = await ChatWorld.start(
       sessionBuilder,
       roles: Roles(directory: roles.path),
@@ -85,6 +87,7 @@ final class UnitWorld {
         withSession: withSession,
         environment: scratchGit,
       ),
+      compactionCause: log.causeAt,
     );
     final directory = await Directory.systemTemp.createTemp('data.');
     addTearDown(() => directory.delete(recursive: true));
@@ -103,8 +106,6 @@ final class UnitWorld {
       'GIT_COMMITTER_NAME': 'Test',
       'GIT_COMMITTER_EMAIL': 'test@example.com',
     };
-    final log = CompactionLog(withSession: withSession);
-    await log.start();
     final compactor = Compactor(
       agents: chats.agents,
       transcripts: chats.transcripts,
@@ -546,6 +547,39 @@ final class UnitWorld {
     });
     return at;
   }
+
+  /// Writes [teammate]'s compaction line in its transcript, as Claude does
+  /// once a `/compact` went in, from [before] to [after] tokens, and waits
+  /// for its row to read it.
+  Future<void> compactionLine(
+    Teammate teammate, {
+    required int before,
+    required int after,
+  }) async {
+    final n = ++_turns;
+    await appendLines(_transcripts[teammate.chatId]!, [
+      claudeCompaction(
+        'compaction-$n',
+        DateTime.now().toUtc(),
+        trigger: 'manual',
+        before: before,
+        after: after,
+      ),
+    ]);
+    await until(
+      () => chats.list.rowOf(teammate.chatId)?.contextTokens == after,
+    );
+  }
+
+  /// Each compaction line in [teammate]'s chat, as its page reads it: its
+  /// cause, and the context before and after it.
+  Future<List<(CompactionCause?, int?, int?)>> compactionLinesOf(
+    Teammate teammate,
+  ) async => [
+    for (final item in (await chats.streams.page(teammate.chatId)).items)
+      if (item.kind == ChatItemKind.compaction)
+        (item.compactionCause, item.contextBefore, item.contextAfter),
+  ];
 
   /// Has each agent compact as Claude does once `/compact` is typed in:
   /// once its row says it compacts, hc tells it working, then idle

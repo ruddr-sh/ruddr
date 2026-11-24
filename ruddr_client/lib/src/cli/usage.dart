@@ -261,21 +261,20 @@ const commandHelps = [
   CommandHelp(
     'agent',
     'compact',
-    'Compacts you or your member, keeping the focus you pipe in.',
+    'Compacts a member of yours, keeping the focus you pipe in.',
     '''
-  $cliName agent compact [<name>] [<<'MD']
-  $cliName agent compact [<name>] --file <focus>
-      Compacts your agent at the end of this turn, or, from a coordinator,
-      its member <name> at the end of its own, keeping the focus you pipe
-      in, if any: what to carry, as the unit or decision in hand, the files
-      you'll open next and the asks still open. Prints `you compact at this
-      turn's end, chat <id>`, or `<name> compacts at its turn's end, chat
-      <id>`. What comes for it from then, messages and `<ruddr-watch>`
-      lines, waits and goes in once that compaction is done. Claude takes
-      the focus as `/compact`'s own; Codex, whose `/compact` takes none,
-      takes it as a `<ruddr-watch>` note once it's done. A member compacts
-      only itself. With --file, the focus is that file's text in your
-      folder, as for `agent send`.''',
+  $cliName agent compact <name> [<<'MD']
+  $cliName agent compact <name> --file <focus>
+      Compacts your member <name> at the end of its turn, keeping the focus
+      you pipe in, if any: what it carries, as the unit or decision in
+      hand, the files it opens next and the asks still open. Prints `<name>
+      compacts at its turn's end, chat <id>`. What comes for it from then,
+      messages and `<ruddr-watch>` lines, waits and goes in once that
+      compaction is done. Claude takes the focus as `/compact`'s own;
+      Codex, whose `/compact` takes none, takes it as a `<ruddr-watch>`
+      note once it's done. No agent compacts itself: only a coordinator
+      compacts its members. With --file, the focus is that file's text in
+      your folder, as for `agent send`.''',
   ),
   CommandHelp(
     'worktree',

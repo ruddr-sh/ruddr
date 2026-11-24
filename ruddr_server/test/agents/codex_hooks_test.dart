@@ -336,7 +336,7 @@ void main() {
       });
 
       test(
-        'then ruddr.rules beside it holds three rules, for a member\'s verbs of `ruddr unit`: next, show, done, ask, findings and pass, for `ruddr agent send` to any target, and for `ruddr agent compact`.',
+        'then ruddr.rules beside it holds two rules, for a member\'s verbs of `ruddr unit`: next, show, done, ask, findings and pass, and for `ruddr agent send` to any target.',
         () {
           expect(
             (changed, rule),
@@ -346,8 +346,6 @@ void main() {
                   '["next", "show", "done", "ask", "findings", "pass"]], '
                   'decision="allow")\n'
                   'prefix_rule(pattern=["ruddr", "agent", "send"], '
-                  'decision="allow")\n'
-                  'prefix_rule(pattern=["ruddr", "agent", "compact"], '
                   'decision="allow")\n',
             ),
           );
@@ -398,8 +396,6 @@ void main() {
                   '["next", "show", "done", "ask", "findings", "pass"]], '
                   'decision="allow")\n'
                   'prefix_rule(pattern=["ruddr", "agent", "send"], '
-                  'decision="allow")\n'
-                  'prefix_rule(pattern=["ruddr", "agent", "compact"], '
                   'decision="allow")\n',
             ),
           );
@@ -426,7 +422,7 @@ void main() {
 
       test(
         'when the members\' rules are installed, '
-        'then the file holds the three rules, the send\'s with no target after it.',
+        'then the file holds both rules, the send\'s with no target after it.',
         () async {
           final changed = await installCodexUnitRule(
             codexHome: codexHome.path,
@@ -443,8 +439,6 @@ void main() {
                   '["next", "show", "done", "ask", "findings", "pass"]], '
                   'decision="allow")\n'
                   'prefix_rule(pattern=["ruddr", "agent", "send"], '
-                  'decision="allow")\n'
-                  'prefix_rule(pattern=["ruddr", "agent", "compact"], '
                   'decision="allow")\n',
             ),
           );
@@ -454,7 +448,7 @@ void main() {
   );
 
   group(
-    'Given a Codex home whose ruddr.rules holds the rules from before compact, for the members\' verbs of `ruddr unit` and `ruddr agent send`,',
+    'Given a Codex home whose ruddr.rules holds launch 25\'s rules, for the members\' verbs of `ruddr unit`, `ruddr agent send` and their own `ruddr agent compact`,',
     () {
       late Directory codexHome;
 
@@ -467,13 +461,15 @@ void main() {
           '["next", "show", "done", "ask", "findings", "pass"]], '
           'decision="allow")\n'
           'prefix_rule(pattern=["ruddr", "agent", "send"], '
+          'decision="allow")\n'
+          'prefix_rule(pattern=["ruddr", "agent", "compact"], '
           'decision="allow")\n',
         );
       });
 
       test(
         'when the members\' rules are installed, '
-        'then the file holds the three rules, `ruddr agent compact`\'s last.',
+        'then the file holds the unit\'s rule and the send\'s alone, with none for `ruddr agent compact`.',
         () async {
           final changed = await installCodexUnitRule(
             codexHome: codexHome.path,
@@ -490,8 +486,6 @@ void main() {
                   '["next", "show", "done", "ask", "findings", "pass"]], '
                   'decision="allow")\n'
                   'prefix_rule(pattern=["ruddr", "agent", "send"], '
-                  'decision="allow")\n'
-                  'prefix_rule(pattern=["ruddr", "agent", "compact"], '
                   'decision="allow")\n',
             ),
           );
@@ -516,8 +510,6 @@ void main() {
           '["next", "show", "done", "ask", "findings", "pass"]], '
           'decision="allow")\n'
           'prefix_rule(pattern=["ruddr", "agent", "send"], '
-          'decision="allow")\n'
-          'prefix_rule(pattern=["ruddr", "agent", "compact"], '
           'decision="allow")\n',
         );
         await file.setLastModified(dated);

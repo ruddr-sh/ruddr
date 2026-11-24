@@ -22,8 +22,6 @@ exits 0; a refused one prints why and exits 1. Pipe Markdown in with a quoted he
   `ruddr agent send chat:<n> <<'MD'`.
 - What comes for you, a unit's step, a note, an answer, a member's ask, comes once, as a line of a
   `<ruddr-watch>` message typed into your chat.
-- At a natural break (a land, a settled round, a new topic) or over ~200k: end your turn with
-  `ruddr agent compact`, its focus what you'll carry.
 - Never hold a call or a loop to wait. Ask Ruddr to wake you once a unit's land ends or another
   agent rests, `ruddr wake land <unit>` or `ruddr wake rest <name>`: its line comes as the rest do.
 - A message tagged `[thread t4 · <topic>] <their words>` is the owner's in that thread: the turn
@@ -55,8 +53,7 @@ A reviewer's:
 As Codex, write the note, the question, the findings or the message to a file in your folder
 first, and give it with `--file <file>` in place of the here-document: `ruddr unit done <unit>
 --patch <file> --file <note>`, `ruddr unit ask <unit> --file <question>`, `ruddr unit findings
-<unit> --file <findings>`, `ruddr agent send <name> --file <message>`, `ruddr agent compact
---file <focus>`. Your rule runs those calls with no approval only by their own words, never one a
-here-document, a redirect or a pipe feeds.
+<unit> --file <findings>`, `ruddr agent send <name> --file <message>`. Your rule runs those calls
+with no approval only by their own words, never one a here-document, a redirect or a pipe feeds.
 
 Anything else: `ruddr --help`.
