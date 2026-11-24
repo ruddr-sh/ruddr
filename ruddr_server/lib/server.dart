@@ -50,6 +50,7 @@ import 'src/projects/project_service.dart';
 import 'src/loopback.dart';
 import 'src/machine/disk_service.dart';
 import 'src/machine/machine_service.dart';
+import 'src/machine/memory_log.dart';
 import 'src/machine/provider_accounts.dart';
 import 'src/machine/this_machine.dart';
 import 'src/machine/wsl_distro.dart';
@@ -738,6 +739,9 @@ Future<Serverpod> run(List<String> args) async {
     log: (message) => stderr.writeln('disk: $message'),
   );
   disk.start();
+  // The server's own memory, a line in its log every hour (S158): resident,
+  // the Dart heap's used and capacity, and its external size.
+  MemoryLog(log: (line) => stderr.writeln('memory: $line')).start();
   // Ruddr's own data, backed up every hour into Windows' local app data,
   // outside WSL's disk, or the data folder's backups with no Windows beside
   // it (S176). The installed server's alone: a development run's or a
