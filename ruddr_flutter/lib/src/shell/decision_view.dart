@@ -57,7 +57,9 @@ import '../widgets/unselected.dart';
 /// history, read-only (the history state, How it behaves 3): its words as
 /// they were, nothing to pick, no captures, thread or field, and Back to
 /// Decisions in its header ([decisionBackOf]). [onPage], it is a page's
-/// question in the column beside the drawing, with Back to the page's list. The panel gives it what
+/// question in the column beside the drawing, with Back to the page's list,
+/// and the option you picked that's drawn where the page stands,
+/// [pageStandsAt], reads On the page (asks/p1 A). The panel gives it what
 /// it shows of the decision whole, so that it stays as it was as the panel
 /// slides out.
 class DecisionPane extends HookConsumerWidget {
@@ -69,6 +71,7 @@ class DecisionPane extends HookConsumerWidget {
     this.threadOpen = false,
     this.seenAtOpen,
     this.onPage = false,
+    this.pageStandsAt,
     this.threadFrom,
     this.above,
     this.inset = false,
@@ -107,6 +110,10 @@ class DecisionPane extends HookConsumerWidget {
   /// page's next version state): its header, under the margin's head that
   /// goes back (A78), has no ‹ of its own and nothing after its pill.
   final bool onPage;
+
+  /// The state the page beside it stands at, [onPage], as `#a-optb`: the
+  /// option you picked that's drawn there reads On the page (asks/p1 A).
+  final String? pageStandsAt;
 
   /// The line its thread starts with, as a page's question has the note it
   /// came from.
@@ -218,6 +225,7 @@ class DecisionPane extends HookConsumerWidget {
       read: read,
       shape: shape,
       picked: picks ? picked : const [],
+      pageStandsAt: onPage ? pageStandsAt : null,
       onPick: picks
           ? (option) => field.pick(
               option.id,
@@ -701,6 +709,7 @@ class _Look {
     required this.read,
     required this.shape,
     this.picked = const [],
+    this.pageStandsAt,
     this.onPick,
     this.patched = const {},
     this.changed = const {},
@@ -745,6 +754,17 @@ class _Look {
 
   /// The options you picked, by id.
   final List<String> picked;
+
+  /// The state the page beside it stands at, as a page's question; null
+  /// for one with no page beside it.
+  final String? pageStandsAt;
+
+  /// Whether [option] is picked and drawn where the page beside it stands:
+  /// it reads On the page (asks/p1 A).
+  bool onThePage(DecisionBlock option) =>
+      option.address != null &&
+      option.address == pageStandsAt &&
+      picked.contains(option.id);
 
   /// Picks an option, or unpicks it; null while none can be picked.
   final ValueChanged<DecisionBlock>? onPick;
@@ -1942,7 +1962,9 @@ class _Switch<T> extends StatelessWidget {
 /// its letter or number, its title with Recommended as a tag, its words, its
 /// capture at the bar's choice, and what it has: its captures, kept or
 /// deleted at the settle, whether its agent goes on with it, and the notes
-/// pinned to it or to its captures. While the decision is open, a click
+/// pinned to it or to its captures; picked, a page's question's says On the
+/// page, with the eye, while the page beside it shows its state (asks/p1
+/// A). While the decision is open, a click
 /// anywhere on it picks it, or unpicks it: its ground takes the accent's
 /// tint as its radio button or checkbox fills (motion.md, *A decision*).
 class _Option extends StatefulWidget {
@@ -2014,6 +2036,7 @@ class _OptionState extends State<_Option> {
       if (goesOn) '${look.chat} goes on with this one',
       if (notes > 0) '$notes ${notes == 1 ? 'note' : 'notes'}',
     ];
+    final onThePage = !settled && look.onThePage(option);
     final ink = gone || withdrawn ? palette.ink3 : palette.ink;
     final mark = Padding(
       padding: EdgeInsets.only(top: chosen || (locked && yours) ? 3 : 2),
@@ -2120,7 +2143,7 @@ class _OptionState extends State<_Option> {
               shape: look.shape,
             ),
           ),
-        if (what.isNotEmpty)
+        if (what.isNotEmpty || onThePage)
           Padding(
             key: const ValueKey('what'),
             padding: indent,
@@ -2128,6 +2151,23 @@ class _OptionState extends State<_Option> {
               spacing: 12,
               runSpacing: 4,
               children: [
+                // Its state on the page beside it (the asks page's `.dm`).
+                if (onThePage)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 6,
+                    children: [
+                      Glyph(Glyphs.eye, size: 13, color: palette.accent),
+                      Text(
+                        'On the page',
+                        style: TextStyle(
+                          fontSize: FontSizes.xs,
+                          fontWeight: FontWeight.w500,
+                          color: palette.ink,
+                        ),
+                      ),
+                    ],
+                  ),
                 for (final words in what)
                   Text(
                     words,

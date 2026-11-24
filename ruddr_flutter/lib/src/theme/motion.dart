@@ -94,6 +94,8 @@ class Motion {
   /// How long Pause all and Resume all are held before they pull (shell.md,
   /// *A handbrake, not a button*): a second, under reduced motion too, as
   /// the hold is no motion but what makes them hard to pull by accident.
+  /// And how long a page's question's ring and line hold in an option's
+  /// state, between their fades in and out (asks/p1 n3).
   static const holdFor = Duration(seconds: 1);
 
   /// How long the hold's fill takes as it measures [holdFor]: all of it, or

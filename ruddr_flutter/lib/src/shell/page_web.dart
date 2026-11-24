@@ -186,7 +186,9 @@ class LayerQuestion {
 /// The app's layer on a page as it puts it: each note's element and each
 /// question's, whose places it tells, the outlines of what changed since
 /// you last looked, by their paths as rendered, and the ring on the element
-/// of what you have open, by its path and text.
+/// of what you have open, by its path and text: one that comes and goes at
+/// once, or, in its [ringMoment], a moment's, which fades in and out
+/// (asks/p1 n3).
 @immutable
 class PageLayer {
   const PageLayer({
@@ -194,6 +196,7 @@ class PageLayer {
     this.questions = const [],
     this.changes = const [],
     this.ring,
+    this.ringMoment,
   });
 
   final List<LayerNote> notes;
@@ -201,12 +204,22 @@ class PageLayer {
   final List<String> changes;
   final ({String path, String text})? ring;
 
+  /// The moment [ring] stands for, as an option's state rings its
+  /// question's element (asks/p1 n3): it fades in and out over motion.md's
+  /// short time, each new moment coming in anew, from nothing, whatever
+  /// ring stood there before. Null for a ring that comes and goes at once.
+  final int? ringMoment;
+
   Map<String, Object?> toJson() => {
     'notes': [for (final note in notes) note.toJson()],
     'questions': [for (final question in questions) question.toJson()],
     'changes': changes,
     'ring': switch (ring) {
-      (:final path, :final text) => {'path': path, 'text': text},
+      (:final path, :final text) => {
+        'path': path,
+        'text': text,
+        'moment': ringMoment,
+      },
       null => null,
     },
   };
@@ -217,7 +230,8 @@ class PageLayer {
       listEquals(other.notes, notes) &&
       listEquals(other.questions, questions) &&
       listEquals(other.changes, changes) &&
-      other.ring == ring;
+      other.ring == ring &&
+      other.ringMoment == ringMoment;
 
   @override
   int get hashCode => Object.hash(
@@ -225,6 +239,7 @@ class PageLayer {
     Object.hashAll(questions),
     Object.hashAll(changes),
     ring,
+    ringMoment,
   );
 }
 

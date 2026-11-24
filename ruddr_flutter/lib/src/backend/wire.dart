@@ -493,6 +493,7 @@ DecisionView decisionViewOf(
         title: block.title,
         text: block.text,
         recommended: block.recommended,
+        address: block.address,
       ),
   ],
   code: [

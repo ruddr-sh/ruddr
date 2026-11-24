@@ -687,6 +687,15 @@ abstract final class Glyphs {
     PathMark('M6 8h4M6 10.5h4', stroke: 1.2, cap: StrokeCap.round),
   ]);
 
+  /// The asks page's `#i-eye`: an option's state on the page beside it.
+  static const eye = GlyphData([
+    PathMark(
+      'M1.8 8s2.3-4.2 6.2-4.2S14.2 8 14.2 8s-2.3 4.2-6.2 4.2S1.8 8 1.8 8z',
+      stroke: 1.3,
+    ),
+    CircleMark(8, 8, 1.9, stroke: 1.3),
+  ]);
+
   /// `#i-web`.
   static const web = GlyphData([
     CircleMark(8, 8, 5.8, stroke: 1.4),

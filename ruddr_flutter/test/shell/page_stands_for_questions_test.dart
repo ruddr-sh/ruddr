@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart' show Size;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
@@ -13,7 +14,8 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/app.dart';
 import '../support/decision_fixtures.dart';
-import '../support/decision_panel.dart' show foldShown;
+import '../support/decision_panel.dart' show foldShown, wordsIn;
+import 'page_question_options_test.dart' show drawnBackend;
 import '../support/decisions_view.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -59,6 +61,16 @@ void placeP10BeforeP9(WidgetTester tester) =>
           notes: const {},
           questions: {PagesPage.p10.id: 1, PagesPage.p9.id: 2},
         );
+
+/// Each question line on the page's card, in its order, as it reads: its
+/// code and question, then its options' letters (asks/p1 A).
+List<String> cardQuestionsOf(WidgetTester tester) {
+  final lines = onPageCard(find.byType(PageCardQuestion));
+  return [
+    for (var at = 0; at < lines.evaluate().length; at++)
+      wordsIn(tester, lines.at(at)).join(' '),
+  ];
+}
 
 /// The panel the window shows.
 SidePanel panelOf(WidgetTester tester) => ProviderScope.containerOf(
@@ -109,6 +121,89 @@ void main() {
         );
       });
 
+      testWidgets(
+        'when Design pages shows, '
+        "then the page's card names P9 and then P10, each with its options' letters.",
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+
+          expect(cardQuestionsOf(tester), [
+            'P9 · Where does Try it open? A B',
+            'P10 · What does the built list show? A B',
+          ]);
+        },
+      );
+
+      testWidgets('when Design pages shows, '
+          "then P9's line stands under the card's pill.", (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+
+        final pill = tester.getRect(
+          onPageCard(find.text('2 questions wait on you')),
+        );
+        final line = tester.getRect(
+          onPageCard(find.byType(PageCardQuestion)).first,
+        );
+        expect(line.top, greaterThanOrEqualTo(pill.bottom));
+      });
+
+      testWidgets('when P9 is settled, and what that moves ends, '
+          "then the page's card names P10 alone.", (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+
+        backend.decisions = [
+          ...DecisionsPage.decisions,
+          PagesPage.p9.copyWith(state: DecisionState.settled),
+          PagesPage.p10,
+        ];
+        await deliver(tester);
+        await settle(tester);
+
+        expect(cardQuestionsOf(tester), [
+          'P10 · What does the built list show? A B',
+        ]);
+      });
+
+      testWidgets('when P9 is settled, '
+          "then midway P9's line is folding away.", (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+        final p9Line = onPageCard(
+          find.ancestor(
+            of: find.textContaining(
+              'Where does Try it open?',
+              findRichText: true,
+            ),
+            matching: find.byType(PageCardQuestion),
+          ),
+        );
+        final whole = tester.getSize(p9Line).height;
+
+        backend.decisions = [
+          ...DecisionsPage.decisions,
+          PagesPage.p9.copyWith(state: DecisionState.settled),
+          PagesPage.p10,
+        ];
+        await deliver(tester);
+        await tester.pump(midMotion);
+
+        expect(foldShown(tester, p9Line), inExclusiveRange(0, whole));
+      });
+
+      testWidgets('when the page reads P10 standing before P9 on it, '
+          "then the page's card names P10 first, in page order.", (
+        tester,
+      ) async {
+        await startWithPage(tester, backend, FakePageWeb());
+
+        placeP10BeforeP9(tester);
+        await tester.pump();
+
+        expect(cardQuestionsOf(tester), [
+          'P10 · What does the built list show? A B',
+          'P9 · Where does Try it open? A B',
+        ]);
+      });
+
       testWidgets('when P9 comes to wait on its agent with your answer A, '
           "then the page's card says 1 question waits on you.", (tester) async {
         await startWithPage(tester, backend, FakePageWeb());
@@ -125,6 +220,43 @@ void main() {
           findsOneWidget,
         );
       });
+    },
+  );
+
+  testWidgets(
+    'Given a phone 360 points wide, Design pages holding the decisions page, P9 of several choices waiting on you on it, with twelve options, '
+    "when Design pages' chat opens, "
+    "then the page's card holds P9's line whole, its twelfth letter in sight.",
+    (tester) async {
+      final backend = drawnBackend(
+        PagesPage.p9Several,
+        DecisionView(
+          version: PagesPage.p9View.version,
+          blocks: [
+            const DecisionBlock(id: 'q', text: 'Which items go in?'),
+            for (var number = 1; number <= 12; number++)
+              DecisionBlock(id: '$number', title: 'Item $number'),
+          ],
+        ),
+      );
+      await startPhoneWithPage(
+        tester,
+        backend,
+        FakePageWeb(),
+        size: const Size(360, 800),
+      );
+
+      await showChat(tester, PagesPage.chat.id);
+
+      final card = tester.getRect(find.byType(PageCardView));
+      final twelfth = tester.getRect(onPageCard(find.text('12')));
+      expect(
+        (
+          overflow: tester.takeException(),
+          inside: card.contains(twelfth.center),
+        ),
+        (overflow: null, inside: true),
+      );
     },
   );
 

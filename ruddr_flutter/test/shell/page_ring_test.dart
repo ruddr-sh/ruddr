@@ -12,8 +12,9 @@ import 'page_hover_test.dart'
 // The layer the app's script puts on an agent's page beside its margin
 // (design page 9; L47), in headless Chromium, which runs the script as
 // WebView2 does: the ring on what you have open, gliding from one element
-// to the next as focus moves on, and no dot or marker on the page, but
-// where each note's and question's element is, told to the app.
+// to the next as focus moves on, and a moment's ring, as an option's state
+// takes it, fading in and out (asks/p1 n3); and no dot or marker on the
+// page, but where each note's and question's element is, told to the app.
 
 /// The ring on what you have open, as the page has it now: how many the
 /// layer holds, whether it is the one [markRing] marked, where it is in CSS
@@ -60,12 +61,45 @@ Future<Ring> ringOf(ChromiumPage page) async {
 }
 
 /// Puts the app's layer on the page with the ring on the element at
-/// [selector], or none, and waits for the frames that draw it.
-Future<void> ringOn(ChromiumPage page, String? selector) async {
-  final ring = selector == null ? null : {'path': selector, 'text': ''};
+/// [selector], or none, a ring of the app's [moment] when given, and waits
+/// for the frames that draw it.
+Future<void> ringOn(ChromiumPage page, String? selector, {int? moment}) async {
+  final ring = selector == null
+      ? null
+      : {'path': selector, 'text': '', 'moment': moment};
   await page.evaluate('__ruddr.layer(${jsonEncode({'ring': ring})}), true');
   await page.nextFrame();
 }
+
+/// Whether the page shows the ring, faded out or not.
+Future<bool> ringShows(ChromiumPage page) async =>
+    await page.evaluate('''(() => {
+      const ring = document.querySelector('ruddr-layer').shadowRoot.querySelector('.ring');
+      return getComputedStyle(ring).display !== 'none';
+    })()''')
+        as bool;
+
+/// How much of the ring shows now, from 0 to 1, as it fades.
+Future<double> ringOpacity(ChromiumPage page) async => double.parse(
+  await page.evaluate('''(() => {
+        const ring = document.querySelector('ruddr-layer').shadowRoot.querySelector('.ring');
+        return getComputedStyle(ring).opacity;
+      })()''')
+      as String,
+);
+
+/// Waits until the ring is gone from the page, as it does once a moment's
+/// ring has faded out.
+Future<void> ringGone(ChromiumPage page) => page.evaluate('''(() => {
+      const ring = document.querySelector('ruddr-layer').shadowRoot.querySelector('.ring');
+      const gone = () => getComputedStyle(ring).display === 'none';
+      if (gone()) return true;
+      return new Promise((done) => new MutationObserver((_, watch) => {
+        if (!gone()) return;
+        watch.disconnect();
+        done(true);
+      }).observe(ring, { attributes: true }));
+    })()''');
 
 /// Marks the ring the page has now, for [Ring.marked].
 Future<void> markRing(ChromiumPage page) => page.evaluate(
@@ -194,7 +228,110 @@ void main() {
         expect(after.rect, standsAround(last, clearOf: next));
       });
     });
+
+    test('when nothing is open, '
+        'then the ring goes at once.', () async {
+      await ringOn(page, null);
+
+      expect(await ringShows(page), isFalse);
+    });
+
+    test(
+      "when the app's moment 1 rings the first rule, as a pick takes the page to an option's state, "
+      "then the ring fades in anew, from nothing, over motion's short time.",
+      () async {
+        await ringOn(page, '#first', moment: 1);
+        final ring = await ringOf(page);
+        final opacity = await ringOpacity(page);
+
+        expect(ring.ends, [Motion.full.short.inMilliseconds.toDouble()]);
+        expect(opacity, lessThan(1));
+      },
+    );
   });
+
+  group("Given a page at the app's zoom,", () {
+    late ChromiumPage page;
+
+    setUp(() async => page = await chromium.show(threeRules));
+
+    tearDown(() => page.close());
+
+    test("when the app's moment 1 rings its first rule, "
+        "then the ring fades in over motion's short time.", () async {
+      await ringOn(page, '#first', moment: 1);
+      final ring = await ringOf(page);
+
+      expect(ring.ends, [Motion.full.short.inMilliseconds.toDouble()]);
+    });
+  });
+
+  group(
+    "Given a page at the app's zoom, the app's moment 1 ringing its first rule, faded in,",
+    () {
+      late ChromiumPage page;
+
+      setUp(() async {
+        page = await chromium.show(threeRules);
+        await ringOn(page, '#first', moment: 1);
+        await ringSettles(page);
+      });
+
+      tearDown(() => page.close());
+
+      test(
+        "when the app's moment 2 rings the first rule, "
+        "then the ring fades in anew, from nothing, over motion's short time.",
+        () async {
+          await ringOn(page, '#first', moment: 2);
+          final ring = await ringOf(page);
+          final opacity = await ringOpacity(page);
+
+          expect(ring.ends, [Motion.full.short.inMilliseconds.toDouble()]);
+          expect(opacity, lessThan(1));
+        },
+      );
+
+      test(
+        'when the ring goes, '
+        "then it fades out over motion's short time, still on the page meanwhile.",
+        () async {
+          await ringOn(page, null);
+          final ring = await ringOf(page);
+          final shows = await ringShows(page);
+
+          expect(ring.ends, [Motion.full.short.inMilliseconds.toDouble()]);
+          expect(shows, isTrue);
+        },
+      );
+
+      test('when the ring goes and its fade out ends, '
+          'then the page shows no ring.', () async {
+        await ringOn(page, null);
+        await ringGone(page);
+
+        expect(await ringShows(page), isFalse);
+      });
+    },
+  );
+
+  test(
+    "Given reduced motion, a page at the app's zoom, its first rule ringed, "
+    "when the app's moment 1 rings the next rule, "
+    'then the ring stands whole around it at once, with no glide or fade.',
+    () async {
+      final page = await chromium.show(threeRules, reducedMotion: true);
+      addTearDown(page.close);
+      await ringOn(page, '#first');
+
+      await ringOn(page, '#next', moment: 1);
+      final ring = await ringOf(page);
+      final opacity = await ringOpacity(page);
+
+      expect(ring.ends, isEmpty);
+      expect(opacity, 1);
+    },
+  );
 
   group(
     "Given a page at the app's zoom, telling the app what it tells, your notes on its first rule and its last, and a question on the next,",

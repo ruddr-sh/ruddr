@@ -260,6 +260,30 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// The [PagePane.goes] it went for last.
   int _wentFor = -1;
 
+  /// The state of the page an option of the question it shows is drawn in,
+  /// once a pick of the option took the page there (asks/p1 A), while the
+  /// page stands there: the question's ring and line came in for a moment,
+  /// then went, and stay gone (asks/p1 n3). Null while the question stands
+  /// as a focused card, its element ringed as a focused note's is.
+  String? _optionAt;
+
+  /// Where the page goes next for an option picked, once its layer is put.
+  String? _toOption;
+
+  /// What ends the moment the ring and the line stand in [_optionAt]: they
+  /// come in at motion.md's short time, hold [Motion.holdFor], then go out
+  /// at its short time; null once it ended.
+  Timer? _optionRings;
+
+  /// Whether the question it shows has its ring and its line: as a focused
+  /// card, or for a moment in an option's state.
+  bool get _questionRings => _optionAt == null || _optionRings != null;
+
+  /// How many moments the picks took the page to an option's state for:
+  /// each new one brings the ring and the line in anew, from nothing,
+  /// whatever stood there before.
+  int _moments = 0;
+
   /// The layer it wants on the page, as it last built, and the one it put.
   PageLayer _wanted = const PageLayer();
   PageLayer? _put;
@@ -468,6 +492,11 @@ class _PagePaneState extends ConsumerState<PagePane>
     if (widget.goes != oldWidget.goes) {
       _listOpen = _sheeted && widget.shows is! PageList;
     }
+    // Opened again, or something else shown, the question stands as a
+    // focused card.
+    if (widget.goes != oldWidget.goes || widget.shows != oldWidget.shows) {
+      _leaveOption();
+    }
     _moveMargin();
   }
 
@@ -617,6 +646,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     );
     _shot?.dispose();
     _shot = null;
+    _optionRings?.cancel();
     _focus.dispose();
     _places.dispose();
     _cards.dispose();
@@ -783,7 +813,14 @@ class _PagePaneState extends ConsumerState<PagePane>
       case PageReady(:final address, :final name) ||
           PageAt(:final address, :final name):
         _address = address;
-        reading.named({address: name});
+        reading
+          ..named({address: name})
+          ..standsAt(address);
+        // The page left the option's state for another: its question
+        // stands as a focused card again.
+        if (_optionAt != null && _toOption == null && address != _optionAt) {
+          setState(_leaveOption);
+        }
       // A page its agent dropped takes no notes (S83).
       case PageNoteClick()
           when !(ref.read(agentPageProvider(widget.page))?.dropped ?? false):
@@ -1025,6 +1062,9 @@ class _PagePaneState extends ConsumerState<PagePane>
     if (widget.goes != _wentFor) {
       _wentFor = widget.goes;
       await _quietly(_go(widget.shows), 'while taking a page to an element');
+    } else if (_toOption case final address?) {
+      _toOption = null;
+      await _quietly(_goToOption(address), 'while taking a page to an option');
     }
     _see();
   }
@@ -1076,6 +1116,59 @@ class _PagePaneState extends ConsumerState<PagePane>
       case PageList():
         return;
     }
+  }
+
+  /// Takes the page to [address], the state an option picked is drawn in,
+  /// its question's element in the window's middle, or, on the phone, in
+  /// the middle of the room above the sheet the question is in (asks/p1 A).
+  Future<void> _goToOption(String address) async {
+    final on = switch (widget.shows) {
+      PageQuestionShows(:final question) => _decision(question)?.pageOn,
+      _ => null,
+    };
+    await _surface.go(
+      address,
+      path: on,
+      covered: _phone ? _sheetShareIn(context, _pageRoom) : 0,
+    );
+  }
+
+  /// As the options picked for [question] go from [was] to [now]: the one
+  /// picked last, as it is picked or ticked, takes the page to the state
+  /// it's drawn in, with the question's ring and line there for a moment
+  /// (asks/p1 A and n3). One drawn nowhere, and one unpicked or unticked,
+  /// leave the page where it is.
+  void _picked(DecisionId question, List<String>? was, List<String> now) {
+    final option = now
+        .where((id) => !(was ?? const <String>[]).contains(id))
+        .lastOrNull;
+    if (option == null) return;
+    final address = ref
+        .read(decisionViewProvider(question))
+        .value
+        ?.options
+        .where((each) => each.id == option)
+        .firstOrNull
+        ?.address;
+    if (address == null || address.isEmpty) return;
+    _optionRings?.cancel();
+    _optionRings = Timer(Motion.of(context).short + Motion.holdFor, () {
+      if (mounted) setState(() => _optionRings = null);
+    });
+    setState(() {
+      _optionAt = address;
+      _toOption = address;
+      _moments++;
+    });
+  }
+
+  /// The question it shows stands as a focused card, its ring and line on
+  /// its element, as no option's state shows.
+  void _leaveOption() {
+    _optionRings?.cancel();
+    _optionRings = null;
+    _optionAt = null;
+    _toOption = null;
   }
 
   /// Tells the server you saw what the page shows: the first version you
@@ -1288,6 +1381,14 @@ class _PagePaneState extends ConsumerState<PagePane>
     final questions = ref.watch(pageQuestionsProvider(widget.page));
     final settled = ref.watch(pageSettledQuestionsProvider(widget.page));
     final reading = ref.watch(pageReadingProvider(widget.page));
+    // Each option you pick of the question it shows takes the page to the
+    // state it's drawn in (asks/p1 A).
+    if (widget.shows case PageQuestionShows(:final question)) {
+      ref.listen(
+        decisionFieldProvider(question).select((field) => field.picked),
+        (was, now) => _picked(question, was, now),
+      );
+    }
     final shown = _shown;
     final seen = page?.seenVersion ?? 0;
     final phone = _phone;
@@ -1335,14 +1436,21 @@ class _PagePaneState extends ConsumerState<PagePane>
           final note? => (path: note.path, text: note.text),
           null => null,
         },
+        // Until you pick, its element rings as a focused note's does; in
+        // an option's state, for a moment from the pick, then not
+        // (asks/p1 n3).
         PageQuestionShows(:final question) => switch (_decision(
           question,
         )?.pageOn) {
-          final on? => (path: on, text: ''),
-          null => null,
+          final on? when _questionRings => (path: on, text: ''),
+          _ => null,
         },
         PageList() => null,
       },
+      ringMoment:
+          !_composing && widget.shows is PageQuestionShows && _optionAt != null
+          ? _moments
+          : null,
     );
     _scheduleSync();
 
@@ -1594,9 +1702,10 @@ class _PagePaneState extends ConsumerState<PagePane>
                       ? null
                       : switch (widget.shows) {
                           PageNoteShows(:final note) => '$_noteKey$note',
-                          PageQuestionShows(:final question) =>
+                          PageQuestionShows(:final question)
+                              when _questionRings =>
                             '$_questionKey${question.value}',
-                          PageList() => null,
+                          PageQuestionShows() || PageList() => null,
                         };
                   return Stack(
                     fit: StackFit.expand,
@@ -1631,6 +1740,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                             marginLeft: marginLeft,
                             sheet: sheetAt,
                             moving: moving,
+                            moment: _moments,
                           ),
                           child: switch (heldInSheet(sheet)) {
                             final held? => ReadSelection(child: held),
@@ -1726,6 +1836,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                                 element: element,
                                 pageWidth: pageWidth,
                                 marginLeft: marginLeft,
+                                moment: _moments,
                               ),
                             ),
                           ),
@@ -1799,7 +1910,8 @@ class _PagePaneState extends ConsumerState<PagePane>
       PageNoteShows(:final note) when _showingNotes.contains(note) =>
         '$_noteKey$note',
       PageQuestionShows(:final question)
-          when _showingQuestions.contains('${question.value}') =>
+          when _showingQuestions.contains('${question.value}') &&
+              _questionRings =>
         '$_wholeKey${question.value}',
       _ => null,
     };
@@ -4187,6 +4299,7 @@ class _PageQuestion extends HookConsumerWidget {
     return DecisionPane(
       id: id,
       onPage: true,
+      pageStandsAt: reading.at,
       above: above,
       inset: inset,
       threadFrom: note == null
@@ -5988,7 +6101,9 @@ Widget? _questionMore(
 /// card's key among [cards], or the sheet's thread's, or null for none;
 /// its element is its note's, as [places] has it, or [element], in the
 /// page's room, for a new note's. The page is laid out [pageWidth] wide,
-/// and the margin starts [marginLeft] in.
+/// and the margin starts [marginLeft] in. A new [moment], as a pick takes
+/// the page to an option's state, brings it in anew, from nothing (asks/p1
+/// n3).
 class PageThreadLine extends StatefulWidget {
   const PageThreadLine({
     super.key,
@@ -6000,6 +6115,7 @@ class PageThreadLine extends StatefulWidget {
     required this.marginLeft,
     this.sheet,
     this.moving,
+    this.moment = 0,
   });
 
   final String? card;
@@ -6013,6 +6129,9 @@ class PageThreadLine extends StatefulWidget {
   /// tells it moves; null with the margin.
   final Rect? Function()? sheet;
   final Listenable? moving;
+
+  /// The moment it stands for: each new one brings it in anew.
+  final int moment;
 
   @override
   State<PageThreadLine> createState() => _PageThreadLineState();
@@ -6050,6 +6169,14 @@ class _PageThreadLineState extends State<PageThreadLine>
   void didUpdateWidget(PageThreadLine oldWidget) {
     super.didUpdateWidget(oldWidget);
     final card = widget.card;
+    // A new moment's line comes in from nothing, where it stands.
+    if (card != null && widget.moment != oldWidget.moment) {
+      _shown = card;
+      _was = null;
+      _glide.value = 1;
+      unawaited(_fade.forward(from: 0));
+      return;
+    }
     if (card == oldWidget.card) return;
     if (card == null) {
       unawaited(_fade.reverse());

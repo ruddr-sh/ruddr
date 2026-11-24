@@ -369,7 +369,7 @@ final pageStandingProvider = Provider.autoDispose.family<PageStanding, PageId>((
 /// elements and states*): the names of its states by their addresses, and
 /// where each note and question stands in the page, in its order, and what
 /// each question's element is called; a note whose element the version
-/// removed stands nowhere, as gone.
+/// removed stands nowhere, as gone; and where the page stands now.
 @immutable
 class PageReading {
   const PageReading({
@@ -377,6 +377,7 @@ class PageReading {
     this.notes = const {},
     this.questions = const {},
     this.questionsOn = const {},
+    this.at = '',
   });
 
   /// Each state's name by its address, as `{'#d-card': 'From the card'}`.
@@ -394,6 +395,10 @@ class PageReading {
   /// the page as loaded, for one the page has.
   final Map<DecisionId, String> questionsOn;
 
+  /// The address of the state the page stands at, as it last told, as
+  /// `#a-optb`; empty at its own start.
+  final String at;
+
   /// The name of the state at [address], as the page last read it, or the
   /// address itself while it hasn't.
   String nameOf(String address) =>
@@ -407,11 +412,13 @@ class PageReading {
     Map<String, int?>? notes,
     Map<DecisionId, int?>? questions,
     Map<DecisionId, String>? questionsOn,
+    String? at,
   }) => PageReading(
     names: names ?? this.names,
     notes: notes ?? this.notes,
     questions: questions ?? this.questions,
     questionsOn: questionsOn ?? this.questionsOn,
+    at: at ?? this.at,
   );
 
   @override
@@ -420,7 +427,8 @@ class PageReading {
       mapEquals(other.names, names) &&
       mapEquals(other.notes, notes) &&
       mapEquals(other.questions, questions) &&
-      mapEquals(other.questionsOn, questionsOn);
+      mapEquals(other.questionsOn, questionsOn) &&
+      other.at == at;
 
   @override
   int get hashCode => Object.hash(
@@ -428,6 +436,7 @@ class PageReading {
     Object.hashAllUnordered(notes.entries.map((e) => (e.key, e.value))),
     Object.hashAllUnordered(questions.entries.map((e) => (e.key, e.value))),
     Object.hashAllUnordered(questionsOn.entries.map((e) => (e.key, e.value))),
+    at,
   );
 }
 
@@ -453,6 +462,11 @@ class PageReadingNotifier extends Notifier<PageReading> {
       if (name != null && name.isNotEmpty) kept[address] = name;
     }
     if (!mapEquals(kept, state.names)) state = state.copyWith(names: kept);
+  }
+
+  /// Keeps [address] as the state the page stands at now.
+  void standsAt(String address) {
+    if (address != state.at) state = state.copyWith(at: address);
   }
 
   /// Keeps where each note and question stands, as the page showed them,

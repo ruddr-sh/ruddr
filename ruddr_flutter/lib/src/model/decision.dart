@@ -503,6 +503,7 @@ class DecisionBlock {
     this.title,
     this.text = '',
     this.recommended = false,
+    this.address,
   });
 
   /// `q`, `ctx`, or an option's letter (`A`) or number (`1`).
@@ -519,16 +520,23 @@ class DecisionBlock {
   /// choice made for you.
   final bool recommended;
 
+  /// The state of its page an option is drawn in, as `#a-optb` (S181;
+  /// decisions.md, *A page is published with its decision*), which a pick
+  /// of it takes the page to; null for `q` and `ctx`, for an option with
+  /// nothing to draw, and from a server before S181.
+  final String? address;
+
   @override
   bool operator ==(Object other) =>
       other is DecisionBlock &&
       other.id == id &&
       other.title == title &&
       other.text == text &&
-      other.recommended == recommended;
+      other.recommended == recommended &&
+      other.address == address;
 
   @override
-  int get hashCode => Object.hash(id, title, text, recommended);
+  int get hashCode => Object.hash(id, title, text, recommended, address);
 }
 
 /// What an entry of a decision's thread is (decisions.md, *One thread, each

@@ -4,6 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart' show chatsProvider;
 import '../model/chat.dart';
 import '../model/chat_model.dart';
+import '../model/decision.dart' show DecisionBlock;
 import '../model/page.dart';
 import '../model/review.dart';
 import '../model/thread.dart';
@@ -12,6 +13,7 @@ import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
@@ -20,6 +22,8 @@ import 'decision_card.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'info_run.dart';
+import 'message_text.dart';
+import 'page_pane.dart' show questionTextOf;
 import 'pages_state.dart';
 import 'review_state.dart';
 import 'thread_landing.dart';
@@ -27,10 +31,13 @@ import 'time.dart';
 
 /// A page's card in the chat whose agent put it there (decisions.md, *A page
 /// in the app*; A43's default 8): the decision card's frame, with Page, its
-/// topic and version, and when it opened; its file; and at its foot, as a
+/// topic and version, and when it opened; its file; at its foot, as a
 /// decision's card says whom it waits on, how many of its questions wait on
 /// you and how many of your notes wait to be sent on it (S81), with Open
-/// page. It stands for its questions, which get no card each
+/// page; and under that, each of its questions waiting on you, in page
+/// order, by its code and question, with its options' letters (asks/p1 A),
+/// one that settles folding away. It stands for its questions, which get
+/// no card each
 /// (round 2 of design page 2, rnext 4). It is kept current from the page.
 /// Open page opens it in the side panel, or on the phone full screen (L56),
 /// at the first question waiting on you in page order, or at its list with
@@ -81,6 +88,13 @@ class PageCardView extends ConsumerWidget {
       for (final ChatDecision(:decision) in questions)
         if (decision.open && decision.needsYou) decision,
     ];
+    final views = {
+      for (final ChatDecision(:decision, :view) in questions) decision.id: view,
+    };
+    // Where its questions stand on the page, for their order alone.
+    final placed = ref.watch(
+      pageReadingProvider(page.id).select((reading) => reading.questions),
+    );
     final meta = TextStyle(
       fontSize: FontSizes.xs,
       height: 1,
@@ -259,10 +273,121 @@ class PageCardView extends ConsumerWidget {
                   padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
                   child: foot,
                 ),
+                // Under today's pill, each question waiting on you, as long
+                // as it waits: one that settles folds away as the card
+                // closes up under it (motion.md, *Cards*).
+                GlideColumn(
+                  children: [
+                    for (final question in questionsInPageOrder(
+                      waiting,
+                      PageReading(questions: placed),
+                    ))
+                      PageCardQuestion(
+                        key: ValueKey(question.id),
+                        code: question.codeLabel,
+                        text: questionTextOf(ref, question),
+                        letters: [
+                          for (final option
+                              in views[question.id]?.options ??
+                                  const <DecisionBlock>[])
+                            option.id,
+                        ],
+                      ),
+                  ],
+                ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A question of a page waiting on you, as the page's card says it (the
+/// asks page's `.cq`): its code and its question, on one line, and its
+/// options' letters at its end, [lettersAcross] a line at the most, the
+/// rest on lines under them, as a question of several choices may have a
+/// dozen.
+class PageCardQuestion extends StatelessWidget {
+  const PageCardQuestion({
+    super.key,
+    required this.code,
+    required this.text,
+    required this.letters,
+  });
+
+  final String code;
+  final String text;
+  final List<String> letters;
+
+  /// How many letters stand on a line at the most.
+  static const lettersAcross = 5;
+
+  /// A letter's chip, and the room between two.
+  static const _letter = 20.0;
+  static const _between = 4.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: palette.page,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        spacing: 8,
+        children: [
+          Glyph(Glyphs.decide, size: 14, color: palette.accent),
+          Expanded(
+            child: MessageLine(
+              text,
+              lead: '$code · ',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: FontSizes.s,
+                height: 1.35,
+                color: palette.ink,
+              ),
+            ),
+          ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth:
+                  lettersAcross * _letter + (lettersAcross - 1) * _between,
+            ),
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              spacing: _between,
+              runSpacing: _between,
+              children: [
+                for (final letter in letters)
+                  Container(
+                    width: _letter,
+                    height: _letter,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: palette.well,
+                      borderRadius: BorderRadius.circular(Radii.control),
+                    ),
+                    child: Text(
+                      letter,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        height: 1,
+                        fontWeight: FontWeight.w600,
+                        color: palette.ink2,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

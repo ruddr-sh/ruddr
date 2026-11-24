@@ -69,11 +69,13 @@ Map<String, String> get _primary => primaryIsCommand
 /// way moves nothing.
 const hoverRest = Duration(milliseconds: 80);
 
-/// The script's times, the app's own: the outline's rest, and its glide over
-/// motion.md's medium time.
+/// The script's times, the app's own: the outline's rest, its glide over
+/// motion.md's medium time, and a moment's ring's fade in and out over its
+/// short time (asks/p1 n3).
 final _times = {
   'rest': hoverRest.inMilliseconds,
   'glide': Motion.full.medium.inMilliseconds,
+  'fade': Motion.full.short.inMilliseconds,
 };
 
 /// [pageScript] as a function of [_times] and [_primary].
@@ -189,7 +191,15 @@ const _script = r'''
       /* motion.md's medium time on the app's one curve, as focus moves on */
       .ring.glide { transition: transform ${times.glide}ms cubic-bezier(.2, 0, 0, 1),
         width ${times.glide}ms cubic-bezier(.2, 0, 0, 1), height ${times.glide}ms cubic-bezier(.2, 0, 0, 1); }
-      @media (prefers-reduced-motion: reduce) { .ring.glide { transition: none; } }
+      /* a moment's ring fades in and out over motion.md's short time */
+      .ring.fades { transition: opacity ${times.fade}ms cubic-bezier(.2, 0, 0, 1); }
+      .ring.glide.fades { transition: transform ${times.glide}ms cubic-bezier(.2, 0, 0, 1),
+        width ${times.glide}ms cubic-bezier(.2, 0, 0, 1), height ${times.glide}ms cubic-bezier(.2, 0, 0, 1),
+        opacity ${times.fade}ms cubic-bezier(.2, 0, 0, 1); }
+      .ring.out { opacity: 0; }
+      @media (prefers-reduced-motion: reduce) {
+        .ring.glide, .ring.fades, .ring.glide.fades { transition: none; }
+      }
       .chg { border: 2px solid var(--accent); }
       .off { display: none; }`;
     root.appendChild(style);
@@ -339,15 +349,29 @@ const _script = r'''
   // sides (design page 9's `.ring`): one box for the page's life, on its
   // element as the page scrolls and changes, which glides to the next
   // element over motion.md's medium time as what you have open moves on
-  // from one to another, and comes and goes at once. Its edges stand on
+  // from one to another, and comes and goes at once; a moment's ring, as
+  // the app gives it to an option's state (asks/p1 n3), fades in and out
+  // over motion.md's short time instead, each new moment coming in anew
+  // from nothing, whatever ring stood there before. Its edges stand on
   // whole device pixels.
-  const ring = { box: null, el: null, at: '' };
+  const ring = { box: null, el: null, at: '', moment: null, going: 0 };
+  // The ring goes: at once, or, a moment's, once it faded out.
+  function ringGoes() {
+    const box = ring.box;
+    if (box.classList.contains('off') || ring.going) return;
+    if (ring.moment === null) { box.classList.add('off'); return; }
+    box.classList.add('out');
+    ring.going = setTimeout(() => {
+      ring.going = 0;
+      box.classList.add('off');
+    }, times.fade);
+  }
   function ringed() {
     const el = layer.ring ? layer.ring.el : null;
     if (!el || !shows(el)) {
       ring.el = null;
       ring.at = '';
-      if (ring.box) ring.box.classList.add('off');
+      if (ring.box) ringGoes();
       return;
     }
     if (!ring.box) ring.box = made('box ring off');
@@ -357,12 +381,30 @@ const _script = r'''
     const top = px(r.top - 4);
     const at = [left, top, px(r.right + 6) - left, px(r.bottom + 4) - top];
     const glides = ring.el !== null && ring.el !== el;
+    const moment = layer.ring.moment;
     ring.el = el;
-    if (!glides && at.join() === ring.at) return;
+    if (!glides && at.join() === ring.at && moment === ring.moment) return;
     ring.at = at.join();
     const box = ring.box;
+    // A moment's ring fades in from nothing: a new moment, or one that
+    // went or was going.
+    const anew = moment !== null &&
+      (moment !== ring.moment || ring.going !== 0 || box.classList.contains('off'));
+    ring.moment = moment;
+    if (ring.going) {
+      clearTimeout(ring.going);
+      ring.going = 0;
+    }
     box.classList.toggle('glide', glides);
     box.classList.remove('off');
+    if (anew) {
+      // To nothing at once, with no fade to it.
+      box.classList.remove('fades');
+      box.classList.add('out');
+      box.getBoundingClientRect();
+    }
+    box.classList.toggle('fades', moment !== null);
+    box.classList.remove('out');
     box.style.transform = 'translate(' + at[0] + 'px, ' + at[1] + 'px)';
     box.style.width = at[2] + 'px';
     box.style.height = at[3] + 'px';
@@ -563,7 +605,9 @@ const _script = r'''
       for (const p of spec.changes || []) {
         layer.changes.push({ path: p, make: () => made('box chg'), box: null, el: null });
       }
-      layer.ring = spec.ring ? { path: spec.ring.path, text: spec.ring.text, el: null } : null;
+      layer.ring = spec.ring
+        ? { path: spec.ring.path, text: spec.ring.text, moment: spec.ring.moment ?? null, el: null }
+        : null;
       const out = refind();
       foundSaid = JSON.stringify(out);
       place();

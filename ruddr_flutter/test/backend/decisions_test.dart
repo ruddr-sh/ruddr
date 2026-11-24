@@ -88,11 +88,14 @@ wire.DecisionEvent changedTo(wire.Decision row) =>
 /// P8's v1 as decisions.get gives it: its blocks, its context reading
 /// [context], two captures and your note on A, with [code], the lines the
 /// server read of its code references, and [commits], those linked to it,
-/// from a server that carries them.
+/// from a server that carries them; each option drawn at the state of its
+/// page [addresses] gives it, by its letter, as a server since S181 gives
+/// them.
 wire.DecisionViewEvent p8Snapshot({
   String context = '',
   List<wire.DecisionCode>? code,
   List<wire.DecisionCommit>? commits,
+  Map<String, String> addresses = const {},
 }) => wire.DecisionViewEvent(
   kind: wire.DecisionViewEventKind.snapshot,
   version: wire.DecisionVersion(
@@ -112,12 +115,14 @@ wire.DecisionViewEvent p8Snapshot({
         title: 'Docked, with Pop out',
         text: 'In the side panel, scaled to fit.',
         recommended: true,
+        address: addresses['A'],
       ),
       wire.DecisionBlock(
         id: 'B',
         title: 'Always its own window',
         text: 'Real size every time.',
         recommended: false,
+        address: addresses['B'],
       ),
     ],
     captures: ['a.phone.2560.light.png', 'b.phone.2560.light.png'],
@@ -323,6 +328,33 @@ void main() {
           ),
           const DecisionCommit('8b1d3f5a7c9e2b4d6f8a0c1e3b5d7f9a2c4e6b8d'),
         ]);
+      },
+    );
+
+    test('when its snapshot comes with A drawn at #a-opta and B at #a-optb, '
+        'then its options have those addresses.', () async {
+      api.decisionViews[8]!.last.add(
+        p8Snapshot(addresses: {'A': '#a-opta', 'B': '#a-optb'}),
+      );
+      final view = await views.next;
+
+      expect(
+        [for (final option in view.options) option.address],
+        ['#a-opta', '#a-optb'],
+      );
+    });
+
+    test(
+      'when its snapshot comes from a server before S181, which gives no addresses, '
+      'then its options have none.',
+      () async {
+        api.decisionViews[8]!.last.add(p8Snapshot());
+        final view = await views.next;
+
+        expect(
+          [for (final option in view.options) option.address],
+          [null, null],
+        );
       },
     );
 

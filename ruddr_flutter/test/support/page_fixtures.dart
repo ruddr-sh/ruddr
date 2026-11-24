@@ -322,6 +322,43 @@ abstract final class PagesPage {
     ],
   );
 
+  /// P9's view with its options drawn at the page's states (S181): A at
+  /// [a] and B at [b], either null for an option with nothing to draw.
+  static DecisionView p9ViewDrawn({String? a, String? b}) => DecisionView(
+    version: p9View.version,
+    thread: p9View.thread,
+    blocks: [
+      for (final block in p9View.blocks)
+        switch (block.id) {
+          'A' || 'B' => DecisionBlock(
+            id: block.id,
+            title: block.title,
+            text: block.text,
+            recommended: block.recommended,
+            address: block.id == 'A' ? a : b,
+          ),
+          _ => block,
+        },
+    ],
+  );
+
+  /// P9 as a question of several choices, any of its options to pick.
+  static final p9Several = Decision(
+    id: p9.id,
+    project: p9.project,
+    topic: p9.topic,
+    code: p9.code,
+    chat: p9.chat,
+    state: p9.state,
+    kind: DecisionKind.several,
+    latestVersion: p9.latestVersion,
+    openedAt: p9.openedAt,
+    pageAt: p9.pageAt,
+    pageOn: p9.pageOn,
+    fromNote: p9.fromNote,
+    watchedUpTo: p9.watchedUpTo,
+  );
+
   /// Your note on P9's option A after the note it came from: n2, which
   /// waits with its page's notes while they go together.
   static final p9Note = DecisionEntry(
