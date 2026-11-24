@@ -1492,6 +1492,38 @@ class FakeApi implements ServerApi {
     return reviewPlaces[(pageId, path, side, line, start)] ?? const [];
   }
 
+  /// Where each name of a review's code is used or implemented, by its
+  /// position (S162); a position with none has none.
+  final reviewUsagePlaces =
+      <(int, String, wire.ReviewSide, int, int), List<wire.ReviewPlace>>{};
+  final reviewImplementationPlaces =
+      <(int, String, wire.ReviewSide, int, int), List<wire.ReviewPlace>>{};
+
+  @override
+  Future<List<wire.ReviewPlace>> reviewUsages(
+    int pageId,
+    String path,
+    wire.ReviewSide side,
+    int line,
+    int start,
+  ) async {
+    calls.add(['reviewUsages', pageId, path, side, line, start]);
+    return reviewUsagePlaces[(pageId, path, side, line, start)] ?? const [];
+  }
+
+  @override
+  Future<List<wire.ReviewPlace>> reviewImplementations(
+    int pageId,
+    String path,
+    wire.ReviewSide side,
+    int line,
+    int start,
+  ) async {
+    calls.add(['reviewImplementations', pageId, path, side, line, start]);
+    return reviewImplementationPlaces[(pageId, path, side, line, start)] ??
+        const [];
+  }
+
   @override
   Future<String?> reviewHover(
     int pageId,
@@ -1726,6 +1758,45 @@ class FakeApi implements ServerApi {
   ) async {
     calls.add(['filesDefinition', projectId, worktree, path, line, start]);
     return filesPlaces[(projectId, worktree, path, line, start)] ?? const [];
+  }
+
+  /// Where each name of a worktree's files is used or implemented, by its
+  /// position (S162); a position with none has none.
+  final filesUsagePlaces =
+      <(int, String, String, int, int), List<wire.ReviewPlace>>{};
+  final filesImplementationPlaces =
+      <(int, String, String, int, int), List<wire.ReviewPlace>>{};
+
+  @override
+  Future<List<wire.ReviewPlace>> filesUsages(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) async {
+    calls.add(['filesUsages', projectId, worktree, path, line, start]);
+    return filesUsagePlaces[(projectId, worktree, path, line, start)] ??
+        const [];
+  }
+
+  @override
+  Future<List<wire.ReviewPlace>> filesImplementations(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) async {
+    calls.add(['filesImplementations', projectId, worktree, path, line, start]);
+    return filesImplementationPlaces[(
+          projectId,
+          worktree,
+          path,
+          line,
+          start,
+        )] ??
+        const [];
   }
 
   @override

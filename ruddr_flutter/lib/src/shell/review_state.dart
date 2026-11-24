@@ -297,8 +297,8 @@ bool onTheBar(ReviewShows? shows) =>
 /// Where you stand in a review: the list's key, the review's own until you
 /// pick one ([keyedIn]), what the code shows, null for nothing picked yet
 /// (docked, the list alone), what a lens on the bar took the place of, the
-/// change in front of you, and how many times you went to one, each going
-/// there again.
+/// change in front of you, how many times you went to one, each going
+/// there again, and the view's one count ([view]).
 @immutable
 class ReviewPlace {
   const ReviewPlace({
@@ -307,6 +307,7 @@ class ReviewPlace {
     this.before,
     this.at,
     this.goes = 0,
+    this.view = 0,
   });
 
   final ReviewKey? key;
@@ -314,6 +315,13 @@ class ReviewPlace {
   final ReviewShows? before;
   final String? at;
   final int goes;
+
+  /// How many times what the review shows changed: each change of it goes
+  /// through [ReviewPlaceNotifier]'s one setter, which bumps it, a peek's
+  /// too. What waits to apply to the view, a fold being read or the lines
+  /// the code goes on to, applies only while the count it started under
+  /// is still this (A136, the owner's ruling on round 3).
+  final int view;
 
   ReviewPlace _with({
     ReviewKey? key,
@@ -327,6 +335,7 @@ class ReviewPlace {
     before: before,
     at: at,
     goes: goes ? this.goes + 1 : this.goes,
+    view: view,
   );
 
   @override
@@ -336,10 +345,11 @@ class ReviewPlace {
       other.shows == shows &&
       other.before == before &&
       other.at == at &&
-      other.goes == goes;
+      other.goes == goes &&
+      other.view == view;
 
   @override
-  int get hashCode => Object.hash(key, shows, before, at, goes);
+  int get hashCode => Object.hash(key, shows, before, at, goes, view);
 
   /// The key [review]'s list stands on: the one you picked, else a team's
   /// Units (S131), another's Files.
@@ -361,48 +371,71 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
   @override
   ReviewPlace build() => const ReviewPlace();
 
+  /// The one setter of where you stand: [place] in its place, and the
+  /// view's count bumped ([ReviewPlace.view]). Every change of what the
+  /// review shows goes through it.
+  void _set(ReviewPlace place) => state = ReviewPlace(
+    key: place.key,
+    shows: place.shows,
+    before: place.before,
+    at: place.at,
+    goes: place.goes,
+    view: state.view + 1,
+  );
+
+  /// The definition's peek opened over the code, closed, or followed a
+  /// name or went back in it: what the review shows changed, where you
+  /// stand staying.
+  void peekChanged() => _set(state);
+
   /// Turns the list to [key], what the code shows staying.
-  void pick(ReviewKey key) => state = ReviewPlace(
-    key: key,
-    shows: state.shows,
-    before: state.before,
-    at: state.at,
-    goes: state.goes,
+  void pick(ReviewKey key) => _set(
+    ReviewPlace(
+      key: key,
+      shows: state.shows,
+      before: state.before,
+      at: state.at,
+      goes: state.goes,
+    ),
   );
 
   /// Shows the file at [path], from its start.
   void showFile(String path) =>
-      state = state._with(shows: ReviewFileShows(path), goes: true);
+      _set(state._with(shows: ReviewFileShows(path), goes: true));
 
   /// Shows commit [commit]'s changes alone, by its key or its sha, the
   /// list on its commits.
-  void showCommit(String commit) => state = state._with(
-    key: ReviewKey.commits,
-    shows: ReviewCommitShows(commit),
-    goes: true,
+  void showCommit(String commit) => _set(
+    state._with(
+      key: ReviewKey.commits,
+      shows: ReviewCommitShows(commit),
+      goes: true,
+    ),
   );
 
   /// Shows every change of the review, All changes, the list on its
   /// commits.
-  void showAll() => state = state._with(
-    key: ReviewKey.commits,
-    shows: const ReviewAllShows(),
-    goes: true,
+  void showAll() => _set(
+    state._with(
+      key: ReviewKey.commits,
+      shows: const ReviewAllShows(),
+      goes: true,
+    ),
   );
 
   /// Shows History in the code's place, the list on its commits.
-  void showHistory() => state = state._with(
-    key: ReviewKey.commits,
-    shows: const ReviewHistoryShows(),
-    goes: true,
+  void showHistory() => _set(
+    state._with(
+      key: ReviewKey.commits,
+      shows: const ReviewHistoryShows(),
+      goes: true,
+    ),
   );
 
   /// Shows unit [unit]'s patch, its files each whole, the list on its
   /// units (S131).
-  void showUnit(String unit) => state = state._with(
-    key: ReviewKey.units,
-    shows: ReviewUnitShows(unit),
-    goes: true,
+  void showUnit(String unit) => _set(
+    state._with(key: ReviewKey.units, shows: ReviewUnitShows(unit), goes: true),
   );
 
   /// Since your review: makes the changes since your review the lens, or,
@@ -416,33 +449,39 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
   /// Makes [lens], one on the bar, what the code shows, in place of what
   /// shows, or of what the other lens on the bar took the place of; on it,
   /// turns it off, back to that.
-  void _lens(ReviewShows lens) => state = state.shows == lens
-      ? state._with(shows: state.before, goes: true)
-      : state._with(
-          shows: lens,
-          before: onTheBar(state.shows) ? state.before : state.shows,
-          goes: true,
-        );
+  void _lens(ReviewShows lens) => _set(
+    state.shows == lens
+        ? state._with(shows: state.before, goes: true)
+        : state._with(
+            shows: lens,
+            before: onTheBar(state.shows) ? state.before : state.shows,
+            goes: true,
+          ),
+  );
 
   /// Goes up a level: from a lens on the bar back to what it took the place
   /// of, else to the list alone.
-  void back() => state = onTheBar(state.shows)
-      ? state._with(shows: state.before, goes: true)
-      : state._with(shows: null);
+  void back() => _set(
+    onTheBar(state.shows)
+        ? state._with(shows: state.before, goes: true)
+        : state._with(shows: null),
+  );
 
   /// Puts change [change] in front of you, the code going to it.
-  void go(String change) => state = state._with(
-    shows: state.shows,
-    before: state.before,
-    at: change,
-    goes: true,
+  void go(String change) => _set(
+    state._with(
+      shows: state.shows,
+      before: state.before,
+      at: change,
+      goes: true,
+    ),
   );
 
   /// Puts change [change] in front of you where the code is, as a click on
   /// it does.
   void stand(String change) {
     if (state.at == change) return;
-    state = state._with(shows: state.shows, before: state.before, at: change);
+    _set(state._with(shows: state.shows, before: state.before, at: change));
   }
 }
 

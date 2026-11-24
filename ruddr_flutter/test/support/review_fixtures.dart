@@ -366,6 +366,7 @@ abstract final class ReviewPage {
     List<String> since = const [],
     String? seenHead = second,
     Set<String> changed = const {},
+    List<String> testChanges = const ['c3'],
   }) {
     ReviewGroup groupOf(List<String> changes) => changes.every(marked.contains)
         ? ReviewGroup.reviewed
@@ -385,11 +386,11 @@ abstract final class ReviewPage {
       changed: changed,
       files: [
         rowOf(picker, const ['c1', 'c2'], group: pickerGroup),
-        rowOf(pickerTest, const ['c3']),
+        rowOf(pickerTest, testChanges),
       ],
       commits: [
         rowOf(first, const ['c1']),
-        rowOf(second, const ['c1', 'c2', 'c3']),
+        rowOf(second, ['c1', 'c2', ...testChanges]),
       ],
     );
   }
@@ -524,7 +525,7 @@ abstract final class ReviewPage {
   /// [lines] after it; with [opens], Review in the chat's ⋮ opens it,
   /// listing its page then, else the server refuses it. Its language
   /// knows the picker's [definitions], and says [hovers], [ReviewPage.hovers]
-  /// unless given.
+  /// unless given, and where names are used or implemented, [uses].
   static FakeBackend backend({
     AgentPage? row,
     AgentPageView? view,
@@ -535,6 +536,7 @@ abstract final class ReviewPage {
     Map<ReviewPosition, String>? hovers,
     Map<ReviewPosition, List<ReviewDefinition>>? definitions,
     Map<(PageId, String, CodeSide), List<String>> files = const {},
+    Map<(CodeUses, ReviewPosition), List<CodeUse>> uses = const {},
   }) => FakeBackend(
     chats: DecisionsPage.chats,
     projects: Projects.all,
@@ -551,6 +553,7 @@ abstract final class ReviewPage {
     reviewTokens: {(id, picker, CodeSide.head): pickerTokensAtHead},
     reviewDefinitions: definitions ?? ReviewPage.definitions,
     reviewHovers: hovers ?? ReviewPage.hovers,
+    reviewUses: uses,
   );
 }
 
@@ -843,6 +846,8 @@ Review reviewInFolders({
   Set<String> marked = const {},
   List<String> since = const [],
   Set<String> waiting = const {},
+  String? path,
+  String? wslDistro,
 }) {
   // As the server counts them, generated code apart (S160).
   final generated = generatedChangesOf(files);
@@ -871,6 +876,8 @@ Review reviewInFolders({
     units: units,
     files: files,
     commits: commits,
+    path: path,
+    wslDistro: wslDistro,
     state: ReviewState(
       head: first.at,
       seenHead: first.at,
@@ -930,7 +937,8 @@ abstract final class TeamReview {
 
   /// The team's review of [folders], [units], [files] and [commits], The
   /// team's work, standing with [marked] reviewed and the files [waiting]
-  /// on you ([reviewInFolders]).
+  /// on you, read in its coordinator's folder at [path], through WSL's
+  /// [wslDistro] ([reviewInFolders]).
   static Review reviewOf({
     required List<ReviewFolder> folders,
     required List<ReviewUnit> units,
@@ -938,6 +946,8 @@ abstract final class TeamReview {
     required List<ReviewCommit> commits,
     Set<String> marked = const {},
     Set<String> waiting = const {},
+    String? path,
+    String? wslDistro,
   }) => reviewInFolders(
     page: id,
     source: ReviewSource.team,
@@ -948,6 +958,8 @@ abstract final class TeamReview {
     commits: commits,
     marked: marked,
     waiting: waiting,
+    path: path,
+    wslDistro: wslDistro,
   );
 
   /// A backend with Sync v2's team and [review] on Sync v2's chat, its

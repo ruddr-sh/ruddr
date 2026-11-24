@@ -1943,6 +1943,22 @@ final class ServerBackend implements Backend {
   ];
 
   @override
+  Future<List<CodeUse>> reviewUses(
+    CodeUses uses,
+    PageId page,
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+  ) async => [
+    for (final place in await switch (uses) {
+      CodeUses.usages => _api.reviewUsages,
+      CodeUses.implementations => _api.reviewImplementations,
+    }(page.value, path, wireSideOf(side), line, start))
+      codeUseOf(place),
+  ];
+
+  @override
   Future<String?> reviewHover(
     PageId page,
     String path,
@@ -2175,6 +2191,24 @@ final class ServerBackend implements Backend {
         start,
       ))
         reviewPlaceOf(place),
+    ],
+  );
+
+  @override
+  Future<List<CodeUse>> filesUses(
+    CodeUses uses,
+    ProjectId project,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) => _files(
+    () async => [
+      for (final place in await switch (uses) {
+        CodeUses.usages => _api.filesUsages,
+        CodeUses.implementations => _api.filesImplementations,
+      }(project.value, worktree, path, line, start))
+        codeUseOf(place),
     ],
   );
 

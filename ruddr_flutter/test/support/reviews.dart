@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/review_code.dart';
@@ -22,7 +23,14 @@ Future<void> startWithReview(
   WidgetTester tester,
   FakeBackend backend, {
   Size size = desktopDrawing,
-}) => startWithPage(tester, backend, FakePageWeb(), size: size);
+  List<Override> overrides = const [],
+}) => startWithPage(
+  tester,
+  backend,
+  FakePageWeb(),
+  size: size,
+  overrides: overrides,
+);
 
 /// Opens the review in the side panel, docked, and waits out what it moves.
 Future<void> openReviewDocked(WidgetTester tester) =>

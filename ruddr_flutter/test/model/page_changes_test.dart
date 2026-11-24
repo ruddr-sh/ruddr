@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/model/diff.dart';
 import 'package:ruddr_flutter/src/model/page_changes.dart';
 
 import '../support/page_fixtures.dart';

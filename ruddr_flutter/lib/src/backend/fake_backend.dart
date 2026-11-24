@@ -73,11 +73,13 @@ class FakeBackend implements Backend {
     Map<(PageId, String, CodeSide), CodeTokens> reviewTokens = const {},
     Map<ReviewPosition, List<ReviewDefinition>> reviewDefinitions = const {},
     Map<ReviewPosition, String> reviewHovers = const {},
+    Map<(CodeUses, ReviewPosition), List<CodeUse>> reviewUses = const {},
     Map<ProjectId, List<FilesWorktree>> worktrees = const {},
     List<FilesFile> files = const [],
     Map<(String, String), CodeTokens> filesTokens = const {},
     Map<FilesPosition, String> filesHovers = const {},
     Map<FilesPosition, List<ReviewDefinition>> filesDefinitions = const {},
+    Map<(CodeUses, FilesPosition), List<CodeUse>> filesUses = const {},
     this._machine = const Machine(),
     this._disk,
     this.serverRuns,
@@ -122,6 +124,7 @@ class FakeBackend implements Backend {
        _reviewTokens = {...reviewTokens},
        _reviewDefinitions = {...reviewDefinitions},
        _reviewHovers = {...reviewHovers},
+       _reviewUses = {...reviewUses},
        _worktrees = {
          for (final MapEntry(:key, :value) in worktrees.entries)
            key: List.unmodifiable(value),
@@ -130,6 +133,7 @@ class FakeBackend implements Backend {
        _filesTokens = {...filesTokens},
        _filesHovers = {...filesHovers},
        _filesDefinitions = {...filesDefinitions},
+       _filesUses = {...filesUses},
        _threads = {
          for (final MapEntry(:key, :value) in threads.entries) key: [...value],
        },
@@ -4834,6 +4838,8 @@ class FakeBackend implements Backend {
       code: generated.code,
       folders: generated.folders,
       units: generated.units,
+      path: generated.path,
+      wslDistro: generated.wslDistro,
     ).withTexts(_textsSent[review.page] ?? const {});
   }
 
@@ -4862,6 +4868,8 @@ class FakeBackend implements Backend {
       code: review.code,
       folders: review.folders,
       units: review.units,
+      path: review.path,
+      wslDistro: review.wslDistro,
     );
   }
 
@@ -5101,6 +5109,11 @@ class FakeBackend implements Backend {
   Future<void>? reviewLinesHeld;
   Object? reviewLinesFailure;
 
+  /// What the read of one range of a file's lines waits for, while it's
+  /// there, by the range as [reviewLinesRead] says it, as a slow server's
+  /// for a fold's lines alone.
+  final reviewLinesHeldAt = <String, Future<void>>{};
+
   /// The lines [from] to [to] of [path] at its [side], as the server's
   /// `reviews.lines` reads them at the review's head: none past the file's
   /// end; a file the review has no end of is refused, in its words.
@@ -5114,6 +5127,7 @@ class FakeBackend implements Backend {
   ) async {
     reviewLinesRead.add('$path ${side.name} $from–$to');
     await reviewLinesHeld;
+    await reviewLinesHeldAt['$path ${side.name} $from–$to'];
     if (reviewLinesFailure case final failure?) throw failure;
     final lines = _reviewFiles[(page, path, side)];
     final review = _reviews[page];
@@ -5151,6 +5165,28 @@ class FakeBackend implements Backend {
 
   /// Each definition asked for, in order, by its position.
   final reviewDefinitionsAsked = <ReviewPosition>[];
+
+  /// Where each name of a review's code is used or implemented, by what's
+  /// asked and its position (S162); a position with none has none.
+  final Map<(CodeUses, ReviewPosition), List<CodeUse>> _reviewUses;
+
+  /// What the answer to what's asked at a position waits for, while
+  /// it's there, as the uses of a name a test holds on their way.
+  final reviewUsesHeld = <(CodeUses, ReviewPosition), Future<void>>{};
+
+  @override
+  Future<List<CodeUse>> reviewUses(
+    CodeUses uses,
+    PageId page,
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+  ) async {
+    final at = (page: page, path: path, side: side, line: line, start: start);
+    await reviewUsesHeld[(uses, at)];
+    return _reviewUses[(uses, at)] ?? const [];
+  }
 
   /// What a definition's or a hover's answer at a position waits for, while
   /// it's set, as a slow language server's does.
@@ -5327,6 +5363,23 @@ class FakeBackend implements Backend {
     final at = (worktree: worktree, path: path, line: line, start: start);
     filesDefinitionsAsked.add(at);
     return _filesDefinitions[at] ?? const [];
+  }
+
+  /// Where each name of a worktree's files is used or implemented, by
+  /// what's asked and its position (S162); a position with none has none.
+  final Map<(CodeUses, FilesPosition), List<CodeUse>> _filesUses;
+
+  @override
+  Future<List<CodeUse>> filesUses(
+    CodeUses uses,
+    ProjectId project,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) async {
+    final at = (worktree: worktree, path: path, line: line, start: start);
+    return _filesUses[(uses, at)] ?? const [];
   }
 
   /// The files whose names hold [words], the closest first: named them,

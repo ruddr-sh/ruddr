@@ -54,37 +54,44 @@ wire.ReviewChange pickChange() => wire.ReviewChange(
 );
 
 /// The review of the picker branch against main, at [head], its file
-/// [files] when given, else the picker with its change.
-wire.ReviewView viewAt(String head, {List<wire.ReviewFile>? files}) =>
-    wire.ReviewView(
-      pageId: reviewPage,
-      source: wire.ReviewSource.branch,
-      branch: 'picker',
-      baseBranch: 'main',
-      base: 'b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0',
-      head: head,
-      files:
-          files ??
-          [
-            wire.ReviewFile(
-              path: picker,
-              status: wire.ReviewFileStatus.changed,
-              generated: false,
-              binary: false,
-              changes: [pickChange()],
-            ),
-          ],
-      commits: [
-        wire.ReviewCommit(
-          sha: first,
-          subject: 'feat: Pick a model by its name',
-          author: 'app-implementer',
-          at: DateTime.utc(2026, 11, 6, 16, 10),
-          files: [picker],
-          changes: ['c1'],
+/// [files] when given, else the picker with its change; read in the
+/// folder at [path] through WSL's [wslDistro], when the server says.
+wire.ReviewView viewAt(
+  String head, {
+  List<wire.ReviewFile>? files,
+  String? path,
+  String? wslDistro,
+}) => wire.ReviewView(
+  pageId: reviewPage,
+  source: wire.ReviewSource.branch,
+  branch: 'picker',
+  baseBranch: 'main',
+  base: 'b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0',
+  head: head,
+  path: path,
+  wslDistro: wslDistro,
+  files:
+      files ??
+      [
+        wire.ReviewFile(
+          path: picker,
+          status: wire.ReviewFileStatus.changed,
+          generated: false,
+          binary: false,
+          changes: [pickChange()],
         ),
       ],
-    );
+  commits: [
+    wire.ReviewCommit(
+      sha: first,
+      subject: 'feat: Pick a model by its name',
+      author: 'app-implementer',
+      at: DateTime.utc(2026, 11, 6, 16, 10),
+      files: [picker],
+      changes: ['c1'],
+    ),
+  ],
+);
 
 /// Where it stands at [head], with [marked] reviewed.
 wire.ReviewState stateAt(
@@ -164,6 +171,30 @@ void main() {
             head: first,
             commits: 'feat: Pick a model by its name',
           ),
+        );
+      },
+    );
+
+    test(
+      "when its snapshot comes, read in herdr's folder through WSL's Ubuntu, "
+      'then the app has where its code lives, that folder through that distro (S184).',
+      () async {
+        api.reviewStreams[reviewPage]!.last.add(
+          wire.ReviewEvent(
+            kind: wire.ReviewEventKind.snapshot,
+            view: viewAt(
+              first,
+              path: '/home/you/code/herdr',
+              wslDistro: 'Ubuntu',
+            ),
+            state: stateAt(first),
+          ),
+        );
+        final review = await reviews.next;
+
+        expect(
+          (path: review.path, distro: review.wslDistro),
+          (path: '/home/you/code/herdr', distro: 'Ubuntu'),
         );
       },
     );

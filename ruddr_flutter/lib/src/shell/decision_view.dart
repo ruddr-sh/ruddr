@@ -21,6 +21,7 @@ import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart';
 import '../widgets/least_height.dart';
 import '../widgets/glide_column.dart';
+import '../widgets/flash.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/state_fade.dart';
@@ -2339,21 +2340,8 @@ class _PatchFlashState extends State<_PatchFlash>
   }
 
   @override
-  Widget build(BuildContext context) {
-    final flash = Palette.of(context).flash;
-    return AnimatedBuilder(
-      animation: _settling,
-      builder: (context, child) => DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          color: flash.withValues(alpha: flash.a * (1 - _settling.value)),
-          borderRadius: widget.radius,
-        ),
-        child: child,
-      ),
-      child: widget.child,
-    );
-  }
+  Widget build(BuildContext context) =>
+      FlashFade(settle: _settling, radius: widget.radius, child: widget.child);
 }
 
 /// Recommended, as an option's tag (the decisions page's `.rtag`): never a

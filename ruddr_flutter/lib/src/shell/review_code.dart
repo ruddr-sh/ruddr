@@ -14,10 +14,12 @@ import '../model/code_grammar.dart';
 import '../model/highlight.dart';
 import '../model/page.dart';
 import '../model/review.dart';
+import '../model/word_changes.dart';
 import '../theme/highlight.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/flash.dart';
 import '../widgets/floating.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
@@ -285,6 +287,10 @@ String generatedKeyOf(ReviewFile file) => 'generated:${file.path}';
 /// numbers there, an SDK's definition its one line; whether its file is
 /// one of the review's, which Open file shows, and whether its line is in
 /// one of the review's changes, which Go to it in this diff goes to.
+///
+/// Or, with [CodePeekUses], the places that use the name declared at its
+/// place, or implement it (A136): each place's line, trimmed, among its
+/// [lines] from [first], 1, and their tokens.
 typedef CodePeekRead = ({
   ReviewDefinition place,
   int first,
@@ -292,7 +298,24 @@ typedef CodePeekRead = ({
   CodeTokens tokens,
   bool inReview,
   bool inDiff,
+  CodePeekUses? uses,
 });
+
+/// Whether the definition [read] shows is a class's or a method's, by its
+/// name's token on its line: what Implementations lists the implementations
+/// of (A136).
+bool implementable(CodePeekRead read) {
+  final place = read.place;
+  final token = (read.tokens[place.line] ?? const <CodeToken>[])
+      .where((token) => token.start == place.start)
+      .firstOrNull;
+  return token != null &&
+      (token.kind == CodeKind.type || token.kind == CodeKind.method);
+}
+
+/// What a peek lists of a name (A136): its usages or its implementations,
+/// the name as the code spells it, and their places, in order.
+typedef CodePeekUses = ({CodeUses kind, String name, List<CodeUse> places});
 
 /// A definition's peek under the line that names it, [under], as [growth]
 /// goes (motion.md, *The review*: a peek grows from where it was asked and
@@ -312,10 +335,15 @@ final class CodePeek extends CodeRow {
     this.settle = kAlwaysCompleteAnimation,
     this.from,
     this.failed,
+    this.finding,
   });
 
   final CodePeekRead? read;
   final ViewFailed? failed;
+
+  /// What it finds of [name] while it reads, its usages or implementations;
+  /// its definition for none.
+  final CodeUses? finding;
   final Animation<double> growth;
   final Animation<double> settle;
   final Object under;
@@ -326,13 +354,12 @@ final class CodePeek extends CodeRow {
   final double? from;
 
   /// How tall it stands open, its lines in [rows] as its card wraps them
-  /// (L216), else each in one row, as it glides into what it read.
+  /// (L216), else each in one row, as it glides from where it stood into
+  /// what it reads, or read.
   double wholeIn([List<CodeRows>? rows]) {
     final to = settledIn(rows);
     final from = this.from;
-    return read == null || from == null
-        ? to
-        : from + (to - from) * settle.value;
+    return from == null ? to : from + (to - from) * settle.value;
   }
 
   /// How tall it stands open once it has settled into what it read, its
@@ -655,6 +682,7 @@ List<CodeRow> withPeek(List<CodeRow> rows, CodePeekDrawn? peek) {
       settle: peek.settle,
       from: peek.from,
       failed: peek.failed,
+      finding: peek.finding,
     ),
     ...rows.skip(at + 1),
   ];
@@ -773,7 +801,13 @@ class CodeLineCache {
   final _spans =
       <
         (Object, Object),
-        ({String text, List<CodeToken> tokens, Palette palette, TextSpan span})
+        ({
+          String text,
+          List<CodeToken> tokens,
+          List<WordRange> words,
+          Palette palette,
+          TextSpan span,
+        })
       >{};
 
   /// How many lines it keeps at most, past which it starts again.
@@ -823,8 +857,8 @@ class CodeLineCache {
     return tokens;
   }
 
-  /// [row]'s text drawn in [look], as [draw] draws it from its [text] and
-  /// its [tokens]' colours in [palette].
+  /// [row]'s text drawn in [look], as [draw] draws it from its [text], its
+  /// [tokens]' colours in [palette] and the [words] it changes.
   TextSpan spanOf(
     CodeLine row,
     String text,
@@ -832,12 +866,14 @@ class CodeLineCache {
     Palette palette, {
     required Object look,
     required TextSpan Function() draw,
+    List<WordRange> words = const [],
   }) {
     final key = (row.id, look);
     final keptSpan = _spans[key];
     if (keptSpan != null &&
         keptSpan.text == text &&
         identical(keptSpan.tokens, tokens) &&
+        identical(keptSpan.words, words) &&
         identical(keptSpan.palette, palette)) {
       return keptSpan.span;
     }
@@ -845,6 +881,7 @@ class CodeLineCache {
     _keep(_spans, key, (
       text: text,
       tokens: tokens,
+      words: words,
       palette: palette,
       span: span,
     ));
@@ -917,6 +954,27 @@ bool isIn(CodeRow row, CodeLines? lines) {
   }
   final at = numberAt(row.line, lines.side);
   return at != null && at >= lines.first && at <= lines.last;
+}
+
+/// Whether [file]'s code, shown whole, reaches [lines]: one of its changes
+/// holds them, or they stand between two of them, where a fold opens
+/// them; not before its first change, nor past its last, which the code
+/// doesn't show.
+bool reachedIn(ReviewFile file, CodeLines lines) {
+  int? low;
+  int? high;
+  for (final change in file.changes) {
+    for (final line in change.lines) {
+      final at = numberAt(line, lines.side);
+      if (at == null) continue;
+      if (low == null || at < low) low = at;
+      if (high == null || at > high) high = at;
+    }
+  }
+  return low != null &&
+      high != null &&
+      lines.first >= low &&
+      lines.last <= high;
 }
 
 /// Whether [lines] fall in [row], a fold or a change folded into its
@@ -1012,6 +1070,7 @@ class ReviewCode extends StatefulWidget {
     this.peekOf,
     this.onLine,
     this.wraps = true,
+    this.pulse,
   });
 
   /// The rows, where they stand.
@@ -1043,6 +1102,10 @@ class ReviewCode extends StatefulWidget {
 
   /// A definition's peek as the code draws it under its line.
   final Widget Function(CodePeek peek)? peekOf;
+
+  /// The change the code went to last, whose lines flash as [CodePulse]
+  /// goes; none for none.
+  final CodePulse? pulse;
 
   /// Each row's file's path as the row is built, shown (S161): a review
   /// asks its code then, as the server reads it only for files shown.
@@ -1300,17 +1363,14 @@ class _ReviewCodeState extends State<ReviewCode> {
     if (along < 0) return null;
     final painter = _painterOf(row.line.text.substring(from, to));
     try {
-      if (along >= painter.width) return null;
-      var position = painter.getPositionForOffset(
+      return nameUnder(
         Offset(along, codeLinePixels / 2),
+        width: painter.width,
+        positionOf: painter.getPositionForOffset,
+        caretOf: (position) => painter.getOffsetForCaret(position, Rect.zero),
+        tokens: tokens,
+        from: from,
       );
-      // The code unit the point is over, not the caret nearest it.
-      if (painter.getOffsetForCaret(position, Rect.zero).dx > along) {
-        position = TextPosition(offset: position.offset - 1);
-      }
-      return position.offset < 0
-          ? null
-          : nameAt(tokens, from + position.offset);
     } finally {
       painter.dispose();
     }
@@ -1476,6 +1536,8 @@ class _ReviewCodeState extends State<ReviewCode> {
   TextSpan _spanOf(CodeLine row, Palette palette, {bool links = false}) {
     final text = row.line.text.isEmpty ? ' ' : row.line.text;
     final tokens = _tokensOf(row);
+    final words = wordsChangedOn(row);
+    final ground = wordsGroundOf(row.line, palette);
     if (links) {
       return codeSpan(
         text,
@@ -1483,6 +1545,8 @@ class _ReviewCodeState extends State<ReviewCode> {
         codeLineStyle(palette),
         palette,
         links: widget.popups.linksOf(row.id),
+        words: words,
+        wordsGround: ground,
       );
     }
     return widget.layout.lines.spanOf(
@@ -1491,7 +1555,15 @@ class _ReviewCodeState extends State<ReviewCode> {
       tokens,
       palette,
       look: ReviewCode,
-      draw: () => codeSpan(text, tokens, codeLineStyle(palette), palette),
+      words: words,
+      draw: () => codeSpan(
+        text,
+        tokens,
+        codeLineStyle(palette),
+        palette,
+        words: words,
+        wordsGround: ground,
+      ),
     );
   }
 
@@ -1522,13 +1594,16 @@ class _ReviewCodeState extends State<ReviewCode> {
       ),
     );
     // A name shown as a link, or fading back, follows its motion alone.
-    if (widget.popups.linksOn(row.id)) {
-      return ListenableBuilder(
-        listenable: widget.popups.linkShowing,
-        builder: (context, _) => drawn(_spanOf(row, palette, links: true)),
-      );
-    }
-    return drawn(_spanOf(row, palette));
+    final line = widget.popups.linksOn(row.id)
+        ? ListenableBuilder(
+            listenable: widget.popups.linkShowing,
+            builder: (context, _) => drawn(_spanOf(row, palette, links: true)),
+          )
+        : drawn(_spanOf(row, palette));
+    return switch (pulseOf(widget.pulse, row)) {
+      final settle? => FlashFade(settle: settle, child: line),
+      null => line,
+    };
   }
 
   /// What [row] is drawn from, beyond its id: built again only once that
@@ -1553,6 +1628,7 @@ class _ReviewCodeState extends State<ReviewCode> {
           change == null ? null : widget.language.symbolOf(row.file, change),
           widget.layout.rowsOf(row.line),
           widget.wraps,
+          pulseOf(widget.pulse, row),
         );
       case CodePeek():
         return Object();
@@ -2670,11 +2746,20 @@ const codeTypeSize = 12.5;
 /// A card on the surface, outlined and raised, in from the code's left by
 /// its boxes' column.
 ///
+/// Its actions as page 4 draws them (A136): Open in VS Code, the file at
+/// its line ([onVsCode]), before Open file; Implementations, on a class's
+/// or a method's definition ([onImplementations]); and Back, once it has
+/// followed a name, to what it showed before ([onBack]). A click on a name
+/// in its lines follows it ([onName]): its definition, or, at its own
+/// declaration, its usages. Usages and implementations list their places
+/// ([CodePeekUses]), as the first design lists them, each a click away ([onUse]).
+///
 /// It opens at once (A133): while its definition, [read], is on its way,
 /// Definition and Close alone, and, once the wait has held a while, the
 /// line of what's on its way where its lines will come, reading [name]'s
-/// definition (loading.md); its place, its lines and what goes with them
-/// fade in as they come, as [settle] goes.
+/// definition, or finding its usages or implementations ([finding];
+/// loading.md); its place, its lines and what goes with them fade in as
+/// they come, as [settle] goes.
 class ReviewPeek extends StatelessWidget {
   const ReviewPeek(
     this.read, {
@@ -2683,8 +2768,14 @@ class ReviewPeek extends StatelessWidget {
     required this.onClose,
     this.settle = kAlwaysCompleteAnimation,
     this.failed,
+    this.finding,
     this.onOpenFile,
     this.onGoTo,
+    this.onVsCode,
+    this.onImplementations,
+    this.onBack,
+    this.onName,
+    this.onUse,
     this.rows,
     this.wraps = true,
   });
@@ -2702,20 +2793,50 @@ class ReviewPeek extends StatelessWidget {
   /// will come, saying why, the line reading it again (loading.md).
   final ViewFailed? failed;
 
+  /// What it finds while it reads: [name]'s usages or implementations; its
+  /// definition for none.
+  final CodeUses? finding;
+
   /// The name it was asked on, as the code spells it.
   final String name;
   final Animation<double> settle;
   final VoidCallback onClose;
   final VoidCallback? onOpenFile;
   final VoidCallback? onGoTo;
+  final VoidCallback? onVsCode;
+  final VoidCallback? onImplementations;
+  final VoidCallback? onBack;
+
+  /// A click on a name of its line [number] follows it.
+  final void Function(int number, CodeToken name)? onName;
+
+  /// A click on a place of its list goes there.
+  final ValueChanged<CodeUse>? onUse;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final read = this.read;
     final place = read?.place;
+    final uses = read?.uses;
     final onGoTo = this.onGoTo;
     final onOpenFile = this.onOpenFile;
+    final onVsCode = this.onVsCode;
+    final onImplementations = this.onImplementations;
+    final onBack = this.onBack;
+    Widget faded(Widget child) => FadeTransition(opacity: settle, child: child);
+    Widget action(String label, VoidCallback onPressed, {bool plain = false}) =>
+        Button(
+          label: label,
+          look: plain ? ButtonLook.plain : ButtonLook.ghost,
+          small: true,
+          onPressed: onPressed,
+        );
+    final mono = TextStyle(
+      fontFamily: Fonts.mono,
+      fontSize: 11.5,
+      color: palette.ink2,
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(_boxEnd, _peekTop, 12, _peekBottom),
       child: Semantics(
@@ -2744,41 +2865,64 @@ class ReviewPeek extends StatelessWidget {
                       spacing: 8,
                       children: [
                         Text(
-                          'Definition',
+                          switch ((uses, read == null ? finding : null)) {
+                            (final uses?, _) => usesLabel(
+                              uses.kind,
+                              uses.places.length,
+                            ),
+                            (null, final finding?) => usesLabel(finding, null),
+                            _ => 'Definition',
+                          },
                           style: TextStyle(
                             fontSize: FontSizes.s,
                             fontWeight: FontWeight.w600,
                             color: palette.ink,
                           ),
                         ),
-                        if (place != null)
-                          Flexible(
-                            child: FadeTransition(
-                              opacity: settle,
-                              child: Text(
-                                '${place.path}:${place.line}',
-                                maxLines: 1,
-                                softWrap: false,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: Fonts.mono,
-                                  fontSize: 11.5,
-                                  color: palette.ink2,
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (place != null && placeInRepository(place))
-                          FadeTransition(
-                            opacity: settle,
-                            child: Text(
-                              'this repo',
+                        if (uses != null) ...[
+                          faded(
+                            Text(
+                              'of',
                               style: TextStyle(
                                 fontSize: FontSizes.s,
                                 color: palette.ink3,
                               ),
                             ),
                           ),
+                          Flexible(
+                            child: faded(
+                              Text(
+                                uses.name,
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                                style: mono,
+                              ),
+                            ),
+                          ),
+                        ] else if (place != null) ...[
+                          Flexible(
+                            child: faded(
+                              Text(
+                                '${place.path}:${place.line}',
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                                style: mono,
+                              ),
+                            ),
+                          ),
+                          if (placeInRepository(place))
+                            faded(
+                              Text(
+                                'this repo',
+                                style: TextStyle(
+                                  fontSize: FontSizes.s,
+                                  color: palette.ink3,
+                                ),
+                              ),
+                            ),
+                        ],
                       ],
                     ),
                   ),
@@ -2790,37 +2934,40 @@ class ReviewPeek extends StatelessWidget {
                     child: Row(
                       spacing: 4,
                       children: [
-                        if (read != null && onOpenFile != null)
-                          FadeTransition(
-                            opacity: settle,
-                            child: Button(
-                              label: 'Open file',
-                              look: ButtonLook.ghost,
-                              small: true,
-                              onPressed: onOpenFile,
+                        if (onBack != null) action('Back', onBack),
+                        if (read != null && uses == null) ...[
+                          if (onVsCode != null)
+                            faded(
+                              action('Open in VS Code', onVsCode, plain: true),
                             ),
-                          ),
-                        Button(
-                          label: 'Close',
-                          look: ButtonLook.ghost,
-                          small: true,
-                          onPressed: onClose,
-                        ),
+                          if (onOpenFile != null)
+                            faded(action('Open file', onOpenFile)),
+                          if (onImplementations != null)
+                            faded(action('Implementations', onImplementations)),
+                        ],
+                        action('Close', onClose),
                       ],
                     ),
                   ),
                 ),
                 if (read == null)
-                  _PeekReading(name, failed: failed)
+                  _PeekReading(name, finding: finding, failed: failed)
                 else
-                  FadeTransition(
-                    opacity: settle,
-                    child: Column(
+                  faded(
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _PeekLines(read, rows: rows, wraps: wraps),
+                        if (uses != null)
+                          _PeekUses(read, uses, onUse: onUse)
+                        else
+                          _PeekLines(
+                            read,
+                            rows: rows,
+                            wraps: wraps,
+                            onName: onName,
+                          ),
                         const SizedBox(height: _peekLinesFoot),
-                        if (read.inDiff && onGoTo != null)
+                        if (uses == null && read.inDiff && onGoTo != null)
                           Container(
                             height: _peekFoot,
                             padding: const EdgeInsets.fromLTRB(12, 7, 12, 10),
@@ -2857,15 +3004,33 @@ class ReviewPeek extends StatelessWidget {
   }
 }
 
+/// What a peek's list of [kind] says of how many it holds, [count], as its
+/// head reads it: `3 usages`, `1 implementation`, `No usages`; the kind
+/// alone while they're on their way.
+String usesLabel(CodeUses kind, int? count) {
+  final (one, many) = switch (kind) {
+    CodeUses.usages => ('usage', 'usages'),
+    CodeUses.implementations => ('implementation', 'implementations'),
+  };
+  return switch (count) {
+    null => '${many[0].toUpperCase()}${many.substring(1)}',
+    0 => 'No $many',
+    1 => '1 $one',
+    _ => '$count $many',
+  };
+}
+
 /// Where a peek's lines will come while its definition is on its way:
 /// nothing until the wait has held [onItsWayAfter], then the line of what's
-/// on its way, reading [name]'s definition; once it failed, at once, what
-/// failed and why, the line reading it again, and the line of what's on its
-/// way at once as it's read again, the wait having held (loading.md).
+/// on its way, reading [name]'s definition, or finding its usages or
+/// implementations ([finding]); once it failed, at once, what failed and
+/// why, the line reading it again, and the line of what's on its way at
+/// once as it's read again, the wait having held (loading.md).
 class _PeekReading extends HookWidget {
-  const _PeekReading(this.name, {this.failed});
+  const _PeekReading(this.name, {this.finding, this.failed});
 
   final String name;
+  final CodeUses? finding;
   final ViewFailed? failed;
 
   @override
@@ -2876,7 +3041,13 @@ class _PeekReading extends HookWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
       child: failed == null
-          ? OnItsWayLine(what: "Reading $name's definition")
+          ? OnItsWayLine(
+              what: switch (finding) {
+                null => "Reading $name's definition",
+                CodeUses.usages => "Finding $name's usages",
+                CodeUses.implementations => "Finding $name's implementations",
+              },
+            )
           : OnItsWayLine.failed(failed),
     );
   }
@@ -2886,19 +3057,27 @@ class _PeekReading extends HookWidget {
 /// pane wraps them (L216), else in one; while its pane's lines don't wrap
 /// ([wraps]), their text scrolls sideways, as far as the widest, by a drag
 /// across, the wheel with Shift held or a trackpad's swipe, as the code's
-/// does ([CodeSideways]), their numbers standing where they are.
+/// does ([CodeSideways]), their numbers standing where they are. A click on
+/// a name of a line follows it ([onName]; A136).
 class _PeekLines extends HookWidget {
-  const _PeekLines(this.read, {required this.rows, required this.wraps});
+  const _PeekLines(
+    this.read, {
+    required this.rows,
+    required this.wraps,
+    this.onName,
+  });
 
   final CodePeekRead read;
   final List<CodeRows>? rows;
   final bool wraps;
+  final void Function(int number, CodeToken name)? onName;
 
   @override
   Widget build(BuildContext context) {
     final across = useScrollController();
     final rows = this.rows;
     final sideways = !wraps && rows != null;
+    final onName = this.onName;
     final lines = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2912,6 +3091,9 @@ class _PeekLines extends HookWidget {
                 ? rows[at]
                 : const CodeRows([], width: 0),
             sideways: sideways ? across : null,
+            onName: onName == null
+                ? null
+                : (name) => onName(read.first + at, name),
           ),
       ],
     );
@@ -2925,6 +3107,135 @@ class _PeekLines extends HookWidget {
   }
 }
 
+/// A peek's list of [uses] (A136; the first design's `.pk-list`): each place a row,
+/// its file's name, as many of its folders as tell it from the others', and
+/// its line, then its line's code; a click on one goes there ([onUse]).
+class _PeekUses extends StatelessWidget {
+  const _PeekUses(this.read, this.uses, {this.onUse});
+
+  final CodePeekRead read;
+  final CodePeekUses uses;
+  final ValueChanged<CodeUse>? onUse;
+
+  @override
+  Widget build(BuildContext context) {
+    final names = shortPathsOf([for (final use in uses.places) use.place.path]);
+    final onUse = this.onUse;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (at, use) in uses.places.indexed)
+          ReviewPeekUse(
+            label: '${names[use.place.path]}:${use.place.line}',
+            text: at < read.lines.length ? read.lines[at] : '',
+            tokens: read.tokens[read.first + at] ?? const [],
+            changed: use.changed,
+            onTap: onUse == null ? null : () => onUse(use),
+          ),
+      ],
+    );
+  }
+}
+
+/// Each of [paths] as its file's name, with as many of its folders as tell
+/// it from the others' (the first design's `shortNames`).
+Map<String, String> shortPathsOf(List<String> paths) {
+  final all = [
+    for (final path in {...paths}) path.split('/'),
+  ];
+  String tail(List<String> parts, int count) =>
+      parts.sublist(parts.length - count).join('/');
+  return {
+    for (final parts in all)
+      parts.join('/'): () {
+        var count = 1;
+        while (count < parts.length &&
+            all.any(
+              (other) =>
+                  !identical(other, parts) &&
+                  other.length >= count &&
+                  tail(other, count) == tail(parts, count),
+            )) {
+          count++;
+        }
+        return tail(parts, count);
+      }(),
+  };
+}
+
+/// A place in a peek's list (A136; the first design's `.pk-use`): where it is, as
+/// `picker.dart:42`, `changed` when the review changes its line, then its
+/// line's code, highlighted, cut at the card's end; one line tall. A click
+/// on it goes there ([onTap]).
+class ReviewPeekUse extends StatelessWidget {
+  const ReviewPeekUse({
+    super.key,
+    required this.label,
+    required this.text,
+    required this.tokens,
+    required this.changed,
+    this.onTap,
+  });
+
+  final String label;
+  final String text;
+  final List<CodeToken> tokens;
+  final bool changed;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final where = TextStyle(
+      fontFamily: Fonts.code,
+      fontSize: 11.5,
+      color: palette.ink3,
+    );
+    return MouseRegion(
+      cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          height: codeLineHeight,
+          child: CodeRealSize(
+            child: Row(
+              children: [
+                const SizedBox(width: _peekNumberStart),
+                Text(label, maxLines: 1, softWrap: false, style: where),
+                if (changed) ...[
+                  const SizedBox(width: _peekNumberGap),
+                  Text(
+                    'changed',
+                    maxLines: 1,
+                    softWrap: false,
+                    style: where.copyWith(color: palette.accent),
+                  ),
+                ],
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text.rich(
+                    codeSpan(
+                      text.isEmpty ? ' ' : text,
+                      tokens,
+                      codeLineStyle(palette),
+                      palette,
+                    ),
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: _peekTextEnd),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A line of a definition's peek (`.peek .cl`): its number, then its text,
 /// highlighted as the code's, in the rows [rows] has it, each past its
 /// first under the line's own indent, as the code's lines wrap (L216); the
@@ -2932,6 +3243,8 @@ class _PeekLines extends HookWidget {
 /// pane's lines don't wrap, its text follows [sideways] as it paints. Not
 /// the code's [ReviewLineRow]: it has no change's box, no sign and no
 /// ground of a change, and its number stands in the peek's narrower column.
+/// A click on a name of it follows it ([onName]; A136), the pointer over
+/// one showing it can.
 class ReviewPeekLine extends StatelessWidget {
   const ReviewPeekLine({
     super.key,
@@ -2941,6 +3254,7 @@ class ReviewPeekLine extends StatelessWidget {
     required this.defined,
     this.rows = const CodeRows([], width: 0),
     this.sideways,
+    this.onName,
   });
 
   final int number;
@@ -2949,6 +3263,7 @@ class ReviewPeekLine extends StatelessWidget {
   final bool defined;
   final CodeRows rows;
   final ScrollController? sideways;
+  final ValueChanged<CodeToken>? onName;
 
   @override
   Widget build(BuildContext context) {
@@ -2960,6 +3275,15 @@ class ReviewPeekLine extends StatelessWidget {
       palette,
     );
     final sideways = this.sideways;
+    Widget named(Widget text, int from) => switch (onName) {
+      final onName? => _NameTaps(
+        from: from,
+        tokens: tokens,
+        onName: onName,
+        child: text,
+      ),
+      null => text,
+    };
     return Semantics(
       selected: defined,
       child: Container(
@@ -2994,15 +3318,21 @@ class ReviewPeekLine extends StatelessWidget {
                     CodeAcross(
                       controller: sideways,
                       factor: 1 / codeScale,
-                      child: Text.rich(span, maxLines: 1, softWrap: false),
+                      child: named(
+                        Text.rich(span, maxLines: 1, softWrap: false),
+                        0,
+                      ),
                     ),
                   ),
                   null when rows.count == 1 => _peekRow(
-                    Text.rich(
-                      span,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.clip,
+                    named(
+                      Text.rich(
+                        span,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.clip,
+                      ),
+                      0,
                     ),
                   ),
                   null => Column(
@@ -3010,11 +3340,14 @@ class ReviewPeekLine extends StatelessWidget {
                     children: [
                       for (var at = 0; at < rows.count; at++)
                         _peekRow(
-                          Text.rich(
-                            codeSliceOf(span, rows.rangeOf(at, text)),
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.clip,
+                          named(
+                            Text.rich(
+                              codeSliceOf(span, rows.rangeOf(at, text)),
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.clip,
+                            ),
+                            rows.rangeOf(at, text).$1,
                           ),
                           hang: at == 0 ? 0 : rows.hang,
                         ),
@@ -3037,6 +3370,87 @@ class ReviewPeekLine extends StatelessWidget {
     child: Padding(
       padding: EdgeInsets.only(left: hang),
       child: Align(alignment: Alignment.centerLeft, child: text),
+    ),
+  );
+}
+
+/// The name of [tokens] that the point [at] of a line's text, laid out
+/// [width] wide from [from] along the line, is over: by the code unit under
+/// it, not the caret nearest it, as [positionOf] and [caretOf] place them;
+/// none off the text, or off every name. The code's lines and a peek's
+/// find a click's name alike.
+CodeToken? nameUnder(
+  Offset at, {
+  required double width,
+  required TextPosition Function(Offset at) positionOf,
+  required Offset Function(TextPosition position) caretOf,
+  required List<CodeToken> tokens,
+  int from = 0,
+}) {
+  if (at.dx < 0 || at.dx >= width) return null;
+  var position = positionOf(at);
+  if (caretOf(position).dx > at.dx) {
+    position = TextPosition(offset: position.offset - 1);
+  }
+  if (position.offset < 0) return null;
+  return nameAt(tokens, from + position.offset);
+}
+
+/// A row of a peek's line, [child], its text from [from] along the line,
+/// whose names a click follows ([onName]): the name the click lands on, by
+/// the code unit under it; the pointer over a name shows it can.
+class _NameTaps extends StatefulWidget {
+  const _NameTaps({
+    required this.from,
+    required this.tokens,
+    required this.onName,
+    required this.child,
+  });
+
+  final int from;
+  final List<CodeToken> tokens;
+  final ValueChanged<CodeToken> onName;
+  final Widget child;
+
+  @override
+  State<_NameTaps> createState() => _NameTapsState();
+}
+
+class _NameTapsState extends State<_NameTaps> {
+  final _text = GlobalKey();
+  var _onName = false;
+
+  /// The name at [at] of its text; none off every name.
+  CodeToken? _nameAt(Offset at) {
+    final paragraph = _text.currentContext?.findRenderObject();
+    if (paragraph is! RenderParagraph) return null;
+    return nameUnder(
+      at,
+      width: paragraph.size.width,
+      positionOf: paragraph.getPositionForOffset,
+      caretOf: (position) => paragraph.getOffsetForCaret(position, Rect.zero),
+      tokens: widget.tokens,
+      from: widget.from,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    cursor: _onName ? SystemMouseCursors.click : MouseCursor.defer,
+    onHover: (event) {
+      final on = _nameAt(event.localPosition) != null;
+      if (on != _onName) setState(() => _onName = on);
+    },
+    onExit: (_) {
+      if (_onName) setState(() => _onName = false);
+    },
+    child: GestureDetector(
+      onTapUp: (details) {
+        if (_nameAt(details.localPosition) case final name?) {
+          widget.onName(name);
+        }
+      },
+      child: KeyedSubtree(key: _text, child: widget.child),
     ),
   );
 }
@@ -3121,10 +3535,44 @@ class ReviewHover extends StatelessWidget {
   );
 }
 
+/// What the code went to last, a change by its id, or lines around the
+/// changes, and how far its flash has settled (motion.md, *The review*:
+/// going to a change pulses it; A136).
+typedef CodePulse = ({
+  String? change,
+  CodeLines? lines,
+  Animation<double> settle,
+});
+
+/// How far the flash on [row]'s line has settled, while it's a line of
+/// [pulse]'s change, or one of its lines; none for any other line.
+Animation<double>? pulseOf(CodePulse? pulse, CodeLine row) =>
+    pulse != null &&
+        ((pulse.change != null && row.change?.id == pulse.change) ||
+            isIn(row, pulse.lines))
+    ? pulse.settle
+    : null;
+
 /// An added line's ground and a removed one's (round 2's `--add` and
 /// `--del`): the positive's and the negative's colours, faint.
 Color addedGround(Palette palette) => palette.positive.withValues(alpha: .11);
 Color removedGround(Palette palette) => palette.negative.withValues(alpha: .08);
+
+/// The ground of the words an added line changes and a removed one's, over
+/// its own (page 4's `--add-hi` and `--del-hi`; A136): the same colours,
+/// stronger; none on a line around a change.
+Color? wordsGroundOf(ReviewLine line, Palette palette) => switch (line.kind) {
+  ReviewLineKind.added => palette.positive.withValues(alpha: .28),
+  ReviewLineKind.removed => palette.negative.withValues(alpha: .20),
+  ReviewLineKind.context => null,
+};
+
+/// The words [row]'s line changes ([changedWordsOf]); none for a line no
+/// change holds, or one around its change.
+List<WordRange> wordsChangedOn(CodeLine row) => switch (row.change) {
+  final change? => changedWordsOf(change)[row.line] ?? const [],
+  null => const [],
+};
 
 /// A change's box (`.cbox`): the decision's checkbox, filled with the
 /// positive's colour once marked; a click marks it or takes the mark back.
@@ -3197,7 +3645,12 @@ class ReviewPhoneCode extends StatefulWidget {
     this.language = CodeLanguage.none,
     this.wraps = true,
     this.across,
+    this.pulse,
   });
+
+  /// The change the code went to last, whose lines flash, as the
+  /// desktop's ([ReviewCode.pulse]).
+  final CodePulse? pulse;
 
   /// Its rows, where each stands and how tall, and its lines' tokens and
   /// spans, kept with them, as the desktop's are.
@@ -3350,18 +3803,22 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
     final spaces = line.text.length - text.length;
     final lines = widget.layout.lines;
     final tokens = lines.tokensOf(widget.language, row);
+    final words = wordsChangedOn(row);
     return lines.spanOf(
       row,
       line.text,
       tokens,
       palette,
       look: ReviewPhoneCode,
+      words: words,
       draw: () => codeSpan(
         text.isEmpty ? ' ' : line.text,
         tokens,
         ReviewPhoneCode.measureStyle.copyWith(color: palette.codeInks.ink),
         palette,
         from: text.isEmpty ? 0 : spaces,
+        words: words,
+        wordsGround: wordsGroundOf(line, palette),
       ),
     );
   }
@@ -3371,6 +3828,14 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
       widget.notes.where((each) => isIn(row, each.lines)).firstOrNull?.note;
 
   Widget _lineOf(CodeLine row, double column, Palette palette) {
+    final line = _phoneLineOf(row, column, palette);
+    return switch (pulseOf(widget.pulse, row)) {
+      final settle? => FlashFade(settle: settle, child: line),
+      null => line,
+    };
+  }
+
+  Widget _phoneLineOf(CodeLine row, double column, Palette palette) {
     final change = row.change;
     final reviewed = change != null && widget.marked.contains(change.id);
     return ReviewPhoneLine(

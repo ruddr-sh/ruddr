@@ -702,6 +702,9 @@ Review reviewOf(wire.ReviewView view, wire.ReviewState state) => Review(
   baseBranch: view.baseBranch,
   base: view.base,
   head: view.head,
+  // Where its code lives, for Open in VS Code (S184; A136).
+  path: view.path,
+  wslDistro: view.wslDistro,
   folders: List.unmodifiable([
     for (final folder in view.folders ?? const <wire.ReviewFolderView>[])
       ReviewFolder(
@@ -712,6 +715,7 @@ Review reviewOf(wire.ReviewView view, wire.ReviewState state) => Review(
         head: folder.head,
         uncommitted: folder.uncommitted,
         started: folder.started,
+        path: folder.path,
       ),
   ]),
   units: List.unmodifiable([
@@ -824,6 +828,13 @@ ReviewDefinition reviewPlaceOf(wire.ReviewPlace place) => (
   start: place.start,
   length: place.length,
   text: place.text,
+);
+
+/// [place], where a name is used or implemented, as S162's asks say it.
+CodeUse codeUseOf(wire.ReviewPlace place) => (
+  place: reviewPlaceOf(place),
+  changed: place.changed,
+  generated: place.generated,
 );
 
 /// [worktree] as Files' picker lists it (S132): one of a kind the app

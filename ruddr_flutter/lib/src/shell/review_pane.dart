@@ -37,6 +37,7 @@ import 'code_peek.dart';
 import 'review_code.dart';
 import 'review_list.dart';
 import 'review_state.dart';
+import 'vs_code.dart';
 import 'side_panel.dart' show sideWidthsProvider;
 import 'side_widths.dart';
 import 'time.dart' show clockProvider, dayLabel;
@@ -146,6 +147,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   late final _marginInCurved = Motion.curved(_marginIn);
   bool _marginInSet = false;
 
+  /// What the code went to last, whose lines flash as [_pulse] goes,
+  /// settled at rest (motion.md, *The review*: going to a change pulses
+  /// it; A136): a change, or lines around the changes.
+  ({String? change, CodeLines? lines})? _pulsed;
+  late final _pulse = AnimationController(vsync: this, value: 1);
+  late final _pulseCurved = Motion.curved(_pulse);
+
   /// The folds opened, their lines by their keys, the head they were read
   /// at, and their tokens, as their language's server and their grammar
   /// read them (A129); those being read; and the last opened, growing open
@@ -198,9 +206,20 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// read.
   var _rowsVersion = 0;
 
-  /// Whether the note the panel shows waits for the fold over its lines to
-  /// open, to go to them.
-  bool _toNoteOnceOpen = false;
+  /// What the code goes on to once the lines it goes to show
+  /// ([_goToLines]): once the fold over them has grown open, or, [file],
+  /// once their file shows; only while the view's count it started under,
+  /// [view], is still the view's ([ReviewPlace.view]).
+  ({VoidCallback again, int view, bool file})? _onceShown;
+
+  /// The view's one count now ([ReviewPlace.view]).
+  int get _view => ref.read(reviewPlaceProvider(widget.page)).view;
+
+  /// The peek opening, closing, following a name or going back in it
+  /// changes what the review shows: the view counts it.
+  @override
+  void peekShowsAnew() =>
+      ref.read(reviewPlaceProvider(widget.page).notifier).peekChanged();
 
   bool _noting = false;
 
@@ -258,6 +277,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     super.didChangeDependencies();
     _marginIn.duration = Motion.of(context).medium;
     _foldIn.duration = Motion.of(context).medium;
+    _pulse.duration = Motion.of(context).long;
     pacePeek();
     if (!_listOpenSet) {
       _listOpenSet = true;
@@ -350,6 +370,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _rested.dispose();
     _marginInCurved.dispose();
     _marginIn.dispose();
+    _pulseCurved.dispose();
+    _pulse.dispose();
     _foldInCurved.dispose();
     disposePeek();
     _foldIn.dispose();
@@ -445,16 +467,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           '',
       shows: _shown,
     ),
-    (asked) => _peekOf(row, name, asked),
+    (ask) => _peekOf(row, name, ask),
     key: _peekKeyOf(row, name),
     onShown: () => revealPeek(_layout, _scroll),
   );
 
   /// Reads [name]'s peek ahead, as Ctrl+hover shows it as a link (A129).
-  void _readPeekAhead(CodeLine row, CodeToken name) => readPeekAhead(
-    _peekKeyOf(row, name),
-    () => _peekOf(row, name, () => mounted),
-  );
+  void _readPeekAhead(CodeLine row, CodeToken name) =>
+      readPeekAhead(_peekKeyOf(row, name), (ask) => _peekOf(row, name, ask));
 
   /// The review's file the definition at [place] is in; none for one
   /// outside its files.
@@ -477,28 +497,54 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _shown,
   );
 
-  /// The definition of [name], on [row]'s line, as its peek shows it, its
-  /// lines coloured by their grammar and their language's server; none for
-  /// no definition, or once [asked] says no longer.
-  Future<CodePeekRead?> _peekOf(
-    CodeLine row,
-    CodeToken name,
-    bool Function() asked,
-  ) async {
-    final review = ref.read(reviewProvider(widget.page)).value;
+  /// What the peek shows of [name], on [row]'s line ([peekReadAt]).
+  Future<CodePeekRead?> _peekOf(CodeLine row, CodeToken name, PeekAsk ask) {
     final side = sideOf(row.line);
     final number = numberAt(row.line, side);
-    if (review == null || number == null) return null;
-    final backend = ref.read(backendProvider);
-    final places = await backend.reviewDefinition(
-      widget.page,
+    if (number == null) return Future.value();
+    return peekReadAt(
       pathAt(row.file, side),
       side,
       number,
       name.start,
+      spelledIn(row, name),
+      ask,
     );
-    final place = places.firstOrNull;
-    if (place == null || !asked()) return null;
+  }
+
+  @override
+  CodeLayout get peekLayout => _layout;
+
+  @override
+  ScrollController get peekScroll => _scroll;
+
+  @override
+  Future<List<ReviewDefinition>> peekDefinitionsAt(
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+  ) => ref
+      .read(backendProvider)
+      .reviewDefinition(widget.page, path, side, line, start);
+
+  @override
+  Future<List<CodeUse>> peekUsesOf(CodeUses kind, ReviewDefinition at) => ref
+      .read(backendProvider)
+      .reviewUses(kind, widget.page, at.path, at.side, at.line, at.start);
+
+  /// The definition at [place] as its peek shows it, its lines coloured by
+  /// their grammar and their language's server: from its file's text once
+  /// the review holds it, else read from the server; one outside the
+  /// review's repository, as the SDK's are, its one line.
+  @override
+  Future<CodePeekRead?> peekDefinitionOf(
+    ReviewDefinition place,
+    PeekAsk ask,
+  ) async {
+    final review = ref.read(reviewProvider(widget.page)).value;
+    if (review == null || !ask.still) return null;
+    final backend = ref.read(backendProvider);
     final file = review.files
         .where((file) => pathAt(file, place.side) == place.path)
         .firstOrNull;
@@ -507,10 +553,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final text = file == null ? null : review.linesAt(file, place.side);
     final ({int first, List<String> lines, CodeTokens tokens}) shown;
     if (file != null && text != null && placeInRepository(place)) {
-      final first = math.max(1, place.line - _peekAbove);
+      final first = math.max(1, place.line - peekAbove);
       final lines = text.sublist(
         (first - 1).clamp(0, text.length),
-        (place.line + _peekBelow).clamp(0, text.length),
+        (place.line + peekBelow).clamp(0, text.length),
       );
       final code = review.code[file.path];
       shown = (
@@ -531,8 +577,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         widget.page,
         place.path,
         place.side,
-        math.max(1, place.line - _peekAbove),
-        place.line + _peekBelow,
+        math.max(1, place.line - peekAbove),
+        place.line + peekBelow,
       );
       shown = (
         first: read.first,
@@ -551,27 +597,49 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         tokens: await linesRead(place.path, place.line, [place.text]),
       );
     }
-    final inDiff =
-        file != null &&
-        file.changes.any(
-          (change) => change.lines.any(
-            (line) => numberAt(line, place.side) == place.line,
-          ),
-        );
     return (
       place: place,
       first: shown.first,
       lines: shown.lines,
       tokens: shown.tokens,
       inReview: file != null,
-      inDiff: inDiff,
+      inDiff: file != null && _inDiff(file, place),
+      uses: null,
     );
   }
 
-  /// How many lines a peek shows above its definition's, and under it, as
-  /// page 4 draws it.
-  static const _peekAbove = 4;
-  static const _peekBelow = 6;
+  /// Whether [place]'s line is one of [file]'s changes' lines.
+  static bool _inDiff(ReviewFile file, ReviewDefinition place) =>
+      file.changes.any(
+        (change) => change.lines.any(
+          (line) => numberAt(line, place.side) == place.line,
+        ),
+      );
+
+  /// A place the code reaches in one of the review's files, but generated
+  /// code's, takes the code to its line, as Go to it in this diff does
+  /// ([_goToPlace]); one elsewhere, or before its file's first change or
+  /// past its last, which the code doesn't show ([reachedIn]), opens in the
+  /// peek.
+  @override
+  bool peekGoesTo(CodeUse use) {
+    final file = use.generated ? null : _fileOf(use.place);
+    if (file == null || !reachedIn(file, _linesOf(use.place))) return false;
+    _goToPlace(use.place);
+    return true;
+  }
+
+  /// Open in VS Code, for a definition the peek shows at the head, or one
+  /// of the SDK's, in the folder the review reads (A136); none else.
+  VoidCallback? _vsCodeOf(CodePeekRead? read) {
+    final review = ref.read(reviewProvider(widget.page)).value;
+    if (review == null || read == null || read.uses != null) return null;
+    final place = read.place;
+    if (placeInRepository(place) && place.side != CodeSide.head) return null;
+    final link = reviewVsCodeLink(review, place.path, place.line);
+    if (link == null) return null;
+    return () => openInVsCode(ref, link);
+  }
 
   /// Opens the peek's file in the code, closing the peek.
   void _openPeekFile() {
@@ -585,26 +653,22 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Takes the code to the peek's definition among the changes, its file
   /// shown, closing the peek.
   void _goToPeek() {
-    final place = peekHeld?.read?.place;
-    final file = place == null ? null : _fileOf(place);
-    if (place == null || file == null) return;
-    closePeek();
-    bool defines(CodeRow row) => switch (row) {
-      CodeLine(:final line) =>
-        row.file.path == file.path && numberAt(line, place.side) == place.line,
-      CodeReviewed(:final change) =>
-        row.file.path == file.path &&
-            change.lines.any(
-              (line) => numberAt(line, place.side) == place.line,
-            ),
-      _ => false,
-    };
-    if (_settled.any(defines)) return _goToRow(defines);
-    ref.read(reviewPlaceProvider(widget.page).notifier).showFile(file.path);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _goToRow(defines);
-    });
+    if (peekHeld?.read?.place case final place?) _goToPlace(place);
   }
+
+  /// Takes the code to [place]'s line, closing the peek, its line pulsing
+  /// as the code lands on it ([_goToLines]).
+  void _goToPlace(ReviewDefinition place) {
+    if (_fileOf(place) == null) return;
+    closePeek();
+    final lines = _linesOf(place);
+    void go() => _goToLines(lines, again: go, pulses: true);
+    go();
+  }
+
+  /// [place]'s line, as the code finds lines.
+  static CodeLines _linesOf(ReviewDefinition place) =>
+      (file: place.path, first: place.line, last: place.line, side: place.side);
 
   /// What the language's server says of [name], on [row]'s line, as the
   /// pointer rests on it.
@@ -738,8 +802,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Takes the code to the first row [which] picks, as the code comes to
   /// rest, a third down, gliding there as the thread does (motion.md, *The
   /// thread*), at once under reduced motion; once it's laid out.
-  void _goToRow(bool Function(CodeRow row) which) {
-    if (_phone) return unawaited(_goToPhoneRow(which));
+  void _goToRow(bool Function(CodeRow row) which, {VoidCallback? landed}) {
+    if (_phone) return unawaited(_goToPhoneRow(which, landed: landed));
     final at = _settled.indexWhere(which);
     if (!_scroll.hasClients || at < 0 || at >= _settledOffsets.length) return;
     final position = _scroll.position;
@@ -750,11 +814,35 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final motion = Motion.of(context);
     if (motion.medium == Duration.zero) {
       _scroll.jumpTo(to);
+      landed?.call();
     } else {
       unawaited(
-        _scroll.animateTo(to, duration: motion.medium, curve: Motion.curve),
+        _scroll
+            .animateTo(to, duration: motion.medium, curve: Motion.curve)
+            .then((_) {
+              if (mounted) landed?.call();
+            }),
       );
     }
+  }
+
+  /// What the code went to last and its flash, for the code to draw.
+  CodePulse? get _pulseOfCode => switch (_pulsed) {
+    (:final change, :final lines) => (
+      change: change,
+      lines: lines,
+      settle: _pulseCurved,
+    ),
+    null => null,
+  };
+
+  /// Flashes the lines of [change] once, or [lines] around the changes,
+  /// and lets them settle, as the code lands on them; nothing moves under
+  /// reduced motion.
+  void _pulseOn({String? change, CodeLines? lines}) {
+    if (!mounted || Motion.of(context).long == Duration.zero) return;
+    setState(() => _pulsed = (change: change, lines: lines));
+    unawaited(_pulse.forward(from: 0));
   }
 
   /// The phone's code's list, which goes to a row whether it's built or
@@ -772,12 +860,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// page jumps, then glides over the last 120 px), as the thread's way to
   /// a message does; at once under reduced motion. Before the code is laid
   /// out, once it is.
-  Future<void> _goToPhoneRow(bool Function(CodeRow row) which) async {
+  Future<void> _goToPhoneRow(
+    bool Function(CodeRow row) which, {
+    VoidCallback? landed,
+  }) async {
     if (!mounted) return;
     if (!_phoneList.isAttached) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _phoneList.isAttached) {
-          unawaited(_goToPhoneRow(which));
+          unawaited(_goToPhoneRow(which, landed: landed));
         }
       });
       return;
@@ -808,6 +899,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       duration: glide,
       curve: Motion.curve,
     );
+    if (mounted) landed?.call();
   }
 
   /// Marks the change in front of you and goes to the next one left: in
@@ -887,6 +979,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final key = generatedKeyOf(file);
     final id = file.changes.firstOrNull?.id;
     if (id == null || _generatedReading.contains(id)) return;
+    final view = _view;
     if (!_generated.containsKey(id)) {
       setState(() => _generatedReading.add(id));
       // Taken before the server answers: the pane may be gone by then.
@@ -913,7 +1006,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           ..[id] = read;
         _rowsVersion++;
       } catch (error, stack) {
-        _toNoteOnceOpen = false;
+        _onceShown = null;
         FlutterError.reportError(
           FlutterErrorDetails(
             exception: error,
@@ -929,7 +1022,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         if (mounted) setState(() => _generatedReading.remove(id));
       }
     }
-    if (!mounted || _unfolded.contains(key)) return;
+    if (!mounted || _unfolded.contains(key) || _view != view) return;
     setState(() {
       _unfolded.add(key);
       _growing = key;
@@ -1005,6 +1098,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       });
       return;
     }
+    final view = _view;
     setState(() {
       _failed.remove(key);
       _reading.add(key);
@@ -1026,7 +1120,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         fold.from,
         read.lines,
       );
-      if (!mounted) return;
+      // The view changed meanwhile: the fold stays as it was.
+      if (!mounted || _view != view) return;
       final review = ref.read(reviewProvider(widget.page)).value;
       setState(() {
         // What was read at an older head of its file no longer stands.
@@ -1046,8 +1141,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       });
       unawaited(_foldIn.forward(from: 0));
     } catch (error) {
-      _toNoteOnceOpen = false;
-      if (!mounted) return;
+      _onceShown = null;
+      if (!mounted || _view != view) return;
       setState(() {
         _failed[key] = ViewFailed.of(
           "Couldn't read ${fold.lines} ${fold.lines == 1 ? 'line' : 'lines'}",
@@ -1066,12 +1161,17 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
   }
 
-  /// Once a fold has grown open, goes to the note that waited for it.
+  /// Once a fold has grown open, goes on to the lines that waited for it,
+  /// while the view is still the one it started under.
   void _grown(AnimationStatus status) {
-    if (status != AnimationStatus.completed || !_toNoteOnceOpen) return;
-    _toNoteOnceOpen = false;
+    final once = _onceShown;
+    if (status != AnimationStatus.completed || once == null || once.file) {
+      return;
+    }
+    _onceShown = null;
+    if (once.view != _view) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _goToShownNote();
+      if (mounted) once.again();
     });
   }
 
@@ -1349,10 +1449,22 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         review != null && ref.watch(pageViewProvider(widget.page)).hasValue;
     if (ready && (place.goes != _wentFor || widget.goes != _pageWentFor)) {
       final byPlace = place.goes != _wentFor;
+      // The code opening on the change in front of you goes to none.
+      final opening = _wentFor < 0;
       _wentFor = place.goes;
       _pageWentFor = widget.goes;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        // The file shown for the lines the code goes to: it goes on to
+        // them, while the view is still the one it started under.
+        if (_onceShown case (
+          :final again,
+          :final view,
+          :final file,
+        ) when byPlace) {
+          _onceShown = null;
+          if (file && view == _view) return again();
+        }
         if (byPlace) {
           final front = standing.at;
           bool frontsIt(CodeRow row) =>
@@ -1360,7 +1472,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           if (front == null || !_settled.any(frontsIt)) {
             if (_scroll.hasClients) _scroll.jumpTo(0);
           } else {
-            _goToRow(frontsIt);
+            _goToRow(
+              frontsIt,
+              landed: opening ? null : () => _pulseOn(change: front.id),
+            );
           }
         }
         _goToShownNote();
@@ -1452,6 +1567,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         sections: counted,
         marked: marked,
         language: _language,
+        vsCode: frontVsCode(
+          review,
+          counted
+              .where((section) => section.changes.contains(standing.at))
+              .firstOrNull
+              ?.file,
+          standing.at,
+        ),
         onBack: expanded ? null : places.back,
         onMarkFile: (path) => unawaited(
           _yoursQuietly(
@@ -1489,6 +1612,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           valueListenable: _rested,
           builder: (context, rested, _) => ReviewCode(
             layout: _layout,
+            pulse: _pulseOfCode,
             wraps: ref.watch(codeWrapsProvider),
             popups: popups,
             lightOf: _lightOf,
@@ -1529,9 +1653,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               name: peek.name,
               settle: peek.settle,
               failed: peek.failed,
+              finding: peek.finding,
               onClose: closePeek,
               onOpenFile: peek.read?.inReview ?? false ? _openPeekFile : null,
               onGoTo: peek.read?.inDiff ?? false ? _goToPeek : null,
+              onVsCode: _vsCodeOf(peek.read),
+              onImplementations: peekImplementations(peek.read),
+              onBack: peekBack,
+              onName: followPeekName,
+              onUse: goToPeekUse,
               rows: _layout.peekRowsOf(peek),
               wraps: _layout.wrap.wraps,
             ),
@@ -1890,6 +2020,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               listenable: _layout,
               builder: (context, _) => ReviewPhoneCode(
                 layout: _layout,
+                pulse: _pulseOfCode,
                 wraps: ref.watch(codeWrapsProvider),
                 across: _phoneAcross,
                 scroll: _scroll,
@@ -2019,9 +2150,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     );
   }
 
-  /// Takes the code to the note the panel shows: its file opening first,
-  /// once, then what folds its lines, a fold or a reviewed change; lines
-  /// outside what the file shows stay where they are.
+  /// Takes the code to the note the panel shows ([_goToLines]).
   void _goToShownNote() {
     final note = switch (widget.shows) {
       PageNoteShows(:final note) => note,
@@ -2032,23 +2161,67 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final review = ref.read(reviewProvider(widget.page)).value;
     final lines = found == null ? null : codeLinesOf(found, review);
     if (lines == null || review == null) return;
-    if (_settled.any((row) => isIn(row, lines))) {
-      return _goToRow((row) => isIn(row, lines));
+    _goToLines(lines, again: _goToShownNote);
+  }
+
+  /// Takes the code to [lines], a note's or a place's: where the code shows
+  /// them, at once; else what folds them in their file, a fold or a
+  /// reviewed change, opens, and [again] goes on once it has grown open;
+  /// else, the code not showing their file whole, as a commit's view shows
+  /// some of its changes, their file shows whole, and [again] goes on once
+  /// it does. Lines the file shown whole doesn't reach stay where they are
+  /// ([reachedIn]). As the code lands on them, they pulse when [pulses]
+  /// says (motion.md, *The review*: going to a change pulses it): their
+  /// change's lines, or theirs alone around the changes.
+  void _goToLines(
+    CodeLines lines, {
+    required VoidCallback again,
+    bool pulses = false,
+  }) {
+    _onceShown = null;
+    final review = ref.read(reviewProvider(widget.page)).value;
+    if (review == null) return;
+    final place = ref.read(reviewPlaceProvider(widget.page).notifier);
+    bool shows(CodeRow row) => isIn(row, lines);
+    if (_settled.where(shows).firstOrNull case final CodeLine row) {
+      return _goToRow(
+        shows,
+        landed: !pulses
+            ? null
+            : () => row.change == null
+                  ? _pulseOn(lines: lines)
+                  : _pulseOn(change: row.change!.id),
+      );
     }
-    if (_rows.any((row) => pathAt(row.file, lines.side) == lines.file)) {
-      final folded = _rows.where((row) => foldsIn(row, lines)).firstOrNull;
-      if (folded != null) {
-        _toNoteOnceOpen = true;
-        unawaited(_open(folded));
-      }
+    if (_rows.where((row) => foldsIn(row, lines)).firstOrNull
+        case final folded?) {
+      _onceShown = (again: again, view: _view, file: false);
+      unawaited(_open(folded));
       return;
     }
     final file = review.files
         .where((file) => pathAt(file, lines.side) == lines.file)
         .firstOrNull;
-    if (file == null) return;
-    ref.read(reviewPlaceProvider(widget.page).notifier).showFile(file.path);
+    if (file == null || _showsWhole(file)) return;
+    place.showFile(file.path);
+    _onceShown = (again: again, view: _view, file: true);
   }
+
+  /// Whether the code shows every change of [file], as its own view does:
+  /// each in its lines, folded into its divider, or in its generated
+  /// file's.
+  bool _showsWhole(ReviewFile file) => file.changes.every(
+    (change) => _rows.any(
+      (row) => switch (row) {
+        CodeLine(change: final shown?) => shown.id == change.id,
+        CodeReviewed(change: final shown) => shown.id == change.id,
+        CodeGenerated(:final changes) => changes.any(
+          (shown) => shown.id == change.id,
+        ),
+        _ => false,
+      },
+    ),
+  );
 }
 
 /// A lens on the bar (round 2's `.lens`): Since your review, how many
@@ -2147,6 +2320,7 @@ class _CodeHead extends StatelessWidget {
     required this.onMarkChanges,
     this.language = CodeLanguage.none,
     this.phone = false,
+    this.vsCode,
   });
 
   final Review? review;
@@ -2154,6 +2328,10 @@ class _CodeHead extends StatelessWidget {
   /// The time History's days are said at.
   final DateTime now;
   final ReviewShows? shows;
+
+  /// Open in VS Code, beside Wrap, as Files has it (A136): the file of the
+  /// change in front of you, at its line; none for none.
+  final ({Uri link, int line})? vsCode;
   final List<ReviewSection> sections;
   final Set<String> marked;
 
@@ -2344,9 +2522,11 @@ class _CodeHead extends StatelessWidget {
             ),
             // Wrap, then its button, its icon alone where the code is
             // narrow, as docked beside its threads; History has no code to
-            // wrap.
+            // wrap, nor a file to open.
             if (what != null && shows is! ReviewHistoryShows)
               CodeWrapButton(phone: phone),
+            if (vsCode case final vsCode? when shows is! ReviewHistoryShows)
+              VsCodeButton(link: vsCode.link, line: vsCode.line),
             if (action != null)
               room.maxWidth < _wordsFrom
                   ? IconButtonGhost(

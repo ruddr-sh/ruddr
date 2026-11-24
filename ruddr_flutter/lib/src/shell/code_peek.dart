@@ -4,7 +4,10 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../model/code_grammar.dart' show linesRead;
 import '../model/highlight.dart';
+import '../model/review.dart'
+    show CodeSide, CodeUse, CodeUses, ReviewDefinition, placeInRepository;
 import '../theme/highlight.dart' show CodeLinkShown;
 import '../theme/motion.dart';
 import 'code_layout.dart';
@@ -27,7 +30,9 @@ import 'review_code.dart';
 /// it go as the code changes under it, and what it reads, none while it's
 /// on its way; once that comes, the height it glides from, [from], for one
 /// that opened before it came; and, once its reading failed, what failed
-/// and why, which reads it again ([failed], loading.md).
+/// and why, which reads it again ([failed], loading.md). While it reads
+/// [name]'s usages or implementations, rather than its definition, what it
+/// finds ([finding]; A136).
 typedef CodePeekHeld<A> = ({
   Object under,
   String name,
@@ -35,6 +40,7 @@ typedef CodePeekHeld<A> = ({
   CodePeekRead? read,
   double? from,
   ViewFailed? failed,
+  CodeUses? finding,
 });
 
 /// A definition's peek as [ReviewCode] draws it: as [CodePeekHeld], with
@@ -47,6 +53,7 @@ typedef CodePeekDrawn = ({
   Animation<double> settle,
   double? from,
   ViewFailed? failed,
+  CodeUses? finding,
 });
 
 /// The tip on a name of a line, by its row's id, the name as the code
@@ -63,6 +70,30 @@ typedef CodeTip = ({
 
 /// A name on a line, by its row's id.
 typedef CodeName = ({Object row, CodeToken name});
+
+/// How many lines a definition's peek shows above its definition's, and
+/// under it, as page 4 draws it.
+const peekAbove = 4;
+const peekBelow = 6;
+
+/// One reading of what a peek shows (A136): whether it is still the one
+/// asked for, and what it tells the peek as it learns what it finds, so
+/// that the line of what's on its way says it.
+class PeekAsk {
+  PeekAsk(this._still, [this._finds]);
+
+  final bool Function() _still;
+  final void Function(CodeUses kind)? _finds;
+
+  /// Whether it is still the reading asked for, its pane still there.
+  bool get still => _still();
+
+  /// It finds [kind], rather than a definition, as the name it was asked
+  /// on is declared where it was asked.
+  void finds(CodeUses kind) {
+    if (still) _finds?.call(kind);
+  }
+}
 
 /// [name] as [row]'s line spells it.
 String spelledIn(CodeLine row, CodeToken name) {
@@ -126,11 +157,13 @@ class CodePopups<A> extends ChangeNotifier {
   /// Reads the peek for [key], a name on its line, ahead with [read], as
   /// Ctrl+hover shows it as a link, so that the click on it opens it at
   /// once ([ask]); one read ahead already for it is kept, while it hasn't
-  /// failed.
-  void readAhead(Object key, Future<CodePeekRead?> Function() read) {
+  /// failed. What it learns it finds, as it reads, is kept for the peek that
+  /// takes it.
+  void readAhead(Object key, Future<CodePeekRead?> Function(PeekAsk ask) read) {
     if (_ahead?.key == key) return;
-    final ahead = _Ahead(key, read());
+    final ahead = _Ahead(key);
     _ahead = ahead;
+    ahead.read = read(PeekAsk(() => !_gone, ahead.finds));
     ahead.read.then<void>(
       (came) {
         ahead
@@ -157,7 +190,7 @@ class CodePopups<A> extends ChangeNotifier {
     CodeLine row,
     CodeToken name,
     A at,
-    Future<CodePeekRead?> Function(bool Function() asked) read, {
+    Future<CodePeekRead?> Function(PeekAsk ask) read, {
     required VoidCallback onShown,
     Object? key,
   }) async {
@@ -173,6 +206,7 @@ class CodePopups<A> extends ChangeNotifier {
     if (ahead != null && ahead.done) {
       final came = ahead.came;
       if (came == null) return;
+      _back.clear();
       _open((
         under: under,
         name: spelled,
@@ -180,6 +214,7 @@ class CodePopups<A> extends ChangeNotifier {
         read: came,
         from: null,
         failed: null,
+        finding: null,
       ));
       return shown();
     }
@@ -190,27 +225,53 @@ class CodePopups<A> extends ChangeNotifier {
       read: null,
       from: null,
       failed: null,
+      finding: ahead?.finding,
     ));
     shown();
+    _back.clear();
+    final reading = PeekAsk(asked, (kind) => _finds(kind, asked));
+    ahead?.taken = (kind) => _finds(kind, asked);
     await _fill(
       (under: under, name: spelled, at: at),
-      ahead == null ? () => read(asked) : () => _again(ahead.read, read, asked),
-      again: () => read(asked),
+      ahead == null
+          ? () => read(reading)
+          : () => _again(ahead.read, read, reading),
+      again: () => read(reading),
       asked: asked,
       shown: shown,
     );
   }
 
+  /// The peek on its way, while it's [asked] for, finds [kind] rather than
+  /// a definition: the line of what's on its way says so.
+  void _finds(CodeUses kind, bool Function() asked) {
+    final held = _held;
+    if (!asked() || held == null || held.read != null) return;
+    if (held.finding == kind) return;
+    _held = (
+      under: held.under,
+      name: held.name,
+      at: held.at,
+      read: null,
+      from: held.from,
+      failed: held.failed,
+      finding: kind,
+    );
+    definitionMoved.tell();
+  }
+
   /// Fills the peek standing open for [peek] with what [reading] reads,
-  /// while it's [asked] for: none folds it back; a failure stands in it,
-  /// saying why, its line reading it again with [again], at once, as the
-  /// line of what's on its way.
+  /// while it's [asked] for, as what it finds as it reads ([_finds]) says:
+  /// none folds it back; a failure stands in it, saying why, its line
+  /// reading it again with [again], at once, as the line of what's on its
+  /// way.
   Future<void> _fill(
     ({Object under, String name, A at}) peek,
     Future<CodePeekRead?> Function() reading, {
     required Future<CodePeekRead?> Function() again,
     required bool Function() asked,
     required VoidCallback shown,
+    VoidCallback? none,
   }) async {
     final (:under, :name, :at) = peek;
     final CodePeekRead? came;
@@ -218,14 +279,20 @@ class CodePopups<A> extends ChangeNotifier {
       came = await reading();
     } catch (error) {
       if (!asked()) return;
+      final finding = _held?.finding;
       _held = (
         under: under,
         name: name,
         at: at,
         read: null,
         from: null,
+        finding: finding,
         failed: ViewFailed.of(
-          "Couldn't read $name's definition",
+          switch (finding) {
+            null => "Couldn't read $name's definition",
+            CodeUses.usages => "Couldn't find $name's usages",
+            CodeUses.implementations => "Couldn't find $name's implementations",
+          },
           error,
           again: () {
             if (!asked()) return;
@@ -236,10 +303,18 @@ class CodePopups<A> extends ChangeNotifier {
               read: null,
               from: null,
               failed: null,
+              finding: finding,
             );
             definitionMoved.tell();
             unawaited(
-              _fill(peek, again, again: again, asked: asked, shown: shown),
+              _fill(
+                peek,
+                again,
+                again: again,
+                asked: asked,
+                shown: shown,
+                none: none,
+              ),
             );
           },
         ),
@@ -248,32 +323,113 @@ class CodePopups<A> extends ChangeNotifier {
       return;
     }
     if (!asked()) return;
-    if (came == null) return close();
+    if (came == null) return (none ?? close)();
     _held = (
       under: under,
       name: name,
       at: at,
       read: came,
-      from: peekRoom,
+      from: _heightNow(),
       failed: null,
+      finding: _held?.finding,
     );
     unawaited(settle.forward(from: 0));
     definitionMoved.tell();
     shown();
   }
 
-  /// What [ahead] reads, else, once it failed, what [read] reads, while
-  /// [asked].
+  /// What [ahead] reads, else, once it failed, what [read] reads for
+  /// [reading], while it's still asked for.
   Future<CodePeekRead?> _again(
     Future<CodePeekRead?> ahead,
-    Future<CodePeekRead?> Function(bool Function() asked) read,
-    bool Function() asked,
+    Future<CodePeekRead?> Function(PeekAsk ask) read,
+    PeekAsk reading,
   ) async {
     try {
       return await ahead;
     } catch (_) {
-      return asked() ? read(asked) : null;
+      return reading.still ? read(reading) : null;
     }
+  }
+
+  /// What the peek showed before what it shows now, the last first: Back
+  /// returns to it (A136).
+  final _back = <CodePeekHeld<A>>[];
+
+  /// Whether Back returns to what the peek showed before.
+  bool get canGoBack => _back.isNotEmpty;
+
+  /// How tall the peek stands now, in rows of one line each, as it glides.
+  double _heightNow() {
+    final held = _held;
+    if (held == null) return peekRoom;
+    final to = switch (held.read) {
+      final read? => peekHeightOf(read),
+      null => peekRoom,
+    };
+    final from = held.from;
+    return from == null ? to : from + (to - from) * _settling.value;
+  }
+
+  /// Follows from what the peek shows to what [read] reads, [name]'s
+  /// definition, or its usages or implementations as [finding] says, or as
+  /// it learns as it reads: it reads at once, the line of what's on its way
+  /// standing in it while it does, and glides to what it read; Back returns
+  /// to what it showed (A136). None goes back at once.
+  Future<void> follow(
+    String name,
+    Future<CodePeekRead?> Function(PeekAsk ask) read, {
+    required VoidCallback onShown,
+    CodeUses? finding,
+  }) async {
+    final held = _held;
+    if (_gone || held == null) return;
+    final ask = ++_asks;
+    bool asked() => !_gone && ask == _asks;
+    void shown() =>
+        WidgetsBinding.instance.addPostFrameCallback((_) => onShown());
+    _back.add(held);
+    _held = (
+      under: held.under,
+      name: name,
+      at: held.at,
+      read: null,
+      from: _heightNow(),
+      failed: null,
+      finding: finding,
+    );
+    unawaited(settle.forward(from: 0));
+    definitionMoved.tell();
+    final reading = PeekAsk(asked, (kind) => _finds(kind, asked));
+    await _fill(
+      (under: held.under, name: name, at: held.at),
+      () => read(reading),
+      again: () => read(reading),
+      asked: asked,
+      shown: shown,
+      none: () {
+        if (asked()) back();
+      },
+    );
+  }
+
+  /// Back to what the peek showed before, gliding to it.
+  void back() {
+    if (_gone || _back.isEmpty) return;
+    _asks++;
+    final was = _back.removeLast();
+    final from = _heightNow();
+    _held = (
+      under: was.under,
+      name: was.name,
+      at: was.at,
+      read: was.read,
+      from: from,
+      failed: was.failed,
+      finding: was.finding,
+    );
+    unawaited(settle.forward(from: 0));
+    definitionMoved.tell();
   }
 
   void _open(CodePeekHeld<A> held) {
@@ -288,6 +444,7 @@ class CodePopups<A> extends ChangeNotifier {
   /// none.
   void close() {
     final closing = ++_asks;
+    _back.clear();
     if (_held == null) return;
     growth.reverse().whenCompleteOrCancel(() {
       if (_gone || closing != _asks) return;
@@ -303,6 +460,7 @@ class CodePopups<A> extends ChangeNotifier {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_gone || _held == null) return;
       _asks++;
+      _back.clear();
       growth.value = 0;
       _held = null;
       definitionMoved.tell();
@@ -327,6 +485,7 @@ class CodePopups<A> extends ChangeNotifier {
           settle: _settling,
           from: held.from,
           failed: held.failed,
+          finding: held.finding,
         );
 
   /// [held] as the code rests once it has grown and settled, where a glide
@@ -342,6 +501,7 @@ class CodePopups<A> extends ChangeNotifier {
           settle: kAlwaysCompleteAnimation,
           from: null,
           failed: held.failed,
+          finding: held.finding,
         );
 
   /// Glides [scroll] over [glide] so that the peek stands whole in sight
@@ -639,12 +799,22 @@ class CodePopups<A> extends ChangeNotifier {
 /// A definition read ahead, by what it was read for, and what it read
 /// once that came.
 class _Ahead {
-  _Ahead(this.key, this.read);
+  _Ahead(this.key);
 
   final Object key;
-  final Future<CodePeekRead?> read;
+  late final Future<CodePeekRead?> read;
   CodePeekRead? came;
   var done = false;
+
+  /// What it learned it finds as it read, rather than a definition; and
+  /// the peek that took it while it read, which hears of it from then.
+  CodeUses? finding;
+  void Function(CodeUses kind)? taken;
+
+  void finds(CodeUses kind) {
+    finding = kind;
+    taken?.call(kind);
+  }
 }
 
 class _Told extends ChangeNotifier {
@@ -672,22 +842,63 @@ mixin CodePeeks<W extends StatefulWidget, A> on State<W>, TickerProvider {
   /// Lets them go, as the pane goes.
   void disposePeek() => popups.dispose();
 
-  /// [CodePopups.ask].
+  /// What the pane does as its peek opens, closes, follows a name or goes
+  /// back in it, which changes what it shows: the review's view counts it
+  /// (A136, the owner's ruling on round 3); Files' none.
+  void peekShowsAnew() {}
+
+  /// [CodePopups.ask], the view changing ([peekShowsAnew]).
   Future<void> askPeek(
     CodeLine row,
     CodeToken name,
     A at,
-    Future<CodePeekRead?> Function(bool Function() asked) read, {
+    Future<CodePeekRead?> Function(PeekAsk ask) read, {
     required VoidCallback onShown,
     Object? key,
-  }) => popups.ask(row, name, at, read, onShown: onShown, key: key);
+  }) {
+    final asked = popups.ask(row, name, at, read, onShown: onShown, key: key);
+    peekShowsAnew();
+    return asked;
+  }
 
   /// [CodePopups.readAhead].
-  void readPeekAhead(Object key, Future<CodePeekRead?> Function() read) =>
-      popups.readAhead(key, read);
+  void readPeekAhead(
+    Object key,
+    Future<CodePeekRead?> Function(PeekAsk ask) read,
+  ) => popups.readAhead(key, read);
 
-  /// [CodePopups.close].
-  void closePeek() => popups.close();
+  /// [CodePopups.close], the view changing ([peekShowsAnew]).
+  void closePeek() {
+    popups.close();
+    peekShowsAnew();
+  }
+
+  /// [CodePopups.follow], the code gliding to the peek once it read, the
+  /// view changing ([peekShowsAnew]).
+  Future<void> followPeek(
+    String name,
+    Future<CodePeekRead?> Function(PeekAsk ask) read, {
+    required VoidCallback onShown,
+    CodeUses? finding,
+  }) {
+    final followed = popups.follow(
+      name,
+      read,
+      onShown: onShown,
+      finding: finding,
+    );
+    peekShowsAnew();
+    return followed;
+  }
+
+  /// [CodePopups.back], the view changing ([peekShowsAnew]), while it has
+  /// somewhere to go back to; none else.
+  VoidCallback? get peekBack => popups.canGoBack
+      ? () {
+          popups.back();
+          peekShowsAnew();
+        }
+      : null;
 
   /// [CodePopups.drop].
   void dropPeek() => popups.drop();
@@ -712,4 +923,149 @@ mixin CodePeeks<W extends StatefulWidget, A> on State<W>, TickerProvider {
     KeyEvent event,
     void Function(CodeLine row, CodeToken name) open,
   ) => popups.keyed(event, open);
+
+  // ---- What the peek reads and where it goes, the pane's own (A136).
+
+  /// The definitions of the name at [start] of line [line] of the file at
+  /// [path], at [side], as the pane's language's server says where they
+  /// are.
+  Future<List<ReviewDefinition>> peekDefinitionsAt(
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+  );
+
+  /// The places that use the name declared at [at], or implement it, as
+  /// [kind] says, as the pane's language's server finds them.
+  Future<List<CodeUse>> peekUsesOf(CodeUses kind, ReviewDefinition at);
+
+  /// The definition at [place] as the peek shows it, its lines around it
+  /// as the pane holds its file; none once [ask] says no longer.
+  Future<CodePeekRead?> peekDefinitionOf(ReviewDefinition place, PeekAsk ask);
+
+  /// Takes the pane to [use], a place its peek lists, closing the peek, as
+  /// it opens its own places: whether it holds it.
+  bool peekGoesTo(CodeUse use);
+
+  /// The code's rows as laid out, and what scrolls it, which the peek
+  /// glides into sight in.
+  CodeLayout get peekLayout;
+  ScrollController get peekScroll;
+
+  void _revealHere() => revealPeek(peekLayout, peekScroll);
+
+  /// What the peek shows of [name], at [start] of line [line] of the file
+  /// at [path], at [side]: its definition, or, where it's declared, its
+  /// usages, as the first design does, the line of what's on its way saying so as
+  /// soon as it's known; none for no definition, or once [ask] says no
+  /// longer.
+  Future<CodePeekRead?> peekReadAt(
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+    String name,
+    PeekAsk ask,
+  ) async {
+    final places = await peekDefinitionsAt(path, side, line, start);
+    final place = places.firstOrNull;
+    if (place == null || !ask.still) return null;
+    final declared =
+        place.path == path &&
+        place.side == side &&
+        place.line == line &&
+        place.start == start;
+    if (!declared) return peekDefinitionOf(place, ask);
+    ask.finds(CodeUses.usages);
+    return _usesRead(CodeUses.usages, place, name, ask);
+  }
+
+  /// The places that use the name declared at [at], or implement it, as
+  /// [kind] says, as the peek lists them, each line coloured by its file's
+  /// grammar; none once [ask] says no longer.
+  Future<CodePeekRead?> _usesRead(
+    CodeUses kind,
+    ReviewDefinition at,
+    String name,
+    PeekAsk ask,
+  ) async {
+    final places = await peekUsesOf(kind, at);
+    if (!ask.still) return null;
+    final lines = [for (final use in places) use.place.text.trim()];
+    return (
+      place: at,
+      first: 1,
+      lines: lines,
+      tokens: {
+        for (final (index, use) in places.indexed)
+          index + 1: ?(await linesRead(use.place.path, 1, [lines[index]]))[1],
+      },
+      inReview: false,
+      inDiff: false,
+      uses: (kind: kind, name: name, places: places),
+    );
+  }
+
+  /// Follows the name [token] of the peek's line [number]: its definition,
+  /// or, where it's declared, its usages; Back returns.
+  void followPeekName(int number, CodeToken token) {
+    final read = peekHeld?.read;
+    if (read == null || !placeInRepository(read.place)) return;
+    final at = number - read.first;
+    if (at < 0 || at >= read.lines.length) return;
+    final text = read.lines[at];
+    final start = token.start.clamp(0, text.length);
+    final name = text.substring(start, token.end.clamp(start, text.length));
+    unawaited(
+      followPeek(
+        name,
+        (ask) => peekReadAt(
+          read.place.path,
+          read.place.side,
+          number,
+          token.start,
+          name,
+          ask,
+        ),
+        onShown: _revealHere,
+      ),
+    );
+  }
+
+  /// Implementations, on a class's or a method's definition the peek shows
+  /// in the pane's repository; none else.
+  VoidCallback? peekImplementations(CodePeekRead? read) {
+    if (read == null || read.uses != null) return null;
+    final place = read.place;
+    if (!placeInRepository(place) || !implementable(read)) return null;
+    final text = place.text;
+    final start = place.start.clamp(0, text.length);
+    final name = text.substring(
+      start,
+      (place.start + place.length).clamp(start, text.length),
+    );
+    return () => unawaited(
+      followPeek(
+        name,
+        (ask) => _usesRead(CodeUses.implementations, place, name, ask),
+        finding: CodeUses.implementations,
+        onShown: _revealHere,
+      ),
+    );
+  }
+
+  /// Goes to [use], a place the peek lists: where the pane holds it, as it
+  /// opens its own places ([peekGoesTo]); else into the peek, as a
+  /// definition, Back returning.
+  void goToPeekUse(CodeUse use) {
+    if (peekGoesTo(use)) return;
+    unawaited(
+      followPeek(
+        peekHeld?.read?.uses?.name ?? peekHeld?.name ?? '',
+        (ask) => peekDefinitionOf(use.place, ask),
+        onShown: _revealHere,
+      ),
+    );
+  }
 }

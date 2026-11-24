@@ -131,6 +131,10 @@ class CodeLayout extends ChangeNotifier {
   List<CodeRows>? peekRowsOf(CodePeek peek) {
     final lines = peek.read?.lines;
     if (lines == null) return null;
+    // A list's places stand one row each, cut at the card's end (A136).
+    if (peek.read?.uses != null) {
+      return [for (final _ in lines) const CodeRows([], width: 0)];
+    }
     final wrap = _peekWrap;
     final kept = _peekRows[lines];
     if (kept != null && (identical(kept.$1, wrap) || kept.$1 == wrap)) {

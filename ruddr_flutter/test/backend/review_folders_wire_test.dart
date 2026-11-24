@@ -153,6 +153,26 @@ void main() {
         },
       );
 
+      test(
+        'when its snapshot comes, '
+        'then each folder has its full path, where Open in VS Code opens its files (A136).',
+        () async {
+          api.reviewStreams[reviewPage]!.last.add(
+            wire.ReviewEvent(
+              kind: wire.ReviewEventKind.snapshot,
+              view: work,
+              state: stateAt(herdrNow),
+            ),
+          );
+          final review = await reviews.next;
+
+          expect(
+            [for (final folder in review.folders) folder.path],
+            ['/scratch/herdr', '/scratch/herdr-optimizer'],
+          );
+        },
+      );
+
       test("when the picker's code comes at herdr-optimizer's commits, "
           'then the app keeps it.', () async {
         api.reviewStreams[reviewPage]!.last

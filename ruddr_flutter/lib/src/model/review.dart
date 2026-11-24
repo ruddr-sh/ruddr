@@ -61,6 +61,16 @@ typedef ReviewDefinition = ({
   String text,
 });
 
+/// Where a name is used or implemented, as S162's `reviews.usages` and
+/// `reviews.implementations` say, and Files' asks too: its place, whether
+/// the review changes its line, and whether its file is generated code
+/// (S160). Never changed in Files.
+typedef CodeUse = ({ReviewDefinition place, bool changed, bool generated});
+
+/// What a peek lists of a name: where it's used, or where it's implemented
+/// (A136).
+enum CodeUses { usages, implementations }
+
 /// A position in a review's code, as a definition or a hover asks it: its
 /// review, its file at an end, its line, from 1, and where its name starts
 /// in it.
@@ -480,12 +490,18 @@ class ReviewFolder {
     required this.head,
     this.uncommitted,
     this.started = false,
+    this.path,
   });
 
   /// What its files' and commits' keys name it by: empty for the folder
   /// the chat started in, else its path from there, as
-  /// `../herdr-optimizer`.
+  /// `../herdr-optimizer`; a team's unit's, its name (S131).
   final String key;
+
+  /// Its full path on disk, which Open in VS Code opens its files in
+  /// (A136): a team's unit's, its member's worktree, where its code is
+  /// read (S131). Null where the server doesn't say.
+  final String? path;
 
   /// Its own name, as `herdr-optimizer`, and the branch it has checked out.
   final String name;
@@ -515,11 +531,12 @@ class ReviewFolder {
       other.base == base &&
       other.head == head &&
       other.uncommitted == uncommitted &&
-      other.started == started;
+      other.started == started &&
+      other.path == path;
 
   @override
   int get hashCode =>
-      Object.hash(key, name, branch, base, head, uncommitted, started);
+      Object.hash(key, name, branch, base, head, uncommitted, started, path);
 }
 
 /// A unit of a team's review (S131; review.md, *Round 3*, a team's work):
@@ -773,11 +790,21 @@ class Review implements ReviewHead {
     this.texts = const {},
     this.folders = const [],
     this.units = const [],
+    this.path,
+    this.wslDistro,
   });
 
   final PageId page;
   @override
   final ReviewSource source;
+
+  /// Where its code lives on disk (S184), which Open in VS Code opens its
+  /// files in: the full path its files' paths run from, a chat's or a
+  /// team's folder, or a PR's worktree at its head; and WSL's distro the
+  /// server runs in, which VS Code reaches that path through. None for a
+  /// folder not on disk, or outside WSL.
+  final String? path;
+  final String? wslDistro;
 
   /// A chat's work's folders (S130), the one it started in first, each a
   /// group of its list; a team's (S131), what landed on its coordinator's
@@ -902,6 +929,8 @@ class Review implements ReviewHead {
     texts: texts ?? this.texts,
     folders: folders,
     units: units,
+    path: path,
+    wslDistro: wslDistro,
   );
 
   /// It where [state] stands, as a move of its state tells.
@@ -985,7 +1014,9 @@ class Review implements ReviewHead {
       mapEquals(other.code, code) &&
       setEquals(other.texts.keys.toSet(), texts.keys.toSet()) &&
       listEquals(other.folders, folders) &&
-      listEquals(other.units, units);
+      listEquals(other.units, units) &&
+      other.path == path &&
+      other.wslDistro == wslDistro;
 
   @override
   int get hashCode => Object.hash(
@@ -1004,6 +1035,8 @@ class Review implements ReviewHead {
     Object.hashAllUnordered(texts.keys),
     Object.hashAll(folders),
     Object.hashAll(units),
+    path,
+    wslDistro,
   );
 }
 

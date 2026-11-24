@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
@@ -29,9 +30,18 @@ import 'state_today_test.dart' show openToday;
 // state strip, opening its row.
 
 /// The team's review given the window, opened on Sync v2's chat, and what
-/// it moves waited out.
-Future<void> openTeamReview(WidgetTester tester, FakeBackend backend) async {
-  await showStatePage(tester, backend, TeamReview.chat.id);
+/// it moves waited out; the app's providers as [overrides] give them.
+Future<void> openTeamReview(
+  WidgetTester tester,
+  FakeBackend backend, {
+  List<Override> overrides = const [],
+}) async {
+  await showStatePage(
+    tester,
+    backend,
+    TeamReview.chat.id,
+    overrides: overrides,
+  );
   await openPageExpanded(tester, id: TeamReview.id);
 }
 

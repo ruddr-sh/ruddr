@@ -416,6 +416,23 @@ abstract interface class ServerApi {
     int start,
   );
 
+  /// `reviews.usages` and `reviews.implementations(pageId, path, side,
+  /// line, start)` (S162).
+  Future<List<wire.ReviewPlace>> reviewUsages(
+    int pageId,
+    String path,
+    wire.ReviewSide side,
+    int line,
+    int start,
+  );
+  Future<List<wire.ReviewPlace>> reviewImplementations(
+    int pageId,
+    String path,
+    wire.ReviewSide side,
+    int line,
+    int start,
+  );
+
   /// `reviews.hover(pageId, path, side, line, start)`.
   Future<String?> reviewHover(
     int pageId,
@@ -461,6 +478,23 @@ abstract interface class ServerApi {
 
   /// `files.definition(projectId, worktree, path, line, start)`.
   Future<List<wire.ReviewPlace>> filesDefinition(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  );
+
+  /// `files.usages` and `files.implementations(projectId, worktree, path,
+  /// line, start)` (S162).
+  Future<List<wire.ReviewPlace>> filesUsages(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  );
+  Future<List<wire.ReviewPlace>> filesImplementations(
     int projectId,
     String worktree,
     String path,
@@ -1177,6 +1211,24 @@ class ClientApi implements ServerApi {
   ) => client.reviews.hover(pageId, path, side, line, start);
 
   @override
+  Future<List<wire.ReviewPlace>> reviewUsages(
+    int pageId,
+    String path,
+    wire.ReviewSide side,
+    int line,
+    int start,
+  ) => client.reviews.usages(pageId, path, side, line, start);
+
+  @override
+  Future<List<wire.ReviewPlace>> reviewImplementations(
+    int pageId,
+    String path,
+    wire.ReviewSide side,
+    int line,
+    int start,
+  ) => client.reviews.implementations(pageId, path, side, line, start);
+
+  @override
   Future<List<wire.FilesWorktree>> filesWorktrees(int projectId) =>
       client.files.worktrees(projectId);
 
@@ -1223,6 +1275,24 @@ class ClientApi implements ServerApi {
     int line,
     int start,
   ) => client.files.definition(projectId, worktree, path, line, start);
+
+  @override
+  Future<List<wire.ReviewPlace>> filesUsages(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) => client.files.usages(projectId, worktree, path, line, start);
+
+  @override
+  Future<List<wire.ReviewPlace>> filesImplementations(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) => client.files.implementations(projectId, worktree, path, line, start);
 
   @override
   Future<wire.FilesNames> filesFindByName(

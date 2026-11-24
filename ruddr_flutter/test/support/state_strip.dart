@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
@@ -53,6 +54,7 @@ Future<void> showStatePage(
   ChatId chat, {
   Size window = desktopDrawing,
   DateTime? at,
+  List<Override> overrides = const [],
 }) async {
   setDesktopDrawingSize(tester);
   tester.view.physicalSize = window;
@@ -61,6 +63,7 @@ Future<void> showStatePage(
     backend: backend,
     frame: FakeFrame(),
     clock: drawingClock(at ?? StatePage.drawnAt),
+    overrides: overrides,
   );
   await readDecisions(tester);
   await showChat(tester, chat);

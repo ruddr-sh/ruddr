@@ -708,6 +708,21 @@ abstract interface class Backend {
     int start,
   );
 
+  /// Where what's declared at [start] of line [line] of review [page]'s
+  /// file at [path], at its [side], is used, its declaration left out, or,
+  /// for [CodeUses.implementations], where the class or the method there is
+  /// implemented, as its language's server says (S162's reviews.usages and
+  /// reviews.implementations): none for a file of no language, or a
+  /// generated one.
+  Future<List<CodeUse>> reviewUses(
+    CodeUses uses,
+    PageId page,
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+  );
+
   /// What the language's server of review [page]'s file at [path] says of
   /// the name at [start] of its line [line], at its [side], as Markdown
   /// (S116's reviews.hover); null for nothing.
@@ -763,6 +778,20 @@ abstract interface class Backend {
   /// [worktree] is defined, as its language's server says: F12. A place in
   /// the worktree is named from its top, one outside it by its full path.
   Future<List<ReviewDefinition>> filesDefinition(
+    ProjectId project,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  );
+
+  /// Where what's declared at [start] of line [line] of the file at [path]
+  /// of [worktree] is used, its declaration left out, or, for
+  /// [CodeUses.implementations], where the class or the method there is
+  /// implemented, as its language's server says (S162's files.usages and
+  /// files.implementations).
+  Future<List<CodeUse>> filesUses(
+    CodeUses uses,
     ProjectId project,
     String worktree,
     String path,

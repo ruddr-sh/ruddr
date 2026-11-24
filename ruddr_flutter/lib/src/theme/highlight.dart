@@ -1,6 +1,7 @@
 import 'package:flutter/painting.dart';
 
 import '../model/highlight.dart';
+import '../model/word_changes.dart' show WordRange;
 import 'palette.dart';
 
 // The app's one place for how code is highlighted (A102; A129): a review's
@@ -54,7 +55,9 @@ TextStyle codeStyleOf(CodeKind kind, Palette palette) => TextStyle(
 /// on, as a line drawn under its own indent is. [links], names of it that
 /// Ctrl+hover shows as links, each found by where it stands, whatever kind
 /// it reads as, are underlined in the link's ink, as an editor shows them,
-/// each as far as it's shown.
+/// each as far as it's shown. The words a changed line changes, [words],
+/// in order along it, stand on [wordsGround] (A136; page 4's `--add-hi`
+/// and `--del-hi`), the line's own ground under them.
 TextSpan codeSpan(
   String text,
   List<CodeToken> tokens,
@@ -62,35 +65,72 @@ TextSpan codeSpan(
   Palette palette, {
   int from = 0,
   List<CodeLinkShown> links = const [],
+  List<WordRange> words = const [],
+  Color? wordsGround,
 }) {
-  if (tokens.isEmpty) {
+  if (tokens.isEmpty && (words.isEmpty || wordsGround == null)) {
     return TextSpan(text: text.substring(from), style: style);
   }
-  final spans = <TextSpan>[];
+  // The line's pieces in order, each in its token's style, none between.
+  final pieces = <(int, int, TextStyle?)>[];
   var at = from;
   for (final token in tokens) {
     final start = token.start.clamp(at, text.length);
     final end = token.end.clamp(start, text.length);
     if (end <= start) continue;
-    if (start > at) spans.add(TextSpan(text: text.substring(at, start)));
-    spans.add(
-      TextSpan(
-        text: text.substring(start, end),
-        style: switch (links.where(
-          (link) =>
-              link.name.start == token.start &&
-              link.name.length == token.length,
-        )) {
-          final shown when shown.isNotEmpty && shown.first.shown > 0 =>
-            _linkStyleOf(token.kind, palette, shown.first.shown),
-          _ => codeStyleOf(token.kind, palette),
-        },
-      ),
-    );
+    if (start > at) pieces.add((at, start, null));
+    pieces.add((
+      start,
+      end,
+      switch (links.where(
+        (link) =>
+            link.name.start == token.start && link.name.length == token.length,
+      )) {
+        final shown when shown.isNotEmpty && shown.first.shown > 0 =>
+          _linkStyleOf(token.kind, palette, shown.first.shown),
+        _ => codeStyleOf(token.kind, palette),
+      },
+    ));
     at = end;
   }
-  if (at < text.length) spans.add(TextSpan(text: text.substring(at)));
-  return TextSpan(style: style, children: spans);
+  if (at < text.length) pieces.add((at, text.length, null));
+  final ground = wordsGround;
+  return TextSpan(
+    style: style,
+    children: [
+      for (final (start, end, style) in pieces)
+        if (ground == null || words.isEmpty)
+          TextSpan(text: text.substring(start, end), style: style)
+        else
+          ..._onWords(text, start, end, style, words, ground),
+    ],
+  );
+}
+
+/// [text] from [start] to [end] in [style], cut where [words] start and
+/// end, those parts on [ground].
+Iterable<TextSpan> _onWords(
+  String text,
+  int start,
+  int end,
+  TextStyle? style,
+  List<WordRange> words,
+  Color ground,
+) sync* {
+  var at = start;
+  for (final word in words) {
+    if (word.end <= at) continue;
+    if (word.start >= end) break;
+    final from = word.start.clamp(at, end);
+    final to = word.end.clamp(from, end);
+    if (from > at) yield TextSpan(text: text.substring(at, from), style: style);
+    yield TextSpan(
+      text: text.substring(from, to),
+      style: (style ?? const TextStyle()).copyWith(backgroundColor: ground),
+    );
+    at = to;
+  }
+  if (at < end) yield TextSpan(text: text.substring(at, end), style: style);
 }
 
 /// A name of a line that Ctrl+hover shows as a link, and how far it's

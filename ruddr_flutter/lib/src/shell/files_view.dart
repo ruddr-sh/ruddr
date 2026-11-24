@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
@@ -45,7 +44,7 @@ import 'list_groups.dart';
 import 'on_its_way.dart';
 import 'margin.dart';
 import 'mentions.dart';
-import 'message_text.dart' show launchLinkProvider;
+import 'vs_code.dart';
 import 'page_pane.dart' show marginHead;
 import 'project_work.dart';
 import 'rail_state.dart';
@@ -312,15 +311,9 @@ class _Faces extends ConsumerWidget {
   }
 }
 
-/// The link that opens [file] at [line] in VS Code (BRIEF §3; review.md,
-/// *Round 3*, Files): through WSL's distro the server runs in, when it
-/// does, else at its full path on this machine.
-Uri vsCodeLinkOf(FilesFile file, int line) => switch (file.wslDistro) {
-  final distro? => Uri.parse(
-    'vscode://vscode-remote/wsl+$distro${file.full}:$line',
-  ),
-  null => Uri.parse('vscode://file${file.full}:$line'),
-};
+/// The link that opens [file] at [line] in VS Code ([vsCodeLink]).
+Uri vsCodeLinkOf(FilesFile file, int line) =>
+    vsCodeLink(file.full, line, distro: file.wslDistro);
 
 /// Open in VS Code (`.ib2`), with its tip: the file open, at the line in
 /// front of you, the first while none is; nothing while no file is open.
@@ -348,19 +341,7 @@ class OpenInVsCode extends ConsumerWidget {
               ?.file;
     if (file == null) return const SizedBox.shrink();
     final line = place.line ?? 1;
-    return Tip(
-      tip: 'Open in VS Code, at line $line',
-      child: IconButtonGhost(
-        glyph: Glyphs.pop,
-        label: 'Open in VS Code',
-        onPressed: () => unawaited(
-          ref.read(launchLinkProvider)(
-            vsCodeLinkOf(file, line),
-            mode: LaunchMode.externalApplication,
-          ),
-        ),
-      ),
-    );
+    return VsCodeButton(link: vsCodeLinkOf(file, line), line: line);
   }
 }
 
@@ -1146,17 +1127,15 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     row,
     name,
     widget.path,
-    (asked) => _peekOf(row, name, asked),
+    (ask) => _peekOf(row, name, ask),
     key: _peekKeyOf(row, name),
     onShown: () => revealPeek(_layout, _scroll),
   );
 
   /// Reads [name]'s peek ahead, as Ctrl+hover shows it as a link (A129):
   /// its definition, and the file it's in, which Files keeps.
-  void _readPeekAhead(CodeLine row, CodeToken name) => readPeekAhead(
-    _peekKeyOf(row, name),
-    () => _peekOf(row, name, () => mounted),
-  );
+  void _readPeekAhead(CodeLine row, CodeToken name) =>
+      readPeekAhead(_peekKeyOf(row, name), (ask) => _peekOf(row, name, ask));
 
   /// What [name]'s peek on [row]'s line is read for: where the name stands
   /// on its line, whatever kind it reads as, in the file's text as it
@@ -1164,29 +1143,63 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   Object _peekKeyOf(CodeLine row, CodeToken name) =>
       (row.id, name.start, name.length, _readFor?.file.hash);
 
-  /// The definition of [name], on [row]'s line, as its peek shows it: its
-  /// lines around it, coloured, when it's in the worktree, its file read
-  /// as Files keeps it; one of the SDK's its one line; none for no
-  /// definition, or once [asked] says no longer.
-  Future<CodePeekRead?> _peekOf(
-    CodeLine row,
-    CodeToken name,
-    bool Function() asked,
-  ) async {
+  /// What the peek shows of [name], on [row]'s line, at the worktree's
+  /// head ([peekReadAt]).
+  Future<CodePeekRead?> _peekOf(CodeLine row, CodeToken name, PeekAsk ask) {
     final number = row.line.newLine;
-    if (number == null) return null;
+    if (number == null) return Future.value();
+    return peekReadAt(
+      widget.path,
+      CodeSide.head,
+      number,
+      name.start,
+      spelledIn(row, name),
+      ask,
+    );
+  }
+
+  @override
+  CodeLayout get peekLayout => _layout;
+
+  @override
+  ScrollController get peekScroll => _scroll;
+
+  /// The definitions of the name there, in the worktree, which Files reads
+  /// at its head alone.
+  @override
+  Future<List<ReviewDefinition>> peekDefinitionsAt(
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+  ) => ref
+      .read(backendProvider)
+      .filesDefinition(widget.project, widget.worktree.path, path, line, start);
+
+  @override
+  Future<List<CodeUse>> peekUsesOf(CodeUses kind, ReviewDefinition at) => ref
+      .read(backendProvider)
+      .filesUses(
+        kind,
+        widget.project,
+        widget.worktree.path,
+        at.path,
+        at.line,
+        at.start,
+      );
+
+  /// The definition at [place] as its peek shows it: its lines around it,
+  /// coloured, when it's in the worktree, its file read as Files keeps it;
+  /// one of the SDK's its one line.
+  @override
+  Future<CodePeekRead?> peekDefinitionOf(
+    ReviewDefinition place,
+    PeekAsk ask,
+  ) async {
+    if (!ask.still) return null;
     final backend = ref.read(backendProvider);
     final kept = ref.read(filesKeptProvider);
     final worktree = widget.worktree.path;
-    final places = await backend.filesDefinition(
-      widget.project,
-      worktree,
-      widget.path,
-      number,
-      name.start,
-    );
-    final place = places.firstOrNull;
-    if (place == null || !asked()) return null;
     final inWorktree = placeInRepository(place);
     final ({int first, List<String> lines, CodeTokens tokens}) shown;
     if (inWorktree) {
@@ -1197,8 +1210,8 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       );
       final read = kept.of(at) ?? await kept.read(backend, at);
       final all = read.file.lines;
-      final first = math.max(1, place.line - _peekAbove);
-      final last = math.min(all.length, place.line + _peekBelow);
+      final first = math.max(1, place.line - peekAbove);
+      final last = math.min(all.length, place.line + peekBelow);
       // A long file read before its colours has its peek's lines coloured
       // at once, as the lines in view are.
       final colours = last < first
@@ -1231,17 +1244,39 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       tokens: shown.tokens,
       inReview: inWorktree,
       inDiff: false,
+      uses: null,
     );
   }
 
-  /// How many lines a peek shows above its definition's, and under it.
-  static const _peekAbove = 4;
-  static const _peekBelow = 6;
+  /// A place in the worktree opens its file in Files, at its line, as Open
+  /// file does; one outside it opens in the peek.
+  @override
+  bool peekGoesTo(CodeUse use) {
+    if (!placeInRepository(use.place)) return false;
+    _openFileAt(use.place);
+    return true;
+  }
+
+  /// Open in VS Code, for the definition the peek shows: in the worktree,
+  /// or one of the SDK's at its full path (A136).
+  VoidCallback? _vsCodeOf(CodePeekRead? read) {
+    if (read == null || read.uses != null) return null;
+    final place = read.place;
+    final link = vsCodeLink(
+      fullPathOf(widget.worktree.path, place.path),
+      place.line,
+      distro: _readFor?.file.wslDistro,
+    );
+    return () => openInVsCode(ref, link);
+  }
 
   /// Opens the peek's file in Files, at its definition, closing the peek.
   void _openPeekFile() {
-    final place = peekHeld?.read?.place;
-    if (place == null) return;
+    if (peekHeld?.read?.place case final place?) _openFileAt(place);
+  }
+
+  /// Opens [place]'s file in Files, at its line, closing the peek.
+  void _openFileAt(ReviewDefinition place) {
     closePeek();
     ref
         .read(filesPlaceProvider(widget.project).notifier)
@@ -1481,8 +1516,14 @@ class _FilesCodeState extends ConsumerState<FilesCode>
               name: peek.name,
               settle: peek.settle,
               failed: peek.failed,
+              finding: peek.finding,
               onClose: closePeek,
               onOpenFile: peek.read?.inReview ?? false ? _openPeekFile : null,
+              onVsCode: _vsCodeOf(peek.read),
+              onImplementations: peekImplementations(peek.read),
+              onBack: peekBack,
+              onName: followPeekName,
+              onUse: goToPeekUse,
               rows: _layout.peekRowsOf(peek),
               wraps: _layout.wrap.wraps,
             ),

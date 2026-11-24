@@ -197,6 +197,7 @@ abstract final class CodeFiles {
     Map<ChatThreadId, List<ThreadItem>> said = const {},
     Map<FilesPosition, String> hovers = const {},
     Map<FilesPosition, List<ReviewDefinition>> definitions = const {},
+    Map<(CodeUses, FilesPosition), List<CodeUse>> uses = const {},
   }) {
     return FakeBackend(
       chats: chats,
@@ -206,6 +207,7 @@ abstract final class CodeFiles {
       filesTokens: tokens,
       filesHovers: hovers,
       filesDefinitions: definitions,
+      filesUses: uses,
       chatThreads: {
         for (final thread in notes) thread.chat: [thread],
       },
