@@ -1148,7 +1148,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     widget.path,
     (asked) => _peekOf(row, name, asked),
     key: _peekKeyOf(row, name),
-    onShown: () => revealPeek(_settled, _settledOffsets, _scroll),
+    onShown: () => revealPeek(_layout, _scroll),
   );
 
   /// Reads [name]'s peek ahead, as Ctrl+hover shows it as a link (A129):
@@ -1483,6 +1483,8 @@ class _FilesCodeState extends ConsumerState<FilesCode>
               failed: peek.failed,
               onClose: closePeek,
               onOpenFile: peek.read?.inReview ?? false ? _openPeekFile : null,
+              rows: _layout.peekRowsOf(peek),
+              wraps: _layout.wrap.wraps,
             ),
             onRinged: () {
               final key = linesOf(rested) != null ? rested : focusedKey;

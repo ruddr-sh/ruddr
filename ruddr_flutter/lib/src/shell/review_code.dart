@@ -325,17 +325,32 @@ final class CodePeek extends CodeRow {
   /// for one that opened with it.
   final double? from;
 
-  /// How tall it stands open.
-  double get whole {
-    final read = this.read;
-    if (read == null) return peekRoom;
-    final to = peekHeightOf(read);
+  /// How tall it stands open, its lines in [rows] as its card wraps them
+  /// (L216), else each in one row, as it glides into what it read.
+  double wholeIn([List<CodeRows>? rows]) {
+    final to = settledIn(rows);
     final from = this.from;
-    return from == null ? to : from + (to - from) * settle.value;
+    return read == null || from == null
+        ? to
+        : from + (to - from) * settle.value;
   }
 
+  /// How tall it stands open once it has settled into what it read, its
+  /// lines in [rows] as its card wraps them, else each in one row; a
+  /// definition's room while that's on its way.
+  double settledIn([List<CodeRows>? rows]) => switch (read) {
+    final read? => peekHeightOf(read, rows),
+    null => peekRoom,
+  };
+
+  /// How tall it stands as it grows open, its lines in [rows] as its card
+  /// wraps them, else each in one row.
+  double heightIn([List<CodeRows>? rows]) => wholeIn(rows) * growth.value;
+
+  /// Its height with each of its lines in one row: its pane's layout
+  /// counts the rows they wrap into ([CodeLayout.restOf]).
   @override
-  double get height => whole * growth.value;
+  double get height => heightIn();
 
   @override
   Iterable<Animation<double>> get motions => [growth, settle];
@@ -354,16 +369,53 @@ const _peekActions = 36.0;
 const _peekLinesFoot = 4.0;
 const _peekFoot = 34.0;
 
-/// How tall [read]'s peek stands open: its head, its actions, its lines and
-/// its foot, which only Go to it in this diff holds.
-double peekHeightOf(CodePeekRead read) =>
+/// How tall [read]'s peek stands open: its head, its actions, its lines,
+/// each as many rows tall as [rows] has it (L216), else one, and its foot,
+/// which only Go to it in this diff holds.
+double peekHeightOf(CodePeekRead read, [List<CodeRows>? rows]) =>
     _peekTop +
     _peekHead +
     _peekActions +
-    read.lines.length * codeLineHeight +
+    (rows == null
+            ? read.lines.length
+            : rows.fold(0, (count, line) => count + line.count)) *
+        codeLineHeight +
     _peekLinesFoot +
     (read.inDiff ? _peekFoot : 0) +
     _peekBottom;
+
+/// The room on the right of the peek's card, past the code's, in the
+/// window's points; and, in a line's own pixels, where a line's text starts
+/// in it, past its number (`.peek .cl`), and the room past its text, as the
+/// code's lines leave ([RenderCodeLine.textEnd]).
+const _peekEnd = 12.0;
+const _peekNumberStart = 6.0;
+const _peekNumberColumn = 40.0;
+const _peekNumberGap = 8.0;
+const _peekTextStart = _peekNumberStart + _peekNumberColumn + _peekNumberGap;
+const _peekTextEnd = RenderCodeLine.textEnd;
+
+/// How a definition's card wraps its lines in a pane whose code's lines
+/// wrap as [code] has it (L216): as they do, at the room its card leaves
+/// its lines' text, past the boxes' column, its number and its edges.
+CodeWrap peekWrapOf(CodeWrap code) => !code.width.isFinite
+    ? code
+    : CodeWrap(
+        wraps: code.wraps,
+        width: math.max(
+          0,
+          code.width +
+              RenderCodeLine.textStart +
+              RenderCodeLine.textEnd -
+              _boxColumn -
+              _peekEnd / codeScale -
+              _peekTextStart -
+              _peekTextEnd,
+        ),
+        advance: code.advance,
+        style: code.style,
+        scaler: code.scaler,
+      );
 
 /// How many lines a definition in the review's repository shows: 4 above
 /// its own and 6 under it, as page 4 draws it.
@@ -1668,8 +1720,9 @@ class _ReviewCodeState extends State<ReviewCode> {
   Widget _drawnRow(CodeRow row, CodeLines? taken, Palette palette) =>
       switch (row) {
         // Growing from under its line, cut at its foot, as tall as it
-        // stands as it settles into what it read; a click outside it
-        // closes it, as a popover's does.
+        // stands as it settles shorter into what it read, and as tall as
+        // what it read as it settles taller; a click outside it closes it,
+        // as a popover's does.
         final CodePeek peek => TapRegion(
           groupId: widget.popups,
           onTapOutside: (_) => widget.popups.close(),
@@ -1679,7 +1732,7 @@ class _ReviewCodeState extends State<ReviewCode> {
               child: OverflowBox(
                 alignment: Alignment.topCenter,
                 minHeight: 0,
-                maxHeight: peek.whole,
+                maxHeight: widget.layout.cardOf(peek),
                 child: child,
               ),
             ),
@@ -2632,9 +2685,18 @@ class ReviewPeek extends StatelessWidget {
     this.failed,
     this.onOpenFile,
     this.onGoTo,
+    this.rows,
+    this.wraps = true,
   });
 
   final CodePeekRead? read;
+
+  /// The rows its lines stand in as its pane wraps them (L216;
+  /// [CodeLayout.peekRowsOf]), each line one row without; and whether its
+  /// pane's lines wrap: while they don't, its lines scroll sideways, as far
+  /// as its widest, its numbers standing where they are.
+  final List<CodeRows>? rows;
+  final bool wraps;
 
   /// Its reading's failure, once it failed, which stands where its lines
   /// will come, saying why, the line reading it again (loading.md).
@@ -2756,13 +2818,7 @@ class ReviewPeek extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (final (at, line) in read.lines.indexed)
-                          ReviewPeekLine(
-                            number: read.first + at,
-                            text: line,
-                            tokens: read.tokens[read.first + at] ?? const [],
-                            defined: read.first + at == read.place.line,
-                          ),
+                        _PeekLines(read, rows: rows, wraps: wraps),
                         const SizedBox(height: _peekLinesFoot),
                         if (read.inDiff && onGoTo != null)
                           Container(
@@ -2826,11 +2882,56 @@ class _PeekReading extends HookWidget {
   }
 }
 
+/// A definition's lines in its peek, each in the rows [rows] has it, as its
+/// pane wraps them (L216), else in one; while its pane's lines don't wrap
+/// ([wraps]), their text scrolls sideways, as far as the widest, by a drag
+/// across, the wheel with Shift held or a trackpad's swipe, as the code's
+/// does ([CodeSideways]), their numbers standing where they are.
+class _PeekLines extends HookWidget {
+  const _PeekLines(this.read, {required this.rows, required this.wraps});
+
+  final CodePeekRead read;
+  final List<CodeRows>? rows;
+  final bool wraps;
+
+  @override
+  Widget build(BuildContext context) {
+    final across = useScrollController();
+    final rows = this.rows;
+    final sideways = !wraps && rows != null;
+    final lines = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (at, line) in read.lines.indexed)
+          ReviewPeekLine(
+            number: read.first + at,
+            text: line,
+            tokens: read.tokens[read.first + at] ?? const [],
+            defined: read.first + at == read.place.line,
+            rows: rows != null && at < rows.length
+                ? rows[at]
+                : const CodeRows([], width: 0),
+            sideways: sideways ? across : null,
+          ),
+      ],
+    );
+    if (!sideways) return lines;
+    final widest = rows.fold(0.0, (widest, row) => math.max(widest, row.width));
+    return CodeSideways(
+      controller: across,
+      width: (widest + _peekTextStart + _peekTextEnd) * codeScale,
+      child: lines,
+    );
+  }
+}
+
 /// A line of a definition's peek (`.peek .cl`): its number, then its text,
-/// highlighted as the code's; the definition's own on the accent's soft
-/// ground (`.cl.at`). Not the code's [ReviewLineRow]: it has no change's
-/// box, no sign and no ground of a change, and its number stands in the
-/// peek's narrower column.
+/// highlighted as the code's, in the rows [rows] has it, each past its
+/// first under the line's own indent, as the code's lines wrap (L216); the
+/// definition's own on the accent's soft ground (`.cl.at`). While its
+/// pane's lines don't wrap, its text follows [sideways] as it paints. Not
+/// the code's [ReviewLineRow]: it has no change's box, no sign and no
+/// ground of a change, and its number stands in the peek's narrower column.
 class ReviewPeekLine extends StatelessWidget {
   const ReviewPeekLine({
     super.key,
@@ -2838,58 +2939,106 @@ class ReviewPeekLine extends StatelessWidget {
     required this.text,
     required this.tokens,
     required this.defined,
+    this.rows = const CodeRows([], width: 0),
+    this.sideways,
   });
 
   final int number;
   final String text;
   final List<CodeToken> tokens;
   final bool defined;
+  final CodeRows rows;
+  final ScrollController? sideways;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final span = codeSpan(
+      text.isEmpty ? ' ' : text,
+      tokens,
+      codeLineStyle(palette),
+      palette,
+    );
+    final sideways = this.sideways;
     return Semantics(
       selected: defined,
       child: Container(
-        height: codeLineHeight,
+        height: rows.count * codeLineHeight,
         color: defined ? palette.accentSoft : null,
         child: CodeRealSize(
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(width: 6),
+              const SizedBox(width: _peekNumberStart),
               SizedBox(
-                width: 40,
-                child: Text(
-                  '$number',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    fontFamily: Fonts.code,
-                    fontSize: 11.5,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                    color: defined ? palette.ink : palette.ink3,
+                width: _peekNumberColumn,
+                height: codeLinePixels,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    '$number',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      fontFamily: Fonts.code,
+                      fontSize: 11.5,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color: defined ? palette.ink : palette.ink3,
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: _peekNumberGap),
               Expanded(
-                child: Text.rich(
-                  codeSpan(
-                    text.isEmpty ? ' ' : text,
-                    tokens,
-                    codeLineStyle(palette),
-                    palette,
+                child: switch (sideways) {
+                  final sideways? => _peekRow(
+                    CodeAcross(
+                      controller: sideways,
+                      factor: 1 / codeScale,
+                      child: Text.rich(span, maxLines: 1, softWrap: false),
+                    ),
                   ),
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.clip,
-                ),
+                  null when rows.count == 1 => _peekRow(
+                    Text.rich(
+                      span,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.clip,
+                    ),
+                  ),
+                  null => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var at = 0; at < rows.count; at++)
+                        _peekRow(
+                          Text.rich(
+                            codeSliceOf(span, rows.rangeOf(at, text)),
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.clip,
+                          ),
+                          hang: at == 0 ? 0 : rows.hang,
+                        ),
+                    ],
+                  ),
+                },
               ),
+              const SizedBox(width: _peekTextEnd),
             ],
           ),
         ),
       ),
     );
   }
+
+  /// A row of its [text], a line's height, its text in the middle of it,
+  /// [hang] in, as the code's rows stand ([RenderCodeLine]).
+  static Widget _peekRow(Widget text, {double hang = 0}) => SizedBox(
+    height: codeLinePixels,
+    child: Padding(
+      padding: EdgeInsets.only(left: hang),
+      child: Align(alignment: Alignment.centerLeft, child: text),
+    ),
+  );
 }
 
 /// What a name's language says of it, under it as the pointer rests on it

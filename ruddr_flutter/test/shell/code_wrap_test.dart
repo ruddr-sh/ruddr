@@ -7,12 +7,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/files.dart';
+import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/code_wrap.dart';
 import 'package:ruddr_flutter/src/shell/review_code.dart'
     show
         LinePaint,
         RenderCodeLine,
         ReviewCode,
+        ReviewPeek,
+        ReviewPeekLine,
         ReviewPhoneCode,
         ReviewPhoneLine,
         codeLineHeight;
@@ -43,12 +46,19 @@ String wideLine(int n) =>
     '  final row$n = [${[for (var k = 1; k <= 40; k++) "'w${n}_$k'"].join(', ')}];';
 final wideText = [for (var n = 1; n <= 120; n++) wideLine(n)].join('\n');
 
-/// herdr's Files, wide_rows.dart among its files.
-FakeBackend wideBackend() => CodeFiles.backend(
+/// herdr's Files, wide_rows.dart among its files, gateway.dart reading
+/// [gateway], and where the names on their lines are defined,
+/// [definitions].
+FakeBackend wideBackend({
+  String gateway = CodeFiles.gatewayText,
+  Map<FilesPosition, List<ReviewDefinition>> definitions = const {},
+}) => CodeFiles.backend(
   chats: CodeWork.chats,
   worktrees: CodeFiles.worktrees,
+  definitions: definitions,
   files: [
-    ...CodeFiles.files,
+    ...CodeFiles.files.where((file) => file.path != CodeFiles.gateway),
+    CodeFiles.dart(CodeFiles.gateway, gateway),
     FilesFile(
       worktree: CodeFiles.herdr,
       path: widePath,
@@ -100,6 +110,73 @@ List<String> rowsOfLine(WidgetTester tester, int n, {Finder? within}) => [
 
 /// Wrap, in Files' head.
 Finder get wrapButton => find.bySemanticsLabel(CodeWrapButton.label);
+
+/// Where hcSocketPath, called on gateway.dart's line 3, is defined: on
+/// wide_rows.dart's line 5, whose definition's card shows its lines 1 to
+/// 11, each wider than the code.
+final hcSocketPathInWideRows = {
+  (worktree: CodeFiles.herdr, path: CodeFiles.gateway, line: 3, start: 15): [
+    (
+      path: widePath,
+      side: CodeSide.head,
+      line: 5,
+      start: 8,
+      length: 4,
+      text: wideLine(5),
+    ),
+  ],
+};
+
+/// The line of a definition's card in Files' code numbered [n].
+Finder peekLineNumbered(int n) => inFilesCode(
+  find.byWidgetPredicate(
+    (widget) => widget is ReviewPeekLine && widget.number == n,
+  ),
+);
+
+/// The texts of the rows of the definition card's line [n], in order, past
+/// its number, the first.
+List<String> rowsOfPeekLine(WidgetTester tester, int n) => [
+  for (final text
+      in tester
+          .widgetList<RichText>(
+            find.descendant(
+              of: peekLineNumbered(n),
+              matching: find.byType(RichText),
+            ),
+          )
+          .skip(1))
+    text.text.toPlainText(),
+];
+
+/// The text of the definition card's line [n], in one row, and its number.
+Finder peekTextOf(int n) => find.descendant(
+  of: peekLineNumbered(n),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is RichText && widget.text.toPlainText() == wideLine(n),
+  ),
+);
+Finder peekNumberOf(int n) =>
+    find.descendant(of: peekLineNumbered(n), matching: find.text('$n'));
+
+/// Clicks hcSocketPath on gateway.dart's line 3 with Ctrl held, which
+/// opens its definition's card, and waits out what that moves.
+Future<void> openHcSocketPath(WidgetTester tester) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await tester.tapAt(
+    wordIn(tester, filesLineText(gatewayCall), 'hcSocketPath'),
+  );
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await letPageSettle(tester);
+}
+
+/// Presses Alt+Z, and waits out what it moves.
+Future<void> pressAltZ(WidgetTester tester) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+  await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+  await letPageSettle(tester);
+}
 
 void main() {
   group('Given a line of four words, each of six letters,', () {
@@ -322,6 +399,122 @@ void main() {
           await letPageSettle(tester);
 
           expect(rowsOfLine(tester, 1), [wideLine(1)]);
+        },
+      );
+    },
+  );
+
+  group(
+    "Given herdr's Files on the desktop, its gateway.dart's line 3 calling hcSocketPath above a line 4, "
+    "and hcSocketPath defined on wide_rows.dart's line 5, its lines wider than the code,",
+    () {
+      const under = 'final under = socket;';
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = wideBackend(
+          gateway: '${CodeFiles.gatewayText}$under\n',
+          definitions: hcSocketPathInWideRows,
+        ),
+      );
+
+      testWidgets(
+        'when gateway.dart opens, hcSocketPath is clicked with Ctrl held, '
+        'and the code is scrolled to its end, '
+        "then the definition's line 5 stands in the rows its text wraps into, its line 6 under the last of them, "
+        "and gateway.dart's line 4 under the definition's card.",
+        (tester) async {
+          await showHerdrFiles(tester, backend);
+          await openFileInFiles(tester, CodeFiles.gateway);
+
+          await openHcSocketPath(tester);
+          final down = tester
+              .widget<CustomScrollView>(
+                inFilesCode(find.byType(CustomScrollView)),
+              )
+              .controller!;
+          down.jumpTo(down.position.maxScrollExtent);
+          await letPageSettle(tester);
+
+          final rows = rowsOfPeekLine(tester, 5);
+          final card = tester.getRect(inFilesCode(find.byType(ReviewPeek)));
+          expect(
+            (
+              wraps: rows.length > 1,
+              text: rows.join(),
+              line6:
+                  (tester.getTopLeft(peekLineNumbered(6)).dy -
+                          tester.getTopLeft(peekLineNumbered(5)).dy -
+                          rows.length * codeLineHeight)
+                      .abs() <
+                  .01,
+              inCard:
+                  tester.getBottomLeft(peekLineNumbered(11)).dy <= card.bottom,
+              line4: topOf(lineNumbered(tester, 4)) >= card.bottom,
+            ),
+            (
+              wraps: true,
+              text: wideLine(5),
+              line6: true,
+              inCard: true,
+              line4: true,
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        'when gateway.dart opens, Wrap is clicked, hcSocketPath is clicked with Ctrl held, '
+        "and the definition's line 5 is scrolled 300 across, "
+        'then its line 5 stands in one row, '
+        'and its text stands 300 further left, its number where it stood.',
+        (tester) async {
+          await showHerdrFiles(tester, backend);
+          await openFileInFiles(tester, CodeFiles.gateway);
+          await tester.tap(wrapButton);
+          await letPageSettle(tester);
+          await openHcSocketPath(tester);
+          final textFrom = tester.getTopLeft(peekTextOf(5)).dx;
+          final numberFrom = tester.getTopLeft(peekNumberOf(5)).dx;
+
+          final trackpad = TestPointer(2, PointerDeviceKind.trackpad);
+          await tester.sendEventToBinding(
+            trackpad.hover(tester.getCenter(peekLineNumbered(5))),
+          );
+          await tester.sendEventToBinding(
+            trackpad.scroll(const Offset(300, 0)),
+          );
+          await letPageSettle(tester);
+
+          expect(
+            (
+              rows: rowsOfPeekLine(tester, 5).length,
+              text: (tester.getTopLeft(peekTextOf(5)).dx - textFrom).round(),
+              number: tester.getTopLeft(peekNumberOf(5)).dx - numberFrom,
+            ),
+            (rows: 1, text: -300, number: 0.0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when gateway.dart opens, Wrap is clicked, hcSocketPath is clicked with Ctrl held, '
+        'and Alt+Z is pressed, '
+        "then the definition's line 5 stands in the rows its text wraps into.",
+        (tester) async {
+          await showHerdrFiles(tester, backend);
+          await openFileInFiles(tester, CodeFiles.gateway);
+          await tester.tap(wrapButton);
+          await letPageSettle(tester);
+          await openHcSocketPath(tester);
+
+          await pressAltZ(tester);
+
+          final rows = rowsOfPeekLine(tester, 5);
+          expect(
+            (wraps: rows.length > 1, text: rows.join()),
+            (wraps: true, text: wideLine(5)),
+          );
         },
       );
     },

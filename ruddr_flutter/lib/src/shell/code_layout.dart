@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/rendering.dart';
@@ -49,6 +50,12 @@ class CodeLayout extends ChangeNotifier {
 
   /// Each line's rows, as worked out for the wrap they were ([rowsOf]).
   final _lineRows = Expando<(CodeWrap, CodeRows)>();
+
+  /// How a definition's card wraps its lines, as its pane's do; and the
+  /// rows of each card's lines, by its lines, as worked out for the wrap
+  /// they were ([peekRowsOf]).
+  CodeWrap _peekWrap = CodeWrap.none;
+  final _peekRows = Expando<(CodeWrap, List<CodeRows>)>();
 
   /// Each of [rows]' own height at rest, a line's as its lines wrap; and,
   /// for a line growing open with the lines around it, how tall those
@@ -118,10 +125,44 @@ class CodeLayout extends ChangeNotifier {
     return rows;
   }
 
+  /// The rows of [peek]'s lines as its card wraps them (L216; [peekWrapOf]),
+  /// as the code's lines wrap, worked out once for each wrap; none while
+  /// its definition is on its way.
+  List<CodeRows>? peekRowsOf(CodePeek peek) {
+    final lines = peek.read?.lines;
+    if (lines == null) return null;
+    final wrap = _peekWrap;
+    final kept = _peekRows[lines];
+    if (kept != null && (identical(kept.$1, wrap) || kept.$1 == wrap)) {
+      return kept.$2;
+    }
+    final rows = [for (final line in lines) lineRowsOf(line, wrap)];
+    _peekRows[lines] = (wrap, rows);
+    return rows;
+  }
+
+  /// How tall [peek]'s card is drawn, its lines as it wraps them: as tall
+  /// as it stands open while it glides shorter into what it read, and as
+  /// tall as it settles at while it glides taller, cut at its foot as it
+  /// grows, so that what it read stands whole in it all along.
+  double cardOf(CodePeek peek) {
+    final rows = peekRowsOf(peek);
+    return math.max(peek.wholeIn(rows), peek.settledIn(rows));
+  }
+
+  /// How tall [row], not a line, stands now: a definition's card with its
+  /// lines as it wraps them, where the device draws one.
+  double _heightOf(CodeRow row) => switch (row) {
+    final CodePeek peek when _metrics.drawsPeek => peek.heightIn(
+      peekRowsOf(peek),
+    ),
+    _ => _metrics.heightOf(row),
+  };
+
   /// How tall [row] stands at rest, a line as many rows as it wraps into.
   double restOf(CodeRow row) => switch (row) {
     CodeLine(:final line) => rowsOf(line).count * _metrics.line,
-    _ => _metrics.heightOf(row),
+    _ => _heightOf(row),
   };
 
   /// Its lines wrap as [wrap] has it, as its pane is laid out at a width or
@@ -131,6 +172,7 @@ class CodeLayout extends ChangeNotifier {
   bool wrapAt(CodeWrap wrap, {CodeMetrics metrics = CodeMetrics.desktop}) {
     if (wrap == _wrap && metrics == _metrics) return false;
     _wrap = wrap;
+    _peekWrap = peekWrapOf(wrap);
     _metrics = metrics;
     _settledOffsets = null;
     _place(_rows);
@@ -186,7 +228,7 @@ class CodeLayout extends ChangeNotifier {
     var sum = 0.0;
     for (final (at, row) in rows.indexed) {
       if (row is! CodeLine) {
-        own[at] = _metrics.heightOf(row);
+        own[at] = _heightOf(row);
         continue;
       }
       final lineRows = rowsOf(row.line);
@@ -246,7 +288,7 @@ class CodeLayout extends ChangeNotifier {
       CodeLine(first: true, :final folded) =>
         own + (_metrics.fold - own) * folded,
       CodeLine(:final folded) => own * (1 - folded),
-      _ => _metrics.heightOf(row),
+      _ => _heightOf(row),
     };
   }
 
@@ -412,6 +454,10 @@ class CodeMetrics {
 
   /// A file's head on the phone; none on the desktop, whose rows say.
   final double? head;
+
+  /// Whether a definition's card stands in its code: on the desktop, not
+  /// the phone.
+  bool get drawsPeek => head == null;
 
   /// How tall [row], not a line, stands.
   double heightOf(CodeRow row) => switch ((head, row)) {

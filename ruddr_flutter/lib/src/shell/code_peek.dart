@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../model/highlight.dart';
 import '../theme/highlight.dart' show CodeLinkShown;
 import '../theme/motion.dart';
+import 'code_layout.dart';
 import 'on_its_way.dart' show ViewFailed;
 import 'review_code.dart';
 
@@ -344,23 +345,20 @@ class CodePopups<A> extends ChangeNotifier {
         );
 
   /// Glides [scroll] over [glide] so that the peek stands whole in sight
-  /// in [settled], laid at [offsets], its line staying in sight above it,
+  /// as [layout]'s rows come to rest, its line staying in sight above it,
   /// as it grows open.
-  void reveal(
-    List<CodeRow> settled,
-    List<double> offsets,
-    ScrollController scroll,
-    Duration glide,
-  ) {
+  void reveal(CodeLayout layout, ScrollController scroll, Duration glide) {
     final held = _held;
     if (_gone || held == null || !scroll.hasClients) return;
+    final settled = layout.settled;
+    final offsets = layout.settledOffsets;
     final at = settled.indexWhere(
       (row) => row is CodePeek && row.under == held.under,
     );
     if (at < 1 || at >= offsets.length) return;
     final position = scroll.position;
     final line = offsets[at - 1];
-    final foot = offsets[at] + settled[at].height;
+    final foot = offsets[at] + layout.restOf(settled[at]);
     final seen = position.pixels + position.viewportDimension;
     if (foot <= seen) return;
     final double to = math.min(
@@ -704,13 +702,9 @@ mixin CodePeeks<W extends StatefulWidget, A> on State<W>, TickerProvider {
   CodePeekDrawn? peekSettled(CodePeekHeld<A>? held) => popups.settledOf(held);
 
   /// [CodePopups.reveal], at [context]'s pace.
-  void revealPeek(
-    List<CodeRow> settled,
-    List<double> offsets,
-    ScrollController scroll,
-  ) {
+  void revealPeek(CodeLayout layout, ScrollController scroll) {
     if (!mounted) return;
-    popups.reveal(settled, offsets, scroll, Motion.of(context).medium);
+    popups.reveal(layout, scroll, Motion.of(context).medium);
   }
 
   /// [CodePopups.keyed].
