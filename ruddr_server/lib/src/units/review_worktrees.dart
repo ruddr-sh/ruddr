@@ -157,22 +157,33 @@ final class ReviewWorktrees {
   }) => _locked(cwd, what, () => _remove(cwd, name));
 
   /// Removes the worktree of land [key] of [units] in [cwd]'s repository,
-  /// if any.
+  /// if any, with every file of its check beside it, `land-<key>.log` and
+  /// the rest, what the check's guard wrote there too (S177). Its
+  /// after-land script's stay, its row's till it goes ([forgetLand]).
   Future<void> removeLand(String cwd, String key, List<String> units) =>
-      _locked(cwd, landOf(units), () => _remove(cwd, _landTree(key)));
+      _locked(
+        cwd,
+        landOf(units),
+        () => _sweep(cwd, (name) => _landOwn(name) == key),
+      );
 
   /// Removes all land [key] of [units] made in [cwd]'s repository (S164):
   /// its worktree, registered or half made, and every file of its key
   /// beside it, its check's and its after-land script's. Safe to repeat.
   Future<void> forgetLand(String cwd, String key, List<String> units) =>
-      _locked(cwd, landOf(units), () => _forget(cwd, (each) => each == key));
+      _locked(
+        cwd,
+        landOf(units),
+        () => _sweep(cwd, (name) => landKeyOf(name) == key),
+      );
 
-  /// Removes, in [cwd]'s repository, what each land made whose key isn't
-  /// [kept] (S164), as [forgetLand] removes it: what a land left when it
-  /// went with its row. Names not shaped as a land's key are left. [kept]
-  /// is asked as each is found, after git's work before it ended.
-  Future<void> sweepLands(String cwd, bool Function(String key) kept) =>
-      _locked(cwd, landOf(const []), () => _forget(cwd, (key) => !kept(key)));
+  /// Removes, in [cwd]'s repository's `.ruddr/`, each worktree and file
+  /// whose name [gone] says (S177), as the server's start finds what
+  /// Ruddr left there: a worktree by git, with what's left of a half made
+  /// one, then git's record of it, and a file as it is. [gone] is asked
+  /// of each name as it's found, after git's work before it ended.
+  Future<void> sweep(String cwd, bool Function(String name) gone) =>
+      _locked(cwd, reviewOf(const []), () => _sweep(cwd, gone));
 
   /// The name of the worktree land [key] runs in: `land-<key>`.
   static String _landTree(String key) => 'land-$key';
@@ -182,32 +193,66 @@ final class ReviewWorktrees {
   /// rest, and its after-land script's, `after-land-<key>.log` and the rest.
   static final _landName = RegExp(r'^(?:after-)?land-([0-9a-f]{16})(\..+)?$');
 
-  /// Removes, in [cwd]'s repository's `.ruddr/`, what is named by a key
-  /// [gone] says: worktrees by git, with what's left of a half made one,
-  /// then git's record of them, and files.
-  Future<void> _forget(String cwd, bool Function(String key) gone) async {
+  /// The key of the land whose worktree or file in `.ruddr/` is [name]
+  /// ([_landName]); null for any other name.
+  static String? landKeyOf(String name) => _landName.firstMatch(name)?[1];
+
+  /// The key of the land whose worktree, or file of its check, is [name]:
+  /// `land-<key>` or `land-<key>.<what>`, its after-land script's left out.
+  static String? _landOwn(String name) =>
+      name.startsWith('after-') ? null : landKeyOf(name);
+
+  /// What a land before S164 named in `.ruddr/` (S177): its worktree by its
+  /// units, `land-a126-l190`, and its check's files beside it,
+  /// `land-a126-l190.log` and the rest.
+  static final _unitsLand = RegExp(r'^land-([a-z0-9-]+?)(\..+)?$');
+
+  /// The units, lower case, of the land before S164 whose worktree or file
+  /// in `.ruddr/` is [name] ([_unitsLand]); null for a land named by its
+  /// key, and for any other name.
+  static List<String>? landUnitsOf(String name) {
+    if (landKeyOf(name) != null) return null;
+    final units = _unitsLand.firstMatch(name)?[1];
+    return units?.split('-');
+  }
+
+  /// The unit, lower case, whose review worktree in `.ruddr/` is [name],
+  /// `review-<unit>` as [prepare] makes it; null for any other name. A
+  /// PR's review worktree, `review-<topic>`, reads as one too: whoever
+  /// asks keeps a name no unit holds.
+  static String? reviewUnitOf(String name) => _reviewTree.firstMatch(name)?[1];
+
+  static final _reviewTree = RegExp(r'^review-([a-z0-9]+)$');
+
+  Future<void> _sweep(String cwd, bool Function(String name) gone) async {
     final String repository;
     try {
       repository = (await _repositoryOf(cwd)).repository;
     } on ReviewWorktreeException {
       return;
     }
-    final lands = Directory('$repository/$folder');
-    if (!await lands.exists()) return;
+    final kept = Directory('$repository/$folder');
+    if (!await kept.exists()) return;
     var trees = false;
-    await for (final entry in lands.list(followLinks: false)) {
+    await for (final entry in kept.list(followLinks: false)) {
       final name = entry.path.substring(entry.path.lastIndexOf('/') + 1);
-      final key = _landName.firstMatch(name)?[1];
-      if (key == null || !gone(key)) continue;
+      if (!gone(name)) continue;
       if (entry is Directory) {
         trees = true;
-        await _git(repository, ['worktree', 'remove', '--force', entry.path]);
-        if (await entry.exists()) await entry.delete(recursive: true);
+        await _removeTree(repository, entry.path);
       } else {
         await entry.delete();
       }
     }
     if (trees) await _git(repository, ['worktree', 'prune']);
+  }
+
+  /// Removes the worktree [path] of [repository]: by git, then what's left
+  /// of it when git refused, as for one half made or locked (S177).
+  Future<void> _removeTree(String repository, String path) async {
+    await _git(repository, ['worktree', 'remove', '--force', path]);
+    final left = Directory(path);
+    if (await left.exists()) await left.delete(recursive: true);
   }
 
   /// The work of a review of [units], as a rename names it (L199).
@@ -261,6 +306,16 @@ final class ReviewWorktrees {
     return path;
   }
 
+  /// The main repository of [cwd], also when [cwd] is in another of its
+  /// worktrees; null for a folder in no repository.
+  Future<String?> repositoryOf(String cwd) async {
+    try {
+      return (await _repositoryOf(cwd)).repository;
+    } on ReviewWorktreeException {
+      return null;
+    }
+  }
+
   /// Where unit [unit]'s review worktree is for [cwd]'s repository, made
   /// or not; [cwd] itself's `.ruddr/` for a folder in no repository.
   Future<String> pathOf(String cwd, String unit) async {
@@ -289,7 +344,8 @@ final class ReviewWorktrees {
     }
     final path = '$repository/$folder/$name';
     if (!await Directory(path).exists()) return;
-    await _git(repository, ['worktree', 'remove', '--force', path]);
+    await _removeTree(repository, path);
+    await _git(repository, ['worktree', 'prune']);
   }
 
   /// The main repository of [cwd]: its common git folder's parent, also

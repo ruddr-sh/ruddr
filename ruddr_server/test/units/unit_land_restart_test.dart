@@ -2627,6 +2627,422 @@ projects:
       );
 
       group(
+        'Given a team whose project app lands on main, checked under a guard that writes its memory beside the check\'s log, and S80 passed in round 1, its first land failed by its check\'s exit 3,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late String repository;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            final scripts = await scratchFolder('land');
+            await File('$scripts/guard.sh').writeAsString(
+              'log=\$1; shift; : > "\${log%.log}.mem.tsv"; '
+              '"\$@" > "\$log" 2>&1\n',
+            );
+            coordinator = (await passedUnit(
+              world,
+              'S80',
+              round: 1,
+              projects:
+                  '''
+projects:
+  app:
+    branch: main
+    guard: sh $scripts/guard.sh
+''',
+            )).coordinator;
+            repository = world.repositoryOf(coordinator);
+            await world.units.land(
+              coordinator.token,
+              ['S80'],
+              message: 'feat: Add S80',
+              check: 'exit 3',
+            );
+            await world.units.lands;
+          });
+
+          group('when S80 lands again, its check passing,', () {
+            late TeamUnit unit;
+            late List<String> left;
+
+            setUpAll(() async {
+              await world.units.land(
+                coordinator.token,
+                ['S80'],
+                message: 'feat: Add S80',
+                check: 'true',
+              );
+              await world.units.lands;
+              unit = await world.unitOf(coordinator, 'S80');
+              left = [
+                for (final entry in Directory(
+                  '$repository/.ruddr',
+                ).listSync())
+                  if (entry.path.contains('/.ruddr/land-')) entry.path,
+              ];
+            });
+
+            test('then S80 is landed.', () {
+              expect(unit.status, UnitStatus.landed);
+            });
+
+            test(
+              'then nothing either land made for its check is left in app\'s .ruddr, the guard\'s files too.',
+              () {
+                expect(left, isEmpty);
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, and S80 passed in round 1, its review worktree kept from its review, its land failed by its check\'s exit 3, its worktree and its log kept,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late String review;
+          late String land;
+          late List<bool> made;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = (await passedUnit(
+              world,
+              'S80',
+              round: 1,
+              projects: '''
+projects:
+  app:
+    branch: main
+''',
+            )).coordinator;
+            await world.units.land(
+              coordinator.token,
+              ['S80'],
+              message: 'feat: Add S80',
+              check: 'exit 3',
+            );
+            await world.units.lands;
+            review = '${world.repositoryOf(coordinator)}/.ruddr/review-s80';
+            land = (await world.landsOf(coordinator)).single.worktree!;
+            made = [
+              Directory(review).existsSync(),
+              Directory(land).existsSync(),
+              File('$land.log').existsSync(),
+            ];
+          });
+
+          group('when you drop S80,', () {
+            late String printed;
+            late List<bool> left;
+            late String worktrees;
+
+            setUpAll(() async {
+              printed = await world.units.drop(coordinator.token, 'S80');
+              left = [
+                Directory(review).existsSync(),
+                Directory(land).existsSync(),
+                File('$land.log').existsSync(),
+              ];
+              worktrees = await world.git(world.repositoryOf(coordinator), [
+                'worktree',
+                'list',
+              ]);
+            });
+
+            test('then it prints that S80 is dropped.', () {
+              expect(printed, 'S80 · dropped');
+            });
+
+            test(
+              'then its review worktree, and its failed land\'s worktree and log, are gone, from git\'s list too.',
+              () {
+                expect(
+                  [
+                    made,
+                    left,
+                    worktrees.contains(review) || worktrees.contains(land),
+                  ],
+                  [
+                    [true, true, true],
+                    [false, false, false],
+                    false,
+                  ],
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, S80 passed in round 1, its first land failed by its check\'s exit 3, its worktree and its log kept, '
+        'and another git holding the index of app\'s main,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late String land;
+          late List<bool> made;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = (await passedUnit(
+              world,
+              'S80',
+              round: 1,
+              projects: '''
+projects:
+  app:
+    branch: main
+''',
+            )).coordinator;
+            await world.units.land(
+              coordinator.token,
+              ['S80'],
+              message: 'feat: Add S80',
+              check: 'exit 3',
+            );
+            await world.units.lands;
+            land = (await world.landsOf(coordinator)).single.worktree!;
+            made = [
+              Directory(land).existsSync(),
+              File('$land.log').existsSync(),
+            ];
+            final lock = File(
+              '${world.repositoryOf(coordinator)}/.git/index.lock',
+            );
+            await lock.create();
+            addTearDown(lock.delete);
+          });
+
+          group('when S80 lands again, its check passing,', () {
+            late TeamUnit unit;
+            late String words;
+            late List<bool> left;
+
+            setUpAll(() async {
+              await world.units.land(
+                coordinator.token,
+                ['S80'],
+                message: 'feat: Add S80',
+                check: 'true',
+              );
+              await world.units.lands;
+              unit = await world.unitOf(coordinator, 'S80');
+              words = (await world.landsOf(coordinator)).last.words!;
+              left = [
+                Directory(land).existsSync(),
+                File('$land.log').existsSync(),
+              ];
+            });
+
+            test(
+              'then S80 is landed, though main\'s index didn\'t take its files.',
+              () {
+                expect(
+                  [unit.status, words],
+                  [UnitStatus.landed, contains('index didn\'t take its files')],
+                );
+              },
+            );
+
+            test('then its first land\'s worktree and log are gone.', () {
+              expect(
+                [made, left],
+                [
+                  [true, true],
+                  [false, false],
+                ],
+              );
+            });
+          });
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, and S80 passed in round 1, landing, its check waiting at its gate, its worktree and its log made,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late String scripts;
+          late String land;
+          late List<bool> made;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            scripts = await gatedFolder();
+            coordinator = (await passedUnit(
+              world,
+              'S80',
+              round: 1,
+              projects: '''
+projects:
+  app:
+    branch: main
+''',
+            )).coordinator;
+            await world.units.land(
+              coordinator.token,
+              ['S80'],
+              message: 'feat: Add S80',
+              check: gatedCheck(scripts, passingWord: 'long', failureExit: 3),
+            );
+            await untilChecking(scripts);
+            land = (await world.landsOf(coordinator)).single.worktree!;
+            made = [
+              Directory(land).existsSync(),
+              File('$land.log').existsSync(),
+            ];
+          });
+
+          group('when you drop S80, and its check then fails,', () {
+            late String printed;
+            late LandPhase phase;
+            late List<bool> left;
+            late String worktrees;
+
+            setUpAll(() async {
+              printed = await world.units.drop(coordinator.token, 'S80');
+              await say(scripts, 'short');
+              await world.units.lands;
+              phase = (await world.landsOf(coordinator)).single.phase;
+              left = [
+                Directory(land).existsSync(),
+                File('$land.log').existsSync(),
+              ];
+              worktrees = await world.git(world.repositoryOf(coordinator), [
+                'worktree',
+                'list',
+              ]);
+            });
+
+            test('then S80 is dropped, and its land failed.', () {
+              expect([printed, phase], ['S80 · dropped', LandPhase.failed]);
+            });
+
+            test(
+              'then its land\'s worktree and log are gone, from git\'s list too.',
+              () {
+                expect(
+                  [made, left, worktrees.contains(land)],
+                  [
+                    [true, true],
+                    [false, false],
+                    false,
+                  ],
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, S80 landed and S81 passed, both in round 1, '
+        'and what an older server left in app\'s .ruddr while it was down: S80\'s review worktree, land-s80 and land-s81 worktrees from before S164, each with its log, and a guard\'s file of S80\'s land,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late String ruddr;
+          late UnitLand landed;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            final team = await passedUnit(
+              world,
+              'S80',
+              round: 1,
+              projects: '''
+projects:
+  app:
+    branch: main
+''',
+            );
+            coordinator = team.coordinator;
+            await world.inReview(
+              coordinator,
+              team.implementer,
+              team.reviewer,
+              'S81',
+              round: 1,
+            );
+            await world.units.pass(team.reviewer.token, 'S81');
+            await world.endTurn(team.reviewer);
+            await world.units.land(
+              coordinator.token,
+              ['S80'],
+              message: 'feat: Add S80',
+            );
+            await world.units.lands;
+            landed = (await world.landsOf(coordinator)).single;
+            ruddr = '${world.repositoryOf(coordinator)}/.ruddr';
+          });
+
+          group('when the server restarts,', () {
+            late List<String> names;
+            late String worktrees;
+
+            setUpAll(() async {
+              final repository = world.repositoryOf(coordinator);
+              await world.restart(
+                whileDown: () async {
+                  await world.git(repository, [
+                    'worktree',
+                    'add',
+                    '-q',
+                    '--detach',
+                    '$ruddr/review-s80',
+                    'main',
+                  ]);
+                  for (final unit in ['s80', 's81']) {
+                    await Directory('$ruddr/land-$unit').create();
+                    await File('$ruddr/land-$unit.log').writeAsString('');
+                  }
+                  await File(
+                    '$ruddr/land-${landed.key}.mem.tsv',
+                  ).writeAsString('');
+                },
+              );
+              names = [
+                for (final entry in Directory(ruddr).listSync())
+                  entry.path.substring(ruddr.length + 1),
+              ]..sort();
+              worktrees = await world.git(repository, ['worktree', 'list']);
+            });
+
+            test(
+              'then S80\'s leftovers are gone, its review worktree from git\'s list too.',
+              () {
+                expect(
+                  [
+                    [
+                      for (final name in names)
+                        if (name.contains('s80') || name.contains(landed.key))
+                          name,
+                    ],
+                    worktrees.contains('$ruddr/review-s80'),
+                  ],
+                  [<String>[], false],
+                );
+              },
+            );
+
+            test(
+              'then S81\'s review worktree, and land-s81 with its log, stay.',
+              () {
+                expect(
+                  names,
+                  containsAll(['land-s81', 'land-s81.log', 'review-s81']),
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
         'Given a team whose S80 land failed by its check\'s exit 3, its worktree and its log kept, and in its repository\'s .ruddr a land\'s worktree and log whose key no land holds, and an old land-s166 folder,',
         () {
           late UnitWorld world;

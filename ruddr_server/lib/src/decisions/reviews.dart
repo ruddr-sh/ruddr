@@ -121,6 +121,14 @@ final class ReviewService {
   /// one no longer its review's base goes once its last read ends.
   final _baseReads = <String, int>{};
 
+  /// The start's clearing of what the reviews left on disk
+  /// ([_clearLeftovers]).
+  var _cleared = Future<void>.value();
+
+  /// Completes once the start's clearing of what the reviews left on disk
+  /// ended (S177): their old bases, and their units' worktrees.
+  Future<void> get leftoversCleared => _cleared;
+
   /// Each review's last keep of its head's documents, as its head moved
   /// ([_keepHead]): its readers wait for it.
   final _keeping = <int, Future<void>>{};
@@ -250,6 +258,7 @@ final class ReviewService {
   /// read: each reads its head as it starts, as it may have moved while
   /// the server was stopped.
   void _start() {
+    _cleared = _clearLeftovers();
     for (final pageId in _rows.keys.toList()) {
       if (_pages._rows[pageId]?.droppedAt == null) _follow(pageId);
     }
@@ -1475,6 +1484,8 @@ final class ReviewService {
     }
     _keepHead(pageId);
     final reviewed = _read[pageId] = await _compute(pageId);
+    // A folder that left, or a base that moved, leaves its bases (S177).
+    _keepBases(pageId);
     await _decisions.withSession(
       (session) => ReviewMark.db.deleteWhere(
         session,
@@ -1572,6 +1583,8 @@ final class ReviewService {
     if (moved || read == null) {
       _keepHead(pageId);
       final reviewed = _read[pageId] = await _compute(pageId);
+      // A unit that left, or a base that moved, leaves its bases (S177).
+      _keepBases(pageId);
       await _decisions.withSession(
         (session) => ReviewMark.db.deleteWhere(
           session,
@@ -1697,6 +1710,37 @@ final class ReviewService {
     }
     _units[pageId] = now;
     return moved;
+  }
+
+  /// Removes team's review [row]'s worktrees in its folder's `.ruddr/`
+  /// that nothing reads (S177): each of a unit not among its units, as its
+  /// leave takes it ([_unitsNow]), and, its page dropped, of one landed,
+  /// dropped or gone from its team since, which its review reads no more;
+  /// that one's row stays, so its return reads it again and takes it out of
+  /// what it shows. One of another review's is that one's to judge, unless
+  /// that review is gone.
+  Future<void> _sweepTrees(Review row) {
+    final pageId = row.pageId;
+    final page = _pages._rows[pageId];
+    final teamUnits = _decisions.teamUnits;
+    final standing = page?.droppedAt == null || teamUnits == null
+        ? null
+        : {
+            for (final unit in teamUnits.unitsOf(page!.chatId))
+              if (unit.status != UnitStatus.landed &&
+                  unit.status != UnitStatus.dropped)
+                unit.name,
+          };
+    final read = {
+      for (final unit in _units[pageId] ?? const <ReviewUnit>[])
+        if (standing?.contains(unit.unit) ?? true) _unitTree(pageId, unit.unit),
+    };
+    return _worktrees.sweep(row.folder, (name) {
+      final page = int.tryParse(_unitTreeName.firstMatch(name)?[1] ?? '');
+      if (page == null) return false;
+      if (page != pageId) return _rows[page] == null;
+      return !read.contains(name);
+    });
   }
 
   /// [unit]'s latest round read for team's review [row] (S131), as
@@ -1848,6 +1892,52 @@ final class ReviewService {
   /// `.ruddr/` (S131), never a reviewer's `review-<unit>`.
   static String _unitTree(int pageId, String unit) =>
       'team-$pageId-${unit.toLowerCase()}';
+
+  /// A team's review's unit's worktree, as [_unitTree] names it, with its
+  /// review's page.
+  static final _unitTreeName = RegExp(r'^team-([0-9]+)-[a-z0-9]+$');
+
+  /// What the reviews left on disk goes as the server starts (S177), by
+  /// the rules that take it as they run, no read being under way yet:
+  /// each review's bases but its folders' bases as they are now
+  /// ([_basesKept]); all the bases of a review dropped or gone, as its
+  /// drop takes them ([_unfollow]); and a team's review's worktree of a
+  /// unit no longer among its units, as its leave takes it ([_unitsNow]),
+  /// a dropped one's units judged as they stand ([_sweepTrees]).
+  /// What fails is logged, and left for the next start.
+  Future<void> _clearLeftovers() async {
+    try {
+      final bases = Directory('${_decisions.directory}/reviews/bases');
+      if (await bases.exists()) {
+        await for (final entry in bases.list(followLinks: false)) {
+          final pageId = int.tryParse(
+            entry.path.substring(bases.path.length + 1),
+          );
+          if (_closed) return;
+          if (entry is! Directory || pageId == null) continue;
+          final gone = await _inBase(pageId, () async {
+            if (_rows[pageId] != null &&
+                _pages._rows[pageId]?.droppedAt == null) {
+              return _basesKept(pageId);
+            }
+            await _leaveBases(entry.path);
+            await entry.delete(recursive: true);
+            return true;
+          });
+          if (gone) await _basesMoved(pageId);
+        }
+      }
+      // Each team's review's in turn with its reads, which make them.
+      for (final row in [..._rows.values]) {
+        if (_closed) return;
+        if (row.source != ReviewSource.team) continue;
+        final pageId = row.pageId;
+        await _inReview(pageId, () => _sweepTrees(row));
+      }
+    } on Object catch (error) {
+      _decisions._log('the reviews\' leftovers not all cleared: $error');
+    }
+  }
 
   /// Team's review [pageId]'s units as the app draws them (S131), each
   /// where it stands now; null for another review.
@@ -2058,11 +2148,23 @@ final class ReviewService {
   }
 
   /// [unit] moved (S131): its coordinator's team's review is read again
-  /// while it's followed, and its row of its project's work.
+  /// while it's followed, and, dropped, lets the worktrees go of its units
+  /// that landed or went ([_sweepTrees]); and its row of its project's
+  /// work.
   void _unitMoved(TeamUnit unit) {
     if (_closed) return;
     final pageId = _teamOf(unit.coordinatorChatId);
-    if (pageId != null && _follows.containsKey(pageId)) _moved(pageId);
+    if (pageId != null && _follows.containsKey(pageId)) {
+      _moved(pageId);
+    } else if (pageId != null && _pages._rows[pageId]?.droppedAt != null) {
+      unawaited(
+        _inReview(pageId, () => _sweepTrees(_rows[pageId]!)).catchError((
+          Object error,
+        ) {
+          _decisions._log('review $pageId: its worktrees not let go: $error');
+        }),
+      );
+    }
     _work.unitMoved(unit.coordinatorChatId);
   }
 
@@ -2390,6 +2492,8 @@ final class ReviewService {
     );
     if (head != moved.head || head != row.head) _keepHead(pageId);
     final read = _read[pageId] = await _compute(pageId);
+    // A base that moved leaves its bases (S177).
+    _keepBases(pageId);
     await _decisions.withSession(
       (session) => ReviewMark.db.deleteWhere(
         session,
@@ -3415,17 +3519,9 @@ final class ReviewService {
       await part.rename(folder);
       // Every device hears its base exported (S161, rule A).
       unawaited(_basesMoved(pageId));
-      // The folder's base now stays, never the one an older read carried
-      // in, and so does a folder a read is under way in.
-      final now = _sourceNow(pageId, source.key)?.base;
-      await for (final other in Directory(bases).list()) {
-        if (other.path != folder &&
-            other.path != '$bases/$now' &&
-            !other.path.substring(bases.length + 1).startsWith(_slotMark) &&
-            !_baseReads.containsKey(other.path)) {
-          await _baseGone(other.path);
-        }
-      }
+      // Its bases now stay, and those a read is under way in, this one's
+      // as it's read; the rest go (S177).
+      await _basesKept(pageId, reading: folder);
     }
     final head = source.root;
     for (final path in paths) {
@@ -3462,7 +3558,7 @@ final class ReviewService {
 
   /// A read in review [pageId]'s folder [key]'s base [folder], given by
   /// [_baseFolder], ended: once none is under way in a folder no longer its
-  /// base's, it goes.
+  /// base's, it goes ([_basesKept]).
   void _leftBase(int pageId, String key, String folder) {
     final left = (_baseReads[folder] ?? 1) - 1;
     if (left > 0) {
@@ -3470,18 +3566,70 @@ final class ReviewService {
       return;
     }
     _baseReads.remove(folder);
-    unawaited(
-      _inBase(pageId, () async {
-        final now = _sourceNow(pageId, key)?.base;
-        if (_baseReads.containsKey(folder) ||
-            folder == '${_baseSlotOf(pageId, key)}/$now') {
-          return;
+    _keepBases(pageId);
+  }
+
+  /// Review [pageId]'s bases as its folders and its reads keep them
+  /// ([_basesKept]), after its base's work before; its devices told when
+  /// any went.
+  void _keepBases(int pageId) => unawaited(
+    _inBase(pageId, () => _basesKept(pageId))
+        .then((gone) async {
+          if (gone) await _basesMoved(pageId);
+        })
+        .catchError((Object error) {
+          _decisions._log('review $pageId: its bases not cleared: $error');
+        }),
+  );
+
+  /// Removes from review [pageId]'s bases' folder ([_basesOf]) each base
+  /// nothing reads (S177): each of its folders' bases as it is now
+  /// ([_sourcesOf]) stays, and so does one a read is under way in, its
+  /// own's [reading] too, till its last read ends ([_leftBase]); the rest
+  /// go, a folder's that left the review with all its bases, as a unit's
+  /// once it's landed, and so does an export a stop cut off. Run within
+  /// [_inBase], so no export is under way. Returns whether any went.
+  Future<bool> _basesKept(int pageId, {String? reading}) async {
+    final root = Directory(_basesOf(pageId));
+    if (!await root.exists()) return false;
+    final sources = _rows[pageId] == null
+        ? const <_Source>[]
+        : _sourcesOf(pageId);
+    final slots = {
+      for (final source in sources) _baseSlotOf(pageId, source.key),
+    };
+    final kept = {
+      for (final source in sources)
+        '${_baseSlotOf(pageId, source.key)}/${source.base}',
+      ?reading,
+      ..._baseReads.keys,
+    };
+    var gone = false;
+    Future<void> clear(Directory slot) async {
+      await for (final entry in slot.list(followLinks: false)) {
+        final name = entry.path.substring(slot.path.length + 1);
+        if (slot.path == root.path && name.startsWith(_slotMark)) continue;
+        if (kept.contains(entry.path)) continue;
+        if (entry is Directory && !name.endsWith('.part')) {
+          await _baseGone(entry.path);
+        } else {
+          await entry.delete(recursive: true);
         }
-        await _baseGone(folder);
-      }).catchError((Object error) {
-        _decisions._log('review $pageId: $folder not removed: $error');
-      }),
-    );
+        gone = true;
+      }
+    }
+
+    await clear(root);
+    await for (final entry in root.list(followLinks: false)) {
+      final name = entry.path.substring(root.path.length + 1);
+      if (entry is! Directory || !name.startsWith(_slotMark)) continue;
+      await clear(entry);
+      if (!slots.contains(entry.path) && await entry.list().isEmpty) {
+        await entry.delete();
+        gone = true;
+      }
+    }
+    return gone;
   }
 
   /// Runs [work] after review [pageId]'s base's work before it.

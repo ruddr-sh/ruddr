@@ -657,6 +657,7 @@ final class Units implements OwedLines, TeamUnits {
         steps: [_stepOf(UnitStepKind.dropped, TeamService.coordinator)],
       );
       _changed(saved);
+      await _clearOf(saved);
       return '${saved.name} · dropped';
     });
   }
@@ -1721,9 +1722,9 @@ final class Units implements OwedLines, TeamUnits {
   /// deleted, or whose delete was written (S164), with what it made
   /// ([_deleteLand]): one that ended, or whose delete was written, there
   /// and then; an open one whose runner may still run is its run's to let
-  /// go, at its next write, once what runs for it ended. Then what lands
-  /// made in the repositories they use whose key no row holds goes too:
-  /// what a land left as it went with its row.
+  /// go, at its next write, once what runs for it ended. Then what Ruddr
+  /// left in the repositories the teams use goes too, by the rule that
+  /// takes it as they run ([_isLeftover], S177).
   Future<void> _deleteGone() async {
     // Out of the queue before anything is awaited, so no run reaches them.
     for (final land in [..._open.values]) {
@@ -1747,23 +1748,110 @@ final class Units implements OwedLines, TeamUnits {
       }
       await _deleteLand(land, _landNames(land));
     }
-    final folders = {
-      for (final land in rows) land.place.folder,
-      ...await _landFolders(),
+    final unitsIn = await _unitsByRepository();
+    final repositories = {
+      ...unitsIn.keys,
+      for (final folder in {
+        for (final land in rows) land.place.folder,
+        ...await _landFolders(),
+      })
+        ?await worktrees.repositoryOf(folder),
     };
-    for (final folder in folders) {
+    final byKey = {for (final land in rows) land.key: land};
+    for (final repository in repositories) {
+      final units = unitsIn[repository] ?? const <TeamUnit>[];
       try {
         // A land called meanwhile keeps what it makes: the sweep's git
         // work and its worktree's are one at a time.
-        await worktrees.sweepLands(
-          folder,
-          (key) =>
-              kept.contains(key) || _open.values.any((land) => land.key == key),
+        await worktrees.sweep(
+          repository,
+          (name) => _isLeftover(name, kept, byKey, units),
         );
       } on Object catch (error) {
-        _log('could not sweep the lands\' leftovers in $folder: $error');
+        _log('could not sweep the leftovers in $repository: $error');
       }
     }
+  }
+
+  /// Whether [name], in a repository's `.ruddr/`, is what Ruddr left there
+  /// that nothing reads any more (S177), as the start finds it, [kept]
+  /// holding the keys of the lands whose rows stay, [lands] their rows,
+  /// and [units] the units of the teams working in that repository:
+  ///
+  /// - what a land made whose key no row holds, as it went with its row
+  ///   (S164);
+  /// - what an ended land made for its check, its after-land script's
+  ///   left, once it landed, or once it failed and one of its units landed
+  ///   or was dropped, as the land that lands it clears it
+  ///   ([_landCleared]);
+  /// - what a land made before S164, named by its units, once each is
+  ///   landed or dropped;
+  /// - a unit's review worktree, once the units of its name there are
+  ///   landed or dropped, as their land or drop takes it ([_markLanded],
+  ///   [_clearOf]).
+  ///
+  /// A land open now keeps all it makes.
+  bool _isLeftover(
+    String name,
+    Set<String> kept,
+    Map<String, UnitLand> lands,
+    List<TeamUnit> units,
+  ) {
+    if (ReviewWorktrees.landKeyOf(name) case final key?) {
+      if (_open.values.any((land) => land.key == key)) return false;
+      final land = lands[key];
+      if (land == null || !kept.contains(key)) return true;
+      return !name.startsWith('after-') &&
+          land.endedAt != null &&
+          _isCleared(land);
+    }
+    if (ReviewWorktrees.landUnitsOf(name) case final named?) {
+      return named.every((unit) => _isOverByName(unit, units));
+    }
+    if (ReviewWorktrees.reviewUnitOf(name) case final unit?) {
+      return _isOverByName(unit, units);
+    }
+    return false;
+  }
+
+  /// Whether what ended land [land] made for its check goes: it landed, or
+  /// it failed and one of its units landed or was dropped since.
+  bool _isCleared(UnitLand land) =>
+      land.phase == LandPhase.landed ||
+      (land.phase == LandPhase.failed &&
+          land.units.any((id) => _units[id] != null && _isOver(_units[id]!)));
+
+  /// Whether there are units named [name], in lower case, among [units],
+  /// and each is landed or dropped.
+  static bool _isOverByName(String name, List<TeamUnit> units) {
+    final named = [
+      for (final unit in units)
+        if (unit.name.toLowerCase() == name) unit,
+    ];
+    return named.isNotEmpty && named.every(_isOver);
+  }
+
+  /// The teams' units by the repository their coordinator works in
+  /// (S177), which holds their review worktrees and their lands'.
+  Future<Map<String, List<TeamUnit>>> _unitsByRepository() async {
+    final units = <String, List<TeamUnit>>{};
+    final teams = <int, List<TeamUnit>>{};
+    for (final unit in _units.values) {
+      (teams[unit.coordinatorChatId] ??= []).add(unit);
+    }
+    for (final MapEntry(key: chatId, value: theirs) in teams.entries) {
+      final coordinator = agents.chat(chatId);
+      if (coordinator == null) continue;
+      try {
+        final folder = (await _placeOf(coordinator, checked: false)).folder;
+        if (await worktrees.repositoryOf(folder) case final repository?) {
+          (units[repository] ??= []).addAll(theirs);
+        }
+      } on Object catch (error) {
+        _log('could not find where chat $chatId\'s team works: $error');
+      }
+    }
+    return units;
   }
 
   /// The folders of the projects the team's settings land (S164), whose
@@ -2182,7 +2270,8 @@ final class Units implements OwedLines, TeamUnits {
 
   /// Removes [land]'s worktree and its check's files, and those of the
   /// lands before it of any of its units that failed, kept for you till
-  /// then: safe to repeat.
+  /// one of their units landed or was dropped ([_isCleared]): safe to
+  /// repeat.
   Future<void> _landCleared(UnitLand land, List<String> names) async {
     final failed = await withSession(
       (session) => UnitLand.db.find(
@@ -2196,7 +2285,8 @@ final class Units implements OwedLines, TeamUnits {
     for (final each in [
       for (final before in failed)
         if (before.worktree != null &&
-            before.units.any((id) => land.units.contains(id)))
+            before.units.any((id) => land.units.contains(id)) &&
+            _isCleared(before))
           before,
       land,
     ]) {
@@ -2204,15 +2294,42 @@ final class Units implements OwedLines, TeamUnits {
     }
   }
 
+  /// What dropped unit [unit] made goes (S177), as a land takes it from a
+  /// unit it lands ([_markLanded], [_landCleared]): its review worktree,
+  /// and each failed land of it, with all it made for its check. What
+  /// fails is logged, and left for the next start ([_isLeftover]).
+  Future<void> _clearOf(TeamUnit unit) async {
+    try {
+      if (agents.chat(unit.coordinatorChatId) case final coordinator?) {
+        await worktrees.remove(
+          (await _placeOf(coordinator, checked: false)).folder,
+          unit.name,
+        );
+      }
+      final failed = await withSession(
+        (session) => UnitLand.db.find(
+          session,
+          where: (t) =>
+              t.coordinatorChatId.equals(unit.coordinatorChatId) &
+              t.phase.equals(LandPhase.failed),
+        ),
+      );
+      for (final land in failed) {
+        if (land.worktree != null && land.units.contains(unit.id)) {
+          await _removeLand(land, _landNames(land));
+        }
+      }
+    } on Object catch (error) {
+      _log('could not clear what ${unit.name} made: $error');
+    }
+  }
+
   /// Removes [land]'s worktree and its check's files, of its units
-  /// [names], if any.
+  /// [names], if any: each is named by its key beside it ([_checkFiles];
+  /// ReviewWorktrees.removeLand).
   Future<void> _removeLand(UnitLand land, List<String> names) async {
     if (land.worktree == null) return;
     await worktrees.removeLand(land.place.folder, land.key, names);
-    final (:log, :run) = _checkFiles(land);
-    for (final path in {log, run.lock, run.status, run.output}) {
-      await _deleteIfThere(path);
-    }
   }
 
   /// [land] pushed as its settings say, once: a push not ended pushes
@@ -2308,13 +2425,14 @@ final class Units implements OwedLines, TeamUnits {
         ? await _afterLandEnded(land.coordinatorChatId, units, hold: true)
         : const <String>[];
     final waiting = held.join(' ');
+    final ended = land.copyWith(
+      phase: LandPhase.failed,
+      endedAt: _now().toUtc(),
+      words: words,
+    );
     await _landWake(
       units,
-      land.copyWith(
-        phase: LandPhase.failed,
-        endedAt: _now().toUtc(),
-        words: words,
-      ),
+      ended,
       // A land that committed nothing ends its units' asks with it.
       ends: committed ? null : words,
       [
@@ -2329,6 +2447,19 @@ final class Units implements OwedLines, TeamUnits {
       ].join(' · '),
       tail,
     );
+    // Failed with a unit landed, its commit's, or dropped while it ran, it
+    // keeps nothing for you (S177): what it and that unit's failed lands
+    // made goes, as a land takes it ([_landCleared]) and a drop
+    // ([_clearOf]).
+    if (_isCleared(ended)) {
+      try {
+        await _landCleared(ended, names);
+      } on Object catch (error) {
+        _log(
+          'could not clear what the land of ${names.join(' ')} made: $error',
+        );
+      }
+    }
   }
 
   /// Ends team [teamId]'s land of [landed] for the units that start after

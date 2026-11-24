@@ -8,7 +8,7 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../languages/support/fake_languages.dart';
-import '../reviews/support/review_repos.dart' show HeldGit;
+import '../reviews/support/review_repos.dart' show HeldGit, commitChanges;
 import '../reviews/support/work_events.dart';
 import '../team/support/team_support.dart';
 import 'support/unit_world.dart';
@@ -333,6 +333,568 @@ void main() {
               isFalse,
             );
           });
+        });
+      },
+    );
+
+    /// Payments's team landing on projects, whose head has [head]'s files,
+    /// and [units] added for its server-implementer, each handed in in turn
+    /// with a patch writing its patch's files, then reviewed in turn: given
+    /// its findings back, or passed for none; their review opened and
+    /// followed, sled served by the fake server (mechanics only).
+    Future<
+      ({
+        UnitWorld world,
+        Teammate coordinator,
+        String repository,
+        Page page,
+        List<ReviewEvent> events,
+      })
+    >
+    sledTeam({
+      required Map<String, String> head,
+      required List<
+        ({
+          String unit,
+          String title,
+          Map<String, String> patch,
+          String? findings,
+        })
+      >
+      units,
+    }) async {
+      final scratch = await Directory.systemTemp.createTemp('sled.');
+      addTearDown(() => scratch.delete(recursive: true));
+      final team = await teamNamed(
+        'Payments',
+        settings:
+            '$quietTeam\n'
+            'projects:\n'
+            '  app:\n'
+            '    branch: projects\n',
+        languages: Languages([sledLanguage('${scratch.path}/server.log')]),
+      );
+      final (:world, :coordinator, :implementer, :reviewer) = team;
+      final repository = world.repositoryOf(coordinator);
+      await commitChanges(
+        repository,
+        'chore: Lay the sled out',
+        branch: 'projects',
+        at: '2026-11-15T08:00:00Z',
+        files: head,
+      );
+      for (final (:unit, :title, patch: _, findings: _) in units) {
+        await world.units.add(
+          coordinator.token,
+          member: 'server-implementer',
+          brief: briefOf(unit, title),
+        );
+      }
+      for (final (:unit, title: _, :patch, findings: _) in units) {
+        await world.watchWith(implementer, 'unit $unit is yours');
+        await handIn(
+          world,
+          implementer,
+          unit,
+          await world.patchWriting(coordinator, patch),
+        );
+      }
+      for (final (:unit, title: _, patch: _, :findings) in units) {
+        await world.watchWith(reviewer, 'unit $unit to review, round 1');
+        if (findings == null) {
+          await world.units.pass(reviewer.token, unit);
+        } else {
+          await world.units.findings(reviewer.token, unit, findings);
+        }
+        if (unit != units.last.unit) await world.endTurn(reviewer);
+      }
+      final page = await world.decisions.reviews.openForChat(
+        coordinator.chatId,
+      );
+      final events = await following(world, page.id!);
+      await until(
+        () => unitsOf(events).length == units.length,
+        within: const Duration(seconds: 30),
+      );
+      return (
+        world: world,
+        coordinator: coordinator,
+        repository: repository,
+        page: page,
+        events: events,
+      );
+    }
+
+    /// The names in team's review [pageId]'s bases' folder of [world],
+    /// sorted.
+    List<String> basesOf(UnitWorld world, int pageId) {
+      final bases = Directory('${world.directory}/reviews/bases/$pageId');
+      if (!bases.existsSync()) return const [];
+      return [
+        for (final entry in bases.listSync())
+          entry.path.substring(bases.path.length + 1),
+      ]..sort();
+    }
+
+    /// Hovers on [path]'s first name at its base in team's review [pageId],
+    /// as the app does, which reads it in its base's folder (mechanics
+    /// only).
+    Future<void> readAtBase(UnitWorld world, int pageId, String path) =>
+        world.decisions.reviews.hover(pageId, path, ReviewSide.base, 1, 3);
+
+    group(
+      'Given Payments\'s team, a.sled and b.sled returning 1, S1 handed in making a.sled return 2 and given findings back, S2 making b.sled return 2, passed, '
+      'and their review followed, S1\'s a.sled read at its base, then S2\'s b.sled at its,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+        late int pageId;
+        late List<ReviewEvent> events;
+        late List<String> s1Read;
+        late List<String> bothRead;
+
+        setUpAll(() async {
+          final Page page;
+          (
+            :world,
+            :coordinator,
+            repository: _,
+            :page,
+            :events,
+          ) = await sledTeam(
+            head: {
+              'lib/a.sled': 'fn fast(grip) {\n  return 1\n}\n',
+              'lib/b.sled': 'fn slow(grip) {\n  return 1\n}\n',
+            },
+            units: [
+              (
+                unit: 'S1',
+                title: 'Return 2 fast',
+                patch: {'lib/a.sled': 'fn fast(grip) {\n  return 2\n}\n'},
+                findings: 'fix: a.sled:2 — 3.',
+              ),
+              (
+                unit: 'S2',
+                title: 'Return 2',
+                patch: {'lib/b.sled': 'fn slow(grip) {\n  return 2\n}\n'},
+                findings: null,
+              ),
+            ],
+          );
+          pageId = page.id!;
+          await readAtBase(world, pageId, 'S1/lib/a.sled');
+          s1Read = basesOf(world, pageId);
+          await readAtBase(world, pageId, 'S2/lib/b.sled');
+          bothRead = basesOf(world, pageId);
+        });
+
+        group('when Payments lands S2,', () {
+          late List<String> bases;
+
+          setUpAll(() async {
+            await world.units.land(coordinator.token, [
+              'S2',
+            ], message: 'feat: Return 2');
+            await world.units.lands;
+            await until(
+              () => unitsOf(events).length == 1,
+              within: const Duration(seconds: 30),
+            );
+            await until(
+              () => basesOf(world, pageId).length == s1Read.length,
+              within: const Duration(seconds: 30),
+              what: 'S2\'s bases to go',
+            );
+            bases = basesOf(world, pageId);
+          });
+
+          test(
+            'then its bases\' folder holds S1\'s bases alone, S2\'s gone with it.',
+            () {
+              expect(
+                [bothRead.length, bases],
+                [s1Read.length + 1, s1Read],
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given Payments\'s team, a.sled and b.sled returning 1, S1 handed in making a.sled return 2 and given findings back, S2 making b.sled return 2, passed, '
+      'and their review followed, S1\'s and S2\'s files read at their bases, S2 landed, '
+      'and what an older server left while it was down: S2\'s worktree in app\'s .ruddr, a folder\'s bases no unit holds, and a base cut off as it was exported,',
+      () {
+        late UnitWorld world;
+        late String repository;
+        late int pageId;
+        late List<String> s1Read;
+        late String s1Tree;
+        late String s2Tree;
+
+        setUpAll(() async {
+          final Teammate coordinator;
+          final List<ReviewEvent> events;
+          final Page page;
+          (:world, :coordinator, :repository, :page, :events) = await sledTeam(
+            head: {
+              'lib/a.sled': 'fn fast(grip) {\n  return 1\n}\n',
+              'lib/b.sled': 'fn slow(grip) {\n  return 1\n}\n',
+            },
+            units: [
+              (
+                unit: 'S1',
+                title: 'Return 2 fast',
+                patch: {'lib/a.sled': 'fn fast(grip) {\n  return 2\n}\n'},
+                findings: 'fix: a.sled:2 — 3.',
+              ),
+              (
+                unit: 'S2',
+                title: 'Return 2',
+                patch: {'lib/b.sled': 'fn slow(grip) {\n  return 2\n}\n'},
+                findings: null,
+              ),
+            ],
+          );
+          pageId = page.id!;
+          await readAtBase(world, pageId, 'S1/lib/a.sled');
+          s1Read = basesOf(world, pageId);
+          await readAtBase(world, pageId, 'S2/lib/b.sled');
+          await world.units.land(coordinator.token, [
+            'S2',
+          ], message: 'feat: Return 2');
+          await world.units.lands;
+          await until(
+            () =>
+                unitsOf(events).length == 1 &&
+                basesOf(world, pageId).length == s1Read.length,
+            within: const Duration(seconds: 30),
+          );
+          s1Tree = '$repository/.ruddr/team-$pageId-s1';
+          s2Tree = '$repository/.ruddr/team-$pageId-s2';
+        });
+
+        group('when the server restarts,', () {
+          late List<String> bases;
+          late List<bool> trees;
+          late String worktrees;
+
+          setUpAll(() async {
+            final folder = '${world.directory}/reviews/bases/$pageId';
+            await world.restart(
+              whileDown: () async {
+                await world.git(repository, [
+                  'worktree',
+                  'add',
+                  '-q',
+                  '--detach',
+                  s2Tree,
+                  'HEAD',
+                ]);
+                await File(
+                  '$folder/folder-000000000000/0123456789/lib/b.sled',
+                ).create(recursive: true);
+                await File(
+                  '$folder/0123456789.part/lib/b.sled',
+                ).create(recursive: true);
+              },
+            );
+            await world.decisions.reviews.leftoversCleared;
+            bases = basesOf(world, pageId);
+            trees = [
+              Directory(s1Tree).existsSync(),
+              Directory(s2Tree).existsSync(),
+            ];
+            worktrees = await world.git(repository, ['worktree', 'list']);
+          });
+
+          test(
+            'then its bases\' folder holds S1\'s bases alone, the folder no unit holds and the base cut off gone.',
+            () {
+              expect(bases, s1Read);
+            },
+          );
+
+          test(
+            'then S1\'s worktree stays, and S2\'s is gone, from git\'s list too.',
+            () {
+              expect(
+                [...trees, worktrees.contains(s2Tree)],
+                [true, false, false],
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given Payments\'s team, a.sled and b.sled returning 1, S1 handed in making a.sled return 2 and given findings back, S2 making b.sled return 2, passed, '
+      'and their review followed, then dropped,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+        late String repository;
+        late String s1Tree;
+        late String s2Tree;
+        late List<bool> made;
+
+        setUpAll(() async {
+          final Page page;
+          (
+            :world,
+            :coordinator,
+            :repository,
+            :page,
+            events: _,
+          ) = await sledTeam(
+            head: {
+              'lib/a.sled': 'fn fast(grip) {\n  return 1\n}\n',
+              'lib/b.sled': 'fn slow(grip) {\n  return 1\n}\n',
+            },
+            units: [
+              (
+                unit: 'S1',
+                title: 'Return 2 fast',
+                patch: {'lib/a.sled': 'fn fast(grip) {\n  return 2\n}\n'},
+                findings: 'fix: a.sled:2 — 3.',
+              ),
+              (
+                unit: 'S2',
+                title: 'Return 2',
+                patch: {'lib/b.sled': 'fn slow(grip) {\n  return 2\n}\n'},
+                findings: null,
+              ),
+            ],
+          );
+          s1Tree = '$repository/.ruddr/team-${page.id}-s1';
+          s2Tree = '$repository/.ruddr/team-${page.id}-s2';
+          made = [
+            Directory(s1Tree).existsSync(),
+            Directory(s2Tree).existsSync(),
+          ];
+          await world.decisions.pages.drop(
+            coordinator.token,
+            topic: page.topic,
+          );
+        });
+
+        group('when Payments lands S2,', () {
+          late List<bool> trees;
+          late String worktrees;
+
+          setUpAll(() async {
+            await world.units.land(coordinator.token, [
+              'S2',
+            ], message: 'feat: Return 2');
+            await world.units.lands;
+            await until(
+              () => !Directory(s2Tree).existsSync(),
+              within: const Duration(seconds: 30),
+              what: 'S2\'s worktree to go',
+            );
+            trees = [
+              Directory(s1Tree).existsSync(),
+              Directory(s2Tree).existsSync(),
+            ];
+            worktrees = await world.git(repository, ['worktree', 'list']);
+          });
+
+          test(
+            'then S1\'s worktree stays, and S2\'s is gone, from git\'s list too.',
+            () {
+              expect(
+                [made, trees, worktrees.contains(s2Tree)],
+                [
+                  [true, true],
+                  [true, false],
+                  false,
+                ],
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given Payments\'s team, a.sled and b.sled returning 1, S1 handed in making a.sled return 2 and given findings back, S2 making b.sled return 2, passed, '
+      'and their review followed, then dropped, S2 dropped and its worktree gone,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+        late int pageId;
+
+        setUpAll(() async {
+          final String repository;
+          final Page page;
+          (
+            :world,
+            :coordinator,
+            :repository,
+            :page,
+            events: _,
+          ) = await sledTeam(
+            head: {
+              'lib/a.sled': 'fn fast(grip) {\n  return 1\n}\n',
+              'lib/b.sled': 'fn slow(grip) {\n  return 1\n}\n',
+            },
+            units: [
+              (
+                unit: 'S1',
+                title: 'Return 2 fast',
+                patch: {'lib/a.sled': 'fn fast(grip) {\n  return 2\n}\n'},
+                findings: 'fix: a.sled:2 — 3.',
+              ),
+              (
+                unit: 'S2',
+                title: 'Return 2',
+                patch: {'lib/b.sled': 'fn slow(grip) {\n  return 2\n}\n'},
+                findings: null,
+              ),
+            ],
+          );
+          pageId = page.id!;
+          await world.decisions.pages.drop(
+            coordinator.token,
+            topic: page.topic,
+          );
+          await world.units.drop(coordinator.token, 'S2');
+          await until(
+            () => !Directory(
+              '$repository/.ruddr/team-$pageId-s2',
+            ).existsSync(),
+            within: const Duration(seconds: 30),
+            what: 'S2\'s worktree to go',
+          );
+        });
+
+        group('when Payments opens its review again,', () {
+          late List<(String, int)> units;
+          late List<String> files;
+
+          setUpAll(() async {
+            await world.decisions.reviews.openForChat(coordinator.chatId);
+            final events = await following(world, pageId);
+            await until(
+              () => unitsOf(events).length == 1,
+              within: const Duration(seconds: 30),
+              what: 'S1 alone among its units',
+            );
+            units = unitsOf(events);
+            files = [
+              for (final file in viewOf(events).files)
+                if (file.path.startsWith('S')) file.path,
+            ];
+          });
+
+          test('then it shows S1 alone, its file and none of S2\'s.', () {
+            expect(
+              [units, files],
+              [
+                [('S1', 1)],
+                ['S1/lib/a.sled'],
+              ],
+            );
+          });
+        });
+      },
+    );
+
+    group(
+      'Given Payments\'s team, a.sled and b.sled returning 1, S1 handed in making a.sled return 2 and given findings back, S2 making b.sled return 2, passed, '
+      'and their review followed, then dropped, S2 landed, '
+      'and what an older server left while it was down: S2\'s row in the review, and its worktree in app\'s .ruddr,',
+      () {
+        late UnitWorld world;
+        late String repository;
+        late String s1Tree;
+        late String s2Tree;
+
+        setUpAll(() async {
+          final Teammate coordinator;
+          final Page page;
+          (
+            :world,
+            :coordinator,
+            :repository,
+            :page,
+            events: _,
+          ) = await sledTeam(
+            head: {
+              'lib/a.sled': 'fn fast(grip) {\n  return 1\n}\n',
+              'lib/b.sled': 'fn slow(grip) {\n  return 1\n}\n',
+            },
+            units: [
+              (
+                unit: 'S1',
+                title: 'Return 2 fast',
+                patch: {'lib/a.sled': 'fn fast(grip) {\n  return 2\n}\n'},
+                findings: 'fix: a.sled:2 — 3.',
+              ),
+              (
+                unit: 'S2',
+                title: 'Return 2',
+                patch: {'lib/b.sled': 'fn slow(grip) {\n  return 2\n}\n'},
+                findings: null,
+              ),
+            ],
+          );
+          s1Tree = '$repository/.ruddr/team-${page.id}-s1';
+          s2Tree = '$repository/.ruddr/team-${page.id}-s2';
+          await world.decisions.pages.drop(
+            coordinator.token,
+            topic: page.topic,
+          );
+          await world.units.land(coordinator.token, [
+            'S2',
+          ], message: 'feat: Return 2');
+          await world.units.lands;
+          await until(
+            () => !Directory(s2Tree).existsSync(),
+            within: const Duration(seconds: 30),
+            what: 'S2\'s worktree to go',
+          );
+        });
+
+        group('when the server restarts,', () {
+          late List<bool> trees;
+          late String worktrees;
+
+          setUpAll(() async {
+            await world.restart(
+              whileDown: () async {
+                await world.git(repository, [
+                  'worktree',
+                  'add',
+                  '-q',
+                  '--detach',
+                  s2Tree,
+                  'HEAD',
+                ]);
+              },
+            );
+            await world.decisions.reviews.leftoversCleared;
+            trees = [
+              Directory(s1Tree).existsSync(),
+              Directory(s2Tree).existsSync(),
+            ];
+            worktrees = await world.git(repository, ['worktree', 'list']);
+          });
+
+          test(
+            'then S1\'s worktree stays, and S2\'s is gone, from git\'s list too.',
+            () {
+              expect(
+                [trees, worktrees.contains(s2Tree)],
+                [
+                  [true, false],
+                  false,
+                ],
+              );
+            },
+          );
         });
       },
     );
