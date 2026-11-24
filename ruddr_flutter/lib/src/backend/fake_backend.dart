@@ -21,6 +21,7 @@ import '../model/live_terminal.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
 import '../model/project.dart';
+import '../model/project_kept.dart';
 import '../model/review.dart';
 import '../model/role.dart';
 import '../model/state.dart';
@@ -1339,20 +1340,32 @@ class FakeBackend implements Backend {
     return artifactPictures[(chat, url, dark)];
   }
 
-  /// Each watch of a project's artifacts, by the project, in order.
+  /// Each watch of a project's kept list, by the project, in order.
   final artifactsWatched = <ProjectId>[];
 
   /// The projects whose artifacts [tellArtifacts] told anew.
   final _artifactsTold = StreamController<ProjectId>.broadcast(sync: true);
 
-  /// Every artifact the project's chats list in [chatLinks], each naming its
-  /// chat, the newest first, as the server keeps them: then again each time
-  /// that changes, as a chat comes or goes, or [tellArtifacts] tells it.
+  /// What the server keeps of [project] (S171, S173): every artifact its
+  /// chats list in [chatLinks], each naming its chat, the newest first, and
+  /// every page of its chats that its agent hasn't dropped, archived
+  /// chats' too, with the questions asked on them, each as a chat's model
+  /// holds it. Then again each time that changes: as a chat comes or goes,
+  /// [tellArtifacts] tells it, or a page, its view, a decision or its view
+  /// moves.
   @override
-  Stream<List<ArtifactLink>> watchProjectArtifacts(ProjectId project) =>
-      Stream.multi((listener) {
-        artifactsWatched.add(project);
-        List<ArtifactLink> now() => List.unmodifiable(
+  Stream<ProjectKept> watchProjectKept(ProjectId project) => Stream.multi((
+    listener,
+  ) {
+    artifactsWatched.add(project);
+    ProjectKept now() {
+      final pages = <PageId, ChatPageState>{
+        for (final page in _pages)
+          if (page.project == project && !page.dropped)
+            page.id: _pageStateOf(page),
+      };
+      return ProjectKept(
+        artifacts: List.unmodifiable(
           <ArtifactLink>[
             for (final chat in _chats)
               if (chat.projectId == project)
@@ -1367,29 +1380,79 @@ class FakeBackend implements Backend {
                     chat: chat.id,
                   ),
           ]..sort(newestArtifactFirst),
-        );
-        var told = now();
-        listener.add(told);
-        void tell() {
-          final artifacts = now();
-          if (listEquals(artifacts, told)) return;
-          listener.add(told = artifacts);
-        }
+        ),
+        pages: Map.unmodifiable(pages),
+        questions: Map.unmodifiable(_decisionsIn(const [], pages)),
+      );
+    }
 
-        final changes = [
-          _changes.stream.listen((_) => tell()),
-          _artifactsTold.stream
-              .where((told) => told == project)
-              .listen((_) => tell()),
-        ];
-        listener.onCancel = () async {
-          for (final change in changes) {
-            await change.cancel();
-          }
-        };
-      });
+    ProjectKept? told;
+    void tell() {
+      final kept = now();
+      if (told case final was? when _sameKept(kept, was)) return;
+      listener.add(told = kept);
+    }
 
-  /// Tells each watch of [project]'s artifacts what [chatLinks] lists now,
+    final changes = <StreamSubscription<Object?>>[];
+    var cancelled = false;
+    listener.onCancel = () async {
+      cancelled = true;
+      for (final change in changes) {
+        await change.cancel();
+      }
+    };
+    void start() {
+      if (cancelled) return;
+      tell();
+      changes.addAll([
+        _changes.stream.listen((_) => tell()),
+        _artifactsTold.stream
+            .where((told) => told == project)
+            .listen((_) => tell()),
+        _decisionChanges.stream.listen((_) => tell()),
+        _viewChanges.stream.listen((_) => tell()),
+        _pageChanges.stream.listen((_) => tell()),
+        _pageViewChanges.stream.listen((_) => tell()),
+        _reviewChanges.stream.listen((_) => tell()),
+      ]);
+    }
+
+    final held = keptHeld;
+    if (held == null) return start();
+    unawaited(held.then((_) => start()));
+  });
+
+  /// What every watch of a project's kept list waits for, while it's set,
+  /// before the server sends it, as from a slow server.
+  Future<void>? keptHeld;
+
+  /// Whether [a] and [b] hold the same: their artifacts, and each of
+  /// their pages and questions, as this backend replaces one as it moves.
+  static bool _sameKept(ProjectKept a, ProjectKept b) {
+    if (!listEquals(a.artifacts, b.artifacts) ||
+        !listEquals([...a.pages.keys], [...b.pages.keys]) ||
+        !listEquals([...a.questions.keys], [...b.questions.keys])) {
+      return false;
+    }
+    for (final MapEntry(:key, :value) in a.pages.entries) {
+      final other = b.pages[key]!;
+      if (value.page != other.page ||
+          value.view != other.view ||
+          value.review != other.review ||
+          !listEquals(value.questions, other.questions)) {
+        return false;
+      }
+    }
+    for (final MapEntry(:key, :value) in a.questions.entries) {
+      final other = b.questions[key]!;
+      if (value.decision != other.decision || value.view != other.view) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Tells each watch of [project]'s kept list what [chatLinks] lists now,
   /// as the server tells a chat's change.
   void tellArtifacts(ProjectId project) => _artifactsTold.add(project);
 

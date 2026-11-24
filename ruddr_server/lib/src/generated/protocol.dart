@@ -1027,6 +1027,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i9jqdasl.PageEntry>?>,
           _is.getType<List<_i8luflfn.ArtifactLink>>,
           _is.getType<List<_i8luflfn.ArtifactLink>?>,
+          _is.getType<List<_itdwluik.ChatPageState>?>,
+          _is.getType<List<_i2qdaurv.ChatDecision>?>,
           _is.getType<List<_i9095ikn.ProjectView>>,
           _is.getType<List<_i9095ikn.ProjectView>?>,
           _is.getType<List<_inq9r5xv.ReviewLine>>,
@@ -6669,6 +6671,22 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null
               ? (data as List)
                     .map((e) => deserialize<_i8luflfn.ArtifactLink>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == _is.getType<List<_itdwluik.ChatPageState>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_itdwluik.ChatPageState>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == _is.getType<List<_i2qdaurv.ChatDecision>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i2qdaurv.ChatDecision>(e))
                     .toList()
               : null)
           as T;

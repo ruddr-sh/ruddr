@@ -1,8 +1,10 @@
-### What a project's artifacts' event tells (S171).
+### What a project's kept list's event tells (S171, S173).
 enum: ArtifactsEventKind
 serialized: byName
 default: unknown
 values:
   - snapshot
   - changed
+  - page
+  - question
   - unknown

@@ -850,6 +850,18 @@ final class PageService {
     ]..sort();
   }
 
+  /// The pages of project [projectId] that their agents haven't dropped
+  /// (S173), by id, in the order they were opened, once the rows kept were
+  /// read: its kept list holds each of them ([ProjectPages]), its chat
+  /// archived or not.
+  Future<List<int>> ofProject(int projectId) async {
+    await _decisions._read.future;
+    return [
+      for (final row in _rows.values)
+        if (row.projectId == projectId && row.droppedAt == null) row.id!,
+    ]..sort();
+  }
+
   /// Page [pageId]'s row as the server holds it now (S166); null for none,
   /// and before the rows kept were read.
   Page? rowOf(int pageId) => _rows[pageId];

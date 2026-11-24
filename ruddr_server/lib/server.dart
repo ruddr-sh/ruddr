@@ -490,6 +490,8 @@ Future<Serverpod> run(List<String> args) async {
     asks: asks,
     log: (message) => stderr.writeln('chats: $message'),
   );
+  // A project's kept list sends its pages beside its artifacts (S173).
+  chatList.artifacts.pages = decisions.projectPages;
   // Every chat but an archived one keeps its current turn (S151): as the
   // server starts, each one's and its map are built in the background, for
   // its model (S154).

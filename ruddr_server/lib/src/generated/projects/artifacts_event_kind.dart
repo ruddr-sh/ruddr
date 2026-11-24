@@ -12,10 +12,12 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:serverpod/serverpod.dart' as _is;
 
-/// What a project's artifacts' event tells (S171).
+/// What a project's kept list's event tells (S171, S173).
 enum ArtifactsEventKind implements _is.SerializableModel {
   snapshot,
   changed,
+  page,
+  question,
   unknown;
 
   static ArtifactsEventKind fromJson(String name) {
@@ -24,6 +26,10 @@ enum ArtifactsEventKind implements _is.SerializableModel {
         return ArtifactsEventKind.snapshot;
       case 'changed':
         return ArtifactsEventKind.changed;
+      case 'page':
+        return ArtifactsEventKind.page;
+      case 'question':
+        return ArtifactsEventKind.question;
       case 'unknown':
         return ArtifactsEventKind.unknown;
       default:

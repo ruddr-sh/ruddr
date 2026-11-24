@@ -238,6 +238,9 @@ final class DecisionWorld {
     // A chat's review reads its folders from its work, as `run` wires it
     // (S130).
     decisions.chatWork = chats.transcripts.work;
+    // A project's kept list sends its pages beside its artifacts, as `run`
+    // wires it (S173).
+    chats.list.artifacts.pages = decisions.projectPages;
     await decisions.start();
     addTearDown(decisions.close);
     return decisions;

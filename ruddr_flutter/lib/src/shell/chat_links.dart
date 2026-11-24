@@ -6,13 +6,11 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/links.dart';
-import '../model/project.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
 import '../widgets/touch_target.dart';
 import 'chat_pages.dart' show ListedRow;
-import 'kept_follow.dart';
 import 'time.dart';
 import 'web_page_pane.dart' show addressShownOf;
 
@@ -84,38 +82,6 @@ class ChatLinksNotifier extends Notifier<ChatLinks> {
           ),
     );
   }
-}
-
-/// The artifacts each project's watch last told, by its id, kept in memory
-/// for the window's life (S171): Pages opens on them at once, and the
-/// server's snapshot brings what changed. Nothing goes to the device's
-/// disk.
-final artifactsKeptProvider = Provider<Map<ProjectId, List<ArtifactLink>>>(
-  (_) => {},
-);
-
-/// Project [key]'s artifacts as the server keeps them (S113, S171's
-/// projects.watchArtifacts), each naming its chat, the newest first,
-/// followed while a list shows them: at once, then each chat's change, as
-/// its record tells one or it joins the project or leaves it, never asked
-/// again for a new line. None until the server says, or while it can't.
-final projectArtifactsProvider = NotifierProvider.autoDispose
-    .family<ProjectArtifacts, AsyncValue<List<ArtifactLink>>, ProjectId>(
-      ProjectArtifacts.new,
-    );
-
-/// Follows project [key]'s artifacts from those it last told
-/// ([artifactsKeptProvider]), as a project's work is followed ([KeptFollow]).
-class ProjectArtifacts extends KeptFollow<ProjectId, List<ArtifactLink>> {
-  ProjectArtifacts(super.key);
-
-  @override
-  Map<ProjectId, List<ArtifactLink>> get kept =>
-      ref.read(artifactsKeptProvider);
-
-  @override
-  Stream<List<ArtifactLink>> follow() =>
-      ref.watch(backendProvider).watchProjectArtifacts(key);
 }
 
 /// [link]'s address as its row says it (design page 19's `.pl-r.lk .w`):

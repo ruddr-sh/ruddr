@@ -66,7 +66,9 @@ void main() {
     setUp(() async {
       api = FakeApi();
       artifacts = Heard(
-        backendOver(api).watchProjectArtifacts(const ProjectId(5)),
+        backendOver(
+          api,
+        ).watchProjectKept(const ProjectId(5)).map((kept) => kept.artifacts),
       );
       await pumpEventQueue();
     });
@@ -188,9 +190,7 @@ void main() {
         api,
         wait: (_) => const Duration(seconds: 4),
       );
-      final watch = backend
-          .watchProjectArtifacts(const ProjectId(5))
-          .listen((_) {});
+      final watch = backend.watchProjectKept(const ProjectId(5)).listen((_) {});
       addTearDown(watch.cancel);
       await tester.pump();
       await api.artifactsStreams[5]!.last.close();

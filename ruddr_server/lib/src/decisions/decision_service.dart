@@ -15,6 +15,7 @@ import '../github/github_client.dart';
 import '../languages/language_server.dart';
 import '../languages/languages.dart';
 import '../projects/project_feed.dart';
+import '../projects/project_pages.dart';
 import '../pages/markdown_page.dart';
 import '../pages/page_pictures.dart';
 import '../reviews/blob_texts.dart';
@@ -243,6 +244,10 @@ final class DecisionService {
   /// reach the agents with them.
   late final pages = PageService._(this);
 
+  /// Every page of the projects watched, as a chat's model holds it, for
+  /// each project's kept list (S173).
+  late final projectPages = ProjectPages(this, log: _log);
+
   /// The reviews (S115), each a page of its chat, whose notes are the
   /// page's.
   late final reviews = ReviewService._(this);
@@ -389,6 +394,7 @@ final class DecisionService {
     _linesOwed.clear();
     await _changes.close();
     await _views.close();
+    await projectPages.close();
     await reviews._close();
     await pages._close();
     await _chatLines.close();

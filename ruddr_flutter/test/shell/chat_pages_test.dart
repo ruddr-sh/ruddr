@@ -832,7 +832,7 @@ void main() {
 
       testWidgets(
         'when Pages is clicked and 600 ms pass, '
-        "then the side panel's Pages lists the decisions page under Waiting on you and Where things stand under Answered, from the chat's model.",
+        "then the side panel's Pages lists the decisions page under Waiting on you and Where things stand under Answered, from the chat's model, and herdr's other pages after them, from its kept list.",
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
 
@@ -845,6 +845,7 @@ void main() {
             'Decisions page · v2 · 1 question',
             'ANSWERED',
             'Where things stand · v2 · 2 threads wait on Design pages',
+            "herdr's other pages",
           ]);
         },
       );

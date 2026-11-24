@@ -19,6 +19,7 @@ import '../model/live_terminal.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
 import '../model/project.dart';
+import '../model/project_kept.dart';
 import '../model/review.dart';
 import '../model/role.dart';
 import '../model/state.dart';
@@ -369,12 +370,16 @@ abstract interface class Backend {
     required bool dark,
   });
 
-  /// Every artifact [project]'s chats list, each naming its chat, the
-  /// newest first (S113): for the project's Pages and the fold of its
-  /// others under a chat's Pages, as the server keeps them, at once, then
-  /// again as a chat's change, as its record tells one or it joins the
-  /// project or leaves it (S171's projects.watchArtifacts).
-  Stream<List<ArtifactLink>> watchProjectArtifacts(ProjectId project);
+  /// What the server keeps of [project] (S171, S173's
+  /// projects.watchArtifacts), for its Pages, the fold of its others under
+  /// a chat's Pages and Projects' Pages count: every artifact its chats
+  /// list, each naming its chat, the newest first (S113), and every page
+  /// of its chats that its agent hasn't dropped, an archived chat's too,
+  /// with the questions asked on them, each as a chat's model holds it. At
+  /// once, then again as a chat's artifacts change, as its record tells
+  /// one or it joins the project or leaves it, and as a page or a question
+  /// moves.
+  Stream<ProjectKept> watchProjectKept(ProjectId project);
 
   /// Every project, in the order they were made (SPEC §19): the list now,
   /// then the list again each time it changes, as when a chat starts in a

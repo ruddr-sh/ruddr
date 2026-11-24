@@ -126,7 +126,10 @@ void main() {
                   for (final artifact in artifacts) artifact.title,
                 ];
               }
-            case ArtifactsEventKind.unknown:
+            // A page's and a question's tell no artifacts (S173).
+            case ArtifactsEventKind.page ||
+                ArtifactsEventKind.question ||
+                ArtifactsEventKind.unknown:
           }
         }
         return held;

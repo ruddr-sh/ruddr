@@ -966,6 +966,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i9jqdasl.PageEntry>?>,
           _isc.getType<List<_i8luflfn.ArtifactLink>>,
           _isc.getType<List<_i8luflfn.ArtifactLink>?>,
+          _isc.getType<List<_itdwluik.ChatPageState>?>,
+          _isc.getType<List<_i2qdaurv.ChatDecision>?>,
           _isc.getType<List<_i9095ikn.ProjectView>>,
           _isc.getType<List<_i9095ikn.ProjectView>?>,
           _isc.getType<List<_inq9r5xv.ReviewLine>>,
@@ -2983,6 +2985,22 @@ class Protocol extends _isc.SerializationManager
       return (data != null
               ? (data as List)
                     .map((e) => deserialize<_i8luflfn.ArtifactLink>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<List<_itdwluik.ChatPageState>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_itdwluik.ChatPageState>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<List<_i2qdaurv.ChatDecision>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i2qdaurv.ChatDecision>(e))
                     .toList()
               : null)
           as T;

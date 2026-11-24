@@ -995,6 +995,22 @@ line that tells none sends nothing. The app follows it, never asking again
 as a chat's line comes (S113 asked on every one, 12 to 55 times a minute in
 a busy project, each reading every chat: a p95 of 66 s).
 
+The same watch carries the project's pages (S173; `ProjectPages`), for the
+fold of its others under a chat's Pages and for Projects' Pages count:
+every page of the project its agent hasn't dropped, an archived chat's too,
+each as a chat's model holds it (`PageService.standing`: its row, its
+latest version, its thread and its notes with a reply you haven't read),
+and the questions asked on them as a chat's model holds them
+(`DecisionService.standing`). The snapshot has them in `pages` and
+`questions`, in the order the pages were opened; then a `page` event tells
+one as it moves, and a `question` one as a question does, before the page
+that first lists it. A page its agent drops is told once more, its row
+saying so, and leaves. A project's pages are read the first time a watch
+asks for them, then kept as each page and question moves
+(`PageService.moved`, `DecisionService.moved`), each told only when it
+changed. The app counts them as it counts a chat's model's pages, with no
+page's own view read.
+
 The server keeps no queue for a live agent with nothing waiting (§9.6):
 `agents.send` types the message at once with `terminal.send`, and with
 `interrupt` presses the stop key first, with no wait. Claude Code queues

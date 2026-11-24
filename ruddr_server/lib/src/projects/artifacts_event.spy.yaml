@@ -1,7 +1,8 @@
-### What `projects.watchArtifacts` streams of a project's artifacts (S171;
-### SPEC §12.1): a snapshot of all of them first, as the server keeps them,
-### then each chat's whose change, as its record tells one or it joins the
-### project or leaves it.
+### What `projects.watchArtifacts` streams of a project's kept list (S171,
+### S173; SPEC §12.1): a snapshot of all of it first, as the server keeps
+### it, then each change: a chat's artifacts, as its record tells one or it
+### joins the project or leaves it; a page, as it moves; a question asked
+### on one.
 class: ArtifactsEvent
 fields:
   kind: ArtifactsEventKind
@@ -11,3 +12,17 @@ fields:
   artifacts: List<ArtifactLink>?
   ### A change's: the chat whose artifacts these are.
   chatId: int?
+  ### A snapshot's (S173): every page of the project that its agent hasn't
+  ### dropped, archived chats' too, as a chat's model holds it
+  ### (ChatModel.pages), in the order they were opened.
+  pages: List<ChatPageState>?
+  ### A snapshot's: the questions asked on them, as a chat's model holds
+  ### them (ChatModel.decisions).
+  questions: List<ChatDecision>?
+  ### A page's: one of the project's pages as it stands now, one opened
+  ### or moved; and one its agent dropped, told once more, its row saying
+  ### so, which then leaves the list.
+  page: ChatPageState?
+  ### A question's: one asked on one of the project's pages, as it stands
+  ### now, as it moves, and before the page that first lists it.
+  question: ChatDecision?

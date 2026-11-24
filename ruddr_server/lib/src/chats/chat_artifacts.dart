@@ -3,16 +3,19 @@ import 'dart:convert';
 
 import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
+import '../projects/kept_reads.dart';
 import '../projects/project_feed.dart';
+import '../projects/project_pages.dart';
 
 /// Every chat's artifacts, kept as its record told them (S171), for each
 /// project's Pages and the fold of the project's others under a chat's
 /// Pages: read from the chat's links ([links]; S103, S113), each chat once,
 /// then again only as its record may tell more, which [read] is called
 /// for, and moved with their chat as it joins a project or leaves it. A
-/// watch of a project sends them all at once, then each chat's change. A
-/// restart builds them once from what each chat's links reading kept on
-/// disk, reading on only what was added since.
+/// watch of a project sends them all at once, with the project's [pages]
+/// (S173), then each chat's change, and each of its pages' and their
+/// questions'. A restart builds them once from what each chat's links
+/// reading kept on disk, reading on only what was added since.
 final class ChatArtifacts {
   ChatArtifacts({
     required this.agents,
@@ -31,11 +34,14 @@ final class ChatArtifacts {
   /// in, by its id.
   final _kept = <int, ({int? projectId, List<ArtifactLink> artifacts})>{};
 
-  /// Each chat's read under way, and the one waiting after it, at most.
-  final _running = <int, Future<void>>{};
-  final _waiting = <int, Future<List<ArtifactLink>?>>{};
+  /// Each chat's reads, one after another.
+  late final _reads = KeptReads<int, List<ArtifactLink>?>(_readNow);
 
   final _feed = ProjectFeed<ArtifactsEvent>();
+
+  /// Every project's pages, which its watch sends beside its artifacts
+  /// (S173), as `run` wires them, before any watch; none without.
+  ProjectPages? pages;
 
   StreamSubscription<ChatChange>? _chats;
   var _closed = false;
@@ -50,7 +56,7 @@ final class ChatArtifacts {
   Future<void> close() async {
     _closed = true;
     await _chats?.cancel();
-    await Future.wait(_running.values);
+    await _reads.ended;
     await _feed.close();
   }
 
@@ -58,22 +64,7 @@ final class ChatArtifacts {
   /// for all that ask meanwhile, and tells its project's watches when they
   /// changed: its artifacts as they are now, or null for a chat this
   /// server doesn't have, or whose read failed, which is logged.
-  Future<List<ArtifactLink>?> read(int chatId) {
-    if (_waiting[chatId] case final waiting?) return waiting;
-    late final Future<List<ArtifactLink>?> next;
-    next = (_running[chatId] ?? Future<void>.value()).then((_) {
-      if (identical(_waiting[chatId], next)) _waiting.remove(chatId);
-      final running = _readNow(chatId);
-      final done = _running[chatId] = running.then<void>((_) {});
-      unawaited(
-        done.whenComplete(() {
-          if (identical(_running[chatId], done)) _running.remove(chatId);
-        }),
-      );
-      return running;
-    });
-    return _waiting[chatId] = next;
-  }
+  Future<List<ArtifactLink>?> read(int chatId) => _reads.next(chatId);
 
   Future<List<ArtifactLink>?> _readNow(int chatId) async {
     if (_closed || agents.chat(chatId) == null) return null;
@@ -146,17 +137,27 @@ final class ChatArtifacts {
     return _listOf(projectId);
   }
 
-  /// Project [projectId]'s artifacts as `projects.watchArtifacts` streams
-  /// them (S171): all of them at once, as [of] gives them, then each
-  /// chat's whose change, its artifacts in the project whole.
-  Stream<ArtifactsEvent> watch(int projectId) => _feed.watch(
-    projectId,
-    before: () => _read(projectId),
-    snapshot: () => ArtifactsEvent(
-      kind: ArtifactsEventKind.snapshot,
-      artifacts: _listOf(projectId),
-    ),
-  );
+  /// Project [projectId]'s kept list as `projects.watchArtifacts` streams
+  /// it (S171, S173): all of it at once, its artifacts as [of] gives them
+  /// and its pages as [pages] keeps them, with their questions, then each
+  /// chat's whose change, its artifacts in the project whole, and each
+  /// page and question as it moves.
+  Stream<ArtifactsEvent> watch(int projectId) {
+    final pages = this.pages;
+    return _feed.watch(
+      projectId,
+      before: () async {
+        await Future.wait([_read(projectId), ?pages?.read(projectId)]);
+      },
+      snapshot: () => ArtifactsEvent(
+        kind: ArtifactsEventKind.snapshot,
+        artifacts: _listOf(projectId),
+        pages: pages?.pagesOf(projectId) ?? const [],
+        questions: pages?.questionsOf(projectId) ?? const [],
+      ),
+      beside: pages?.feed,
+    );
+  }
 
   /// Reads each chat of project [projectId] never read, once the chat
   /// rows are.

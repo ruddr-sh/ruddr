@@ -18,6 +18,7 @@ import '../model/live_terminal.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
 import '../model/project.dart';
+import '../model/project_kept.dart';
 import '../model/review.dart';
 import '../model/role.dart';
 import '../model/state.dart';
@@ -1125,30 +1126,70 @@ final class ServerBackend implements Backend {
     return bytes?.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
   }
 
-  /// By chat: a snapshot gives them all anew, and a change one chat's,
-  /// whole, none once it has none in the project (S171). One whose address
-  /// isn't on the web is left out, as from a chat's, and an event of a
-  /// kind the server adds later changes nothing. After a drop, the
-  /// server's snapshot gives them again, whole, opened again as every
-  /// watch is ([_watched]), Try now too.
+  /// A snapshot gives it all anew. A change gives one chat's artifacts,
+  /// whole, none once it has none in the project (S171); a page, as it
+  /// stands, one its row says was dropped leaving with the questions asked
+  /// on it, as the server's list leaves them; a question, as it stands
+  /// (S173). Each event changes only what it tells: the artifacts, the
+  /// pages and the questions it leaves are the ones told before, so a
+  /// reader of one page or question is told only when that one moved. An
+  /// artifact whose address isn't on the web is left out, as from a
+  /// chat's, and so are a page and a question the app can't draw; an event
+  /// of a kind the server adds later changes nothing. After a drop, the
+  /// server's snapshot gives it again, whole, opened again as every watch
+  /// is ([_watched]), Try now too.
   @override
-  Stream<List<ArtifactLink>> watchProjectArtifacts(
-    ProjectId project,
-  ) => Stream.multi((listener) {
+  Stream<ProjectKept> watchProjectKept(ProjectId project) => Stream.multi((
+    listener,
+  ) {
     final byChat = <int?, List<ArtifactLink>>{};
+    final pages = <PageId, ChatPageState>{};
+    final questions = <DecisionId, ChatDecision>{};
+    var told = const ProjectKept();
+    // Keeps [held], or lets it go with its questions once its row says its
+    // agent dropped it; whether its questions went.
+    bool keepPage(wire.ChatPageState held) {
+      final page = chatPageStateOf(held);
+      if (page == null) return false;
+      if (!page.page.dropped) {
+        pages[page.page.id] = page;
+        return false;
+      }
+      final was = pages.remove(page.page.id);
+      var gone = false;
+      for (final question in {...?was?.questions, ...page.questions}) {
+        gone = questions.remove(question) != null || gone;
+      }
+      return gone;
+    }
+
+    void keepQuestion(wire.ChatDecision held) {
+      if (chatDecisionOf(held) case final question?) {
+        questions[question.decision.id] = question;
+      }
+    }
+
     final changes = _watched(() => _api.watchProjectArtifacts(project.value))
         .listen((event) {
+          var artifactsMoved = false;
+          var pagesMoved = false;
+          var questionsMoved = false;
           switch (event) {
             case wire.ArtifactsEvent(
               kind: wire.ArtifactsEventKind.snapshot,
               :final artifacts,
             ):
               byChat.clear();
+              pages.clear();
+              questions.clear();
               for (final artifact in artifacts ?? const <wire.ArtifactLink>[]) {
                 if (_artifactOf(artifact) case final shown?) {
                   (byChat[artifact.chatId] ??= []).add(shown);
                 }
               }
+              event.questions?.forEach(keepQuestion);
+              event.pages?.forEach(keepPage);
+              artifactsMoved = pagesMoved = questionsMoved = true;
             case wire.ArtifactsEvent(
               kind: wire.ArtifactsEventKind.changed,
               :final chatId?,
@@ -1158,15 +1199,35 @@ final class ServerBackend implements Backend {
                 for (final artifact in artifacts ?? const <wire.ArtifactLink>[])
                   ?_artifactOf(artifact),
               ];
+              artifactsMoved = true;
+            case wire.ArtifactsEvent(
+              kind: wire.ArtifactsEventKind.page,
+              :final page?,
+            ):
+              questionsMoved = keepPage(page);
+              pagesMoved = true;
+            case wire.ArtifactsEvent(
+              kind: wire.ArtifactsEventKind.question,
+              :final question?,
+            ):
+              keepQuestion(question);
+              questionsMoved = true;
             default:
               return;
           }
-          listener.add(
-            List.unmodifiable(
-              <ArtifactLink>[for (final each in byChat.values) ...each]
-                ..sort(newestArtifactFirst),
-            ),
+          told = ProjectKept(
+            artifacts: artifactsMoved
+                ? List.unmodifiable(
+                    <ArtifactLink>[for (final each in byChat.values) ...each]
+                      ..sort(newestArtifactFirst),
+                  )
+                : told.artifacts,
+            pages: pagesMoved ? Map.unmodifiable(pages) : told.pages,
+            questions: questionsMoved
+                ? Map.unmodifiable(questions)
+                : told.questions,
           );
+          listener.add(told);
         }, onError: listener.addError);
     listener.onCancel = changes.cancel;
   });

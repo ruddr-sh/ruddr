@@ -2,8 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_flutter/src/backend/backend.dart'
-    show Refused, agentPagesProvider;
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show ChatAvatar;
 import 'package:ruddr_flutter/src/shell/chat_pages.dart'
@@ -603,17 +602,13 @@ void main() {
   );
 
   testWidgets(
-    "Given Projects open on herdr's Overview on the desktop, the pages' style read, the server holding the pages' list, "
+    "Given Projects open on herdr's Overview on the desktop, the pages' style read, the server holding herdr's kept list, "
     'when Pages is clicked and 600 ms pass, '
     "then Ruddr's face stands in its list over \"Reading the pages\".",
     (tester) async {
-      final held = StreamController<List<AgentPage>>();
-      addTearDown(held.close);
-      await startOnHerdr(
-        tester,
-        CodeWork.backend(),
-        overrides: [agentPagesProvider.overrideWith((ref) => held.stream)],
-      );
+      final held = Completer<void>();
+      addTearDown(() => held.isCompleted ? null : held.complete());
+      await startOnHerdr(tester, CodeWork.backend()..keptHeld = held.future);
       containerOf(tester).read(pagesStyleProvider(false));
       await deliver(tester);
 
