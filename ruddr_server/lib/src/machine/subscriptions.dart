@@ -4,6 +4,8 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../serial.dart';
+import 'provider_accounts.dart' show ProviderAccounts, TokenCheck;
+import 'usage_reading.dart';
 
 /// Claude's subscriptions (S203; subscriptions.md, One setup): Main, the
 /// stored login, which has no row, and each other one added with its
@@ -30,9 +32,10 @@ final class Subscriptions {
   withSession;
 
   /// Checks a token as it's added: the status Claude's login refused it
-  /// with, null when it's taken ([ProviderAccounts.checkClaudeToken]);
-  /// none takes every token.
-  final Future<int?> Function(String token)? check;
+  /// with, none when it's taken, and the account's windows its turn
+  /// reported ([ProviderAccounts.checkClaudeToken]); none takes every
+  /// token, and reads no windows.
+  final Future<TokenCheck> Function(String token)? check;
 
   final DateTime Function() _now;
   final void Function(String message) _log;
@@ -57,6 +60,17 @@ final class Subscriptions {
   /// The subscription with [id]; null for none, as Main's null, or one
   /// removed.
   ClaudeSubscription? byId(int? id) => id == null ? null : _rows[id];
+
+  /// The windows subscription [id]'s check read as it was added (L222),
+  /// kept with it; null for none, as for one added before them, or one
+  /// whose turn reported none.
+  UsageReading? addedReading(int id) => switch (_rows[id]) {
+    ClaudeSubscription(:final windows?, :final readAt?) => UsageReading(
+      readAt,
+      windows,
+    ),
+    _ => null,
+  };
 
   /// A change: one added or removed.
   Stream<void> get changes => _changes.stream;
@@ -91,8 +105,8 @@ final class Subscriptions {
       if (_taken(named)) {
         throw _invalid('there is a subscription named $named already');
       }
-      final refused = await check?.call(given);
-      if (refused != null) {
+      final checked = await check?.call(given);
+      if (checked?.refused case final refused?) {
         _log('a token for $named was refused ($refused)');
         throw _invalid('Claude refused the token ($refused)');
       }
@@ -101,6 +115,9 @@ final class Subscriptions {
         throw _invalid('there is a subscription named $named already');
       }
       final at = _now().toUtc();
+      // Its check's windows, its first reading, kept with it: no other
+      // read runs, and the first chat on it reads newer ones (L222).
+      final reading = checked?.reading;
       final row = await withSession(
         (session) => ClaudeSubscription.db.insertRow(
           session,
@@ -109,6 +126,8 @@ final class Subscriptions {
             token: given,
             addedAt: at,
             tokenEndsAt: at.add(tokenLasts),
+            windows: reading?.windows,
+            readAt: reading?.at,
           ),
         ),
       );

@@ -793,10 +793,12 @@ $out.Flush()
   }
 
   /// Claude's windows on subscription [id], Main's for null: its chats'
-  /// newest, with its account's for Main's.
-  UsageReading? _claudeOf(int? id) => id == null
-      ? UsageReading.merged([_claude[null], _accounts[AgentKind.claude]])
-      : _claude[id];
+  /// newest, with its account's for Main's, and for another, the ones its
+  /// check read as it was added until a chat on it reports newer (L222).
+  UsageReading? _claudeOf(int? id) => UsageReading.merged([
+    _claude[id],
+    id == null ? _accounts[AgentKind.claude] : subscriptions?.addedReading(id),
+  ]);
 
   /// Claude's subscriptions as of [now], Main first, then the others in
   /// the order they were added: each one's windows, its chats, its

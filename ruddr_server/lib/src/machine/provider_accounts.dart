@@ -20,6 +20,20 @@ enum CodexReset {
   nothingToReset,
 }
 
+/// What a check of one of Claude's subscriptions' tokens came to (S203;
+/// L222): the status its login refused it with, and the account's windows
+/// its turn reported; each null for none.
+final class TokenCheck {
+  const TokenCheck({this.refused, this.reading});
+
+  /// The status Claude's login refused the token with, as 401; null when
+  /// it took it, or the check couldn't tell.
+  final int? refused;
+
+  /// The account's windows, as its turn reported them; null for none.
+  final UsageReading? reading;
+}
+
 /// A read of an account that failed, and why, in words.
 final class AccountException implements Exception {
   const AccountException(this.message);
@@ -122,13 +136,16 @@ final class ProviderAccounts implements AccountReads {
 
   /// Claude's flags for [claudeCheck] (S203): [claudeFlags]'s, a turn of
   /// Haiku's, the cheapest model, with no tools, so it reads nothing and
-  /// runs nothing.
+  /// runs nothing, and [checkPrompt] for its whole system prompt, so it
+  /// sends little more than its question (L222).
   static const claudeCheckFlags = [
     ...claudeFlags,
     '--model',
     'haiku',
     '--tools',
     '',
+    '--system-prompt',
+    checkPrompt,
   ];
 
   /// What [checkClaudeToken] asks: a word back, and nothing else.
@@ -197,20 +214,26 @@ final class ProviderAccounts implements AccountReads {
   /// in, its result out. Its account's usage read can't tell, as it
   /// answers no windows under any token, a good one's as a bad one's.
   /// Returns the status its login refused the token with ([refusing]),
-  /// never Claude's words, which can echo the token; null when it took it,
-  /// or when the check couldn't run, as with no [claudeCheck] or a Claude
-  /// that didn't answer, logged: only a refusal tells the token is bad.
+  /// never Claude's words, which can echo the token, and the account's
+  /// windows its turn reported, read as its turn ended (L222;
+  /// [UsageReading.ofClaudeTurn]): its week, which Claude's usage read
+  /// answers none of under a token. Neither when the check couldn't run,
+  /// as with no [claudeCheck] or a Claude that didn't answer, logged: only
+  /// a refusal tells the token is bad.
   /// The token goes in the check's own environment, as
   /// `CLAUDE_CODE_OAUTH_TOKEN`, never in its command line or a log.
-  Future<int?> checkClaudeToken(String token) async {
+  Future<TokenCheck> checkClaudeToken(String token) async {
     final command = claudeCheck;
-    if (command == null) return null;
+    if (command == null) return const TokenCheck();
     try {
       return await _talk(
         command,
         'Claude',
         environment: {LaunchRecipe.credentialVariable: token},
         (talk) async {
+          final limits = talk.keep(
+            (message) => message['type'] == 'rate_limit_event',
+          );
           talk.say({
             'type': 'user',
             'message': {'role': 'user', 'content': checkPrompt},
@@ -218,17 +241,21 @@ final class ProviderAccounts implements AccountReads {
           final result = await talk.next(
             (message) => message['type'] == 'result',
           );
-          return switch (result['api_error_status']) {
-            final int status
-                when result['is_error'] == true && refusing.contains(status) =>
-              status,
-            _ => null,
-          };
+          return TokenCheck(
+            refused: switch (result['api_error_status']) {
+              final int status
+                  when result['is_error'] == true &&
+                      refusing.contains(status) =>
+                status,
+              _ => null,
+            },
+            reading: UsageReading.ofClaudeTurn(limits, _now().toUtc()),
+          );
         },
       );
     } on AccountException catch (error) {
       _log('Claude\'s token couldn\'t be checked: ${error.message}');
-      return null;
+      return const TokenCheck();
     }
   }
 
@@ -445,6 +472,10 @@ final class _Talk {
         (bool Function(Map<String, Object?>), Completer<Map<String, Object?>>)
       >[];
 
+  /// What keeps each message it says that its test holds for ([keep]).
+  final _keeping =
+      <(bool Function(Map<String, Object?>), List<Map<String, Object?>>)>[];
+
   AccountException _ended() => AccountException(
     '$_vendor ended${_exit == null ? '' : ' with $_exit'} before it answered',
   );
@@ -470,6 +501,9 @@ final class _Talk {
       return;
     }
     if (message is! Map<String, Object?>) return;
+    for (final (where, kept) in _keeping) {
+      if (where(message)) kept.add(message);
+    }
     for (final watch in [..._watching]) {
       if (!watch.$1(message)) continue;
       _watching.remove(watch);
@@ -541,6 +575,14 @@ final class _Talk {
     final message = Completer<Map<String, Object?>>();
     _watching.add((where, message));
     return message.future;
+  }
+
+  /// Every message it says from now that [where] holds for, in order, the
+  /// list growing as they come: a turn's events, which no answer ends.
+  List<Map<String, Object?>> keep(bool Function(Map<String, Object?>) where) {
+    final kept = <Map<String, Object?>>[];
+    _keeping.add((where, kept));
+    return kept;
   }
 
   /// Says [message], a line of JSON, asking no answer.

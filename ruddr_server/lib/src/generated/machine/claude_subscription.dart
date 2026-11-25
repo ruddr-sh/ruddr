@@ -11,7 +11,9 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../machine/usage_window.dart' as _iig8yivk;
 
 /// One of Claude's subscriptions other than Main (S203; subscriptions.md,
 /// One setup): its name, and the token `claude setup-token` gave as it
@@ -30,6 +32,8 @@ abstract class ClaudeSubscription
     required this.addedAt,
     required this.tokenEndsAt,
     this.removedAt,
+    this.windows,
+    this.readAt,
   });
 
   factory ClaudeSubscription({
@@ -39,6 +43,8 @@ abstract class ClaudeSubscription
     required DateTime addedAt,
     required DateTime tokenEndsAt,
     DateTime? removedAt,
+    List<_iig8yivk.UsageWindow>? windows,
+    DateTime? readAt,
   }) = _ClaudeSubscriptionImpl;
 
   factory ClaudeSubscription.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -53,6 +59,14 @@ abstract class ClaudeSubscription
       removedAt: jsonSerialization['removedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['removedAt']),
+      windows: jsonSerialization['windows'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_iig8yivk.UsageWindow>>(
+              jsonSerialization['windows'],
+            ),
+      readAt: jsonSerialization['readAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['readAt']),
     );
   }
 
@@ -81,6 +95,15 @@ abstract class ClaudeSubscription
   /// from then.
   DateTime? removedAt;
 
+  /// Its windows as its token's check read them as it was added (L222):
+  /// the week, and the five hours when the turn reported them; null when
+  /// the turn reported none. They stand until a chat on it reports newer
+  /// ones through its status line.
+  List<_iig8yivk.UsageWindow>? windows;
+
+  /// When [windows] were read; null for none.
+  DateTime? readAt;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -94,6 +117,9 @@ abstract class ClaudeSubscription
     DateTime? addedAt,
     DateTime? tokenEndsAt,
     DateTime? removedAt = const _is.$UndefinedDateTime(),
+    List<_iig8yivk.UsageWindow>? windows =
+        const _is.$UndefinedList<_iig8yivk.UsageWindow>(),
+    DateTime? readAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -105,6 +131,9 @@ abstract class ClaudeSubscription
       'addedAt': addedAt.toJson(),
       'tokenEndsAt': tokenEndsAt.toJson(),
       if (removedAt != null) 'removedAt': removedAt?.toJson(),
+      if (windows != null)
+        'windows': windows?.toJson(valueToJson: (v) => v.toJson()),
+      if (readAt != null) 'readAt': readAt?.toJson(),
     };
   }
 
@@ -151,6 +180,8 @@ class _ClaudeSubscriptionImpl extends ClaudeSubscription {
     required DateTime addedAt,
     required DateTime tokenEndsAt,
     DateTime? removedAt,
+    List<_iig8yivk.UsageWindow>? windows,
+    DateTime? readAt,
   }) : super._(
          id: id,
          name: name,
@@ -158,6 +189,8 @@ class _ClaudeSubscriptionImpl extends ClaudeSubscription {
          addedAt: addedAt,
          tokenEndsAt: tokenEndsAt,
          removedAt: removedAt,
+         windows: windows,
+         readAt: readAt,
        );
 
   /// Returns a shallow copy of this [ClaudeSubscription]
@@ -171,6 +204,9 @@ class _ClaudeSubscriptionImpl extends ClaudeSubscription {
     DateTime? addedAt,
     DateTime? tokenEndsAt,
     DateTime? removedAt = const _is.$UndefinedDateTime(),
+    List<_iig8yivk.UsageWindow>? windows =
+        const _is.$UndefinedList<_iig8yivk.UsageWindow>(),
+    DateTime? readAt = const _is.$UndefinedDateTime(),
   }) {
     return ClaudeSubscription(
       id: id is int? ? id : this.id,
@@ -181,6 +217,10 @@ class _ClaudeSubscriptionImpl extends ClaudeSubscription {
       removedAt: removedAt is _is.UndefinedSentinel
           ? this.removedAt
           : removedAt,
+      windows: windows is _is.UndefinedSentinel
+          ? this.windows?.map((e0) => e0.copyWith()).toList()
+          : windows,
+      readAt: readAt is _is.UndefinedSentinel ? this.readAt : readAt,
     );
   }
 }
@@ -216,6 +256,18 @@ class ClaudeSubscriptionUpdateTable
         table.removedAt,
         value,
       );
+
+  _is.ColumnValue<List<_iig8yivk.UsageWindow>, List<_iig8yivk.UsageWindow>>
+  windows(List<_iig8yivk.UsageWindow>? value) => _is.ColumnValue(
+    table.windows,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> readAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.readAt,
+        value,
+      );
 }
 
 class ClaudeSubscriptionTable extends _is.Table<int?> {
@@ -242,6 +294,14 @@ class ClaudeSubscriptionTable extends _is.Table<int?> {
       'removedAt',
       this,
     );
+    windows = _is.ColumnSerializable<List<_iig8yivk.UsageWindow>>(
+      'windows',
+      this,
+    );
+    readAt = _is.ColumnDateTime(
+      'readAt',
+      this,
+    );
   }
 
   late final ClaudeSubscriptionUpdateTable updateTable;
@@ -264,6 +324,15 @@ class ClaudeSubscriptionTable extends _is.Table<int?> {
   /// from then.
   late final _is.ColumnDateTime removedAt;
 
+  /// Its windows as its token's check read them as it was added (L222):
+  /// the week, and the five hours when the turn reported them; null when
+  /// the turn reported none. They stand until a chat on it reports newer
+  /// ones through its status line.
+  late final _is.ColumnSerializable<List<_iig8yivk.UsageWindow>> windows;
+
+  /// When [windows] were read; null for none.
+  late final _is.ColumnDateTime readAt;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -272,6 +341,8 @@ class ClaudeSubscriptionTable extends _is.Table<int?> {
     addedAt,
     tokenEndsAt,
     removedAt,
+    windows,
+    readAt,
   ];
 }
 

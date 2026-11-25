@@ -26,7 +26,7 @@ void main() {
           log = [];
           subscriptions = await keptSubscriptions(
             builder,
-            check: (_) async => null,
+            check: (_) async => const TokenCheck(),
             log: log,
             now: () => added,
           );
@@ -100,7 +100,7 @@ void main() {
         setUp(() async {
           subscriptions = await keptSubscriptions(
             builder,
-            check: (_) async => null,
+            check: (_) async => const TokenCheck(),
             now: () => added,
           );
           await subscriptions.add('Second', token);
@@ -187,6 +187,92 @@ void main() {
     );
 
     group(
+      'Given a check whose Claude takes every token, its turn reporting the account\'s week 64% used until Dec 1 at 06:00,',
+      () {
+        late Subscriptions subscriptions;
+        final weekEnds = DateTime.utc(2026, 12, 1, 6);
+
+        setUp(() async {
+          final accounts = ProviderAccounts(
+            claudeCheck: [
+              '/bin/sh',
+              '-c',
+              'read -r line; printf \'%s\\n\' '
+                  '\'{"type":"rate_limit_event","rate_limit_info":{"status":"allowed",'
+                  '"unifiedWindows":{"seven_day":{"utilization":0.64,'
+                  '"resetsAt":${weekEnds.millisecondsSinceEpoch ~/ 1000}}}}}\' '
+                  '\'{"type":"result","subtype":"success","is_error":false,"result":"OK"}\'',
+            ],
+            now: () => added,
+          );
+          addTearDown(accounts.close);
+          subscriptions = await keptSubscriptions(
+            builder,
+            check: accounts.checkClaudeToken,
+            now: () => added,
+          );
+        });
+
+        group('when Second is added at 08:00 with its token,', () {
+          late ClaudeSubscription second;
+
+          setUp(() async {
+            second = await subscriptions.add('Second', token);
+          });
+
+          test(
+            'then its reading is its turn\'s week, 64% used until Dec 1 at 06:00, read at 08:00.',
+            () {
+              final reading = subscriptions.addedReading(second.id!);
+
+              expect(
+                [
+                  reading?.at,
+                  [
+                    for (final window in reading?.windows ?? <UsageWindow>[])
+                      (
+                        window.kind,
+                        window.usedPercent,
+                        window.resetsAt,
+                        window.readAt,
+                      ),
+                  ],
+                ],
+                [
+                  added,
+                  [(UsageWindowKind.week, 64.0, weekEnds, added)],
+                ],
+              );
+            },
+          );
+
+          test(
+            'then the store read again, as a server starting again reads it, holds the same reading.',
+            () async {
+              final again = await keptAgain(builder);
+
+              final reading = again.addedReading(second.id!);
+
+              expect(
+                [
+                  reading?.at,
+                  [
+                    for (final window in reading?.windows ?? <UsageWindow>[])
+                      (window.kind, window.usedPercent, window.resetsAt),
+                  ],
+                ],
+                [
+                  added,
+                  [(UsageWindowKind.week, 64.0, weekEnds)],
+                ],
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
       'Given a check whose Claude refuses every token as 401, its words echoing the token it was given,',
       () {
         late Subscriptions subscriptions;
@@ -242,14 +328,4 @@ void main() {
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);
-}
-
-/// The store as a server starting again reads it from [builder]'s
-/// database, nothing cleared first.
-Future<Subscriptions> keptAgain(TestSessionBuilder builder) async {
-  final again = Subscriptions(
-    withSession: <T>(action) => action(builder.build()),
-  );
-  await again.start();
-  return again;
 }

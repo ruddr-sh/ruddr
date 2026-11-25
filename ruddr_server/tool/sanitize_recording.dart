@@ -206,6 +206,17 @@ Object? answer(Object? message, Map<String, String> asked) => switch (message) {
     },
   },
   {'method': final String method} => {'method': method},
+  // The account's windows a turn reports, as a token's check reads them
+  // (L222): each of `unifiedWindows`' five hours and week, its share used
+  // and its reset made up.
+  {
+    'type': 'rate_limit_event',
+    'rate_limit_info': {'unifiedWindows': final Map windows},
+  } =>
+    {
+      'type': 'rate_limit_event',
+      'rate_limit_info': {'unifiedWindows': _turnWindows(windows)},
+    },
   // A turn's end, as a token's check reads it (S203): whether it failed,
   // and on what; Claude's words for a failure, which are its own, and
   // made up for an answer, which is the model's.
@@ -279,6 +290,36 @@ Object? _claudeLimits(Object? limits) {
         ],
         final other => _likeIt(other),
       },
+  };
+}
+
+/// The windows a turn of Claude's reports in its `rate_limit_event`, their
+/// figures and times made up, each of its own kind, and only those it
+/// holds: the five hours' and the week's, each with its `utilization`, a
+/// share of 1, and its `resetsAt`, in epoch seconds.
+Map<String, Object?> _turnWindows(Map windows) {
+  Object? window(Object? value) {
+    if (value is! Map) return _likeIt(value);
+    final next = _nextWindow();
+    return {
+      if (value.containsKey('utilization'))
+        'utilization': _likeIt(
+          value['utilization'],
+          number: next.used / 100,
+          text: '${next.used / 100}',
+        ),
+      if (value.containsKey('resetsAt'))
+        'resetsAt': _likeIt(
+          value['resetsAt'],
+          number: next.resetsAt,
+          text: _iso(next.resetsAt),
+        ),
+    };
+  }
+
+  return {
+    for (final key in const ['five_hour', 'seven_day'])
+      if (windows.containsKey(key)) key: window(windows[key]),
   };
 }
 

@@ -23,3 +23,10 @@ fields:
   ### When you removed it; null while it's kept. Its name is free again
   ### from then.
   removedAt: DateTime?
+  ### Its windows as its token's check read them as it was added (L222):
+  ### the week, and the five hours when the turn reported them; null when
+  ### the turn reported none. They stand until a chat on it reports newer
+  ### ones through its status line.
+  windows: List<UsageWindow>?
+  ### When [windows] were read; null for none.
+  readAt: DateTime?

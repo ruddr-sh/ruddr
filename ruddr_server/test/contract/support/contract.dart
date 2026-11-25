@@ -509,6 +509,52 @@ void contract(Kit kit) {
         skip: kit.skipOf('subscriptions'),
       );
 
+      test(
+        'Given the agent\'s recorded check of a token its login takes, played only in a process given that token, '
+        'when Ruddr adds a subscription with that token, '
+        'then it keeps each window the turn reported as its reading, with its use, its reset, its length and its kind.',
+        () async {
+          const token = 'a-token-its-login-takes';
+          final accounts = ProviderAccounts(
+            claudeCheck: player.programUnder(
+              'usage/token_taken.jsonl',
+              variable: LaunchRecipe.credentialVariable,
+              value: token,
+            ),
+          );
+          addTearDown(accounts.close);
+          final subscriptions = await keptSubscriptions(
+            builder,
+            check: accounts.checkClaudeToken,
+          );
+          final reported = turnAnswered(kit.lines('usage/token_taken.jsonl'));
+
+          final added = await subscriptions.add('Other', token);
+
+          expect(
+            [
+              for (final window
+                  in subscriptions.addedReading(added.id!)?.windows ??
+                      const <UsageWindow>[])
+                (
+                  window.usedPercent,
+                  window.resetsAt,
+                  window.minutes,
+                  window.kind?.name,
+                ),
+            ],
+            allOf(
+              equals([
+                for (final window in reported)
+                  (window.used, window.resetsAt, window.minutes, window.kind),
+              ]),
+              isNotEmpty,
+            ),
+          );
+        },
+        skip: kit.skipOf('subscriptions'),
+      );
+
       group(
         'Given a chat of the agent launched and its first turn played, whose agent answers each command its recorded pick typed with what it recorded then,',
         () {

@@ -143,6 +143,7 @@ Future<List<String>> intoKit(
     ('usage_logged_in', 'usage/logged_in.jsonl'),
     ('usage_logged_out', 'usage/logged_out.jsonl'),
     ('usage_token_refused', 'usage/token_refused.jsonl'),
+    ('usage_token_taken', 'usage/token_taken.jsonl'),
     ('models', 'models.jsonl'),
   ]) {
     final file = File('$raw/accounts/$from.jsonl');

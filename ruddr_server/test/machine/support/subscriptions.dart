@@ -1,4 +1,6 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/provider_accounts.dart'
+    show TokenCheck;
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
@@ -12,7 +14,7 @@ import '../../integration/test_tools/serverpod_test_tools.dart';
 /// group that started it.
 Future<Subscriptions> keptSubscriptions(
   TestSessionBuilder builder, {
-  Future<int?> Function(String token)? check,
+  Future<TokenCheck> Function(String token)? check,
   List<String>? log,
   DateTime Function()? now,
 }) async {
@@ -32,4 +34,22 @@ Future<Subscriptions> keptSubscriptions(
   await subscriptions.start();
   addTearDown(subscriptions.close);
   return subscriptions;
+}
+
+/// The store as a server starting again reads it from [builder]'s
+/// database, nothing cleared first, each token added from now checked by
+/// [check], none when not given. Closed after the test or group that
+/// started it.
+Future<Subscriptions> keptAgain(
+  TestSessionBuilder builder, {
+  Future<TokenCheck> Function(String token)? check,
+}) async {
+  final again = Subscriptions(
+    withSession: <T>(Future<T> Function(Session session) action) =>
+        action(builder.build()),
+    check: check,
+  );
+  await again.start();
+  addTearDown(again.close);
+  return again;
 }

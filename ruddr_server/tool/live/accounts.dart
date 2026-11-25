@@ -77,6 +77,7 @@ Future<void> recordAccounts(
     note('${agent.name}: its models list');
     if (LaunchRecipe.takesCredential(agent.kind)) {
       await recordTokenRefused(agent, out, cli: cli, note: note);
+      await recordTokenTaken(agent, out, cli: cli, note: note);
     }
   } finally {
     await empty.delete(recursive: true);
@@ -98,21 +99,63 @@ Future<void> recordTokenRefused(
   String out, {
   required String cli,
   void Function(String line) note = print,
+}) => _recordCheck(
+  agent,
+  out,
+  'usage_token_refused',
+  clean({LaunchRecipe.credentialVariable: refusedToken}),
+  cli: cli,
+  note: note,
+);
+
+/// Records [agent]'s check of a token its login takes into [out], as
+/// [recordTokenRefused] records one it refuses (L222): the stored login
+/// stands for the token, which the clean environment ([clean]) drops, so
+/// no token of the owner's is ever handed to it; its turn reports the
+/// account's windows as one under a token reports that account's.
+Future<void> recordTokenTaken(
+  LiveAgent agent,
+  String out, {
+  required String cli,
+  void Function(String line) note = print,
+}) => _recordCheck(
+  agent,
+  out,
+  'usage_token_taken',
+  clean(),
+  cli: cli,
+  note: note,
+);
+
+/// Records [agent]'s check of a token into [out]'s [name], run by [cli]
+/// through [through], as the server checks a subscription's token as it's
+/// added ([ProviderAccounts.checkClaudeToken]): one turn of its cheapest
+/// model.
+Future<void> _recordCheck(
+  LiveAgent agent,
+  String out,
+  String name,
+  List<String> through, {
+  required String cli,
+  required void Function(String line) note,
 }) async {
   await Directory(out).create(recursive: true);
   final accounts = ProviderAccounts(
     claudeCheck: [
-      ...clean({LaunchRecipe.credentialVariable: refusedToken}),
+      ...through,
       Platform.resolvedExecutable,
       '${Directory.current.path}/tool/live/record_process.dart',
-      '$out/usage_token_refused.jsonl',
+      '$out/$name.jsonl',
       cli,
       ...ProviderAccounts.claudeCheckFlags,
     ],
   );
   try {
-    final refused = await accounts.checkClaudeToken(refusedToken);
-    note('${agent.name}: a token refused, ${refused ?? 'taken'}');
+    final checked = await accounts.checkClaudeToken(refusedToken);
+    note(
+      '${agent.name}: $name, ${checked.refused ?? 'taken'}, '
+      '${checked.reading?.windows.length ?? 0} windows',
+    );
   } finally {
     await accounts.close();
   }

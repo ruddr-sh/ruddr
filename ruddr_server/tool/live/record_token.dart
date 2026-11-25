@@ -1,12 +1,13 @@
-// Records one recording of a live run's alone (S203): Claude's check of a
-// token its login refuses (accounts.dart, recordTokenRefused), sanitized
-// as the live run sanitizes every recording (into_kit.dart, hidesOf), into
-// Claude's kit, stamped by the installed CLI's version and its SHA-256 as
-// the live run stamps its own. A run of one turn of Haiku's that fails,
-// for a kit that predates the recording, which a full live run makes
-// again with the others.
+// Records one recording of a live run's alone: Claude's check of a token
+// its login refuses (S203; accounts.dart, recordTokenRefused), or of one it
+// takes, whose turn reports the account's windows (L222;
+// recordTokenTaken), sanitized as the live run sanitizes every recording
+// (into_kit.dart, hidesOf), into Claude's kit, stamped by the installed
+// CLI's version and its SHA-256 as the live run stamps its own. A run of
+// one turn of Haiku's, for a kit that predates the recording, which a full
+// live run makes again with the others.
 //
-//   dart run tool/live/record_token_refused.dart
+//   dart run tool/live/record_token.dart refused|taken
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
@@ -17,7 +18,17 @@ import 'accounts.dart';
 import 'agents.dart';
 import 'into_kit.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
+  final record = switch (args) {
+    ['refused'] => recordTokenRefused,
+    ['taken'] => recordTokenTaken,
+    _ => null,
+  };
+  if (record == null) {
+    stderr.writeln('usage: dart run tool/live/record_token.dart refused|taken');
+    exitCode = 64;
+    return;
+  }
   final kit = Kit.named('claude');
   final home = Platform.environment['HOME']!;
   final cli =
@@ -29,7 +40,7 @@ Future<void> main() async {
   final scratch = await Directory.systemTemp.createTemp('ruddr-live-token.');
   try {
     final raw = '${scratch.path}/raw';
-    await recordTokenRefused(LiveAgent.claude, '$raw/accounts', cli: cli);
+    await record(LiveAgent.claude, '$raw/accounts', cli: cli);
     final run = '${scratch.path}/run';
     final written = await intoKit(
       kit.kind,
@@ -37,7 +48,7 @@ Future<void> main() async {
       run,
       hidesOf(home, raw, const {}),
     );
-    const path = 'usage/token_refused.jsonl';
+    final path = 'usage/token_${args.single}.jsonl';
     if (!written.contains(path)) {
       throw StateError('the run recorded no $path');
     }

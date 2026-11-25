@@ -1106,9 +1106,9 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ip6ybbfe.FilesMatch>>,
           _is.getType<List<_i281yib3.FilesEntry>>,
           _is.getType<List<_i281yib3.FilesEntry>?>,
-          _is.getType<List<_i6czu3bj.ProjectDisk>>,
           _is.getType<List<_i8oxjd3o.UsageWindow>>,
           _is.getType<List<_i8oxjd3o.UsageWindow>?>,
+          _is.getType<List<_i6czu3bj.ProjectDisk>>,
           _is.getType<List<_inj1xnrb.ProviderReading>>,
           _is.getType<List<_inj1xnrb.ProviderReading>?>,
           _is.getType<List<_i2lzizib.MachineGap>>,
@@ -2545,6 +2545,18 @@ class Protocol extends _is.DatabaseSerializationManager
         ),
         _isp.ColumnDefinition(
           name: 'removedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'windows',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<protocol:UsageWindow>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'readAt',
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: true,
           dartType: 'DateTime?',
@@ -6993,12 +7005,6 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
-    if (t == List<_i6czu3bj.ProjectDisk>) {
-      return (data as List)
-              .map((e) => deserialize<_i6czu3bj.ProjectDisk>(e))
-              .toList()
-          as T;
-    }
     if (t == List<_i8oxjd3o.UsageWindow>) {
       return (data as List)
               .map((e) => deserialize<_i8oxjd3o.UsageWindow>(e))
@@ -7011,6 +7017,12 @@ class Protocol extends _is.DatabaseSerializationManager
                     .map((e) => deserialize<_i8oxjd3o.UsageWindow>(e))
                     .toList()
               : null)
+          as T;
+    }
+    if (t == List<_i6czu3bj.ProjectDisk>) {
+      return (data as List)
+              .map((e) => deserialize<_i6czu3bj.ProjectDisk>(e))
+              .toList()
           as T;
     }
     if (t == List<_inj1xnrb.ProviderReading>) {

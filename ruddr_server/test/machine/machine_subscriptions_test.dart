@@ -1,5 +1,8 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/provider_accounts.dart'
+    show TokenCheck;
 import 'package:ruddr_server/src/machine/subscriptions.dart';
+import 'package:ruddr_server/src/machine/usage_reading.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -185,7 +188,146 @@ void main() {
       );
 
       group(
-        'Given Main\'s account reading its week all used until Nov 27, and Second, which no chat ran on yet,',
+        'Given Second, added at 08:00 as its check\'s turn reported its week 64% used until Dec 1, which no chat ran on, and the server started again since, its check counting each turn,',
+        () {
+          late MachineWorld world;
+          late List<String> turns;
+
+          setUpAll(() async {
+            final subscriptions = await keptSubscriptions(
+              builder,
+              check: (_) async => TokenCheck(
+                reading: UsageReading(added, [
+                  weekWindow(
+                    used: 64,
+                    resetsAt: DateTime.utc(2026, 12, 1),
+                  ).copyWith(vendor: AgentKind.claude, readAt: added),
+                ]),
+              ),
+              now: () => added,
+            );
+            await subscriptions.add('Second', 'second-token');
+            turns = [];
+            final again = await keptAgain(
+              builder,
+              check: (token) async {
+                turns.add(token);
+                return const TokenCheck();
+              },
+            );
+            world = await MachineWorld.start(
+              now: () => now,
+              subscriptions: again,
+            );
+          });
+
+          group('when the app watches the machine as Providers opens,', () {
+            late Machine machine;
+
+            setUpAll(() async {
+              final events = world.watching();
+              await world.machine.readProviders();
+              await until(
+                () => claudeIn(events.last.machine!).last.readAt != null,
+                what: 'Second\'s windows',
+              );
+              machine = events.last.machine!;
+            });
+
+            test(
+              'then Second\'s windows are its check\'s week, 64% used, read at 08:00.',
+              () {
+                final second = claudeIn(machine).last;
+
+                expect(
+                  [windowsOf(second), second.readAt],
+                  [
+                    [(UsageWindowKind.week, 64.0, added)],
+                    added,
+                  ],
+                );
+              },
+            );
+
+            test('then no check\'s turn ran again.', () {
+              expect(turns, isEmpty);
+            });
+          });
+        },
+      );
+
+      group(
+        'Given Second, added at 08:00 as its check\'s turn reported its week 64% used until Dec 1, and a chat on it since, whose status line labelled its week 30% at 08:59,',
+        () {
+          late MachineWorld world;
+
+          setUpAll(() async {
+            final subscriptions = await keptSubscriptions(
+              builder,
+              check: (_) async => TokenCheck(
+                reading: UsageReading(added, [
+                  weekWindow(
+                    used: 64,
+                    resetsAt: DateTime.utc(2026, 12, 1),
+                  ).copyWith(vendor: AgentKind.claude, readAt: added),
+                ]),
+              ),
+              now: () => added,
+            );
+            final second = await subscriptions.add('Second', 'second-token');
+            world = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+            );
+            final onSecond = await world.agent(
+              AgentKind.claude,
+              chatId: 2,
+              subscription: second.id,
+            );
+            world.limits(onSecond, {
+              'at': secondsOf(DateTime.utc(2026, 11, 25, 8, 59)),
+              'seven_day': {
+                'used_percentage': 30,
+                'resets_at': secondsOf(DateTime.utc(2026, 12, 1)),
+              },
+            });
+          });
+
+          test(
+            'when the app watches the machine as Providers opens, '
+            'then Second\'s windows are its chat\'s, its week 30% used, read at 08:59.',
+            () async {
+              final events = world.watching();
+              await world.machine.readProviders();
+              await until(
+                () =>
+                    claudeIn(events.last.machine!).last.readAt ==
+                    DateTime.utc(2026, 11, 25, 8, 59),
+                what: 'Second\'s chat\'s windows',
+              );
+
+              final second = claudeIn(events.last.machine!).last;
+
+              expect(
+                [windowsOf(second), second.readAt],
+                [
+                  [
+                    (
+                      UsageWindowKind.week,
+                      30.0,
+                      DateTime.utc(2026, 11, 25, 8, 59),
+                    ),
+                  ],
+                  DateTime.utc(2026, 11, 25, 8, 59),
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main\'s account reading its week all used until Nov 27, and Second, added with no Claude to check its token and read its week, which no chat ran on yet,',
         () {
           late MachineWorld world;
 

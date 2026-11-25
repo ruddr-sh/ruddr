@@ -160,6 +160,48 @@ final class UsageReading {
     return windows.isEmpty ? null : UsageReading(at, windows);
   }
 
+  /// Claude's windows from a turn's [events], its `rate_limit_event`s, read
+  /// at [at] (L222): each `rate_limit_info.unifiedWindows`' `five_hour` and
+  /// `seven_day`, with their `utilization`, a share of 1 used, and
+  /// `resetsAt` in epoch seconds, the later event's where two give one.
+  /// Null when none gives either.
+  static UsageReading? ofClaudeTurn(
+    List<Map<String, Object?>> events,
+    DateTime at,
+  ) {
+    final latest = <String, Map<Object?, Object?>>{};
+    for (final event in events) {
+      if (event case {
+        'type': 'rate_limit_event',
+        'rate_limit_info': {'unifiedWindows': final Map windows},
+      }) {
+        for (final key in const ['five_hour', 'seven_day']) {
+          if (windows[key] case final Map window) latest[key] = window;
+        }
+      }
+    }
+    UsageWindow? window(String key, UsageWindowKind kind, int minutes) {
+      final used = latest[key]?['utilization'];
+      if (used is! num) return null;
+      return UsageWindow(
+        vendor: AgentKind.claude,
+        kind: kind,
+        // A share of 1, in percent to the hundredth: 0.64 reads 64, never
+        // 64.00000000000001.
+        usedPercent: (used * 10000).round() / 100,
+        resetsAt: epoch(latest[key]?['resetsAt']),
+        minutes: minutes,
+        readAt: at,
+      );
+    }
+
+    final windows = [
+      ?window('five_hour', UsageWindowKind.fiveHours, fiveHours),
+      ?window('seven_day', UsageWindowKind.week, week),
+    ];
+    return windows.isEmpty ? null : UsageReading(at, windows);
+  }
+
   /// Codex's windows from its account, read at [at]: the answer to its app
   /// server's `account/rateLimits/read`, `rateLimits.primary` and
   /// `secondary` with their `usedPercent`, `windowDurationMins` and

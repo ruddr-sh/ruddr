@@ -211,4 +211,44 @@ void main() {
       );
     },
   );
+
+  test(
+    'Given a token\'s check\'s turn reporting the account\'s week 64% used until a reset, its status allowed and its overage, in a rate_limit_event (L222), '
+    'when it is sanitized, '
+    'then it keeps the week alone, its share made up as the first window\'s figure and its reset as the first window\'s, both numbers.',
+    () {
+      final sanitized = sanitizer.conversation(
+        jsonEncode({
+          'out': jsonEncode({
+            'type': 'rate_limit_event',
+            'rate_limit_info': {
+              'status': 'allowed',
+              'rateLimitType': 'seven_day',
+              'overageStatus': 'rejected',
+              'unifiedWindows': {
+                'seven_day': {'utilization': 0.64, 'resetsAt': 1796047200},
+              },
+            },
+            'session_id': '0f1e',
+          }),
+        }),
+        const {},
+      );
+
+      expect(
+        jsonDecode((jsonDecode(sanitized) as Map)['out'] as String),
+        {
+          'type': 'rate_limit_event',
+          'rate_limit_info': {
+            'unifiedWindows': {
+              'seven_day': {
+                'utilization': sanitizer.madeUpUsed / 100,
+                'resetsAt': sanitizer.madeUpResetEpoch,
+              },
+            },
+          },
+        },
+      );
+    },
+  );
 }
