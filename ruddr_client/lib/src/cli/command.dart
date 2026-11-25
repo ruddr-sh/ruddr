@@ -85,17 +85,25 @@ final class CliContext {
   }
 }
 
+/// What the line of a command that puts something on the owner's screen
+/// ends with, there in the agent's context as it writes its last message
+/// (quiet.md, *Kept by Ruddr, not by an agent's memory*; L224).
+const onTheirScreen = " · on their screen now: don't retell it";
+
 abstract class RuddrFamily extends BetterCommand<OptionDefinition, int> {
   RuddrFamily(this.context);
 
   final CliContext context;
 
+  /// Adds the action [name]; with [shown], one whose line, once it goes
+  /// through, ends with [onTheirScreen].
   void action(
     String name,
     ArgumentShape shape,
     Future<String> Function(Client, String, CliArguments) request, {
     bool hidden = false,
     bool sending = false,
+    bool shown = false,
     Duration? Function(CliArguments)? timeout,
   }) {
     addSubcommand(
@@ -103,7 +111,10 @@ abstract class RuddrFamily extends BetterCommand<OptionDefinition, int> {
         name,
         context,
         shape,
-        request,
+        shown
+            ? (client, token, args) async =>
+                  '${await request(client, token, args)}$onTheirScreen'
+            : request,
         hidden: hidden,
         sending: sending,
         timeout: timeout,

@@ -1125,7 +1125,8 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "shell/p8 · not blocking · v1\n",
+        "out":
+            "shell/p8 · not blocking · v1 · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {
@@ -1204,7 +1205,8 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "shell/p8 · waiting · v1\n",
+        "out":
+            "shell/p8 · waiting · v1 · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {
@@ -1283,7 +1285,8 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "shell/p8 · not blocking · v1\n",
+        "out":
+            "shell/p8 · not blocking · v1 · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {
@@ -1375,7 +1378,8 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "shell/p8 · waiting · v1\n",
+        "out":
+            "shell/p8 · waiting · v1 · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {
@@ -1466,7 +1470,8 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "shell/c2 · not blocking\n",
+        "out":
+            "shell/c2 · not blocking · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {
@@ -1550,7 +1555,7 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "shell/c2 · waiting\n",
+        "out": "shell/c2 · waiting · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {
@@ -2501,7 +2506,7 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "team · v2\n",
+        "out": "team · v2 · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {
@@ -2552,7 +2557,8 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "team · v2 · resolved n3 n5 · opened p9\n",
+        "out":
+            "team · v2 · resolved n3 n5 · opened p9 · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {
@@ -2775,7 +2781,7 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "now · v1\n",
+        "out": "now · v1 · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {
@@ -2849,7 +2855,7 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "s24 · v2\n",
+        "out": "s24 · v2 · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {
@@ -2923,7 +2929,7 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "s24 · v3\n",
+        "out": "s24 · v3 · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {
@@ -5392,7 +5398,7 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "s24 · v1\n",
+        "out": "s24 · v1 · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {

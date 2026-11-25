@@ -18,6 +18,7 @@ final class StateCommand extends RuddrFamily {
         args.names('who'),
         await context.piped(),
       ),
+      shown: true,
     );
     action(
       'item',

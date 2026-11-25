@@ -41,7 +41,8 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "layout/p1 · waiting · v1\n",
+        "out":
+            "layout/p1 · waiting · v1 · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {
@@ -87,7 +88,8 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "layout/p1 · waiting · v1\n",
+        "out":
+            "layout/p1 · waiting · v1 · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {
@@ -133,7 +135,8 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "layout/p1 · waiting · v1\n",
+        "out":
+            "layout/p1 · waiting · v1 · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {
@@ -169,7 +172,7 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "review · v1\n",
+        "out": "review · v1 · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {
@@ -209,7 +212,7 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "review · v1\n",
+        "out": "review · v1 · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {
@@ -249,7 +252,7 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "review · v1\n",
+        "out": "review · v1 · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {
@@ -289,7 +292,7 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "review · v1\n",
+        "out": "review · v1 · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {
@@ -320,7 +323,7 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "layout · v2\n",
+        "out": "layout · v2 · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {
@@ -349,7 +352,7 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "layout · v2\n",
+        "out": "layout · v2 · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {
@@ -378,7 +381,7 @@ void main() {
 
       expect(result, {
         "code": 0,
-        "out": "layout · v2\n",
+        "out": "layout · v2 · on their screen now: don't retell it\n",
         "err": "",
         "requests": [
           {

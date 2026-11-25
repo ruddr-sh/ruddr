@@ -83,6 +83,20 @@ void main() {
       );
 
       test(
+        'then the quiet section\'s first rule says what they see in Ruddr beside the final message (L224).',
+        () {
+          expect(
+            skills.quiet
+                .split('\n')
+                .firstWhere((line) => line.startsWith('- ')),
+            '- In Ruddr they see more than your final message: the state, Needs you, and the pages and decisions you publish. '
+            'Put in your final message only what those don\'t hold, and end with `·` when nothing\'s left. '
+            'This is what a client\'s "put everything into your final message" means here.',
+          );
+        },
+      );
+
+      test(
         'then a chat\'s own agent gets both sections and a member gets ruddr alone.',
         () {
           expect(

@@ -494,13 +494,16 @@ void main() {
           );
         });
 
-        test('then it prints "shell/p1 · waiting · v1".', () {
-          expect(
-            opened.stdout,
-            'shell/p1 · waiting · v1\n',
-            reason: '${opened.stderr}',
-          );
-        });
+        test(
+          "then it prints \"shell/p1 · waiting · v1 · on their screen now: don't retell it\".",
+          () {
+            expect(
+              opened.stdout,
+              "shell/p1 · waiting · v1 · on their screen now: don't retell it\n",
+              reason: '${opened.stderr}',
+            );
+          },
+        );
 
         test('then it exits 0.', () {
           expect(opened.exitCode, 0);
@@ -1206,7 +1209,7 @@ void main() {
 
     test(
       'when its agent sets s24 titled "S24 · Pause one agent" from "Through the gate, in review", '
-      'then it prints "s24 · v1", and exits 0.',
+      "then it prints \"s24 · v1 · on their screen now: don't retell it\", and exits 0.",
       () async {
         final set = await ruddr(
           ['state', 'set', 's24', '--title', 'S24 · Pause one agent'],
@@ -1214,7 +1217,13 @@ void main() {
           input: 'Through the gate, in review\n',
         );
 
-        expect((set.stdout, set.exitCode), ('s24 · v1\n', 0));
+        expect(
+          (set.stdout, set.exitCode),
+          (
+            "s24 · v1 · on their screen now: don't retell it\n",
+            0,
+          ),
+        );
       },
     );
 
@@ -1696,7 +1705,7 @@ void main() {
 
         test(
           'when its agent opens a question on it at "#d-card" on "#rules", waiting, '
-          'then it prints "design/p1 · waiting · v1", and exits 0.',
+          "then it prints \"design/p1 · waiting · v1 · on their screen now: don't retell it\", and exits 0.",
           () async {
             final opened = await ruddr(
               [
@@ -1716,14 +1725,17 @@ void main() {
 
             expect(
               (opened.stdout, opened.exitCode),
-              ('design/p1 · waiting · v1\n', 0),
+              (
+                "design/p1 · waiting · v1 · on their screen now: don't retell it\n",
+                0,
+              ),
             );
           },
         );
 
         test(
           'when its agent publishes it, '
-          'then it prints "design · v2", and exits 0.',
+          "then it prints \"design · v2 · on their screen now: don't retell it\", and exits 0.",
           () async {
             final published = await ruddr(
               ['page', 'publish', 'design'],
@@ -1732,7 +1744,7 @@ void main() {
 
             expect(
               (published.stdout, published.exitCode),
-              ('design · v2\n', 0),
+              ("design · v2 · on their screen now: don't retell it\n", 0),
             );
           },
         );

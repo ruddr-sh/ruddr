@@ -61,6 +61,7 @@ final class PageCommand extends RuddrFamily {
           fromNote: args.value('from'),
         ),
       },
+      shown: true,
     );
     action(
       'drop',

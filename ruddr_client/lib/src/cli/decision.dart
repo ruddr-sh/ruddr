@@ -44,6 +44,7 @@ final class DecisionCommand extends RuddrFamily {
         fromNote: args.value('from'),
         checkAnswer: args.value('answer'),
       ),
+      shown: true,
     );
     action(
       'show',

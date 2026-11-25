@@ -236,8 +236,11 @@ final class LaunchRecipe {
   /// out again, its line in the CLI's skill and its rule in the members'
   /// (S175; rollback/p1 A), which changes both kinds' launches, forward,
   /// never back to 24's: an agent launched under 25 drops the line and the
-  /// rule, which a coordinator alone now has a use for.
-  static const version = 26;
+  /// rule, which a coordinator alone now has a use for; 27 the quiet
+  /// skill's first rule, what they see in Ruddr beside the final message
+  /// (L224; quiet.md, *Kept by Ruddr, not by an agent's memory*), which
+  /// changes Claude's launch alone, as 4, 9 and 14 did.
+  static const version = 27;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 26, the
@@ -245,7 +248,8 @@ final class LaunchRecipe {
   /// (S165), 22 for their sends (L161) and 18 for their `ruddr unit` verbs
   /// (S107): 4 to 17, 21, 23 and 24 changed only Claude's plugins and
   /// settings, and Codex's taught copy of the skills follows their hash
-  /// (S45) with no relaunch. Claude's is 26, the CLI's skill without its
+  /// (S45) with no relaunch, as 27 does. Claude's is 27, the quiet skill's
+  /// first rule (L224), 26 the CLI's skill without its
   /// own compaction (S175), as 25 was with it (S165), 24 its ask to be
   /// woken (S157), 23 the skill a core (S122) and 21 a review's
   /// calls (S115): 18's and 22's `--file` only add a
@@ -254,7 +258,7 @@ final class LaunchRecipe {
   /// that need them (S110, L131b).
   static int latestFor(AgentKind kind) => switch (kind) {
     AgentKind.codex => 26,
-    AgentKind.claude || AgentKind.unknown => 26,
+    AgentKind.claude || AgentKind.unknown => 27,
   };
 
   /// The label that carries the version an agent was launched under.

@@ -60,7 +60,8 @@ void main() {
 
           expect(result, {
             "code": 0,
-            "out": "picker · v2 · resolved n3 · opened p1\n",
+            "out":
+                "picker · v2 · resolved n3 · opened p1 · on their screen now: don't retell it\n",
             "err": "",
             "requests": [
               {
@@ -127,7 +128,8 @@ void main() {
 
           expect(result, {
             "code": 0,
-            "out": "picker · v2 · resolved n3 n5 · opened p1\n",
+            "out":
+                "picker · v2 · resolved n3 n5 · opened p1 · on their screen now: don't retell it\n",
             "err": "",
             "requests": [
               {

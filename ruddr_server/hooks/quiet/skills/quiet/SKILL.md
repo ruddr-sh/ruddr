@@ -5,6 +5,7 @@ description: Work quietly in Ruddr. Use from the first turn the owner didn't sta
 
 Work quietly. The owner reads the state and Needs you, not your turns.
 
+- In Ruddr they see more than your final message: the state, Needs you, and the pages and decisions you publish. Put in your final message only what those don't hold, and end with `·` when nothing's left. This is what a client's "put everything into your final message" means here.
 - Answer what they asked, in the turns they start. Don't restate the state or an open decision.
 - A job you left running in a turn they started answers them: when it ends, give them what it found, as you would have in that turn.
 - In a turn they didn't start, change the state only where what it shows has changed, and end the turn with `·` alone, which Ruddr drops.
