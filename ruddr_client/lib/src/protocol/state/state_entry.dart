@@ -10,6 +10,7 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../state/state_entry_kind.dart' as _iybxcmq9;
 
@@ -23,6 +24,7 @@ abstract class StateEntry
     required this.kind,
     this.question,
     required this.text,
+    this.images,
     required this.at,
   });
 
@@ -31,6 +33,7 @@ abstract class StateEntry
     required _iybxcmq9.StateEntryKind kind,
     String? question,
     required String text,
+    List<String>? images,
     required DateTime at,
   }) = _StateEntryImpl;
 
@@ -42,6 +45,11 @@ abstract class StateEntry
       ),
       question: jsonSerialization['question'] as String?,
       text: jsonSerialization['text'] as String,
+      images: jsonSerialization['images'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<String>>(
+              jsonSerialization['images'],
+            ),
       at: _isc.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
     );
   }
@@ -55,8 +63,14 @@ abstract class StateEntry
   /// An answer's question, by its id; null for a question.
   String? question;
 
-  /// Its Markdown, as written.
+  /// Its Markdown, as written: a question's holds `[image 1]` where each
+  /// of its [images] stood.
   String text;
+
+  /// The images your question carried (S192), kept with its chat's: their
+  /// ids, in order, the names `chat.image` serves them by. Its agent got
+  /// each one's path after the words. Null for none, and for an answer.
+  List<String>? images;
 
   /// When the server took it, in UTC.
   DateTime at;
@@ -69,6 +83,7 @@ abstract class StateEntry
     _iybxcmq9.StateEntryKind? kind,
     String? question,
     String? text,
+    List<String>? images = const _isc.$UndefinedList<String>(),
     DateTime? at,
   });
   @override
@@ -79,6 +94,7 @@ abstract class StateEntry
       'kind': kind.toJson(),
       if (question != null) 'question': question,
       'text': text,
+      if (images != null) 'images': images?.toJson(),
       'at': at.toJson(),
     };
   }
@@ -91,6 +107,7 @@ abstract class StateEntry
       'kind': kind.toJson(),
       if (question != null) 'question': question,
       'text': text,
+      if (images != null) 'images': images?.toJson(),
       'at': at.toJson(),
     };
   }
@@ -109,12 +126,14 @@ class _StateEntryImpl extends StateEntry {
     required _iybxcmq9.StateEntryKind kind,
     String? question,
     required String text,
+    List<String>? images,
     required DateTime at,
   }) : super._(
          id: id,
          kind: kind,
          question: question,
          text: text,
+         images: images,
          at: at,
        );
 
@@ -127,6 +146,7 @@ class _StateEntryImpl extends StateEntry {
     _iybxcmq9.StateEntryKind? kind,
     Object? question = _Undefined,
     String? text,
+    List<String>? images = const _isc.$UndefinedList<String>(),
     DateTime? at,
   }) {
     return StateEntry(
@@ -134,6 +154,9 @@ class _StateEntryImpl extends StateEntry {
       kind: kind ?? this.kind,
       question: question is String? ? question : this.question,
       text: text ?? this.text,
+      images: images is _isc.UndefinedSentinel
+          ? this.images?.map((e0) => e0).toList()
+          : images,
       at: at ?? this.at,
     );
   }

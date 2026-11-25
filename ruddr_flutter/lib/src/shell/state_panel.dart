@@ -24,6 +24,7 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
 import 'composer.dart' show BoxLook, BoxSend, MessageBox;
+import '../model/thread.dart' show YourMessage;
 import 'decision_card.dart' show openDecisionFromChat;
 import 'list_groups.dart' show FoldHead;
 import 'message_text.dart';
@@ -33,6 +34,7 @@ import 'queue_link.dart';
 import 'state_strip.dart';
 import 'state_today.dart';
 import 'team.dart';
+import 'thread_view.dart' show MessageWords;
 import 'time.dart';
 import '../widgets/unselected.dart';
 import 'read_selection.dart';
@@ -1358,8 +1360,25 @@ class _Entry extends StatelessWidget {
                 fontSize: FontSizes.s,
                 color: yours ? palette.ink : palette.ink2,
               ),
-              // As wide as its words are, as your messages' are.
-              child: IntrinsicWidth(child: MessageText(entry.text)),
+              // As wide as its words are, as your messages' are, your
+              // images under your words, as your bubble draws them
+              // (S192; AGENTS.md, Code: one core).
+              child: IntrinsicWidth(
+                child: yours
+                    ? MessageWords(
+                        chat: chat.id,
+                        blocks: [
+                          YourMessage(
+                            id: entry.id,
+                            at: entry.at,
+                            text: entry.text,
+                            images: entry.images,
+                          ),
+                        ],
+                        onPage: false,
+                      )
+                    : MessageText(entry.text),
+              ),
             ),
           ),
         ),
@@ -1397,15 +1416,14 @@ class _Ask extends HookConsumerWidget {
           MessageBox(
             draft: ('ask', chat, block.id),
             look: BoxLook.card.at(FontSizes.s),
-            takesImages: false,
             send: BoxSend.whileWritten,
             growsUp: false,
             hint: 'Ask about ${block.title ?? block.name}…',
-            onSend: (words, _) async {
+            onSend: (words, images) async {
               refusal.value = null;
               await ref
                   .read(backendProvider)
-                  .askState(chat, block.id, words.trim());
+                  .askState(chat, block.id, words.trim(), images: images);
             },
             onNotSent: (reason) {
               if (context.mounted) refusal.value = reason;

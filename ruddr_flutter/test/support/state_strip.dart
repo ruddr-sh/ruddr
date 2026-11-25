@@ -29,6 +29,7 @@ Future<void> showRound2(
   FakeBackend backend, {
   DateTime? at,
   Size window = desktopDrawing,
+  List<Override> overrides = const [],
 }) async {
   setDesktopDrawingSize(tester);
   tester.view.physicalSize = window;
@@ -37,6 +38,7 @@ Future<void> showRound2(
     backend: backend,
     frame: FakeFrame(),
     clock: drawingClock(at ?? QuietPage.restAt),
+    overrides: overrides,
   );
   await readDecisions(tester);
   await showChat(tester, QuietPage.round2.id);

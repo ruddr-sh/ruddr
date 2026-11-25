@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/thread.dart' show YourImage;
 import 'package:ruddr_flutter/src/shell/decision_card.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart';
@@ -61,6 +62,7 @@ class HeldAnswersBackend extends FakeBackend {
     required int version,
     required List<String> options,
     String? note,
+    List<YourImage> images = const [],
     bool withNotes = false,
   }) async {
     if (asked++ > 0) {
@@ -75,6 +77,7 @@ class HeldAnswersBackend extends FakeBackend {
       version: version,
       options: options,
       note: note,
+      images: images,
       withNotes: withNotes,
     );
     _taken.complete();

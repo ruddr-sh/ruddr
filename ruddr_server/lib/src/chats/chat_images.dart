@@ -67,6 +67,45 @@ final class ChatImages {
   static String messageWith(String text, List<String> paths) =>
       paths.isEmpty ? text : [if (text.isNotEmpty) text, ...paths].join('\n');
 
+  /// [line], a watch's line of a note, an answer, a write or a question,
+  /// naming its images by their place among its message's, from [first]
+  /// on, as `· [image 1] is this message's image 2`, or `· [image 1] and
+  /// [image 2] are this message's images 2 and 3` (S97); then their
+  /// [paths], each on a line of its own, as a message's are (S72, S84).
+  /// Claude attaches a typed note's images before its words, in its paths'
+  /// order, numbered by what its session took before, so their place tells
+  /// its agent whose each is; a watch's output and Codex keep the paths
+  /// where they stand. [line] alone with none.
+  static String watchLineWith(String line, List<String> paths, int first) {
+    if (paths.isEmpty) return line;
+    final own = [for (var n = 1; n <= paths.length; n++) '[image $n]'];
+    final places = [for (var n = 0; n < paths.length; n++) '${first + n}'];
+    final named = paths.length == 1
+        ? "${own.single} is this message's image ${places.single}"
+        : "${_inWords(own)} are this message's images ${_inWords(places)}";
+    return messageWith('$line · $named', paths);
+  }
+
+  /// [items] as words: `a and b`, `a, b and c`.
+  static String _inWords(List<String> items) =>
+      '${items.take(items.length - 1).join(', ')} and ${items.last}';
+
+  /// Refuses [images], those of your words on a decision, a page or a
+  /// block, as [check] does, and any at all with no [store] to keep
+  /// them (S84, S192), before anything is kept.
+  ///
+  /// Throws [AgentException] `invalid`.
+  static void checkIn(ChatImages? store, List<ChatImage> images) {
+    if (images.isEmpty) return;
+    if (store == null) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'this server keeps no images',
+      );
+    }
+    check(images);
+  }
+
   /// Refuses [images] as [save] does, saving nothing.
   ///
   /// Throws [AgentException] `invalid`.
@@ -96,6 +135,21 @@ final class ChatImages {
       _typed(chatId, [for (final path in paths) idOf(chatId, path)!], savedAt);
     }
     return paths;
+  }
+
+  /// Keeps [images], checked ([checkIn]), with chat [chatId]'s, the chat
+  /// of the decision, the page or the block your words are on (S84,
+  /// S192), and returns their ids, in order; none for none.
+  List<String> keep(int chatId, List<ChatImage> images) => images.isEmpty
+      ? const []
+      : [for (final path in save(chatId, images)) idOf(chatId, path)!];
+
+  /// Removes chat [chatId]'s images [ids] ([keep]), kept for words of
+  /// yours that never reached their thread, or that you deleted while
+  /// they waited (S84).
+  void dropIds(int chatId, List<String> ids) {
+    if (ids.isEmpty) return;
+    drop(chatId, [for (final id in ids) pathOf(chatId, id)]);
   }
 
   /// Saves [images] in [folder], as [save] saves a chat's, and returns where

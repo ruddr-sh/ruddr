@@ -1168,13 +1168,15 @@ class FakeApi implements ServerApi {
     );
   }
 
-  /// Its call names [withNotes] after the note, when the app sends it.
+  /// Its call names [withNotes] after the note, when the app sends it;
+  /// then its images, when it carries any.
   @override
   Future<wire.DecisionEntry> answerDecision(
     int decisionId,
     int version,
     List<String> options,
     String? note, {
+    List<wire.ChatImage>? images,
     bool? withNotes,
   }) async {
     calls.add([
@@ -1184,6 +1186,7 @@ class FakeApi implements ServerApi {
       options,
       note,
       if (withNotes != null) 'withNotes: $withNotes',
+      ...?_imagesNamed(images),
     ]);
     if (decisionRefusal case final refusal?) throw refusal;
     return wire.DecisionEntry(
@@ -1685,13 +1688,15 @@ class FakeApi implements ServerApi {
   /// entry it makes.
   Object? askRefusal;
 
+  /// Its call names its images after the words, when it carries any.
   @override
   Future<wire.StateEntry> askState(
     int chatId,
     String block,
-    String text,
-  ) async {
-    calls.add(['askState', chatId, block, text]);
+    String text, {
+    List<wire.ChatImage>? images,
+  }) async {
+    calls.add(['askState', chatId, block, text, ...?_imagesNamed(images)]);
     if (askRefusal case final refusal?) throw refusal;
     return wire.StateEntry(
       id: 'q1',

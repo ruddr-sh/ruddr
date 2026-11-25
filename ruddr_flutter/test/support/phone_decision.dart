@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -32,17 +33,20 @@ Finder wordsOnDecision(String words) =>
     onDecision(find.text(words, findRichText: true));
 
 /// Starts the app on [backend] at the phone drawing's size, at [at], the
-/// card state's time unless given, and lets Home read the decisions.
+/// card state's time unless given, with what [overrides] give, as the
+/// images the clip picks, and lets Home read the decisions.
 Future<void> showHome(
   WidgetTester tester,
   FakeBackend backend, {
   DateTime? at,
+  List<Override> overrides = const [],
 }) async {
   setPhoneDrawingSize(tester);
   await pumpApp(
     tester,
     backend: backend,
     clock: drawingClock(at ?? DecisionsPage.drawnAt),
+    overrides: overrides,
   );
   await readDecisions(tester);
 }
@@ -54,8 +58,9 @@ Future<void> showPhoneDecision(
   FakeBackend backend,
   DecisionId id, {
   DateTime? at,
+  List<Override> overrides = const [],
 }) async {
-  await showHome(tester, backend, at: at);
+  await showHome(tester, backend, at: at, overrides: overrides);
   await openPhoneDecision(tester, id);
 }
 

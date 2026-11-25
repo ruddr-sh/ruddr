@@ -146,7 +146,6 @@ class DecisionFoot extends HookConsumerWidget {
       draft: decisionDraft(id),
       words: DecisionBoxWords(id),
       look: BoxLook.decision,
-      takesImages: false,
       send: BoxSend.none,
       focus: focus,
       hint: switch (decision.kind) {
@@ -297,10 +296,6 @@ String queuedFor(Chat? agent, String name) => switch (agent) {
   final agent? when awayFromNotes(agent) => 'Queued till $name is back',
   _ => 'Queued for $name',
 };
-
-/// What decision [id]'s message box is known by, which keeps its images
-/// once a decision takes them (S84).
-Object decisionDraft(DecisionId id) => ('decision', id);
 
 /// What decision [id]'s message box holds, kept in its field with what you
 /// picked and pinned ([decisionFieldProvider]): what you type goes there,

@@ -11,6 +11,7 @@ import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/project.dart';
+import 'composer_images.dart' show composerImagesProvider;
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'pages_state.dart';
@@ -1538,6 +1539,10 @@ List<String> picksOf(
   _ => decision.waitingPicks ?? picked,
 };
 
+/// What decision [id]'s message box is known by, which keeps the images
+/// waiting in it to go with what its field gives (S192).
+Object decisionDraft(DecisionId id) => ('decision', id);
+
 /// What you're about to give decision [id], which each decision keeps while
 /// the window runs, its panel closed or showing another too.
 final decisionFieldProvider =
@@ -1633,8 +1638,9 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
   }
 
   /// Gives [decision] at [view], the version you see, what [givingOf] says
-  /// the field holds: it clears at once, and comes back with the server's
-  /// reason if it refuses. An answer to a question of a page whose notes go
+  /// the field holds, with the images waiting in its box, each marker its
+  /// token (S192): it clears at once, and comes back, its images too,
+  /// with the server's reason if it refuses. An answer to a question of a page whose notes go
   /// together waits with them for Send notes ([withPageNotes]). An answer
   /// while another is on its way sends nothing, and leaves the field as it
   /// is. An answer reads as taken from the frame you give it until the
@@ -1657,21 +1663,32 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     }
     final given = state;
     state = const DecisionField();
+    final boxImages = ref.read(composerImagesProvider.notifier);
+    final (:text, :images) = boxImages.take(decisionDraft(id), giving.words);
     final backend = ref.read(backendProvider);
     if (!giving.note) _go(giving);
+    // What didn't go comes back with its images, each where its token
+    // stood.
+    DecisionField back() => images.isEmpty
+        ? given
+        : given.copyWith(
+            words: boxImages.placeBack(decisionDraft(id), text, images),
+          );
     try {
       await switch (giving) {
         DecisionGiving(note: true) => backend.noteDecision(
           id,
           version: view.version,
           pin: giving.pin,
-          text: giving.words,
+          text: text,
+          images: images,
         ),
         _ => backend.answerDecision(
           id,
           version: view.version,
           options: giving.options,
-          note: giving.words.isEmpty ? null : giving.words,
+          note: text.isEmpty ? null : text,
+          images: images,
           withNotes: await withPageNotes(decision),
         ),
       };
@@ -1682,9 +1699,9 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
         DecisionGiving(:final options) => options.join(', '),
       };
     } on Refused catch (refused) {
-      if (ref.mounted) _giveBack(given, refused.reason);
+      if (ref.mounted) _giveBack(back(), refused.reason);
     } catch (error, stack) {
-      if (ref.mounted) _giveBack(given, "the server didn't take it");
+      if (ref.mounted) _giveBack(back(), "the server didn't take it");
       FlutterError.reportError(
         FlutterErrorDetails(
           exception: error,

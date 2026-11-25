@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
+import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -22,8 +23,9 @@ import '../../transcripts/support/fixtures.dart' show writeLines;
 /// directory of its own and a clock the test sets: your questions are
 /// typed into the chats' agents. Each flag is a note of its chat's
 /// project too (S150), as `run` wires it, unless [filesFlags] is off, as
-/// on a server from before S150. Stopped after the test or group that
-/// started it.
+/// on a server from before S150. Your questions' images are kept with
+/// their chat's, in the data directory's `images/` (S192). Stopped after
+/// the test or group that started it.
 final class StateWorld {
   StateWorld._(this.chats, this.projects, this.directory, this._sessionBuilder);
 
@@ -58,6 +60,10 @@ final class StateWorld {
     world = StateWorld._(chats, projects, directory.path, sessionBuilder)
       ..clock = clock
       ..filesFlags = filesFlags;
+    world.images = ChatImages(
+      directory: '${directory.path}/images',
+      now: () => world.clock,
+    );
     // As `run` wires them: a flag's note deleted takes the flag out of its
     // chat's state first, and names its chat as the rail does.
     projects
@@ -93,6 +99,10 @@ final class StateWorld {
   /// The server's data directory.
   final String directory;
 
+  /// The chats' images, in the data directory's `images/`, as `run`
+  /// keeps them, named by the time the state reads ([clock]).
+  late final ChatImages images;
+
   /// The time the state reads now: the test moves it.
   late DateTime clock;
 
@@ -126,6 +136,7 @@ final class StateWorld {
       // Its chats' rows, once the rail is up, as `run` reads them.
       rowOf: (chatId) => _rail?.rowOf(chatId),
       notes: filesFlags ? projects : null,
+      images: images,
       now: () => clock,
       log: logLines.add,
     );

@@ -6416,8 +6416,9 @@ class _StateEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     int chatId,
     String block,
-    String text,
-  ) async {
+    String text, {
+    List<_iq5rt0mt.ChatImage>? images,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -6433,6 +6434,7 @@ class _StateEndpoint {
             'chatId': chatId,
             'block': block,
             'text': text,
+            'images': images,
           }),
           serializationManager: _serializationManager,
         );

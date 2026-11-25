@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/server_api.dart';
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
@@ -14,8 +15,9 @@ import '../support/images.dart';
 // endpoints whole (S191): through the backend, the app's API and the
 // server's generated client, to the calls the server's pages.write,
 // pages.note, pages.edit, decisions.note and decisions.edit take them by
-// (S84), the server's own tests going on from there
-// (ruddr_server/test/pages/page_note_images_test.dart).
+// (S84), as do decisions.answer and state.ask (S192). The server's own
+// tests go on from there (ruddr_server/test/pages/page_note_images_test.dart
+// and ruddr_server/test/state/state_question_images_test.dart).
 
 /// The server's generated client, as the app's API calls it, taking each
 /// call to an endpoint itself, in [taken]: its endpoint, its method and its
@@ -295,6 +297,123 @@ void main() {
       expect(imagesIn(call.args), [
         ['search-today.png', screen],
       ]);
+    },
+  );
+
+  test(
+    'Given the server answering with your answer of A on P8, '
+    'when your answer of A is given with Expand is enough. and a screenshot, '
+    'then decisions.answer is called with A, your words and the screenshot, by its name and bytes.',
+    () async {
+      final client = RecordingClient(
+        wire.DecisionEntry(
+          id: 'n2',
+          kind: wire.DecisionEntryKind.answer,
+          at: DateTime.utc(2026, 11, 6, 14, 31),
+          version: 1,
+          options: ['A'],
+          text: 'Expand is enough. [image 1]',
+          images: ['20261106T143100.000Z-search-today.png'],
+        ),
+      );
+
+      await backendOver(client).answerDecision(
+        const DecisionId(8),
+        version: 1,
+        options: const ['A'],
+        note: 'Expand is enough. [image 1]',
+        images: [YourImage(name: 'search-today.png', bytes: screen)],
+      );
+
+      final [call] = client.taken;
+      expect(
+        (
+          call.endpoint,
+          call.method,
+          call.args['decisionId'],
+          call.args['note'],
+        ),
+        ('decisions', 'answer', 8, 'Expand is enough. [image 1]'),
+      );
+      expect(call.args['options'], ['A']);
+      expect(imagesIn(call.args), [
+        ['search-today.png', screen],
+      ]);
+    },
+  );
+
+  group(
+    "Given the server answering with your question on Round 2's s24, carrying a screenshot it keeps,",
+    () {
+      late RecordingClient client;
+
+      setUp(
+        () => client = RecordingClient(
+          wire.StateEntry(
+            id: 'q1',
+            kind: wire.StateEntryKind.question,
+            text: 'Why round 3? [image 1]',
+            images: ['20261106T172000.000Z-search-today.png'],
+            at: DateTime.utc(2026, 11, 6, 17, 20),
+          ),
+        ),
+      );
+
+      test(
+        'when Why round 3? is asked on s24 with a screenshot, '
+        'then state.ask is called with s24, your words and the screenshot, by its name and bytes.',
+        () async {
+          await backendOver(client).askState(
+            const ChatId(80),
+            's24',
+            'Why round 3? [image 1]',
+            images: [YourImage(name: 'search-today.png', bytes: screen)],
+          );
+
+          final [call] = client.taken;
+          expect(
+            (
+              call.endpoint,
+              call.method,
+              call.args['chatId'],
+              call.args['block'],
+              call.args['text'],
+            ),
+            ('state', 'ask', 80, 's24', 'Why round 3? [image 1]'),
+          );
+          expect(imagesIn(call.args), [
+            ['search-today.png', screen],
+          ]);
+        },
+      );
+
+      test(
+        'when Why round 3? is asked on s24 with a screenshot, '
+        'then its entry names the screenshot by the id the server keeps it by.',
+        () async {
+          final entry = await backendOver(client).askState(
+            const ChatId(80),
+            's24',
+            'Why round 3? [image 1]',
+            images: [YourImage(name: 'search-today.png', bytes: screen)],
+          );
+
+          expect(entry.images, ['20261106T172000.000Z-search-today.png']);
+        },
+      );
+
+      test('when Why round 3? alone is asked on s24, '
+          'then state.ask is called with no images, as before them.', () async {
+        await backendOver(
+          client,
+        ).askState(const ChatId(80), 's24', 'Why round 3?');
+
+        final [call] = client.taken;
+        expect(
+          (call.args['text'], imagesIn(call.args)),
+          ('Why round 3?', null),
+        );
+      });
     },
   );
 }

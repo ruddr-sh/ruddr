@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -80,10 +81,15 @@ final twelveLines = [
   for (var line = 1; line <= 12; line++) 'Line $line, gjpqy',
 ];
 
-/// Starts the app on Round 2 in a desktop window, opens its state and
-/// unfolds S25, whose question box shows.
-Future<void> showS25(WidgetTester tester, FakeBackend backend) async {
-  await showRound2(tester, backend);
+/// Starts the app on Round 2 in a desktop window, with what [overrides]
+/// give, as the images a paste finds, opens its state and unfolds S25,
+/// whose question box shows.
+Future<void> showS25(
+  WidgetTester tester,
+  FakeBackend backend, {
+  List<Override> overrides = const [],
+}) async {
+  await showRound2(tester, backend, overrides: overrides);
   await openState(tester);
   await tapAndLetEnd(tester, inState(find.text('S25 · Projects and notes')));
 }
@@ -304,9 +310,7 @@ void main() {
     setUp(() => backend = DecisionsPage.backend());
 
     testWidgets('when it shows, '
-        "then its box has no clip, as a decision's note takes no image yet.", (
-      tester,
-    ) async {
+        "then its box has its clip, as a chat's box has.", (tester) async {
       await showDecision(tester, backend, DecisionsPage.p8.id);
 
       expect(
@@ -314,7 +318,7 @@ void main() {
           of: boxOf(decisionWords),
           matching: findGlyph(Glyphs.clip),
         ),
-        findsNothing,
+        findsOneWidget,
       );
     });
 
@@ -386,14 +390,12 @@ void main() {
     setUp(() => backend = QuietPage.backend(chats: QuietPage.chatsAtRest));
 
     testWidgets('when it shows, '
-        'then its box has no clip, as a question takes no image yet.', (
-      tester,
-    ) async {
+        "then its box has its clip, as a chat's box has.", (tester) async {
       await showS25(tester, backend);
 
       expect(
         find.descendant(of: boxOf(askField), matching: findGlyph(Glyphs.clip)),
-        findsNothing,
+        findsOneWidget,
       );
     });
 

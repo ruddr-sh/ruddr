@@ -129,15 +129,23 @@ class StateEndpoint extends Endpoint {
   ) => RuddrServices.state.reply(token, block, question, markdown);
 
   /// Your question [text] on chat [chatId]'s block [block], typed into its
-  /// agent; [watch] tells the block with it. Returns the entry. An agent's
-  /// process is refused (§20, Only the app speaks for you).
+  /// agent; [watch] tells the block with it. Its [images] are kept with
+  /// the chat's, as a note's are (S192); an app built before S192 calls
+  /// without them. Returns the entry. An agent's process is refused (§20,
+  /// Only the app speaks for you).
   Future<StateEntry> ask(
     Session session,
     int chatId,
     String block,
-    String text,
-  ) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.state.ask(chatId, block, text);
+    String text, {
+    List<ChatImage>? images,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.state.ask(
+      chatId,
+      block,
+      text,
+      images: images ?? const [],
+    );
   });
 
   /// Chat [chatId]'s state: a snapshot of its items, each with what

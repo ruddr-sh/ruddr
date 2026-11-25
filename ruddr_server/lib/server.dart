@@ -384,6 +384,8 @@ Future<Serverpod> run(List<String> args) async {
     rowOf: (chatId) => RuddrServices.chatList.rowOf(chatId),
     // Each flag is a note of its chat's project too (S150).
     notes: projects,
+    // Your questions' images, with their chat's (S192).
+    images: images,
     log: (message) => stderr.writeln('state: $message'),
   );
   // Windows' figures from its own PowerShell, WSL's, and each vendor's

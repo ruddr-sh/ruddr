@@ -9,7 +9,12 @@ fields:
   kind: StateEntryKind
   ### An answer's question, by its id; null for a question.
   question: String?
-  ### Its Markdown, as written.
+  ### Its Markdown, as written: a question's holds `[image 1]` where each
+  ### of its [images] stood.
   text: String
+  ### The images your question carried (S192), kept with its chat's: their
+  ### ids, in order, the names `chat.image` serves them by. Its agent got
+  ### each one's path after the words. Null for none, and for an answer.
+  images: List<String>?
   ### When the server took it, in UTC.
   at: DateTime

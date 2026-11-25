@@ -2362,7 +2362,7 @@ final class DecisionService {
     final lines = <String>[];
     var first = 1;
     for (final (_, note) in ordered) {
-      lines.add(_withImages(note.line, note.paths, first));
+      lines.add(ChatImages.watchLineWith(note.line, note.paths, first));
       first += note.paths.length;
     }
     return (
@@ -2557,22 +2557,13 @@ final class DecisionService {
   ///
   /// Throws [AgentException] `invalid` for one refused, or with no
   /// [images] store.
-  void _checkImages(List<ChatImage> list) {
-    if (list.isEmpty) return;
-    if (images == null) throw _invalid('this server keeps no images');
-    ChatImages.check(list);
-  }
+  void _checkImages(List<ChatImage> list) => ChatImages.checkIn(images, list);
 
   /// Keeps [list], checked ([_checkImages]), with chat [chatId]'s images,
   /// the chat of the decision or page your words are on (S84), and
   /// returns their ids, in order; none for none.
-  List<String> _keepImages(int chatId, List<ChatImage> list) {
-    final store = images;
-    if (list.isEmpty || store == null) return const [];
-    return [
-      for (final path in store.save(chatId, list)) store.idOf(chatId, path)!,
-    ];
-  }
+  List<String> _keepImages(int chatId, List<ChatImage> list) =>
+      images?.keep(chatId, list) ?? const [];
 
   /// Adds [entry], your note or answer, to [row]'s thread, as
   /// [_addToThread] does, with [images] kept with the decision's chat's
@@ -2597,11 +2588,8 @@ final class DecisionService {
   /// Removes chat [chatId]'s images [ids], kept for words of yours that
   /// never reached their thread, or that you deleted while they waited
   /// (S84).
-  void _dropImages(int chatId, List<String> ids) {
-    final store = images;
-    if (ids.isEmpty || store == null) return;
-    store.drop(chatId, [for (final id in ids) store.pathOf(chatId, id)]);
-  }
+  void _dropImages(int chatId, List<String> ids) =>
+      images?.dropIds(chatId, ids);
 
   /// The ids of chat [chatId]'s images that its decisions' and pages'
   /// threads name (S84): what stays with them when the chat is deleted
@@ -2632,29 +2620,6 @@ final class DecisionService {
     if (store == null) return const [];
     return [for (final id in _imagesIn(entry)) store.pathOf(chatId, id)];
   }
-
-  /// [line], a watch's line of a note, an answer or a write, naming its
-  /// images by their place among its message's, from [first] on, as
-  /// `· [image 1] is this message's image 2`, or `· [image 1] and
-  /// [image 2] are this message's images 2 and 3` (S97); then their
-  /// [paths], each on a line of its own, as a message's are (S72, S84).
-  /// Claude attaches a typed note's images before its words, in its paths'
-  /// order, numbered by what its session took before, so their place tells
-  /// its agent whose each is; a watch's output and Codex keep the paths
-  /// where they stand. [line] alone with none.
-  static String _withImages(String line, List<String> paths, int first) {
-    if (paths.isEmpty) return line;
-    final own = [for (var n = 1; n <= paths.length; n++) '[image $n]'];
-    final places = [for (var n = 0; n < paths.length; n++) '${first + n}'];
-    final named = paths.length == 1
-        ? "${own.single} is this message's image ${places.single}"
-        : "${_inWords(own)} are this message's images ${_inWords(places)}";
-    return ChatImages.messageWith('$line · $named', paths);
-  }
-
-  /// [items] as words: `a and b`, `a, b and c`.
-  static String _inWords(List<String> items) =>
-      '${items.take(items.length - 1).join(', ')} and ${items.last}';
 
   /// The ids of the images [entry], a line of a thread, carried (S84).
   static List<String> _imagesIn(Map<String, Object?> entry) =>

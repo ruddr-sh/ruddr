@@ -6,6 +6,7 @@ import 'package:serverpod/serverpod.dart'
     show ColumnOrderingOperations, Session, Transaction;
 
 import '../agents/agent_service.dart' show AgentService, WithSession;
+import '../chats/chat_images.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
 import '../projects/project_service.dart';
@@ -86,6 +87,7 @@ final class StateService {
     this.decisions,
     this.rowOf,
     this.notes,
+    this.images,
     DateTime Function()? now,
     void Function(String message)? log,
   }) : _now = now ?? DateTime.now,
@@ -114,6 +116,11 @@ final class StateService {
   /// The projects' notes, where each flag is filed as a note of its chat's
   /// project (S150); without them, a flag stays in its chat's state alone.
   final ProjectService? notes;
+
+  /// The chats' images (S72): your questions' images, kept with their
+  /// chat's (S192). Without it, a question that carries images is
+  /// refused.
+  final ChatImages? images;
 
   final DateTime Function() _now;
   final void Function(String message) _log;
@@ -168,6 +175,14 @@ final class StateService {
 
   /// The chats whose agent was ready again while their questions went in.
   final _readyMeanwhile = <int>{};
+
+  /// Your questions that never reached their agent, by their block's
+  /// row and their number, as this server knows it (S192): asked since
+  /// it started, and never handed to hc, or handed and refused outright.
+  /// One hc may have typed, its answer lost, leaves it, and so does one
+  /// typed in; one asked before the start isn't known here. Clear all
+  /// drops these alone's images ([_clear]).
+  final _neverGiven = <(int, int)>{};
 
   /// The agents ready again, as [agents] tells them.
   StreamSubscription<int>? _ready;
@@ -918,14 +933,27 @@ final class StateService {
   /// (quiet.md, Questions on a block): the next entry of the block's
   /// thread, as `q1`, told as the block changed, its version and changed
   /// time as they were. Then typed into the chat's agent, with the block
-  /// it's on, as `s24 question q1 · “…”`. Returns the entry.
+  /// it's on, as `s24 question q1 · “…”`. Its [images], each where its
+  /// token stands in [text], are kept with the chat's, as a note's on its
+  /// decisions are (S84, S192), and its line names each by its place
+  /// among the message's, each one's path on a line of its own after it
+  /// (S97); a question of images alone has no words. Returns the entry.
   ///
-  /// Throws [AgentException]: `invalid` for a blank [text], or a dropped
-  /// block, which takes no new question; `notFound` for no such block in
-  /// the chat's state.
-  Future<StateEntry> ask(int chatId, String block, String text) async {
+  /// Throws [AgentException]: `invalid` for a blank [text] with no
+  /// images, images refused as a message's are, or a dropped block,
+  /// which takes no new question; `notFound` for no such block in the
+  /// chat's state.
+  Future<StateEntry> ask(
+    int chatId,
+    String block,
+    String text, {
+    List<ChatImage> images = const [],
+  }) async {
     final words = trimmedMarkdown(text);
-    if (words.isEmpty) throw _invalid('a question needs its text');
+    if (words.isEmpty && images.isEmpty) {
+      throw _invalid('a question needs its text');
+    }
+    ChatImages.checkIn(this.images, images);
     final asked = await _write(() async {
       await _read.future;
       final row =
@@ -934,7 +962,14 @@ final class StateService {
       if (row.droppedAt != null) {
         throw _invalid('$block was dropped: it takes no new question');
       }
-      return _addToThread(row, kind: StateEntryKind.question, text: words);
+      final entry = await _addToThread(
+        row,
+        kind: StateEntryKind.question,
+        text: words,
+        images: images,
+      );
+      _neverGiven.add((row.id!, _numberOf(entry.id)));
+      return entry;
     });
     unawaited(_typeOwed(chatId));
     return asked;
@@ -1573,6 +1608,7 @@ final class StateService {
         _lines.remove(row.id);
         _threads.remove(row.id);
         _toldWaits.remove(row.id);
+        _neverGiven.removeWhere((question) => question.$1 == row.id);
         final folder = Directory('$directory/${row.folder}');
         chats.add(folder.parent.path);
         try {
@@ -1734,40 +1770,50 @@ final class StateService {
   }
 
   /// Adds an entry of [kind], [text], answering [question] for an answer,
-  /// to [row]'s thread, numbered next and stamped with the time: the file
-  /// written whole, through a part file, then the watchers told of the
-  /// block. Returns the entry.
+  /// to [row]'s thread, numbered next and stamped with the time, with
+  /// [images] kept with its chat's first (S192): the file written whole,
+  /// through a part file, then the watchers told of the block; none of
+  /// the images stays when the file wasn't written. Returns the entry.
   Future<StateEntry> _addToThread(
     StateBlock row, {
     required StateEntryKind kind,
     required String text,
     String? question,
+    List<ChatImage> images = const [],
   }) async {
     final thread = _threads[row.id!] ?? const <StateEntry>[];
     final number = thread.fold(0, (last, entry) {
       final number = _numberOf(entry.id);
       return number > last ? number : last;
     });
+    final kept = this.images?.keep(row.chatId, images) ?? const <String>[];
     final entry = StateEntry(
       id: 'q${number + 1}',
       kind: kind,
       question: question,
       text: text,
+      images: kept.isEmpty ? null : kept,
       at: _toMillisecond(_now()),
     );
     final path = '$directory/${row.folder}/thread.jsonl';
-    final file = File(path);
-    final before = await file.exists() ? await file.readAsString() : '';
-    await _writeWhole(
-      path,
-      '$before${jsonEncode({
-        'id': entry.id,
-        'kind': entry.kind.name,
-        'question': ?entry.question,
-        'text': entry.text,
-        'at': entry.at.toIso8601String(),
-      })}\n',
-    );
+    try {
+      final file = File(path);
+      final before = await file.exists() ? await file.readAsString() : '';
+      await _writeWhole(
+        path,
+        '$before${jsonEncode({
+          'id': entry.id,
+          'kind': entry.kind.name,
+          'question': ?entry.question,
+          'text': entry.text,
+          'images': ?entry.images,
+          'at': entry.at.toIso8601String(),
+        })}\n',
+      );
+    } on FileSystemException {
+      this.images?.dropIds(row.chatId, kept);
+      rethrow;
+    }
     _threads[row.id!] = [...thread, entry];
     _tell(
       row.chatId,
@@ -1801,6 +1847,10 @@ final class StateService {
             kind: StateEntryKind.fromJson(kind),
             question: record['question'] as String?,
             text: text,
+            images: switch (record['images']) {
+              final List<Object?> ids => ids.whereType<String>().toList(),
+              _ => null,
+            },
             at: DateTime.parse(at).toUtc(),
           ),
         _ => null,
@@ -1812,7 +1862,8 @@ final class StateService {
 
   /// Types into chat [chatId]'s agent your questions on its blocks it is
   /// owed: in one message ([typedNote]), each as
-  /// `s24 question q1 · “…”`, oldest first, at once and through its lane,
+  /// `s24 question q1 · “…”`, its images named after it (S192), oldest
+  /// first, at once and through its lane,
   /// as a note is typed ([AgentService.typeFor]). Once hc takes them, each
   /// block's row keeps the latest typed, never moved back. What hc doesn't
   /// take stays owed, and goes in once the agent is ready again
@@ -1835,14 +1886,19 @@ final class StateService {
       });
       if (owed == null) return;
       var taken = false;
+      // Whether hc may have typed them though it never said so: its
+      // answer lost, or not a refusal of its own.
+      var mayHave = false;
       try {
         taken = await agents.typeFor(chatId, typedNote(owed.lines));
       } on Object catch (error) {
+        mayHave = !_refusedOutright(error);
         _log('chat $chatId\'s agent didn\'t take its questions: $error');
       }
       await _write(() async {
         try {
           if (taken) await _typed(owed.upTo);
+          if (taken || mayHave) _given(owed.upTo);
         } finally {
           _typing.remove(chatId);
         }
@@ -1854,6 +1910,25 @@ final class StateService {
       _log('could not type chat $chatId\'s questions: $error');
     }
   }
+
+  /// Whether hc refused [error]'s typing outright, as for a blocked or a
+  /// finished agent, typing none of it: an answer of its own, never a
+  /// lost one ([AgentService.typeFor]).
+  static bool _refusedOutright(Object error) =>
+      error is AgentException &&
+      const {
+        AgentErrorKind.blocked,
+        AgentErrorKind.stopped,
+        AgentErrorKind.notFound,
+        AgentErrorKind.invalid,
+      }.contains(error.kind);
+
+  /// Your questions that [upTo] names, by their block's row and the
+  /// latest of them, as gone into their agent, or as maybe gone, their
+  /// images kept from here ([_neverGiven]).
+  void _given(Map<int, int> upTo) => _neverGiven.removeWhere(
+    (question) => question.$2 <= (upTo[question.$1] ?? 0),
+  );
 
   /// Whether chat [chatId]'s agent is owed one of your questions: one on
   /// its blocks typed into it never.
@@ -1868,7 +1943,7 @@ final class StateService {
   /// Your questions on chat [chatId]'s blocks never typed in: their lines,
   /// oldest first, and by block's row, the latest of them.
   ({List<String> lines, Map<int, int> upTo}) _owedTo(int chatId) {
-    final owed = <({DateTime at, String line})>[];
+    final owed = <({DateTime at, String line, List<String> paths})>[];
     final upTo = <int, int>{};
     for (final row in _rowsOf(chatId)) {
       var last = row.typedUpTo;
@@ -1879,7 +1954,12 @@ final class StateService {
         }
         owed.add((
           at: entry.at,
-          line: '${row.block} question ${entry.id} · “${entry.text}”',
+          // A question of images alone has no words to quote.
+          line: switch (entry.text) {
+            '' => '${row.block} question ${entry.id}',
+            final text => '${row.block} question ${entry.id} · “$text”',
+          },
+          paths: _pathsOf(row.chatId, entry),
         ));
         if (number > last) last = number;
       }
@@ -1890,10 +1970,27 @@ final class StateService {
         final byTime = a.$2.at.compareTo(b.$2.at);
         return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
       });
-    return (
-      lines: [for (final (_, question) in ordered) question.line],
-      upTo: upTo,
-    );
+    // Each one's images by their place among the message's (S97).
+    final lines = <String>[];
+    var first = 1;
+    for (final (_, question) in ordered) {
+      lines.add(
+        ChatImages.watchLineWith(question.line, question.paths, first),
+      );
+      first += question.paths.length;
+    }
+    return (lines: lines, upTo: upTo);
+  }
+
+  /// The paths of the images [entry], your question on a block of chat
+  /// [chatId], carried, in order; none with no [images] store.
+  List<String> _pathsOf(int chatId, StateEntry entry) {
+    final store = images;
+    if (store == null) return const [];
+    return [
+      for (final id in entry.images ?? const <String>[])
+        store.pathOf(chatId, id),
+    ];
   }
 
   /// Keeps in each row [upTo] names the latest of your questions typed
@@ -2093,9 +2190,19 @@ final class StateService {
   }
 
   /// Removes [row], done, as Clear all does: its row, then its folder, and
-  /// tells the watchers. A stop between leaves the folder, which gets its
-  /// row back at the start, still done, for the next Clear all.
+  /// tells the watchers; then the images of your questions on it that
+  /// never reached its agent ([_neverGiven]), which nothing names any
+  /// more (S192). Those that did, or may have, stay with the chat's, as
+  /// the line its agent got names them. A stop between leaves the folder,
+  /// which gets its row back at the start, still done, for the next
+  /// Clear all.
   Future<void> _clear(StateBlock row) async {
+    final unsent = [
+      for (final entry in _threads[row.id] ?? const <StateEntry>[])
+        if (entry.kind == StateEntryKind.question &&
+            _neverGiven.remove((row.id!, _numberOf(entry.id))))
+          ...?entry.images,
+    ];
     await withSession((session) => StateBlock.db.deleteRow(session, row));
     _rows.remove(row.id);
     _lines.remove(row.id);
@@ -2103,6 +2210,7 @@ final class StateService {
     _toldWaits.remove(row.id);
     _tell(row.chatId, StateEvent(kind: StateEventKind.gone, gone: row.block));
     await _removeFolder(row.folder);
+    images?.dropIds(row.chatId, unsent);
   }
 
   /// Removes [folder], from the data directory: renamed aside first, so

@@ -519,6 +519,7 @@ class StateEntry {
     required this.kind,
     this.question,
     required this.text,
+    this.images = const [],
     required this.at,
   });
 
@@ -531,8 +532,13 @@ class StateEntry {
   /// An answer's question, by its id.
   final String? question;
 
-  /// Its Markdown, as written.
+  /// Its Markdown, as written: a question's holds `[image 1]` where each
+  /// of its [images] stood.
   final String text;
+
+  /// The images your question carried (S192), by the ids its chat keeps
+  /// them by, in order: none for an answer.
+  final List<String> images;
 
   /// When the server took it.
   final DateTime at;
@@ -544,8 +550,10 @@ class StateEntry {
       other.kind == kind &&
       other.question == question &&
       other.text == text &&
+      listEquals(other.images, images) &&
       other.at == at;
 
   @override
-  int get hashCode => Object.hash(id, kind, question, text, at);
+  int get hashCode =>
+      Object.hash(id, kind, question, text, Object.hashAll(images), at);
 }

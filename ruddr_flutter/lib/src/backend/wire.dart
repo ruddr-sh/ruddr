@@ -1067,6 +1067,7 @@ StateEntry? stateEntryOf(wire.StateEntry entry) {
     kind: kind,
     question: entry.question,
     text: entry.text,
+    images: List.unmodifiable(entry.images ?? const <String>[]),
     at: entry.at,
   );
 }

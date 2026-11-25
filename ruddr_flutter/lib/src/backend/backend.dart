@@ -509,8 +509,10 @@ abstract interface class Backend {
 
   /// Your answer to decision [id]: [options] of [version], the one you saw,
   /// as its kind takes them (one of one choice; any of several, none
-  /// included; none for a check's Done), with [note] or none. Returns its
-  /// entry; another before its agent settles stands in its place. [withNotes],
+  /// included; none for a check's Done), with [note] or none, and its
+  /// [images], each where its token stands in [note], kept as a note's
+  /// are (S84, S192). Returns its entry; another before its agent
+  /// settles stands in its place. [withNotes],
   /// as the window answers a question of a page whose notes go together,
   /// keeps it with them until Send notes, your answer that waited before it
   /// replaced (S136); without, it goes at once. One the server refuses, as
@@ -520,6 +522,7 @@ abstract interface class Backend {
     required int version,
     required List<String> options,
     String? note,
+    List<YourImage> images = const [],
     bool withNotes = false,
   });
 
@@ -882,10 +885,17 @@ abstract interface class Backend {
   Future<void> clearDone(ChatId chat);
 
   /// Your question [text] on chat [chat]'s block [block], typed into its
-  /// agent (quiet.md, *Questions on a block*). Returns its entry, which the
+  /// agent (quiet.md, *Questions on a block*). Its [images], each where its
+  /// token stands in [text], are kept with the chat's (S192), and its
+  /// agent is given each one's path after it. Returns its entry, which the
   /// block's thread gains too. One the server refuses, as on a block dropped
   /// meanwhile, is [Refused].
-  Future<StateEntry> askState(ChatId chat, String block, String text);
+  Future<StateEntry> askState(
+    ChatId chat,
+    String block,
+    String text, {
+    List<YourImage> images = const [],
+  });
 
   /// Chat [chat]'s threads (S94; threads.md), in the order they were
   /// started, as the server lists them, then again at each change of

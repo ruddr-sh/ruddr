@@ -1467,6 +1467,7 @@ final class ServerBackend implements Backend {
     required int version,
     required List<String> options,
     String? note,
+    List<YourImage> images = const [],
     bool withNotes = false,
   }) => _taken(
     () => _api.answerDecision(
@@ -1474,6 +1475,7 @@ final class ServerBackend implements Backend {
       version,
       options,
       note,
+      images: _noteImagesOf(images),
       withNotes: withNotes ? true : null,
     ),
   );
@@ -2037,10 +2039,20 @@ final class ServerBackend implements Backend {
 
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<StateEntry> askState(ChatId chat, String block, String text) async {
+  Future<StateEntry> askState(
+    ChatId chat,
+    String block,
+    String text, {
+    List<YourImage> images = const [],
+  }) async {
     final wire.StateEntry entry;
     try {
-      entry = await _api.askState(chat.value, block, text);
+      entry = await _api.askState(
+        chat.value,
+        block,
+        text,
+        images: _noteImagesOf(images),
+      );
     } on wire.AgentException catch (error) {
       throw refusedOf(error);
     }

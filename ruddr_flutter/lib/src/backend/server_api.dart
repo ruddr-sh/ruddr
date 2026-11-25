@@ -287,13 +287,14 @@ abstract interface class ServerApi {
     List<wire.ChatImage>? images,
   });
 
-  /// `decisions.answer(decisionId, version, options, note, withNotes:)`:
-  /// its entry.
+  /// `decisions.answer(decisionId, version, options, note, images:,
+  /// withNotes:)`: its entry.
   Future<wire.DecisionEntry> answerDecision(
     int decisionId,
     int version,
     List<String> options,
     String? note, {
+    List<wire.ChatImage>? images,
     bool? withNotes,
   });
 
@@ -567,8 +568,13 @@ abstract interface class ServerApi {
   /// `state.clearDone(chatId)`.
   Future<void> clearDone(int chatId);
 
-  /// `state.ask(chatId, block, text)`: its entry.
-  Future<wire.StateEntry> askState(int chatId, String block, String text);
+  /// `state.ask(chatId, block, text, images:)`: its entry.
+  Future<wire.StateEntry> askState(
+    int chatId,
+    String block,
+    String text, {
+    List<wire.ChatImage>? images,
+  });
 
   /// `threads.watch(chatId)`: the chat's threads, then each change of one
   /// (S94).
@@ -1070,12 +1076,14 @@ class ClientApi implements ServerApi {
     int version,
     List<String> options,
     String? note, {
+    List<wire.ChatImage>? images,
     bool? withNotes,
   }) => client.decisions.answer(
     decisionId,
     version,
     options,
     note,
+    images: images,
     withNotes: withNotes,
   );
 
@@ -1391,8 +1399,12 @@ class ClientApi implements ServerApi {
   Future<void> clearDone(int chatId) => client.state.clearDone(chatId);
 
   @override
-  Future<wire.StateEntry> askState(int chatId, String block, String text) =>
-      client.state.ask(chatId, block, text);
+  Future<wire.StateEntry> askState(
+    int chatId,
+    String block,
+    String text, {
+    List<wire.ChatImage>? images,
+  }) => client.state.ask(chatId, block, text, images: images);
 
   @override
   Stream<wire.ThreadEvent> watchThreads(int chatId) =>

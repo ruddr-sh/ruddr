@@ -1,5 +1,6 @@
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
@@ -19,7 +20,8 @@ import 'motion.dart';
 // it your words.
 
 /// Starts the app as a desktop drawing on [backend], in a desktop window
-/// when it has a [frame], telling the time by [clock] when given, and opens
+/// when it has a [frame], telling the time by [clock] when given, with
+/// what [overrides] give, as the images a paste finds, and opens
 /// [decision] in the side panel, expanded when asked.
 Future<void> showDecision(
   WidgetTester tester,
@@ -28,9 +30,16 @@ Future<void> showDecision(
   bool expanded = false,
   Clock? clock,
   WindowFrame? frame,
+  List<Override> overrides = const [],
 }) async {
   setDesktopDrawingSize(tester);
-  await pumpApp(tester, backend: backend, clock: clock, frame: frame);
+  await pumpApp(
+    tester,
+    backend: backend,
+    clock: clock,
+    frame: frame,
+    overrides: overrides,
+  );
   await readDecisions(tester);
   openDecision(tester, decision, expanded: expanded);
   await tester.pump();

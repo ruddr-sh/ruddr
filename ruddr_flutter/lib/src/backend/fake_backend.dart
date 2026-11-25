@@ -3756,6 +3756,7 @@ class FakeBackend implements Backend {
     required int version,
     required List<String> options,
     String? note,
+    List<YourImage> images = const [],
     bool withNotes = false,
   }) {
     if (withNotes) answeredWithNotes.add(id);
@@ -3771,6 +3772,7 @@ class FakeBackend implements Backend {
           final words? when words.isNotEmpty => words,
           _ => null,
         },
+        images: _keptOnDecision(id, images),
         deletes: replaces,
       ),
       withNotes: withNotes,
@@ -5712,9 +5714,15 @@ class FakeBackend implements Backend {
   final questionFailures = <ChatId, Object>{};
 
   /// Takes your question as the server does, once [questionsAfter] lets it,
-  /// numbered after its block's thread, which gains it.
+  /// numbered after its block's thread, which gains it, its [images] kept
+  /// with the chat's (S192).
   @override
-  Future<StateEntry> askState(ChatId chat, String block, String text) async {
+  Future<StateEntry> askState(
+    ChatId chat,
+    String block,
+    String text, {
+    List<YourImage> images = const [],
+  }) async {
     await questionsAfter;
     if (questionFailures[chat] case final failure?) throw failure;
     if (questionRefusals[chat] case final reason?) throw Refused(reason);
@@ -5726,6 +5734,7 @@ class FakeBackend implements Backend {
       id: 'q${asked.thread.length + 1}',
       kind: StateEntryKind.question,
       text: text.trim(),
+      images: _keepImages(chat, images),
       at: _clock.now(),
     );
     questions.add((chat, block, entry));

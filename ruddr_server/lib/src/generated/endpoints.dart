@@ -4697,6 +4697,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'images': _is.ParameterDescription(
+              name: 'images',
+              type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4707,6 +4712,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['chatId'],
                 params['block'],
                 params['text'],
+                images: params['images'],
               ),
         ),
         'block': _is.MethodConnector(

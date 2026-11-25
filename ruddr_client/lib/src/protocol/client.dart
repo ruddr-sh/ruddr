@@ -2956,19 +2956,23 @@ class EndpointState extends _isc.EndpointRef {
   );
 
   /// Your question [text] on chat [chatId]'s block [block], typed into its
-  /// agent; [watch] tells the block with it. Returns the entry. An agent's
-  /// process is refused (§20, Only the app speaks for you).
+  /// agent; [watch] tells the block with it. Its [images] are kept with
+  /// the chat's, as a note's are (S192); an app built before S192 calls
+  /// without them. Returns the entry. An agent's process is refused (§20,
+  /// Only the app speaks for you).
   _ida.Future<_iyz7kafe.StateEntry> ask(
     int chatId,
     String block,
-    String text,
-  ) => caller.callServerEndpoint<_iyz7kafe.StateEntry>(
+    String text, {
+    List<_invvmr0o.ChatImage>? images,
+  }) => caller.callServerEndpoint<_iyz7kafe.StateEntry>(
     'state',
     'ask',
     {
       'chatId': chatId,
       'block': block,
       'text': text,
+      'images': images,
     },
   );
 
@@ -3237,10 +3241,11 @@ class EndpointTeam extends _isc.EndpointRef {
     },
   );
 
-  /// `ruddr agent compact`: compacts the caller's agent, or its member
-  /// [name], at its turn's end, keeping [focus] (S165), what comes for it
-  /// meanwhile going in after. Returns the CLI's line, as `you compact at
-  /// this turn's end, chat 5` (TeamService.compact).
+  /// `ruddr agent compact`: compacts the caller's member [name] at its
+  /// turn's end, keeping [focus] (S165), what comes for it meanwhile going
+  /// in after; no agent compacts itself (S175), so a member's call, or one
+  /// with no [name], is refused. Returns the CLI's line, as `review
+  /// compacts at its turn's end, chat 18` (TeamService.compact).
   _ida.Future<String> compact(
     String token,
     String? name,
