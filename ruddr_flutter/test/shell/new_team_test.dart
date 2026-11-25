@@ -15,6 +15,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
 import '../support/templates.dart';
+import '../support/buttons.dart';
 import 'lists_glide_test.dart' show scrolledAt, shortWindow;
 
 // New team (A90; agents.md, *Templates*; design page 17, A team; agents/p4
@@ -316,6 +317,18 @@ void main() {
           );
         },
       );
+
+      testWidgets('when you choose New team… in +, '
+          'then Start the team stands on the ink with round ends, as Send.', (
+        tester,
+      ) async {
+        await show(tester);
+
+        await openNewTeam(tester);
+
+        final start = inTeamSheet(buttonSaying('Start the team'));
+        expect(faceOf(tester, start), inkFace(paletteOf(tester, start)));
+      });
 
       testWidgets('when you choose New team… in + and Cancel, '
           'then the sheet goes, and no team starts.', (tester) async {

@@ -1,0 +1,60 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
+
+/// How a button is drawn: its ground, its words' ink, and whether its ends
+/// are round, its corners half its height.
+typedef ButtonFace = ({Color? ground, Color? words, bool round});
+
+/// How the one [Button] at [button], or inside it, is drawn.
+ButtonFace faceOf(WidgetTester tester, Finder button) {
+  final at = find.descendant(
+    of: button,
+    matching: find.byType(Button),
+    matchRoot: true,
+  );
+  final label = tester.widget<Button>(at).label;
+  final face = find.descendant(of: at, matching: find.byType(DecoratedBox));
+  final decoration =
+      tester.widget<DecoratedBox>(face.first).decoration as BoxDecoration;
+  final corner = (decoration.borderRadius as BorderRadius?)?.topLeft.x ?? 0;
+  final words = tester.widget<Text>(
+    find.descendant(of: at, matching: find.text(label)),
+  );
+  return (
+    ground: decoration.color,
+    words: words.style?.color,
+    round: corner >= tester.getSize(face.first).height / 2,
+  );
+}
+
+/// The ground of the one [Button] at [button], or inside it, as its hold
+/// fills it: where the fill stands, at its start, and the rest, at its end.
+({Color filled, Color rest}) holdGroundOf(WidgetTester tester, Finder button) {
+  final at = find.descendant(
+    of: button,
+    matching: find.byType(Button),
+    matchRoot: true,
+  );
+  final face = find.descendant(of: at, matching: find.byType(DecoratedBox));
+  final decoration =
+      tester.widget<DecoratedBox>(face.first).decoration as BoxDecoration;
+  final colors = (decoration.gradient! as LinearGradient).colors;
+  return (filled: colors.first, rest: colors.last);
+}
+
+/// The palette [finder]'s one widget is drawn in.
+Palette paletteOf(WidgetTester tester, Finder finder) =>
+    Palette.of(tester.element(finder));
+
+/// How [palette] draws what you do on your own time: on the ink, its words
+/// in the page's ground, with round ends, as Send (shell.md, *What you do
+/// on your own time is ink*).
+ButtonFace inkFace(Palette palette) =>
+    (ground: palette.ink, words: palette.page, round: true);
+
+/// How [palette] draws what answers what waits on you: on the accent, its
+/// words in the ink drawn on it, its corners a control's.
+ButtonFace goldFace(Palette palette) =>
+    (ground: palette.accent, words: palette.onAccent, round: false);

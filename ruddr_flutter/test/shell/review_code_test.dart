@@ -13,6 +13,7 @@ import '../support/reviews.dart';
 import '../support/system.dart';
 import '../support/keys.dart';
 import '../support/threads.dart' show iconNamed, restOn;
+import '../support/buttons.dart';
 
 // A review given the window (A101; review.md, *Round 2: Ruddr's own*;
 // round 2's chain state, a file in place of a chain): its list at the
@@ -349,6 +350,19 @@ void main() {
         (pill: '2 of 2', front: true),
       );
     });
+
+    testWidgets(
+      'when it opens, '
+      'then Mark and go to the next stands on the ink with round ends, as Send.',
+      (tester) async {
+        await startWithReview(tester, backend);
+
+        await openReviewExpanded(tester);
+
+        final mark = find.widgetWithText(Button, 'Mark and go to the next');
+        expect(faceOf(tester, mark), inkFace(paletteOf(tester, mark)));
+      },
+    );
 
     testWidgets('when the pointer rests on Mark and go to the next, '
         'then its tip says so, naming Space.', (tester) async {

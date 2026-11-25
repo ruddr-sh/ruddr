@@ -22,6 +22,8 @@ import '../support/system.dart';
 import '../support/selection.dart' show paragraphOf;
 import '../support/keys.dart';
 import '../support/threads.dart' show iconNamed, restOn;
+import '../support/buttons.dart';
+import '../support/templates.dart' show buttonSaying;
 
 /// Finds the sheet of What's new and Changes.
 final sheet = find.byType(WhatsNewSheet);
@@ -144,6 +146,16 @@ void main() {
       await settle(tester);
 
       expect(sheet, findsNothing);
+    });
+
+    testWidgets('when it starts, '
+        "then What's new's Close stands on the ink with round ends, as Send.", (
+      tester,
+    ) async {
+      await startWith(tester, PageChanges.afterReopen);
+
+      final close = find.descendant(of: sheet, matching: buttonSaying('Close'));
+      expect(faceOf(tester, close), inkFace(paletteOf(tester, close)));
     });
 
     testWidgets('when Close is clicked, '

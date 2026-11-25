@@ -157,7 +157,7 @@ class BringInView extends ConsumerWidget {
                   Button(
                     label: 'Bring in all ${count.toBring}',
                     glyph: Glyphs.bringIn,
-                    look: ButtonLook.primary,
+                    look: ButtonLook.ink,
                     onPressed: ref.read(bringInProvider.notifier).bringInAll,
                   ),
               ],

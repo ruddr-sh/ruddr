@@ -19,6 +19,8 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/state_strip.dart' show openedOf;
 import '../support/system.dart';
+import '../support/buttons.dart';
+import '../support/templates.dart' show buttonSaying;
 
 /// The open chat's name, as its field, while it renames the chat.
 Finder get nameField => find.descendant(
@@ -565,6 +567,19 @@ void main() {
       late FakeBackend backend;
 
       setUp(() => backend = AgentsPage.backend());
+
+      testWidgets('when it shows, '
+          'then its Reopen stays golden, as what answers what waits on you.', (
+        tester,
+      ) async {
+        await showAgentsPage(tester, backend, chat: AgentsPage.retryBackoff.id);
+
+        final reopen = find.descendant(
+          of: archivedBar,
+          matching: buttonSaying('Reopen'),
+        );
+        expect(faceOf(tester, reopen), goldFace(paletteOf(tester, reopen)));
+      });
 
       testWidgets(
         'when it shows, '

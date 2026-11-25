@@ -19,6 +19,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
+import '../support/buttons.dart';
 
 /// The words of the heading over Bring in's list.
 Finder heading(String words) =>
@@ -382,6 +383,16 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+
+    testWidgets('when the app starts, '
+        'then Bring in all 4 stands on the ink with round ends, as Send.', (
+      tester,
+    ) async {
+      await showBringInPage(tester, backend);
+
+      final all = bringInButton('Bring in all 4');
+      expect(faceOf(tester, all), inkFace(paletteOf(tester, all)));
     });
 
     testWidgets('when you click Bring in all 4, '

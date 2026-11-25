@@ -237,7 +237,7 @@ class _MachineHold extends ConsumerWidget {
         label: 'Hold to resume all',
         hint: 'Hold to resume',
         tip: 'Hold for a second to resume every agent',
-        look: ButtonLook.primary,
+        look: ButtonLook.ink,
         detail: agents(all.held.length),
         large: true,
         onHeld: () {

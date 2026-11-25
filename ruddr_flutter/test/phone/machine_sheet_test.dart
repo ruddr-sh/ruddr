@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/hold_button.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
@@ -21,6 +22,7 @@ import '../support/pause_all.dart';
 import '../support/pause_all_fixtures.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
+import '../support/buttons.dart';
 
 // L129: Pause all leaves Home's foot (design page 21: Its foot, The
 // machine; phone.md, *Pause all leaves Home's foot*): the foot keeps the
@@ -248,6 +250,43 @@ void main() {
       );
     },
   );
+
+  testWidgets('Given the phone, every agent paused by Pause all, '
+      "when the machine's sheet opens, "
+      'then Hold to resume all stands on the ink with round ends, as Send.', (
+    tester,
+  ) async {
+    await showPhonePauseAll(tester, PauseAllPage.paused);
+
+    await openMachineSheet(tester);
+
+    final hold = sheetHold('Hold to resume all');
+    expect(faceOf(tester, hold), inkFace(paletteOf(tester, hold)));
+  });
+
+  testWidgets('Given the phone, every agent paused by Pause all, '
+      "when Hold to resume all is held half its second at the machine's sheet's foot, "
+      "then its fill reads on the ink, in its words' tint.", (tester) async {
+    await showPhonePauseAll(tester, PauseAllPage.paused);
+    await openMachineSheet(tester);
+    final hold = sheetHold('Hold to resume all');
+    final palette = paletteOf(tester, hold);
+
+    final press = await pressOn(tester, hold, kind: PointerDeviceKind.touch);
+    await tester.pump();
+    await tester.pump(Motion.holdFor ~/ 2);
+    final ground = holdGroundOf(tester, hold);
+    await press.cancel();
+    await settle(tester);
+
+    expect(ground, (
+      filled: Color.alphaBlend(
+        palette.page.withValues(alpha: .22),
+        palette.ink,
+      ),
+      rest: palette.ink,
+    ));
+  });
 
   testWidgets('Given the phone, every agent paused by Pause all, '
       "when Resume all is held its whole second at the machine's sheet's foot, "

@@ -205,7 +205,7 @@ class PostIssueSheet extends HookConsumerWidget {
                 Button(
                   label: 'Post',
                   glyph: Glyphs.issue,
-                  look: ButtonLook.primary,
+                  look: ButtonLook.ink,
                   tall: phone,
                   onPressed: () => unawaited(post()),
                 ),

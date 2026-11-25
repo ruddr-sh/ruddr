@@ -1,0 +1,183 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/shell/composer.dart';
+import 'package:ruddr_flutter/src/shell/screen_view.dart' show AskCtrlC;
+import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/theme/theme.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
+
+import '../support/buttons.dart';
+import '../support/templates.dart' show buttonSaying;
+import '../support/motion.dart';
+
+// A148: what you do on your own time is ink with round ends, as Send
+// (review-code/p4 A; shell.md, *What you do on your own time is ink*).
+
+/// [children] side by side on [theme]'s page.
+Widget onPage(ThemeData theme, List<Widget> children) => MaterialApp(
+  theme: theme,
+  home: Scaffold(
+    body: Center(
+      child: Row(mainAxisSize: MainAxisSize.min, children: children),
+    ),
+  ),
+);
+
+/// The ground the one [DecoratedBox] under [finder] draws.
+Color? groundUnder(WidgetTester tester, Finder finder) =>
+    (tester
+                .widget<DecoratedBox>(
+                  find
+                      .descendant(
+                        of: finder,
+                        matching: find.byType(DecoratedBox),
+                      )
+                      .first,
+                )
+                .decoration
+            as BoxDecoration)
+        .color;
+
+void main() {
+  testWidgets(
+    'Given Save, an ink button, in the light theme, '
+    'when it is drawn, '
+    "then it stands on the ink with round ends, its words in the page's ground.",
+    (tester) async {
+      await tester.pumpWidget(
+        onPage(AppTheme.light, [
+          Button(label: 'Save', look: ButtonLook.ink, onPressed: () {}),
+        ]),
+      );
+
+      expect(faceOf(tester, buttonSaying('Save')), inkFace(Palette.light));
+    },
+  );
+
+  testWidgets(
+    'Given Save, an ink button, in the dark theme, '
+    'when it is drawn, '
+    "then it stands on the ink with round ends, its words in the page's ground.",
+    (tester) async {
+      await tester.pumpWidget(
+        onPage(AppTheme.dark, [
+          Button(label: 'Save', look: ButtonLook.ink, onPressed: () {}),
+        ]),
+      );
+
+      expect(faceOf(tester, buttonSaying('Save')), inkFace(Palette.dark));
+    },
+  );
+
+  testWidgets('Given Save, an ink button, small, in the light theme, '
+      'when it is drawn, '
+      'then its ends are round still.', (tester) async {
+    await tester.pumpWidget(
+      onPage(AppTheme.light, [
+        Button(
+          label: 'Save',
+          look: ButtonLook.ink,
+          small: true,
+          onPressed: () {},
+        ),
+      ]),
+    );
+
+    expect(faceOf(tester, buttonSaying('Save')).round, isTrue);
+  });
+
+  testWidgets(
+    "Given Save, an ink button, beside the composer's Send, in the light theme, "
+    'when the mouse comes over each in turn, '
+    "then Save's hover ground is Send's.",
+    (tester) async {
+      await tester.pumpWidget(
+        onPage(AppTheme.light, [
+          SendButton(onPressed: () {}),
+          const SizedBox(width: 40),
+          Button(label: 'Save', look: ButtonLook.ink, onPressed: () {}),
+        ]),
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+
+      await mouse.moveTo(tester.getCenter(find.byType(SendButton)));
+      await settle(tester);
+      final send = groundUnder(tester, find.byType(SendButton));
+      await mouse.moveTo(tester.getCenter(buttonSaying('Save')));
+      await settle(tester);
+      final save = groundUnder(tester, buttonSaying('Save'));
+
+      expect(save, send);
+    },
+  );
+
+  testWidgets(
+    'Given Hold to resume all, an ink button with its count of agents after its words, in the light theme, '
+    'when it is drawn, '
+    'then its count stands in the tint of its words, fainter.',
+    (tester) async {
+      await tester.pumpWidget(
+        onPage(AppTheme.light, [
+          Button(
+            label: 'Hold to resume all',
+            look: ButtonLook.ink,
+            detail: '· 16 agents',
+            onPressed: () {},
+          ),
+        ]),
+      );
+
+      final count = tester.widget<Text>(find.text('· 16 agents')).style!.color!;
+      final words = Palette.light.page;
+      expect(
+        (tint: count.withValues(alpha: 1), fainter: count.a < words.a),
+        (tint: words.withValues(alpha: 1), fainter: true),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Hold to resume all, an ink button, a third of its hold filled, in the light theme, '
+    'when it is drawn, '
+    "then its fill reads on the ink in its words' tint, and the rest stays ink.",
+    (tester) async {
+      await tester.pumpWidget(
+        onPage(AppTheme.light, [
+          Button(
+            label: 'Hold to resume all',
+            look: ButtonLook.ink,
+            fill: 1 / 3,
+            onPressed: () {},
+          ),
+        ]),
+      );
+
+      final palette = Palette.light;
+      expect(holdGroundOf(tester, buttonSaying('Hold to resume all')), (
+        filled: Color.alphaBlend(
+          palette.page.withValues(alpha: .22),
+          palette.ink,
+        ),
+        rest: palette.ink,
+      ));
+    },
+  );
+
+  testWidgets(
+    "Given the screen's question before Ctrl+C goes to the agent, in the light theme, "
+    'when it is drawn, '
+    'then its Send stands on the ink with round ends, as Send.',
+    (tester) async {
+      await tester.pumpWidget(
+        onPage(AppTheme.light, [
+          SizedBox(width: 600, child: AskCtrlC(onAnswer: (_) {}, height: 40)),
+        ]),
+      );
+
+      expect(faceOf(tester, buttonSaying('Send')), inkFace(Palette.light));
+    },
+  );
+}

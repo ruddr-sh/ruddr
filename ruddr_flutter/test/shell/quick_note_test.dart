@@ -25,6 +25,8 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
+import '../support/buttons.dart';
+import '../support/templates.dart' show buttonSaying;
 import 'formatted_composer_test.dart' show Look, charsOfSpan, looksOf;
 
 /// The page's chats at rest, every project, and herdr's three notes.
@@ -203,6 +205,18 @@ void main() {
     late FakeBackend backend;
 
     setUp(() => backend = notesBackend());
+
+    testWidgets('when the note button is clicked, '
+        'then its Keep stands on the ink with round ends, as Send.', (
+      tester,
+    ) async {
+      await startWith(tester, backend, chat: ChatState.retryFix.id);
+
+      await openNoteDialog(tester);
+
+      final keep = inCorner(buttonSaying('Keep'));
+      expect(faceOf(tester, keep), inkFace(paletteOf(tester, keep)));
+    });
 
     testWidgets('when the note button is clicked, '
         'then the note dialog shows, its box taking the keys.', (tester) async {

@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/shell/project_rename.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart' show ProjectRow;
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/beam.dart' show AvatarPalettes;
+import 'package:ruddr_flutter/src/shell/project_view.dart' show OverviewNewChat;
 
 import '../support/app.dart';
 import '../support/chat_menu.dart' show showAgentsPage;
@@ -20,6 +21,8 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/new_project_fixtures.dart';
 import '../support/system.dart' show setReducedMotion;
+import '../support/buttons.dart';
+import '../support/templates.dart' show buttonSaying;
 
 // A project's rename from its name (agents.md, *Rename*; projects/p1 A;
 // A111): its name in its Overview's head turns into a field, a sheet asks
@@ -110,6 +113,33 @@ void main() {
       await showAgentsPage(tester, backend);
       await showProject(tester, Projects.pebbleSync.id);
     }
+
+    testWidgets(
+      'when it shows, '
+      'then New chat in its head stands on the ink with round ends, as Send.',
+      (tester) async {
+        await showOverview(tester);
+
+        final newChat = find.byType(OverviewNewChat);
+        expect(faceOf(tester, newChat), inkFace(paletteOf(tester, newChat)));
+      },
+    );
+
+    testWidgets(
+      'when its name is clicked, sync_engine typed and Enter pressed, '
+      "then the sheet's Rename stands on the ink with round ends, as Send.",
+      (tester) async {
+        await showOverview(tester);
+
+        await renameInHead(tester, 'sync_engine');
+
+        final rename = find.descendant(
+          of: find.byType(RenameSheet),
+          matching: buttonSaying('Rename'),
+        );
+        expect(faceOf(tester, rename), inkFace(paletteOf(tester, rename)));
+      },
+    );
 
     testWidgets('when its name in the head is clicked, '
         'then it turns into a field holding pebble_sync.', (tester) async {

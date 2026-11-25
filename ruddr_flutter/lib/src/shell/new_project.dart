@@ -687,7 +687,7 @@ class NewProjectSheet extends ConsumerWidget {
                 ),
                 Button(
                   label: 'Create the project',
-                  look: ButtonLook.primary,
+                  look: ButtonLook.ink,
                   onPressed: shown.chosen == null || shown.creating
                       ? null
                       : create,

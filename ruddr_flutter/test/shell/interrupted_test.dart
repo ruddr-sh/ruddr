@@ -15,6 +15,7 @@ import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/pause_all.dart';
+import '../support/buttons.dart';
 
 // Auto resume, in the window (A127; agents.md, *Auto resume*): while
 // Ruddr resumes an agent whose turn ended short, its chat's working line
@@ -471,6 +472,25 @@ void main() {
         'Design pages · herdr | trying again at 14:36',
       ]);
     });
+
+    testWidgets(
+      "when the bar's count is clicked, "
+      "then the panel's Resume all now stands on the ink with round ends, as Send.",
+      (tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: backend);
+        await deliver(tester);
+
+        await tester.tap(
+          barSays('2 interrupted · next try 14:33'),
+          kind: PointerDeviceKind.mouse,
+        );
+        await opens(tester);
+
+        final now = panelButton('Resume all now');
+        expect(faceOf(tester, now), inkFace(paletteOf(tester, now)));
+      },
+    );
 
     testWidgets('when the bar\'s count is clicked, '
         'and the panel\'s Resume all now, '

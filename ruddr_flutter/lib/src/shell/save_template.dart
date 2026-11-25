@@ -286,7 +286,7 @@ class SaveTemplateSheet extends HookConsumerWidget {
                 ),
                 Button(
                   label: 'Save',
-                  look: ButtonLook.primary,
+                  look: ButtonLook.ink,
                   tall: phone,
                   onPressed: () => unawaited(save()),
                 ),

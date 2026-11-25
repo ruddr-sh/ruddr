@@ -18,6 +18,8 @@ import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
 import '../support/threads.dart' show restOn;
+import '../support/buttons.dart';
+import '../support/templates.dart' show buttonSaying;
 
 // Providers on the desktop (design page 24, `#d-prov` and `#d-pace`;
 // machine.md, *Providers*; A125): each vendor's windows with their pace,
@@ -218,6 +220,20 @@ void main() {
           tipSays(mark, 'At this pace it lasts past its reset'),
           findsOneWidget,
         );
+      },
+    );
+
+    testWidgets(
+      'when you click Claude and then Reset now, '
+      "then its confirm's Reset now stands on the ink with round ends, as Send.",
+      (tester) async {
+        await showDesktop(tester, backend);
+        await openProvidersPanel(tester, Glyphs.claude);
+
+        await tapInProviders(tester, resetNow);
+
+        final confirm = inResetSheet(buttonSaying('Reset now'));
+        expect(faceOf(tester, confirm), inkFace(paletteOf(tester, confirm)));
       },
     );
 

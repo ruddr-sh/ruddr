@@ -28,6 +28,7 @@ import '../support/new_project_fixtures.dart';
 import '../support/state_strip.dart' show restMouseOn;
 import '../support/system.dart';
 import '../support/templates.dart';
+import '../support/buttons.dart';
 
 // New project (A94; agents.md, *A project of your own*; design page 17's
 // round 2): a folder of yours made a project before any agent runs there,
@@ -1093,6 +1094,18 @@ void main() {
     late FakeBackend backend;
 
     setUp(() => backend = ProjectOfYourOwn.backend());
+
+    testWidgets('when it opens, '
+        'then Create the project stands on the ink with round ends, as Send.', (
+      tester,
+    ) async {
+      await showAgentsPage(tester, backend);
+
+      await openNewProject(tester);
+
+      final create = buttonSaying('Create the project');
+      expect(faceOf(tester, create), inkFace(paletteOf(tester, create)));
+    });
 
     testWidgets(
       'when you click the teal swatch and half a short motion passes, '

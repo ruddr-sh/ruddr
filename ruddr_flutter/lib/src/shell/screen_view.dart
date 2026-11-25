@@ -689,7 +689,7 @@ class AskCtrlC extends StatelessWidget {
           const SizedBox(width: 12),
           Button(
             label: 'Send',
-            look: ButtonLook.primary,
+            look: ButtonLook.ink,
             small: true,
             onPressed: () => onAnswer(true),
           ),

@@ -313,7 +313,7 @@ class RenameSheet extends ConsumerWidget {
                   ),
                   Button(
                     label: 'Rename',
-                    look: ButtonLook.primary,
+                    look: ButtonLook.ink,
                     tall: phone,
                     onPressed: () {
                       close();

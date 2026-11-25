@@ -1480,7 +1480,8 @@ class ComposerColumn extends StatelessWidget {
 }
 
 /// Send: the icon alone, drawn in ink, the page's ground under it (the chat
-/// page's `.btn.primary.send`), so gold stays for the other actions.
+/// page's `.btn.primary.send`), as every action on your own time is
+/// ([ButtonLook.ink]), and gold stays for what waits on you.
 class SendButton extends HookWidget {
   const SendButton({
     super.key,

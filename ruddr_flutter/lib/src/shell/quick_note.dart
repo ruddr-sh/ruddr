@@ -888,7 +888,7 @@ class _NoteDialog extends HookConsumerWidget {
                   const Spacer(),
                   Button(
                     label: 'Keep',
-                    look: ButtonLook.primary,
+                    look: ButtonLook.ink,
                     // The phone names no key (navigation.md, *Doors, menus
                     // and keys*, rule 5).
                     keys: FormFactor.of(context) == FormFactor.phone

@@ -12,6 +12,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
+import '../support/buttons.dart';
 
 void main() {
   group(
@@ -61,6 +62,16 @@ void main() {
           );
         },
       );
+
+      testWidgets('when the app starts, '
+          'then Bring in all 4 stands on the ink with round ends, as Send.', (
+        tester,
+      ) async {
+        await showBringInPageOnPhone(tester, backend);
+
+        final all = bringInButton('Bring in all 4');
+        expect(faceOf(tester, all), inkFace(paletteOf(tester, all)));
+      });
 
       testWidgets(
         'when the app starts, '

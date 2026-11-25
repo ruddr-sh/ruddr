@@ -15,6 +15,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
 import '../support/templates.dart';
+import '../support/buttons.dart';
 
 // Save as a template (A97; agents.md, *A chat's menu*): a coordinator's
 // menu, from its row, its header and the phone's ⋮, writes its team as a
@@ -73,6 +74,19 @@ void main() {
 
       Future<void> show(WidgetTester tester) =>
           showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+
+      testWidgets(
+        "when you choose Save as a template… in Design pages' row's menu, "
+        'then its Save stands on the ink with round ends, as Send.',
+        (tester) async {
+          await show(tester);
+
+          await openSaveFromRow(tester, 'Design pages');
+
+          final save = inSaveTemplateSheet(buttonSaying('Save'));
+          expect(faceOf(tester, save), inkFace(paletteOf(tester, save)));
+        },
+      );
 
       testWidgets("when you right-click Design pages' row, "
           'then its menu holds Save as a template… right after Rename.', (

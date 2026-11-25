@@ -604,7 +604,7 @@ class WhatsNewSheet extends HookConsumerWidget {
               const Spacer(),
               Button(
                 label: 'Close',
-                look: ButtonLook.primary,
+                look: ButtonLook.ink,
                 small: !phone,
                 tall: phone,
                 onPressed: onClose,

@@ -19,6 +19,7 @@ import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/buttons.dart';
 import 'copy_test.dart' show aMouse, click;
 import 'note_to_agent_test.dart' show rowOf, sendIn;
 import 'note_undo_test.dart' show toastWords;
@@ -427,6 +428,17 @@ void main() {
       await settle(tester);
 
       expect(actionIn(card, 'Post as an issue'), findsOneWidget);
+    });
+
+    testWidgets("when you click the newest flag's Post as an issue, "
+        "then its sheet's Post stands on the ink with round ends, as Send.", (
+      tester,
+    ) async {
+      await openFlagsNotes(tester, herdrsFlags(), open: true);
+
+      await openPost(tester, busy);
+
+      expect(faceOf(tester, post), inkFace(paletteOf(tester, post)));
     });
 
     testWidgets("when you click the newest flag's Post as an issue, "

@@ -543,7 +543,7 @@ class PausingSheet extends HookConsumerWidget {
     _Part interruptedPart() {
       final resume = Button(
         label: 'Resume all now',
-        look: ButtonLook.primary,
+        look: ButtonLook.ink,
         tall: phone,
         onPressed: () => unawaited(
           ref.read(backendProvider).resumeAllInterrupted().catchError((

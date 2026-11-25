@@ -41,7 +41,7 @@ class BringInScreen extends ConsumerWidget {
               child: Button(
                 label: 'Bring in all ${count.toBring}',
                 glyph: Glyphs.bringIn,
-                look: ButtonLook.primary,
+                look: ButtonLook.ink,
                 wide: true,
                 onPressed: ref.read(bringInProvider.notifier).bringInAll,
               ),

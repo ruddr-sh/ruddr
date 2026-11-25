@@ -392,7 +392,7 @@ class OverviewNewChat extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => Button(
     label: 'New chat',
     glyph: Glyphs.plus,
-    look: ButtonLook.primary,
+    look: ButtonLook.ink,
     small: true,
     onPressed: ref.read(newChatProvider.notifier).open,
   );

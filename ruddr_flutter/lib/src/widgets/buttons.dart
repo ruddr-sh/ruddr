@@ -90,14 +90,24 @@ class _IconButtonGhostState extends State<IconButtonGhost> {
   }
 }
 
-/// How a [Button] is drawn: app.css's `.btn`, `.btn.primary`, `.btn.ghost`
-/// and `.btn.danger`.
+/// How a [Button] is drawn: app.css's `.btn`, `.btn.primary`, `.btn.ink`,
+/// `.btn.ghost` and `.btn.danger`.
+///
+/// A place's first action takes [ink] or [primary] by what it does (shell.md,
+/// *What you do on your own time is ink*): [ink] for what you do on your own
+/// time, which nothing waits on, as Send, Post or Save; the accent, [primary],
+/// for what answers what waits on you, as Allow, a decision's answer and a
+/// check's Done, Resume after a stop, a card's Open and Reopen.
 enum ButtonLook {
   /// On the raised ground, which takes the accent's tint when hovered.
   plain,
 
-  /// On the accent: what the place is for.
+  /// On the accent: what answers what waits on you.
   primary,
+
+  /// On the ink, with round ends, its words in the page's ground, as the
+  /// composer's Send (app.css's `.btn.ink`): what you do on your own time.
+  ink,
 
   /// On no ground until hovered, muted.
   ghost,
@@ -140,8 +150,8 @@ class Button extends StatefulWidget {
   final ValueChanged<bool>? onPress;
 
   /// How much of it a hold has filled, from its start, under its words
-  /// (app.css's `.btn.hold::before`): a primary one in its words' ink at
-  /// 22%, any other in the negative's at 30%.
+  /// (app.css's `.btn.hold::before`): a primary or an ink one in its words'
+  /// ink at 22%, any other in the negative's at 30%.
   final double fill;
 
   /// The keys that press it, named after its words in their ink, fainter,
@@ -203,8 +213,18 @@ class Button extends StatefulWidget {
     }
   }
 
-  /// The room on each side of its words.
-  static double _padding(bool small) => small ? 9 : 12;
+  /// The room on each side of its words: an ink one's a little more, as
+  /// its round ends take some (app.css's `.btn.ink`), but small.
+  static double _padding(bool small, {ButtonLook look = ButtonLook.plain}) =>
+      small
+      ? 9
+      : look == ButtonLook.ink
+      ? 14
+      : 12;
+
+  /// Corners past half of any of its heights, which Flutter draws as round
+  /// ends.
+  static const _round = 999.0;
 
   /// How its words are set, but for their ink.
   static TextStyle _labelStyle(bool small) => TextStyle(
@@ -236,6 +256,12 @@ class _ButtonState extends State<Button> {
         Color.lerp(palette.accent, palette.ink, .12)!,
         palette.onAccent,
       ),
+      // As Send's: the page mixes in 14% of the page's ground on hover.
+      ButtonLook.ink => (
+        palette.ink,
+        Color.lerp(palette.ink, palette.page, .14)!,
+        palette.page,
+      ),
       ButtonLook.ghost => (
         palette.hoverRaised.withValues(alpha: 0),
         palette.hoverRaised,
@@ -252,14 +278,21 @@ class _ButtonState extends State<Button> {
         palette.onAccent,
       ),
     };
+    // What stands on a ground of its own, the accent's, the ink's or the
+    // negative's, takes the tint of its words for its hold, its detail and
+    // its keys.
+    final grounded = switch (widget.look) {
+      ButtonLook.primary || ButtonLook.ink => true,
+      _ => false,
+    };
     final fill = widget.fill.clamp(0.0, 1.0);
     // Its ground, [t] of the way to its hover's, with the hold's fill over
     // its first [fill] of it.
     LinearGradient filled(double t) {
       final base = Color.lerp(ground, hover, t)!;
       final over = Color.alphaBlend(
-        widget.look == ButtonLook.primary
-            ? palette.onAccent.withValues(alpha: .22)
+        grounded
+            ? ink.withValues(alpha: ink.a * .22)
             : palette.negative.withValues(alpha: .30),
         base,
       );
@@ -314,14 +347,17 @@ class _ButtonState extends State<Button> {
                 padding: EdgeInsets.symmetric(
                   horizontal: widget.tall || large
                       ? 18
-                      : Button._padding(widget.small),
+                      : Button._padding(widget.small, look: widget.look),
                 ),
                 alignment: wide || large ? Alignment.center : null,
                 decoration: BoxDecoration(
                   color: fill > 0 ? null : Color.lerp(ground, hover, t),
                   gradient: fill > 0 ? filled(t) : null,
+                  // An ink one's ends are round, half its height.
                   borderRadius: BorderRadius.circular(
-                    large
+                    widget.look == ButtonLook.ink
+                        ? Button._round
+                        : large
                         ? Button._largeRadius
                         : wide
                         ? Radii.card
@@ -350,7 +386,7 @@ class _ButtonState extends State<Button> {
                           fontSize: large ? 13 : FontSizes.s,
                           fontWeight: FontWeight.w400,
                           height: 1,
-                          color: widget.look == ButtonLook.primary
+                          color: grounded
                               ? ink.withValues(alpha: ink.a * .62)
                               : palette.ink3,
                         ),

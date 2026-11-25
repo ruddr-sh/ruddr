@@ -14,6 +14,8 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/buttons.dart';
+import '../support/templates.dart' show buttonSaying;
 
 /// A backend whose answers never come back, as one the server is still
 /// taking.
@@ -123,6 +125,27 @@ void main() {
     expect(inThread('Bash'), findsOneWidget);
     expect(inThread('git push origin fix/sync-retry'), findsOneWidget);
     expect(inThread('14:30 · in Needs you'), findsOneWidget);
+  });
+
+  testWidgets("Given Retry fix open while its hook's Allow? waits, "
+      'when it shows, '
+      'then Allow stays golden, as what answers what waits on you.', (
+    tester,
+  ) async {
+    final backend = FakeBackend(
+      chats: FailedState.atRest(FailedState.asking),
+      threads: {ChatState.retryFix.id: FailedState.thread},
+    );
+    await pumpApp(
+      tester,
+      backend: backend,
+      clock: Clock.fixed(FailedState.askedAt),
+    );
+
+    await showChat(tester, ChatState.retryFix.id);
+
+    final allow = buttonSaying('Allow');
+    expect(faceOf(tester, allow), goldFace(paletteOf(tester, allow)));
   });
 
   testWidgets('Given Retry fix open while its hook\'s Allow? waits, '

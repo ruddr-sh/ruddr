@@ -620,7 +620,7 @@ class NewTeamSheet extends ConsumerWidget {
                 ),
                 Button(
                   label: 'Start the team',
-                  look: ButtonLook.primary,
+                  look: ButtonLook.ink,
                   onPressed: team.folder == null
                       ? null
                       : () {

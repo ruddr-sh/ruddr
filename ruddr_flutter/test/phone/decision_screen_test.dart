@@ -22,6 +22,8 @@ import '../support/phone.dart';
 import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
 import '../support/system.dart';
+import '../support/buttons.dart';
+import '../support/templates.dart' show buttonSaying;
 
 /// A's words, on its page.
 const aWords =
@@ -730,6 +732,19 @@ void main() {
         isSemantics(isSelected: true),
       );
     });
+
+    testWidgets(
+      'when you swipe left, '
+      "then its foot's Choose A stays golden, as what answers what waits on you.",
+      (tester) async {
+        await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+        await swipeLeft(tester);
+
+        final choose = onDecision(buttonSaying('Choose A'));
+        expect(faceOf(tester, choose), goldFace(paletteOf(tester, choose)));
+      },
+    );
 
     testWidgets('when you swipe left, '
         'then its foot holds Choose A, and no field.', (tester) async {

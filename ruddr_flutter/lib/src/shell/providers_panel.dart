@@ -595,7 +595,7 @@ class ResetSheet extends StatelessWidget {
                 ),
                 Button(
                   label: 'Reset now',
-                  look: ButtonLook.primary,
+                  look: ButtonLook.ink,
                   tall: phone,
                   onPressed: () {
                     close();

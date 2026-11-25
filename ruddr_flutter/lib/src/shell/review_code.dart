@@ -4304,7 +4304,7 @@ class ReviewPill extends StatelessWidget {
                     )
                   : Button(
                       label: 'Mark and go to the next',
-                      look: ButtonLook.primary,
+                      look: ButtonLook.ink,
                       onPressed: onMarkAndGo,
                     ),
             ),

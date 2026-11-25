@@ -486,7 +486,7 @@ class _PauseAllEnd extends HookConsumerWidget {
             label: 'Resume all',
             hint: 'Hold to resume',
             tip: 'Hold for a second to resume every agent',
-            look: ButtonLook.primary,
+            look: ButtonLook.ink,
             small: true,
             onHeld: pulls.resume,
           ),

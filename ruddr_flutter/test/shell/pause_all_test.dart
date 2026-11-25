@@ -26,6 +26,7 @@ import '../support/pause_all.dart';
 import '../support/pause_all_fixtures.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
+import '../support/buttons.dart';
 
 // Pause all and Resume all, in the app (A86; shell.md, *A handbrake, not a
 // button*; the shell page's pausewait, pausing and paused states): a
@@ -727,6 +728,17 @@ void main() {
   });
 
   group('Given every agent paused by Pause all,', () {
+    testWidgets(
+      'when the app starts, '
+      'then Resume all in the bar stands on the ink with round ends, as Send.',
+      (tester) async {
+        await showOnDesktop(tester, PauseAllPage.paused);
+
+        final resume = holdButton('Resume all');
+        expect(faceOf(tester, resume), inkFace(paletteOf(tester, resume)));
+      },
+    );
+
     testWidgets('when Resume all is held its whole second, '
         'then Resume all is asked once.', (tester) async {
       final backend = await showOnDesktop(tester, PauseAllPage.paused);
