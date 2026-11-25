@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
-
-import 'diff.dart';
+import 'package:ruddr_client/word_edits.dart' show diffOf;
 
 // What changed between two versions of a page (decisions.md, *One version
 // per round*; pages.md, *K4's results*): both as rendered, the page's own

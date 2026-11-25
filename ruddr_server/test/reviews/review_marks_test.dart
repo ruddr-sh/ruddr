@@ -191,7 +191,7 @@ void main() {
     );
 
     group(
-      'Given the review of the branch "names", whose commit "fix: Rename both" changes lines 5 and 25 of lib/names.dart alike, "old" to "new", read by the app, its change at line 5 alone marked,',
+      'Given the review of the branch "names", whose commit "fix: Rename both" changes lines 5 and 25 of lib/names.dart alike, "old" to "new", read by the app, its change at line 5 marked, line 25\'s with it as the same change,',
       () {
         late DecisionWorld world;
         late String repository;
@@ -238,7 +238,7 @@ void main() {
 
         test(
           'when a commit "revert: Keep line 5" takes line 5 back to "old", '
-          'then the review read at its head has no change marked, and lib/names.dart is to review.',
+          'then the review read at its head keeps line 25\'s change marked, its own, and lib/names.dart is reviewed.',
           () async {
             final revert = await commitChanges(
               repository,
@@ -259,13 +259,16 @@ void main() {
                     event.view!.head == revert,
               ),
             );
-            final state = events
-                .lastWhere((event) => event.kind == ReviewEventKind.head)
-                .state!;
+            final head = events.lastWhere(
+              (event) => event.kind == ReviewEventKind.head,
+            );
 
             expect(
-              [state.marked, state.files.single.group],
-              [isEmpty, ReviewGroup.toReview],
+              [head.state!.marked, head.state!.files.single.group],
+              [
+                [head.view!.files.single.changes.single.id],
+                ReviewGroup.reviewed,
+              ],
             );
           },
         );
@@ -363,46 +366,49 @@ void main() {
           events = await world.reviewViewing(pageId);
         });
 
-        group('and readHeader\'s change alone marked,', () {
-          setUp(() async {
-            final told = events.length;
-            await world.reviews.mark(pageId, [
-              changeAt(events.first.view!, 0),
-            ], marked: true);
-            await until(() => events.length > told);
-          });
+        group(
+          'and readHeader\'s change marked, readFooter\'s with it as the same change,',
+          () {
+            setUp(() async {
+              final told = events.length;
+              await world.reviews.mark(pageId, [
+                changeAt(events.first.view!, 0),
+              ], marked: true);
+              await until(() => events.length > told);
+            });
 
-          test(
-            'when a commit "revert: Trim the header" takes readHeader\'s back, '
-            'then the review read at its head has no change marked, and lib/readers.dart is to review.',
-            () async {
-              final head = await headAfter(
-                () => commitChanges(
-                  repository,
-                  'revert: Trim the header',
-                  branch: 'readers',
-                  at: '2026-11-15T10:00:00Z',
-                  files: {
-                    'lib/readers.dart': readers(
-                      header: 'trim',
-                      footer: 'trimRight',
-                      notes: numberedLines(12),
-                    ),
-                  },
-                ),
-              );
+            test(
+              'when a commit "revert: Trim the header" takes readHeader\'s back, '
+              'then the review read at its head has no change marked, readFooter\'s, alone now, taking an id of its own, and lib/readers.dart is to review.',
+              () async {
+                final head = await headAfter(
+                  () => commitChanges(
+                    repository,
+                    'revert: Trim the header',
+                    branch: 'readers',
+                    at: '2026-11-15T10:00:00Z',
+                    files: {
+                      'lib/readers.dart': readers(
+                        header: 'trim',
+                        footer: 'trimRight',
+                        notes: numberedLines(12),
+                      ),
+                    },
+                  ),
+                );
 
-              expect(
-                [
-                  head.view!.files.single.changes.length,
-                  head.state!.marked,
-                  head.state!.files.single.group,
-                ],
-                [1, isEmpty, ReviewGroup.toReview],
-              );
-            },
-          );
-        });
+                expect(
+                  [
+                    head.view!.files.single.changes.length,
+                    head.state!.marked,
+                    head.state!.files.single.group,
+                  ],
+                  [1, isEmpty, ReviewGroup.toReview],
+                );
+              },
+            );
+          },
+        );
 
         group('and both its changes marked,', () {
           setUp(() async {

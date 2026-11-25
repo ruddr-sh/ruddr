@@ -1192,8 +1192,28 @@ final class ReviewService {
     required bool marked,
   }) => _marking(pageId, marked, (read) => _commitIn(read, sha).changes);
 
+  /// [changes] of [read], with every change that makes the same change as
+  /// one of them (S201; [ReviewChange.same]): a mark is the same change's,
+  /// wherever it's made from, and so is taking it back.
+  static List<String> _withSameIn(_ReadReview read, List<String> changes) {
+    final sameOf = <String, String>{};
+    final bySame = <String, List<String>>{};
+    for (final file in read.view.files) {
+      for (final change in file.changes) {
+        if (change.same case final same?) {
+          sameOf[change.id] = same;
+          (bySame[same] ??= []).add(change.id);
+        }
+      }
+    }
+    return {
+      for (final change in changes) ...bySame[sameOf[change]] ?? [change],
+    }.toList();
+  }
+
   /// Marks the changes [changesOf] names, or with [marked] false takes
-  /// their marks back, then tells every device the review's state.
+  /// their marks back, with the changes that make the same change as one
+  /// of them ([_withSameIn]), then tells every device the review's state.
   Future<void> _marking(
     int pageId,
     bool marked,
@@ -1202,7 +1222,7 @@ final class ReviewService {
     await _reviewOf(pageId);
     await _inReview(pageId, () async {
       final read = await _readOf(pageId);
-      final changes = changesOf(read);
+      final changes = _withSameIn(read, changesOf(read));
       final now = _decisions._now().toUtc();
       await _decisions.withSession((session) async {
         if (marked) {
@@ -4760,7 +4780,8 @@ final class ReviewService {
         baseBranch: first?.baseBranch ?? row.baseBranch,
         base: first?.base ?? row.base,
         head: first?.at ?? row.head,
-        files: files,
+        // The same change in several places, one (S201).
+        files: withSameChanges(files),
         commits: commits,
         pushes: [
           for (final push in await _pushesOf(pageId))

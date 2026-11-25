@@ -1034,7 +1034,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final front = standingIn(sections, review.state.marked, place.at).at;
     if (front == null) return;
     unawaited(_mark([front.id], true));
-    final marked = {...review.state.marked, front.id};
+    // With the same change's every place (S201).
+    final marked = {...review.state.marked, ...review.sameAs(front)};
     final all = [for (final section in sections) ...section.changes];
     final after = all
         .skip(all.indexOf(front) + 1)
@@ -1073,6 +1074,21 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// How many times you marked the review's changes, or took a mark back,
   /// here: what moves its progress next is yours (A135's ruling).
   var _yourMarks = 0;
+
+  /// In how many places each same change of [review] stands (S201;
+  /// [sameCountsOf]), worked out once for each of its lists of files, so
+  /// that a build that doesn't change them reads them as they were.
+  Map<String, int> _sameIn(Review? review) {
+    if (review == null) return const {};
+    if (!identical(review.files, _sameFor)) {
+      _sameFor = review.files;
+      _same = sameCountsOf(review);
+    }
+    return _same;
+  }
+
+  List<ReviewFile>? _sameFor;
+  Map<String, int> _same = const {};
 
   /// Opens [row], a fold, growing its lines open from it (motion.md, *The
   /// review*), read at its end first; or an accepted change, its divider
@@ -1439,7 +1455,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// Lays the code's rows out for [sections], as [shows] shows them, with
   /// their [marked] changes, the folds [opened], those of them unfolded,
-  /// growing or folding, and [peek]: once each time one of these changes,
+  /// growing or folding, [peek], and in how many places each same change
+  /// stands, [same] (S201): once each time one of these changes,
   /// never for a frame of a motion, those that move moving their own
   /// heights alone (A133).
   void _layOut(
@@ -1450,6 +1467,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     CodePeekHeld<_PeekAt>? peek,
     Review? review,
     List<PageNote> notes,
+    Map<String, int> same,
   ) {
     final growing = _foldIn.isAnimating ? _growing : null;
     final folding = _folding;
@@ -1462,6 +1480,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final laidFor = (
       sections,
       marked,
+      same,
       _rowsVersion,
       growing,
       folding.keys.join(' '),
@@ -1495,6 +1514,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       ],
       reading: _reading,
       failed: _failed,
+      same: same,
     );
     if (growing == null &&
         folding.isEmpty &&
@@ -1517,6 +1537,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         threads: threads,
         reading: _reading,
         failed: _failed,
+        same: same,
       ),
       settled: settled,
     );
@@ -1646,7 +1667,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       _ => null,
     };
     if (peekHeld != null && peek == null) dropPeek();
-    _layOut(sections, shows, marked, opened, peek, review, notes);
+    _layOut(
+      sections,
+      shows,
+      marked,
+      opened,
+      peek,
+      review,
+      notes,
+      _sameIn(review),
+    );
     final rows = _rows;
     final standing = standingIn(counted, marked, place.at);
     // A pick of the place takes the code to the change in front of you,

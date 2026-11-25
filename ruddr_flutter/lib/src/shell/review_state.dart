@@ -742,31 +742,63 @@ Set<String>? brightOf(Review review, ReviewShows shows) => switch (shows) {
 /// Where you are among the changes left of [sections] (page 4, rule 6):
 /// the change in front of you, [at] while it is one of them, else the
 /// first left after it, else the first left; its place among them, from 1,
-/// and how many are left. None in front once none is left.
+/// and how many are left, the same change in several places counted once
+/// ([stopsIn]). None in front once none is left.
 ({ReviewChange? at, int place, int left}) standingIn(
   List<ReviewSection> sections,
   Set<String> marked,
   String? at,
 ) {
   final all = [for (final section in sections) ...section.changes];
-  final left = [
-    for (final change in all)
-      if (!marked.contains(change.id)) change,
-  ];
-  if (left.isEmpty) return (at: null, place: 0, left: 0);
+  final stops = stopsIn(sections, marked);
+  if (stops.isEmpty) return (at: null, place: 0, left: 0);
   final from = all.indexWhere((change) => change.id == at);
   final ReviewChange front = from < 0
-      ? left.first
+      ? stops.first
       : all
                 .skip(from)
                 .where((change) => !marked.contains(change.id))
                 .firstOrNull ??
-            left.first;
-  return (at: front, place: left.indexOf(front) + 1, left: left.length);
+            stops.first;
+  return (at: front, place: _stopOf(stops, front) + 1, left: stops.length);
 }
 
+/// In how many places of [review] each same change stands (S201;
+/// [ReviewChange.same]), by its key, as each of its places says.
+Map<String, int> sameCountsOf(Review review) {
+  final counts = <String, int>{};
+  for (final file in review.files) {
+    for (final change in file.changes) {
+      if (change.same case final same?) counts[same] = (counts[same] ?? 0) + 1;
+    }
+  }
+  return counts;
+}
+
+/// The changes left of [sections], each once, as what's left counts them
+/// (S201; review.md, Round 4): the same change in several places
+/// ([ReviewChange.same]) by its first place left alone.
+List<ReviewChange> stopsIn(List<ReviewSection> sections, Set<String> marked) {
+  final seen = <String>{};
+  return [
+    for (final section in sections)
+      for (final change in section.changes)
+        if (!marked.contains(change.id) &&
+            (change.same == null || seen.add(change.same!)))
+          change,
+  ];
+}
+
+/// Where [change] is among [stops]: its own place, or its same change's
+/// first place.
+int _stopOf(List<ReviewChange> stops, ReviewChange change) => stops.indexWhere(
+  (stop) =>
+      stop.id == change.id || (change.same != null && stop.same == change.same),
+);
+
 /// The change left [by] places from [at] among the changes left of
-/// [sections], round from the last to the first; null for none left.
+/// [sections], each once ([stopsIn]), round from the last to the first;
+/// null for none left.
 ReviewChange? stepIn(
   List<ReviewSection> sections,
   Set<String> marked,
@@ -776,12 +808,8 @@ ReviewChange? stepIn(
   final standing = standingIn(sections, marked, at);
   final front = standing.at;
   if (front == null) return null;
-  final left = [
-    for (final section in sections)
-      for (final change in section.changes)
-        if (!marked.contains(change.id)) change,
-  ];
-  return left[(left.indexOf(front) + by) % left.length];
+  final stops = stopsIn(sections, marked);
+  return stops[(_stopOf(stops, front) + by) % stops.length];
 }
 
 /// The file after [path] in [review]'s order with a change left once

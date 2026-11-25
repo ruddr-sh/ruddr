@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_flutter/src/model/diff.dart';
+import 'package:ruddr_client/word_edits.dart' show diffOf;
 import 'package:ruddr_flutter/src/model/page_changes.dart';
 
 import '../support/page_fixtures.dart';

@@ -29,6 +29,34 @@ import 'review_code.dart';
 /// move, the code placed again on [moved] once for each frame of it,
 /// however many move, with no build; once all have come to rest, the rows
 /// at rest, told to its listeners.
+/// The room what a line says at its end takes past its text, in a line's
+/// own pixels (A150, S201): show diff's or hide diff's, [diff], and the
+/// same change's count, `same change ×3`, [same] before its number, each
+/// of whose digits takes [digit].
+@immutable
+final class CodeEnds {
+  const CodeEnds({this.diff = 0, this.same = 0, this.digit = 0});
+
+  static const none = CodeEnds();
+
+  final double diff;
+  final double same;
+  final double digit;
+
+  /// The room the same change's count takes, standing in [count] places.
+  double sameOf(int count) => same + digit * '$count'.length;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CodeEnds &&
+      other.diff == diff &&
+      other.same == same &&
+      other.digit == digit;
+
+  @override
+  int get hashCode => Object.hash(diff, same, digit);
+}
+
 class CodeLayout extends ChangeNotifier {
   List<CodeRow> _rows = const [];
   List<CodeRow> _settled = const [];
@@ -49,9 +77,23 @@ class CodeLayout extends ChangeNotifier {
   CodeMetrics _metrics = CodeMetrics.desktop;
   CodeMetrics get metrics => _metrics;
 
-  /// How much room show diff or hide diff takes past the text of the line
-  /// that says it ([CodeLine.saysDiff]), in a line's own pixels ([wrapAt]).
-  double _ends = 0;
+  /// How much room what a line says at its end takes past its text
+  /// ([wrapAt]): show diff or hide diff, on the line that says it
+  /// ([CodeLine.saysDiff]), and the same change's count, on its change's
+  /// first line ([CodeLine.same]).
+  CodeEnds _ends = CodeEnds.none;
+
+  /// The room [row]'s ends take past its text as its rows wrap: show
+  /// diff's on a line whose room moves with it ([CodeLine.endsRoom]), and
+  /// the same change's.
+  double _wrapRoomOf(CodeLine row) =>
+      (row.endsRoom != null ? _ends.diff : 0) + _sameRoomOf(row);
+
+  /// The room the same change's count takes on [row] ([CodeLine.same]).
+  double _sameRoomOf(CodeLine row) => switch (row.same) {
+    final count? => _ends.sameOf(count),
+    null => 0,
+  };
 
   /// Each line's rows, as worked out for the wrap they were ([rowsOf]);
   /// and those of each line with show diff's room, from its line's rows and
@@ -72,6 +114,11 @@ class CodeLayout extends ChangeNotifier {
   /// tall those before it stand, and all of them together.
   Float64List _own = Float64List(0);
   Float64List? _endsRow;
+
+  /// Each line whose row past its text the same change's count takes
+  /// alone ([CodeLine.same]), which stands at rest, show diff's room or
+  /// not (S201).
+  Float64List? _sameRow;
   Float64List? _above;
   Float64List? _whole;
 
@@ -139,24 +186,27 @@ class CodeLayout extends ChangeNotifier {
   /// the row of its own show diff takes past its text on the line that says
   /// it ([CodeLine.saysDiff]; [endsRowOf]).
   CodeRows rowsAt(CodeLine row) =>
-      row.saysDiff && endsRowOf(row) ? _withEnds(row) : rowsOf(row.line);
+      (row.saysDiff || row.same != null) && endsRowOf(row)
+      ? _withEnds(row)
+      : rowsOf(row.line);
 
   /// Whether show diff's room past [row]'s text takes a row of its own, its
   /// text's last row not holding it ([withEndsRoom]), on a line that has
   /// that room ([CodeLine.endsRoom]); worked out once for each wrap.
   bool endsRowOf(CodeLine row) =>
-      row.endsRoom != null &&
-      _ends > 0 &&
+      (row.endsRoom != null || row.same != null) &&
+      _wrapRoomOf(row) > 0 &&
       _withEnds(row).count > rowsOf(row.line).count;
 
   CodeRows _withEnds(CodeLine row) {
     final rows = rowsOf(row.line);
+    final ends = _wrapRoomOf(row);
     final kept = _endsRows[row.line];
-    if (kept != null && identical(kept.$1, rows) && kept.$2 == _ends) {
+    if (kept != null && identical(kept.$1, rows) && kept.$2 == ends) {
       return kept.$3;
     }
-    final room = withEndsRoom(rows, row.line.text, _wrap, _ends);
-    _endsRows[row.line] = (rows, _ends, room);
+    final room = withEndsRoom(rows, row.line.text, _wrap, ends);
+    _endsRows[row.line] = (rows, ends, room);
     return room;
   }
 
@@ -237,12 +287,13 @@ class CodeLayout extends ChangeNotifier {
   /// Its lines wrap as [wrap] has it, as its pane is laid out at a width or
   /// its wrap is turned on or off: the rows stand again, each line as many
   /// rows tall as it takes, and, once the frame is drawn, what follows
-  /// their places hears of it ([moved]). A line that says show diff takes
-  /// [ends] more room past its text. Whether any height changed.
+  /// their places hears of it ([moved]). A line that says show diff, or
+  /// the same change's count, takes the room [ends] has for it past its
+  /// text. Whether any height changed.
   bool wrapAt(
     CodeWrap wrap, {
     CodeMetrics metrics = CodeMetrics.desktop,
-    double ends = 0,
+    CodeEnds ends = CodeEnds.none,
   }) {
     if (wrap == _wrap && metrics == _metrics && ends == _ends) return false;
     _wrap = wrap;
@@ -294,7 +345,7 @@ class CodeLayout extends ChangeNotifier {
     _ids = null;
     _version++;
     final own = Float64List(rows.length);
-    Float64List? endsRow, above, whole;
+    Float64List? endsRow, sameRow, above, whole;
     var widest = 0.0;
     // The lines growing open together, from the first of them, and how
     // tall those so far stand.
@@ -307,9 +358,23 @@ class CodeLayout extends ChangeNotifier {
       }
       final lineRows = rowsOf(row.line);
       own[at] = lineRows.count * _metrics.line;
-      if (endsRowOf(row)) (endsRow ??= Float64List(rows.length))[at] = 1;
-      // With show diff at its end, past its text, on its check's line.
-      final width = lineRows.width + (row.saysDiff ? _ends : 0);
+      if (endsRowOf(row)) {
+        (endsRow ??= Float64List(rows.length))[at] = 1;
+        if (row.same != null &&
+            withEndsRoom(
+                  lineRows,
+                  row.line.text,
+                  _wrap,
+                  _sameRoomOf(row),
+                ).count >
+                lineRows.count) {
+          (sameRow ??= Float64List(rows.length))[at] = 1;
+        }
+      }
+      // With show diff at its end, past its text, on its check's line, and
+      // the same change's count before it.
+      final width =
+          lineRows.width + (row.saysDiff ? _ends.diff : 0) + _sameRoomOf(row);
       if (width > widest) widest = width;
       if (row.opens case final opens?) {
         above ??= Float64List(rows.length);
@@ -329,6 +394,7 @@ class CodeLayout extends ChangeNotifier {
     }
     _own = own;
     _endsRow = endsRow;
+    _sameRow = sameRow;
     _above = above;
     _whole = whole;
     _widest = widest;
@@ -356,7 +422,12 @@ class CodeLayout extends ChangeNotifier {
     final row = _rows[index];
     var own = _own[index];
     if (_endsRow?[index] case final rooms? when rooms > 0 && row is CodeLine) {
-      own += rooms * _metrics.line * (row.endsRoom?.value ?? 0);
+      // A row the same change's count takes alone stands at rest; one show
+      // diff's room takes moves with it.
+      final room = (_sameRow?[index] ?? 0) > 0
+          ? 1.0
+          : (row.endsRoom?.value ?? 0);
+      own += rooms * _metrics.line * room;
     }
     return switch (row) {
       CodeLine(opens: final opens?) => openedHeightIn(

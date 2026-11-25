@@ -5135,14 +5135,27 @@ class FakeBackend implements Backend {
   }
 
   /// Marks [changes] of review [page], or takes their marks back, as the
-  /// server does: each file's and commit's row counts its marks again
+  /// server does, with the changes that make the same change as one of
+  /// them: each file's and commit's row counts its marks again
   /// ([reviewRowOf]), a thread on it that waits on you staying.
   Future<void> _marking(PageId page, List<String> changes, bool marked) async {
     final review = _reviews[page];
     if (review == null) throw Refused('no review ${page.value}');
     final state = review.state;
+    // A mark is the same change's, wherever it's made from (S201).
+    final byId = {
+      for (final file in review.files)
+        for (final change in file.changes) change.id: change,
+    };
+    final named = {
+      for (final id in changes)
+        ...switch (byId[id]) {
+          final change? => review.sameAs(change),
+          null => [id],
+        },
+    };
     final marks = {...state.marked};
-    marked ? marks.addAll(changes) : marks.removeAll(changes);
+    marked ? marks.addAll(named) : marks.removeAll(named);
     final generated = generatedChangesOf(review.files);
     ReviewRow counted(
       ReviewRow row,

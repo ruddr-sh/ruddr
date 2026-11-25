@@ -891,6 +891,7 @@ ReviewChange reviewChangeOf(wire.ReviewChange change) => ReviewChange(
   newStart: change.newStart,
   newCount: change.newCount,
   commits: List.unmodifiable(change.commits),
+  same: change.same,
   lines: List.unmodifiable([
     for (final line in change.lines)
       ReviewLine(

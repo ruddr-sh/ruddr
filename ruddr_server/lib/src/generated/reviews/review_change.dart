@@ -26,6 +26,7 @@ abstract class ReviewChange
     required this.newCount,
     required this.lines,
     required this.commits,
+    this.same,
   });
 
   factory ReviewChange({
@@ -36,6 +37,7 @@ abstract class ReviewChange
     required int newCount,
     required List<_ixywch6w.ReviewLine> lines,
     required List<String> commits,
+    String? same,
   }) = _ReviewChangeImpl;
 
   factory ReviewChange.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -51,6 +53,7 @@ abstract class ReviewChange
       commits: _i9eg9cwp.Protocol().deserialize<List<String>>(
         jsonSerialization['commits'],
       ),
+      same: jsonSerialization['same'] as String?,
     );
   }
 
@@ -81,6 +84,16 @@ abstract class ReviewChange
   /// lens, by blame over the review's commits.
   List<String> commits;
 
+  /// The same change it makes, which another change of the review makes
+  /// too (S201; review.md, Round 4: "The same change in several places
+  /// counts as one, as the first design's "same change ×3""): the key every one
+  /// of them shares, their edits' words changed the same way, by the same
+  /// tokens, in a file of the same language. Marking one marks them all,
+  /// and what's left counts them once. Null for a change made once, and
+  /// for one whose edits are punctuation alone, which is never the same
+  /// change.
+  String? same;
+
   /// Returns a shallow copy of this [ReviewChange]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -92,6 +105,7 @@ abstract class ReviewChange
     int? newCount,
     List<_ixywch6w.ReviewLine>? lines,
     List<String>? commits,
+    String? same,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -104,6 +118,7 @@ abstract class ReviewChange
       'newCount': newCount,
       'lines': lines.toJson(valueToJson: (v) => v.toJson()),
       'commits': commits.toJson(),
+      if (same != null) 'same': same,
     };
   }
 
@@ -118,6 +133,7 @@ abstract class ReviewChange
       'newCount': newCount,
       'lines': lines.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'commits': commits.toJson(),
+      if (same != null) 'same': same,
     };
   }
 
@@ -126,6 +142,8 @@ abstract class ReviewChange
     return _is.SerializationManager.encode(this);
   }
 }
+
+class _Undefined {}
 
 class _ReviewChangeImpl extends ReviewChange {
   _ReviewChangeImpl({
@@ -136,6 +154,7 @@ class _ReviewChangeImpl extends ReviewChange {
     required int newCount,
     required List<_ixywch6w.ReviewLine> lines,
     required List<String> commits,
+    String? same,
   }) : super._(
          id: id,
          oldStart: oldStart,
@@ -144,6 +163,7 @@ class _ReviewChangeImpl extends ReviewChange {
          newCount: newCount,
          lines: lines,
          commits: commits,
+         same: same,
        );
 
   /// Returns a shallow copy of this [ReviewChange]
@@ -158,6 +178,7 @@ class _ReviewChangeImpl extends ReviewChange {
     int? newCount,
     List<_ixywch6w.ReviewLine>? lines,
     List<String>? commits,
+    Object? same = _Undefined,
   }) {
     return ReviewChange(
       id: id ?? this.id,
@@ -167,6 +188,7 @@ class _ReviewChangeImpl extends ReviewChange {
       newCount: newCount ?? this.newCount,
       lines: lines ?? this.lines.map((e0) => e0.copyWith()).toList(),
       commits: commits ?? this.commits.map((e0) => e0).toList(),
+      same: same is String? ? same : this.same,
     );
   }
 }

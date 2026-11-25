@@ -179,6 +179,19 @@ List<int?> ringedLines(WidgetTester tester) => [
     if (row.ringed) row.row.line.number,
 ];
 
+/// What the code's lines say of their same change (S201; [CodeSameChange]),
+/// in their order: each line's text, and what it says, as
+/// `same change ×2`.
+List<(String, String)> sameChangesSaid(WidgetTester tester) => [
+  for (final element in inReviewCode(
+    find.textContaining('same change ×'),
+  ).evaluate())
+    (
+      element.findAncestorWidgetOfExactType<ReviewLineRow>()!.row.line.text,
+      (element.widget as Text).data!,
+    ),
+];
+
 /// The pill at the code's foot, and what it reads, as `1 of 2`.
 Finder get reviewPill => inReview(find.byType(ReviewPill));
 String pillOf(WidgetTester tester) => tester
@@ -420,11 +433,16 @@ Finder get sinceLens =>
 
 // The review on the phone (A103).
 
-/// Opens Design pages on the phone, on [backend], and taps the review's
-/// card's Open review, which opens the review full screen on its list, and
-/// waits out what that moves.
-Future<void> openReviewOnPhone(WidgetTester tester, FakeBackend backend) async {
-  await startPhoneWithPage(tester, backend, FakePageWeb());
+/// Opens Design pages on the phone, on [backend], the phone [size] if
+/// given, else the drawings', and taps the review's card's Open review,
+/// which opens the review full screen on its list, and waits out what that
+/// moves.
+Future<void> openReviewOnPhone(
+  WidgetTester tester,
+  FakeBackend backend, {
+  Size? size,
+}) async {
+  await startPhoneWithPage(tester, backend, FakePageWeb(), size: size);
   await showChat(tester, ReviewPage.chat.id);
   await tester.tap(find.text('Open review'));
   await letPageSettle(tester);

@@ -425,6 +425,36 @@ abstract final class ReviewPage {
         state: state ?? stateOf(),
       );
 
+  /// The review with the changes [same] names one same change (S201;
+  /// [ReviewChange.same]), as the server tells the same change in several
+  /// places, standing at [state], as [reviewOf] has it.
+  static Review withSame(Set<String> same, {ReviewState? state}) => reviewOf(
+    state: state,
+    files: [
+      for (final file in reviewOf().files)
+        ReviewFile(
+          path: file.path,
+          status: file.status,
+          changes: [
+            for (final change in file.changes)
+              if (same.contains(change.id))
+                ReviewChange(
+                  id: change.id,
+                  oldStart: change.oldStart,
+                  oldCount: change.oldCount,
+                  newStart: change.newStart,
+                  newCount: change.newCount,
+                  commits: change.commits,
+                  lines: change.lines,
+                  same: 'same',
+                )
+              else
+                change,
+          ],
+        ),
+    ],
+  );
+
   /// The review once the third commit landed, its head, as [files] say it
   /// changed the branch, or with its files as they were.
   static Review atThird({List<ReviewFile>? files}) {

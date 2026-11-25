@@ -200,6 +200,7 @@ class ReviewChange {
     this.newStart = 0,
     this.newCount = 0,
     this.commits = const [],
+    this.same,
   });
 
   final String id;
@@ -211,6 +212,12 @@ class ReviewChange {
 
   /// The commits that wrote its lines, oldest first.
   final List<String> commits;
+
+  /// The same change it makes, which another change of the review makes
+  /// too (S201; review.md, Round 4): the key they share. Marking one marks
+  /// them all, and what's left counts them once. Null for a change made
+  /// once.
+  final String? same;
 
   /// Its first line at the head, and the line after its last: where the
   /// lines between it and the next start and end.
@@ -225,7 +232,8 @@ class ReviewChange {
       other.newStart == newStart &&
       other.newCount == newCount &&
       listEquals(other.lines, lines) &&
-      listEquals(other.commits, commits);
+      listEquals(other.commits, commits) &&
+      other.same == same;
 
   @override
   int get hashCode => Object.hash(
@@ -236,6 +244,7 @@ class ReviewChange {
     newCount,
     Object.hashAll(lines),
     Object.hashAll(commits),
+    same,
   );
 }
 
@@ -987,6 +996,17 @@ class Review implements ReviewHead {
   /// Its file at [path]; null for one it doesn't change.
   ReviewFile? fileAt(String path) =>
       files.where((file) => file.path == path).firstOrNull;
+
+  /// The ids of its changes that make the same change as [change] (S201;
+  /// [ReviewChange.same]), [change]'s among them, in its order; [change]'s
+  /// alone for one made once.
+  List<String> sameAs(ReviewChange change) => change.same == null
+      ? [change.id]
+      : [
+          for (final file in files)
+            for (final each in file.changes)
+              if (each.same == change.same) each.id,
+        ];
 
   /// Its commit keyed [key] ([ReviewCommit.key]), else its first whose sha
   /// it is, as a commit's line in the chat names it; null for one it

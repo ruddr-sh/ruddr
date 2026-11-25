@@ -245,9 +245,14 @@ double openedHeightIn(
 /// `3 removed lines, reviewed`), its check in the boxes' column and show
 /// diff at its end, which opens them again; the lines around it stand.
 final class CodeReviewed extends CodeRow {
-  const CodeReviewed(super.file, this.change);
+  const CodeReviewed(super.file, this.change, {this.same});
 
   final ReviewChange change;
+
+  /// In how many places of the review the same change as [change] stands
+  /// (S201; [CodeLine.same]), which it says before show diff; none for a
+  /// change made once.
+  final int? same;
 
   /// How many lines it removes, which it folds.
   int get lines =>
@@ -634,6 +639,7 @@ final class CodeLine extends CodeRow {
     this.divider = false,
     this.opens,
     this.endsRoom,
+    this.same,
   }) : assert(folding == null || opens == null);
 
   final ReviewChange? change;
@@ -641,6 +647,12 @@ final class CodeLine extends CodeRow {
   final bool first;
   final bool marked;
   final bool accepted;
+
+  /// In how many places of the review the same change as its change's
+  /// stands (S201; [ReviewChange.same]), on its change's first line, whose
+  /// end says it ([endsOf]); none on any other line, nor for a change made
+  /// once.
+  final int? same;
 
   /// Whether its end says show diff or hide diff ([endsOf]): the line of a
   /// marked change's check.
@@ -746,6 +758,7 @@ List<CodeRow> codeRowsOf(
   List<CodeThreadAt> threads = const [],
   Set<String> reading = const {},
   Map<String, ViewFailed> failed = const {},
+  Map<String, int> same = const {},
 }) {
   final rows = <CodeRow>[];
   // [lines] of [file] growing open from their divider as [growth] goes,
@@ -877,12 +890,15 @@ List<CodeRow> codeRowsOf(
             marked: marked,
             accepted: accepted,
             endsRoom: roomOf(at),
+            same: at == box ? same[change.same] : null,
           ),
         );
         continue;
       }
       if (hides) {
-        if (!adds && !divided) rows.add(CodeReviewed(file, change));
+        if (!adds && !divided) {
+          rows.add(CodeReviewed(file, change, same: same[change.same]));
+        }
         divided = true;
         continue;
       }
@@ -897,6 +913,7 @@ List<CodeRow> codeRowsOf(
           folding: folding,
           divider: !adds && folding != null && !divided,
           endsRoom: roomOf(at),
+          same: at == box ? same[change.same] : null,
         ),
       );
       divided = true;
@@ -1483,7 +1500,7 @@ class _ReviewCodeState extends State<ReviewCode> {
   /// text's scale it was measured at; and the room show diff takes, at the
   /// scale and in the type it was measured in.
   (TextScaler, double)? _advanced;
-  (TextScaler, TextStyle, double)? _endsMeasured;
+  (TextScaler, TextStyle, CodeEnds)? _endsMeasured;
 
   @override
   void initState() {
@@ -1583,9 +1600,10 @@ class _ReviewCodeState extends State<ReviewCode> {
     return advance;
   }
 
-  /// The room show diff takes past a line's text ([CodeDiffSwitch.roomIn]),
-  /// in a line's own pixels, measured once for each scale and type.
-  double _endsAt(TextScaler scaler, TextStyle around) {
+  /// The room what a line says at its end takes past its text
+  /// ([codeEndsIn]), in a line's own pixels, measured once for each scale
+  /// and type.
+  CodeEnds _endsAt(TextScaler scaler, TextStyle around) {
     if (_endsMeasured case (
       final at,
       final type,
@@ -1593,7 +1611,7 @@ class _ReviewCodeState extends State<ReviewCode> {
     ) when at == scaler && type == around) {
       return room;
     }
-    final room = CodeDiffSwitch.roomIn(around, scaler);
+    final room = codeEndsIn(around, scaler);
     _endsMeasured = (scaler, around, room);
     return room;
   }
@@ -2257,7 +2275,7 @@ class _ReviewCodeState extends State<ReviewCode> {
                   folding: folding,
                   child: CodeRealSize(
                     child: ReviewRemovedRow(
-                      CodeReviewed(row.file, change),
+                      CodeReviewed(row.file, change, same: row.same),
                       onMark: (_) {},
                       onDiff: () {},
                     ),
@@ -2476,8 +2494,10 @@ class ReviewFoldRow extends StatelessWidget {
 /// ([CodeReviewed]; the first design's `.ln.gone`, round 4's *A check on each
 /// change*): its green check in the boxes' column, which [onMark] takes
 /// back, then how many lines it removes, `3 removed lines, reviewed`, where
-/// a line's text starts, and show diff after them, which [onDiff] tells; on
-/// the band of an accepted change, in its device's [gutter].
+/// a line's text starts, and after them, in how many places its same
+/// change stands, if anywhere else and if the row holds it beside show
+/// diff (S201), then show diff, which [onDiff] tells; on the band of an
+/// accepted change, in its device's [gutter].
 class ReviewRemovedRow extends StatelessWidget {
   const ReviewRemovedRow(
     this.reviewed, {
@@ -2496,6 +2516,9 @@ class ReviewRemovedRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final lines = reviewed.lines;
+    final said =
+        '${withThousands(lines)} removed ${_linesWord(lines)}, reviewed';
+    final style = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
     return ColoredBox(
       color: acceptedBand(palette),
       child: Row(
@@ -2507,24 +2530,50 @@ class ReviewRemovedRow extends StatelessWidget {
           ),
           SizedBox(width: gutter.number + gutter.sign),
           Flexible(
-            child: Text.rich(
-              withEnds(
-                TextSpan(
-                  text:
-                      '${withThousands(lines)} removed '
-                      '${_linesWord(lines)}, reviewed',
-                ),
-                [CodeDiffSwitch(shows: true, onTap: onDiff)],
+            child: LayoutBuilder(
+              builder: (context, room) => Text.rich(
+                withEnds(TextSpan(text: said), [
+                  if (_sameIn(context, said, style, room.maxWidth)
+                      case final count?)
+                    CodeSameChange(count: count),
+                  CodeDiffSwitch(shows: true, onTap: onDiff),
+                ]),
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.clip,
+                style: style,
               ),
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.clip,
-              style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
             ),
           ),
         ],
       ),
     );
+  }
+
+  /// The count of places its same change says, if it has one and [room]
+  /// holds it with [said], in [style], and show diff after it: a row of
+  /// one line, it can't give its ends a row of their own as a line does,
+  /// so the count gives way to show diff, which a click needs.
+  int? _sameIn(
+    BuildContext context,
+    String said,
+    TextStyle style,
+    double room,
+  ) {
+    final count = reviewed.same;
+    if (count == null) return null;
+    final around = DefaultTextStyle.of(context).style.merge(style);
+    final scaler = MediaQuery.textScalerOf(context);
+    final painter = TextPainter(
+      text: TextSpan(text: said, style: around),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    final ends = codeEndsIn(around, scaler);
+    return width + ends.sameOf(count) + ends.diff <= room ? count : null;
   }
 }
 
@@ -2785,6 +2834,57 @@ InlineSpan withEnds(InlineSpan span, List<Widget> ends) => ends.isEmpty
             WidgetSpan(alignment: PlaceholderAlignment.middle, child: end),
         ],
       );
+
+/// In how many places of the review the same change stands (S201;
+/// review.md, Round 4: "The same change in several places counts as one,
+/// as the first design's "same change ×3""), at the end of its change's first
+/// line, before show diff: `same change ×3`, a tag in the app's type,
+/// small, in the third ink, past the text, never a button.
+class CodeSameChange extends StatelessWidget {
+  const CodeSameChange({super.key, required this.count});
+
+  final int count;
+
+  /// What it says before its count, and in what type: its figures as wide
+  /// as each other, so its room is its digits'.
+  static const _words = 'same change ×';
+  static const _style = TextStyle(
+    fontFamily: Fonts.ui,
+    fontSize: FontSizes.xs,
+    height: 1,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+
+  /// How much room it takes past a line's text before its count, in
+  /// [around], its line's type, at [scaler].
+  static double roomIn(TextStyle around, TextScaler scaler) =>
+      CodeDiffSwitch.gap + _widthOf(_words, around, scaler);
+
+  /// How much room each digit of its count takes.
+  static double digitIn(TextStyle around, TextScaler scaler) =>
+      _widthOf('0', around, scaler);
+
+  static double _widthOf(String text, TextStyle around, TextScaler scaler) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: around.merge(_style)),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: CodeDiffSwitch.gap),
+    child: Text(
+      '$_words$count',
+      style: _style.copyWith(color: Palette.of(context).ink3),
+    ),
+  );
+}
 
 /// Show diff at the end of an accepted change's check's line (round 4's
 /// `.tx .sd`, the first design's `show diff`), or hide diff once its diff shows
@@ -4388,22 +4488,33 @@ lookOf(
   );
 }
 
-/// What stands at the end of [row]'s line as its change's mark stands: on
-/// the line of a marked change's check ([CodeLine.saysDiff]), show diff
-/// while it's accepted, else hide diff, which [onDiff] tells; none
-/// elsewhere.
+/// What stands at the end of [row]'s line: on its change's first line, in
+/// how many places the same change stands ([CodeLine.same]; S201); then,
+/// as its change's mark stands, on the line of a marked change's check
+/// ([CodeLine.saysDiff]), show diff while it's accepted, else hide diff,
+/// which [onDiff] tells; none elsewhere.
 List<Widget> endsOf(
   CodeLine row, {
   void Function(ReviewChange change, bool shows)? onDiff,
-}) => switch ((row.change, onDiff)) {
-  (final change?, final onDiff?) when row.saysDiff => [
+}) => [
+  if (row.same case final count?) CodeSameChange(count: count),
+  if ((row.change, onDiff) case (
+    final change?,
+    final onDiff?,
+  ) when row.saysDiff)
     CodeDiffSwitch(
       shows: row.accepted,
       onTap: () => onDiff(change, row.accepted),
     ),
-  ],
-  _ => const [],
-};
+];
+
+/// The room what a line says at its end takes in [around], its line's type,
+/// at [scaler] ([CodeEnds]): show diff's, and the same change's count's.
+CodeEnds codeEndsIn(TextStyle around, TextScaler scaler) => CodeEnds(
+  diff: CodeDiffSwitch.roomIn(around, scaler),
+  same: CodeSameChange.roomIn(around, scaler),
+  digit: CodeSameChange.digitIn(around, scaler),
+);
 
 /// The ground of the words an added line changes and a removed one's, over
 /// its own (page 4's `--add-hi` and `--del-hi`; A136): the same colours,
@@ -4636,7 +4747,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
 
   /// A column of its type and its file's head's height, as measured last,
   /// at the scale and in the type they were.
-  (TextScaler, TextStyle, double, double, double)? _measured;
+  (TextScaler, TextStyle, double, double, CodeEnds)? _measured;
 
   @override
   void initState() {
@@ -4679,7 +4790,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
   /// [around], the type around it, as [ReviewHeadRow] lays it out: its
   /// room over and under its words, as tall as the tallest of them; and the
   /// room show diff takes past a line's text ([CodeDiffSwitch.roomIn]).
-  (double, double, double) _measuresAt(TextScaler scaler, TextStyle around) {
+  (double, double, CodeEnds) _measuresAt(TextScaler scaler, TextStyle around) {
     if (_measured case (
       final at,
       final type,
@@ -4708,7 +4819,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
           tall(ReviewHeadRow.pathStyle),
           tall(const TextStyle(fontSize: FontSizes.s)),
         );
-    final ends = CodeDiffSwitch.roomIn(around, scaler);
+    final ends = codeEndsIn(around, scaler);
     _measured = (scaler, around, column, head, ends);
     return (column, head, ends);
   }
@@ -4936,7 +5047,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
               child: _DividerOver(
                 folding: folding,
                 child: ReviewRemovedRow(
-                  CodeReviewed(row.file, change),
+                  CodeReviewed(row.file, change, same: row.same),
                   gutter: CodeGutter.phone,
                   onMark: (_) {},
                   onDiff: () {},

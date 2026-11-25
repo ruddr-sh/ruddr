@@ -23,6 +23,7 @@ import '../reviews/review_blame.dart';
 import '../reviews/review_diff.dart';
 import '../reviews/review_generated.dart';
 import '../reviews/review_git.dart';
+import '../reviews/review_same.dart';
 import '../reviews/review_symbols.dart';
 import '../reviews/review_tokens.dart';
 import '../languages/language_servers.dart';
