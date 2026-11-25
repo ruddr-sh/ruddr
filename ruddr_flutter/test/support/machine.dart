@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show TextField;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -11,6 +12,7 @@ import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart' show TabMark;
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/hold_button.dart';
+import 'package:ruddr_flutter/src/widgets/share_bar.dart';
 
 import 'app.dart';
 import 'captures.dart';
@@ -104,6 +106,52 @@ Finder barBeside(WidgetTester tester, String label) {
     find.byType(MachineBar),
   ).evaluate().reduce((a, b) => away(a) <= away(b) ? a : b);
   return find.byElementPredicate((each) => each == nearest);
+}
+
+/// The words Providers reads of [vendor], Claude or Codex: from its name
+/// to Codex's, or to the panel's end.
+List<String> wordsOfVendor(WidgetTester tester, String vendor) {
+  final words = providersWords(tester);
+  final codex = words.indexOf('Codex');
+  return vendor == 'Codex'
+      ? words.sublist(codex)
+      : words.sublist(words.indexOf(vendor), codex);
+}
+
+/// Add a subscription's field labelled [label], as Its name or Its token.
+Finder subscriptionField(String label) => find.descendant(
+  of: find.ancestor(of: find.text(label), matching: find.byType(Column)).first,
+  matching: find.byType(TextField),
+);
+
+/// Types [name] and [token] into Add a subscription's fields, and lets Add
+/// take them.
+Future<void> typeSubscription(
+  WidgetTester tester, {
+  required String name,
+  required String token,
+}) async {
+  await tester.enterText(subscriptionField('Its name'), name);
+  await tester.enterText(subscriptionField('Its token'), token);
+  await tester.pump();
+}
+
+/// Where [bar], a window's bar in Providers, has its fill as laid out now,
+/// and its track.
+({Rect fill, Rect track}) fillOf(WidgetTester tester, Finder bar) {
+  final fill = find.descendant(
+    of: find.descendant(of: bar, matching: find.byType(FractionallySizedBox)),
+    matching: find.byType(DecoratedBox),
+  );
+  final track = find.descendant(of: bar, matching: find.byType(ShareBar));
+  return (fill: tester.getRect(fill), track: tester.getRect(track));
+}
+
+/// How much of [bar], a window's bar in Providers, its fill covers as laid
+/// out now, in whole percent, rounded.
+int filledOf(WidgetTester tester, Finder bar) {
+  final (:fill, :track) = fillOf(tester, bar);
+  return (fill.width / track.width * 100).round();
 }
 
 /// The pace mark on [bar], a window's bar in Providers: the ink's mark

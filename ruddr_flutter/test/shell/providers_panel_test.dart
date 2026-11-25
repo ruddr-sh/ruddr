@@ -10,7 +10,6 @@ import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/shell/providers_panel.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
-import 'package:ruddr_flutter/src/widgets/share_bar.dart';
 
 import '../support/keys.dart';
 import '../support/machine.dart';
@@ -24,16 +23,6 @@ import '../support/templates.dart' show buttonSaying;
 // Providers on the desktop (design page 24, `#d-prov` and `#d-pace`;
 // machine.md, *Providers*; A125): each vendor's windows with their pace,
 // and Codex's resets with Reset now.
-
-/// The words Providers reads of [vendor], Claude or Codex: from its name
-/// to Codex's, or to the panel's end.
-List<String> wordsOfVendor(WidgetTester tester, String vendor) {
-  final words = providersWords(tester);
-  final codex = words.indexOf('Codex');
-  return vendor == 'Codex'
-      ? words.sublist(codex)
-      : words.sublist(words.indexOf(vendor), codex);
-}
 
 /// The words Codex's Resets row reads.
 List<String> resetsRow(WidgetTester tester) {
@@ -66,18 +55,6 @@ List<String> confirmWords(WidgetTester tester) => [
     if (text.text.toPlainText() case final words when words.isNotEmpty) words,
 ];
 
-/// How much of [bar], a window's bar in Providers, its fill covers as laid
-/// out now, in whole percent, rounded.
-int filledOf(WidgetTester tester, Finder bar) {
-  final fill = find.descendant(
-    of: find.descendant(of: bar, matching: find.byType(FractionallySizedBox)),
-    matching: find.byType(DecoratedBox),
-  );
-  final track = find.descendant(of: bar, matching: find.byType(ShareBar));
-  return (tester.getSize(fill).width / tester.getSize(track).width * 100)
-      .round();
-}
-
 void main() {
   group("Given design page 24's providers, Codex's account holding 2 resets,", () {
     late FakeBackend backend;
@@ -88,7 +65,7 @@ void main() {
 
     testWidgets(
       'when you click Claude, '
-      "then Providers reads Claude read 2 min ago with its 5 h, its week and Fable's, then Codex read 1 min ago with its week and its 2 resets, each window's share left and when it resets.",
+      "then Providers reads Claude read 2 min ago with its 5 h, its week and Fable's and Add a subscription, then Codex read 1 min ago with its week and its 2 resets, each window's share left and when it resets.",
       (tester) async {
         await showDesktop(tester, backend);
 
@@ -107,6 +84,7 @@ void main() {
           'Fable',
           '100% left',
           'resets in 2d 20h',
+          'Add a subscription',
           'Codex',
           'read 1 min ago',
           'Week',

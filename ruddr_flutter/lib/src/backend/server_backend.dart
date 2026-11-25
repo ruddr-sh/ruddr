@@ -2356,6 +2356,10 @@ final class ServerBackend implements Backend {
   @override
   Future<void> resetCodex() => _refusedIn(_api.resetCodex);
 
+  @override
+  Future<void> addSubscription({required String name, required String token}) =>
+      _refusedIn(() => _api.addSubscription(name, token));
+
   /// Each opening of `calls.watch` sends the newest of [places] at once,
   /// since the server routes each call by where the app is, then each place
   /// after it. A call of a kind the app doesn't know, or an event of one,

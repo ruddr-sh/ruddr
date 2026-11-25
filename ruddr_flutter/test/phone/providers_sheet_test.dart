@@ -44,7 +44,7 @@ void main() {
 
     testWidgets(
       "when you tap the vendors' half of Home's foot, "
-      "then the sheet reads each vendor and its windows, Codex's week saying under its bar when it runs out at this pace, then its 2 resets.",
+      "then the sheet reads each vendor and its windows, Add a subscription under Claude's, Codex's week saying under its bar when it runs out at this pace, then its 2 resets.",
       (tester) async {
         await showPhone(tester, backend);
 
@@ -63,6 +63,7 @@ void main() {
           'Fable',
           '100% left',
           'resets in 2d 20h',
+          'Add a subscription',
           'Codex',
           'read 1 min ago',
           'Week',

@@ -161,6 +161,89 @@ abstract final class ProvidersDrawn {
   );
 }
 
+/// Design page 32's subscriptions (design/subscriptions/index.html, `#p-all`
+/// and `#p-two`), read when the shell page's figures were, on Friday at
+/// 14:31: Main, the stored login, out of its week until Monday at 09:00,
+/// and Second, a token, with 81% of its week left and 8 chats on it.
+abstract final class SubscriptionsDrawn {
+  /// When the page's figures were read.
+  static final now = MachinePage.readAt;
+
+  /// When Main's windows were read, through `get_usage`, and Second's,
+  /// from its chats' status lines.
+  static final mainReadAt = now.subtract(const Duration(minutes: 1));
+  static final secondReadAt = now.subtract(const Duration(minutes: 3));
+
+  /// When Main comes back, Monday at 09:00, and when Second's week resets,
+  /// Thursday at 14:00.
+  static final mainBack = DateTime(2026, 11, 9, 9);
+  static final secondResets = DateTime(2026, 11, 12, 14);
+
+  /// When Second's token ends, a year from when it was added.
+  static final tokenEnds = DateTime(2027, 11, 5, 10);
+
+  /// [vendor]'s week or a model's own, [usedPercent] used, resetting at
+  /// [resetsAt], read at [readAt].
+  static UsageWindow _window(
+    UsageWindowKind kind,
+    double usedPercent,
+    DateTime resetsAt,
+    DateTime readAt, {
+    String? name,
+  }) => UsageWindow(
+    vendor: AgentKind.claude,
+    kind: kind,
+    name: name,
+    usedPercent: usedPercent,
+    resetsAt: resetsAt,
+    minutes: ProvidersDrawn.week,
+    readAt: readAt,
+  );
+
+  /// Main: its week all used, and Fable's own with 72% left.
+  static final main = Subscription(
+    name: 'Main',
+    login: true,
+    windows: [
+      _window(UsageWindowKind.week, 100, mainBack, mainReadAt),
+      _window(UsageWindowKind.model, 28, mainBack, mainReadAt, name: 'Fable'),
+    ],
+    readAt: mainReadAt,
+    outUntil: mainBack,
+  );
+
+  /// Second, with [tokenEnds] as given: its week with 81% left and Fable's
+  /// own with 64%, 8 chats on it, and new chats starting on it.
+  static Subscription secondWith({DateTime? tokenEnds}) => Subscription(
+    name: 'Second',
+    windows: [
+      _window(UsageWindowKind.week, 19, secondResets, secondReadAt),
+      _window(
+        UsageWindowKind.model,
+        36,
+        secondResets,
+        secondReadAt,
+        name: 'Fable',
+      ),
+    ],
+    readAt: secondReadAt,
+    chats: 8,
+    startsNew: true,
+    tokenEnds: tokenEnds ?? SubscriptionsDrawn.tokenEnds,
+  );
+
+  /// Second as drawn.
+  static final second = secondWith();
+
+  /// The PC with the providers of design page 24, and Claude's
+  /// subscriptions as [main] and [second] give them.
+  static Machine machineWith({Subscription? second}) => ProvidersDrawn.machine
+      .copyWith(subscriptions: [main, second ?? SubscriptionsDrawn.second]);
+
+  /// The PC with the subscriptions as drawn.
+  static final machine = machineWith();
+}
+
 /// Design page 24's machines (design/machine/index.html, `#d-cpu` to
 /// `#d-macdisk`): a PC with WSL and a Mac, read when the shell page's
 /// figures were ([MachinePage.readAt]), with who holds their memory and

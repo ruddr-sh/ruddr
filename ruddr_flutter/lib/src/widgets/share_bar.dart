@@ -40,7 +40,10 @@ ShareCause useShareCause<R>(
 /// [share] of its length filled from its start in [fill], or plain, empty
 /// while there is none; [height] tall. A window's bar in Providers stands
 /// on it with its pace mark (`MachineBar`), and a review's progress draws
-/// it 4 tall (page 4's `.rsum .bar`; A135).
+/// it 4 tall (page 4's `.rsum .bar`; A135). A fill of parts one after the
+/// other, as Claude's subscriptions' rooms in Providers' combined row
+/// (subscriptions.md, p2 A), has a line of the page's ground at each of its
+/// [splits] it reaches past, where one part ends and the next begins.
 ///
 /// Whether a new share moves depends on its [cause], wherever the bar
 /// stands (A135's ruling): one your own action brought fills to it over
@@ -54,11 +57,19 @@ class ShareBar extends StatefulWidget {
     required this.cause,
     this.fill,
     this.height = 6,
+    this.splits = const [],
   });
 
   /// How much of it is filled, from 0 to 1; null for none.
   final double? share;
   final ShareCause cause;
+
+  /// Where one part of its fill ends and the next begins, from 0 to 1 of
+  /// its length; none for a fill of one part.
+  final List<double> splits;
+
+  /// How wide the line between two parts is (the page's `.seg + .seg`).
+  static const _split = 2.0;
 
   /// What it fills in; plain without one.
   final Color? fill;
@@ -137,6 +148,25 @@ class _ShareBarState extends State<ShareBar>
               ),
             ),
           ),
+          if (widget.splits.isNotEmpty)
+            AnimatedBuilder(
+              animation: _glide,
+              builder: (context, _) => LayoutBuilder(
+                builder: (context, room) => Stack(
+                  children: [
+                    for (final split in widget.splits)
+                      if (split > 0 && split < _filled)
+                        Positioned(
+                          left: split * room.maxWidth,
+                          top: 0,
+                          bottom: 0,
+                          width: ShareBar._split,
+                          child: ColoredBox(color: palette.page),
+                        ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );

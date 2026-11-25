@@ -2012,6 +2012,15 @@ class FakeApi implements ServerApi {
     if (resetFailure case final failure?) throw failure;
   }
 
+  /// What `machine.addSubscription()` throws, while it's set.
+  Object? subscriptionFailure;
+
+  @override
+  Future<void> addSubscription(String name, String token) async {
+    calls.add(['addSubscription', name, token]);
+    if (subscriptionFailure case final failure?) throw failure;
+  }
+
   /// Sends [event] on the disk's stream opened last, and lets it arrive.
   Future<void> tellDisk(wire.DiskEvent event) async {
     disks.last.add(event);

@@ -371,7 +371,7 @@ void main() {
 
     testWidgets(
       'when you click Claude, '
-      "then the Providers panel reads Claude's five hours, its week and Fable's own, then Codex's week, each with its share left and when it resets, under each vendor read a minute ago.",
+      "then the Providers panel reads Claude's five hours, its week and Fable's own and Add a subscription, then Codex's week, each with its share left and when it resets, under each vendor read a minute ago.",
       (tester) async {
         await showDesktop(tester, backend);
 
@@ -390,6 +390,7 @@ void main() {
           'Fable',
           '71% left',
           'resets in 2d 18h',
+          'Add a subscription',
           'Codex',
           'read 1 min ago',
           'Week',
@@ -675,7 +676,7 @@ void main() {
 
     testWidgets(
       'when you click Claude, '
-      "then each vendor says it has no reading yet, its week reading – on an empty bar with no pace mark and no reset.",
+      "then each vendor says it has no reading yet, its week reading – on an empty bar with no pace mark and no reset, Claude's with Add a subscription under it.",
       (tester) async {
         await showDesktop(tester, backend);
 
@@ -687,6 +688,7 @@ void main() {
           'no reading yet',
           'Week',
           '–',
+          'Add a subscription',
           'Codex',
           'no reading yet',
           'Week',

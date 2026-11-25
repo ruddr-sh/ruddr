@@ -623,6 +623,9 @@ abstract interface class ServerApi {
   /// `machine.resetCodex()`.
   Future<void> resetCodex();
 
+  /// `machine.addSubscription(name, token)`.
+  Future<void> addSubscription(String name, String token);
+
   /// `calls.watch(place)`: each call made while the app watches, routed by
   /// where [place] says it is.
   Stream<wire.CallEvent> watchCalls(Stream<wire.AppPlace> place);
@@ -1464,6 +1467,10 @@ class ClientApi implements ServerApi {
 
   @override
   Future<void> resetCodex() => client.machine.resetCodex();
+
+  @override
+  Future<void> addSubscription(String name, String token) =>
+      client.machine.addSubscription(name, token);
 
   @override
   Stream<wire.CallEvent> watchCalls(Stream<wire.AppPlace> place) =>

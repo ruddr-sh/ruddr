@@ -161,6 +161,74 @@ void main() {
     );
 
     test(
+      "when a reading comes with Claude's Main, out of its week until Mon 09:00, and Second, a token with its week 19% used and 8 chats on it, "
+      'then the machine has both in order, Main the stored login, each with its windows, its chats, its token\'s end and when it is out until.',
+      () async {
+        final mainBack = DateTime.utc(2026, 11, 9, 9);
+        final readAt = DateTime.utc(2026, 11, 6, 14, 28);
+        final tokenEnds = DateTime.utc(2027, 11, 5, 10);
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              providers: [
+                wire.ProviderReading(
+                  vendor: wire.AgentKind.claude,
+                  subscriptions: [
+                    wire.ProviderSubscription(
+                      name: 'Main',
+                      windows: [
+                        wire.UsageWindow(
+                          vendor: wire.AgentKind.claude,
+                          kind: wire.UsageWindowKind.week,
+                          usedPercent: 100,
+                        ),
+                      ],
+                      chats: 0,
+                      outUntil: mainBack,
+                    ),
+                    wire.ProviderSubscription(
+                      id: 1,
+                      name: 'Second',
+                      windows: [
+                        wire.UsageWindow(
+                          vendor: wire.AgentKind.claude,
+                          kind: wire.UsageWindowKind.week,
+                          usedPercent: 19,
+                        ),
+                      ],
+                      readAt: readAt,
+                      chats: 8,
+                      tokenEndsAt: tokenEnds,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+
+        expect(
+          [
+            for (final each in machines.said.single.subscriptions)
+              (
+                each.name,
+                each.login,
+                each.windows.single.usedPercent,
+                each.readAt,
+                each.chats,
+                each.tokenEnds,
+                each.outUntil,
+              ),
+          ],
+          [
+            ('Main', true, 100, null, 0, null, mainBack),
+            ('Second', false, 19, readAt, 8, tokenEnds, null),
+          ],
+        );
+      },
+    );
+
+    test(
       "when a reading comes with Codex's week beside windows of a kind or a vendor the app doesn't know, one with no share and a model's with no name, "
       "then the machine has Codex's week alone.",
       () async {
@@ -688,6 +756,39 @@ void main() {
     expect(api.calls, [
       ['readProviders'],
     ]);
+  });
+
+  test('Given the machine, '
+      'when you add Second with its token, '
+      'then the server is given its name and its token.', () async {
+    final api = FakeApi();
+
+    await backendOver(
+      api,
+    ).addSubscription(name: 'Second', token: 'sk-ant-oat01-probe');
+
+    expect(api.calls, [
+      ['addSubscription', 'Second', 'sk-ant-oat01-probe'],
+    ]);
+  });
+
+  test('Given a token Claude refuses, '
+      'when you add Second with it, '
+      "then it fails as the server's refusal, in its words.", () async {
+    final api = FakeApi()
+      ..subscriptionFailure = wire.AgentException(
+        kind: wire.AgentErrorKind.invalid,
+        message: 'Claude refused the token: 401 OAuth access token is invalid',
+      );
+
+    final failure = await backendOver(api)
+        .addSubscription(name: 'Second', token: 'sk-ant-oat01-wrong')
+        .then<Object?>((_) => null, onError: (Object error) => error);
+
+    expect(switch (failure) {
+      Refused(:final reason) => reason,
+      _ => failure,
+    }, 'Claude refused the token: 401 OAuth access token is invalid');
   });
 
   test('Given the machine, '

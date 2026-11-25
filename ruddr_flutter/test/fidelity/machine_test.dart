@@ -12,6 +12,7 @@ import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
+import '../support/templates.dart' show buttonSaying;
 import '../support/threads.dart' show restOn;
 
 /// The shell page's chats with Search's thread, and [machine].
@@ -141,6 +142,110 @@ void main() {
   );
 
   testWidgets(
+    "Given Providers open on design page 32's two subscriptions, Claude's row combined, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showSearchWithMachine(tester, SubscriptionsDrawn.machine);
+      await openProvidersPanel(tester, Glyphs.claude);
+
+      final size = await captureWindow(tester, 'providers-combined.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Providers open on design page 32's two subscriptions, Claude's row combined, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showSearchWithMachine(tester, SubscriptionsDrawn.machine);
+      await openProvidersPanel(tester, Glyphs.claude);
+
+      final size = await captureWindow(tester, 'providers-combined.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Providers open on design page 32's two subscriptions, Claude's row opened per subscription, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showSearchWithMachine(tester, SubscriptionsDrawn.machine);
+      await openProvidersPanel(tester, Glyphs.claude);
+      await tapInProviders(tester, inProvidersPanel(find.text('Claude')));
+
+      final size = await captureWindow(tester, 'providers-two.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Providers open on design page 32's two subscriptions, Claude's row opened per subscription, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showSearchWithMachine(tester, SubscriptionsDrawn.machine);
+      await openProvidersPanel(tester, Glyphs.claude);
+      await tapInProviders(tester, inProvidersPanel(find.text('Claude')));
+
+      final size = await captureWindow(tester, 'providers-two.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Add a Claude subscription with Second and its token typed in, in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showSearchWithMachine(tester, ProvidersDrawn.machine);
+      await openProvidersPanel(tester, Glyphs.claude);
+      await tapInProviders(tester, buttonSaying('Add a subscription'));
+      await typeSubscription(
+        tester,
+        name: 'Second',
+        token: 'sk-ant-oat01-capture',
+      );
+
+      final size = await captureWindow(tester, 'providers-add.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Add a Claude subscription with Second and its token typed in, in the dark theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showSearchWithMachine(tester, ProvidersDrawn.machine);
+      await openProvidersPanel(tester, Glyphs.claude);
+      await tapInProviders(tester, buttonSaying('Add a subscription'));
+      await typeSubscription(
+        tester,
+        name: 'Second',
+        token: 'sk-ant-oat01-capture',
+      );
+
+      final size = await captureWindow(tester, 'providers-add.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
     "Given Home with the drawing's chats and the page's machine in the light theme, "
     'when the screen is captured, '
     "then the capture is the size of the phone's drawing.",
@@ -149,6 +254,23 @@ void main() {
       await showHomeWithMachine(tester, MachinePage.drawn);
 
       final size = await captureWindow(tester, 'phone-machine-home.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Home with the drawing's chats and design page 32's two subscriptions, new chats on Second, in the light theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showHomeWithMachine(tester, SubscriptionsDrawn.machine);
+
+      final size = await captureWindow(
+        tester,
+        'phone-subscriptions-home.light',
+      );
 
       expect(size, phoneDrawing);
     },

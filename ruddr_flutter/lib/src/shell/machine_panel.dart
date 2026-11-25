@@ -1098,15 +1098,7 @@ class _DetailHead extends StatelessWidget {
           if (back case final back?)
             Transform.translate(
               offset: const Offset(-6, 0),
-              child: Tip(
-                tip: 'Back',
-                child: IconButtonGhost(
-                  glyph: Glyphs.back,
-                  label: 'Back',
-                  color: palette.ink2,
-                  onPressed: back,
-                ),
-              ),
+              child: PanelBack(onPressed: back),
             ),
           if (project case (:final colour, total: _))
             _ProjectSquare(colour: colour, size: sheet ? 11 : 10),

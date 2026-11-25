@@ -89,7 +89,7 @@ class _Figures extends ConsumerWidget {
     final machine = ref.watch(machineProvider).value ?? const Machine();
     Widget half({
       required String label,
-      required List<(GlyphData, String, Figure)> figures,
+      required List<(GlyphData, String, Figure, String?)> figures,
       required EdgeInsets room,
       required Widget Function(BuildContext context, VoidCallback close) panel,
     }) => Popover(
@@ -97,7 +97,8 @@ class _Figures extends ConsumerWidget {
         button: true,
         label: label,
         value: [
-          for (final (_, name, figure) in figures) '$name ${figure.label}',
+          for (final (_, name, figure, on) in figures)
+            [name, figure.label, if (on != null) 'on $on'].join(' '),
         ].join(', '),
         onTap: toggle,
         excludeSemantics: true,
@@ -110,7 +111,7 @@ class _Figures extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               spacing: _gap,
               children: [
-                for (final (glyph, _, figure) in figures)
+                for (final (glyph, _, figure, on) in figures)
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     spacing: 5,
@@ -127,6 +128,19 @@ class _Figures extends ConsumerWidget {
                           color: palette.ink2,
                         ),
                       ),
+                      // The subscription Claude's figure is of, once
+                      // there are two or more (subscriptions.md,
+                      // *Providers*).
+                      if (on != null)
+                        Text(
+                          on,
+                          style: TextStyle(
+                            fontFamily: Fonts.ui,
+                            fontSize: FontSizes.s,
+                            height: 1,
+                            color: palette.ink3,
+                          ),
+                        ),
                     ],
                   ),
               ],
@@ -140,7 +154,12 @@ class _Figures extends ConsumerWidget {
       label: 'Providers',
       figures: [
         for (final vendor in vendors)
-          (markOf(vendor), vendor.label, leftOf(weekOf(machine, vendor))),
+          (
+            markOf(vendor),
+            vendor.label,
+            leftOf(weekOf(barReadingOf(machine), vendor)),
+            vendor == AgentKind.claude ? newChatsOn(machine)?.name : null,
+          ),
       ],
       room: const EdgeInsets.only(left: _side),
       panel: (context, close) => ProvidersPanel(onClose: close),
@@ -148,9 +167,9 @@ class _Figures extends ConsumerWidget {
     final figures = half(
       label: 'Machine',
       figures: [
-        (Glyphs.cpu, 'CPU', cpuOf(machine)),
-        (Glyphs.ram, 'RAM', ramOf(machine)),
-        (Glyphs.disk, 'Disk', diskOf(machine)),
+        (Glyphs.cpu, 'CPU', cpuOf(machine), null),
+        (Glyphs.ram, 'RAM', ramOf(machine), null),
+        (Glyphs.disk, 'Disk', diskOf(machine), null),
       ],
       room: const EdgeInsets.only(right: _side),
       panel: (context, close) => MachinePanel(

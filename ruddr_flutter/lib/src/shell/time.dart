@@ -338,6 +338,13 @@ DateTime nextMidnight(DateTime now) {
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 
+/// The month [at] is in, with its year, as a token's end far off says it:
+/// "Nov 2027".
+String monthLabel(DateTime at) {
+  final day = at.toLocal();
+  return '${_months[day.month - 1]} ${day.year}';
+}
+
 const _months = [
   'Jan',
   'Feb',

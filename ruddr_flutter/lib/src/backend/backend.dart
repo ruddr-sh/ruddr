@@ -974,6 +974,12 @@ abstract interface class Backend {
   /// reset left, is [Refused].
   Future<void> resetCodex();
 
+  /// Adds a Claude subscription (S203; subscriptions.md, *Providers*), by
+  /// its [name] and its [token] from `claude setup-token`: the server checks
+  /// the token once, and the new subscription comes on [watchMachine]. A
+  /// token it refuses is [Refused], with why.
+  Future<void> addSubscription({required String name, required String token});
+
   /// Each call made while the app watches (SPEC §24; calls.md), from
   /// [places], where the app is: it sends one at once, at each change and
   /// every 60 s, and the server routes each call by every app's. There's no

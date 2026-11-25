@@ -1092,6 +1092,13 @@ Machine machineOf(wire.Machine machine) => Machine(
     for (final reading in machine.providers ?? const <wire.ProviderReading>[])
       ?providerReadingOf(reading),
   ]),
+  subscriptions: List.unmodifiable([
+    for (final reading in machine.providers ?? const <wire.ProviderReading>[])
+      if (reading.vendor == wire.AgentKind.claude)
+        for (final subscription
+            in reading.subscriptions ?? const <wire.ProviderSubscription>[])
+          ?subscriptionOf(subscription),
+  ]),
   host: machine.host,
   os: machine.os,
   vm: machine.vm,
@@ -1246,6 +1253,27 @@ ProviderReading? providerReadingOf(wire.ProviderReading reading) =>
       ),
       wire.AgentKind.unknown || null => null,
     };
+
+/// Claude's [subscription] as Providers shows it (S203), or null for one
+/// with no name: Main, the stored login, the one with no id; its windows as
+/// [usageWindowOf] reads them.
+Subscription? subscriptionOf(wire.ProviderSubscription subscription) {
+  final name = subscription.name;
+  if (name == null) return null;
+  return Subscription(
+    name: name,
+    login: subscription.id == null,
+    windows: List.unmodifiable([
+      for (final window in subscription.windows ?? const <wire.UsageWindow>[])
+        ?usageWindowOf(window),
+    ]),
+    readAt: subscription.readAt,
+    chats: subscription.chats ?? 0,
+    tokenEnds: subscription.tokenEndsAt,
+    outUntil: subscription.outUntil,
+    startsNew: subscription.startsNew ?? false,
+  );
+}
 
 /// [window] as the window shows it, or null for one it can't: a vendor or a
 /// kind it doesn't know, no share, or a model's window with no name.

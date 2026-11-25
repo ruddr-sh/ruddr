@@ -66,7 +66,12 @@ Figure diskOf(Machine machine) => _inUse(
 /// without the window.
 Figure leftOf(UsageWindow? window) {
   if (window == null) return const Figure(null);
-  final shown = (100 - window.usedPercent).round().clamp(0, 100);
+  return _leftFigure((100 - window.usedPercent).round());
+}
+
+/// [shown], a whole percent left, at its level, as [leftOf] reads one.
+Figure _leftFigure(int left) {
+  final shown = left.clamp(0, 100);
   return Figure(
     shown,
     shown < 20
@@ -128,6 +133,126 @@ List<(String, UsageWindow?)> windowsOf(Machine machine, AgentKind vendor) => [
   ('Week', weekOf(machine, vendor)),
   for (final model in modelsOf(machine, vendor)) (model.name!, model),
 ];
+
+/// Whether Providers shows Claude combined (subscriptions.md, *Providers*,
+/// p2 A): once it has a subscription beside Main.
+bool combinesClaude(Machine machine) => machine.subscriptions.length > 1;
+
+/// The subscription new chats start on, once Claude has two or more
+/// (subscriptions.md, *Providers*); none with one, whose figure reads as
+/// the machine's.
+Subscription? newChatsOn(Machine machine) => combinesClaude(machine)
+    ? machine.subscriptions.where((each) => each.startsNew).firstOrNull
+    : null;
+
+/// [machine] as the status bar reads its vendors: Claude's windows those of
+/// the subscription new chats start on, once there are two or more.
+Machine barReadingOf(Machine machine) => switch (newChatsOn(machine)) {
+  final on? => machine.copyWith(
+    remaining: [
+      ...on.windows,
+      for (final window in machine.remaining)
+        if (window.vendor != AgentKind.claude) window,
+    ],
+  ),
+  null => machine,
+};
+
+/// [subscription]'s windows as Providers lists them when it's opened per
+/// subscription, as [windowsOf] lists a vendor's.
+List<(String, UsageWindow?)> windowsOfSubscription(Subscription subscription) =>
+    windowsOf(Machine(remaining: subscription.windows), AgentKind.claude);
+
+/// One of Claude's windows across its subscriptions (subscriptions.md,
+/// *Providers*, p2 A): each one's room, one after the other from the left,
+/// as shares of the bar, and what's left in all.
+@immutable
+class CombinedWindow {
+  const CombinedWindow({
+    required this.name,
+    required this.rooms,
+    required this.left,
+  });
+
+  /// Which window, as 5 h, Week or a model's own.
+  final String name;
+
+  /// Each subscription's room, in their order, each a share of the whole
+  /// bar: what's left of it over how many fill the bar.
+  final List<double> rooms;
+
+  /// What's left in all, in whole percent, rounded down so that it's never
+  /// more than chats can still use; none while no subscription read it.
+  final Figure left;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CombinedWindow &&
+      other.name == name &&
+      listEquals(other.rooms, rooms) &&
+      other.left.shown == left.shown;
+
+  @override
+  int get hashCode => Object.hash(name, Object.hashAll(rooms), left.shown);
+}
+
+/// Claude's windows across its subscriptions, in the order [windowsOf]
+/// gives a vendor's: each subscription with that window read fills its
+/// part of the bar, one out of its week counting none until it resets, and
+/// one that hasn't read it yet stands out of it.
+List<CombinedWindow> combinedOf(Machine machine) {
+  final subscriptions = machine.subscriptions;
+  final names = <String>[
+    if (subscriptions.any(
+      (each) =>
+          fiveHoursOf(Machine(remaining: each.windows), AgentKind.claude) !=
+          null,
+    ))
+      '5 h',
+    'Week',
+    for (final each in subscriptions)
+      for (final model in each.windows)
+        if (model.kind == UsageWindowKind.model) model.name!,
+  ];
+  final windows = <CombinedWindow>[];
+  for (final name in {...names}) {
+    final lefts = [
+      for (final each in subscriptions)
+        if (each.outUntil != null)
+          0.0
+        else
+          switch (windowsOfSubscription(
+            each,
+          ).where((window) => window.$1 == name).firstOrNull?.$2) {
+            final window? => (100 - window.usedPercent).clamp(0.0, 100.0),
+            null => null,
+          },
+    ];
+    final read = lefts.nonNulls.length;
+    final sum = lefts.nonNulls.fold(0.0, (sum, left) => sum + left);
+    windows.add(
+      CombinedWindow(
+        name: name,
+        rooms: [
+          for (final left in lefts) read == 0 ? 0.0 : (left ?? 0) / 100 / read,
+        ],
+        left: read == 0 ? const Figure(null) : _leftFigure(sum ~/ read),
+      ),
+    );
+  }
+  return windows;
+}
+
+/// The subscription out of its week that comes back first, if any is out.
+Subscription? firstBackOf(Machine machine) {
+  Subscription? first;
+  for (final each in machine.subscriptions) {
+    final out = each.outUntil;
+    if (out == null) continue;
+    if (first == null || out.isBefore(first.outUntil!)) first = each;
+  }
+  return first;
+}
 
 /// Where [window]'s pace mark stands on its bar at [now] (machine/p5 A):
 /// at the share of its time still to run, from its length and its reset;
@@ -231,9 +356,15 @@ String diskTip(Machine machine) =>
       _ => 'Disk: no reading yet',
     };
 
-/// What the status bar's [vendor] says of itself at [now], as its tip: its
-/// week left and when it resets, then each model's own window.
-String vendorTip(Machine machine, AgentKind vendor, DateTime now) {
+/// What the status bar's [vendor] says of itself at [now], as its tip: the
+/// subscription it reads [on], once there are two or more, its week left
+/// and when it resets, then each model's own window.
+String vendorTip(
+  Machine machine,
+  AgentKind vendor,
+  DateTime now, {
+  String? on,
+}) {
   final week = weekOf(machine, vendor);
   final resets = resetWords(week?.resetsAt, now);
   final head = switch (leftOf(week).shown) {
@@ -246,7 +377,8 @@ String vendorTip(Machine machine, AgentKind vendor, DateTime now) {
     for (final model in modelsOf(machine, vendor))
       "; ${model.name}'s own limit has ${leftOf(model).label} left",
   ];
-  return '${vendor.label}: $head${models.join()}';
+  final whose = on == null ? vendor.label : '${vendor.label}, on $on';
+  return '$whose: $head${models.join()}';
 }
 
 /// The Machine panel's tiles (machine.md, *Three tiles*), each showing

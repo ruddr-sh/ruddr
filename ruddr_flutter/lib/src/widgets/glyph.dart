@@ -974,6 +974,17 @@ abstract final class Glyphs {
     CircleMark(8, 8, 1.5),
   ]);
 
+  /// `#i-key` as design page 32 draws it: a token, as Add a subscription's
+  /// field holds one.
+  static const key = GlyphData([
+    CircleMark(5.5, 10.5, 3, stroke: 1.3),
+    PathMark(
+      'M7.7 8.3L13 3m-2.2 2.2l1.6 1.6M9.4 6.6l1.3 1.3',
+      stroke: 1.3,
+      cap: StrokeCap.round,
+    ),
+  ]);
+
   /// `#i-user`: you, as your notes in a decision's thread are led.
   static const user = GlyphData([
     CircleMark(8, 5.6, 2.8),

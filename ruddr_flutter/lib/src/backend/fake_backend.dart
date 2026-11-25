@@ -5867,6 +5867,52 @@ class FakeBackend implements Backend {
     );
   }
 
+  /// The subscriptions added, by name and token, in order.
+  final addedSubscriptions = <({String name, String token})>[];
+
+  /// What adding a subscription waits for, while it's set, as from a
+  /// server checking the token; and what it's refused with once that comes,
+  /// while it's set, as a token Claude refuses.
+  Future<void>? subscriptionHeld;
+  Refused? subscriptionRefusal;
+
+  /// Adds the subscription after Claude's others, with no chat on it yet
+  /// and its token ending a year on, as each watch of the machine is told;
+  /// with none before, Main comes first, the stored login. One refused adds
+  /// none.
+  @override
+  Future<void> addSubscription({
+    required String name,
+    required String token,
+  }) async {
+    if (subscriptionHeld case final held?) await held;
+    if (subscriptionRefusal case final refusal?) throw refusal;
+    addedSubscriptions.add((name: name, token: token));
+    final subscriptions = _machine.subscriptions;
+    machine = _machine.copyWith(
+      subscriptions: [
+        if (subscriptions.isEmpty)
+          Subscription(
+            name: 'Main',
+            login: true,
+            windows: [
+              for (final window in _machine.remaining)
+                if (window.vendor == AgentKind.claude) window,
+            ],
+            readAt: _machine.providers
+                .where((reading) => reading.vendor == AgentKind.claude)
+                .firstOrNull
+                ?.readAt,
+          ),
+        ...subscriptions,
+        Subscription(
+          name: name,
+          tokenEnds: _clock.now().add(const Duration(days: 365)),
+        ),
+      ],
+    );
+  }
+
   /// Tells each watch of the disk its new reading, as the server does once
   /// a walk ends.
   set disk(DiskReading? disk) {

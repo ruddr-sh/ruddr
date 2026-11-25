@@ -66,7 +66,7 @@ class StatusBar extends HookConsumerWidget {
         : Opacity(opacity: unreachedFigures, child: figures);
     final now = useTime(
       ref.watch(clockProvider),
-      (now) => nextResetChange(machine, now),
+      (now) => nextResetChange(barReadingOf(machine), now),
     );
     // Each end opens its panel over itself: its control spans the bar's
     // height, from the window's edge, so the panel stands where the
@@ -300,23 +300,34 @@ class _VendorItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final week = weekOf(machine, vendor);
+    // Claude's figure is the subscription new chats start on, named after
+    // its reset, once there are two or more (subscriptions.md, *Providers*).
+    final startsOn = vendor == AgentKind.claude ? newChatsOn(machine) : null;
+    final read = barReadingOf(machine);
+    final week = weekOf(read, vendor);
     final left = leftOf(week);
+    final palette = Palette.of(context);
     return _Item(
-      tip: vendorTip(machine, vendor, now),
+      tip: vendorTip(read, vendor, now, on: startsOn?.name),
       on: on,
       onTap: onTap,
       children: [
-        Glyph(
-          markOf(vendor),
-          size: _Item.glyph,
-          color: Palette.of(context).ink2,
-        ),
+        Glyph(markOf(vendor), size: _Item.glyph, color: palette.ink2),
         MiniBar(share: left.shown),
         _Figure(left.label),
         if (resetLabel(week?.resetsAt, now) case final reset?)
           _Figure(reset, muted: true),
-        for (final model in modelsOf(machine, vendor)) ...[
+        // app.css's `.sb-sub` on design page 32.
+        if (startsOn != null)
+          Text(
+            startsOn.name,
+            style: TextStyle(
+              fontFamily: Fonts.ui,
+              fontSize: FontSizes.xs,
+              color: palette.ink3,
+            ),
+          ),
+        for (final model in modelsOf(read, vendor)) ...[
           const _Figure('·', muted: true),
           _Figure(leftOf(model).label),
           _Figure(model.name!, muted: true),

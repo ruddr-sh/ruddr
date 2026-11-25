@@ -30,11 +30,17 @@ class BarPanel extends StatelessWidget {
     this.system,
     required this.width,
     this.left = false,
+    this.onBack,
     required this.onClose,
     required this.children,
   });
 
   final String title;
+
+  /// What its ‹ before its name does, for a view in its place, as Add a
+  /// subscription in Providers': it brings the panel's own back. None
+  /// without it.
+  final VoidCallback? onBack;
 
   /// The system the machine runs, as Windows 11 · WSL.
   final String? system;
@@ -85,21 +91,30 @@ class BarPanel extends StatelessWidget {
                   spacing: gap(context),
                   children: [
                     SheetTitle(
-                      title: Text.rich(
-                        TextSpan(
-                          text: title,
-                          children: [
-                            if (system != null)
+                      title: Row(
+                        spacing: 8,
+                        children: [
+                          if (onBack case final back?)
+                            PanelBack(onPressed: back),
+                          Flexible(
+                            child: Text.rich(
                               TextSpan(
-                                text: '  $system',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w400,
-                                  color: palette.ink3,
-                                ),
+                                text: title,
+                                children: [
+                                  if (system != null)
+                                    TextSpan(
+                                      text: '  $system',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w400,
+                                        color: palette.ink3,
+                                      ),
+                                    ),
+                                ],
                               ),
-                          ],
-                        ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     ...children,
@@ -126,7 +141,12 @@ class BarPanel extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _Head(name: title, system: system, onClose: onClose),
+              _Head(
+                name: title,
+                system: system,
+                onBack: onBack,
+                onClose: onClose,
+              ),
               Flexible(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
@@ -155,10 +175,16 @@ class BarPanel extends StatelessWidget {
 /// The panel's head (design page 24's `.mp-h`): its name and the machine's
 /// system, and ✕, over its line.
 class _Head extends StatelessWidget {
-  const _Head({required this.name, this.system, required this.onClose});
+  const _Head({
+    required this.name,
+    this.system,
+    this.onBack,
+    required this.onClose,
+  });
 
   final String name;
   final String? system;
+  final VoidCallback? onBack;
   final VoidCallback onClose;
 
   @override
@@ -176,6 +202,7 @@ class _Head extends StatelessWidget {
       child: Row(
         spacing: 8,
         children: [
+          if (onBack case final back?) PanelBack(onPressed: back),
           Text(
             name,
             style: const TextStyle(
@@ -208,6 +235,25 @@ class _Head extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A panel's ‹, as its head has it for a view in its place, and as
+/// Machine's detail's head has it.
+class PanelBack extends StatelessWidget {
+  const PanelBack({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Tip(
+    tip: 'Back',
+    child: IconButtonGhost(
+      glyph: Glyphs.back,
+      label: 'Back',
+      color: Palette.of(context).ink2,
+      onPressed: onPressed,
+    ),
+  );
 }
 
 /// A level's colour, or none for a figure drawn plain.

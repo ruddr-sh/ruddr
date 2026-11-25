@@ -19,6 +19,7 @@ class Machine {
     this.wslDiskHolds,
     this.remaining = const [],
     this.providers = const [],
+    this.subscriptions = const [],
     this.host,
     this.os,
     this.vm,
@@ -57,6 +58,10 @@ class Machine {
   /// holds (S145; machine.md, *Providers*): none for a vendor not read yet.
   final List<ProviderReading> providers;
 
+  /// Claude's subscriptions (subscriptions.md), Main first: none while
+  /// there is only the stored login, whose windows [remaining] holds.
+  final List<Subscription> subscriptions;
+
   /// The machine's name, as the network knows it (S143; machine.md, *Its
   /// head*).
   final String? host;
@@ -74,11 +79,12 @@ class Machine {
   /// can't be read.
   final List<MachineHolder>? holders;
 
-  /// It with [remaining] and [providers] as given, as a vendor's reading
-  /// changes them alone, the rest as it was.
+  /// It with [remaining], [providers] and [subscriptions] as given, as a
+  /// vendor's reading changes them alone, the rest as it was.
   Machine copyWith({
     List<UsageWindow>? remaining,
     List<ProviderReading>? providers,
+    List<Subscription>? subscriptions,
   }) => Machine(
     cpu: cpu,
     ramTotal: ramTotal,
@@ -89,6 +95,7 @@ class Machine {
     wslDiskHolds: wslDiskHolds,
     remaining: remaining ?? this.remaining,
     providers: providers ?? this.providers,
+    subscriptions: subscriptions ?? this.subscriptions,
     host: host,
     os: os,
     vm: vm,
@@ -122,6 +129,76 @@ class ProviderReading {
 
   @override
   int get hashCode => Object.hash(vendor, readAt, resetsLeft);
+}
+
+/// One of Claude's subscriptions (subscriptions.md, *One setup*): Main, the
+/// stored login, or another by its token from `claude setup-token`; with
+/// its windows, how many chats run on it, and when it's out of its week
+/// until.
+@immutable
+class Subscription {
+  const Subscription({
+    required this.name,
+    this.login = false,
+    this.windows = const [],
+    this.readAt,
+    this.chats = 0,
+    this.tokenEnds,
+    this.outUntil,
+    this.startsNew = false,
+  });
+
+  /// Its name, as Main or Second.
+  final String name;
+
+  /// Whether it is the stored login, Main, rather than a token.
+  final bool login;
+
+  /// Its windows, as last read: Main's through `get_usage`, another's from
+  /// its chats' status lines; none before any was read.
+  final List<UsageWindow> windows;
+
+  /// When its windows were last read; null before any was, as for a token
+  /// no chat ran on yet.
+  final DateTime? readAt;
+
+  /// How many chats run on it.
+  final int chats;
+
+  /// When its token ends, a year from when it was added; null for Main.
+  final DateTime? tokenEnds;
+
+  /// Until when it's out of its week, counting none; null while it has
+  /// room.
+  final DateTime? outUntil;
+
+  /// Whether new chats start on it now (p1 A): Main while it has room, then
+  /// the next with room.
+  final bool startsNew;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Subscription &&
+      other.startsNew == startsNew &&
+      other.name == name &&
+      other.login == login &&
+      listEquals(other.windows, windows) &&
+      other.readAt == readAt &&
+      other.chats == chats &&
+      other.tokenEnds == tokenEnds &&
+      other.outUntil == outUntil;
+
+  @override
+  int get hashCode => Object.hash(
+    name,
+    login,
+    Object.hashAll(windows),
+    readAt,
+    chats,
+    tokenEnds,
+    outUntil,
+    startsNew,
+  );
 }
 
 /// A part's colour on the machine's bars (machine.md, *One bar, four
