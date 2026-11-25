@@ -608,7 +608,8 @@ class _InfoLineState extends ConsumerState<InfoLine> {
   }
 
   /// [item]'s line, the agent's words in a turn you didn't start (quiet.md,
-  /// *Only your words and the agent's replies to them are bubbles*): led by
+  /// *Only your words and the agent's replies to them are bubbles*), or its
+  /// progress note in any turn (L220): led by
   /// this chat's face, as another agent's message leads with its sender's,
   /// then its first line as quoted words, as its bubble reads it. A resting
   /// line keeps the face after its chevron.

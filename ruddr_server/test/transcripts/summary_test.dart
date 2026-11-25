@@ -92,6 +92,60 @@ void main() {
     );
   });
 
+  group(
+    'Given L220\'s Codex probe transcript, its turn cut before its final answer, after its last progress note,',
+    () {
+      late List<TranscriptFile> files;
+
+      setUpAll(() async {
+        final folder = (await scratchFolder()).path;
+        files = [TranscriptFile(key: 'c-1', path: '$folder/c-1.jsonl')];
+        final lines = fixtureLines('codex/progress_notes.jsonl');
+        final answer = lines.indexWhere(
+          (line) => line.contains('"phase":"final_answer"'),
+        );
+        await writeLines(files[0].path, lines.take(answer));
+      });
+
+      test(
+        'when its end is summarized, '
+        'then its latest message is your prompt, never a progress note.',
+        () async {
+          final summary = await summarize(files, const CodexAdapter());
+
+          expect(
+            summary.latestMessage?.text,
+            'Before each step, write one short sentence saying what you will '
+            'do next. Step 1: call the probe server\'s echo tool with the text '
+            'hello. Step 2: create a file named notes.txt holding the line one '
+            'line, by applying a patch. Step 3: run ls. Then reply with how '
+            'many files the folder holds.',
+          );
+        },
+      );
+    },
+  );
+
+  group('Given L220\'s whole Codex probe transcript,', () {
+    late List<TranscriptFile> files;
+
+    setUpAll(() async {
+      final folder = (await scratchFolder()).path;
+      files = [TranscriptFile(key: 'c-1', path: '$folder/c-1.jsonl')];
+      await File(fixture('codex/progress_notes.jsonl')).copy(files[0].path);
+    });
+
+    test(
+      'when its end is summarized, '
+      'then its latest message is its final answer.',
+      () async {
+        final summary = await summarize(files, const CodexAdapter());
+
+        expect(summary.latestMessage?.text, 'The folder holds **1 file**.');
+      },
+    );
+  });
+
   group('Given a Codex transcript that ends at a call with no output yet,', () {
     late List<TranscriptFile> files;
 

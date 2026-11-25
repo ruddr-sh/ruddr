@@ -417,7 +417,7 @@ final class TranscriptService {
     )) {
       ItemEntry(:final item, :final after) => [
         item,
-        ?after,
+        ...after,
       ].where((each) => each.id == at.id).firstOrNull,
       _ => null,
     };
@@ -1538,7 +1538,7 @@ final class TranscriptService {
           if (adapter.parse(text) case ItemEntry(
             :final item,
             :final after,
-          ) when item.id == itemId || after?.id == itemId) {
+          ) when item.id == itemId || after.any((each) => each.id == itemId)) {
             return (
               path: row.path,
               start: offset,
@@ -2892,13 +2892,19 @@ final class _WithSenderChats implements TranscriptAdapter {
       ),
     // Another agent's message joined to your words (L103).
     final ItemEntry entry
-        when entry.after?.kind == ChatItemKind.fromAgent &&
-            entry.after?.fromTerminal != null =>
-      entry.followedBy(
-        entry.after!.copyWith(
-          fromChatId: senderChat(entry.after!.fromTerminal!, entry.after!.at),
-        ),
-      ),
+        when entry.after.any(
+          (each) =>
+              each.kind == ChatItemKind.fromAgent && each.fromTerminal != null,
+        ) =>
+      entry.followedBy([
+        for (final each in entry.after)
+          if (each.kind == ChatItemKind.fromAgent && each.fromTerminal != null)
+            each.copyWith(
+              fromChatId: senderChat(each.fromTerminal!, each.at),
+            )
+          else
+            each,
+      ]),
     final entry => entry,
   };
 

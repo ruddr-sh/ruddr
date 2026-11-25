@@ -1571,6 +1571,14 @@ ThreadItem? itemOf(wire.ChatItem item) {
       text: text ?? '',
       messageId: item.messageId,
     ),
+    // The agent's words between its steps, as it labels them (L220;
+    // other-agents.md, part 3): a line of the run, never its reply.
+    wire.ChatItemKind.progressNote => AgentMessage(
+      id: id,
+      at: at,
+      text: text ?? '',
+      progress: true,
+    ),
     wire.ChatItemKind.thinking => Thinking(
       id: id,
       at: at,

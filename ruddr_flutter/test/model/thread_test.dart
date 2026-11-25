@@ -384,6 +384,87 @@ void main() {
     expect(entries.map(shapeOf), ['run: send report start']);
   });
 
+  test(
+    'Given your message, then Codex\'s progress note, its call, a second note, a second call and its reply, '
+    'when the thread is drawn, '
+    'then the notes and calls are one run between your bubble and its reply\'s.',
+    () {
+      final at = DateTime(2026, 11, 25, 14, 45);
+
+      final items = [
+        YourMessage(id: 'ask', at: at, text: 'Count the files.'),
+        AgentMessage(
+          id: 'note-1',
+          at: at,
+          text: 'I’ll call the probe server’s echo tool.',
+          progress: true,
+        ),
+        ToolCall(id: 'echo', at: at, name: 'probe · echo', summary: 'hello'),
+        AgentMessage(
+          id: 'note-2',
+          at: at,
+          text: 'I’ll run `ls` in the workspace folder.',
+          progress: true,
+        ),
+        ToolCall(id: 'ls', at: at, name: 'command', summary: 'ls'),
+        AgentMessage(
+          id: 'reply',
+          at: at,
+          text: 'The folder holds **1 file**.',
+          messageId: 'reply',
+        ),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), [
+        'yours: ask',
+        'run: note-1 echo note-2 ls',
+        'agent: reply',
+      ]);
+    },
+  );
+
+  test(
+    'Given your message, Codex\'s progress note, another agent\'s mail it took then, and its reply, '
+    'when the thread is drawn, '
+    'then its reply is still a bubble: the note never ended your turn.',
+    () {
+      final at = DateTime(2026, 11, 25, 14, 45);
+
+      final items = [
+        YourMessage(id: 'ask', at: at, text: 'Count the files.'),
+        AgentMessage(
+          id: 'note',
+          at: at,
+          text: 'I’ll run `ls` in the workspace folder.',
+          progress: true,
+        ),
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'Also count the folders.',
+          terminal: 't11',
+          name: 'reviewer',
+        ),
+        AgentMessage(
+          id: 'reply',
+          at: at,
+          text: 'One file, no folders.',
+          messageId: 'reply',
+        ),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), [
+        'yours: ask',
+        'run: note mail',
+        'agent: reply',
+      ]);
+    },
+  );
+
   test('Given your message and a message from another agent after it, '
       'when the thread is drawn, '
       'then yours is a bubble and the other agent\'s a run of its own.', () {

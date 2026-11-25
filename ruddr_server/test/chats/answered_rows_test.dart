@@ -510,6 +510,81 @@ void main() {
     );
 
     group(
+      'Given a live Codex chat whose turn is L220\'s probe\'s, ended at 17:45:46.482 with its progress notes and its final answer left out,',
+      () {
+        late CompactionWorld world;
+        late AgentView agent;
+
+        setUp(() async {
+          world = await CompactionWorld.start(sessionBuilder);
+          (agent, _) = await chatIn(
+            world,
+            [
+              for (final line in fixtureLines('codex/progress_notes.jsonl'))
+                if (!line.contains('"phase":"final_answer"')) line,
+            ],
+            readTo: DateTime.utc(2026, 11, 25, 17, 45, 46, 482),
+            kind: AgentKind.codex,
+          );
+        });
+
+        test(
+          'when its row is read, '
+          'then it has no answeredAt and its latest line is your prompt.',
+          () {
+            final row = world.rowOf(agent.chatId);
+
+            expect(
+              (row.answeredAt, row.latestMessage),
+              (
+                null,
+                'Before each step, write one short sentence saying what you '
+                    'will do next. Step 1: call the probe server\'s echo tool with '
+                    'the text hello. Step 2: create a file named notes.txt holding '
+                    'the line one line, by applying a patch. Step 3: run ls. Then '
+                    'reply with how many files the folder holds.',
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a live Codex chat whose turn is L220\'s whole probe\'s, ended at 17:45:46.482,',
+      () {
+        late CompactionWorld world;
+        late AgentView agent;
+
+        setUp(() async {
+          world = await CompactionWorld.start(sessionBuilder);
+          (agent, _) = await chatIn(
+            world,
+            fixtureLines('codex/progress_notes.jsonl'),
+            readTo: DateTime.utc(2026, 11, 25, 17, 45, 46, 482),
+            kind: AgentKind.codex,
+          );
+        });
+
+        test(
+          'when its row is read, '
+          'then it answered you at 17:45:46.482 and its latest line is its final answer.',
+          () {
+            final row = world.rowOf(agent.chatId);
+
+            expect(
+              (row.answeredAt, row.latestMessage),
+              (
+                DateTime.utc(2026, 11, 25, 17, 45, 46, 482),
+                'The folder holds **1 file**.',
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    group(
       'Given a Claude chat that answered you at 10:00:06 and took another agent\'s mail after, in a turn ended at 10:10:06,',
       () {
         late CompactionWorld before;

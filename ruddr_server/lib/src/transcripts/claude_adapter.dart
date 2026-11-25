@@ -157,9 +157,9 @@ final class ClaudeAdapter implements TranscriptAdapter {
         paths: List.filled(images, null),
         prompt: prompt,
       ),
-      after: joined == null
-          ? null
-          : joinedItem(id: id, at: at, note: joined.note),
+      after: [
+        if (joined != null) ?joinedItem(id: id, at: at, note: joined.note),
+      ],
     );
   }
 
@@ -745,7 +745,5 @@ String toolSummary(Object? name, Object? input) {
     'Skill' => field('skill') ?? field('command'),
     _ => null,
   };
-  return oneLine(
-    summary ?? input.values.whereType<String>().firstOrNull ?? '',
-  );
+  return summary == null ? firstStringOf(input) : oneLine(summary);
 }

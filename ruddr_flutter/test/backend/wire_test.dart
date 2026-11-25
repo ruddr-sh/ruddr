@@ -559,7 +559,27 @@ void main() {
 
       expect(item, isA<AgentMessage>());
       item as AgentMessage;
-      expect((item.text, item.messageId), ('Pushed.', 'm-1'));
+      expect(
+        (item.text, item.messageId, item.progress),
+        ('Pushed.', 'm-1', false),
+      );
+    });
+
+    test('when the app maps a progress note of the agent\'s, '
+        'then it is the agent\'s words, as a progress note.', () {
+      final item = itemOf(
+        itemOfKind(
+          wire.ChatItemKind.progressNote,
+          text: 'I’ll run `ls` in the workspace folder.',
+        ),
+      );
+
+      expect(item, isA<AgentMessage>());
+      item as AgentMessage;
+      expect(
+        (item.text, item.progress),
+        ('I’ll run `ls` in the workspace folder.', true),
+      );
     });
 
     test('when the app maps a call, '

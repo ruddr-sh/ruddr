@@ -23,7 +23,7 @@ final class ItemEntry extends TranscriptEntry {
     this.peer,
     this.runsNoCommand = false,
     this.images,
-    this.after,
+    this.after = const [],
     this.placed = false,
     this.failure,
   });
@@ -41,10 +41,11 @@ final class ItemEntry extends TranscriptEntry {
   /// same id however it's read.
   final bool placed;
 
-  /// The item drawn right after [item], from the same line: another
-  /// agent's message that Claude's box joined to yours (L103), when [item]
-  /// is your words of it.
-  final ChatItem? after;
+  /// The items drawn right after [item], in order, from the same line:
+  /// another agent's message that Claude's box joined to yours (L103), when
+  /// [item] is your words of it; each file but the first a Codex patch
+  /// changed (L220), when [item] is its first's line.
+  final List<ChatItem> after;
 
   /// The images a message of yours holds, when it holds any (S72): [item]
   /// draws each as `[image]` after its words until the server finds the
@@ -65,7 +66,7 @@ final class ItemEntry extends TranscriptEntry {
   );
 
   /// This entry, drawing [after] after its item.
-  ItemEntry followedBy(ChatItem after) => ItemEntry(
+  ItemEntry followedBy(List<ChatItem> after) => ItemEntry(
     item,
     transient: transient,
     context: context,

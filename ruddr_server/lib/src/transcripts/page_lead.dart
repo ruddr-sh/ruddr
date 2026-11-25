@@ -238,7 +238,9 @@ _Step _stepOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.startedAgent ||
   ChatItemKind.toAgent ||
   ChatItemKind.madeWorktree ||
-  ChatItemKind.freshAgent => _Step.goesOn,
+  ChatItemKind.freshAgent ||
+  // A progress note is a step of the turn, as a call is (L220).
+  ChatItemKind.progressNote => _Step.goesOn,
   ChatItemKind.stateUpdated || ChatItemKind.stateDropped =>
     item.stateBlock == null ? _Step.none : _Step.goesOn,
   ChatItemKind.thinking ||
@@ -470,7 +472,8 @@ _Drawn _drawnOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.startedAgent ||
   ChatItemKind.toAgent ||
   ChatItemKind.madeWorktree ||
-  ChatItemKind.freshAgent => _Drawn.line,
+  ChatItemKind.freshAgent ||
+  ChatItemKind.progressNote => _Drawn.line,
   ChatItemKind.stateUpdated || ChatItemKind.stateDropped =>
     item.stateBlock == null ? _Drawn.none : _Drawn.line,
   ChatItemKind.decisionLine => switch ((item.decisionId, item.entry?.kind)) {

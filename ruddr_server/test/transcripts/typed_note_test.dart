@@ -170,9 +170,9 @@ void main() {
         (
           (entry as ItemEntry).item.kind,
           entry.item.text,
-          entry.after,
+          entry.after.isEmpty,
         ),
-        (ChatItemKind.userText, 'Why did this come in?', null),
+        (ChatItemKind.userText, 'Why did this come in?', true),
       );
     },
   );

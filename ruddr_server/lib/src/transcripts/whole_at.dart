@@ -8,8 +8,13 @@ import 'entry.dart';
 const modelCutAt = 1024;
 
 /// The kinds a chat's model sends whole, however long: your words and its
-/// agent's, as their bubbles draw them.
-const modelWholeKinds = {ChatItemKind.userText, ChatItemKind.assistantText};
+/// agent's, as their bubbles draw them, and its progress notes, as its
+/// words' lines draw them (L220).
+const modelWholeKinds = {
+  ChatItemKind.userText,
+  ChatItemKind.assistantText,
+  ChatItemKind.progressNote,
+};
 
 /// The longest of [item]'s text, summary and result, in characters: its
 /// whole length when its page already cut it ([ChatItem.wholeLength]).
@@ -33,15 +38,12 @@ TranscriptEntry withWholeAt(TranscriptEntry entry, String key, int offset) {
       ? item.copyWith(wholeAt: wholeAtOf(key, offset, item.id))
       : item;
   final item = placed(entry.item);
-  final after = switch (entry.after) {
-    final after? => placed(after),
-    null => null,
-  };
-  if (identical(item, entry.item) && identical(after, entry.after)) {
+  final after = [for (final each in entry.after) placed(each)];
+  if (identical(item, entry.item) &&
+      after.indexed.every((each) => identical(each.$2, entry.after[each.$1]))) {
     return entry;
   }
-  final drawn = entry.drawing(item);
-  return after == null ? drawn : drawn.followedBy(after);
+  return entry.drawing(item).followedBy(after);
 }
 
 /// Where item [id] reads whole: the line at [offset] in the transcript

@@ -21,7 +21,8 @@ import 'package:ruddr_server/src/transcripts/entry.dart';
 const summaryRemoved = '[summary removed by the sanitizer]';
 
 /// The fields the Claude adapter reads to draw a line, as paths: `.` between
-/// keys, `[]` for a list's elements, `.*` for anything below.
+/// keys, `[]` for a list's elements, `{}` for each key of a map whose keys
+/// are values, as a patch's paths, `.*` for anything below.
 const claudeDrawn = {
   'type',
   'uuid',
@@ -154,6 +155,16 @@ const codexDrawn = {
   'payload.item.command',
   'payload.item.command[]',
   'payload.item.aggregated_output',
+  // Its words' label, a progress note's `commentary` (L220).
+  'payload.item.phase',
+  // An MCP call's app, server, tool and arguments (L220).
+  'payload.item.appName',
+  'payload.item.server',
+  'payload.item.tool',
+  'payload.item.arguments.*',
+  // The files a patch changes, each with its kind of change, never what
+  // it wrote (L220).
+  'payload.item.changes{}.type',
   'payload.info.last_token_usage.input_tokens',
   'payload.info.model_context_window',
 };
@@ -266,7 +277,8 @@ String sanitizeLine(AgentKind kind, String line) {
 
 /// [value] with only the fields [allowed] names, from [path] down: a
 /// scalar or an empty list at a named path, the elements of a list at
-/// `path[]`, and everything below a path named with `.*`.
+/// `path[]`, each key of a map at `path{}`, and everything below a path
+/// named with `.*`.
 Object? project(Object? value, Set<String> allowed, [String path = '']) {
   final kept = _project(value, allowed, path);
   return identical(kept, _absent) ? <String, Object?>{} : kept;
@@ -285,11 +297,16 @@ Object? _project(Object? value, Set<String> allowed, String path) {
   switch (value) {
     case final Map<String, Object?> map:
       final kept = <String, Object?>{};
+      final keyed = allowed.any((pattern) => pattern.startsWith('$path{}'));
       for (final MapEntry(:key, value: child) in map.entries) {
         final projected = _project(
           child,
           allowed,
-          path.isEmpty ? key : '$path.$key',
+          keyed
+              ? '$path{}'
+              : path.isEmpty
+              ? key
+              : '$path.$key',
         );
         if (!identical(projected, _absent)) kept[key] = projected;
       }

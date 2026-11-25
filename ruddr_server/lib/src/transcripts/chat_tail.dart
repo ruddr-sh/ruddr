@@ -584,9 +584,9 @@ final class ChatTail {
           final step = _routing.take(item, line.offset);
           items.add(_inThread(item, step.threadId));
           _turn.take(item);
-          if (after != null) {
-            items.add(_inThread(after, step.threadId));
-            _turn.take(after);
+          for (final each in after) {
+            items.add(_inThread(each, step.threadId));
+            _turn.take(each);
           }
           if (runsNoCommand) noCommand.add(item.id);
           if (context != null) reading = context;

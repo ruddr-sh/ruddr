@@ -145,6 +145,74 @@ void main() {
     });
   });
 
+  group(
+    'Given L220\'s Codex probe transcript, a turn that says what it will do before each step (test/contract/kits/README.md),',
+    () {
+      group('when its lines are read,', () {
+        late List<ChatItem> items;
+
+        setUpAll(() {
+          items = itemsOf(entriesOf(adapter, 'codex/progress_notes.jsonl'));
+        });
+
+        test('then each of its four notes is a progress note, in order.', () {
+          expect(
+            [
+              for (final item in items)
+                if (item.kind == ChatItemKind.progressNote) item.text,
+            ],
+            [
+              'I’ll call the probe server’s echo tool with `hello`.',
+              'I’ll send `hello` to the probe echo tool now.',
+              'I’ll apply a patch to create `notes.txt` containing the single '
+                  'line `one line`.',
+              'I’ll run `ls` in the workspace folder.',
+            ],
+          );
+        });
+
+        test('then its final answer is its one reply.', () {
+          expect(
+            [
+              for (final item in items)
+                if (item.kind == ChatItemKind.assistantText) item.text,
+            ],
+            ['The folder holds **1 file**.'],
+          );
+        });
+
+        test(
+          'then its MCP call reads its server, its tool and its first argument.',
+          () {
+            final call = items.singleWhere(
+              (item) => item.id == 'exec-a9e68e47-e3f5-4791-ae66-caadee864de6',
+            );
+
+            expect(
+              (call.kind, call.toolName, call.toolSummary, call.running),
+              (ChatItemKind.toolCall, 'probe · echo', 'hello', false),
+            );
+          },
+        );
+
+        test('then its file change is an Edit line naming its file.', () {
+          final change = items.singleWhere(
+            (item) => item.id == 'exec-58c84bfd-e616-45b1-9743-10725f553cd8',
+          );
+
+          expect(
+            (change.kind, change.toolName, change.toolSummary),
+            (
+              ChatItemKind.toolCall,
+              'Edit',
+              '/dev/shm/l220-probe/work/notes.txt',
+            ),
+          );
+        });
+      });
+    },
+  );
+
   group('Given single Codex lines,', () {
     String line(String type, Map<String, Object?> payload) => jsonEncode({
       'timestamp': '2026-11-07T08:00:00.000Z',
@@ -153,13 +221,104 @@ void main() {
     });
 
     test(
+      'when an agent message with no phase is read, '
+      'then it is the agent\'s reply.',
+      () {
+        final entry = adapter.parse(
+          line('event_msg', {
+            'type': 'item_completed',
+            'item': {
+              'type': 'AgentMessage',
+              'id': 'msg-1',
+              'content': [
+                {'type': 'Text', 'text': 'Done.'},
+              ],
+            },
+          }),
+        );
+
+        expect(
+          switch (entry) {
+            ItemEntry(:final item) => (item.kind, item.text),
+            _ => null,
+          },
+          (ChatItemKind.assistantText, 'Done.'),
+        );
+      },
+    );
+
+    test(
+      'when an MCP call of an app is read, '
+      'then it reads the app\'s name, its tool and its first string argument.',
+      () {
+        final entry = adapter.parse(
+          line('event_msg', {
+            'type': 'item_completed',
+            'item': {
+              'type': 'McpToolCall',
+              'id': 'mcp-1',
+              'server': 'apps',
+              'appName': 'Tracker',
+              'tool': 'tracker.fetch',
+              'arguments': {'limit': 3, 'query': 'open items'},
+            },
+          }),
+        );
+
+        expect(
+          switch (entry) {
+            ItemEntry(:final item) => (item.toolName, item.toolSummary),
+            _ => null,
+          },
+          ('Tracker · tracker.fetch', 'open items'),
+        );
+      },
+    );
+
+    test(
+      'when a file change of three files is read, '
+      'then each file is an Edit line of its own, in order.',
+      () {
+        final entry = adapter.parse(
+          line('event_msg', {
+            'type': 'item_completed',
+            'item': {
+              'type': 'FileChange',
+              'id': 'fc-1',
+              'changes': {
+                '/work/a.txt': {'type': 'add'},
+                '/work/b.txt': {'type': 'update'},
+                '/work/c.txt': {'type': 'delete'},
+              },
+            },
+          }),
+        );
+
+        expect(
+          switch (entry) {
+            ItemEntry(:final item, :final after) => [
+              for (final each in [item, ...after])
+                (each.id, each.toolName, each.toolSummary),
+            ],
+            _ => null,
+          },
+          [
+            ('fc-1', 'Edit', '/work/a.txt'),
+            ('fc-1:2', 'Edit', '/work/b.txt'),
+            ('fc-1:3', 'Edit', '/work/c.txt'),
+          ],
+        );
+      },
+    );
+
+    test(
       'when an item of a type the chat has no card for is read, '
       'then it is a generic card naming the type.',
       () {
         final entry = adapter.parse(
           line('event_msg', {
             'type': 'item_completed',
-            'item': {'type': 'FileChange', 'id': 'fc-1'},
+            'item': {'type': 'WebSearch', 'id': 'ws-1'},
           }),
         );
 
@@ -168,7 +327,7 @@ void main() {
             ItemEntry(:final item) => (item.kind, item.toolName, item.running),
             _ => null,
           },
-          (ChatItemKind.toolCall, 'FileChange', false),
+          (ChatItemKind.toolCall, 'WebSearch', false),
         );
       },
     );

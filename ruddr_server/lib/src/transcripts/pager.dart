@@ -395,7 +395,10 @@ final class TranscriptPager {
         onChunk(
           adapter.settle([
             for (final entry in entries)
-              if (entry is ItemEntry) ...[?_drawn(entry, ended), ?entry.after],
+              if (entry is ItemEntry) ...[
+                ?_drawn(entry, ended),
+                ...entry.after,
+              ],
           ]),
           bytes.length - first,
           _windowContext(entries),

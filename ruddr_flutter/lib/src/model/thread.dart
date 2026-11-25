@@ -157,10 +157,17 @@ final class AgentMessage extends ThreadItem {
     required super.at,
     required this.text,
     this.messageId,
+    this.progress = false,
   });
 
   final String text;
   final String? messageId;
+
+  /// Whether these are the agent's words between its steps, as it labels
+  /// them, Codex's progress notes (L220; other-agents.md, part 3): a line
+  /// of the run, as its words are in a turn you didn't start, never its
+  /// reply.
+  final bool progress;
 }
 
 /// What the agent thought, folded; empty when the agent keeps it to itself,
@@ -1126,6 +1133,10 @@ List<ThreadEntry> entriesOf(
       case YourMessage():
         entries.add(Bubble([item]));
         yours = true;
+        turnEnded = false;
+      // A progress note is a step of the turn, as a call is (L220).
+      case AgentMessage(progress: true):
+        addLine(item);
         turnEnded = false;
       case AgentMessage() when !yours:
         addLine(item);

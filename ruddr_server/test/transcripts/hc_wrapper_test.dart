@@ -101,7 +101,7 @@ void main() {
 
       expect(
         [
-          for (final item in [entry.item, ?entry.after])
+          for (final item in [entry.item, ...entry.after])
             (item.kind, item.fromTerminal, item.text),
         ],
         [
@@ -149,7 +149,7 @@ void main() {
 
       expect(
         [
-          for (final item in [entry.item, ?entry.after])
+          for (final item in [entry.item, ...entry.after])
             (item.kind, item.fromTerminal, item.text),
         ],
         [

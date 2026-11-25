@@ -1199,7 +1199,8 @@ class FakeBackend implements Backend {
     final first = threadItemsOf(thread)
         .map(
           (item) => switch (item) {
-            YourMessage(:final text) || AgentMessage(:final text) => text,
+            YourMessage(:final text) ||
+            AgentMessage(progress: false, :final text) => text,
             _ => null,
           },
         )

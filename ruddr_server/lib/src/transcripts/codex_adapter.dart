@@ -106,8 +106,14 @@ final class CodexAdapter implements TranscriptAdapter {
         chatItem(id: id, kind: kind, at: at, text: text, messageId: messageId);
     return switch (item['type']) {
       'UserMessage' => _userMessage(id, item['content'], at),
+      // Its words between its steps, as Codex labels them, a progress note:
+      // a line of the run, never its reply (L220; other-agents.md, part 3).
+      // The final answer, and words with no label, are its reply.
       'AgentMessage' => switch (_texts(item['content'])) {
         final text when isQuietEnd(text) => const Skipped(),
+        final text when item['phase'] == 'commentary' => ItemEntry(
+          drawn(ChatItemKind.progressNote, text: text),
+        ),
         final text => ItemEntry(
           drawn(ChatItemKind.assistantText, text: text, messageId: id),
         ),
@@ -124,6 +130,8 @@ final class CodexAdapter implements TranscriptAdapter {
       ),
       'CommandExecution' => _commandExecution(id, item, at),
       'ContextCompaction' => ItemEntry(drawn(ChatItemKind.compaction)),
+      'McpToolCall' => _mcpCall(id, item, at),
+      'FileChange' => _fileChange(id, item, at),
       final String type => ItemEntry(
         chatItem(
           id: id,
@@ -222,6 +230,68 @@ final class CodexAdapter implements TranscriptAdapter {
         truncated: output.truncated,
         wholeLength: output.whole,
       ),
+    );
+  }
+
+  /// A call of an MCP server's tool (L220): named by its app, else its
+  /// server, then the tool, as `probe · echo`, and what it works on, its
+  /// first string argument, as Claude's MCP lines read theirs. One that
+  /// names no tool reads as its item's type.
+  static TranscriptEntry _mcpCall(
+    String id,
+    Map<dynamic, dynamic> item,
+    DateTime at,
+  ) {
+    final tool = stringOf(item['tool']);
+    final from = stringOf(item['appName']) ?? stringOf(item['server']);
+    return ItemEntry(
+      chatItem(
+        id: id,
+        kind: ChatItemKind.toolCall,
+        at: at,
+        toolName: switch ((from, tool)) {
+          (final from?, final tool?) => '$from · $tool',
+          (null, final tool?) => tool,
+          _ => 'McpToolCall',
+        },
+        toolCallId: id,
+        toolSummary: switch (item['arguments']) {
+          final Map<dynamic, dynamic> arguments => firstStringOf(arguments),
+          _ => null,
+        },
+      ),
+    );
+  }
+
+  /// A patch Codex applied (L220): each file it changes a line of its own,
+  /// as Claude's Edit draws one, by its path, in the order Codex names
+  /// them; the first under the item's id, each after it under the id and
+  /// its place, `<id>:2`. What it wrote is never read. One that names no
+  /// file reads as its item's type.
+  static TranscriptEntry _fileChange(
+    String id,
+    Map<dynamic, dynamic> item,
+    DateTime at,
+  ) {
+    final paths = switch (item['changes']) {
+      final Map<dynamic, dynamic> changes => changes.keys.whereType<String>(),
+      _ => const <String>[],
+    }.toList();
+    ChatItem edit(String lineId, String? path) => chatItem(
+      id: lineId,
+      kind: ChatItemKind.toolCall,
+      at: at,
+      toolName: path == null ? 'FileChange' : 'Edit',
+      toolCallId: lineId,
+      toolSummary: path,
+    );
+    if (paths.isEmpty) return ItemEntry(edit(id, null));
+    return ItemEntry(
+      edit(id, paths.first),
+      after: [
+        for (final (index, path) in paths.indexed.skip(1))
+          edit('$id:${index + 1}', path),
+      ],
     );
   }
 

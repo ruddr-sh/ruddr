@@ -90,4 +90,10 @@ values:
   ### chat alone: its coordinator's shows the call (freshAgent; S178). Undo
   ### takes it away.
   - startedFresh
+  ### A progress note (L220; SPEC §9.5; other-agents.md, part 3): the
+  ### agent's words between its steps, as the agent labels them, Codex's
+  ### `AgentMessage` with `phase: commentary`, in text: a line of the run,
+  ### never a reply, so the chat's row, when it last answered and the
+  ### summary leave it out.
+  - progressNote
   - unknown

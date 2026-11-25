@@ -284,6 +284,27 @@ void main() {
       expect(buttonShown(tester), 1);
       expect(dotShown(tester), 0);
     });
+
+    testWidgets('when the agent\'s progress note arrives below, '
+        'then the button to the latest shows without its dot.', (tester) async {
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.search.id);
+      await scrollUp(tester, 900);
+
+      backend.write(ChatState.search.id, [
+        AgentMessage(
+          id: 'note',
+          at: DateTime(2026, 11, 6, 14, 31),
+          text: 'I’ll run the tests next.',
+          progress: true,
+        ),
+      ]);
+      await deliver(tester);
+      await settle(tester);
+
+      expect(buttonShown(tester), 1);
+      expect(dotShown(tester), 0);
+    });
   });
 
   group('Given Search open on a long thread, scrolled up, '

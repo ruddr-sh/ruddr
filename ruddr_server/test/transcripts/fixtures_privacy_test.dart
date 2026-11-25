@@ -39,8 +39,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are fifty-one of them.', () {
-      expect(fixtures.length, 51);
+        'then there are fifty-two of them.', () {
+      expect(fixtures.length, 52);
     });
 
     test(
@@ -220,12 +220,31 @@ void main() {
           // What the session runs on from here (S85, S179).
           'payload.thread_settings.model',
           'payload.thread_settings.reasoning_effort',
+          // A progress note's label, an MCP call's app, server, tool and
+          // arguments, and each file a patch changes, by its kind of
+          // change, never what it wrote (L220).
+          'payload.item.phase',
+          'payload.item.appName',
+          'payload.item.server',
+          'payload.item.tool',
+          'payload.item.arguments.*',
+          'payload.item.changes{}.type',
         };
+        // The maps whose keys are values, as a patch's paths: each key
+        // reads as `{}`.
+        const keyed = {'payload.item.changes'};
         Iterable<String> fields(Object? value, String path) sync* {
           switch (value) {
             case final Map<String, Object?> map when map.isNotEmpty:
               for (final MapEntry(:key, value: child) in map.entries) {
-                yield* fields(child, path.isEmpty ? key : '$path.$key');
+                yield* fields(
+                  child,
+                  keyed.contains(path)
+                      ? '$path{}'
+                      : path.isEmpty
+                      ? key
+                      : '$path.$key',
+                );
               }
             case final List<Object?> list when list.isNotEmpty:
               for (final element in list) {

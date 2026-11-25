@@ -347,7 +347,7 @@ TranscriptEntry messageEntry({
   if (joinedNote(text) case (:final words, :final note)) {
     return ItemEntry(
       chatItem(id: id, kind: ChatItemKind.userText, at: at, text: words),
-      after: joinedItem(id: id, at: at, note: note),
+      after: [?joinedItem(id: id, at: at, note: note)],
     );
   }
   return isTypedNote(text)
@@ -497,6 +497,12 @@ const toolTextLimit = 4096;
     whole: text.length,
   );
 }
+
+/// What a call [input] works on, for a tool no rule of its own reads: its
+/// first string, on one line. Claude's other tools and MCP calls take it,
+/// and Codex's MCP calls, as Claude's do (L220).
+String firstStringOf(Map<dynamic, dynamic> input) =>
+    oneLine(input.values.whereType<String>().firstOrNull ?? '');
 
 /// One line of at most [max] characters: the start of [text]'s first
 /// non-blank line.

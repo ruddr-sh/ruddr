@@ -255,7 +255,7 @@ final class _Told implements TranscriptReading {
       switch (adapter.parse(line)) {
         case ItemEntry(:final item, :final after):
           told.take(item);
-          if (after != null) told.take(after);
+          after.forEach(told.take);
         case TurnFinished():
           told.turnEnded();
         case TurnAborted():
@@ -440,6 +440,11 @@ final class _Told implements TranscriptReading {
       case ChatItemKind.notice when isInterrupt(item):
         turnAborted();
       case ChatItemKind.fromAgent:
+        _artifactsIn(_linksInMessage(item.text ?? ''), item.at);
+      // A progress note is its words between its calls, never its reply
+      // (L220): its artifacts, not its links, and the words before it end.
+      case ChatItemKind.progressNote:
+        _last = null;
         _artifactsIn(_linksInMessage(item.text ?? ''), item.at);
       // A message to a member is a call of the agent's.
       case ChatItemKind.toAgent:
