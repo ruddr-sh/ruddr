@@ -1,0 +1,1021 @@
+import 'dart:io';
+
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
+import 'package:ruddr_server/src/chats/auto_resume.dart' show usageResetOf;
+import 'package:ruddr_server/src/chats/chat_images.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/subscriptions.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeNote;
+import 'package:test/test.dart';
+
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import '../machine/support/given_accounts.dart';
+import '../machine/support/machine_world.dart';
+import '../machine/support/subscriptions.dart';
+import '../transcripts/image_paths_test.dart' show enqueueLine, png;
+import '../transcripts/support/fixtures.dart' show scratchFolder;
+import 'support/compaction_world.dart' show claudeEnqueue;
+import 'support/fake_clock.dart';
+import 'support/resume_world.dart';
+
+/// The switch at a limit (S204; subscriptions.md, The switch, at the
+/// limit): a Claude chat whose turn its subscription's usage limit stops
+/// goes on at once with the first other one that has room, its process
+/// restarted on it, its session, model and effort as they ran, then
+/// "Continue where you stopped."; its lines say which ran out and where it
+/// went. With none left, its limit is tried at its reset, as before.
+void main() {
+  final limitAt = DateTime.utc(2026, 11, 25, 17);
+  final mainReset = DateTime.utc(2026, 11, 27, 9);
+  const token = 'sk-ant-oat01-second-made-up';
+
+  /// The `terminal.run`s [world]'s hc was asked for chat [chatId], in
+  /// order: argv, environment and labels, as given.
+  List<Map<String, Object?>> runsFor(ResumeWorld world, int chatId) => [
+    for (final (method, params) in world.chats.core.calls)
+      if (method == 'terminal.run' &&
+          (params['labels'] as Map?)?['ruddr.chat'] == '$chatId')
+        params,
+  ];
+
+  /// The terminal [world]'s hc made for chat [chatId]'s latest run.
+  String latestTerminalOf(ResumeWorld world, int chatId) => world
+      .chats
+      .terminals
+      .records
+      .entries
+      .lastWhere(
+        (entry) => (entry.value['labels'] as Map)['ruddr.chat'] == '$chatId',
+      )
+      .key;
+
+  /// Claude's line ending a turn on its usage limit, at [at], resetting at
+  /// [resetsAt], as Claude Code 2.1.330 writes it.
+  String usageLimit(String id, DateTime at, DateTime resetsAt) =>
+      claudeApiError(
+        id,
+        'You\'ve hit your limit · resets ${resetsAt.toIso8601String()}',
+        at,
+        error: 'rate_limit',
+        apiError: 'usage_limit_reached',
+        resetsAt: resetsAt,
+      );
+
+  withServerpod(
+    'Claude\'s switch at a limit',
+    (builder, _) {
+      /// An idle Claude chat of [session] on Main, its account reading
+      /// [main], and Second kept, which no chat ran on yet, on [clock], at
+      /// 17:00 unless given, its images kept in [images] when given: its
+      /// world, Second's id and its agent.
+      Future<
+        ({
+          ResumeWorld world,
+          int second,
+          ({String agentId, int chatId, String path}) agent,
+        })
+      >
+      onMain(
+        String session, {
+        required List<UsageWindow> main,
+        FakeClock? clock,
+        ChatImages? images,
+      }) async {
+        clock ??= FakeClock(limitAt);
+        final subscriptions = await keptSubscriptions(builder);
+        final second = (await subscriptions.add('Second', token)).id!;
+        final machine = await MachineWorld.start(
+          now: clock.now,
+          subscriptions: subscriptions,
+          accounts: GivenAccounts(claude: main, at: () => limitAt),
+        );
+        await machine.machine.readProviders();
+        final world = await ResumeWorld.start(
+          builder,
+          clock: clock,
+          core: machine.core,
+          terminals: machine.terminals,
+          subscriptions: subscriptions,
+          credentials: '${(await scratchFolder()).path}/credentials',
+          room: machine.machine,
+          images: images,
+        );
+        return (
+          world: world,
+          second: second,
+          agent: await world.idleAgent(session),
+        );
+      }
+
+      group(
+        'Given Second kept, which no chat ran on yet, and a Claude chat on Main, on opus at high effort, whose account reads its week all used until Nov 27 at 09:00,',
+        () {
+          late ResumeWorld world;
+          late int second;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            final clock = FakeClock(limitAt);
+            final subscriptions = await keptSubscriptions(builder);
+            second = (await subscriptions.add('Second', token)).id!;
+            final accounts = GivenAccounts(at: () => limitAt);
+            final machine = await MachineWorld.start(
+              now: clock.now,
+              subscriptions: subscriptions,
+              accounts: accounts,
+            );
+            world = await ResumeWorld.start(
+              builder,
+              clock: clock,
+              core: machine.core,
+              terminals: machine.terminals,
+              subscriptions: subscriptions,
+              credentials: '${(await scratchFolder()).path}/credentials',
+              room: machine.machine,
+            );
+            agent = await world.idleAgent(
+              's204-on-main',
+              model: 'opus',
+              effort: 'high',
+            );
+            accounts.claude = [weekWindow(used: 100, resetsAt: mainReset)];
+            await machine.machine.readProviders();
+          });
+
+          group(
+            'when its turn stops at 17:00 on Main\'s usage limit, which Claude says resets then, and its new process reports in,',
+            () {
+              late Interruption? switching;
+              late Map<String, Object?> restart;
+              late ChatPage page;
+
+              setUpAll(() async {
+                world.chats.terminals.onRun = (_) {
+                  switching = world.interruptionOf(agent.chatId);
+                };
+                await world.writes(agent.path, [
+                  usageLimit('limit', limitAt, mainReset),
+                ]);
+                await world.status(agent.agentId, 'error');
+                await until(
+                  () => runsFor(world, agent.chatId).length == 2,
+                  what: 'the restart\'s run',
+                );
+                restart = runsFor(world, agent.chatId).last;
+                final back = latestTerminalOf(world, agent.chatId);
+                await world.status(back, 'idle');
+                await until(
+                  () => world.typedInto(back).contains(resumeNote),
+                  what: 'the resume note on its new process',
+                );
+                await until(
+                  () =>
+                      world.chats.agents.switchLinesOf(agent.chatId).length ==
+                      2,
+                  what: 'its switch\'s line',
+                );
+                page = await world.chats.transcripts.page(agent.chatId);
+              });
+
+              test(
+                'then its process restarts through the shell that reads Second\'s token, resuming its session on opus at high effort.',
+                () {
+                  final argv = (restart['argv']! as List).cast<String>();
+                  final shell = LaunchRecipe.credentialShell;
+
+                  expect(
+                    [
+                      argv.take(shell.length),
+                      File(argv[shell.length]).readAsStringSync(),
+                      [
+                        for (final flag in ['--resume', '--model', '--effort'])
+                          argv[argv.indexOf(flag) + 1],
+                      ],
+                    ],
+                    [
+                      shell,
+                      token,
+                      ['s204-on-main', 'opus', 'high'],
+                    ],
+                  );
+                },
+              );
+
+              test('then its chat runs on Second from here.', () {
+                expect(
+                  world.chats.agents.chat(agent.chatId)?.subscriptionId,
+                  second,
+                );
+              });
+
+              test(
+                'then "Continue where you stopped." goes into its new process, as Ruddr\'s.',
+                () {
+                  expect(
+                    world
+                        .typedInto(latestTerminalOf(world, agent.chatId))
+                        .where((text) => text.contains(resumeNote)),
+                    hasLength(1),
+                  );
+                },
+              );
+
+              test(
+                'then as its process restarted, its row said it switches to Second.',
+                () {
+                  expect(switching?.switchingTo, 'Second');
+                },
+              );
+
+              test(
+                'then its lines say Main\'s week ran out, resetting Nov 27 at 09:00, then that it switched to Second, on opus at high effort.',
+                () {
+                  expect(
+                    [
+                      for (final line in world.chats.agents.switchLinesOf(
+                        agent.chatId,
+                      ))
+                        (
+                          line.kind,
+                          line.subscriptionLine?.subscription,
+                          line.subscriptionLine?.window,
+                          line.subscriptionLine?.resetsAt,
+                          line.subscriptionLine?.runsOn?.model,
+                          line.subscriptionLine?.runsOn?.effort,
+                        ),
+                    ],
+                    [
+                      (
+                        ChatItemKind.limitReached,
+                        Subscriptions.main,
+                        UsageWindowKind.week,
+                        mainReset,
+                        null,
+                        null,
+                      ),
+                      (
+                        ChatItemKind.switchedSubscription,
+                        'Second',
+                        null,
+                        null,
+                        'opus',
+                        'high',
+                      ),
+                    ],
+                  );
+                },
+              );
+
+              test(
+                'then its page draws the limit\'s line in place of Claude\'s own words of it.',
+                () {
+                  expect(
+                    [
+                      for (final item in page.items)
+                        if (item.id == 'limit') item.kind,
+                    ],
+                    [ChatItemKind.limitReached],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main, whose account reads room again, and a Claude chat on Second,',
+        () {
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            final clock = FakeClock(limitAt);
+            final subscriptions = await keptSubscriptions(builder);
+            final second = (await subscriptions.add('Second', token)).id!;
+            final machine = await MachineWorld.start(
+              now: clock.now,
+              subscriptions: subscriptions,
+              accounts: GivenAccounts(
+                claude: [weekWindow(used: 40, resetsAt: mainReset)],
+                at: () => limitAt,
+              ),
+            );
+            await machine.machine.readProviders();
+            world = await ResumeWorld.start(
+              builder,
+              clock: clock,
+              core: machine.core,
+              terminals: machine.terminals,
+              subscriptions: subscriptions,
+              credentials: '${(await scratchFolder()).path}/credentials',
+              startsOn: () async => second,
+              room: machine.machine,
+            );
+            agent = await world.idleAgent('s204-on-second');
+          });
+
+          group(
+            'when its turn stops at 17:00 on Second\'s usage limit, resetting Nov 30, and its new process reports in,',
+            () {
+              late Map<String, Object?> restart;
+
+              setUpAll(() async {
+                await world.writes(agent.path, [
+                  usageLimit('limit', limitAt, DateTime.utc(2026, 11, 30)),
+                ]);
+                await world.status(agent.agentId, 'error');
+                await until(
+                  () => runsFor(world, agent.chatId).length == 2,
+                  what: 'the restart\'s run',
+                );
+                restart = runsFor(world, agent.chatId).last;
+                final back = latestTerminalOf(world, agent.chatId);
+                await world.status(back, 'idle');
+                await until(
+                  () => world.typedInto(back).contains(resumeNote),
+                  what: 'the resume note on its new process',
+                );
+              });
+
+              test(
+                'then it goes on with Main, through the login shell, with no token\'s variable in its command line, environment or labels.',
+                () {
+                  expect(
+                    [
+                      world.chats.agents.chat(agent.chatId)?.subscriptionId,
+                      (restart['argv']! as List).take(
+                        LaunchRecipe.loginShell.length,
+                      ),
+                      '$restart',
+                    ],
+                    [
+                      isNull,
+                      LaunchRecipe.loginShell,
+                      isNot(contains(LaunchRecipe.credentialVariable)),
+                    ],
+                  );
+                },
+              );
+
+              test(
+                'then its lines say Second ran out, then that it switched to Main.',
+                () {
+                  expect(
+                    [
+                      for (final line in world.chats.agents.switchLinesOf(
+                        agent.chatId,
+                      ))
+                        (line.kind, line.subscriptionLine?.subscription),
+                    ],
+                    [
+                      (ChatItemKind.limitReached, 'Second'),
+                      (ChatItemKind.switchedSubscription, Subscriptions.main),
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main, whose account reads its week all used until Nov 27 at 09:00, and a Claude chat on Second,',
+        () {
+          late ResumeWorld world;
+          late int second;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            final clock = FakeClock(limitAt);
+            final subscriptions = await keptSubscriptions(builder);
+            second = (await subscriptions.add('Second', token)).id!;
+            final machine = await MachineWorld.start(
+              now: clock.now,
+              subscriptions: subscriptions,
+              accounts: GivenAccounts(
+                claude: [weekWindow(used: 100, resetsAt: mainReset)],
+                at: () => limitAt,
+              ),
+            );
+            await machine.machine.readProviders();
+            world = await ResumeWorld.start(
+              builder,
+              clock: clock,
+              core: machine.core,
+              terminals: machine.terminals,
+              subscriptions: subscriptions,
+              credentials: '${(await scratchFolder()).path}/credentials',
+              startsOn: () async => second,
+              room: machine.machine,
+            );
+            agent = await world.idleAgent('s204-none-left');
+          });
+
+          group(
+            'when its turn stops at 17:00 on Second\'s usage limit, which Claude says resets Nov 30, so none has room,',
+            () {
+              late Interruption? told;
+
+              setUpAll(() async {
+                await world.writes(agent.path, [
+                  usageLimit('limit', limitAt, DateTime.utc(2026, 11, 30)),
+                ]);
+                await world.status(agent.agentId, 'error');
+                await until(
+                  () => world.interruptionOf(agent.chatId) != null,
+                  what: 'its interruption',
+                );
+                told = world.interruptionOf(agent.chatId);
+              });
+
+              test(
+                'then it stays on Second, on its own process, switching to none.',
+                () {
+                  expect(
+                    [
+                      world.chats.agents.chat(agent.chatId)?.subscriptionId,
+                      runsFor(world, agent.chatId),
+                      told?.switchingTo,
+                    ],
+                    [second, hasLength(1), isNull],
+                  );
+                },
+              );
+
+              test(
+                'then it\'s tried as before, a minute after its reset, at Nov 30 00:01.',
+                () {
+                  expect(told?.nextTryAt, DateTime.utc(2026, 11, 30, 0, 1));
+                },
+              );
+
+              test(
+                'then its line says Second ran out, resetting Nov 30, and none says it switched.',
+                () {
+                  expect(
+                    [
+                      for (final line in world.chats.agents.switchLinesOf(
+                        agent.chatId,
+                      ))
+                        (
+                          line.kind,
+                          line.subscriptionLine?.subscription,
+                          line.subscriptionLine?.resetsAt,
+                        ),
+                    ],
+                    [
+                      (
+                        ChatItemKind.limitReached,
+                        'Second',
+                        DateTime.utc(2026, 11, 30),
+                      ),
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+      group(
+        'Given Second kept, and a Claude chat on Main at work, whose account reads its week all used until Nov 27 at 09:00, with your message "Please go on with the next point." in Claude\'s own queue,',
+        () {
+          const queued = 'Please go on with the next point.';
+          late ResumeWorld world;
+          late int second;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            (:world, :second, :agent) = await onMain(
+              's204-queued',
+              main: [weekWindow(used: 100, resetsAt: mainReset)],
+            );
+            await world.status(agent.agentId, 'working');
+            await world.writes(agent.path, [
+              claudeEnqueue(
+                queued,
+                limitAt.subtract(const Duration(minutes: 1)),
+              ),
+            ]);
+            await until(
+              () =>
+                  world.chats.transcripts.queuedOf(agent.chatId).isNotEmpty &&
+                  (world.chats.agents
+                          .recordOf(agent.chatId)
+                          ?.liveTerminal
+                          ?.queued ??
+                      false),
+              what: 'your message in Claude\'s queue',
+            );
+          });
+
+          group(
+            'when Claude\'s limit question holds its queue as its turn stops at 17:00 on Main\'s usage limit, and its new process reports in and goes to work,',
+            () {
+              late String back;
+
+              setUpAll(() async {
+                world.chats.terminals.status(
+                  agent.agentId,
+                  'blocked',
+                  kind: 'question',
+                );
+                await world.chats.agents.until(
+                  agent.chatId,
+                  (record) => record.liveTerminal?.status == AgentState.blocked,
+                );
+                await world.writes(agent.path, [
+                  usageLimit('limit', limitAt, mainReset),
+                ]);
+                await until(
+                  () => runsFor(world, agent.chatId).length == 2,
+                  what: 'the restart\'s run',
+                );
+                back = latestTerminalOf(world, agent.chatId);
+                await world.status(back, 'idle');
+                await until(
+                  () => world.typedInto(back).contains(resumeNote),
+                  what: 'the resume note on its new process',
+                );
+                await world.status(back, 'working');
+                await until(
+                  () => world
+                      .typedInto(back)
+                      .any(
+                        (text) => text.contains(queued),
+                      ),
+                  what: 'your queued message on its new process',
+                );
+              });
+
+              test('then it restarts on Second.', () {
+                expect(
+                  world.chats.agents.chat(agent.chatId)?.subscriptionId,
+                  second,
+                );
+              });
+
+              test(
+                'then your queued message goes into its new process once, after "Continue where you stopped.".',
+                () {
+                  expect(
+                    [
+                      for (final text in world.typedInto(back))
+                        if (text.contains(resumeNote))
+                          'note'
+                        else if (text.contains(queued))
+                          'queued',
+                    ],
+                    ['note', 'queued'],
+                  );
+                },
+              );
+
+              test(
+                'then Claude\'s queue no longer shows it queued.',
+                () {
+                  expect(
+                    world.chats.transcripts.queuedOf(agent.chatId),
+                    isEmpty,
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second kept, and a Claude chat on Main, whose account reads its week all used until Nov 27 at 09:00,',
+        () {
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUp(() async {
+            (:world, second: _, :agent) = await onMain(
+              's204-refused',
+              main: [weekWindow(used: 100, resetsAt: mainReset)],
+            );
+          });
+
+          test(
+            'when its turn stops at 17:00 on Main\'s usage limit and hc refuses its new process, '
+            'then it\'s tried again a minute later, at 17:01, still switching to Second.',
+            () async {
+              world.chats.terminals.refuseRun = 'spawn_failed';
+              await world.writes(agent.path, [
+                usageLimit('limit', limitAt, mainReset),
+              ]);
+              await until(
+                () =>
+                    runsFor(world, agent.chatId).length == 2 &&
+                    world.interruptionOf(agent.chatId)?.nextTryAt != null,
+                what: 'its next try after the refused process',
+              );
+
+              expect(
+                [
+                  world.interruptionOf(agent.chatId)?.nextTryAt,
+                  world.interruptionOf(agent.chatId)?.switchingTo,
+                ],
+                [limitAt.add(const Duration(minutes: 1)), 'Second'],
+              );
+            },
+          );
+
+          group(
+            'when its turn stops at 17:00 on Main\'s usage limit, hc refuses its new process, then takes the next, and you resume it, and that process reports in,',
+            () {
+              late Map<String, Object?> third;
+              late String back;
+
+              setUp(() async {
+                world.chats.terminals.refuseRun = 'spawn_failed';
+                await world.writes(agent.path, [
+                  usageLimit('limit', limitAt, mainReset),
+                ]);
+                await until(
+                  () =>
+                      runsFor(world, agent.chatId).length == 2 &&
+                      world.interruptionOf(agent.chatId)?.nextTryAt != null,
+                  what: 'its next try after the refused process',
+                );
+                world.chats.terminals.refuseRun = null;
+                await world.resume.resumeNow(agent.chatId);
+                await until(
+                  () => runsFor(world, agent.chatId).length == 3,
+                  what: 'its resume\'s run',
+                );
+                third = runsFor(world, agent.chatId).last;
+                back = latestTerminalOf(world, agent.chatId);
+                await world.status(back, 'idle');
+                await until(
+                  () => world.typedInto(back).contains(resumeNote),
+                  what: 'the resume note on its new process',
+                );
+                await until(
+                  () =>
+                      world.chats.agents.switchLinesOf(agent.chatId).length ==
+                      2,
+                  what: 'its switch\'s line',
+                );
+              });
+
+              test(
+                'then that process runs through the shell that reads Second\'s token, resuming its session, and "Continue where you stopped." goes into it once.',
+                () {
+                  final argv = (third['argv']! as List).cast<String>();
+                  final shell = LaunchRecipe.credentialShell;
+
+                  expect(
+                    [
+                      argv.take(shell.length),
+                      File(argv[shell.length]).readAsStringSync(),
+                      argv[argv.indexOf('--resume') + 1],
+                      world
+                          .typedInto(back)
+                          .where((text) => text.contains(resumeNote)),
+                    ],
+                    [shell, token, 's204-refused', hasLength(1)],
+                  );
+                },
+              );
+
+              test(
+                'then its lines say Main ran out, then that it switched to Second.',
+                () {
+                  expect(
+                    [
+                      for (final line in world.chats.agents.switchLinesOf(
+                        agent.chatId,
+                      ))
+                        (line.kind, line.subscriptionLine?.subscription),
+                    ],
+                    [
+                      (ChatItemKind.limitReached, Subscriptions.main),
+                      (ChatItemKind.switchedSubscription, 'Second'),
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main, whose account reads its week all used until Nov 27 at 09:00, and a Claude chat on Second, whose own week reads all used until Nov 30 at 12:00,',
+        () {
+          final secondReset = DateTime.utc(2026, 11, 30, 12);
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            final clock = FakeClock(limitAt);
+            final subscriptions = await keptSubscriptions(builder);
+            final second = (await subscriptions.add('Second', token)).id!;
+            final machine = await MachineWorld.start(
+              now: clock.now,
+              subscriptions: subscriptions,
+              accounts: GivenAccounts(
+                claude: [weekWindow(used: 100, resetsAt: mainReset)],
+                at: () => limitAt,
+              ),
+            );
+            world = await ResumeWorld.start(
+              builder,
+              clock: clock,
+              core: machine.core,
+              terminals: machine.terminals,
+              subscriptions: subscriptions,
+              credentials: '${(await scratchFolder()).path}/credentials',
+              startsOn: () async => second,
+              room: machine.machine,
+              // The status bar's reset, as the server reads it.
+              resetOf: (vendor) => usageResetOf(
+                machine.machine.machine.remaining ?? [],
+                vendor,
+              ),
+            );
+            agent = await world.idleAgent('s204-second-full');
+            machine.limits(agent.agentId, {
+              'at': secondsOf(limitAt),
+              'seven_day': {
+                'used_percentage': 100,
+                'resets_at': secondsOf(secondReset),
+              },
+            });
+            final events = machine.watching();
+            await machine.machine.readProviders();
+            await until(
+              () =>
+                  events.lastOrNull?.machine?.providers
+                      ?.expand(
+                        (provider) =>
+                            provider.subscriptions ?? <ProviderSubscription>[],
+                      )
+                      .any(
+                        (row) =>
+                            row.id == second && row.outUntil == secondReset,
+                      ) ??
+                  false,
+              what: 'Second\'s week all used',
+            );
+          });
+
+          test(
+            'when its turn stops at 17:00 on its usage limit, Claude\'s error saying no reset, '
+            'then its limit\'s line and its next try go by Second\'s own reset, Nov 30 at 12:00.',
+            () async {
+              await world.writes(agent.path, [
+                claudeApiError(
+                  'limit',
+                  'You\'ve hit your limit',
+                  limitAt,
+                  error: 'rate_limit',
+                  apiError: 'usage_limit_reached',
+                ),
+              ]);
+              await until(
+                () => world.interruptionOf(agent.chatId) != null,
+                what: 'its interruption',
+              );
+
+              expect(
+                [
+                  world.chats.agents
+                      .switchLinesOf(agent.chatId)
+                      .single
+                      .subscriptionLine
+                      ?.resetsAt,
+                  world.interruptionOf(agent.chatId)?.nextTryAt,
+                ],
+                [secondReset, secondReset.add(const Duration(minutes: 1))],
+              );
+            },
+          );
+        },
+      );
+      group(
+        'Given Second kept, and a Claude chat on Main at work, whose account reads its week all used until Nov 27 at 09:00, with your message "Describe this receipt." and receipt.png in Claude\'s own queue,',
+        () {
+          const receipt = 'Describe this receipt.';
+          late ResumeWorld world;
+          late ChatImages images;
+          late ({String agentId, int chatId, String path}) agent;
+          late List<String> sent;
+
+          setUpAll(() async {
+            final clock = FakeClock(
+              limitAt.subtract(const Duration(seconds: 2)),
+            );
+            images = ChatImages(
+              directory: '${(await scratchFolder()).path}/images',
+              now: clock.now,
+            );
+            (:world, second: _, :agent) = await onMain(
+              's204-receipt',
+              main: [weekWindow(used: 100, resetsAt: mainReset)],
+              clock: clock,
+              images: images,
+            );
+            await world.status(agent.agentId, 'working');
+            await world.chats.agents.sendToChat(
+              agent.chatId,
+              receipt,
+              images: [ChatImage(name: 'receipt.png', bytes: png)],
+            );
+            sent = images
+                .readBack(agent.chatId, world.typedInto(agent.agentId).single)
+                .ids;
+            await world.writes(agent.path, [
+              enqueueLine(
+                '[Image #1]$receipt',
+                limitAt.subtract(const Duration(seconds: 1)),
+              ),
+            ]);
+            await until(
+              () =>
+                  world.chats.transcripts
+                      .queuedOf(agent.chatId)
+                      .singleOrNull
+                      ?.images
+                      ?.isNotEmpty ??
+                  false,
+              what: 'your queued message with its image',
+            );
+            clock.moveTo(limitAt);
+          });
+
+          group(
+            'when Claude\'s limit question holds its queue as its turn stops at 17:00 on Main\'s usage limit, and its new process reports in and goes to work,',
+            () {
+              late String again;
+
+              setUpAll(() async {
+                world.chats.terminals.status(
+                  agent.agentId,
+                  'blocked',
+                  kind: 'question',
+                );
+                await world.chats.agents.until(
+                  agent.chatId,
+                  (record) => record.liveTerminal?.status == AgentState.blocked,
+                );
+                await world.writes(agent.path, [
+                  usageLimit('limit', limitAt, mainReset),
+                ]);
+                await until(
+                  () => runsFor(world, agent.chatId).length == 2,
+                  what: 'the restart\'s run',
+                );
+                final back = latestTerminalOf(world, agent.chatId);
+                await world.status(back, 'idle');
+                await until(
+                  () => world.typedInto(back).contains(resumeNote),
+                  what: 'the resume note on its new process',
+                );
+                await world.status(back, 'working');
+                await until(
+                  () => world
+                      .typedInto(back)
+                      .any(
+                        (text) => text.contains(receipt),
+                      ),
+                  what: 'your queued message on its new process',
+                );
+                again = world
+                    .typedInto(back)
+                    .singleWhere((text) => text.contains(receipt));
+              });
+
+              test(
+                'then your message goes into its new process as you sent it, its words with receipt.png.',
+                () {
+                  final back = images.readBack(agent.chatId, again);
+
+                  expect(
+                    [back.text, back.ids],
+                    [receipt, allOf(hasLength(1), sent)],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main, whose account reads its week all used until Nov 27 at 09:00, and a Claude chat on Second on sonnet, whose five hours read all used until 18:00 and its Opus week until Nov 30 at 12:00,',
+        () {
+          final fiveHoursReset = DateTime.utc(2026, 11, 25, 18);
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            final clock = FakeClock(limitAt);
+            final subscriptions = await keptSubscriptions(builder);
+            final second = (await subscriptions.add('Second', token)).id!;
+            final machine = await MachineWorld.start(
+              now: clock.now,
+              subscriptions: subscriptions,
+              accounts: GivenAccounts(
+                claude: [weekWindow(used: 100, resetsAt: mainReset)],
+                at: () => limitAt,
+              ),
+            );
+            world = await ResumeWorld.start(
+              builder,
+              clock: clock,
+              core: machine.core,
+              terminals: machine.terminals,
+              subscriptions: subscriptions,
+              credentials: '${(await scratchFolder()).path}/credentials',
+              startsOn: () async => second,
+              room: machine.machine,
+              // The status bar's reset, as the server reads it.
+              resetOf: (vendor) => usageResetOf(
+                machine.machine.machine.remaining ?? [],
+                vendor,
+              ),
+            );
+            agent = await world.idleAgent(
+              's204-sonnet-on-second',
+              model: 'sonnet',
+              effort: 'high',
+            );
+            machine.limits(agent.agentId, {
+              'at': secondsOf(limitAt),
+              'five_hour': {
+                'used_percentage': 100,
+                'resets_at': secondsOf(fiveHoursReset),
+              },
+              'model_scoped': [
+                {
+                  'display_name': 'Opus',
+                  'utilization': 100,
+                  'resets_at': DateTime.utc(2026, 11, 30, 12).toIso8601String(),
+                },
+              ],
+            });
+            final events = machine.watching();
+            await machine.machine.readProviders();
+            await until(
+              () =>
+                  events.lastOrNull?.machine?.providers
+                      ?.expand(
+                        (provider) =>
+                            provider.subscriptions ?? <ProviderSubscription>[],
+                      )
+                      .any(
+                        (row) =>
+                            row.id == second && row.outUntil == fiveHoursReset,
+                      ) ??
+                  false,
+              what: 'Second\'s five hours all used',
+            );
+          });
+
+          test(
+            'when its turn stops at 17:00 on its usage limit, Claude\'s error saying no reset, '
+            'then its limit\'s line and its next try go by its five hours\' reset, at 18:00, the Opus week apart.',
+            () async {
+              await world.writes(agent.path, [
+                claudeApiError(
+                  'limit',
+                  'You\'ve hit your limit',
+                  limitAt,
+                  error: 'rate_limit',
+                  apiError: 'usage_limit_reached',
+                ),
+              ]);
+              await until(
+                () => world.interruptionOf(agent.chatId) != null,
+                what: 'its interruption',
+              );
+
+              expect(
+                [
+                  world.chats.agents
+                      .switchLinesOf(agent.chatId)
+                      .single
+                      .subscriptionLine
+                      ?.resetsAt,
+                  world.interruptionOf(agent.chatId)?.nextTryAt,
+                ],
+                [
+                  fiveHoursReset,
+                  fiveHoursReset.add(const Duration(minutes: 1)),
+                ],
+              );
+            },
+          );
+        },
+      );
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
+}

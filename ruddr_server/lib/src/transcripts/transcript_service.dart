@@ -1693,15 +1693,18 @@ final class TranscriptService {
   }
 
   /// [items] with [recorded] among them by time, each after the items of
-  /// its time.
+  /// its time; one under an item's id takes that item's place, as a usage
+  /// limit's line takes Claude's own line of it (S204), as the app's
+  /// thread replaces an item by its id.
   static List<ChatItem> _merged(List<ChatItem> items, List<ChatItem> recorded) {
+    final standsFor = {for (final line in recorded) line.id};
     final merged = <ChatItem>[];
     var next = 0;
     for (final item in items) {
       while (next < recorded.length && recorded[next].at.isBefore(item.at)) {
         merged.add(recorded[next++]);
       }
-      merged.add(item);
+      if (!standsFor.contains(item.id)) merged.add(item);
     }
     return merged..addAll(recorded.skip(next));
   }
@@ -1792,6 +1795,19 @@ final class TranscriptService {
   /// The messages in chat [chatId]'s agent's own queue now, as its rail's
   /// tail reads them from its transcript (§9.4; S154): none with no tail.
   List<ChatItem> queuedOf(int chatId) => _feeding[chatId]?.queued ?? const [];
+
+  /// Lets go of chat [chatId]'s agent's own queue, as its process ends with
+  /// it (S204, a restart at a limit): each of its tails tells its queued
+  /// items gone. Returns what it held, oldest first, as its rail's tail
+  /// read it; none with no tail.
+  List<QueuedMessage> letQueueGo(int chatId) {
+    final feeding = _feeding[chatId];
+    final held = feeding?.letQueueGo() ?? const <QueuedMessage>[];
+    for (final tail in _tails[chatId]?.toList() ?? <ChatTail>[]) {
+      if (!identical(tail, feeding)) tail.letQueueGo();
+    }
+    return held;
+  }
 
   /// Whether [chatId]'s agent's own queue is empty now, as its live tails
   /// read it; null with no tail open.

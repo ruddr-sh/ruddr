@@ -224,9 +224,12 @@ class ThreadView extends HookConsumerWidget {
     if (atEnd()) underway.value = underwayOf(chat);
     // So does its turn that ended short, while Ruddr resumes it, saying why
     // and when it tries again (S146; agents.md, *Auto resume*); past its 6
-    // hours its stop's card says it instead.
+    // hours its stop's card says it instead. And its switch at a limit,
+    // through its restart (S204).
     bool interruptedOf(Chat chat) =>
-        chat.interrupted?.waitsForYou == false && chat.state == AgentState.idle;
+        chat.switchingTo != null ||
+        (chat.interrupted?.waitsForYou == false &&
+            chat.state == AgentState.idle);
     final interrupted = useRef(interruptedOf(chat));
     if (atEnd()) interrupted.value = interruptedOf(chat);
     // What the oldest page holds is drawn at once as the page says its turns
@@ -1654,6 +1657,20 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             glyph: Glyphs.tune,
             what: runsOnLabel(item.runsOn),
             detail: InfoDetail.plain(stampLabel(item.at, widget.now)),
+          ),
+          // Its switch at a limit (S204; design page 32, the switch): which
+          // subscription ran out, a line about what stopped it, and where
+          // it went on, on what.
+          SwitchLine(:final item) => InfoLineRow(
+            glyph: item.ranOut ? Glyphs.claude : Glyphs.swap,
+            warn: item.ranOut,
+            what: subscriptionLabel(item),
+            // The subscription it went on with, as code (page 32).
+            code: item.ranOut ? null : item.subscription,
+            detail: switch (subscriptionDetail(item, widget.now)) {
+              final detail? => InfoDetail.plain(detail),
+              null => null,
+            },
           ),
           // Where it started fresh, across the chat: what's above it the
           // new session doesn't have (design page 17, Started fresh).

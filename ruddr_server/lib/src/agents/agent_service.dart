@@ -23,6 +23,7 @@ import '../transcripts/adapter.dart'
         typedNote,
         withImageMarks;
 import '../transcripts/chat_links.dart' show linkKey;
+import '../transcripts/chat_tail.dart' show QueuedMessage;
 import '../transcripts/launch_reads.dart';
 import '../transcripts/thread_routing.dart'
     show ThreadIndex, markedWithThread, untagged;
@@ -320,6 +321,10 @@ final class AgentService {
   /// its lines.
   final _picks = <int, List<ChatPick>>{};
 
+  /// Each chat's switch lines at a limit (S204), oldest first: its limits
+  /// and the subscriptions it went on with.
+  final _switches = <int, List<ChatSwitch>>{};
+
   /// Reads a page of chat `chatId`'s transcripts, as TranscriptService.page
   /// does: its newest, or the one before the cursor `before`. A settle
   /// matches what was left going or typed against them (§21), as far back
@@ -337,6 +342,12 @@ final class AgentService {
   /// fresh session's away (S101; TranscriptService.forgetSession). Set
   /// once the transcripts are read; without it, its row stays.
   Future<void> Function(int chatId, String session)? forgetTranscript;
+
+  /// Lets go of chat `chatId`'s agent's own queue as its process ends with
+  /// it, and answers what it held, oldest first (S204, a restart at a
+  /// limit; TranscriptService.letQueueGo). Set once the transcripts are
+  /// read; without it, nothing of Claude's queue is kept.
+  List<QueuedMessage> Function(int chatId)? letQueueGo;
 
   /// The skills a Codex agent is taught (S45), read from the hooks' folder:
   /// in a new session's developer instructions, else typed in once its
@@ -548,6 +559,12 @@ final class AgentService {
       );
       for (final pick in picks) {
         (_picks[pick.chatId] ??= []).add(pick);
+      }
+      final switches = await withSession(
+        (session) => ChatSwitch.db.find(session, orderBy: (t) => t.id),
+      );
+      for (final each in switches) {
+        (_switches[each.chatId] ??= []).add(each);
       }
     } on Object catch (error, stack) {
       if (!_loaded.isCompleted) _loaded.completeError(error, stack);
@@ -1138,6 +1155,15 @@ final class AgentService {
     // which launches nothing, once its move is done.
     final move = before?.openMove;
     if (move == null) return;
+    // Its try on another subscription is in on its new process, its note
+    // to go in next (S204): the switch's line, ahead of it.
+    if (move.kind == m.MoveKind.tryAgain &&
+        before?.interruption?.switchingTo != null &&
+        move.step != m.MoveStep.typing &&
+        after.openMove?.id == move.id &&
+        after.openMove?.step == m.MoveStep.typing) {
+      unawaited(_recordSwitch(chatId, at: _now().toUtc()));
+    }
     if (move.kind == m.MoveKind.tryAgain || move.kind == m.MoveKind.pick) {
       final live = after.liveTerminal;
       if (after.openMove == null &&
@@ -1464,6 +1490,11 @@ final class AgentService {
     if (record?.openPause != null || record?.openMove != null) {
       await _keepChoices(chatId);
     }
+    // A try on another subscription (S204) takes Claude's queue along.
+    if (record?.openMove case final move?
+        when move.kind == m.MoveKind.tryAgain && move.stops == terminal) {
+      await _takeQueueAlong(chatId);
+    }
     // A pause's stop, or a relaunch's, keeps the session its terminal
     // names on the row, as its mark did: what its next launch resumes.
     // Start fresh and its Undo keep theirs ([startFresh], [undoFresh]).
@@ -1672,11 +1703,17 @@ final class AgentService {
   /// session; one that waits for you is your Resume's. Returns whether its
   /// record took it.
   Future<bool> tryAgain(int chatId) async {
-    final waits = switch (_moves.recordOf(chatId)?.stand) {
+    final record = _moves.recordOf(chatId);
+    final waits = switch (record?.stand) {
       m.Stopped(why: m.StopWhy.gaveUp) => true,
       _ => false,
     };
-    final move = waits ? const m.Resume() : const m.NextTry();
+    // One switching to another subscription comes back on a new process,
+    // which takes its credential (S204).
+    final restart = record?.openInterruption?.interruption.switchingTo != null;
+    final m.AgentMove move = waits
+        ? const m.Resume()
+        : m.NextTry(restart: restart);
     final took = await _moves.ask(chatId, move) is m.Moved;
     // Its note's typing, once hc answered it, as the try waited before:
     // one hc refused didn't go in.
@@ -5746,6 +5783,7 @@ final class AgentService {
     for (final chatId in chatIds) {
       _pauses.remove(chatId);
       _picks.remove(chatId);
+      _switches.remove(chatId);
       _freshes.remove(chatId);
       _held.remove(chatId);
       _settles.remove(chatId)?.cancel();
@@ -6242,6 +6280,171 @@ final class AgentService {
   /// its own alone, never its members'.
   List<ChatItem> pickLinesOf(int chatId) => [
     for (final pick in _picks[chatId] ?? const <ChatPick>[]) _pickLine(pick),
+  ];
+
+  /// Records that a usage limit stopped [chatId]'s agent's turn on
+  /// [subscription], read at [at] from the transcript's [line], which its
+  /// line takes the place of (S204; subscriptions.md, The switch, at the
+  /// limit): which [window] ran out, and when it [resetsAt]. Tells its
+  /// watchers its line.
+  Future<void> limitReached(
+    int chatId, {
+    required DateTime at,
+    required String subscription,
+    String? line,
+    UsageWindowKind? window,
+    DateTime? resetsAt,
+  }) => _keepSwitch(
+    ChatSwitch(
+      chatId: chatId,
+      at: at.toUtc(),
+      ranOut: true,
+      subscription: subscription,
+      line: line,
+      window: window,
+      resetsAt: resetsAt?.toUtc(),
+    ),
+  );
+
+  /// Has [chatId]'s chat run on subscription [id] from its next launch on
+  /// (S204, the switch at a limit), Main's for null: its row keeps it, as
+  /// a resume and a relaunch read it.
+  Future<void> switchSubscription(int chatId, int? id) async {
+    await _writeRow(
+      chatId,
+      (chat) => chat.copyWith(subscriptionId: id),
+      (t) => [t.subscriptionId],
+    );
+    _log(
+      'chat $chatId goes on with '
+      '${subscriptions?.byId(id)?.name ?? Subscriptions.main}',
+    );
+  }
+
+  /// Keeps what Claude's own queue holds for [chatId]'s agent as its
+  /// process ends for its restart on another subscription (S204), where its
+  /// limit's question held it: yours, another agent's and the server's
+  /// notes, as each was sent, wait on the server again, ahead of what waits
+  /// there, which came after them, in their order, never shown, as a
+  /// message hc refused waits ([typeBack]). They go in once its note did,
+  /// on its new process; its tails let go of their queued marks. A
+  /// background task's notice goes with its process.
+  Future<void> _takeQueueAlong(int chatId) async {
+    final queue = letQueueGo?.call(chatId) ?? const <QueuedMessage>[];
+    // What its queue held of yours brings no dequeued line now.
+    queueLeft(chatId);
+    final texts = [
+      for (final message in queue)
+        if (!message.taskNotice) ...[
+          ?message.joined,
+          _sentAgain(chatId, message),
+        ],
+    ];
+    if (texts.isEmpty) return;
+    _log(
+      'chat $chatId keeps what its queue held, ${texts.length}, for its '
+      'new process',
+    );
+    try {
+      await keepFirstWith(chatId, texts, (_, _) async {});
+    } on Object catch (error) {
+      _log('could not keep chat $chatId\'s queue for its restart: $error');
+    }
+  }
+
+  /// [message], of Claude's queue, as [_takeQueueAlong] keeps it for
+  /// [chatId]'s new process: as it was sent, but one of yours whose images
+  /// its queued item names (S72), which is its words and their paths, as
+  /// it went in first ([ChatImages.messageWith]), its placeholders, Claude's
+  /// own, left out; and one Claude's box joined to another's (L103), yours
+  /// alone, as Up gives it back, the other kept before it.
+  String _sentAgain(int chatId, QueuedMessage message) {
+    final item = message.item;
+    final ids = item?.images ?? const <String>[];
+    if (item == null || (ids.isEmpty && message.joined == null)) {
+      return message.text;
+    }
+    final String words;
+    if (message.joined != null) {
+      words = item.text ?? '';
+    } else {
+      final marks = leadingImagePlaceholders.matchAsPrefix(message.text);
+      words = marks == null ? message.text : message.text.substring(marks.end);
+    }
+    final store = images;
+    if (ids.isEmpty || store == null) return words;
+    return ChatImages.messageWith(words, [
+      for (final id in ids) store.pathOf(chatId, id),
+    ]);
+  }
+
+  /// Records that [chatId]'s agent came back at [at] on the subscription its
+  /// row names, on what it runs on (S204): the switch's line.
+  Future<void> _recordSwitch(int chatId, {required DateTime at}) async {
+    final chat = _chats[chatId];
+    if (chat == null) return;
+    final runsOn = runsOnOf(chatId);
+    await _keepSwitch(
+      ChatSwitch(
+        chatId: chatId,
+        at: at,
+        ranOut: false,
+        subscription:
+            subscriptions?.byId(chat.subscriptionId)?.name ??
+            Subscriptions.main,
+        model: runsOn?.model,
+        effort: runsOn?.effort,
+      ),
+    );
+  }
+
+  /// Keeps [record], one of its chat's switch lines, and tells its
+  /// watchers its line.
+  Future<void> _keepSwitch(ChatSwitch record) async {
+    final ChatSwitch kept;
+    try {
+      kept = await withSession(
+        (db) => ChatSwitch.db.insertRow(db, record),
+      );
+    } on Object catch (error) {
+      _log('could not record chat ${record.chatId}\'s switch line: $error');
+      return;
+    }
+    (_switches[record.chatId] ??= []).add(kept);
+    if (!_liveLines.isClosed) {
+      _liveLines.add((chatId: record.chatId, line: _switchLine(kept)));
+    }
+  }
+
+  /// [record]'s line in its chat (S204): a limit's, under the id of the
+  /// transcript's line it takes the place of, else `limit:<id>`; a
+  /// switch's, `switch:<id>`.
+  static ChatItem _switchLine(ChatSwitch record) => ChatItem(
+    id: record.ranOut
+        ? record.line ?? 'limit:${record.id}'
+        : 'switch:${record.id}',
+    kind: record.ranOut
+        ? ChatItemKind.limitReached
+        : ChatItemKind.switchedSubscription,
+    subscriptionLine: SubscriptionLine(
+      subscription: record.subscription,
+      window: record.window,
+      resetsAt: record.resetsAt,
+      runsOn: switch ((record.model, record.effort)) {
+        (final model?, final effort?) => RunsOn(model: model, effort: effort),
+        _ => null,
+      },
+    ),
+    truncated: false,
+    running: false,
+    queued: false,
+    at: record.at,
+  );
+
+  /// The lines of [chatId]'s switches at a limit (S204), oldest first.
+  List<ChatItem> switchLinesOf(int chatId) => [
+    for (final each in _switches[chatId] ?? const <ChatSwitch>[])
+      _switchLine(each),
   ];
 
   /// Keeps on [chatId]'s row the model, effort and permission mode its

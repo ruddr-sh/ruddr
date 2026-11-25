@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import '../agents/agent_machine.dart' as m;
 import '../agents/agent_service.dart';
+import '../agents/launch_recipe.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
+import '../machine/subscription_room.dart';
 import '../transcripts/adapter.dart' show resumeNote;
 import '../transcripts/chat_tail.dart';
 import '../transcripts/turn_failures.dart';
@@ -38,6 +41,14 @@ typedef _Interrupted = ({Chat chat, Interruption interruption});
 /// - **A usage limit** is tried at its reset, [afterReset] past it: the
 ///   reset the agent named, else the one the Providers panel reads
 ///   ([resetOf]); with none known, as capacity is.
+/// - **The switch at a limit** (S204; subscriptions.md, The switch, at the
+///   limit): a usage limit of an agent that takes a subscription records
+///   its line, which subscription ran out and when it resets, and holds
+///   that one out until then ([room]). With another that has room, the
+///   chat goes on with it at once, no minute apart: its interruption says
+///   which (Interruption.switchingTo), and its try restarts its process on
+///   it, its session as it ran, then types [resumeNote]. With none, it's
+///   tried at its reset, as above.
 /// - **The login:** the first chat it stops opens the server's check, "Log
 ///   Claude in" or "Log Codex in", in its own chat or, for a member, in
 ///   its coordinator's. Every chat it stopped is tried once a later turn
@@ -61,6 +72,7 @@ final class AutoResume {
     this.decisions,
     this.loginFiles = const {},
     this.resetOf,
+    this.room,
     this.tries = defaultTries,
     this.apart = const Duration(minutes: 1),
     this.giveUpAfter = const Duration(hours: 6),
@@ -90,6 +102,11 @@ final class AutoResume {
   /// The reset of a vendor's usage limit as the Providers panel reads it
   /// (usageResetOf); none without it.
   final DateTime? Function(AgentKind vendor)? resetOf;
+
+  /// The room of each of Claude's subscriptions (S204), where a chat a
+  /// usage limit stops goes on; none without it, every limit tried at its
+  /// reset.
+  final SubscriptionRoom? room;
 
   /// The waits after each failed try of a lost connection or capacity, the
   /// last repeated.
@@ -176,7 +193,12 @@ final class AutoResume {
       )
       // Its record decides when it's ready (S168): hc's word and the lanes
       // show in the fleet before the record takes them.
-      ..add(agents.moved.listen((event) => _readyMaybe(event.chatId)))
+      ..add(
+        agents.moved.listen((event) {
+          _restartMissed(event.chatId);
+          _readyMaybe(event.chatId);
+        }),
+      )
       ..add(
         agents.lanesAnswered.listen(
           (agentId) => _readyMaybe(agents.agents[agentId]?.chatId),
@@ -369,16 +391,38 @@ final class AutoResume {
         _loginSeen[chat.agentKind] = _loginFileAt(chat.agentKind);
         next = next.copyWith(checkId: await _checkFor(chat, before));
       case InterruptionCause.usageLimit:
-        final reset = failure.resetsAt ?? resetOf?.call(chat.agentKind);
+        // One on a subscription (S204) resets as that one's own windows
+        // say, when its failure says nothing; else as the status bar's.
+        final room = _roomOf(chat);
+        final from = room?.keptOf(chat.subscriptionId);
+        final reset =
+            failure.resetsAt ??
+            (room != null ? room.resetOf(from) : resetOf?.call(chat.agentKind));
+        final ahead = reset != null && reset.isAfter(at) ? reset : null;
+        // The same failure told again switches nothing more.
+        final to = room == null
+            ? null
+            : before?.lastAt == at
+            ? before?.switchingTo
+            : await _switchOf(
+                chat,
+                failure,
+                room: room,
+                from: from,
+                reset: reset,
+                until: ahead ?? at.add(tries.last),
+              );
         next = next.copyWith(
           resetsAt: reset,
-          nextTryAt: _slot(
-            cause,
-            chatId,
-            reset != null && reset.isAfter(at)
-                ? reset.add(afterReset)
-                : at.add(tries.last),
-          ),
+          switchingTo: to,
+          // Its switch goes at once: its pause is its restart (S204).
+          nextTryAt: to != null
+              ? _now().toUtc()
+              : _slot(
+                  cause,
+                  chatId,
+                  ahead?.add(afterReset) ?? at.add(tries.last),
+                ),
         );
       default:
         next = next.copyWith(
@@ -393,6 +437,42 @@ final class AutoResume {
       await _handOn(chat.agentKind, checkId);
     }
     _watchLogins();
+  }
+
+  /// The subscriptions' [room] for [chat], whose agent takes one (S204);
+  /// null without it, or for an agent that takes none.
+  SubscriptionRoom? _roomOf(Chat chat) =>
+      LaunchRecipe.takesCredential(chat.agentKind) ? room : null;
+
+  /// Where [chat], whose turn [failure] stopped on its usage limit on
+  /// subscription [from], goes on (S204; subscriptions.md, The switch, at
+  /// the limit): the limit's line recorded, which subscription ran out,
+  /// which window and when it [reset]s; that one held out [until] then;
+  /// and the chat on the first other one with [room] from its next launch.
+  /// Returns that one's name; null when none has room, its subscription
+  /// kept.
+  Future<String?> _switchOf(
+    Chat chat,
+    TurnFailure failure, {
+    required SubscriptionRoom room,
+    required int? from,
+    required DateTime? reset,
+    required DateTime until,
+  }) async {
+    final chatId = chat.id!;
+    room.ranOut(from, until);
+    await agents.limitReached(
+      chatId,
+      at: failure.at,
+      subscription: room.nameOf(from),
+      line: failure.line,
+      window: room.windowOf(from, reset),
+      resetsAt: reset,
+    );
+    final to = await room.roomBesides(from);
+    if (to == null) return null;
+    await agents.switchSubscription(chatId, to.id);
+    return to.name;
   }
 
   /// Chat [chatId]'s turn ended unfailed: its interruption goes, and a
@@ -526,10 +606,17 @@ final class AutoResume {
 
   /// Whether [chat]'s interruption goes as it is: you paused or archived
   /// it, Pause all holds it, its session starts fresh, or it was deleted.
-  /// A relaunch's pause isn't yours: it waits for its agent.
+  /// A relaunch's pause isn't yours: it waits for its agent; nor is the
+  /// end of the process a switch of subscriptions (S204) ended for its
+  /// restart, whose new one hc refused: its next try launches it.
   bool _dropsIt(Chat chat) {
     final state = _stateOf(chat.id!);
-    return ((state.pausing || state.pausedAt != null) && !state.relaunching) ||
+    final restarts =
+        _interruptionOf(chat.id)?.switchingTo != null &&
+        agents.recordOf(chat.id!)?.stand is m.Interrupted;
+    return ((state.pausing || state.pausedAt != null) &&
+            !state.relaunching &&
+            !restarts) ||
         state.inPauseAll ||
         state.archivedAt != null ||
         state.freshing ||
@@ -605,9 +692,12 @@ final class AutoResume {
     if (row != null && since(row.latestMessageAt)) return;
     final agent = agents.agentOf(chatId);
     final state = _stateOf(chatId);
+    // One that switches subscriptions (S204) ended its process for the
+    // new one, which its try launches.
     if ((agent == null || !agent.live) &&
         !state.relaunching &&
-        !state.resuming) {
+        !state.resuming &&
+        interruption.switchingTo == null) {
       // Its agent ended: there's nothing left to resume.
       _due.remove(chatId);
       await _clear(chatId);
@@ -654,7 +744,10 @@ final class AutoResume {
       return null;
     }
     final cause = current.cause;
-    if (_sentAt[cause] case final last? when now.isBefore(last.add(apart))) {
+    // A switch goes at once, apart from none (S204).
+    final switches = current.switchingTo != null;
+    if (_sentAt[cause] case final last?
+        when !switches && now.isBefore(last.add(apart))) {
       await _keep(
         chatId,
         current.copyWith(nextTryAt: _slot(cause, chatId, last.add(apart))),
@@ -674,7 +767,7 @@ final class AutoResume {
       await _takeBack(chatId, tried);
       return null;
     }
-    _sentAt[cause] = now;
+    if (!switches) _sentAt[cause] = now;
     return tried;
   }
 
@@ -688,9 +781,54 @@ final class AutoResume {
   }
 
   /// Whether chat [chatId]'s agent takes its resume now: ready, and hc's
-  /// lane takes typing.
-  bool _takesItNow(int chatId) =>
-      _ready(chatId) && agents.takesTyping(chatId, resumes: true);
+  /// lane takes typing. One that switches subscriptions (S204) types
+  /// nothing into the process it ends: its record's restart decides.
+  bool _takesItNow(int chatId) {
+    if (_interruptionOf(chatId)?.switchingTo != null) {
+      final state = _stateOf(chatId);
+      return agents.chat(chatId) != null &&
+          !state.relaunching &&
+          !state.resuming &&
+          state.comingIn == null;
+    }
+    return _ready(chatId) && agents.takesTyping(chatId, resumes: true);
+  }
+
+  /// Chat [chatId]'s switch (S204) went in, and its new process didn't
+  /// come: hc refused its launch, its old process gone. Its try comes
+  /// again after the waits a lost connection's take, and its record
+  /// launches its session then; Resume tries it now.
+  void _restartMissed(int chatId) {
+    if (_closed || _typing.contains(chatId)) return;
+    final missed = _interruptionOf(chatId);
+    if (missed == null ||
+        missed.switchingTo == null ||
+        missed.nextTryAt != null ||
+        missed.waitsForYouSince != null) {
+      return;
+    }
+    final record = agents.recordOf(chatId);
+    if (record == null ||
+        record.openMove != null ||
+        record.liveTerminal != null) {
+      return;
+    }
+    _track(
+      _inTurn(() async {
+        final now = _interruptionOf(chatId);
+        if (now == null || !_same(now, missed) || _typing.contains(chatId)) {
+          return;
+        }
+        final after = _wait(math.max(0, (now.attempt ?? 1) - 1));
+        await _keep(
+          chatId,
+          now.copyWith(
+            nextTryAt: _slot(now.cause, chatId, _now().toUtc().add(after)),
+          ),
+        );
+      }),
+    );
+  }
 
   /// Chat [chatId]'s try didn't go in: unless what came meanwhile changed
   /// it, its interruption is as it was, tried again once something changes.

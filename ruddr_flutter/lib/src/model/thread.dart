@@ -4,6 +4,7 @@ import 'chat.dart';
 import 'chat_map.dart';
 import 'chat_thread.dart';
 import 'decision.dart';
+import 'machine.dart' show UsageWindowKind;
 import 'page.dart';
 
 /// An item of a chat's thread: what one line of its agent's transcript draws
@@ -296,6 +297,30 @@ final class RunsOnChange extends ThreadItem {
   });
 
   final RunsOn runsOn;
+}
+
+/// A line of the agent's switch at a limit, from the server's records
+/// (S204; subscriptions.md, *The switch, at the limit*): with [ranOut], a
+/// usage limit that stopped its turn on [subscription], which [window] ran
+/// out, none for a usage limit alone, and when it [resetsAt], in place of
+/// the agent's own words of it; else where its process came back on
+/// [subscription], on [runsOn] when known.
+final class SubscriptionChange extends ThreadItem {
+  const SubscriptionChange({
+    required super.id,
+    required super.at,
+    required this.ranOut,
+    required this.subscription,
+    this.window,
+    this.resetsAt,
+    this.runsOn,
+  });
+
+  final bool ranOut;
+  final String subscription;
+  final UsageWindowKind? window;
+  final DateTime? resetsAt;
+  final RunsOn? runsOn;
 }
 
 /// What the agent's program says outside the conversation, such as a turn
@@ -907,6 +932,16 @@ final class RunsOnLine extends ThreadEntry {
   List<ThreadItem> get items => [item];
 }
 
+/// A line of the agent's switch at a limit (S204), alone.
+final class SwitchLine extends ThreadEntry {
+  const SwitchLine(this.item);
+
+  final SubscriptionChange item;
+
+  @override
+  List<ThreadItem> get items => [item];
+}
+
 /// A decision's card, which stands alone, as an Allow?'s does, and never
 /// folds into a run (quiet.md, *A check is a decision whose one answer is
 /// Done*: it sits where it was raised), settled or not (decisions.md, *The
@@ -1159,6 +1194,8 @@ List<ThreadEntry> entriesOf(
         entries.add(PauseLine(item));
       case RunsOnChange():
         entries.add(RunsOnLine(item));
+      case SubscriptionChange():
+        entries.add(SwitchLine(item));
       case Asked() || ApprovalLine() || Stopped():
         entries.add(Attention(item));
       case DecisionCard():

@@ -295,6 +295,84 @@ void main() {
       );
 
       group(
+        'Given Main\'s account reading its week 40% used and its five hours all used until 12:00, and Second, which no chat ran on yet,',
+        () {
+          late MachineWorld world;
+          late int secondId;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(
+              builder,
+              now: () => added,
+            );
+            secondId = (await subscriptions.add('Second', 'second-token')).id!;
+            world = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+              accounts: GivenAccounts(
+                claude: [
+                  weekWindow(used: 40, resetsAt: DateTime.utc(2026, 11, 27)),
+                  fiveHoursWindow(
+                    used: 100,
+                    resetsAt: DateTime.utc(2026, 11, 25, 12),
+                  ),
+                ],
+                at: () => DateTime.utc(2026, 11, 25, 8, 50),
+              ),
+            );
+          });
+
+          test(
+            'when a new chat asks which it starts on, '
+            'then it\'s Second, as Main\'s five hours out leave it no room till 12:00.',
+            () async {
+              final starts = await world.machine.startsOn();
+
+              expect(starts, secondId);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main\'s account reading its week 40% used, a usage limit a chat of Main\'s met holding it out until 12:00, and Second, which no chat ran on yet,',
+        () {
+          late MachineWorld world;
+          late int secondId;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(
+              builder,
+              now: () => added,
+            );
+            secondId = (await subscriptions.add('Second', 'second-token')).id!;
+            world = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+              accounts: GivenAccounts(
+                claude: [
+                  weekWindow(used: 40, resetsAt: DateTime.utc(2026, 11, 27)),
+                ],
+                at: () => DateTime.utc(2026, 11, 25, 8, 50),
+              ),
+            );
+            await world.machine.readProviders();
+            world.machine.ranOut(null, DateTime.utc(2026, 11, 25, 12));
+          });
+
+          test(
+            'when a new chat asks which it starts on, '
+            'then it\'s Second, as the limit holds Main out till 12:00 whatever its windows read.',
+            () async {
+              final starts = await world.machine.startsOn();
+
+              expect(starts, secondId);
+            },
+          );
+        },
+      );
+
+      group(
         'Given Second, which no chat ran on yet, Providers opened while Main\'s account answered no window, and Main\'s account reading its week all used until Nov 27 since,',
         () {
           late MachineWorld world;

@@ -66,6 +66,7 @@ import 'agents/chat_columns_before.dart' as _it0ouhcs;
 import 'agents/chat_fresh.dart' as _iuz2xkt3;
 import 'agents/chat_pause.dart' as _iz0ttvim;
 import 'agents/chat_pick.dart' as _iz6dwt1j;
+import 'agents/chat_switch.dart' as _iid90cel;
 import 'agents/coming_in.dart' as _if6fjrzg;
 import 'agents/fleet_event.dart' as _i05vqdbu;
 import 'agents/fleet_event_kind.dart' as _ibwbjfb4;
@@ -285,6 +286,7 @@ import 'transcripts/chat_transcript.dart' as _i6c78sgh;
 import 'transcripts/compaction_cause.dart' as _it4fccl7;
 import 'transcripts/map_day.dart' as _i5wtag5m;
 import 'transcripts/map_stretch.dart' as _i39r3be9;
+import 'transcripts/subscription_line.dart' as _i9oje0rk;
 import 'units/land_phase.dart' as _i5xd60fo;
 import 'units/land_place.dart' as _io7bxb8w;
 import 'units/team_unit.dart' as _i3jseyln;
@@ -313,6 +315,7 @@ export 'agents/chat_columns_before.dart';
 export 'agents/chat_fresh.dart';
 export 'agents/chat_pause.dart';
 export 'agents/chat_pick.dart';
+export 'agents/chat_switch.dart';
 export 'agents/coming_in.dart';
 export 'agents/fleet_event.dart';
 export 'agents/fleet_event_kind.dart';
@@ -532,6 +535,7 @@ export 'transcripts/chat_transcript.dart';
 export 'transcripts/compaction_cause.dart';
 export 'transcripts/map_day.dart';
 export 'transcripts/map_stretch.dart';
+export 'transcripts/subscription_line.dart';
 export 'units/land_phase.dart';
 export 'units/land_place.dart';
 export 'units/team_unit.dart';
@@ -574,6 +578,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iuz2xkt3.ChatFresh>,
           _is.getType<_iz0ttvim.ChatPause>,
           _is.getType<_iz6dwt1j.ChatPick>,
+          _is.getType<_iid90cel.ChatSwitch>,
           _is.getType<_if6fjrzg.ComingIn>,
           _is.getType<_i05vqdbu.FleetEvent>,
           _is.getType<_ibwbjfb4.FleetEventKind>,
@@ -793,6 +798,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_it4fccl7.CompactionCause>,
           _is.getType<_i5wtag5m.MapDay>,
           _is.getType<_i39r3be9.MapStretch>,
+          _is.getType<_i9oje0rk.SubscriptionLine>,
           _is.getType<_i5xd60fo.LandPhase>,
           _is.getType<_io7bxb8w.LandPlace>,
           _is.getType<_i3jseyln.TeamUnit>,
@@ -821,6 +827,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iuz2xkt3.ChatFresh?>,
           _is.getType<_iz0ttvim.ChatPause?>,
           _is.getType<_iz6dwt1j.ChatPick?>,
+          _is.getType<_iid90cel.ChatSwitch?>,
           _is.getType<_if6fjrzg.ComingIn?>,
           _is.getType<_i05vqdbu.FleetEvent?>,
           _is.getType<_ibwbjfb4.FleetEventKind?>,
@@ -1040,6 +1047,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_it4fccl7.CompactionCause?>,
           _is.getType<_i5wtag5m.MapDay?>,
           _is.getType<_i39r3be9.MapStretch?>,
+          _is.getType<_i9oje0rk.SubscriptionLine?>,
           _is.getType<_i5xd60fo.LandPhase?>,
           _is.getType<_io7bxb8w.LandPlace?>,
           _is.getType<_i3jseyln.TeamUnit?>,
@@ -1199,6 +1207,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ChatFresh',
           'ChatPause',
           'ChatPick',
+          'ChatSwitch',
           'ComingIn',
           'FleetEvent',
           'FleetEventKind',
@@ -1418,6 +1427,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'CompactionCause',
           'MapDay',
           'MapStretch',
+          'SubscriptionLine',
           'LandPhase',
           'LandPlace',
           'TeamUnit',
@@ -2155,6 +2165,103 @@ class Protocol extends _is.DatabaseSerializationManager
       indexes: [
         _isp.IndexDefinition(
           indexName: 'chat_pick_chat_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'chat_switch',
+      dartName: 'ChatSwitch',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'ranOut',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+        ),
+        _isp.ColumnDefinition(
+          name: 'subscription',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'line',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'window',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'protocol:UsageWindowKind?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'resetsAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'model',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'effort',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'chat_switch_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'chat_switch_chat_idx',
           tableSpace: null,
           elements: [
             _isp.IndexElementDefinition(
@@ -5032,6 +5139,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iz6dwt1j.ChatPick) {
       return _iz6dwt1j.ChatPick.fromJson(data) as T;
     }
+    if (t == _iid90cel.ChatSwitch) {
+      return _iid90cel.ChatSwitch.fromJson(data) as T;
+    }
     if (t == _if6fjrzg.ComingIn) {
       return _if6fjrzg.ComingIn.fromJson(data) as T;
     }
@@ -5689,6 +5799,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i39r3be9.MapStretch) {
       return _i39r3be9.MapStretch.fromJson(data) as T;
     }
+    if (t == _i9oje0rk.SubscriptionLine) {
+      return _i9oje0rk.SubscriptionLine.fromJson(data) as T;
+    }
     if (t == _i5xd60fo.LandPhase) {
       return _i5xd60fo.LandPhase.fromJson(data) as T;
     }
@@ -5779,6 +5892,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_iz6dwt1j.ChatPick?>()) {
       return (data != null ? _iz6dwt1j.ChatPick.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iid90cel.ChatSwitch?>()) {
+      return (data != null ? _iid90cel.ChatSwitch.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_if6fjrzg.ComingIn?>()) {
       return (data != null ? _if6fjrzg.ComingIn.fromJson(data) : null) as T;
@@ -6524,6 +6640,10 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_i39r3be9.MapStretch?>()) {
       return (data != null ? _i39r3be9.MapStretch.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i9oje0rk.SubscriptionLine?>()) {
+      return (data != null ? _i9oje0rk.SubscriptionLine.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_i5xd60fo.LandPhase?>()) {
       return (data != null ? _i5xd60fo.LandPhase.fromJson(data) : null) as T;
@@ -7426,6 +7546,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _iuz2xkt3.ChatFresh => 'ChatFresh',
       _iz0ttvim.ChatPause => 'ChatPause',
       _iz6dwt1j.ChatPick => 'ChatPick',
+      _iid90cel.ChatSwitch => 'ChatSwitch',
       _if6fjrzg.ComingIn => 'ComingIn',
       _i05vqdbu.FleetEvent => 'FleetEvent',
       _ibwbjfb4.FleetEventKind => 'FleetEventKind',
@@ -7645,6 +7766,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _it4fccl7.CompactionCause => 'CompactionCause',
       _i5wtag5m.MapDay => 'MapDay',
       _i39r3be9.MapStretch => 'MapStretch',
+      _i9oje0rk.SubscriptionLine => 'SubscriptionLine',
       _i5xd60fo.LandPhase => 'LandPhase',
       _io7bxb8w.LandPlace => 'LandPlace',
       _i3jseyln.TeamUnit => 'TeamUnit',
@@ -7705,6 +7827,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ChatPause';
       case _iz6dwt1j.ChatPick():
         return 'ChatPick';
+      case _iid90cel.ChatSwitch():
+        return 'ChatSwitch';
       case _if6fjrzg.ComingIn():
         return 'ComingIn';
       case _i05vqdbu.FleetEvent():
@@ -8143,6 +8267,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'MapDay';
       case _i39r3be9.MapStretch():
         return 'MapStretch';
+      case _i9oje0rk.SubscriptionLine():
+        return 'SubscriptionLine';
       case _i5xd60fo.LandPhase():
         return 'LandPhase';
       case _io7bxb8w.LandPlace():
@@ -8230,6 +8356,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ChatPick') {
       return deserialize<_iz6dwt1j.ChatPick>(data['data']);
+    }
+    if (dataClassName == 'ChatSwitch') {
+      return deserialize<_iid90cel.ChatSwitch>(data['data']);
     }
     if (dataClassName == 'ComingIn') {
       return deserialize<_if6fjrzg.ComingIn>(data['data']);
@@ -8888,6 +9017,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'MapStretch') {
       return deserialize<_i39r3be9.MapStretch>(data['data']);
     }
+    if (dataClassName == 'SubscriptionLine') {
+      return deserialize<_i9oje0rk.SubscriptionLine>(data['data']);
+    }
     if (dataClassName == 'LandPhase') {
       return deserialize<_i5xd60fo.LandPhase>(data['data']);
     }
@@ -8944,6 +9076,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _iz0ttvim.ChatPause.t;
       case _iz6dwt1j.ChatPick:
         return _iz6dwt1j.ChatPick.t;
+      case _iid90cel.ChatSwitch:
+        return _iid90cel.ChatSwitch.t;
       case _izmubjjy.HeldMessage:
         return _izmubjjy.HeldMessage.t;
       case _igpz21nt.SessionDefault:

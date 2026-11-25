@@ -1,0 +1,18 @@
+### A chat's line of its switch at a limit (S204; subscriptions.md, The
+### switch, at the limit), from the server's records (ChatSwitch): the
+### limit's ([ChatItemKind.limitReached]), "Claude's week ran out on Main ·
+### resets Mon 09:00", or the switch's
+### ([ChatItemKind.switchedSubscription]), "Switched session to `Second`
+### subscription · Opus, high". Every field is nullable (SPEC §12.1).
+class: SubscriptionLine
+fields:
+  ### The subscription by its name: the one that ran out, or the one the
+  ### chat runs on from here.
+  subscription: String?
+  ### The limit's: which window ran out; null for a usage limit alone.
+  window: UsageWindowKind?
+  ### The limit's: when it resets; null for none known.
+  resetsAt: DateTime?
+  ### The switch's: the model, by its card's name, and the effort the
+  ### session came back on.
+  runsOn: RunsOn?

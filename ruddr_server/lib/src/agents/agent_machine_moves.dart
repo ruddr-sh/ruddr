@@ -602,12 +602,20 @@ final class IdleCompact extends AgentMove {
   String get name => 'idleCompact';
 }
 
-/// Auto resume's next try of an interrupted agent.
+/// Auto resume's next try of an interrupted agent; with [restart], on a
+/// new process (S204, the switch at a limit): its terminal ends, and its
+/// session comes back on the launch as it is now, its subscription's
+/// credential among it, then "Continue where you stopped." goes in.
 final class NextTry extends AgentMove {
-  const NextTry();
+  const NextTry({this.restart = false});
+
+  final bool restart;
 
   @override
-  Cause get cause => const Cause(Asker.server, 'its next try');
+  Cause get cause => Cause(
+    Asker.server,
+    restart ? 'its next try, on a new process' : 'its next try',
+  );
 
   @override
   String get name => 'nextTry';

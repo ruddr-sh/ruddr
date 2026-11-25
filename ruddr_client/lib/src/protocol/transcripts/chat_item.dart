@@ -19,6 +19,7 @@ import '../decisions/decision_entry.dart' as _i4s7w8oo;
 import '../pages/page_entry.dart' as _i4e4nqib;
 import '../transcripts/chat_item_kind.dart' as _it44mc1y;
 import '../transcripts/compaction_cause.dart' as _i2r63wp3;
+import '../transcripts/subscription_line.dart' as _iu9wy5q0;
 
 /// One item of a chat, from one transcript line (SPEC §9, §12.2).
 abstract class ChatItem
@@ -58,6 +59,7 @@ abstract class ChatItem
     this.approvalEnd,
     this.wentAt,
     this.runsOn,
+    this.subscriptionLine,
     this.threadId,
     required this.at,
   }) : held = held ?? false;
@@ -97,6 +99,7 @@ abstract class ChatItem
     _igfy4vhk.ApprovalEnd? approvalEnd,
     DateTime? wentAt,
     _iqoq7scq.RunsOn? runsOn,
+    _iu9wy5q0.SubscriptionLine? subscriptionLine,
     int? threadId,
     required DateTime at,
   }) = _ChatItemImpl;
@@ -172,6 +175,11 @@ abstract class ChatItem
           ? null
           : _iiuo4gst.Protocol().deserialize<_iqoq7scq.RunsOn>(
               jsonSerialization['runsOn'],
+            ),
+      subscriptionLine: jsonSerialization['subscriptionLine'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_iu9wy5q0.SubscriptionLine>(
+              jsonSerialization['subscriptionLine'],
             ),
       threadId: jsonSerialization['threadId'] as int?,
       at: _isc.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
@@ -307,6 +315,11 @@ abstract class ChatItem
   /// model by its name.
   _iqoq7scq.RunsOn? runsOn;
 
+  /// A switch's line at a limit ([ChatItemKind.limitReached],
+  /// [ChatItemKind.switchedSubscription], S204): the subscription, and
+  /// what ran out or what it runs on from here.
+  _iu9wy5q0.SubscriptionLine? subscriptionLine;
+
   /// The chat's thread it is in (S94; threads.md), by its row's id: your
   /// message tagged with it, the turn that message started, or its
   /// agent's reply there. The chat's pages leave these out and the
@@ -355,6 +368,8 @@ abstract class ChatItem
     _igfy4vhk.ApprovalEnd? approvalEnd,
     DateTime? wentAt = const _isc.$UndefinedDateTime(),
     _iqoq7scq.RunsOn? runsOn = const _UndefinedChatItem$runsOn(),
+    _iu9wy5q0.SubscriptionLine? subscriptionLine =
+        const _UndefinedChatItem$subscriptionLine(),
     int? threadId,
     DateTime? at,
   });
@@ -396,6 +411,8 @@ abstract class ChatItem
       if (approvalEnd != null) 'approvalEnd': approvalEnd?.toJson(),
       if (wentAt != null) 'wentAt': wentAt?.toJson(),
       if (runsOn != null) 'runsOn': runsOn?.toJson(),
+      if (subscriptionLine != null)
+        'subscriptionLine': subscriptionLine?.toJson(),
       if (threadId != null) 'threadId': threadId,
       'at': at.toJson(),
     };
@@ -439,6 +456,8 @@ abstract class ChatItem
       if (approvalEnd != null) 'approvalEnd': approvalEnd?.toJson(),
       if (wentAt != null) 'wentAt': wentAt?.toJson(),
       if (runsOn != null) 'runsOn': runsOn?.toJsonForProtocol(),
+      if (subscriptionLine != null)
+        'subscriptionLine': subscriptionLine?.toJsonForProtocol(),
       if (threadId != null) 'threadId': threadId,
       'at': at.toJson(),
     };
@@ -470,6 +489,11 @@ class _UndefinedChatItem$approval extends _isc.UndefinedSentinel
 class _UndefinedChatItem$runsOn extends _isc.UndefinedSentinel
     implements _iqoq7scq.RunsOn {
   const _UndefinedChatItem$runsOn();
+}
+
+class _UndefinedChatItem$subscriptionLine extends _isc.UndefinedSentinel
+    implements _iu9wy5q0.SubscriptionLine {
+  const _UndefinedChatItem$subscriptionLine();
 }
 
 class _ChatItemImpl extends ChatItem {
@@ -508,6 +532,7 @@ class _ChatItemImpl extends ChatItem {
     _igfy4vhk.ApprovalEnd? approvalEnd,
     DateTime? wentAt,
     _iqoq7scq.RunsOn? runsOn,
+    _iu9wy5q0.SubscriptionLine? subscriptionLine,
     int? threadId,
     required DateTime at,
   }) : super._(
@@ -545,6 +570,7 @@ class _ChatItemImpl extends ChatItem {
          approvalEnd: approvalEnd,
          wentAt: wentAt,
          runsOn: runsOn,
+         subscriptionLine: subscriptionLine,
          threadId: threadId,
          at: at,
        );
@@ -588,6 +614,8 @@ class _ChatItemImpl extends ChatItem {
     Object? approvalEnd = _Undefined,
     DateTime? wentAt = const _isc.$UndefinedDateTime(),
     _iqoq7scq.RunsOn? runsOn = const _UndefinedChatItem$runsOn(),
+    _iu9wy5q0.SubscriptionLine? subscriptionLine =
+        const _UndefinedChatItem$subscriptionLine(),
     Object? threadId = _Undefined,
     DateTime? at,
   }) {
@@ -640,6 +668,9 @@ class _ChatItemImpl extends ChatItem {
       runsOn: runsOn is _isc.UndefinedSentinel
           ? this.runsOn?.copyWith()
           : runsOn,
+      subscriptionLine: subscriptionLine is _isc.UndefinedSentinel
+          ? this.subscriptionLine?.copyWith()
+          : subscriptionLine,
       threadId: threadId is int? ? threadId : this.threadId,
       at: at ?? this.at,
     );

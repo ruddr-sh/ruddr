@@ -274,6 +274,18 @@ final class ChatTail {
   /// its notices alike.
   List<QueuedMessage> get queuedMessages => List.unmodifiable(_queued);
 
+  /// Lets go of the agent's own queue, as its process ends with it (S204, a
+  /// restart at a limit): its queued items go, as a switch to another
+  /// transcript lets them go. Returns what it held, oldest first.
+  List<QueuedMessage> letQueueGo() {
+    final gone = [..._queued];
+    if (_closed || gone.isEmpty) return const [];
+    final ids = [for (final item in queued) item.id];
+    _queued.clear();
+    if (ids.isNotEmpty) _tell(TailItems(const [], ids));
+    return gone;
+  }
+
   /// Resolves once the tail has found where it starts in its transcript.
   Future<void> get ready => _ready;
 

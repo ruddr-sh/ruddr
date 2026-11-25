@@ -1,0 +1,36 @@
+### One line of a chat's switch at a limit (S204; subscriptions.md, The
+### switch, at the limit), from the server's records as its pauses', picks'
+### and Start freshes' are: a usage limit that stopped its turn on the
+### subscription it ran on ([ranOut]), drawn in place of Claude's own line
+### of it; or its process restarted on another that has room, its session
+### as it ran. Their lines read "Claude's week ran out on Main · resets Mon
+### 09:00" and "Switched session to `Second` subscription · Opus, high".
+class: ChatSwitch
+serverOnly: true
+table: chat_switch
+fields:
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  ### When its usage limit was read, or when its new process came back, in
+  ### UTC.
+  at: DateTime
+  ### Whether it's the limit's line; false for the switch's.
+  ranOut: bool
+  ### The subscription by its name: the one that ran out, or the one it
+  ### runs on from here.
+  subscription: String
+  ### The limit's: the id of the transcript's line it stands in place of,
+  ### Claude's own words of its limit; null for none.
+  line: String?
+  ### The limit's: which of its windows ran out, as the subscription's
+  ### windows read then; null when none matched, a usage limit alone.
+  window: UsageWindowKind?
+  ### The limit's: when it resets, as the agent named it or its windows
+  ### read; null for none known.
+  resetsAt: DateTime?
+  ### The switch's: the model, by its card's name, and the effort its
+  ### session came back on.
+  model: String?
+  effort: String?
+indexes:
+  chat_switch_chat_idx:
+    fields: chatId

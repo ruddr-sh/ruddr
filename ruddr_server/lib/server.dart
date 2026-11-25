@@ -474,6 +474,8 @@ Future<Serverpod> run(List<String> args) async {
       ...agents.pauseLinesOf(chatId),
       ...agents.freshLinesOf(chatId),
       ...agents.pickLinesOf(chatId),
+      // Its switches' at a limit (S204).
+      ...agents.switchLinesOf(chatId),
       ...await decisions.chatLinesOf(chatId),
       ...await approvalLines.linesOf(chatId),
       ...RuddrServices.threads.chatLinesOf(chatId),
@@ -507,6 +509,8 @@ Future<Serverpod> run(List<String> args) async {
   agents.launchInTranscript = transcripts.launchIn;
   // A fresh session's transcript leaves its chat with Undo (S101).
   agents.forgetTranscript = transcripts.forgetSession;
+  // A restart at a limit takes Claude's queue along (S204).
+  agents.letQueueGo = transcripts.letQueueGo;
   final approvals = RuddrServices.approvals = ApprovalService(
     agents: agents,
     lines: approvalLines,
@@ -678,6 +682,9 @@ Future<Serverpod> run(List<String> args) async {
       if (codexHome case final folder?) AgentKind.codex: '$folder/auth.json',
     },
     resetOf: (vendor) => usageResetOf(machine.machine.remaining ?? [], vendor),
+    // A chat a usage limit stops goes on with another subscription that
+    // has room (S204).
+    room: machine,
     log: (message) => stderr.writeln('resume: $message'),
   );
   // What the agents keep by a folder's path, as they find it themselves.

@@ -23,6 +23,13 @@ String interruptionCause(InterruptionCause cause, AgentKind kind) =>
       InterruptionCause.other => 'Stopped short',
     };
 
+/// What a chat's working line and its row say while its agent switches to
+/// subscription [name] at a limit (S204; subscriptions.md, *The switch, at
+/// the limit*): "Switching session to `Second` subscription…", the name as
+/// code.
+String switchingLabel(String name) =>
+    'Switching session to `$name` subscription\u2026';
+
 /// When Ruddr tries [interruption] again, as its line says it after its
 /// cause: "trying again at 17:42", from its second try on with which it is,
 /// "trying again at 17:42 (3rd)"; a usage limit's "resumes Fri 00:10"; a

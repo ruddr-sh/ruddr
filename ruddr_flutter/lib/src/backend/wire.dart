@@ -208,6 +208,7 @@ Interruption? interruptionOf(wire.Interruption? interruption) =>
         nextTryAt: interruption.nextTryAt,
         resetsAt: interruption.resetsAt,
         waitsForYouSince: interruption.waitsForYouSince,
+        switchingTo: interruption.switchingTo,
       ),
       null => null,
     };
@@ -1675,6 +1676,27 @@ ThreadItem? itemOf(wire.ChatItem item) {
     wire.ChatItemKind.runsOn => switch (runsOnOf(item.runsOn)) {
       final runsOn? => RunsOnChange(id: id, at: at, runsOn: runsOn),
       null => null,
+    },
+    // The agent's switch at a limit, from the server's records (S204;
+    // subscriptions.md, *The switch, at the limit*): which subscription ran
+    // out, in place of the agent's own words of it, and where it went on.
+    wire.ChatItemKind.limitReached ||
+    wire.ChatItemKind.switchedSubscription => switch (item.subscriptionLine) {
+      wire.SubscriptionLine(:final subscription?) && final line =>
+        SubscriptionChange(
+          id: id,
+          at: at,
+          ranOut: item.kind == wire.ChatItemKind.limitReached,
+          subscription: subscription,
+          window: switch (line.window) {
+            wire.UsageWindowKind.week => UsageWindowKind.week,
+            wire.UsageWindowKind.fiveHours => UsageWindowKind.fiveHours,
+            _ => null,
+          },
+          resetsAt: line.resetsAt,
+          runsOn: runsOnOf(line.runsOn),
+        ),
+      _ => null,
     },
     // The agent's own calls of the agents' CLI (SPEC §20), each one line in
     // place of its tool call; what the CLI printed comes with Codex's.

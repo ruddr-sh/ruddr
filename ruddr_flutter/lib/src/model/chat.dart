@@ -271,6 +271,7 @@ class Interruption {
     this.nextTryAt,
     this.resetsAt,
     this.waitsForYouSince,
+    this.switchingTo,
   });
 
   final InterruptionCause cause;
@@ -292,6 +293,12 @@ class Interruption {
   /// through. Null before.
   final DateTime? waitsForYouSince;
 
+  /// The subscription a usage limit's chat goes on with, by its name, from
+  /// the limit until its turn gets through (S204; subscriptions.md, The
+  /// switch, at the limit): its process restarts on it; null for every
+  /// other.
+  final String? switchingTo;
+
   /// Whether it waits for your Resume, past its 6 hours.
   bool get waitsForYou => waitsForYouSince != null;
 
@@ -303,11 +310,19 @@ class Interruption {
       other.attempt == attempt &&
       other.nextTryAt == nextTryAt &&
       other.resetsAt == resetsAt &&
-      other.waitsForYouSince == waitsForYouSince;
+      other.waitsForYouSince == waitsForYouSince &&
+      other.switchingTo == switchingTo;
 
   @override
-  int get hashCode =>
-      Object.hash(cause, since, attempt, nextTryAt, resetsAt, waitsForYouSince);
+  int get hashCode => Object.hash(
+    cause,
+    since,
+    attempt,
+    nextTryAt,
+    resetsAt,
+    waitsForYouSince,
+    switchingTo,
+  );
 }
 
 /// What you're writing in a chat, as the server keeps it for every device
@@ -612,8 +627,11 @@ class Chat {
   /// What its agent's pause or compaction is at: its turn ending, then a
   /// compaction, then its terminal's end, for a pause, and a compaction for
   /// you or the idle rule; null while neither goes on, and once it paused.
+  /// A switch at a limit's restart is none ([switchingTo]), though it ends
+  /// its terminal as a pause does.
   Underway? get underway => switch (this) {
     Chat(paused: true) => null,
+    Chat(switchingTo: _?) => null,
     Chat(pausing: true, compactingSince: _?) => Underway.pauseCompacting,
     Chat(pausing: true, state: AgentState.working) => Underway.turnEnding,
     Chat(pausing: true) => Underway.pausing,
@@ -715,6 +733,15 @@ class Chat {
       paused || pausing || inPauseAll || archived || state == AgentState.working
       ? null
       : interruption;
+
+  /// The subscription its agent goes on with while it switches at a limit
+  /// (S204; subscriptions.md, *The switch, at the limit*), by its name:
+  /// from its limit, through its process's restart, the end and the
+  /// resume its working line says nothing of, until its turn goes on; null
+  /// otherwise, and for an archived chat.
+  String? get switchingTo => archived || paused || state == AgentState.working
+      ? null
+      : interruption?.switchingTo;
 
   /// Whether it is archived.
   bool get archived => archivedAt != null;

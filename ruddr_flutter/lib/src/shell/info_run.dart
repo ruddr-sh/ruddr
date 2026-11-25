@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/machine.dart' show UsageWindowKind;
 import '../model/state.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
@@ -29,6 +30,7 @@ import 'page_card.dart';
 import 'file_place.dart';
 import 'message_text.dart';
 import 'open_chat.dart';
+import 'time.dart' show tryLabel;
 
 /// How many lines a run shows open: its last four.
 const openLines = 4;
@@ -238,6 +240,32 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
 /// What the line of a pick that came to apply says (picker.md): `Opus ·
 /// high from here`.
 String runsOnLabel(RunsOn runsOn) => '${runsOn.label} from here';
+
+/// What a line of the agent's switch at a limit says (S204;
+/// subscriptions.md, *The switch, at the limit*): "Claude's week ran out on
+/// Main", its five hours' or its usage limit's for another; or "Switched
+/// session to Second subscription".
+String subscriptionLabel(SubscriptionChange change) => change.ranOut
+    ? "Claude's ${switch (change.window) {
+        UsageWindowKind.week => 'week',
+        UsageWindowKind.fiveHours => 'five hours',
+        _ => 'usage limit',
+      }} ran out on ${change.subscription}"
+    : 'Switched session to ${change.subscription} subscription';
+
+/// What follows [change]'s words at [now], after a middle dot: when a
+/// limit resets, "· resets Mon 09:00"; what a switch came back on, "· Opus,
+/// high"; null for none known.
+String? subscriptionDetail(SubscriptionChange change, DateTime now) =>
+    change.ranOut
+    ? switch (change.resetsAt) {
+        final at? => '· resets ${tryLabel(at, now)}',
+        null => null,
+      }
+    : switch (change.runsOn) {
+        final runsOn? => '· ${runsOn.model}, ${runsOn.effort}',
+        null => null,
+      };
 
 /// The line down an open run's side (app.css's `.info-run`).
 class _Side extends CustomPainter {
@@ -719,6 +747,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     Pause(fresh: true) => 'Started fresh',
     Pause(:final resumed) => resumed ? 'Resumed' : 'Paused',
     RunsOnChange(:final runsOn) => runsOnLabel(runsOn),
+    final SubscriptionChange change => subscriptionLabel(change),
     // Each draws its own line.
     DecisionCard() ||
     DecisionLine() ||
@@ -1068,6 +1097,7 @@ class InfoLineRow extends StatelessWidget {
     this.warn = false,
     this.link,
     this.onLink,
+    this.code,
   });
 
   /// How tall a line is, as a multiple of its font's size.
@@ -1098,6 +1128,10 @@ class InfoLineRow extends StatelessWidget {
   /// the line stays as it is. None while [onLink] is null.
   final String? link;
   final VoidCallback? onLink;
+
+  /// The part of [what] drawn as code, its first, as a subscription's name
+  /// is in its switch's line (app.css's `.info b code`); none for null.
+  final String? code;
 
   /// The style of quoted words: Literata, italic (app.css's `.info q`).
   static TextStyle quoted(BuildContext context) => TextStyle(
@@ -1152,6 +1186,7 @@ class InfoLineRow extends StatelessWidget {
                     what,
                     link: link,
                     onLink: onLink,
+                    code: code,
                     style: TextStyle(
                       fontWeight: FontWeight.w500,
                       color: warn ? palette.ink2 : null,
@@ -1198,11 +1233,12 @@ class InfoLineRow extends StatelessWidget {
 /// What happened on an information line, [text], its [link] opening what
 /// it names on a click or a tap ([InfoLineRow.link]).
 class _What extends StatefulWidget {
-  const _What(this.text, {this.link, this.onLink, this.style});
+  const _What(this.text, {this.link, this.onLink, this.code, this.style});
 
   final String text;
   final String? link;
   final VoidCallback? onLink;
+  final String? code;
   final TextStyle? style;
 
   @override
@@ -1224,7 +1260,21 @@ class _WhatState extends State<_What> {
     final link = widget.link;
     final onLink = widget.onLink;
     final at = link == null || link.isEmpty ? -1 : text.indexOf(link);
-    if (onLink == null || at < 0) return Text(text, style: widget.style);
+    if (onLink == null || at < 0) {
+      final code = widget.code;
+      final from = code == null || code.isEmpty ? -1 : text.indexOf(code);
+      if (from < 0) return Text(text, style: widget.style);
+      return Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: text.substring(0, from)),
+            TextSpan(text: code, style: _code),
+            TextSpan(text: text.substring(from + code!.length)),
+          ],
+        ),
+        style: widget.style,
+      );
+    }
     _tap.onTap = onLink;
     return Text.rich(
       TextSpan(

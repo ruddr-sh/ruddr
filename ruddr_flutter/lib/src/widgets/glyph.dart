@@ -521,6 +521,17 @@ abstract final class Glyphs {
     CircleMark(6, 11, 1.6, stroke: 1.3),
   ]);
 
+  /// `#i-swap` (design page 32): two arrows, one each way, the line a chat
+  /// leaves as it goes on with another subscription.
+  static const swap = GlyphData([
+    PathMark(
+      'M3 5.5h9.5M10 3l2.5 2.5L10 8M13 10.5H3.5M6 8l-2.5 2.5L6 13',
+      stroke: 1.3,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   static const pause = GlyphData([
     PathMark('M5.5 3.5v9M10.5 3.5v9', stroke: 1.8, cap: StrokeCap.round),
   ]);

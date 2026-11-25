@@ -188,7 +188,11 @@ abstract final class _Rules {
       // joined: its records say which.
       s.moveRec(done);
     } else if (move.kind == MoveKind.tryAgain &&
-        record.turn == LastTurn.working) {
+        // A try on another subscription (S204) goes on with the turn its
+        // limit stopped, whose terminal went with its turns, on its restart
+        // or on a launch after hc refused that one's.
+        (record.turn == LastTurn.working ||
+            record.interruption?.switchingTo != null)) {
       s.moveRec(move.copyWith(step: MoveStep.typing));
       _Commands.typeIn(
         s,

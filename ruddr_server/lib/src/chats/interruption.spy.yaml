@@ -29,3 +29,11 @@ fields:
   ### in", by its decision's row id: the first chat a login stopped opens
   ### it, and settles it once the login works again.
   checkId: int?, scope=serverOnly
+  ### A usage limit's, when another of Claude's subscriptions has room
+  ### (S204; subscriptions.md, The switch, at the limit): the one its chat
+  ### switches to, by its name, from the limit's read until its turn gets
+  ### through. Its try restarts the agent's process on it, its session as
+  ### it ran, then types "Continue where you stopped.", at once. The app's
+  ### working line and the chat's row say "Switching session to `Second`
+  ### subscription…" while it does; null for every other.
+  switchingTo: String?

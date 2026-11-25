@@ -102,6 +102,10 @@ fields:
   ### A pick's line ([ChatItemKind.runsOn], S85): what you picked, the
   ### model by its name.
   runsOn: RunsOn?
+  ### A switch's line at a limit ([ChatItemKind.limitReached],
+  ### [ChatItemKind.switchedSubscription], S204): the subscription, and
+  ### what ran out or what it runs on from here.
+  subscriptionLine: SubscriptionLine?
   ### The chat's thread it is in (S94; threads.md), by its row's id: your
   ### message tagged with it, the turn that message started, or its
   ### agent's reply there. The chat's pages leave these out and the

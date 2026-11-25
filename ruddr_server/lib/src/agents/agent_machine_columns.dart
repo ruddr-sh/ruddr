@@ -334,12 +334,14 @@ abstract final class _Columns {
           launch != null &&
           (launch.phase == LaunchPhase.sent ||
               launch.phase == LaunchPhase.lost),
+      // A try on a new process (S204) relaunches it, as a relaunch does.
       relaunching:
           marked &&
           !joining &&
           (move.kind == MoveKind.relaunch ||
               move.kind == MoveKind.undo ||
-              (move.kind == MoveKind.fresh && move.from is Running)),
+              (move.kind == MoveKind.fresh && move.from is Running) ||
+              (move.kind == MoveKind.tryAgain && move.stops != null)),
       inPauseAll:
           pause != null &&
           !joining &&

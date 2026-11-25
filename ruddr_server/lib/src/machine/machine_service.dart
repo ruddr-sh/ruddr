@@ -11,6 +11,7 @@ import '../transcripts/adapter.dart' show jsonObject;
 import '../transcripts/pager.dart' show ReadBudget, lastLineEnd, linesBefore;
 import 'machine_holders.dart';
 import 'provider_accounts.dart';
+import 'subscription_room.dart';
 import 'subscriptions.dart';
 import 'system_reader.dart';
 import 'usage_reading.dart';
@@ -61,12 +62,16 @@ import 'wsl_distro.dart';
 ///   windows are its account's with its chats' status lines', another's
 ///   its chats' status lines' alone, as its account's read answers none
 ///   under a token. Each says how many chats run on it, when its token
-///   ends, and until when it's out of its week. New chats start on Main
-///   while it has room, then on the next one with room ([startsOn]), and
-///   the status bar's Claude windows ([Machine.remaining]) are that one's.
+///   ends, and until when it's out. New chats start on Main while it has
+///   room, then on the next one with room ([startsOn]), and the status
+///   bar's Claude windows ([Machine.remaining]) are that one's.
+/// - Room (S204): none of a subscription's week and five hours all used
+///   before its reset, and no usage limit a chat of its met holding it out
+///   ([ranOut]). A chat a limit stops goes on with the first other one that
+///   has room ([roomBesides], SubscriptionRoom).
 ///
 /// [watch] gives the whole [Machine] now, then at each change.
-final class MachineService {
+final class MachineService implements SubscriptionRoom {
   MachineService({
     required this.gateway,
     required this.loop,
@@ -389,6 +394,10 @@ $out.Flush()
   /// Each vendor's account as last read, and the read under way, by vendor.
   final _accounts = <AgentKind, UsageReading>{};
   final _accountReads = <AgentKind, Future<void>>{};
+
+  /// Until when each of Claude's subscriptions is out, by id, as a usage
+  /// limit its chat met told it ([ranOut]): Main's under null.
+  final _ranOut = <int?, DateTime>{};
 
   /// The machine as last sent, encoded, so an unchanged one isn't sent
   /// again.
@@ -721,12 +730,66 @@ $out.Flush()
   /// first, a read under way waited for: its room decides. One that
   /// answers none, or fails, leaves Main as having room.
   Future<int?> startsOn() async {
-    if ((subscriptions?.all.isNotEmpty ?? false) && _claudeOf(null) == null) {
-      await _readAccount(AgentKind.claude);
-    }
+    await _knowMain();
     return _subscriptionsAt(
       _now().toUtc(),
     ).firstWhere((each) => each.startsNew ?? false).id;
+  }
+
+  /// Reads Main's account, or waits for the read under way, while another
+  /// subscription is kept and no window of Main's is known: its room
+  /// decides where a chat goes.
+  Future<void> _knowMain() async {
+    if ((subscriptions?.all.isNotEmpty ?? false) && _claudeOf(null) == null) {
+      await _readAccount(AgentKind.claude);
+    }
+  }
+
+  @override
+  int? keptOf(int? id) => subscriptions?.byId(id) == null ? null : id;
+
+  @override
+  String nameOf(int? id) => subscriptions?.byId(id)?.name ?? Subscriptions.main;
+
+  @override
+  void ranOut(int? id, DateTime until) {
+    final kept = _ranOut[id];
+    if (kept == null || until.isAfter(kept)) _ranOut[id] = until.toUtc();
+    unawaited(_tick());
+  }
+
+  @override
+  DateTime? resetOf(int? id) => _outUntil(_claudeOf(id), null, _now().toUtc());
+
+  @override
+  UsageWindowKind? windowOf(int? id, DateTime? resetsAt) {
+    final out = [
+      for (final window in _claudeOf(id)?.windows ?? const <UsageWindow>[])
+        if (_counts(window) &&
+            (window.usedPercent ?? 0) >= 100 &&
+            (resetsAt == null ||
+                (window.resetsAt?.difference(resetsAt).abs() ?? _limitReset) <
+                    _limitReset))
+          window.kind,
+    ];
+    return out.contains(UsageWindowKind.week)
+        ? UsageWindowKind.week
+        : out.firstOrNull;
+  }
+
+  /// How far a window's reset may be from the one a limit named and be its
+  /// own: they're told in whole seconds, by different lines.
+  static const _limitReset = Duration(minutes: 1);
+
+  @override
+  Future<({int? id, String name})?> roomBesides(int? id) async {
+    await _knowMain();
+    for (final each in _subscriptionsAt(_now().toUtc())) {
+      if (each.id != id && each.outUntil == null) {
+        return (id: each.id, name: each.name!);
+      }
+    }
+    return null;
   }
 
   /// Claude's windows on subscription [id], Main's for null: its chats'
@@ -763,7 +826,7 @@ $out.Flush()
         readAt: reading?.at,
         chats: chats[id] ?? 0,
         tokenEndsAt: tokenEndsAt,
-        outUntil: _weekOutUntil(reading, now),
+        outUntil: _outUntil(reading, _ranOut[id], now),
         startsNew: false,
       );
     }
@@ -779,20 +842,34 @@ $out.Flush()
     return made;
   }
 
-  /// When [reading]'s week resets, while it's all used; null while it has
-  /// room, or for no week read.
-  static DateTime? _weekOutUntil(UsageReading? reading, DateTime now) {
+  /// Until when a subscription whose windows [reading] holds is out
+  /// (S204, one rule for room): the latest reset of its week and five
+  /// hours while all used, and [ranOut], a limit its chat met, while it
+  /// holds; null while it has room.
+  static DateTime? _outUntil(
+    UsageReading? reading,
+    DateTime? ranOut,
+    DateTime now,
+  ) {
+    DateTime? until = ranOut != null && now.isBefore(ranOut) ? ranOut : null;
     for (final window in reading?.windows ?? const <UsageWindow>[]) {
       final resetsAt = window.resetsAt;
-      if (window.kind == UsageWindowKind.week &&
+      if (_counts(window) &&
           (window.usedPercent ?? 0) >= 100 &&
           resetsAt != null &&
-          now.isBefore(resetsAt)) {
-        return resetsAt;
+          now.isBefore(resetsAt) &&
+          (until == null || resetsAt.isAfter(until))) {
+        until = resetsAt;
       }
     }
-    return null;
+    return until;
   }
+
+  /// Whether [window] counts toward room: a week or five hours; a model's
+  /// own week stands apart.
+  static bool _counts(UsageWindow window) =>
+      window.kind == UsageWindowKind.week ||
+      window.kind == UsageWindowKind.fiveHours;
 
   /// [window], or, past its reset, a new one: 0% used, no reset known.
   static UsageWindow _asOf(UsageWindow window, DateTime now) {

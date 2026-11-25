@@ -3,9 +3,12 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/chats/auto_resume.dart';
+import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/subscription_room.dart';
+import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:test/test.dart';
 
 import '../../agents/support/fake_terminals.dart';
@@ -35,7 +38,11 @@ final class ResumeWorld {
   /// are each vendor's login file, and [resetOf] what the Providers panel
   /// reads of a vendor's reset; a lost connection or capacity waits for you
   /// after [giveUpAfter]. With `checks`, the decisions' sessions are
-  /// [decisionSessions] when given.
+  /// [decisionSessions] when given. With [subscriptions], a Claude chat on
+  /// one launches with its token, its file in [credentials], new chats
+  /// start on the one [startsOn] names, and a usage limit's chat goes on
+  /// with the one [room] has room on (S204), its switch's lines in its
+  /// pages. A chat's images are kept in [images] when given.
   static Future<ResumeWorld> start(
     TestSessionBuilder sessionBuilder, {
     required FakeClock clock,
@@ -46,6 +53,11 @@ final class ResumeWorld {
     FakeHcCore? core,
     FakeTerminals? terminals,
     WithSession? decisionSessions,
+    Subscriptions? subscriptions,
+    String? credentials,
+    Future<int?> Function()? startsOn,
+    SubscriptionRoom? room,
+    ChatImages? images,
   }) async {
     final logLines = <String>[];
     final ChatWorld chats;
@@ -61,11 +73,19 @@ final class ResumeWorld {
     } else {
       // The agents on the same clock as the transcripts' lines: their
       // records date what the server typed by it (S168).
-      chats = await ChatWorld.start(
+      late final ChatWorld started;
+      chats = started = await ChatWorld.start(
         sessionBuilder,
         core: core,
         terminals: terminals,
         now: clock.now,
+        subscriptions: subscriptions,
+        credentials: credentials,
+        startsOn: startsOn,
+        images: images,
+        recordedLines: room == null
+            ? null
+            : (chatId) => started.agents.switchLinesOf(chatId),
       );
     }
     final resume = AutoResume(
@@ -81,6 +101,7 @@ final class ResumeWorld {
       loginFiles: loginFiles,
       resetOf: resetOf,
       giveUpAfter: giveUpAfter,
+      room: room,
       now: clock.now,
       timer: clock.timer,
       log: logLines.add,
@@ -110,15 +131,23 @@ final class ResumeWorld {
     await chats.close();
   }
 
-  /// A [kind] agent launched in [cwd], else a scratch folder, its session
+  /// A [kind] agent launched in [cwd], else a scratch folder, on [model]
+  /// and [effort] when given, its session
   /// [session] with an empty transcript the server follows, and idle: its
   /// id, its chat and its transcript's path.
   Future<({String agentId, int chatId, String path})> idleAgent(
     String session, {
     AgentKind kind = AgentKind.claude,
     String? cwd,
+    String? model,
+    String? effort,
   }) async {
-    final agent = await chats.launch(kind: kind, cwd: cwd);
+    final agent = await chats.launch(
+      kind: kind,
+      cwd: cwd,
+      model: model,
+      effort: effort,
+    );
     final path = await chats.recordFor(agent, const [], session: session);
     await status(agent.id, 'idle');
     return (agentId: agent.id, chatId: agent.chatId, path: path);

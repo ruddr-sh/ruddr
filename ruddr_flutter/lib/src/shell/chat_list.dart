@@ -253,6 +253,14 @@ Widget latestOf(
     overflow: TextOverflow.ellipsis,
     style: style,
   ),
+  // Its switch at a limit, through its restart (S204): where it goes on.
+  Chat(:final switchingTo?) => MessageLine(
+    switchingLabel(switchingTo),
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: style,
+    chats: chats,
+  ),
   Chat(state: AgentState.stopped, :final stop?, :final kind) => Text(
     '${stopReason(stop, kind, interruption: chat.interruption)}.',
     maxLines: 1,

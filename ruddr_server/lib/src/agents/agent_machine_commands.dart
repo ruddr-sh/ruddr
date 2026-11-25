@@ -149,10 +149,13 @@ abstract final class _Commands {
   }
 
   static Refused? _nextTry(_Step s) => switch (s.stand) {
-    Interrupted() => _try(s),
+    Interrupted() => _try(s, restart: (s.move as NextTry).restart),
     // At work again on its own, as hc said, with no turn's end to close
     // its interruption: tried once it rests, as before (S146).
-    Running() when s.record.openInterruption != null => _try(s),
+    Running() when s.record.openInterruption != null => _try(
+      s,
+      restart: (s.move as NextTry).restart,
+    ),
     Moving(kind: MoveKind.tryAgain) => const Refused(
       'its try goes on',
       kind: Refusal.shares,
@@ -163,15 +166,41 @@ abstract final class _Commands {
 
   /// An interruption's try: "Continue where you stopped." typed into its
   /// live session once its turn has ended and nothing waits; else, its
-  /// terminal gone, a relaunch on its session.
-  static Refused? _try(_Step s) {
+  /// terminal gone, a relaunch on its session. With [restart] (S204), a
+  /// live one's terminal ends first, as a relaunch's does, and its session
+  /// comes back on a new process, the note typed once it's in.
+  static Refused? _try(_Step s, {bool restart = false}) {
     final record = s.record;
     final from = s.stand;
     if (record.liveTerminal case final live?) {
       // It goes ahead of what a compaction holds (S165, as before).
       final held = record.holdingCompaction != null ? 0 : record.held;
-      if (!record.settledWith(held: held, failed: true)) {
+      // A restart ends a process its limit's own question may hold, which
+      // goes with it, and so does Claude's queue, which the question holds
+      // too: what it held waits on the server with the rest, and all of it
+      // goes in once its note did (S204). Its turn's end alone decides.
+      final ready = restart
+          ? live.status != AgentState.working &&
+                !record.liveAsks.any((it) => it.isTurn) &&
+                !record.liveTurns.any((it) => it.typed)
+          : record.settledWith(held: held, failed: true);
+      if (!ready) {
         return const Refused('its turn goes on: the try waits for its end');
+      }
+      if (restart) {
+        if (s.world.projectHeld) {
+          return const Refused(AgentMachine.heldByRename);
+        }
+        s.pass();
+        _open(
+          s,
+          MoveKind.tryAgain,
+          from: from,
+          step: MoveStep.stopping,
+          stops: live.address,
+        );
+        s.effect(EndTerminal(live.address));
+        return null;
       }
       final attempt = s.pass();
       _open(s, MoveKind.tryAgain, from: from, step: MoveStep.typing);

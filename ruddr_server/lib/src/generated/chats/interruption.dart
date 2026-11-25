@@ -30,6 +30,7 @@ abstract class Interruption
     this.resetsAt,
     this.waitsForYouSince,
     this.checkId,
+    this.switchingTo,
   });
 
   factory Interruption({
@@ -41,6 +42,7 @@ abstract class Interruption
     DateTime? resetsAt,
     DateTime? waitsForYouSince,
     int? checkId,
+    String? switchingTo,
   }) = _InterruptionImpl;
 
   factory Interruption.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -69,6 +71,7 @@ abstract class Interruption
               jsonSerialization['waitsForYouSince'],
             ),
       checkId: jsonSerialization['checkId'] as int?,
+      switchingTo: jsonSerialization['switchingTo'] as String?,
     );
   }
 
@@ -103,6 +106,15 @@ abstract class Interruption
   /// it, and settles it once the login works again.
   int? checkId;
 
+  /// A usage limit's, when another of Claude's subscriptions has room
+  /// (S204; subscriptions.md, The switch, at the limit): the one its chat
+  /// switches to, by its name, from the limit's read until its turn gets
+  /// through. Its try restarts the agent's process on it, its session as
+  /// it ran, then types "Continue where you stopped.", at once. The app's
+  /// working line and the chat's row say "Switching session to `Second`
+  /// subscription…" while it does; null for every other.
+  String? switchingTo;
+
   /// Returns a shallow copy of this [Interruption]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -115,6 +127,7 @@ abstract class Interruption
     DateTime? resetsAt = const _is.$UndefinedDateTime(),
     DateTime? waitsForYouSince = const _is.$UndefinedDateTime(),
     int? checkId,
+    String? switchingTo,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -129,6 +142,7 @@ abstract class Interruption
       if (waitsForYouSince != null)
         'waitsForYouSince': waitsForYouSince?.toJson(),
       if (checkId != null) 'checkId': checkId,
+      if (switchingTo != null) 'switchingTo': switchingTo,
     };
   }
 
@@ -144,6 +158,7 @@ abstract class Interruption
       if (resetsAt != null) 'resetsAt': resetsAt?.toJson(),
       if (waitsForYouSince != null)
         'waitsForYouSince': waitsForYouSince?.toJson(),
+      if (switchingTo != null) 'switchingTo': switchingTo,
     };
   }
 
@@ -165,6 +180,7 @@ class _InterruptionImpl extends Interruption {
     DateTime? resetsAt,
     DateTime? waitsForYouSince,
     int? checkId,
+    String? switchingTo,
   }) : super._(
          cause: cause,
          since: since,
@@ -174,6 +190,7 @@ class _InterruptionImpl extends Interruption {
          resetsAt: resetsAt,
          waitsForYouSince: waitsForYouSince,
          checkId: checkId,
+         switchingTo: switchingTo,
        );
 
   /// Returns a shallow copy of this [Interruption]
@@ -189,6 +206,7 @@ class _InterruptionImpl extends Interruption {
     DateTime? resetsAt = const _is.$UndefinedDateTime(),
     DateTime? waitsForYouSince = const _is.$UndefinedDateTime(),
     Object? checkId = _Undefined,
+    Object? switchingTo = _Undefined,
   }) {
     return Interruption(
       cause: cause is _ip0x67ji.InterruptionCause? ? cause : this.cause,
@@ -203,6 +221,7 @@ class _InterruptionImpl extends Interruption {
           ? this.waitsForYouSince
           : waitsForYouSince,
       checkId: checkId is int? ? checkId : this.checkId,
+      switchingTo: switchingTo is String? ? switchingTo : this.switchingTo,
     );
   }
 }

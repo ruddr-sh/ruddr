@@ -124,6 +124,19 @@ enum ChatItemKind implements _isc.SerializableModel {
   /// never a reply, so the chat's row, when it last answered and the
   /// summary leave it out.
   progressNote,
+
+  /// A usage limit that stopped its agent's turn (S204; subscriptions.md,
+  /// The switch, at the limit), from the server's records (ChatSwitch), at
+  /// `at`, when it was read: which subscription ran out, which window and
+  /// when it resets, in subscriptionLine. It takes the place of Claude's
+  /// own line of it, by that line's id.
+  limitReached,
+
+  /// Where its agent's process came back on another subscription, its
+  /// session as it ran (S204): from the server's records, at `at`, with
+  /// id `switch:<id>`; the subscription and what it runs on in
+  /// subscriptionLine.
+  switchedSubscription,
   unknown;
 
   static ChatItemKind fromJson(String name) {
@@ -182,6 +195,10 @@ enum ChatItemKind implements _isc.SerializableModel {
         return ChatItemKind.startedFresh;
       case 'progressNote':
         return ChatItemKind.progressNote;
+      case 'limitReached':
+        return ChatItemKind.limitReached;
+      case 'switchedSubscription':
+        return ChatItemKind.switchedSubscription;
       case 'unknown':
         return ChatItemKind.unknown;
       default:

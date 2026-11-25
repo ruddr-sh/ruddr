@@ -13,6 +13,7 @@ import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/chats/chat_warming.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/pages/page_pictures.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
@@ -100,7 +101,10 @@ final class ChatWorld {
   /// transcripts read the compactions' log. A chat's model and effort
   /// read by their names in [models], as `run` reads them in its config's.
   /// The titles its agents keep beside their sessions are read from
-  /// [titles] (S197), as `run` reads Codex's index.
+  /// [titles] (S197), as `run` reads Codex's index. With [subscriptions],
+  /// a Claude chat on one launches with its token, written to a file in
+  /// [credentials], and a new one starts on the one [startsOn] names
+  /// (S203).
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -131,6 +135,9 @@ final class ChatWorld {
     CompactionCause? Function(int chatId, DateTime at)? compactionCause,
     ModelLists? models,
     SessionTitles? titles,
+    Subscriptions? subscriptions,
+    String? credentials,
+    Future<int?> Function()? startsOn,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -167,7 +174,10 @@ final class ChatWorld {
       images: images,
       models: models,
       sessionPoll: sessionPoll ?? const Duration(milliseconds: 500),
+      credentials: credentials,
     );
+    agents.subscriptions = subscriptions;
+    if (startsOn != null) agents.startsOn = startsOn;
     final team = TeamService(
       agents: agents,
       worktrees: Worktrees(environment: scratchGit),
@@ -188,6 +198,9 @@ final class ChatWorld {
       turnPages: turnPages,
       compactionCause: compactionCause,
     );
+    // A restart at a limit takes Claude's queue along (S204), as the
+    // server has it.
+    agents.letQueueGo = transcripts.letQueueGo;
     final world = ChatWorld._(
       hc,
       fakes,
@@ -282,11 +295,14 @@ final class ChatWorld {
   }
 
   /// Launches [kind] in [cwd], else a scratch folder, its avatar drawn from
-  /// [avatarSeed], and waits for it in the fleet.
+  /// [avatarSeed], on [model] and [effort] when given, and waits for it in
+  /// the fleet.
   Future<AgentView> launch({
     AgentKind kind = AgentKind.claude,
     String? avatarSeed,
     String? cwd,
+    String? model,
+    String? effort,
   }) async {
     var folder = cwd;
     if (folder == null) {
@@ -295,7 +311,13 @@ final class ChatWorld {
       folder = scratch.path;
     }
     final agent = await agents.launch(
-      LaunchRequest(kind: kind, cwd: folder, avatarSeed: avatarSeed),
+      LaunchRequest(
+        kind: kind,
+        cwd: folder,
+        avatarSeed: avatarSeed,
+        model: model,
+        effort: effort,
+      ),
     );
     await until(() => agents.agents.containsKey(agent.id));
     return agent;

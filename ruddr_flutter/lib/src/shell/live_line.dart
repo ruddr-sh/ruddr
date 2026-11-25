@@ -92,11 +92,14 @@ class LiveLine extends HookConsumerWidget {
     final interruption = underway == null && chat.state == AgentState.idle
         ? chat.interrupted
         : null;
+    // Its switch at a limit, through its restart (S204): where it goes on,
+    // untimed, in place of the end and the resume its restart takes.
+    final switching = chat.switchingTo;
     final thinking = underway == null && this.thinking;
     final command = thinking || underway != null ? null : this.command;
     final call = command == null ? null : this.call;
     final since = switch (underway) {
-      _ when interruption != null => null,
+      _ when interruption != null || switching != null => null,
       Underway.pauseCompacting || Underway.compacting => chat.compactingSince,
       _ when command != null => commandSince,
       _ => chat.since,
@@ -156,6 +159,7 @@ class LiveLine extends HookConsumerWidget {
           // file's folder giving way first.
           Expanded(
             child: switch ((underway, thinking, call, command)) {
+              _ when switching != null => says(switchingLabel(switching)),
               _ when interruption != null => words(
                 interruptionWords(interruption, chat.kind, now),
               ),
