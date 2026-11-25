@@ -443,6 +443,31 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   @override
+  Future<Map<String, List<({TeamUnit unit, String patch})>>> landedIn(
+    Set<String> commits,
+  ) async {
+    if (commits.isEmpty) return const {};
+    final lands = await withSession(
+      (session) => UnitLand.db.find(
+        session,
+        where: (t) => t.commit.inSet(commits),
+        orderBy: (t) => t.id,
+      ),
+    );
+    return {
+      for (final land in lands)
+        ?land.commit: [
+          for (final (at, id) in land.units.indexed)
+            if (_units[id] case final unit?)
+              (
+                unit: unit,
+                patch: at < land.patches.length ? land.patches[at] : '',
+              ),
+        ],
+    };
+  }
+
+  @override
   Future<String?> folderOf(int chatId) async {
     final coordinator = agents.chat(chatId);
     if (coordinator == null) return null;

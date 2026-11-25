@@ -1,0 +1,8 @@
+### A unit of Ruddr's team that landed a commit (S199; review.md, Round
+### 4, Blame on the cursor's line): its name, its member, who built it,
+### by its name in the team, and the round it landed in.
+class: ReviewLanded
+fields:
+  unit: String
+  member: String
+  round: int

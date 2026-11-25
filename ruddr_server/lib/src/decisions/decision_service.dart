@@ -19,6 +19,7 @@ import '../projects/project_pages.dart';
 import '../pages/markdown_page.dart';
 import '../pages/page_pictures.dart';
 import '../reviews/blob_texts.dart';
+import '../reviews/review_blame.dart';
 import '../reviews/review_diff.dart';
 import '../reviews/review_generated.dart';
 import '../reviews/review_git.dart';

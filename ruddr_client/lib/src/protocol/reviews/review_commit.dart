@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../reviews/review_landed.dart' as _i9eun06a;
 
 /// A commit of a review (S115).
 abstract class ReviewCommit
@@ -26,6 +27,9 @@ abstract class ReviewCommit
     required this.at,
     required this.files,
     required this.changes,
+    this.parents,
+    this.message,
+    this.landed,
   }) : folder = folder ?? '',
        uncommitted = uncommitted ?? false;
 
@@ -39,6 +43,9 @@ abstract class ReviewCommit
     required DateTime at,
     required List<String> files,
     required List<String> changes,
+    List<String>? parents,
+    String? message,
+    List<_i9eun06a.ReviewLanded>? landed,
   }) = _ReviewCommitImpl;
 
   factory ReviewCommit.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -58,6 +65,17 @@ abstract class ReviewCommit
       changes: _iiuo4gst.Protocol().deserialize<List<String>>(
         jsonSerialization['changes'],
       ),
+      parents: jsonSerialization['parents'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<String>>(
+              jsonSerialization['parents'],
+            ),
+      message: jsonSerialization['message'] as String?,
+      landed: jsonSerialization['landed'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_i9eun06a.ReviewLanded>>(
+              jsonSerialization['landed'],
+            ),
     );
   }
 
@@ -89,6 +107,20 @@ abstract class ReviewCommit
   /// The ids of the review's changes it wrote lines in: its lens.
   List<String> changes;
 
+  /// Its parents' shas, the first first (S199; review.md, Round 4,
+  /// Commits): none for a root commit; its head's for what isn't
+  /// committed yet. Null from a server before them.
+  List<String>? parents;
+
+  /// Its whole message, its subject first, with no blank lines at its
+  /// ends (S199); null for what isn't committed yet, or from a server
+  /// before it.
+  String? message;
+
+  /// The units of Ruddr's team that landed it, in its land's order
+  /// (S199); null for a commit no land of the team made.
+  List<_i9eun06a.ReviewLanded>? landed;
+
   /// Returns a shallow copy of this [ReviewCommit]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -102,6 +134,10 @@ abstract class ReviewCommit
     DateTime? at,
     List<String>? files,
     List<String>? changes,
+    List<String>? parents = const _isc.$UndefinedList<String>(),
+    String? message,
+    List<_i9eun06a.ReviewLanded>? landed =
+        const _isc.$UndefinedList<_i9eun06a.ReviewLanded>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -116,6 +152,10 @@ abstract class ReviewCommit
       'at': at.toJson(),
       'files': files.toJson(),
       'changes': changes.toJson(),
+      if (parents != null) 'parents': parents?.toJson(),
+      if (message != null) 'message': message,
+      if (landed != null)
+        'landed': landed?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -132,6 +172,10 @@ abstract class ReviewCommit
       'at': at.toJson(),
       'files': files.toJson(),
       'changes': changes.toJson(),
+      if (parents != null) 'parents': parents?.toJson(),
+      if (message != null) 'message': message,
+      if (landed != null)
+        'landed': landed?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
 
@@ -154,6 +198,9 @@ class _ReviewCommitImpl extends ReviewCommit {
     required DateTime at,
     required List<String> files,
     required List<String> changes,
+    List<String>? parents,
+    String? message,
+    List<_i9eun06a.ReviewLanded>? landed,
   }) : super._(
          sha: sha,
          key: key,
@@ -164,6 +211,9 @@ class _ReviewCommitImpl extends ReviewCommit {
          at: at,
          files: files,
          changes: changes,
+         parents: parents,
+         message: message,
+         landed: landed,
        );
 
   /// Returns a shallow copy of this [ReviewCommit]
@@ -180,6 +230,10 @@ class _ReviewCommitImpl extends ReviewCommit {
     DateTime? at,
     List<String>? files,
     List<String>? changes,
+    List<String>? parents = const _isc.$UndefinedList<String>(),
+    Object? message = _Undefined,
+    List<_i9eun06a.ReviewLanded>? landed =
+        const _isc.$UndefinedList<_i9eun06a.ReviewLanded>(),
   }) {
     return ReviewCommit(
       sha: sha ?? this.sha,
@@ -191,6 +245,13 @@ class _ReviewCommitImpl extends ReviewCommit {
       at: at ?? this.at,
       files: files ?? this.files.map((e0) => e0).toList(),
       changes: changes ?? this.changes.map((e0) => e0).toList(),
+      parents: parents is _isc.UndefinedSentinel
+          ? this.parents?.map((e0) => e0).toList()
+          : parents,
+      message: message is String? ? message : this.message,
+      landed: landed is _isc.UndefinedSentinel
+          ? this.landed?.map((e0) => e0.copyWith()).toList()
+          : landed,
     );
   }
 }

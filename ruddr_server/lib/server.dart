@@ -549,6 +549,8 @@ Future<Serverpod> run(List<String> args) async {
     servers: decisions.servers,
     chatWork: transcripts.work,
     wslDistro: wslDistro,
+    // A file's blame names the units that landed its lines (S199).
+    teamUnits: units,
     git: reviewGit,
     log: (message) => stderr.writeln('files: $message'),
   );

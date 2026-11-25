@@ -95,6 +95,8 @@ import 'package:ruddr_client/src/protocol/projects/project_folder.dart'
     as _izorrmay;
 import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
+import 'package:ruddr_client/src/protocol/reviews/review_blame.dart'
+    as _ir2uhvnn;
 import 'package:ruddr_client/src/protocol/reviews/review_change.dart'
     as _i2v66n7j;
 import 'package:ruddr_client/src/protocol/reviews/review_code.dart'
@@ -1562,6 +1564,27 @@ class EndpointFiles extends _isc.EndpointRef {
     },
   );
 
+  /// The blame of the file at [path] of [worktree] whose text has [hash]
+  /// (S199), as its text stands: each line's commit, who wrote it, when,
+  /// and its subject, a line Ruddr's team landed naming its units, and
+  /// one not committed yet as such; null for a hash that's no longer its
+  /// text's. No lines for a file outside git, as one git doesn't track.
+  _ida.Future<_ir2uhvnn.ReviewBlame?> blame(
+    int projectId,
+    String worktree,
+    String path,
+    String hash,
+  ) => caller.callServerEndpoint<_ir2uhvnn.ReviewBlame?>(
+    'files',
+    'blame',
+    {
+      'projectId': projectId,
+      'worktree': worktree,
+      'path': path,
+      'hash': hash,
+    },
+  );
+
   /// What the language server says of what's at [start] of line [line],
   /// from 1, of the file at [path] of [worktree], as Markdown; null for
   /// nothing.
@@ -2730,6 +2753,24 @@ class EndpointReviews extends _isc.EndpointRef {
   ) => caller.callServerEndpoint<_itlfgrmt.ReviewCode?>(
     'reviews',
     'code',
+    {
+      'pageId': pageId,
+      'path': path,
+    },
+  );
+
+  /// The blame of the file at [path] in review [pageId], at its folder's
+  /// head (S199): each line's commit, who wrote it, when, and its
+  /// subject, a line Ruddr's team landed naming its units, and one not
+  /// committed yet as such; null when its folder moved as it was read,
+  /// asked again at its new head. No lines for a file git can't blame
+  /// there.
+  _ida.Future<_ir2uhvnn.ReviewBlame?> blame(
+    int pageId,
+    String path,
+  ) => caller.callServerEndpoint<_ir2uhvnn.ReviewBlame?>(
+    'reviews',
+    'blame',
     {
       'pageId': pageId,
       'path': path,

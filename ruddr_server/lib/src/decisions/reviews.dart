@@ -2804,6 +2804,47 @@ final class ReviewService {
     }
   }
 
+  /// The blame of the file at [path] in review [pageId], a path carrying
+  /// its folder ([ReviewFile.path]), at its folder's head (S199; review.md,
+  /// Round 4, Blame on the cursor's line): each line's commit, who wrote
+  /// it, when, and its subject, one Ruddr's team landed naming its units,
+  /// and one not committed yet as such ([reviewBlameOf]). Read as a device
+  /// asks, in the folder its path's key names, else the one the chat
+  /// started in ([_sourceFor]), at that folder's ends now: null when they
+  /// moved as it read, the app asking again at its new head. No lines for
+  /// a file git can't blame there, as one its head removed.
+  ///
+  /// Throws [AgentException] `notFound` for no such review.
+  Future<ReviewBlame?> blame(int pageId, String path) async {
+    await _reviewOf(pageId);
+    final found = _sourceFor(pageId, path);
+    if (found == null) {
+      return ReviewBlame(path: path, commits: const [], lines: const []);
+    }
+    final (:source, :local) = found;
+    final ends = _endReads.begin(
+      (pageId, source.key),
+      at: (base: source.base, head: source.at),
+    );
+    try {
+      final blamed = await _git.blameOf(source.folder, local, at: source.at);
+      if (!ends.lands) return null;
+      final blame = await reviewBlameOf(
+        blamed,
+        path: path,
+        local: local,
+        head: source.at,
+        uncommitted: {?source.uncommitted},
+        units: _decisions.teamUnits,
+        git: _git,
+        folder: source.folder,
+      );
+      return ends.lands ? blame : null;
+    } finally {
+      ends.end();
+    }
+  }
+
   /// The texts of [blobs] in review [pageId] (S172; review-speed/p1, 5),
   /// as its files name them at their ends ([ReviewFile.oldBlob],
   /// [ReviewFile.newBlob]): those its last read holds, in the order asked,
@@ -4385,6 +4426,7 @@ final class ReviewService {
             author: '',
             at: _decisions._now().toUtc(),
             subject: 'Not committed',
+            message: '',
           ),
       ];
     } on ReviewGitException catch (error) {
@@ -4510,6 +4552,13 @@ final class ReviewService {
         ),
       );
     }
+    // The units of Ruddr's team that landed its commits (S199).
+    final landed =
+        await _decisions.teamUnits?.landedIn({
+          for (final commit in commits)
+            if (commit.sha != source.uncommitted) commit.sha,
+        }) ??
+        const {};
     return (
       files: reviewFiles,
       // Where another chat's files are left out, so are the commits that
@@ -4542,6 +4591,19 @@ final class ReviewService {
                   for (final change in file.changes)
                     if (change.commits.contains(commit.sha)) change.id,
               ],
+              parents: commit.parents,
+              message: commit.sha == source.uncommitted ? null : commit.message,
+              landed: switch (landed[commit.sha]) {
+                final units? when units.isNotEmpty => [
+                  for (final (:unit, patch: _) in units)
+                    ReviewLanded(
+                      unit: unit.name,
+                      member: unit.member,
+                      round: unit.round,
+                    ),
+                ],
+                _ => null,
+              },
             ),
       ],
       pathOf: pathOf,
@@ -5439,6 +5501,7 @@ final class ReviewService {
                 author: '${author['name'] ?? ''}',
                 at: DateTime.parse(author['date'] as String).toUtc(),
                 subject: '${commit['message'] ?? ''}'.split('\n').first,
+                message: ReviewGit.messageOf('${commit['message'] ?? ''}'),
               ),
       ];
       return commits.isNotEmpty && commits.last.sha == row.head

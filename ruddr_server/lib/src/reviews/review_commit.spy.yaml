@@ -20,3 +20,14 @@ fields:
   files: List<String>
   ### The ids of the review's changes it wrote lines in: its lens.
   changes: List<String>
+  ### Its parents' shas, the first first (S199; review.md, Round 4,
+  ### Commits): none for a root commit; its head's for what isn't
+  ### committed yet. Null from a server before them.
+  parents: List<String>?
+  ### Its whole message, its subject first, with no blank lines at its
+  ### ends (S199); null for what isn't committed yet, or from a server
+  ### before it.
+  message: String?
+  ### The units of Ruddr's team that landed it, in its land's order
+  ### (S199); null for a commit no land of the team made.
+  landed: List<ReviewLanded>?

@@ -91,6 +91,7 @@ files:
   - code:
   - places:
   - symbolsNamed:
+  - blame:
   - hover:
   - definition:
   - usages:
@@ -165,6 +166,7 @@ reviews:
   - lines:
   - texts:
   - code:
+  - blame:
 roles:
   - list:
   - role:

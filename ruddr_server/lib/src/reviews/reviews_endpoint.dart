@@ -225,4 +225,13 @@ class ReviewsEndpoint extends Endpoint {
   /// one its server can't read now.
   Future<ReviewCode?> code(Session session, int pageId, String path) =>
       RuddrServices.reviews.code(pageId, path);
+
+  /// The blame of the file at [path] in review [pageId], at its folder's
+  /// head (S199): each line's commit, who wrote it, when, and its
+  /// subject, a line Ruddr's team landed naming its units, and one not
+  /// committed yet as such; null when its folder moved as it was read,
+  /// asked again at its new head. No lines for a file git can't blame
+  /// there.
+  Future<ReviewBlame?> blame(Session session, int pageId, String path) =>
+      RuddrServices.reviews.blame(pageId, path);
 }

@@ -2330,6 +2330,42 @@ class Endpoints extends _is.EndpointDispatch {
                     params['words'],
                   ),
         ),
+        'blame': _is.MethodConnector(
+          name: 'blame',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'hash': _is.ParameterDescription(
+              name: 'hash',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['files'] as _idx8vriz.FilesEndpoint).blame(
+                session,
+                params['projectId'],
+                params['worktree'],
+                params['path'],
+                params['hash'],
+              ),
+        ),
         'hover': _is.MethodConnector(
           name: 'hover',
           params: {
@@ -4241,6 +4277,31 @@ class Endpoints extends _is.EndpointDispatch {
                 Map<String, dynamic> params,
               ) async =>
                   (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).code(
+                    session,
+                    params['pageId'],
+                    params['path'],
+                  ),
+        ),
+        'blame': _is.MethodConnector(
+          name: 'blame',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).blame(
                     session,
                     params['pageId'],
                     params['path'],

@@ -91,6 +91,19 @@ class FilesEndpoint extends Endpoint {
     String words,
   ) => RuddrServices.files.symbolsNamed(projectId, worktree, words);
 
+  /// The blame of the file at [path] of [worktree] whose text has [hash]
+  /// (S199), as its text stands: each line's commit, who wrote it, when,
+  /// and its subject, a line Ruddr's team landed naming its units, and
+  /// one not committed yet as such; null for a hash that's no longer its
+  /// text's. No lines for a file outside git, as one git doesn't track.
+  Future<ReviewBlame?> blame(
+    Session session,
+    int projectId,
+    String worktree,
+    String path,
+    String hash,
+  ) => RuddrServices.files.blame(projectId, worktree, path, hash);
+
   /// What the language server says of what's at [start] of line [line],
   /// from 1, of the file at [path] of [worktree], as Markdown; null for
   /// nothing.

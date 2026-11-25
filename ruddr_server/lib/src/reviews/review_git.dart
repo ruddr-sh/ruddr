@@ -15,13 +15,30 @@ final class ReviewGitException implements Exception {
   String toString() => message;
 }
 
-/// A commit as git's log gives it (S115).
+/// A commit as git's log gives it (S115): its message's first line, and
+/// its whole message (S199), as [ReviewGit.messageOf] keeps it.
 typedef GitCommit = ({
   String sha,
   List<String> parents,
   String author,
   DateTime at,
   String subject,
+  String message,
+});
+
+/// A commit a file's blame names (S199): who wrote it, when, in UTC, and
+/// its message's first line.
+typedef GitBlamed = ({String author, DateTime at, String subject});
+
+/// A file's blame as git gives it (S115, S199): each line's commit, by its
+/// number from 1, and where it was in that commit, its origin: the file's
+/// path there, as a rename since leaves it, and its number in it; and each
+/// of those commits, by its sha. A line not committed yet is
+/// [ReviewGit.notCommittedSha]'s.
+typedef GitBlame = ({
+  Map<int, String> lines,
+  Map<int, ({String path, int line})> origins,
+  Map<String, GitBlamed> commits,
 });
 
 /// The git a review reads (S115): a chat's branch in its own folder, where
@@ -100,27 +117,30 @@ final class ReviewGit {
   }
 
   /// The commits [head] holds that [base] doesn't, parents before
-  /// children, the oldest first.
+  /// children, the oldest first, each with its whole message (S199).
   Future<List<GitCommit>> commits(
     String folder,
     String base,
     String head,
   ) async {
+    // Each commit ended by a NUL, which no message holds, its message
+    // last, so what it holds is its own.
     final out = await _out(folder, [
       'log',
       '--topo-order',
       '--reverse',
-      '--format=%H%x1f%P%x1f%an%x1f%aI%x1f%s%x1e',
+      '--format=%H%x1f%P%x1f%an%x1f%aI%x1f%s%x1f%B%x00',
       '$base..$head',
     ]);
     return [
-      for (final record in out.split('\x1e'))
-        if (record.trim().split('\x1f') case [
+      for (final record in out.split('\x00'))
+        if (_fieldsOf(record.trimLeft(), 6) case [
           final sha,
           final parents,
           final author,
           final at,
           final subject,
+          final message,
         ])
           (
             sha: sha,
@@ -128,8 +148,30 @@ final class ReviewGit {
             author: author,
             at: DateTime.parse(at).toUtc(),
             subject: subject,
+            message: messageOf(message),
           ),
     ];
+  }
+
+  /// A commit's whole message as [raw], git's or GitHub's, holds it, its
+  /// ending newlines left out (S199): every other character kept, as the
+  /// spaces a message kept verbatim starts its lines with.
+  static String messageOf(String raw) => raw.replaceFirst(_endingLines, '');
+
+  static final _endingLines = RegExp(r'[\r\n]+$');
+
+  /// [record]'s first [count] fields, split by the unit separator, the
+  /// last holding the rest whole; fewer for one that holds fewer.
+  static List<String> _fieldsOf(String record, int count) {
+    final fields = <String>[];
+    var from = 0;
+    while (fields.length < count - 1) {
+      final at = record.indexOf('\x1f', from);
+      if (at < 0) break;
+      fields.add(record.substring(from, at));
+      from = at + 1;
+    }
+    return [...fields, record.substring(from)];
   }
 
   /// The commits of [among] that [from] doesn't hold, in [among]'s order;
@@ -246,44 +288,223 @@ final class ReviewGit {
   }
 
   /// The commit each line of [path] at the end of [range] came from, by
-  /// its number there, as `git blame --porcelain` gives it; with
-  /// [reverse], each line of [path] at the range's start, by the last
-  /// commit it was in; with [lines], those alone. Empty when git can't
-  /// blame it.
+  /// its number there, as [blameOf] gives it; with [reverse], each line of
+  /// [path] at the range's start, by the last commit it was in; with
+  /// [lines], those alone. Empty when git can't blame it.
   Future<Map<int, String>> blame(
     String folder,
     String range,
     String path, {
     bool reverse = false,
     ({int first, int last})? lines,
+  }) async =>
+      (await blameOf(
+        folder,
+        path,
+        at: range,
+        reverse: reverse,
+        lines: lines,
+      ))?.lines ??
+      const {};
+
+  /// The sha git's blame gives a line not committed yet.
+  static const notCommittedSha = '0000000000000000000000000000000000000000';
+
+  /// The blame of the file at [path], from [folder]'s repository's top, as
+  /// `git blame --porcelain` gives it (S115, S199): at [at], a commit or
+  /// the end of a range, else of [contents], its bytes as they stand, over
+  /// the repository's HEAD, a line HEAD lacks [notCommittedSha]'s; with
+  /// [reverse] and [lines], as [blame] says. Null when git can't blame it,
+  /// as a file the repository doesn't hold.
+  Future<GitBlame?> blameOf(
+    String folder,
+    String path, {
+    String? at,
+    List<int>? contents,
+    bool reverse = false,
+    ({int first, int last})? lines,
+  }) => _blameOf(
+    folder,
+    path,
+    at: at,
+    contents: contents,
+    reverse: reverse,
+    lines: lines,
+  );
+
+  /// [blameOf], git run with [adding] in its environment.
+  Future<GitBlame?> _blameOf(
+    String folder,
+    String path, {
+    String? at,
+    List<int>? contents,
+    bool reverse = false,
+    ({int first, int last})? lines,
+    Map<String, String>? adding,
   }) async {
-    final result = await _run(folder, [
-      'blame',
-      '--porcelain',
-      if (reverse) '--reverse',
-      if (lines != null) '-L${lines.first},${lines.last}',
-      range,
-      '--',
-      path,
-    ]);
-    if (result.exitCode != 0) return const {};
-    final commits = <int, String>{};
+    final result = await _run(
+      folder,
+      [
+        'blame',
+        '--porcelain',
+        if (reverse) '--reverse',
+        if (lines != null) '-L${lines.first},${lines.last}',
+        if (contents != null) ...['--contents', '-'],
+        ?at,
+        '--',
+        path,
+      ],
+      adding: adding,
+      input: contents,
+    );
+    if (result.exitCode != 0) return null;
+    final shas = <int, String>{};
+    final origins = <int, ({String path, int line})>{};
+    final commits = <String, GitBlamed>{};
+    // What each commit's first group says of it, as it comes.
+    final said = <String, Map<String, String>>{};
+    // Each commit's path, as its last group named it: git names it again
+    // only where it changes.
+    final pathOf = <String, String>{};
     String? sha;
+    int? origin;
     int? number;
     for (final line in '${result.stdout}'.split('\n')) {
       if (line.startsWith('\t')) {
-        if (sha != null && number != null) commits[number] = sha;
+        if (sha != null && origin != null && number != null) {
+          shas[number] = sha;
+          origins[number] = (path: pathOf[sha] ?? path, line: origin);
+        }
         continue;
       }
       if (_blameHead.firstMatch(line) case final match?) {
         sha = match.group(1);
-        number = int.parse(match.group(2)!);
+        origin = int.parse(match.group(2)!);
+        number = int.parse(match.group(3)!);
+        continue;
+      }
+      if (sha != null && line.startsWith('filename ')) {
+        pathOf[sha] = line.substring('filename '.length);
+      }
+      final space = line.indexOf(' ');
+      if (sha != null && space > 0) {
+        (said[sha] ??= {})[line.substring(0, space)] ??= line.substring(
+          space + 1,
+        );
       }
     }
-    return commits;
+    for (final MapEntry(key: sha, value: fields) in said.entries) {
+      final time = int.tryParse(fields['author-time'] ?? '');
+      commits[sha] = (
+        author: fields['author'] ?? '',
+        at: DateTime.fromMillisecondsSinceEpoch(
+          (time ?? 0) * 1000,
+          isUtc: true,
+        ),
+        subject: fields['summary'] ?? '',
+      );
+    }
+    return (lines: shas, origins: origins, commits: commits);
   }
 
-  static final _blameHead = RegExp(r'^([0-9a-f]{40}) \d+ (\d+)(?: \d+)?$');
+  static final _blameHead = RegExp(r'^([0-9a-f]{40}) (\d+) (\d+)(?: \d+)?$');
+
+  /// The paths of the files the patch at [patch] changes, each from the
+  /// top of [folder]'s repository, as git reads it (`git apply --numstat`):
+  /// a renamed file's old and new ones. None for one git can't read, as a
+  /// patch that's gone.
+  Future<Set<String>> pathsOfPatch(String folder, String patch) async {
+    final result = await _run(folder, ['apply', '--numstat', '-z', patch]);
+    if (result.exitCode != 0) return const {};
+    // Each file's counts and its path, a renamed one's path empty and its
+    // old and new ones after it.
+    final paths = <String>{};
+    final fields = '${result.stdout}'.split('\x00');
+    for (var at = 0; at < fields.length; at++) {
+      final counted = fields[at].split('\t');
+      if (counted.length < 3) continue;
+      final named = counted.sublist(2).join('\t');
+      if (named.isNotEmpty) {
+        paths.add(named);
+      } else if (at + 2 < fields.length) {
+        paths.addAll([fields[at + 1], fields[at + 2]]);
+        at += 2;
+      }
+    }
+    return paths;
+  }
+
+  /// Which of [patches], applied in order over [commit]'s first parent,
+  /// wrote each line of the file at [path] in [commit], by its number there
+  /// (S199): the patch's place among them. A land of several units' patches
+  /// is applied again so, each patch a commit of its own, as the land
+  /// applied them (`git apply --cached`, in order), then blamed over that
+  /// parent; a line none wrote isn't named. Its commits go in a scratch
+  /// store, gone after: nothing is written in [folder]'s repository. Null
+  /// when they can't be applied there, or don't give [commit]'s file again.
+  Future<Map<int, int>?> linesByPatch(
+    String folder,
+    String commit,
+    List<String> patches,
+    String path,
+  ) async {
+    final parent = await commitOf(folder, '$commit^');
+    if (parent == null || patches.isEmpty) return null;
+    final scratch = await Directory.systemTemp.createTemp('ruddr-patches.');
+    try {
+      final store = '${scratch.path}/objects';
+      final made = <String>[];
+      var at = parent;
+      for (final (index, patch) in patches.indexed) {
+        at = await patched(
+          folder,
+          at,
+          [patch],
+          store: store,
+          message: 'Patch ${index + 1}',
+          author: 'Ruddr',
+        );
+        made.add(at);
+      }
+      final objects = (await _out(folder, [
+        'rev-parse',
+        '--path-format=absolute',
+        '--git-path',
+        'objects',
+      ])).trim();
+      final reading = {
+        'GIT_OBJECT_DIRECTORY': store,
+        'GIT_ALTERNATE_OBJECT_DIRECTORIES': objects,
+      };
+      // The file as applied again, and as the land wrote it.
+      final ends = await _run(folder, [
+        'rev-parse',
+        '$at:$path',
+        '$commit:$path',
+      ], adding: reading);
+      final blobs = '${ends.stdout}'.trim().split('\n');
+      if (ends.exitCode != 0 ||
+          blobs.length != 2 ||
+          blobs.first != blobs.last) {
+        return null;
+      }
+      final blamed = await _blameOf(
+        folder,
+        path,
+        at: '$parent..$at',
+        adding: reading,
+      );
+      if (blamed == null) return null;
+      return {
+        for (final MapEntry(key: line, value: sha) in blamed.lines.entries)
+          if (made.indexOf(sha) case final index when index >= 0) line: index,
+      };
+    } on ReviewGitException {
+      return null;
+    } finally {
+      await scratch.delete(recursive: true);
+    }
+  }
 
   /// The paths of the files [commit] holds, each from its repository's
   /// top (S160).
@@ -1091,16 +1312,35 @@ final class ReviewGit {
     String folder,
     List<String> args, {
     Map<String, String>? adding,
-  }) => Process.run(
-    git,
-    ['-C', folder, '-c', 'core.quotePath=false', ...args],
-    environment: {
+    List<int>? input,
+  }) async {
+    final command = ['-C', folder, '-c', 'core.quotePath=false', ...args];
+    final variables = {
       ...?environment,
       ...?adding,
       'GIT_TERMINAL_PROMPT': '0',
       'GIT_OPTIONAL_LOCKS': '0',
-    },
-    stdoutEncoding: _text,
-    stderrEncoding: _text,
-  );
+    };
+    if (input == null) {
+      return Process.run(
+        git,
+        command,
+        environment: variables,
+        stdoutEncoding: _text,
+        stderrEncoding: _text,
+      );
+    }
+    // What it reads, written to its input as it runs.
+    final process = await Process.start(git, command, environment: variables);
+    final out = process.stdout.transform(_text.decoder).join();
+    final err = process.stderr.transform(_text.decoder).join();
+    try {
+      process.stdin.add(input);
+      await process.stdin.close();
+    } on IOException {
+      // It ended before it read it all, which its exit tells.
+    }
+    final code = await process.exitCode;
+    return ProcessResult(process.pid, code, await out, await err);
+  }
 }

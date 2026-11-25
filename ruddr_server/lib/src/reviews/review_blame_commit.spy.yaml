@@ -1,0 +1,20 @@
+### A commit a file's blame names (S199; review.md, Round 4, Blame on the
+### cursor's line): who wrote it, when, and its message's first line; its
+### lines not committed yet none of these.
+class: ReviewBlameCommit
+fields:
+  sha: String
+  ### Whether it stands for what isn't committed yet: the file's text as
+  ### it stands, or a chat's folder's that its review reads as one commit
+  ### over its head (ReviewCommit.uncommitted).
+  uncommitted: bool, default=false
+  ### Who wrote it, and when, in UTC; null for one not committed yet.
+  author: String?
+  at: DateTime?
+  ### Its message's first line; null for one not committed yet.
+  subject: String?
+  ### The units of Ruddr's team that landed its lines here: a land's one;
+  ### of a land of several, the one whose patch wrote them, else those
+  ### whose patches changed this file, else all its land's; null for a
+  ### commit no land of the team made.
+  landed: List<ReviewLanded>?

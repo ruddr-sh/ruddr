@@ -1,0 +1,19 @@
+### A file's blame (S199; review.md, Round 4, Blame on the cursor's line):
+### each of its lines' commits, as git's blame gives them, at a review's
+### head or as a worktree's file stands in Files. A file git can't blame,
+### as one outside git, has no lines and no commits.
+class: ReviewBlame
+fields:
+  ### The file's path, as it was asked: a review's carries its folder
+  ### (ReviewFile.path).
+  path: String
+  ### The commit its lines were blamed at: for a review's file, its
+  ### folder's head as it was read (ReviewCode.head); null in Files,
+  ### whose file is blamed as its text stands.
+  head: String?
+  ### The commits its lines came from, in the order its lines first name
+  ### them: each once, and a land of several units once for each of them
+  ### its lines name ([ReviewBlameCommit.landed]).
+  commits: List<ReviewBlameCommit>
+  ### Each line's commit, by its number from 1: its place in [commits].
+  lines: List<int>

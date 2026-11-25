@@ -647,5 +647,79 @@ void main() {
         );
       },
     );
+
+    group(
+      'Given the PR acme/rocket-sled#7, whose one commit changes line 2 of lib/sled.dart with a message, as gh gives it, "    Tune the brakes" then "    With more grip.", each line starting with four spaces,',
+      () {
+        late DecisionWorld world;
+        late Teammate first;
+
+        setUpAll(() async {
+          final gh = await FakeGh.make(token: 'gho_reviews');
+          final github = await FakeGitHub.start(
+            token: 'gho_reviews',
+            login: 'you',
+          );
+          final repository = await gitRepository(name: 'rocket-sled');
+          final main = await commitChanges(
+            repository,
+            'chore: Lay the sled out',
+            branch: 'main',
+            at: '2026-11-15T08:00:00Z',
+            files: {'lib/sled.dart': numberedLines(3)},
+          );
+          final tune = await commitChanges(
+            repository,
+            'Tune the brakes',
+            branch: 'brakes',
+            at: '2026-11-15T09:00:00Z',
+            files: {
+              'lib/sled.dart': numberedLines(3, replaced: {2: 'brakes 2'}),
+            },
+          );
+          final bare = await bareRepository();
+          await pushTo(repository, bare, main, 'refs/heads/main');
+          await pushTo(repository, bare, tune, 'refs/pull/7/head');
+          github
+            ..put(
+              '/repos/acme/rocket-sled/pulls/7',
+              pullOf(head: tune, base: main, baseRef: 'main', bare: bare),
+              modified: DateTime.utc(2026, 11, 15, 9),
+            )
+            ..putList(
+              '/repos/acme/rocket-sled/pulls/7/commits',
+              [
+                commitOf(
+                  tune,
+                  parent: main,
+                  message: '    Tune the brakes\n\n    With more grip.\n',
+                  author: 'Sled Maker',
+                ),
+              ],
+              modified: DateTime.utc(2026, 11, 15, 9),
+            );
+          world = await DecisionWorld.start(
+            sessionBuilder,
+            github: clientOf(github, gh, now: DateTime.now, log: <String>[]),
+          );
+          first = await world.coordinatorOf('desk');
+        });
+
+        test(
+          'when its agent opens its review with `ruddr review open`, and the app reads it, '
+          'then its commit comes with that whole message, its spaces kept.',
+          () async {
+            await world.reviews.openFor(first.token, url);
+            final page = (await world.pageRowsOf(first)).single;
+            final view = (await world.reviewViewing(page.id!)).first.view!;
+
+            expect(
+              [for (final commit in view.commits) commit.message],
+              ['    Tune the brakes\n\n    With more grip.'],
+            );
+          },
+        );
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }

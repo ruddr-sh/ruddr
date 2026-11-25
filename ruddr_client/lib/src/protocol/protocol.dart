@@ -191,6 +191,8 @@ import 'projects/project_folder.dart' as _iv2p20wl;
 import 'projects/project_palette.dart' as _iwd98cku;
 import 'projects/project_renaming.dart' as _i4z6w5vh;
 import 'projects/project_view.dart' as _i9095ikn;
+import 'reviews/review_blame.dart' as _iky56yb7;
+import 'reviews/review_blame_commit.dart' as _i4a9wbs7;
 import 'reviews/review_change.dart' as _ilnq2her;
 import 'reviews/review_code.dart' as _ioo9tun8;
 import 'reviews/review_code_part.dart' as _iv26w7fn;
@@ -202,6 +204,7 @@ import 'reviews/review_file_status.dart' as _iafrekxi;
 import 'reviews/review_folder_view.dart' as _isdmqnj1;
 import 'reviews/review_found_symbol.dart' as _ijb1a1bk;
 import 'reviews/review_group.dart' as _isoojfr7;
+import 'reviews/review_landed.dart' as _ijdh77j4;
 import 'reviews/review_line.dart' as _inq9r5xv;
 import 'reviews/review_line_kind.dart' as _i62g39y0;
 import 'reviews/review_lines.dart' as _iigtmeow;
@@ -414,6 +417,8 @@ export 'projects/project_folder.dart';
 export 'projects/project_palette.dart';
 export 'projects/project_renaming.dart';
 export 'projects/project_view.dart';
+export 'reviews/review_blame.dart';
+export 'reviews/review_blame_commit.dart';
 export 'reviews/review_change.dart';
 export 'reviews/review_code.dart';
 export 'reviews/review_code_part.dart';
@@ -425,6 +430,7 @@ export 'reviews/review_file_status.dart';
 export 'reviews/review_folder_view.dart';
 export 'reviews/review_found_symbol.dart';
 export 'reviews/review_group.dart';
+export 'reviews/review_landed.dart';
 export 'reviews/review_line.dart';
 export 'reviews/review_line_kind.dart';
 export 'reviews/review_lines.dart';
@@ -652,6 +658,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iwd98cku.ProjectPalette>,
           _isc.getType<_i4z6w5vh.ProjectRenaming>,
           _isc.getType<_i9095ikn.ProjectView>,
+          _isc.getType<_iky56yb7.ReviewBlame>,
+          _isc.getType<_i4a9wbs7.ReviewBlameCommit>,
           _isc.getType<_ilnq2her.ReviewChange>,
           _isc.getType<_ioo9tun8.ReviewCode>,
           _isc.getType<_iv26w7fn.ReviewCodePart>,
@@ -663,6 +671,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_isdmqnj1.ReviewFolderView>,
           _isc.getType<_ijb1a1bk.ReviewFoundSymbol>,
           _isc.getType<_isoojfr7.ReviewGroup>,
+          _isc.getType<_ijdh77j4.ReviewLanded>,
           _isc.getType<_inq9r5xv.ReviewLine>,
           _isc.getType<_i62g39y0.ReviewLineKind>,
           _isc.getType<_iigtmeow.ReviewLines>,
@@ -875,6 +884,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iwd98cku.ProjectPalette?>,
           _isc.getType<_i4z6w5vh.ProjectRenaming?>,
           _isc.getType<_i9095ikn.ProjectView?>,
+          _isc.getType<_iky56yb7.ReviewBlame?>,
+          _isc.getType<_i4a9wbs7.ReviewBlameCommit?>,
           _isc.getType<_ilnq2her.ReviewChange?>,
           _isc.getType<_ioo9tun8.ReviewCode?>,
           _isc.getType<_iv26w7fn.ReviewCodePart?>,
@@ -886,6 +897,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_isdmqnj1.ReviewFolderView?>,
           _isc.getType<_ijb1a1bk.ReviewFoundSymbol?>,
           _isc.getType<_isoojfr7.ReviewGroup?>,
+          _isc.getType<_ijdh77j4.ReviewLanded?>,
           _isc.getType<_inq9r5xv.ReviewLine?>,
           _isc.getType<_i62g39y0.ReviewLineKind?>,
           _isc.getType<_iigtmeow.ReviewLines?>,
@@ -1020,6 +1032,9 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i2qdaurv.ChatDecision>?>,
           _isc.getType<List<_i9095ikn.ProjectView>>,
           _isc.getType<List<_i9095ikn.ProjectView>?>,
+          _isc.getType<List<_i4a9wbs7.ReviewBlameCommit>>,
+          _isc.getType<List<_ijdh77j4.ReviewLanded>>,
+          _isc.getType<List<_ijdh77j4.ReviewLanded>?>,
           _isc.getType<List<_inq9r5xv.ReviewLine>>,
           _isc.getType<Map<String, String>>,
           _isc.getType<List<_iz4mag5x.ReviewSymbol>?>,
@@ -1216,6 +1231,8 @@ class Protocol extends _isc.SerializationManager
           'ProjectPalette',
           'ProjectRenaming',
           'ProjectView',
+          'ReviewBlame',
+          'ReviewBlameCommit',
           'ReviewChange',
           'ReviewCode',
           'ReviewCodePart',
@@ -1227,6 +1244,7 @@ class Protocol extends _isc.SerializationManager
           'ReviewFolderView',
           'ReviewFoundSymbol',
           'ReviewGroup',
+          'ReviewLanded',
           'ReviewLine',
           'ReviewLineKind',
           'ReviewLines',
@@ -1756,6 +1774,12 @@ class Protocol extends _isc.SerializationManager
     if (t == _i9095ikn.ProjectView) {
       return _i9095ikn.ProjectView.fromJson(data) as T;
     }
+    if (t == _iky56yb7.ReviewBlame) {
+      return _iky56yb7.ReviewBlame.fromJson(data) as T;
+    }
+    if (t == _i4a9wbs7.ReviewBlameCommit) {
+      return _i4a9wbs7.ReviewBlameCommit.fromJson(data) as T;
+    }
     if (t == _ilnq2her.ReviewChange) {
       return _ilnq2her.ReviewChange.fromJson(data) as T;
     }
@@ -1788,6 +1812,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isoojfr7.ReviewGroup) {
       return _isoojfr7.ReviewGroup.fromJson(data) as T;
+    }
+    if (t == _ijdh77j4.ReviewLanded) {
+      return _ijdh77j4.ReviewLanded.fromJson(data) as T;
     }
     if (t == _inq9r5xv.ReviewLine) {
       return _inq9r5xv.ReviewLine.fromJson(data) as T;
@@ -2487,6 +2514,13 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_i9095ikn.ProjectView?>()) {
       return (data != null ? _i9095ikn.ProjectView.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_iky56yb7.ReviewBlame?>()) {
+      return (data != null ? _iky56yb7.ReviewBlame.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i4a9wbs7.ReviewBlameCommit?>()) {
+      return (data != null ? _i4a9wbs7.ReviewBlameCommit.fromJson(data) : null)
+          as T;
+    }
     if (t == _isc.getType<_ilnq2her.ReviewChange?>()) {
       return (data != null ? _ilnq2her.ReviewChange.fromJson(data) : null) as T;
     }
@@ -2524,6 +2558,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_isoojfr7.ReviewGroup?>()) {
       return (data != null ? _isoojfr7.ReviewGroup.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ijdh77j4.ReviewLanded?>()) {
+      return (data != null ? _ijdh77j4.ReviewLanded.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_inq9r5xv.ReviewLine?>()) {
       return (data != null ? _inq9r5xv.ReviewLine.fromJson(data) : null) as T;
@@ -3188,6 +3225,26 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_i4a9wbs7.ReviewBlameCommit>) {
+      return (data as List)
+              .map((e) => deserialize<_i4a9wbs7.ReviewBlameCommit>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_ijdh77j4.ReviewLanded>) {
+      return (data as List)
+              .map((e) => deserialize<_ijdh77j4.ReviewLanded>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_ijdh77j4.ReviewLanded>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_ijdh77j4.ReviewLanded>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_inq9r5xv.ReviewLine>) {
       return (data as List)
               .map((e) => deserialize<_inq9r5xv.ReviewLine>(e))
@@ -3636,6 +3693,8 @@ class Protocol extends _isc.SerializationManager
       _iwd98cku.ProjectPalette => 'ProjectPalette',
       _i4z6w5vh.ProjectRenaming => 'ProjectRenaming',
       _i9095ikn.ProjectView => 'ProjectView',
+      _iky56yb7.ReviewBlame => 'ReviewBlame',
+      _i4a9wbs7.ReviewBlameCommit => 'ReviewBlameCommit',
       _ilnq2her.ReviewChange => 'ReviewChange',
       _ioo9tun8.ReviewCode => 'ReviewCode',
       _iv26w7fn.ReviewCodePart => 'ReviewCodePart',
@@ -3647,6 +3706,7 @@ class Protocol extends _isc.SerializationManager
       _isdmqnj1.ReviewFolderView => 'ReviewFolderView',
       _ijb1a1bk.ReviewFoundSymbol => 'ReviewFoundSymbol',
       _isoojfr7.ReviewGroup => 'ReviewGroup',
+      _ijdh77j4.ReviewLanded => 'ReviewLanded',
       _inq9r5xv.ReviewLine => 'ReviewLine',
       _i62g39y0.ReviewLineKind => 'ReviewLineKind',
       _iigtmeow.ReviewLines => 'ReviewLines',
@@ -4018,6 +4078,10 @@ class Protocol extends _isc.SerializationManager
         return 'ProjectRenaming';
       case _i9095ikn.ProjectView():
         return 'ProjectView';
+      case _iky56yb7.ReviewBlame():
+        return 'ReviewBlame';
+      case _i4a9wbs7.ReviewBlameCommit():
+        return 'ReviewBlameCommit';
       case _ilnq2her.ReviewChange():
         return 'ReviewChange';
       case _ioo9tun8.ReviewCode():
@@ -4040,6 +4104,8 @@ class Protocol extends _isc.SerializationManager
         return 'ReviewFoundSymbol';
       case _isoojfr7.ReviewGroup():
         return 'ReviewGroup';
+      case _ijdh77j4.ReviewLanded():
+        return 'ReviewLanded';
       case _inq9r5xv.ReviewLine():
         return 'ReviewLine';
       case _i62g39y0.ReviewLineKind():
@@ -4619,6 +4685,12 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'ProjectView') {
       return deserialize<_i9095ikn.ProjectView>(data['data']);
     }
+    if (dataClassName == 'ReviewBlame') {
+      return deserialize<_iky56yb7.ReviewBlame>(data['data']);
+    }
+    if (dataClassName == 'ReviewBlameCommit') {
+      return deserialize<_i4a9wbs7.ReviewBlameCommit>(data['data']);
+    }
     if (dataClassName == 'ReviewChange') {
       return deserialize<_ilnq2her.ReviewChange>(data['data']);
     }
@@ -4651,6 +4723,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ReviewGroup') {
       return deserialize<_isoojfr7.ReviewGroup>(data['data']);
+    }
+    if (dataClassName == 'ReviewLanded') {
+      return deserialize<_ijdh77j4.ReviewLanded>(data['data']);
     }
     if (dataClassName == 'ReviewLine') {
       return deserialize<_inq9r5xv.ReviewLine>(data['data']);

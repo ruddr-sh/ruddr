@@ -5,11 +5,14 @@ import 'dart:io';
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
+import 'package:ruddr_server/src/files/files_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
+import 'package:ruddr_server/src/reviews/review_git.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/state/state_service.dart';
+import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:ruddr_server/src/units/landing.dart';
 import 'package:ruddr_server/src/units/review_worktrees.dart';
 import 'package:ruddr_server/src/units/team_settings.dart';
@@ -416,6 +419,31 @@ final class UnitWorld {
     await readyIn(chats, member);
     await _sessionOf(member);
     return member;
+  }
+
+  /// Files over the world's chats, its threads with it, as `run` wires
+  /// them, a file's blame naming the lands of the world's units (S199);
+  /// closed after the test or group that made it.
+  Future<FilesService> files() async {
+    final threads = ThreadService(
+      directory: directory,
+      withSession: chats.withSession,
+      agents: chats.agents,
+      transcripts: chats.transcripts,
+      team: chats.team,
+      list: chats.list,
+    );
+    await threads.start();
+    addTearDown(threads.close);
+    final files = FilesService(
+      withSession: chats.withSession,
+      agents: chats.agents,
+      threads: threads,
+      teamUnits: units,
+      git: ReviewGit(environment: scratchGit),
+    );
+    addTearDown(files.close);
+    return files;
   }
 
   /// The coordinator's repository.

@@ -13,6 +13,7 @@ import '../generated/protocol.dart';
 import '../languages/language_server.dart';
 import '../languages/languages.dart';
 import '../projects/repositories.dart';
+import '../reviews/review_blame.dart';
 import '../reviews/review_generated.dart';
 import '../reviews/review_git.dart';
 import '../languages/language_servers.dart';
@@ -20,6 +21,7 @@ import '../reviews/review_symbols.dart';
 import '../reviews/review_tokens.dart';
 import '../threads/thread_service.dart';
 import '../transcripts/chat_work.dart';
+import '../units/team_units.dart';
 
 /// Files (S132; review.md, Round 3, Files): a project's repository read as
 /// it stands, any worktree of it. The worktrees in its picker, each with
@@ -56,6 +58,7 @@ final class FilesService {
     this.languages = Languages.none,
     this.chatWork,
     this.wslDistro,
+    this.teamUnits,
     ReviewGit? git,
     this.quiet = const Duration(minutes: 10),
     Timer Function(Duration after, void Function() then)? timer,
@@ -98,12 +101,15 @@ final class FilesService {
   final Duration quiet;
 
   final ReviewGit _git;
+
   final Timer Function(Duration after, void Function() then) _timer;
+
   final void Function(String message) _log;
 
   /// The language servers, the reviews' too when given ([servers]), else
   /// Files' own, which it stops as it closes.
   final LanguageServers _servers;
+
   final bool _ownServers;
 
   /// Each worktree's quiet timer, by its full path.
@@ -149,7 +155,9 @@ final class FilesService {
 
   /// The most symbols [symbolsNamed] gives.
   static const mostSymbols = 50;
+
   static const mostMatches = 200;
+
   static const longestMatch = 500;
 
   /// The most bytes of a file read with its text.
@@ -262,7 +270,7 @@ final class FilesService {
     final top = await _worktreeOf(projectId, worktree);
     final local = _local(path);
     final read = await _read(top, local);
-    final (:text, :hash, size: _) = read;
+    final (:text, :hash, size: _, bytes: _) = read;
     final language = text == null ? null : languages.of(local);
     if (text != null && hash != null && language != null) {
       // Its tokens are read meanwhile, as the app asks for them ([tokens]);
@@ -966,6 +974,52 @@ final class FilesService {
     }
   }
 
+  /// The teams' units, whose lands a file's blame names (S199).
+  final TeamUnits? teamUnits;
+
+  /// The blame of the file at [path] of [worktree] whose text has [hash]
+  /// ([FilesFile.hash]) (S199; review.md, Round 4, Files, in Code), as its
+  /// text stands, over its worktree's HEAD: each line's commit, who wrote
+  /// it, when, and its subject, a line Ruddr's team landed naming its
+  /// units, and one HEAD lacks as not committed yet ([reviewBlameOf]).
+  /// Null for a hash that's no longer its text's, as asked or once it was
+  /// blamed. No lines for a file outside git, as one git doesn't track or
+  /// a worktree with no commit, and for a binary one.
+  ///
+  /// Throws [AgentException] as [file] does.
+  Future<ReviewBlame?> blame(
+    int projectId,
+    String worktree,
+    String path,
+    String hash,
+  ) async {
+    final top = await _worktreeOf(projectId, worktree);
+    final local = _local(path);
+    final read = await _read(top, local);
+    if (read.hash != hash) return null;
+    // Its bytes as they are, which its text may not give again, as a
+    // byte-order mark.
+    final bytes = read.bytes;
+    final blamed = bytes == null
+        ? null
+        : await _git.blameOf(top, local, contents: bytes);
+    final blame = await reviewBlameOf(
+      blamed,
+      path: path,
+      local: local,
+      units: teamUnits,
+      git: _git,
+      folder: top,
+    );
+    // The file may have changed, or gone, while git blamed it.
+    try {
+      if ((await _read(top, local)).hash != hash) return null;
+    } on AgentException {
+      return null;
+    }
+    return blame;
+  }
+
   /// Opens [text], the file at [path] of worktree [top], in its language's
   /// server again, asking nothing of it: a change of its one queue, never
   /// an ask, so it takes its turn after the code reads before it (S172).
@@ -1015,13 +1069,14 @@ final class FilesService {
   }
 
   /// The file at [path] of worktree [top] as it stands: its size, and its
-  /// text and its hash, none for a binary file or one over [mostBytes].
+  /// text, its hash and its bytes, none for a binary file or one over
+  /// [mostBytes].
   /// One its kept files hold is one git doesn't ignore; git is asked of
   /// another.
   ///
   /// Throws [AgentException] `invalid` for no file of [top]'s there, one
   /// whose link leads out of it, or one git ignores.
-  Future<({int size, String? text, String? hash})> _read(
+  Future<({int size, String? text, String? hash, List<int>? bytes})> _read(
     String top,
     String path,
   ) async {
@@ -1044,15 +1099,18 @@ final class FilesService {
     }
     final file = File(real);
     final size = await file.length();
-    if (size > mostBytes) return (size: size, text: null, hash: null);
+    if (size > mostBytes) {
+      return (size: size, text: null, hash: null, bytes: null);
+    }
     final bytes = await file.readAsBytes();
     if (bytes.take(8000).contains(0)) {
-      return (size: size, text: null, hash: null);
+      return (size: size, text: null, hash: null, bytes: null);
     }
     return (
       size: size,
       text: utf8.decode(bytes, allowMalformed: true),
       hash: sha256.convert(bytes).toString(),
+      bytes: bytes,
     );
   }
 

@@ -31,6 +31,14 @@ abstract interface class TeamUnits {
     int round,
   );
 
+  /// The units each of [commits] landed (S199; review.md, Round 4, Blame
+  /// on the cursor's line), by its sha: those of the land that made it, in
+  /// its order, each with its patch as the land applied it; none for a
+  /// commit no land made.
+  Future<Map<String, List<({TeamUnit unit, String patch})>>> landedIn(
+    Set<String> commits,
+  );
+
   /// The folder coordinator [chatId]'s team's units are checked at, their
   /// reviews made at and landed from (S134): its worktree when its
   /// project's `teams:` name it, else its coordinator's folder; null for
