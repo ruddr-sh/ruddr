@@ -1412,10 +1412,10 @@ class _CardThread extends HookConsumerWidget {
 /// sheet itself, on the phone, its field the one box (L55): what it's on
 /// at which state, and the field, with Send, which says whom the note goes
 /// to, as a locked decision's box does (navigation/p6 A), which takes the
-/// images you paste or attach, as a chat's does, wherever the note goes;
-/// what the note goes to, when it goes to a question, and why the last
-/// didn't go, when it didn't. Enter sends on the desktop, as the decision's
-/// field does, and Escape closes it.
+/// images you paste or attach, as a chat's does; and why the last didn't
+/// go, when it didn't. Its note is the page's, on a question's element too
+/// (decisions.md, A note on any element starts its own thread). Enter sends
+/// on the desktop, as the decision's field does, and Escape closes it.
 class NewNoteCard extends StatelessWidget {
   const NewNoteCard({
     super.key,
@@ -1423,7 +1423,6 @@ class NewNoteCard extends StatelessWidget {
     required this.agent,
     required this.element,
     required this.name,
-    this.onQuestion,
     required this.focus,
     required this.refusal,
     required this.ready,
@@ -1448,9 +1447,6 @@ class NewNoteCard extends StatelessWidget {
   /// The name of the state it notes at; none for a review's lines.
   final String? name;
 
-  /// The question its note goes to, its element holding the one clicked.
-  final Decision? onQuestion;
-
   final FocusNode focus;
   final String? refusal;
 
@@ -1472,10 +1468,8 @@ class NewNoteCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final question = onQuestion;
     final meta = switch (refusal) {
       final reason? => 'Not sent: $reason',
-      null when question != null => 'To ${question.codeLabel}, as a note on it',
       null => null,
     };
     final note = Column(

@@ -38,7 +38,6 @@ import 'page_one_margin_test.dart' show resolvedTab;
 PageNoteClick ruleClicked({
   Rect rect = const Rect.fromLTWH(160, 300, 600, 22),
   String text = PagesPage.ruleText,
-  String? question,
 }) => PageNoteClick(
   path: PagesPage.rulePath,
   tag: 'li',
@@ -47,7 +46,6 @@ PageNoteClick ruleClicked({
   viewport: const Size(904, 720),
   address: '#d-card',
   name: 'From the card',
-  question: question,
 );
 
 /// A note's field and its Send, in the page's pane: the new note's, or a
@@ -549,57 +547,6 @@ void main() {
       expect(
         web.shown.loads.last,
         Uri.parse('http://page.test/p1/v2/${PagesPage.file}'),
-      );
-    });
-  });
-
-  group("Given P9's element clicked to note,", () {
-    late FakeBackend backend;
-    late FakePageWeb web;
-
-    setUp(() {
-      backend = PagesPage.backend(
-        row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 2),
-        view: PagesPage.v2,
-        questions: [PagesPage.p9],
-      );
-      web = FakePageWeb();
-    });
-
-    Future<void> click(WidgetTester tester) async {
-      await startWithPage(tester, backend, web);
-      await openPageIn(tester);
-      web.shown.tell(ruleClicked(question: '9'));
-      await letPageSettle(tester);
-    }
-
-    testWidgets('when words are sent, '
-        'then they go to P9 as a note on its question.', (tester) async {
-      await click(tester);
-
-      await sendNote(tester, 'The overlay, yes');
-
-      final (decision, entry) = backend.decided.single;
-      expect(
-        (decision, entry.pin, entry.text),
-        (PagesPage.p9.id, 'q', 'The overlay, yes'),
-      );
-    });
-
-    testWidgets('when words are sent, '
-        'then P9 opens beside the page, in the margin, and no question '
-        'covers the page.', (tester) async {
-      await click(tester);
-
-      await sendNote(tester, 'The overlay, yes');
-
-      expect(
-        tester.widget<DecisionPane>(find.byType(DecisionPane)).id,
-        PagesPage.p9.id,
-      );
-      expect(
-        tester.getTopLeft(find.byType(DecisionPane)).dx,
-        greaterThanOrEqualTo(tester.getTopRight(thePage).dx),
       );
     });
   });

@@ -1,15 +1,23 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart'
+    show PageQuestionShows;
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 
+import '../support/decision_panel.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
-import 'page_pane_test.dart' show sendNote;
+import 'page_margin_test.dart' show newNoteCard;
+import 'page_pane_test.dart' show sendNote, threadOn;
 
-// A note on a page's question keeps where you clicked in its element (A53),
-// as a note on the page keeps its own.
+// A note on any element starts its own thread, a question's element
+// included (the owner, 2026-11-25; decisions.md): it is the page's note,
+// in the margin, and the question's thread takes only what you write on
+// the question itself.
 
 /// The page telling the window you clicked the Decisions view row of its
 /// built list to note it, at its Try it state: P10's element, the list,
@@ -22,7 +30,6 @@ const decisionsViewRowClicked = PageNoteClick(
   viewport: Size(904, 720),
   address: '#d-tryit',
   name: 'Try it',
-  question: '209',
 );
 
 void main() {
@@ -41,63 +48,111 @@ void main() {
         web = FakePageWeb();
       });
 
+      Future<void> click(WidgetTester tester) async {
+        await startWithPage(tester, backend, web);
+        await openPageIn(tester);
+        web.shown
+          ..tell(const PageAt(address: '#d-tryit', name: 'Try it'))
+          ..tell(decisionsViewRowClicked);
+        await letPageSettle(tester);
+      }
+
+      testWidgets('when it is clicked, '
+          "then the new note's card names no question it goes to.", (
+        tester,
+      ) async {
+        await click(tester);
+
+        expect(
+          find.descendant(
+            of: newNoteCard,
+            matching: find.textContaining('P10'),
+          ),
+          findsNothing,
+        );
+      });
+
       testWidgets(
         'when words are sent, '
-        "then the note goes to P10's question with the row: its path, its words, the page's address and v2, the version you saw.",
+        "then the note is the page's, on the row: its path, its words, the page's address and v2, the version you saw.",
         (tester) async {
-          await startWithPage(tester, backend, web);
-          await openPageIn(tester);
-          web.shown
-            ..tell(const PageAt(address: '#d-tryit', name: 'Try it'))
-            ..tell(decisionsViewRowClicked);
-          await letPageSettle(tester);
+          await click(tester);
 
           await sendNote(tester, 'What opens when clicking here?');
 
-          final (decision, entry) = backend.decided.single;
+          final (page, entry) = backend.pageNotes.single;
           expect(
             (
-              decision,
-              entry.pin,
+              page,
+              entry.kind,
               entry.path,
-              entry.element,
+              entry.text,
               entry.address,
-              entry.pageVersion,
+              entry.version,
+              entry.words,
             ),
             (
-              PagesPage.p10.id,
-              'q',
+              PagesPage.id,
+              PageEntryKind.note,
               '#built > li:nth-child(3)',
               'Decisions view',
               '#d-tryit',
               2,
+              'What opens when clicking here?',
             ),
           );
         },
       );
 
+      testWidgets('when words are sent, '
+          "then P10's thread doesn't gain them.", (tester) async {
+        await click(tester);
+
+        await sendNote(tester, 'What opens when clicking here?');
+
+        expect(backend.decided, isEmpty);
+      });
+
       testWidgets(
         'when words are sent, '
-        "then P10's thread, staying in the margin, shows your note on the row, as a note's card does.",
+        "then the margin shows the note's own thread on the row, and no question's.",
         (tester) async {
-          await startWithPage(tester, backend, web);
-          await openPageIn(tester);
-          web.shown
-            ..tell(const PageAt(address: '#d-tryit', name: 'Try it'))
-            ..tell(decisionsViewRowClicked);
-          await letPageSettle(tester);
+          await click(tester);
 
           await sendNote(tester, 'What opens when clicking here?');
 
           expect(
-            find.descendant(
-              of: find.byType(DecisionThread),
-              matching: find.text('On “Decisions view”'),
+            (
+              note: threadOn('Decisions view').evaluate().length,
+              question: find.byType(DecisionThread).evaluate().length,
             ),
-            findsOneWidget,
+            (note: 1, question: 0),
           );
         },
       );
     },
   );
+
+  testWidgets("Given the page's v2 seen, P10 open beside it in the margin, "
+      'when What does it hold? is written in its field and Send clicked, '
+      "then it goes to P10's thread, as a note on its question.", (
+    tester,
+  ) async {
+    final backend = PagesPage.backend(
+      row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 2),
+      view: PagesPage.v2,
+      questions: [PagesPage.p10],
+    );
+    await startWithPage(tester, backend, FakePageWeb());
+    await openPageIn(tester, shows: PageQuestionShows(PagesPage.p10.id));
+
+    await writeInDecision(tester, 'What does it hold?');
+    await clickFoot(tester, 'Send');
+
+    final (decision, entry) = backend.decided.single;
+    expect(
+      (decision, entry.kind, entry.pin, entry.text),
+      (PagesPage.p10.id, DecisionEntryKind.note, 'q', 'What does it hold?'),
+    );
+  });
 }

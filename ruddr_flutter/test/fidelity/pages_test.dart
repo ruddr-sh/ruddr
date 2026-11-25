@@ -157,11 +157,11 @@ FakeBackend waitingBackend() => PagesPage.backend(
   questions: [PagesPage.p10, PagesPage.p9],
 );
 
-/// A note on a page's question from the page (A53): v2 given the window as
-/// its questions wait, the Decisions view row of P10's built list clicked
-/// to note at its Try it state, and your words sent, P10 open in the
-/// margin, its thread holding your note on the row.
-Future<void> drawQuestionNote(
+/// A new note on a question's element: v2 given the window as its
+/// questions wait, the Decisions view row of P10's built list clicked to
+/// note at its Try it state, and your words written in the new note's card,
+/// the page's, as a note on any element is (the owner, 2026-11-25).
+Future<void> drawQuestionNoting(
   WidgetTester tester,
   Brightness brightness,
 ) async {
@@ -183,6 +183,15 @@ Future<void> drawQuestionNote(
   await letPageSettle(tester);
   await tester.enterText(pageWords, 'What opens when clicking here?');
   await tester.pump();
+}
+
+/// [drawQuestionNoting]'s note sent: its own thread in the margin, on the
+/// row, P10's thread not gaining it.
+Future<void> drawQuestionNote(
+  WidgetTester tester,
+  Brightness brightness,
+) async {
+  await drawQuestionNoting(tester, brightness);
   await tester.tap(inPage(find.bySemanticsLabel('Send')));
   await letPageSettle(tester);
 }
@@ -764,8 +773,28 @@ void main() {
     expect(size, desktopDrawing);
   });
 
+  testWidgets("Given the new note on P10's element drawing in the light theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawQuestionNoting(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'pquestion-noting.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given the new note on P10's element drawing in the dark theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawQuestionNoting(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'pquestion-noting.dark');
+
+    expect(size, desktopDrawing);
+  });
+
   testWidgets(
-    "Given your note from the page in P10's thread drawing in the light theme, "
+    "Given your note on P10's element, in its own thread, drawing in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -778,7 +807,7 @@ void main() {
   );
 
   testWidgets(
-    "Given your note from the page in P10's thread drawing in the dark theme, "
+    "Given your note on P10's element, in its own thread, drawing in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {

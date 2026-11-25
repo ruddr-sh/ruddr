@@ -481,19 +481,17 @@ const _script = r'''
   for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'dblclick', 'auxclick', 'contextmenu']) {
     addEventListener(type, swallow, true);
   }
-  // Tells the app of a note on what [e] is on.
+  // Tells the app of a note on what [e] is on: the page's, a question's
+  // element included (decisions.md, A note on any element starts its own
+  // thread).
   function noteOn(e) {
     const first = e.composedPath()[0];
     const el = first instanceof Element ? first : e.target;
     if (!(el instanceof Element)) return;
-    // A note on an open question's element, or in it, goes to that
-    // question; one on a settled question's is the page's.
-    fresh();
-    const on = layer.marks.find((m) => !m.settled && m.el && (m.el === el || m.el.contains(el)));
     send('ruddrNote', {
       path: cssPath(el), tag: el.localName, text: textOf(el), rect: rectOf(el),
       address: location.hash, name: nameOf(location.hash) || nearestName(el),
-      viewport: [innerWidth, innerHeight], question: on ? on.id : null,
+      viewport: [innerWidth, innerHeight],
     });
   }
   addEventListener('click', (e) => {
@@ -600,7 +598,7 @@ const _script = r'''
         layer.notes.push({ id: n.id, path: n.path, text: n.text, el: null });
       }
       for (const q of spec.questions || []) {
-        layer.marks.push({ id: q.id, on: q.on, settled: !!q.settled, el: null });
+        layer.marks.push({ id: q.id, on: q.on, el: null });
       }
       for (const p of spec.changes || []) {
         layer.changes.push({ path: p, make: () => made('box chg'), box: null, el: null });

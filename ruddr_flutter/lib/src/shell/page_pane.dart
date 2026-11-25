@@ -1065,16 +1065,6 @@ class _PagePaneState extends ConsumerState<PagePane>
     }
   }
 
-  /// The open question [click] notes on, its element holding the one
-  /// clicked.
-  Decision? _questionOf(PageNoteClick click) => switch (click.question) {
-    final id? => switch (int.tryParse(id)) {
-      final id? => _decision(DecisionId(id)),
-      null => null,
-    },
-    null => null,
-  };
-
   /// Whether a new note can go: written while its card is open on a click
   /// at a state the page shows.
   bool _canSend() => _composing && _note != null && _life.shown != null;
@@ -1087,40 +1077,25 @@ class _PagePaneState extends ConsumerState<PagePane>
     final shown = _life.shown;
     if (!_composing || click == null || shown == null) return;
     setState(() => _refusal = null);
-    final backend = ref.read(backendProvider);
-    // A note on a question's element goes to that question (pages.md,
-    // *S52's rule review*), with the element you clicked in it, as a
-    // page's note keeps its own (A53).
-    if (_questionOf(click) case final question?) {
-      await backend.noteDecision(
-        question.id,
-        version: question.latestVersion,
-        pin: 'q',
-        text: words.trim(),
-        path: click.path,
-        element: click.text,
-        address: click.address,
-        pageVersion: shown,
-        images: images,
-      );
-      if (!mounted) return;
-      _sent(PageQuestionShows(question.id));
-    } else {
-      final entry = await backend.noteOnPage(
-        widget.page,
-        version: shown,
-        path: click.path,
-        text: click.text,
-        address: click.address,
-        words: words.trim(),
-        images: images,
-      );
-      if (!mounted) return;
-      _sent(switch (entry.note) {
-        final note? => PageNoteShows(note),
-        null => null,
-      });
-    }
+    // The page's note, with a thread of its own, on a question's element
+    // too: what you write on the question itself goes to its thread
+    // (decisions.md, A note on any element starts its own thread).
+    final entry = await ref
+        .read(backendProvider)
+        .noteOnPage(
+          widget.page,
+          version: shown,
+          path: click.path,
+          text: click.text,
+          address: click.address,
+          words: words.trim(),
+          images: images,
+        );
+    if (!mounted) return;
+    _sent(switch (entry.note) {
+      final note? => PageNoteShows(note),
+      null => null,
+    });
   }
 
   void _notSent(String reason) {
@@ -1223,11 +1198,7 @@ class _PagePaneState extends ConsumerState<PagePane>
         // Read for their places under Resolved (L135).
         for (final question in settled)
           if (question.pageOn != null)
-            LayerQuestion(
-              id: '${question.id.value}',
-              on: question.pageOn,
-              settled: true,
-            ),
+            LayerQuestion(id: '${question.id.value}', on: question.pageOn),
       ],
       changes: changes?.outline ?? const [],
       // The element a new note is on takes the ring, as its card is focused
@@ -1456,7 +1427,6 @@ class _PagePaneState extends ConsumerState<PagePane>
                             key: const ValueKey('note'),
                             element: elementTitleOf(click.text, click.path),
                             name: click.name ?? reading.nameOf(click.address),
-                            onQuestion: _questionOf(click),
                             page: widget.page,
                             agent: agent,
                             focus: _focus,
@@ -1611,7 +1581,6 @@ class _PagePaneState extends ConsumerState<PagePane>
                                             name:
                                                 click.name ??
                                                 reading.nameOf(click.address),
-                                            onQuestion: _questionOf(click),
                                             page: widget.page,
                                             agent: agent,
                                             focus: _focus,

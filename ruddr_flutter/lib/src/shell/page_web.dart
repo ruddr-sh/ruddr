@@ -43,8 +43,9 @@ final class PageReady extends PageEvent {
 
 /// You clicked an element to note it, with note mode on or Ctrl held: its
 /// path, tag and text, where it is in the page's window, which is
-/// [viewport] big, the page's address and state's name then, and the
-/// question whose element holds it, if one does.
+/// [viewport] big, and the page's address and state's name then. Its note
+/// is the page's, on a question's element too (decisions.md, A note on any
+/// element starts its own thread).
 final class PageNoteClick extends PageEvent {
   const PageNoteClick({
     required this.path,
@@ -54,7 +55,6 @@ final class PageNoteClick extends PageEvent {
     required this.viewport,
     required this.address,
     this.name,
-    this.question,
   });
 
   final String path;
@@ -64,10 +64,6 @@ final class PageNoteClick extends PageEvent {
   final Size viewport;
   final String address;
   final String? name;
-
-  /// The id of the question the note goes to, its element holding the one
-  /// clicked (pages.md, *S52's rule review*).
-  final String? question;
 }
 
 /// One of the window's keys was pressed in the page, which hands it on, as
@@ -159,7 +155,7 @@ class LayerNote {
 /// A question as the layer follows it: the element it decides.
 @immutable
 class LayerQuestion {
-  const LayerQuestion({required this.id, this.on, this.settled = false});
+  const LayerQuestion({required this.id, this.on});
 
   /// Its decision's id.
   final String id;
@@ -167,21 +163,14 @@ class LayerQuestion {
   /// The element it decides, by its selector.
   final String? on;
 
-  /// Whether it is settled (L135): its place is read, for its card under
-  /// Resolved, but a note on its element is the page's, not its.
-  final bool settled;
-
-  Map<String, Object?> toJson() => {'id': id, 'on': on, 'settled': settled};
+  Map<String, Object?> toJson() => {'id': id, 'on': on};
 
   @override
   bool operator ==(Object other) =>
-      other is LayerQuestion &&
-      other.id == id &&
-      other.on == on &&
-      other.settled == settled;
+      other is LayerQuestion && other.id == id && other.on == on;
 
   @override
-  int get hashCode => Object.hash(id, on, settled);
+  int get hashCode => Object.hash(id, on);
 }
 
 /// The app's layer on a page as it puts it: each note's element and each
@@ -967,10 +956,6 @@ class _WebSurface implements PageSurface {
         viewport: _sizeOf(json['viewport']),
         address: json['address'] as String? ?? '',
         name: json['name'] as String?,
-        question: switch (json['question']) {
-          null => null,
-          final id => '$id',
-        },
       ),
     );
     on(

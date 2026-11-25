@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
@@ -942,6 +943,78 @@ void main() {
 
       expect(pageWords, findsNothing);
       expect(find.byType(PagePane), findsOneWidget);
+    },
+  );
+
+  // A note on any element starts its own thread, a question's element
+  // included (the owner, 2026-11-25; decisions.md).
+  group(
+    "Given the decisions page's v2 seen, full screen on the phone, P9 open on its Try it rule,",
+    () {
+      late FakeBackend backend;
+      late FakePageWeb web;
+
+      setUp(() {
+        backend = PagesPage.backend(
+          row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 2),
+          view: PagesPage.v2,
+          questions: [PagesPage.p9],
+        );
+        web = FakePageWeb();
+      });
+
+      Future<void> pressTryIt(WidgetTester tester) async {
+        await startPhoneWithPage(tester, backend, web);
+        await openPageIn(tester, id: PagesPage.id);
+        web.shown.tell(
+          PageNoteClick(
+            path: '#rule-tryit',
+            tag: 'li',
+            text:
+                "Try it opens over the window, in an overlay with the option's "
+                'own build (P9).',
+            rect: n4OnPhone,
+            viewport: web.shown.sizes.last,
+            address: '#d-card',
+            name: 'From the card',
+          ),
+        );
+        await letPageSettle(tester);
+      }
+
+      testWidgets(
+        'when the page tells a long press noted the Try it rule and words are sent, '
+        "then the note is the page's, on the rule, at v2.",
+        (tester) async {
+          await pressTryIt(tester);
+
+          await sendNote(tester, 'Should it say who opened it?');
+
+          final (page, entry) = backend.pageNotes.single;
+          expect(
+            (page, entry.kind, entry.path, entry.version, entry.words),
+            (
+              PagesPage.id,
+              PageEntryKind.note,
+              '#rule-tryit',
+              2,
+              'Should it say who opened it?',
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the page tells a long press noted the Try it rule and words are sent, '
+        "then P9's thread doesn't gain them.",
+        (tester) async {
+          await pressTryIt(tester);
+
+          await sendNote(tester, 'Should it say who opened it?');
+
+          expect(backend.decided, isEmpty);
+        },
+      );
     },
   );
 }

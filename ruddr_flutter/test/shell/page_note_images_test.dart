@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/margin.dart' show YourNote;
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
     show PageNoteShows;
+import 'package:ruddr_flutter/src/shell/page_web.dart' show PageNoteClick;
 
 import '../support/app.dart';
 import '../support/decision_panel.dart' show inThread;
@@ -94,6 +95,20 @@ FakeBackend answeredOnV2() => PagesPage.backend(
   row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 2),
   view: PagesPage.v2,
   questions: [PagesPage.p9],
+);
+
+/// The page telling the window you clicked v2's Try it rule, P9's element,
+/// to note it, at the card's state.
+const p9RuleClicked = PageNoteClick(
+  path: '#rule-tryit',
+  tag: 'li',
+  text:
+      "Try it opens over the window, in an overlay with the option's own "
+      'build (P9).',
+  rect: Rect.fromLTWH(160, 300, 600, 22),
+  viewport: Size(904, 720),
+  address: '#d-card',
+  name: 'From the card',
 );
 
 /// The decisions page going together, n4 and [n5WithScreen] waiting, P9
@@ -314,104 +329,12 @@ void main() {
         findsOneWidget,
       );
     });
-
-    testWidgets("when P9's element is clicked to note, "
-        "then the new note's box has its clip, as the rule's has.", (
-      tester,
-    ) async {
-      await show(tester);
-
-      web.shown.tell(ruleClicked(question: '9'));
-      await letPageSettle(tester);
-
-      expect(
-        find.descendant(
-          of: newNoteCard,
-          matching: find.bySemanticsLabel('Attach an image'),
-        ),
-        findsOneWidget,
-      );
-    });
   });
-
-  group(
-    "Given P9's element on v2 clicked to note, a screenshot on the clipboard,",
-    () {
-      late FakeBackend backend;
-      late FakePageWeb web;
-
-      setUp(() {
-        backend = answeredOnV2();
-        web = FakePageWeb();
-      });
-
-      Future<void> click(WidgetTester tester) async {
-        await startWithPage(
-          tester,
-          backend,
-          web,
-          overrides: [GivenImages(clipboard: screen).override],
-        );
-        await openPageIn(tester);
-        web.shown.tell(ruleClicked(question: '9'));
-        await letPageSettle(tester);
-      }
-
-      testWidgets(
-        'when The overlay, yes is written, the screenshot pasted with Ctrl+V and Send clicked, '
-        "then P9's thread shows your words, and the screenshot under them.",
-        (tester) async {
-          await click(tester);
-
-          await sendWithPasted(tester, 'The overlay, yes');
-
-          expect(
-            (
-              words: find
-                  .descendant(
-                    of: find.byType(DecisionThread),
-                    matching: find.textContaining('The overlay, yes'),
-                  )
-                  .evaluate()
-                  .length,
-              screen: imageOf(
-                screen,
-                within: find.byType(DecisionThread),
-              ).evaluate().length,
-            ),
-            (words: 1, screen: 1),
-          );
-        },
-      );
-
-      testWidgets(
-        'when The overlay, yes is written, the screenshot pasted with Ctrl+V and Send clicked, '
-        "then the server keeps the screenshot with Design pages' images, and your note on P9's question names it after your words.",
-        (tester) async {
-          await click(tester);
-
-          await sendWithPasted(tester, 'The overlay, yes');
-
-          expect(backend.sentImages, [
-            (
-              PagesPage.chat.id,
-              YourImage(name: 'pasted-1424.png', bytes: screen),
-            ),
-          ]);
-          final (decision, entry) = backend.decided.single;
-          expect(
-            (decision, entry.pin, entry.text, entry.images.length),
-            (PagesPage.p9.id, 'q', 'The overlay, yes [image 1]', 1),
-          );
-        },
-      );
-    },
-  );
 
   testWidgets(
     "Given the composer open on v2's rule, See the overlay written and a screenshot pasted after it, "
     "when P9's element is clicked to note and Send clicked, "
-    "then your note on P9's question carries the words and the screenshot, kept with Design pages' images.",
+    "then your note on P9's element, the page's, carries the words and the screenshot, kept with Design pages' images.",
     (tester) async {
       final backend = answeredOnV2();
       final web = FakePageWeb();
@@ -428,15 +351,15 @@ void main() {
       await tester.pump();
       await pasteWithCtrlV(tester);
 
-      web.shown.tell(ruleClicked(question: '9'));
+      web.shown.tell(p9RuleClicked);
       await letPageSettle(tester);
       await tester.tap(pageSend);
       await letPageSettle(tester);
 
-      final (decision, entry) = backend.decided.single;
+      final (_, entry) = backend.pageNotes.single;
       expect(
-        (decision, entry.text, entry.images.length),
-        (PagesPage.p9.id, 'See the overlay [image 1]', 1),
+        (entry.path, entry.words, entry.images.length),
+        ('#rule-tryit', 'See the overlay [image 1]', 1),
       );
       expect(backend.sentImages, [
         (PagesPage.chat.id, YourImage(name: 'pasted-1424.png', bytes: screen)),
