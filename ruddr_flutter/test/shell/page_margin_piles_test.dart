@@ -203,9 +203,7 @@ Finder topRow(WidgetTester tester) => pileRows.at(
 
 void main() {
   group(
-    'Given v1 given the full-HD window, its threads beside it, twenty-two notes '
-    'on it: twelve on its rules, one every 100 pixels down a page 1,300 '
-    'pixels tall, and ten on the Try it state,',
+    'Given v1 given the full-HD window, its threads beside it, twenty-two notes on it: twelve on its rules, one every 100 pixels down a page 1,300 pixels tall, and ten on the Try it state,',
     () {
       testWidgets('when it shows, '
           'then no card shows cut.', (tester) async {
@@ -233,46 +231,52 @@ void main() {
         expect(cutCards(tester), isEmpty);
       });
 
-      testWidgets('when it shows, '
-          'then a card whose element is below the view stands whole at the '
-          "margin's foot.", (tester) async {
-        await showManyNotes(tester);
+      testWidgets(
+        'when it shows, '
+        "then a card whose element is below the view stands whole at the margin's foot.",
+        (tester) async {
+          await showManyNotes(tester);
 
-        final view = tester.getRect(thePage);
-        final below = [
-          for (var i = 0; i < ruleCount; i++)
-            if (view.top + ruleAt(i).top > view.bottom) i,
-        ];
-        expect([
-          for (final i in below)
-            if (showsWhole(tester, ruleCard(i)) &&
-                tester.getRect(ruleCard(i)).bottom <=
-                    tester.getRect(theMargin).bottom)
-              i,
-        ], isNotEmpty);
-      });
+          final view = tester.getRect(thePage);
+          final below = [
+            for (var i = 0; i < ruleCount; i++)
+              if (view.top + ruleAt(i).top > view.bottom) i,
+          ];
+          expect([
+            for (final i in below)
+              if (showsWhole(tester, ruleCard(i)) &&
+                  tester.getRect(ruleCard(i)).bottom <=
+                      tester.getRect(theMargin).bottom)
+                i,
+          ], isNotEmpty);
+        },
+      );
 
-      testWidgets('when it shows, '
-          "then the row over the top's pile counts the cards out of sight "
-          'above it.', (tester) async {
-        await showManyNotes(tester);
+      testWidgets(
+        'when it shows, '
+        "then the row over the top's pile counts the cards out of sight above it.",
+        (tester) async {
+          await showManyNotes(tester);
 
-        expect(
-          rowSays(tester, top: true),
-          '${outOfSight(tester, above: true)} more',
-        );
-      });
+          expect(
+            rowSays(tester, top: true),
+            '${outOfSight(tester, above: true)} more',
+          );
+        },
+      );
 
-      testWidgets('when it shows, '
-          "then the row under the foot's pile counts the cards out of sight "
-          'below it.', (tester) async {
-        await showManyNotes(tester);
+      testWidgets(
+        'when it shows, '
+        "then the row under the foot's pile counts the cards out of sight below it.",
+        (tester) async {
+          await showManyNotes(tester);
 
-        expect(
-          rowSays(tester, top: false),
-          '${outOfSight(tester, above: false)} more',
-        );
-      });
+          expect(
+            rowSays(tester, top: false),
+            '${outOfSight(tester, above: false)} more',
+          );
+        },
+      );
 
       testWidgets('when a notch turns up over the top\'s pile, '
           'then its row counts the cards out of sight above it.', (
@@ -291,9 +295,9 @@ void main() {
 
       testWidgets(
         "when step 9's card opens on a rest and a notch turns up over it, "
-        'then the pile shows one more of the cards above it.',
+        'then the pile holds as many cards out of sight above it, the page asked to scroll up.',
         (tester) async {
-          await showManyNotes(tester);
+          final web = await showManyNotes(tester);
           await restOn(tester, elsewhereCard(9));
           await letPageSettle(tester);
           final hidden = outOfSight(tester, above: true);
@@ -301,7 +305,14 @@ void main() {
           await turnWheelOver(tester, elsewhereCard(9), -100);
           await letPageSettle(tester);
 
-          expect(outOfSight(tester, above: true), hidden - 1);
+          expect(
+            (
+              hidden: outOfSight(tester, above: true),
+              asked: web.shown.scrolledDown.length,
+              up: web.shown.scrolledDown.lastOrNull?.by.isNegative,
+            ),
+            (hidden: hidden, asked: 1, up: true),
+          );
         },
       );
 
@@ -324,41 +335,45 @@ void main() {
         );
       });
 
-      testWidgets('when the page scrolls 300 pixels down, '
-          "rule 11's card alone in the foot's pile, "
-          "then no row shows under the foot's pile.", (tester) async {
-        final web = await showManyNotes(tester);
+      testWidgets(
+        "when the page scrolls 300 pixels down, rule 11's card alone in the foot's pile, "
+        "then no row shows under the foot's pile.",
+        (tester) async {
+          final web = await showManyNotes(tester);
 
-        await scrollPage(tester, web, 300);
+          await scrollPage(tester, web, 300);
 
-        expect(
-          (
-            whole: showsWhole(tester, ruleCard(11)),
-            row: rowSays(tester, top: false),
-          ),
-          (whole: true, row: null),
-        );
-      });
+          expect(
+            (
+              whole: showsWhole(tester, ruleCard(11)),
+              row: rowSays(tester, top: false),
+            ),
+            (whole: true, row: null),
+          );
+        },
+      );
 
-      testWidgets('when the page scrolls 500 pixels down, '
-          "then rule 3's card, its element above the view, stands whole at "
-          "the margin's top, under the Try it state's cards.", (tester) async {
-        final web = await showManyNotes(tester);
+      testWidgets(
+        'when the page scrolls 500 pixels down, '
+        "then rule 3's card, its element above the view, stands whole at the margin's top, under the Try it state's cards.",
+        (tester) async {
+          final web = await showManyNotes(tester);
 
-        await scrollPage(tester, web, 500);
+          await scrollPage(tester, web, 500);
 
-        expect(
-          (
-            whole: showsWhole(tester, ruleCard(3)),
-            under: [
-              for (var i = 0; i < elsewhereCount; i++)
-                if (showsWhole(tester, elsewhereCard(i)))
-                  tester.getRect(elsewhereCard(i)).bottom,
-            ].every((bottom) => tester.getRect(ruleCard(3)).top >= bottom),
-          ),
-          (whole: true, under: true),
-        );
-      });
+          expect(
+            (
+              whole: showsWhole(tester, ruleCard(3)),
+              under: [
+                for (var i = 0; i < elsewhereCount; i++)
+                  if (showsWhole(tester, elsewhereCard(i)))
+                    tester.getRect(elsewhereCard(i)).bottom,
+              ].every((bottom) => tester.getRect(ruleCard(3)).top >= bottom),
+            ),
+            (whole: true, under: true),
+          );
+        },
+      );
 
       testWidgets('when the page scrolls to its end, '
           "then rule 11's card, the lowest, shows whole.", (tester) async {
@@ -375,32 +390,32 @@ void main() {
 
       testWidgets(
         "when the pointer moves on from step 8's open card to step 9's, "
-        "then step 9's card holds its place in every frame.",
+        "then step 9's card stays under the pointer in every frame as step 8's folds and it opens.",
         (tester) async {
           await showManyNotes(tester);
           final mouse = await restOn(tester, elsewhereCard(8));
           await letPageSettle(tester);
-          final stood = tester.getTopLeft(elsewhereCard(9));
+          final pointer = tester.getCenter(elsewhereCard(9));
 
-          await mouse.moveTo(tester.getCenter(elsewhereCard(9)));
-          final places = await eachFrame(
+          await mouse.moveTo(pointer);
+          final under = await eachFrame(
             tester,
             Motion.cardRest + motionLimit,
-            () => tester.getTopLeft(elsewhereCard(9)),
+            () => tester.getRect(elsewhereCard(9)).contains(pointer),
           );
 
-          expect(places.toSet(), {stood});
+          expect(under.toSet(), {true});
         },
       );
 
       testWidgets(
         "when the pointer leaves step 8's open card for the edge by step 9's, "
-        "then step 9's card stays where step 8's pushed it in every frame.",
+        "then step 9's card goes back to where it stood before step 8's opened.",
         (tester) async {
           await showManyNotes(tester);
+          final stood = tester.getTopLeft(elsewhereCard(9));
           final mouse = await restOn(tester, elsewhereCard(8));
           await letPageSettle(tester);
-          final stood = tester.getTopLeft(elsewhereCard(9));
 
           await mouse.moveTo(
             Offset(
@@ -408,13 +423,9 @@ void main() {
               tester.getCenter(elsewhereCard(9)).dy,
             ),
           );
-          final places = await eachFrame(
-            tester,
-            motionLimit,
-            () => tester.getTopLeft(elsewhereCard(9)),
-          );
+          await letPageSettle(tester);
 
-          expect(places.toSet(), {stood});
+          expect(tester.getTopLeft(elsewhereCard(9)), stood);
         },
       );
 
@@ -435,7 +446,7 @@ void main() {
 
       testWidgets(
         'when the pointer rests on the lowest card level with its element, '
-        'then the card above it stays where it stood as it opens down.',
+        "then it opens mostly up, toward the margin's middle, the card above it sliding up out of its way.",
         (tester) async {
           await showManyNotes(tester);
           final view = tester.getRect(thePage);
@@ -446,18 +457,27 @@ void main() {
                   showsWhole(tester, ruleCard(i - 1)))
                 i,
           ].last;
-          final above = tester.getTopLeft(ruleCard(lowest - 1)).dy;
+          final stood = tester.getRect(ruleCard(lowest));
+          final above = tester.getRect(ruleCard(lowest - 1));
 
           await restOn(tester, ruleCard(lowest));
           await letPageSettle(tester);
 
-          expect(tester.getTopLeft(ruleCard(lowest - 1)).dy, above);
+          final opened = tester.getRect(ruleCard(lowest));
+          expect(
+            (
+              mostlyUp: stood.top - opened.top > opened.bottom - stood.bottom,
+              aside:
+                  tester.getRect(ruleCard(lowest - 1)).bottom <= opened.top &&
+                  tester.getRect(ruleCard(lowest - 1)).top < above.top,
+            ),
+            (mostlyUp: true, aside: true),
+          );
         },
       );
 
       testWidgets(
-        'when the pointer rests on the lowest card level with its element, '
-        "the foot's pile right under it, "
+        "when the pointer rests on the lowest card level with its element, the foot's pile right under it, "
         'then the card stays under the pointer as it opens whole, never going into the pile.',
         (tester) async {
           await showManyNotes(tester);

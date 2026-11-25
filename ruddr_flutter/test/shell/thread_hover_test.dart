@@ -16,13 +16,15 @@ import '../support/threads.dart';
 import 'chat_threads_test.dart' show headingOf, longReply;
 
 // Resting on a chat's threads in the panel (threads.md, *Answered is its
-// line*; threads/p9 B; A110): while the pointer is in the panel, the card
-// under it never moves. A card rested on for Motion.cardRest opens whole
-// where it stands, down, and up only from the margin's foot; the one the
-// pointer leaves folds toward the pointer, the cards past it following it
-// in (L170; thread_fold_test.dart), and the cards glide into their order
-// once the pointer leaves the panel; passing over cards opens none; and
-// nothing is drawn over a card, whose box always shows.
+// line* and *Beside a page, one controller places the cards*; patches/c6):
+// the card the pointer moves onto is anchored where it stands. A card
+// rested on for Motion.cardRest opens whole around the pointer, toward the
+// margin's middle, the others sliding aside; the one the pointer leaves
+// folds back, the others going back toward their places
+// (thread_fold_test.dart), and every card glides to its place once the
+// pointer leaves the panel; passing over cards opens none; a reply that
+// comes in while you read changes no card's height; and nothing is drawn
+// over a card, whose box always shows.
 
 /// Starts on Design pages, on [backend], with its Threads open in the
 /// panel, in a window [size] big, and waits out what that moves.
@@ -77,36 +79,35 @@ void main() {
       expect(lookOf(tester, Threaded.done), ThreadCardLook.whole);
     });
 
-    testWidgets(
-      "when the pointer rests on Done until Clear all's card, "
-      'then it opens where it stands, its offset to the pointer the same in every frame.',
-      (tester) async {
-        await showThreads(tester, Threaded.backend());
-        final mouse = await mouseIn(tester);
-        final card = cardOf(Threaded.done);
-        final line = tester.getSize(card).height;
-        final pointer = tester.getCenter(card);
+    testWidgets("when the pointer rests on Done until Clear all's card, "
+        'then it opens around the pointer, under it in every frame.', (
+      tester,
+    ) async {
+      await showThreads(tester, Threaded.backend());
+      final mouse = await mouseIn(tester);
+      final card = cardOf(Threaded.done);
+      final line = tester.getSize(card).height;
+      final pointer = tester.getCenter(card);
 
-        await mouse.moveTo(pointer);
-        final offsets = await eachFrame(
-          tester,
-          Motion.cardRest + motionLimit,
-          () => tester.getTopLeft(card) - pointer,
-        );
+      await mouse.moveTo(pointer);
+      final under = await eachFrame(
+        tester,
+        Motion.cardRest + motionLimit,
+        () => tester.getRect(card).contains(pointer),
+      );
 
-        expect(
-          (
-            offsets: offsets.toSet().length,
-            opened: tester.getSize(card).height > line,
-          ),
-          (offsets: 1, opened: true),
-        );
-      },
-    );
+      expect(
+        (
+          under: under.every((each) => each),
+          opened: tester.getSize(card).height > line,
+        ),
+        (under: true, opened: true),
+      );
+    });
 
     testWidgets(
       "when the pointer rests on Pause beside the name's card and moves on to Done until Clear all's, "
-      "then Done until Clear all's opens where it stands as the other folds, its offset to the pointer the same in every frame.",
+      "then Done until Clear all's opens around the pointer as the other folds, under it in every frame.",
       (tester) async {
         await showThreads(tester, Threaded.backend());
         final mouse = await mouseIn(tester);
@@ -118,18 +119,18 @@ void main() {
         final pointer = tester.getCenter(card);
 
         await mouse.moveTo(pointer);
-        final offsets = await eachFrame(
+        final under = await eachFrame(
           tester,
           Motion.cardRest + motionLimit,
-          () => tester.getTopLeft(card) - pointer,
+          () => tester.getRect(card).contains(pointer),
         );
 
         expect(
           (
-            offsets: offsets.toSet().length,
+            under: under.every((each) => each),
             opened: tester.getSize(card).height > line,
           ),
-          (offsets: 1, opened: true),
+          (under: true, opened: true),
         );
       },
     );
@@ -317,7 +318,7 @@ void main() {
   testWidgets(
     "Given Design pages' threads in the panel, in a window 620 points tall, a long reply of yours in Pause beside the name, its card at the margin's foot, "
     'when the pointer rests on it and the wheel turns its messages up to their start, '
-    "then its box shows whole, above the panel's own.",
+    "then its card shows whole, above the panel's own box.",
     (tester) async {
       final backend = Threaded.backend();
       backend.writeToThread(Threaded.pause.id, [longReply]);
@@ -332,14 +333,11 @@ void main() {
       }
       await settle(tester);
 
-      final box = find.descendant(
-        of: cardOf(Threaded.pause),
-        matching: find.byType(ThreadBox),
-      );
-      final shown = tester.getRect(box);
+      final card = cardOf(Threaded.pause);
+      final shown = tester.getRect(card);
       expect(
         (
-          whole: uncutOf(tester, box).intersect(shown) == shown,
+          whole: uncutOf(tester, card).intersect(shown) == shown,
           above: shown.bottom <= tester.getTopLeft(newThreadBox).dy,
         ),
         (whole: true, above: true),
@@ -350,7 +348,7 @@ void main() {
   testWidgets(
     'Given Design pages opened again from Sync v2, A context with no window whole in its card, read, in Answered, '
     'when a long reply of yours comes in it, '
-    "then the Settled head stands under the card's foot in every frame.",
+    'then its card keeps its place and its height in every frame.',
     (tester) async {
       final backend = Threaded.backend();
       await startThreaded(tester, backend);
@@ -359,17 +357,17 @@ void main() {
       await settle(tester);
       await showChat(tester, Threaded.chat.id);
       await settle(tester);
+      final stood = tester.getRect(cardOf(Threaded.context));
 
       backend.writeToThread(Threaded.context.id, [longReply]);
       await deliver(tester);
-      final under = await eachFrame(
+      final drawn = await eachFrame(
         tester,
         motionLimit,
-        () =>
-            tester.getTopLeft(headingOf('Settled')).dy >=
-            tester.getBottomLeft(cardOf(Threaded.context)).dy,
+        () => tester.getRect(cardOf(Threaded.context)),
       );
-      expect(under.toSet(), {true});
+
+      expect(drawn.toSet(), {stood});
     },
   );
 
@@ -425,7 +423,7 @@ void main() {
       await deliver(tester);
       await settle(tester);
       final mouse = await mouseIn(tester);
-      final drawn = <({Rect card, Rect settled, ThreadCardLook look})>[];
+      final drawn = <({Rect card, Rect done, ThreadCardLook look})>[];
 
       await mouse.moveTo(tester.getCenter(headOfCard(Threaded.context)));
       drawn.addAll(
@@ -434,7 +432,7 @@ void main() {
           const Duration(seconds: 2),
           () => (
             card: tester.getRect(cardOf(Threaded.context)),
-            settled: tester.getRect(headingOf('Settled')),
+            done: tester.getRect(cardOf(Threaded.done)),
             look: lookOf(tester, Threaded.context),
           ),
         ),

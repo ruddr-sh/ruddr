@@ -133,7 +133,7 @@ void main() {
     );
 
     testWidgets(
-      "when New thread is chosen in its header's ⋯, a title and a message sent from the panel's box, and its agent answers, "
+      "when New thread is chosen in its header's ⋯, a title and a message sent from the panel's box, its agent answers, and Escape folds the thread, "
       'then the thread stands under Waiting on you.',
       (tester) async {
         await startThreaded(tester, backend);
@@ -145,6 +145,8 @@ void main() {
         final started = backend.threadsOf(Threaded.chat.id).single;
         backend.tellThread(answered(started));
         await deliver(tester);
+        await settle(tester);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await settle(tester);
 
         expect(
@@ -369,7 +371,7 @@ void main() {
 
     testWidgets(
       'when its Threads is clicked, '
-      'then the cards stand under Waiting on you, Answered and Settled, in that order.',
+      'then the cards stand under Waiting on you and Answered, in that order, the resolved ones under no head of their own.',
       (tester) async {
         await startThreaded(tester, backend);
 
@@ -380,9 +382,9 @@ void main() {
           tester.getTopLeft(cardOf(Threaded.context)).dy,
           tester.getTopLeft(headingOf('Answered')).dy,
           tester.getTopLeft(cardOf(Threaded.done)).dy,
-          tester.getTopLeft(headingOf('Settled')).dy,
         ];
-        expect(tops, [...tops]..sort());
+        expect(tops, orderedEquals([...tops]..sort()));
+        expect(headingOf('Settled'), findsNothing);
       },
     );
 
@@ -731,7 +733,7 @@ void main() {
 
     testWidgets(
       'when its Threads is clicked and Pause beside the name rested on, '
-      'then it shows whole down to its box, inside the margin.',
+      'then it shows whole with no box, inside the margin.',
       (tester) async {
         await startThreaded(tester, backend);
         await goThrough(tester, PanelKind.threads);
@@ -740,34 +742,45 @@ void main() {
         await settle(tester);
 
         final margin = tester.getRect(find.byType(MarginCards));
-        final box = tester.getRect(
-          find.descendant(
-            of: cardOf(Threaded.pause),
-            matching: find.byType(ThreadBox),
+        final card = tester.getRect(cardOf(Threaded.pause));
+        expect(
+          (
+            look: lookOf(tester, Threaded.pause),
+            boxes: find
+                .descendant(
+                  of: cardOf(Threaded.pause),
+                  matching: find.byType(ThreadBox),
+                )
+                .evaluate()
+                .length,
+            inside: card.top >= margin.top && card.bottom <= margin.bottom,
           ),
+          (look: ThreadCardLook.whole, boxes: 0, inside: true),
         );
-        expect(box.top >= margin.top && box.bottom <= margin.bottom, isTrue);
       },
     );
 
     testWidgets(
       "when A context with no window's line is clicked and its agent resolves it, "
-      "then its card glides down to Settled, on its way midway and there by motion.md's limit.",
+      'then its card stays whole in the panel, the latest under Answered, as a card that moved last.',
       (tester) async {
         await startThreaded(tester, backend);
         await tapThenSettle(tester, lineOf(Threaded.context));
-        final from = tester.getTopLeft(cardOf(Threaded.context)).dy;
 
         backend.tellThread(Threaded.contextResolved);
         await deliver(tester);
-        await tester.pump(midMotion);
-        final midway = tester.getTopLeft(cardOf(Threaded.context)).dy;
-        await tester.pump(motionLimit - midMotion);
-        final atLimit = tester.getTopLeft(cardOf(Threaded.context)).dy;
         await settle(tester);
 
-        expect(midway, inExclusiveRange(from, atLimit));
-        expect(atLimit, tester.getTopLeft(cardOf(Threaded.context)).dy);
+        expect(
+          (
+            look: lookOf(tester, Threaded.context),
+            group: groupOf(tester, Threaded.context),
+            first:
+                tester.getTopLeft(cardOf(Threaded.context)).dy <
+                tester.getTopLeft(cardOf(Threaded.done)).dy,
+          ),
+          (look: ThreadCardLook.whole, group: 'Answered', first: true),
+        );
       },
     );
 

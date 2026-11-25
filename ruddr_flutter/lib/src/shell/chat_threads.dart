@@ -768,22 +768,70 @@ class ThreadsFind extends ConsumerWidget {
   }
 }
 
-/// [threads] by where they stand, those [held] still waiting, the latest
-/// moved first in each.
-Map<Standing, List<ChatThread>> _grouped(
+/// Where the thread you read stood as it opened: its group and its time,
+/// by which it keeps its place ([_grouped]).
+typedef _ReadPlace = ({ChatThreadId id, Standing standing, DateTime movedAt});
+
+/// The place of [focused], the thread you read among [threads], as it
+/// stood when it opened, until it folds: a reply that comes in as you read
+/// changes its dot, never its place (patches/c6, rule 11).
+_ReadPlace? _useReadPlace(
   List<ChatThread> threads,
+  ChatThreadId? focused,
   Set<ChatThreadId> held,
 ) {
+  final place = useRef<_ReadPlace?>(null);
+  if (place.value?.id != focused) {
+    final thread = focused == null
+        ? null
+        : threads.where((each) => each.id == focused).firstOrNull;
+    place.value = thread == null
+        ? null
+        : (
+            id: thread.id,
+            standing: threadStanding(thread, held: held.contains(thread.id)),
+            movedAt: thread.movedAt,
+          );
+  }
+  return place.value;
+}
+
+/// [threads] by where they stand, those [held] still waiting, the latest
+/// moved first in each; the one you read where it stood as it opened
+/// ([reading]), while it's open, or resolved, as it was: resolving it or
+/// opening it again moves it.
+Map<Standing, List<ChatThread>> _grouped(
+  List<ChatThread> threads,
+  Set<ChatThreadId> held, {
+  _ReadPlace? reading,
+}) {
   final groups = <Standing, List<ChatThread>>{};
+  Standing standingOf(ChatThread thread) {
+    final standing = threadStanding(thread, held: held.contains(thread.id));
+    if (reading == null || reading.id != thread.id) return standing;
+    final settles =
+        (standing == Standing.settled) !=
+        (reading.standing == Standing.settled);
+    return settles ? standing : reading.standing;
+  }
+
   for (final thread in threads) {
-    (groups[threadStanding(thread, held: held.contains(thread.id))] ??= []).add(
-      thread,
-    );
+    (groups[standingOf(thread)] ??= []).add(thread);
   }
   for (final group in groups.values) {
-    group.sort((a, b) => b.movedAt.compareTo(a.movedAt));
+    _latestFirst(group, reading);
   }
   return groups;
+}
+
+/// Sorts [threads] the latest moved first, the one you read at the time
+/// it stood at as it opened ([reading]).
+List<ChatThread> _latestFirst(List<ChatThread> threads, _ReadPlace? reading) {
+  DateTime movedAt(ChatThread thread) =>
+      reading != null && reading.id == thread.id
+      ? reading.movedAt
+      : thread.movedAt;
+  return threads..sort((a, b) => movedAt(b).compareTo(movedAt(a)));
 }
 
 /// What a card shows: its line, its first and last messages with its box,
@@ -804,13 +852,16 @@ ThreadCardLook _lookOf(
     : ThreadCardLook.line;
 
 /// A margin of [threads]' cards (the page margin's, L57, L113, L116; the
-/// coordinator's p4): each group under its head, a card each stacked
-/// down from the top, piles at the top and foot when they don't fit, a
-/// card you rest on opening whole where it stands, under the pointer, by
-/// the margin's rule (threads/p9 B; A110);
-/// Settled folded under its row until a click, open while Find looks
-/// ([finding]), as every group of a Find is; a new thread's card from a
-/// message on top, Reply in thread's.
+/// coordinator's p4), with the page margin's card rules (patches/c6): each
+/// group under its head, a card each stacked down from the top, piles at
+/// the top and foot when they don't fit, a card you rest on peeking where
+/// it stands, around the pointer, by the margin's one rule; under its
+/// filter (rule 10), Open, Resolved and All, Open each time it opens: Open
+/// shows Waiting on you and Answered, Resolved the resolved threads with
+/// no group's head, the latest first, and All the resolved ones among
+/// Answered by their time; every thread while Find looks ([finding]), as
+/// All does; a new thread's card from a message on top, Reply in
+/// thread's.
 class _MarginThreads extends HookConsumerWidget {
   const _MarginThreads({
     required this.chat,
@@ -830,14 +881,16 @@ class _MarginThreads extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final rects = useMemoized(() => ValueNotifier<Map<String, Rect>>({}));
     useEffect(() => rects.dispose, [rects]);
-    final settledOpen = useState(false);
+    final filter = useState(ThreadsFilter.open);
     final panel = ref.read(sidePanelProvider.notifier);
     final held = ref.watch(heldWaitingProvider(chat));
-    final groups = _grouped(threads, held);
+    final shown = finding ? ThreadsFilter.all : filter.value;
     final focused = switch (shows) {
       ThreadFocus(:final thread) => thread,
       _ => null,
     };
+    final reading = _useReadPlace(threads, focused, held);
+    final groups = _grouped(threads, held, reading: reading);
     final reply = switch (shows) {
       ThreadReply(:final from) => from,
       _ => null,
@@ -855,6 +908,9 @@ class _MarginThreads extends HookConsumerWidget {
         ),
         focused: thread.id == focused,
         raised: resting && thread.id != focused,
+        // Waiting on you stands open with its box, to answer in place.
+        restsBoxed:
+            _lookOf(thread, whole: false, held: held) == ThreadCardLook.open,
       ),
     );
     final cards = [
@@ -864,8 +920,13 @@ class _MarginThreads extends HookConsumerWidget {
           (_) => ReplyCard(chat: chat, from: reply),
           rests: false,
         ),
-      for (final standing in Standing.values)
-        if (groups[standing] case final group?) ...[
+      for (final (head, group) in _filtered(
+        groups,
+        shown,
+        focused: focused,
+        reading: reading,
+      )) ...[
+        if (head case final standing?)
           MarginCard(
             'group:${standing.name}',
             (_) => ListSection(
@@ -875,41 +936,119 @@ class _MarginThreads extends HookConsumerWidget {
             ),
             rests: false,
           ),
-          if (standing == Standing.settled)
-            MarginCard(
-              'resolved',
-              (_) => ResolvedRow(
-                count: group.length,
-                open: settledOpen.value || finding,
-                onTap: () => settledOpen.value = !settledOpen.value,
-              ),
-              rests: false,
-            ),
-          for (final thread in group)
-            if (standing != Standing.settled ||
-                settledOpen.value ||
-                finding ||
-                thread.id == focused)
-              cardOf(thread),
-        ],
+        for (final thread in group) cardOf(thread),
+      ],
     ];
     final whole = switch ((reply, focused)) {
       (final from?, _) => 'reply:$from',
       (_, final thread?) => 'thread:${thread.value}',
       _ => null,
     };
-    return MarginCards(
-      top: _top,
-      elementOf: (_) => const Rect.fromLTWH(0, _top, 0, 1),
-      levels: _MarginThreads,
-      rects: rects,
-      cards: cards,
-      whole: whole,
-      onTapAround: shows is ThreadList
-          ? null
-          : () => panel.showThreads(const ThreadList()),
+    final palette = Palette.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!finding)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(marginSide, 8, marginSide, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ThreadsFilterTabs(
+                chosen: filter.value,
+                // The thread open folds as you choose a filter that doesn't
+                // show it (rule 10); one that leaves its filter as it's
+                // open, resolved under Open, stays until it folds.
+                onChosen: (chosen) {
+                  final open = threads
+                      .where((thread) => thread.id == focused)
+                      .firstOrNull
+                      ?.open;
+                  if (open != null && !chosen.shows(open: open)) {
+                    panel.showThreads(const ThreadList());
+                  }
+                  filter.value = chosen;
+                },
+              ),
+            ),
+          ),
+        Expanded(
+          child: MarginCards(
+            top: _top,
+            elementOf: (_) => const Rect.fromLTWH(0, _top, 0, 1),
+            levels: _MarginThreads,
+            rects: rects,
+            cards: cards,
+            whole: whole,
+            onTapAround: shows is ThreadList
+                ? null
+                : () => panel.showThreads(const ThreadList()),
+            empty: shown == ThreadsFilter.resolved
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                    child: Text(
+                      'No resolved threads',
+                      style: TextStyle(
+                        fontSize: FontSizes.xs,
+                        height: 1.4,
+                        color: palette.ink3,
+                      ),
+                    ),
+                  )
+                : null,
+          ),
+        ),
+      ],
     );
   }
+}
+
+/// The groups of a chat's threads [filter] shows, each with its head, by
+/// where it stands ([_grouped]): Waiting on you and Answered for the open
+/// ones; the resolved ones alone with no head; or the resolved ones among
+/// Answered by their time, the latest moved first. The thread [focused]
+/// shows wherever it stands, its filter's or not: one resolved as it's
+/// open under Open stays until it folds, and choosing a filter that
+/// doesn't show it folds it first.
+List<(Standing?, List<ChatThread>)> _filtered(
+  Map<Standing, List<ChatThread>> groups,
+  ThreadsFilter filter, {
+  required ChatThreadId? focused,
+  _ReadPlace? reading,
+}) {
+  final waiting = groups[Standing.waiting] ?? const <ChatThread>[];
+  final answered = groups[Standing.answered] ?? const <ChatThread>[];
+  final settled = groups[Standing.settled] ?? const <ChatThread>[];
+  List<ChatThread> latestFirst(Iterable<ChatThread> threads) =>
+      _latestFirst(threads.toList(), reading);
+  final parts = switch (filter) {
+    ThreadsFilter.open => [
+      (Standing.waiting, waiting),
+      (
+        Standing.answered,
+        latestFirst([
+          ...answered,
+          ...settled.where((thread) => thread.id == focused),
+        ]),
+      ),
+    ],
+    ThreadsFilter.resolved => [
+      (
+        null,
+        latestFirst([
+          ...settled,
+          ...[...waiting, ...answered].where((thread) => thread.id == focused),
+        ]),
+      ),
+    ],
+    ThreadsFilter.all => [
+      (Standing.waiting, waiting),
+      (Standing.answered, latestFirst([...answered, ...settled])),
+    ],
+  };
+  return [
+    for (final (head, group) in parts)
+      if (group.isNotEmpty) (head, group),
+  ];
 }
 
 /// [threads]' cards on the phone's screen (design page 11, *Phone*, lane
@@ -933,11 +1072,15 @@ class _PhoneCards extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settledOpen = useState(false);
     final held = ref.watch(heldWaitingProvider(chat));
-    final groups = _grouped(threads, held);
     final focused = switch (shows) {
       ThreadFocus(:final thread) => thread,
       _ => null,
     };
+    final groups = _grouped(
+      threads,
+      held,
+      reading: _useReadPlace(threads, focused, held),
+    );
     return GlideScrollView(
       padding: const EdgeInsets.fromLTRB(marginSide, 2, marginSide, 10),
       child: GlideColumn(
@@ -989,17 +1132,21 @@ class _PhoneCards extends HookConsumerWidget {
 /// whole, every message, who resolved it once resolved, and its box, its
 /// head's Resolve and Open in the panel shown; or its line alone. Its
 /// messages are drawn as a page's notes are ([YourNote], [AgentNote]), what
-/// its turns ran folded as the chat folds a run. A pointer down on it
+/// its turns ran folded as the chat folds a run. A click anywhere on it
 /// shows it whole, focused, ringed while you're in it ([CardGround]), and
-/// on the desktop a click on its head, whole, folds it (L170);
-/// [raised] alone, as the pointer rests on it, it rises over the others.
-/// Showing whole, its replies are read.
+/// on the desktop a click anywhere on it focused folds it, but on its box,
+/// a link or an icon ([CardClicks]; patches/c6, rule 5); [raised] alone,
+/// as the pointer rests on it, it rises over the others. Showing whole,
+/// its replies are read, and while it peeks or shows whole, a reply that
+/// comes in changes its dot, never its height (rule 11).
 ///
 /// In the chat's Threads, focusing it opens it in the side panel. Elsewhere,
 /// as in Files' margin (A118), [onFocus] focuses it and [onUnfocus] lets it
 /// go where it is, with no Open in the panel; [under] stands under its head,
 /// as the lines it's on, and [foot] under its box, as the chat that answers
-/// it.
+/// it. Whole as it peeks, it shows no box until a click opens it
+/// (patches/c6, rule 2), but one that stands open with its box,
+/// [restsBoxed], as Waiting on you does, keeps it to answer in place.
 class ThreadCard extends HookConsumerWidget {
   const ThreadCard({
     super.key,
@@ -1008,6 +1155,7 @@ class ThreadCard extends HookConsumerWidget {
     required this.look,
     required this.focused,
     this.raised = false,
+    this.restsBoxed = false,
     this.onFocus,
     this.onUnfocus,
     this.under,
@@ -1019,6 +1167,7 @@ class ThreadCard extends HookConsumerWidget {
   final ThreadCardLook look;
   final bool focused;
   final bool raised;
+  final bool restsBoxed;
   final VoidCallback? onFocus;
   final VoidCallback? onUnfocus;
   final Widget? under;
@@ -1057,12 +1206,9 @@ class ThreadCard extends HookConsumerWidget {
       panel.openThread(chat, thread.id);
     }
 
-    // On the desktop, a click on its head, whole, outside its title and
-    // icons, folds it to the form it rests in, as Escape does, and it stays
-    // folded under the pointer (L170). A pointer down there doesn't focus
-    // it first.
-    final headDown = useRef(false);
-    final foldsByHead = whole && FormFactor.of(context) != FormFactor.phone;
+    // On the desktop, a click on it focused folds it to the form it rests
+    // in, as Escape does, and it stays folded under the pointer (L170).
+    final folds = FormFactor.of(context) != FormFactor.phone;
     void fold() {
       if (focused) {
         if (onUnfocus case final onUnfocus?) {
@@ -1081,8 +1227,6 @@ class ThreadCard extends HookConsumerWidget {
       look: look,
       actions: whole,
       inPanel: inPanel,
-      onFold: foldsByHead ? fold : null,
-      onFoldDown: () => headDown.value = true,
     );
     final headed = under == null
         ? head
@@ -1103,6 +1247,10 @@ class ThreadCard extends HookConsumerWidget {
         chat: chat,
         thread: thread,
         whole: whole,
+        // Whole as it peeks, it shows no box until a click opens it
+        // (patches/c6, rule 2), as a page note's field waits (L127), but
+        // for one that stands open with it.
+        boxed: !whole || focused || restsBoxed,
         head: headed,
         foot: foot,
         onMore: focus,
@@ -1111,24 +1259,16 @@ class ThreadCard extends HookConsumerWidget {
     return Semantics(
       container: true,
       label: 'Thread ${thread.topic}',
-      child: Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerDown: (_) {
-          if (headDown.value) {
-            headDown.value = false;
-            return;
-          }
-          focus();
-        },
-        child: MouseRegion(
-          cursor: whole ? MouseCursor.defer : SystemMouseCursors.click,
-          child: DefaultTextStyle.merge(
-            style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
-            child: CardGround(
-              focused: focused,
-              raised: raised,
-              child: CardShift(child: shown),
-            ),
+      child: CardClicks(
+        open: focused,
+        onOpen: focus,
+        onFold: folds ? fold : null,
+        child: DefaultTextStyle.merge(
+          style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
+          child: CardGround(
+            focused: focused,
+            raised: raised,
+            child: CardShift(child: shown),
           ),
         ),
       ),
@@ -1139,9 +1279,8 @@ class ThreadCard extends HookConsumerWidget {
 /// A card's head (`.tc-h`): its thread's icon, a check once resolved, its
 /// topic, and how many replies and when, a dot before them while one is
 /// unread; with [actions], Resolve while it is open and, [inPanel], Open in
-/// the panel.
-/// With [onFold], a click on it outside its title and icons folds its card
-/// ([FoldingHead]; L170), a pointer down there telling [onFoldDown].
+/// the panel. Its title renames on a click, and its icons take theirs, never
+/// its card's ([OwnClick]).
 class _CardHead extends ConsumerWidget {
   const _CardHead({
     required this.chat,
@@ -1149,8 +1288,6 @@ class _CardHead extends ConsumerWidget {
     required this.look,
     required this.actions,
     this.inPanel = true,
-    this.onFold,
-    required this.onFoldDown,
   });
 
   final ChatId chat;
@@ -1158,8 +1295,6 @@ class _CardHead extends ConsumerWidget {
   final ThreadCardLook look;
   final bool actions;
   final bool inPanel;
-  final VoidCallback? onFold;
-  final VoidCallback onFoldDown;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1174,10 +1309,12 @@ class _CardHead extends ConsumerWidget {
       child: phone ? button : Tooltip(message: tip, child: button),
     );
     final panel = ref.read(sidePanelProvider.notifier);
+    // Whole on the desktop, read apart from its card, as the part of it a
+    // click folds by.
     return Unselected(
-      child: FoldingHead(
-        onFold: onFold,
-        onDown: onFoldDown,
+      child: Semantics(
+        container: actions && !phone,
+        explicitChildNodes: true,
         child: SizedBox(
           height: 20,
           child: Row(
@@ -1192,6 +1329,7 @@ class _CardHead extends ConsumerWidget {
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: OwnClick(
+                    opens: true,
                     child: ThreadTitle(
                       chat: chat,
                       thread: thread,
@@ -1272,16 +1410,18 @@ Future<void> resolveThread(
 
 /// An open or whole card's messages and box (`.tc` open and `.tc.focus`):
 /// [head], then its messages, the first and the last with N more between
-/// unless [whole], a band saying who resolved it once resolved, the box,
-/// and [foot] under it. Its messages scroll between its head and its box, opening at their
-/// foot and following what comes in there (L69; L171): whole, in the room
-/// the margin gives it; open, in at most half of it.
+/// unless [whole], a band saying who resolved it once resolved, the box
+/// while [boxed], and [foot] under it. Its messages scroll between its head
+/// and its box, opening at their foot and following what comes in there
+/// (L69; L171): whole, in the room the margin gives it; open, in at most
+/// half of it.
 class _CardBody extends HookConsumerWidget {
   const _CardBody({
     super.key,
     required this.chat,
     required this.thread,
     required this.whole,
+    required this.boxed,
     required this.head,
     required this.onMore,
     this.foot,
@@ -1290,6 +1430,7 @@ class _CardBody extends HookConsumerWidget {
   final ChatId chat;
   final ChatThread thread;
   final bool whole;
+  final bool boxed;
   final Widget head;
   final VoidCallback onMore;
   final Widget? foot;
@@ -1334,16 +1475,20 @@ class _CardBody extends HookConsumerWidget {
             // and opens there, the last message's end in sight above the
             // box (threads.md, *A card open whole scrolls to its foot*;
             // L171).
+            // Whole, as you read it, a reply that comes changes its dot,
+            // never its height (patches/c6, rule 11).
             child: FollowsFoot(
               entries: notes.length,
               opensAtFoot: true,
+              holdsHeight: whole,
               child: RestsOnFoot(child: messages),
             ),
           ),
-          DefaultTextStyle.merge(
-            style: TextStyle(color: palette.ink),
-            child: ThreadBox(chat: chat, thread: thread),
-          ),
+          if (boxed)
+            DefaultTextStyle.merge(
+              style: TextStyle(color: palette.ink),
+              child: ThreadBox(chat: chat, thread: thread),
+            ),
           ?foot,
         ],
       ),

@@ -1,0 +1,774 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat_thread.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/thread.dart' show AgentMessage;
+import 'package:ruddr_flutter/src/shell/chat_threads.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart'
+    show PageList, PageNoteShows, ThreadList;
+import 'package:ruddr_flutter/src/theme/motion.dart';
+import 'package:ruddr_flutter/src/widgets/follows_foot.dart';
+
+import '../support/app.dart' show deliver, mouseIn, turnWheel;
+import '../support/motion.dart';
+import '../support/page_fixtures.dart';
+import '../support/pages.dart';
+import '../support/system.dart' show setReducedMotion;
+import '../support/thread_fixtures.dart';
+import '../support/threads.dart' hide lineOf;
+import 'chat_threads_test.dart' show headingOf;
+import 'page_margin_test.dart'
+    show endsBeside, lineOf, n1Card, n4Card, onScreen;
+import 'page_one_margin_test.dart'
+    show marginBackend, marginWeb, n1At, n4At, resolvedBackend, resolvedTab;
+import 'thread_fold_test.dart' show longN4Reply, n4Head;
+import 'thread_hover_test.dart' show showThreads;
+
+// Beside a page, one controller places the cards (threads.md; patches/c6,
+// area 8), and the chat's Threads panel shares its card rules: the card
+// the pointer moves onto stays where it stands, and a card that moves
+// under a still pointer isn't rested on; a click anywhere on a card opens
+// it, and anywhere on it open folds it, but in its box, which takes its
+// own; Escape folds it too; a peek shows no box; opening it scrolls the
+// page to its element, gliding but under reduced motion, and a rest never
+// does; its link to its element shows as it peeks; cards keep their
+// elements' order as one opens; the wheel, or a touchpad, over a thread
+// taller than its room scrolls it alone, over its head too, never the
+// page; Resolved is a filter at the margin's head, and choosing one that
+// doesn't show the thread open folds it; and a reply that comes in while
+// you read changes no card's height or place.
+
+/// Clicks the mouse at [at], once it's there, and lets what that moves
+/// end.
+Future<void> clickAt(WidgetTester tester, TestGesture mouse, Offset at) async {
+  await mouse.moveTo(at);
+  await mouse.down(at);
+  await mouse.up();
+  await letPageSettle(tester);
+}
+
+/// n4's agent's reply as it comes in, after the one it had.
+final n4Answer = PageEntry(
+  kind: PageEntryKind.reply,
+  at: DateTime(2026, 11, 6, 14, 30),
+  id: 'n7',
+  note: 'n4',
+  words: 'And the phone shows it under the sheet.',
+);
+
+/// The margin's filter's All.
+Finder get allTab => inMargin(find.text('All'));
+
+/// The chat's Threads panel's filter's [label].
+Finder panelTab(String label) =>
+    find.descendant(of: find.byType(ChatThreads), matching: find.text(label));
+
+void main() {
+  group(
+    'Given v1 given the window, its threads beside it, P9 and P10 open on it, P10 at the Try it state, and your two open notes, n1 pushed down under P9,',
+    () {
+      late FakeBackend backend;
+      late FakePageWeb web;
+
+      setUp(() {
+        backend = marginBackend();
+        web = marginWeb();
+      });
+
+      Future<void> show(WidgetTester tester) async {
+        await startWithPage(tester, backend, web);
+        await openPageExpanded(tester);
+        await openThreads(tester);
+      }
+
+      testWidgets(
+        "when n1's card is clicked and the page scrolls as it's asked, "
+        "then n1's element stands level with its card, which stayed where it opened.",
+        (tester) async {
+          await show(tester);
+          final mouse = await mouseIn(tester);
+          await clickAt(tester, mouse, tester.getCenter(n1Card));
+          final opened = tester.getTopLeft(n1Card).dy;
+
+          web.shown.scrollBy(web.shown.scrolledDown.single.by);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              card: tester.getTopLeft(n1Card).dy,
+              element: onScreen(tester, web.shown.notePlaces['n1']!).top,
+            ),
+            (card: opened, element: opened),
+          );
+        },
+      );
+
+      testWidgets("when the pointer rests on n1's card, "
+          'then the page is asked to scroll nowhere.', (tester) async {
+        await show(tester);
+
+        await restOn(tester, n1Card);
+        await letPageSettle(tester);
+
+        expect(web.shown.scrolledDown, isEmpty);
+      });
+
+      testWidgets("when the pointer rests on n1's card, "
+          'then a line goes from it to its element.', (tester) async {
+        await show(tester);
+
+        await restOn(tester, n1Card);
+        await letPageSettle(tester);
+
+        expect(lineOf(tester)?.end, endsBeside(onScreen(tester, n1At)));
+      });
+
+      testWidgets(
+        "when the pointer stands still under n1's card and the page scrolls it there, twice a rest's time, "
+        "then n1's card stays at its line.",
+        (tester) async {
+          await show(tester);
+          final mouse = await mouseIn(tester);
+          final below = tester.getBottomLeft(n1Card) + const Offset(40, 40);
+          await mouse.moveTo(below);
+          await tester.pump();
+          final line = tester.getSize(n1Card).height;
+
+          web.shown.scrollBy(-60);
+          await tester.pump();
+          await tester.pump(Motion.cardRest * 2);
+          await settle(tester);
+
+          expect(
+            (
+              under: tester.getRect(n1Card).contains(below),
+              tall: tester.getSize(n1Card).height,
+            ),
+            (under: true, tall: line),
+          );
+        },
+      );
+
+      testWidgets(
+        "when the page scrolls n1's card under the still pointer and the pointer then moves on it, "
+        "then n1's card opens.",
+        (tester) async {
+          await show(tester);
+          final mouse = await mouseIn(tester);
+          final below = tester.getBottomLeft(n1Card) + const Offset(40, 40);
+          await mouse.moveTo(below);
+          await tester.pump();
+          final line = tester.getSize(n1Card).height;
+          web.shown.scrollBy(-60);
+          await tester.pump();
+          await tester.pump(Motion.cardRest * 2);
+          await settle(tester);
+
+          await mouse.moveTo(below + const Offset(4, 0));
+          await tester.pump(Motion.cardRest);
+          await settle(tester);
+
+          expect(tester.getSize(n1Card).height, greaterThan(line));
+        },
+      );
+
+      testWidgets(
+        "when n4's card is clicked and then its reply's words, a double click's time later, "
+        'then it folds to its line, the margin at its threads.',
+        (tester) async {
+          await show(tester);
+          final mouse = await mouseIn(tester);
+          await clickAt(tester, mouse, tester.getCenter(n4Card));
+          final line = tester.getSize(n4Card).height;
+          await tester.pump(kDoubleTapTimeout);
+          final words = find
+              .descendant(
+                of: n4Card,
+                matching: find.textContaining(
+                  'who opened it',
+                  findRichText: true,
+                ),
+              )
+              .first;
+
+          await clickAt(tester, mouse, tester.getCenter(words));
+          await tester.pump(kDoubleTapTimeout);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              shows: panelOf(tester).pageShows,
+              tall: tester.getSize(n4Card).height < line,
+            ),
+            (shows: const PageList(), tall: true),
+          );
+        },
+      );
+
+      testWidgets("when n4's card is clicked and then its field, "
+          'then it stays open, its thread showing.', (tester) async {
+        await show(tester);
+        final mouse = await mouseIn(tester);
+        await clickAt(tester, mouse, tester.getCenter(n4Card));
+        await tester.pump(kDoubleTapTimeout);
+
+        await clickAt(
+          tester,
+          mouse,
+          tester.getCenter(
+            find.descendant(of: n4Card, matching: find.byType(EditableText)),
+          ),
+        );
+        await tester.pump(kDoubleTapTimeout);
+        await letPageSettle(tester);
+
+        expect(panelOf(tester).pageShows, PageNoteShows('n4'));
+      });
+
+      testWidgets("when n4's card is clicked and then n1's, "
+          "then n1's opens as n4's folds, one thread open at the most.", (
+        tester,
+      ) async {
+        await show(tester);
+        final mouse = await mouseIn(tester);
+        await clickAt(tester, mouse, tester.getCenter(n4Card));
+        await tester.pump(kDoubleTapTimeout);
+
+        await clickAt(tester, mouse, tester.getCenter(n1Card));
+
+        expect(panelOf(tester).pageShows, PageNoteShows('n1'));
+      });
+
+      testWidgets(
+        "when n4's card is clicked and the margin's Resolved is then chosen, "
+        "then n4's card leaves the margin, no thread open.",
+        (tester) async {
+          await show(tester);
+          await tester.tap(n4Card);
+          await letPageSettle(tester);
+
+          await tester.tap(resolvedTab);
+          await letPageSettle(tester);
+
+          expect(
+            (cards: n4Card.evaluate().length, shows: panelOf(tester).pageShows),
+            (cards: 0, shows: const PageList()),
+          );
+        },
+      );
+
+      testWidgets(
+        "when n4's card is clicked, a reply typed in its box, and the page scrolled past both notes' elements, "
+        "then n1's card piles under n4's, in their elements' order.",
+        (tester) async {
+          await show(tester);
+          await tester.tap(n4Card);
+          await letPageSettle(tester);
+          await tester.enterText(
+            find.descendant(of: n4Card, matching: find.byType(EditableText)),
+            'I will check this.',
+          );
+          await letPageSettle(tester);
+
+          web.shown.scrollBy(web.shown.notePlaces['n1']!.bottom);
+          await letPageSettle(tester);
+
+          expect(
+            tester.getTopLeft(n1Card).dy,
+            greaterThanOrEqualTo(tester.getBottomLeft(n4Card).dy),
+          );
+        },
+      );
+
+      testWidgets(
+        "when n4's card is clicked, a draft of 16 lines typed in its box, and the wheel turned over its head, "
+        'then the page is asked to scroll once more.',
+        (tester) async {
+          await show(tester);
+          await tester.tap(n4Card);
+          await letPageSettle(tester);
+          await tester.enterText(
+            find.descendant(of: n4Card, matching: find.byType(EditableText)),
+            [
+              for (var line = 1; line <= 16; line++) 'Draft line $line',
+            ].join('\n'),
+          );
+          await letPageSettle(tester);
+          final asked = web.shown.scrolledDown.length;
+
+          await turnWheel(tester, tester.getCenter(n4Head), -120);
+          await letPageSettle(tester);
+
+          expect(web.shown.scrolledDown.length - asked, 1);
+        },
+      );
+
+      testWidgets("when the margin's Resolved is chosen, "
+          'then it says it has no resolved threads.', (tester) async {
+        await show(tester);
+
+        await tester.tap(resolvedTab);
+        await letPageSettle(tester);
+
+        expect(inMargin(find.text('No resolved threads')), findsOneWidget);
+      });
+
+      testWidgets(
+        "when n4's card is clicked whole and its agent's reply comes in, "
+        'then its card keeps its height in every frame.',
+        (tester) async {
+          await show(tester);
+          await tester.tap(n4Card);
+          await letPageSettle(tester);
+          final tall = tester.getSize(n4Card).height;
+
+          backend.tellPage(
+            PagesPage.id,
+            AgentPageView(
+              page: PagesPage.id,
+              version: 1,
+              file: PagesPage.file,
+              thread: [
+                PagesPage.note,
+                PagesPage.reply,
+                PagesPage.addIt,
+                PagesPage.n4,
+                PagesPage.n4Reply,
+                n4Answer,
+              ],
+            ),
+          );
+          await deliver(tester);
+          final heights = await eachFrame(
+            tester,
+            motionLimit,
+            () => tester.getSize(n4Card).height,
+          );
+
+          expect(heights.toSet(), {tall});
+        },
+      );
+    },
+  );
+
+  group(
+    "Given v1 given the window, its threads beside it, and n4's card clicked whole, its thread taller than its card, at its foot,",
+    () {
+      late FakePageWeb web;
+
+      setUp(() => web = marginWeb());
+
+      Future<void> show(WidgetTester tester) async {
+        await startWithPage(tester, marginBackend(also: [longN4Reply]), web);
+        await openPageExpanded(tester);
+        await openThreads(tester);
+        await tester.tap(n4Card);
+        await letPageSettle(tester);
+      }
+
+      testWidgets(
+        'when the wheel turns its thread back up past its start, '
+        'then its thread stands at its start, and the page is asked to scroll no more.',
+        (tester) async {
+          await show(tester);
+          final asked = web.shown.scrolledDown.length;
+
+          for (var notch = 0; notch < 12; notch++) {
+            await turnWheel(tester, tester.getCenter(n4Card), -200);
+          }
+          await settle(tester);
+
+          final thread = n4Thread(tester).position;
+          expect(
+            (
+              atStart: thread.pixels == thread.minScrollExtent,
+              pageScrolls: web.shown.scrolledDown.length - asked,
+            ),
+            (atStart: true, pageScrolls: 0),
+          );
+        },
+      );
+
+      testWidgets('when the wheel turns back up over its head, '
+          'then its thread scrolls up from its foot.', (tester) async {
+        await show(tester);
+        final thread = n4Thread(tester).position;
+        final atFoot = thread.pixels;
+
+        await turnWheel(tester, tester.getCenter(n4Head), -200);
+        await settle(tester);
+
+        expect(thread.pixels, lessThan(atFoot));
+      });
+
+      testWidgets('when two fingers pan down a touchpad over its head, '
+          'then its thread scrolls up from its foot.', (tester) async {
+        await show(tester);
+        final thread = n4Thread(tester).position;
+        final atFoot = thread.pixels;
+        final fingers = await tester.createGesture(
+          kind: PointerDeviceKind.trackpad,
+        );
+        final head = tester.getCenter(n4Head);
+
+        await fingers.panZoomStart(head);
+        await fingers.panZoomUpdate(head, pan: const Offset(0, 120));
+        await fingers.panZoomEnd();
+        await settle(tester);
+
+        expect(thread.pixels, lessThan(atFoot));
+      });
+    },
+  );
+
+  group(
+    "Given v1 given the window, its threads beside it, n4's thread longer than its card, and n4's element by the margin's foot, under n1's,",
+    () {
+      late FakePageWeb web;
+
+      setUp(
+        () => web = marginWeb()
+          ..notePlaces['n1'] = const Rect.fromLTWH(98, 215, 592, 22)
+          ..notePlaces['n4'] = const Rect.fromLTWH(98, 500, 592, 22),
+      );
+
+      Future<void> show(WidgetTester tester) async {
+        await startWithPage(tester, marginBackend(also: [longN4Reply]), web);
+        await openPageExpanded(tester);
+        await openThreads(tester);
+      }
+
+      testWidgets("when n4's card is clicked, "
+          "then n1's card stands above n4's, in their elements' order.", (
+        tester,
+      ) async {
+        await show(tester);
+
+        await tester.tap(n4Card);
+        await letPageSettle(tester);
+
+        expect(
+          tester.getBottomLeft(n1Card).dy,
+          lessThan(tester.getTopLeft(n4Card).dy),
+        );
+      });
+
+      testWidgets(
+        "when n4's card is clicked as the pointer comes on it, before it peeks, and the page scrolls as it's asked, "
+        "then n4's element stands level with its card, grown whole.",
+        (tester) async {
+          await show(tester);
+          final mouse = await mouseIn(tester);
+          await clickAt(tester, mouse, tester.getCenter(n4Card));
+
+          for (final (:by, glides: _) in [...web.shown.scrolledDown]) {
+            web.shown.scrollBy(by);
+          }
+          await letPageSettle(tester);
+
+          expect(
+            tester.getTopLeft(n4Card).dy,
+            onScreen(tester, web.shown.notePlaces['n4']!).top,
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given v1 given the window, its threads beside it, your two open notes, n1 pushed down under P9, and the system's animations off, "
+    "when n1's card is clicked, "
+    'then the page is asked to scroll to n1 at once, with no glide.',
+    (tester) async {
+      setReducedMotion(tester);
+      final web = marginWeb();
+      await startWithPage(tester, marginBackend(), web);
+      await openPageExpanded(tester);
+      await openThreads(tester);
+      final mouse = await mouseIn(tester);
+
+      await clickAt(tester, mouse, tester.getCenter(n1Card));
+
+      expect(
+        [
+          for (final (:by, :glides) in web.shown.scrolledDown)
+            (down: by != 0, glides: glides),
+        ],
+        [(down: true, glides: false)],
+      );
+    },
+  );
+
+  testWidgets(
+    'Given v1 given the window, its threads beside it, n4 open on it and n1 resolved, '
+    "when the margin's All is chosen, "
+    "then n4's card stands level with its element, and n1's, resolved, under it in page order.",
+    (tester) async {
+      await startWithPage(tester, resolvedBackend(), marginWeb());
+      await openPageExpanded(tester);
+      await openThreads(tester);
+
+      await tester.tap(allTab);
+      await letPageSettle(tester);
+
+      expect(
+        (
+          n4: tester.getTopLeft(n4Card).dy,
+          n1Under:
+              tester.getTopLeft(n1Card).dy > tester.getBottomLeft(n4Card).dy,
+        ),
+        (n4: onScreen(tester, n4At).top, n1Under: true),
+      );
+    },
+  );
+
+  group("Given Design pages' threads in the panel, on the desktop,", () {
+    testWidgets(
+      'when its Resolved is chosen, '
+      'then its four resolved threads stand under no head, the latest first.',
+      (tester) async {
+        await showThreads(tester, Threaded.backend());
+
+        await tester.tap(panelTab('Resolved'));
+        await settle(tester);
+
+        final tops = [
+          for (final thread in Threaded.resolved.reversed)
+            tester.getTopLeft(cardOf(thread)).dy,
+        ];
+        expect(tops, orderedEquals([...tops]..sort()));
+        expect(headingOf('Answered'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'when its All is chosen, '
+      'then its resolved threads stand under Answered, by their time, after Pause beside the name.',
+      (tester) async {
+        await showThreads(tester, Threaded.backend());
+
+        await tester.tap(panelTab('All'));
+        await settle(tester);
+
+        final tops = [
+          tester.getTopLeft(headingOf('Answered')).dy,
+          tester.getTopLeft(cardOf(Threaded.pause)).dy,
+          for (final thread in Threaded.resolved.reversed)
+            tester.getTopLeft(cardOf(thread)).dy,
+        ];
+        expect(tops, orderedEquals([...tops]..sort()));
+      },
+    );
+
+    testWidgets(
+      "when A context with no window's card is clicked and then its first message's words, a double click's time later, "
+      'then it folds, unfocused.',
+      (tester) async {
+        await showThreads(tester, Threaded.backend());
+        final mouse = await mouseIn(tester);
+        await clickAt(
+          tester,
+          mouse,
+          tester.getCenter(cardOf(Threaded.context)),
+        );
+        await tester.pump(kDoubleTapTimeout);
+        final words = find
+            .descendant(
+              of: cardOf(Threaded.context),
+              matching: find.text('Good. And the phone?', findRichText: true),
+            )
+            .first;
+
+        await clickAt(tester, mouse, tester.getCenter(words));
+        await tester.pump(kDoubleTapTimeout);
+        await settle(tester);
+
+        expect(
+          (
+            shows: panelOf(tester).threadShows,
+            look: lookOf(tester, Threaded.context),
+          ),
+          (shows: const ThreadList(), look: ThreadCardLook.open),
+        );
+      },
+    );
+
+    testWidgets(
+      "when A context with no window's card is clicked and then its box, "
+      'then it stays whole, focused.',
+      (tester) async {
+        await showThreads(tester, Threaded.backend());
+        final mouse = await mouseIn(tester);
+        await clickAt(
+          tester,
+          mouse,
+          tester.getCenter(cardOf(Threaded.context)),
+        );
+        await tester.pump(kDoubleTapTimeout);
+
+        await clickAt(
+          tester,
+          mouse,
+          tester.getCenter(
+            find.descendant(
+              of: cardOf(Threaded.context),
+              matching: find.byType(ThreadBox),
+            ),
+          ),
+        );
+        await tester.pump(kDoubleTapTimeout);
+        await settle(tester);
+
+        expect(lookOf(tester, Threaded.context), ThreadCardLook.whole);
+      },
+    );
+
+    testWidgets("when A context with no window's box is tapped, "
+        'then its card stays open at its first and last messages, not whole.', (
+      tester,
+    ) async {
+      await showThreads(tester, Threaded.backend());
+
+      await tester.tap(
+        find.descendant(
+          of: cardOf(Threaded.context),
+          matching: find.byType(EditableText),
+        ),
+      );
+      await settle(tester);
+
+      expect(lookOf(tester, Threaded.context), ThreadCardLook.open);
+    });
+
+    testWidgets(
+      "when A context with no window's box is clicked, a reply typed there, and the pointer rests on it, "
+      'then its box stays, the keyboard in it with the reply.',
+      (tester) async {
+        await showThreads(tester, Threaded.backend());
+        final box = find.descendant(
+          of: cardOf(Threaded.context),
+          matching: find.byType(EditableText),
+        );
+        final mouse = await mouseIn(tester);
+        await clickAt(tester, mouse, tester.getCenter(box));
+
+        tester.testTextInput.enterText('I can check this next.');
+        await tester.pump(Motion.cardRest);
+        await settle(tester);
+
+        final editor = tester.widget<EditableText>(box);
+        expect(
+          (focus: editor.focusNode.hasFocus, reply: editor.controller.text),
+          (focus: true, reply: 'I can check this next.'),
+        );
+      },
+    );
+
+    testWidgets("when the pointer rests on Done until Clear all's card, "
+        'then it peeks with no box.', (tester) async {
+      await showThreads(tester, Threaded.backend());
+
+      await restOn(tester, cardOf(Threaded.done));
+
+      expect(
+        (
+          look: lookOf(tester, Threaded.done),
+          boxes: find
+              .descendant(
+                of: cardOf(Threaded.done),
+                matching: find.byType(ThreadBox),
+              )
+              .evaluate()
+              .length,
+        ),
+        (look: ThreadCardLook.whole, boxes: 0),
+      );
+    });
+
+    testWidgets(
+      "when the pointer rests on Done until Clear all's card, it's clicked there, and Escape is then pressed, "
+      'then it folds to its line.',
+      (tester) async {
+        await showThreads(tester, Threaded.backend());
+        final mouse = await restOn(tester, cardOf(Threaded.done));
+        await clickAt(tester, mouse, tester.getCenter(cardOf(Threaded.done)));
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await settle(tester);
+
+        expect(lookOf(tester, Threaded.done), ThreadCardLook.line);
+      },
+    );
+
+    testWidgets(
+      "when A context with no window's card is clicked and the panel's Resolved is then chosen, "
+      'then its card leaves the panel, no thread open.',
+      (tester) async {
+        await showThreads(tester, Threaded.backend());
+        await tapThenSettle(tester, cardOf(Threaded.context));
+
+        await tester.tap(panelTab('Resolved'));
+        await settle(tester);
+
+        expect(
+          (
+            cards: cardOf(Threaded.context).evaluate().length,
+            shows: panelOf(tester).threadShows,
+          ),
+          (cards: 0, shows: const ThreadList()),
+        );
+      },
+    );
+
+    testWidgets(
+      "when Pause beside the name's card is clicked and its agent's reply comes in, its latest of all, "
+      'then its card stays where it opened.',
+      (tester) async {
+        final backend = Threaded.backend();
+        await showThreads(tester, backend);
+        final card = cardOf(Threaded.pause);
+        await tapThenSettle(tester, card);
+        final opened = tester.getTopLeft(card);
+        final replyAt = Threaded.at(15, 55);
+        final pause = Threaded.pause;
+
+        backend
+          ..writeToThread(pause.id, [
+            AgentMessage(id: 'pause-ready', at: replyAt, text: 'It is ready.'),
+          ])
+          ..tellThread(
+            ChatThread(
+              id: pause.id,
+              chat: pause.chat,
+              number: pause.number,
+              topic: pause.topic,
+              openedAt: pause.openedAt,
+              fromItem: pause.fromItem,
+              fromAt: pause.fromAt,
+              replies: pause.replies + 1,
+              lastAt: replyAt,
+              yoursIn: true,
+              lastByAgent: true,
+              agentAt: replyAt,
+              readAt: pause.readAt,
+            ),
+          );
+        await deliver(tester);
+        await settle(tester);
+
+        expect(tester.getTopLeft(card), opened);
+      },
+    );
+  });
+}
+
+/// The scroll of n4's thread in its card.
+ScrollableState n4Thread(WidgetTester tester) => tester.state(
+  find.descendant(
+    of: find.descendant(of: n4Card, matching: find.byType(FollowsFoot)),
+    matching: find.byType(Scrollable),
+  ),
+);

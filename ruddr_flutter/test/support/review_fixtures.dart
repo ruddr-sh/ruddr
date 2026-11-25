@@ -691,12 +691,14 @@ abstract final class LongReview {
     );
   }
 
-  /// A backend with [review]'s files as they stand at their ends, and the
-  /// review's [definitions].
+  /// A backend with [review]'s files as they stand at their ends, the
+  /// review's [definitions], and its page's [view].
   static FakeBackend backend({
     Map<ReviewPosition, List<ReviewDefinition>>? definitions,
+    AgentPageView? view,
   }) => ReviewPage.backend(
     review: review(),
+    view: view,
     definitions: definitions,
     files: {
       (ReviewPage.id, longPicker, CodeSide.head): pickerAtHead,

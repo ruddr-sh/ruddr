@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import 'popover.dart';
@@ -12,15 +13,22 @@ import 'wheel_glide.dart';
 /// stays where you are. What settles in as it opens, before anything came
 /// in, leaves it at its top, where it opened. In a phone's sheet that
 /// pulls up, it hands the sheet its pulls as the sheet's list does
-/// ([SheetPulls]; A96).
+/// ([SheetPulls]; A96). With [holdsHeight], as a margin's card you read
+/// does, what comes in once it stands changes nothing of its height: it
+/// comes under its scroll, which follows it only at the foot (patches/c6,
+/// rule 11).
 class FollowsFoot extends StatefulWidget {
   const FollowsFoot({
     super.key,
     required this.entries,
     this.padding,
     this.opensAtFoot = false,
+    this.holdsHeight = false,
     required this.child,
   });
+
+  /// Whether, once something comes in, it keeps the height it stood at.
+  final bool holdsHeight;
 
   /// How many entries its thread holds. Once that changes, it follows its
   /// foot from a view the thread doesn't fill yet too, as what came in
@@ -41,6 +49,11 @@ class FollowsFoot extends StatefulWidget {
 class _FollowsFootState extends State<FollowsFoot> {
   /// Whether something came in since it opened.
   var _cameIn = false;
+
+  /// How tall it stood as it last laid out, and the height it holds once
+  /// something came in, [FollowsFoot.holdsHeight].
+  double? _stood;
+  double? _held;
 
   late final _physics = _FootPhysics(() => _cameIn);
 
@@ -65,7 +78,18 @@ class _FollowsFootState extends State<FollowsFoot> {
   @override
   void didUpdateWidget(FollowsFoot oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.entries != oldWidget.entries) _cameIn = true;
+    if (widget.entries != oldWidget.entries) {
+      _cameIn = true;
+      // Only what comes in once it holds and shows something, never what
+      // it shows as it begins to, nor its first entries coming.
+      if (widget.holdsHeight &&
+          oldWidget.holdsHeight &&
+          oldWidget.entries > 0 &&
+          (_stood ?? 0) > 0) {
+        _held ??= _stood;
+      }
+    }
+    if (!widget.holdsHeight) _held = null;
   }
 
   @override
@@ -75,13 +99,76 @@ class _FollowsFootState extends State<FollowsFoot> {
   }
 
   @override
-  Widget build(BuildContext context) => GlideScrollView(
-    controller: _scroll,
-    physics: _physics,
-    padding: widget.padding,
-    opensAtEnd: widget.opensAtFoot,
-    child: widget.child,
+  Widget build(BuildContext context) => _HeldHeight(
+    held: _held,
+    onLaid: (height) => _stood = height,
+    child: GlideScrollView(
+      controller: _scroll,
+      physics: _physics,
+      padding: widget.padding,
+      opensAtEnd: widget.opensAtFoot,
+      child: widget.child,
+    ),
   );
+}
+
+/// [child], at most [held] tall when given, telling how tall it was laid
+/// out each time, [onLaid].
+class _HeldHeight extends SingleChildRenderObjectWidget {
+  const _HeldHeight({
+    required this.held,
+    required this.onLaid,
+    required super.child,
+  });
+
+  final double? held;
+  final ValueChanged<double> onLaid;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderHeldHeight(held, onLaid);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderHeldHeight renderObject,
+  ) {
+    renderObject
+      ..held = held
+      ..onLaid = onLaid;
+  }
+}
+
+class _RenderHeldHeight extends RenderProxyBox {
+  _RenderHeldHeight(this._held, this.onLaid);
+
+  double? _held;
+  set held(double? held) {
+    if (held == _held) return;
+    _held = held;
+    markNeedsLayout();
+  }
+
+  ValueChanged<double> onLaid;
+
+  @override
+  void performLayout() {
+    final held = _held;
+    final child = this.child!;
+    child.layout(
+      held == null
+          ? constraints
+          : constraints.copyWith(
+              maxHeight: math.max(
+                constraints.minHeight,
+                math.min(constraints.maxHeight, held),
+              ),
+            ),
+      parentUsesSize: true,
+    );
+    size = constraints.constrain(child.size);
+    onLaid(size.height);
+  }
 }
 
 /// The platform's scrolling, which, at the foot as what's in the view or the

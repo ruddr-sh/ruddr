@@ -1720,6 +1720,7 @@ class _FilesMargin extends ConsumerWidget {
                   : ThreadCardLook.line,
               focused: thread.id == focused,
               raised: resting && thread.id != focused,
+              restsBoxed: thread.open,
               onFocus: () => places.focus(thread.id),
               onUnfocus: () => places.focus(null),
               under: FilesOnLines(path: path, lines: thread.lines),

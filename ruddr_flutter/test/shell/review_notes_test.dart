@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 
 import '../support/calls.dart' show containerOf;
+import '../support/motion.dart' show settle;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
@@ -400,9 +401,12 @@ void main() {
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
 
+      // A rest begins as the pointer moves onto the card (patches/c6,
+      // rule 4).
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
-      await mouse.addPointer(location: tester.getCenter(n1Card));
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(n1Card));
       await tester.pump();
       await letPageSettle(tester);
 
@@ -425,6 +429,83 @@ void main() {
       );
     });
   });
+
+  group(
+    "Given the review given the window on the long list, its code scrolled down 200, your notes on its lines 20 to 21 and on its line 21, the second's card pushed down under the first's,",
+    () {
+      late FakeBackend backend;
+
+      /// Your note on the long list's [lines], from its [first] line.
+      PageEntry listNote(String id, String lines, int first, int last) =>
+          PageEntry(
+            kind: PageEntryKind.note,
+            at: DateTime(2026, 11, 6, 13, 58),
+            id: id,
+            note: id,
+            words: 'Is $lines right?',
+            path: '${LongReview.longList}:$lines',
+            text: [
+              for (var n = first; n <= last; n++) LongReview.listLine(n),
+            ].join('\n'),
+            address: ReviewPage.second,
+          );
+
+      setUp(
+        () => backend = LongReview.backend(
+          view: ReviewPage.viewOf([
+            listNote('n1', '20-21', 20, 21),
+            listNote('n5', '21', 21, 21),
+          ]),
+        ),
+      );
+
+      testWidgets(
+        "when the second's card is clicked, "
+        'then the code scrolls its line 21 level with its card, which stayed where it opened.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await tester.tap(inReviewList(find.text('long_list.dart')));
+          await letPageSettle(tester);
+          tester
+              .widgetList<Scrollable>(
+                find.descendant(
+                  of: reviewCode,
+                  matching: find.byType(Scrollable),
+                ),
+              )
+              .firstWhere((each) => each.axisDirection == AxisDirection.down)
+              .controller!
+              .jumpTo(200);
+          await letPageSettle(tester);
+          final card = inReview(
+            find.bySemanticsLabel(RegExp('^Your note on long_list.dart 21')),
+          );
+          final mouse = await tester.createGesture(
+            kind: PointerDeviceKind.mouse,
+          );
+          addTearDown(mouse.removePointer);
+          await mouse.addPointer(location: Offset.zero);
+          await mouse.moveTo(tester.getCenter(card));
+          await tester.pump();
+          final stood = tester.getTopLeft(card).dy;
+
+          await mouse.down(tester.getCenter(card));
+          await mouse.up();
+          await letPageSettle(tester);
+          await settle(tester);
+
+          expect(
+            (
+              card: tester.getTopLeft(card).dy,
+              line: tester.getTopLeft(codeLine(LongReview.listLine(21))).dy,
+            ),
+            (card: stood, line: stood),
+          );
+        },
+      );
+    },
+  );
 
   group(
     'Given the review given the window, your note on lines 42 to 43 open, its lines ringed,',

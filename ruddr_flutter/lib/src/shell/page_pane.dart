@@ -1583,6 +1583,19 @@ class _PagePaneState extends ConsumerState<PagePane>
                                 rested: _rested,
                                 onShowVersion: showVersion,
                                 onClose: _putThreadsAway,
+                                // Gliding as the card does, at once under
+                                // reduced motion (motion.md).
+                                onLevel: (by) => unawaited(
+                                  _quietly(
+                                    _life.surface.scrollDown(
+                                      by,
+                                      glides:
+                                          Motion.of(context).medium !=
+                                          Duration.zero,
+                                    ),
+                                    'while levelling a page with its thread',
+                                  ),
+                                ),
                                 composer: click == null || element == null
                                     ? null
                                     : (

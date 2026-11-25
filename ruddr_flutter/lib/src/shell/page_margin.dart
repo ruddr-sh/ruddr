@@ -13,8 +13,12 @@ const marginHead = 40.0;
 /// open questions and threads, or the question one of them opened, the one
 /// cross-fading into the other, the head with them. A review's is the same
 /// margin beside its code (A101), [places] telling where its notes' lines
-/// stand.
-class PageMargin extends StatelessWidget {
+/// stand. Over its cards, its filter (patches/c6, rule 10): Open, Resolved
+/// and All, Open each time it opens; the thread open folds as you choose
+/// one that doesn't show it. Opening a thread whose element shows has
+/// [onLevel] scroll the page, in its pixels, to bring the element level
+/// with the card (rule 6); with none, the page stays.
+class PageMargin extends ConsumerStatefulWidget {
   const PageMargin({
     super.key,
     required this.page,
@@ -30,6 +34,7 @@ class PageMargin extends StatelessWidget {
     required this.onShowVersion,
     required this.onClose,
     this.composer,
+    this.onLevel,
   });
 
   final PageId page;
@@ -60,8 +65,49 @@ class PageMargin extends StatelessWidget {
   /// narrows or widens with the panel (L95).
   final double laidWidth;
 
+  /// Scrolls the page down by as many of its pixels, to level an element
+  /// with its thread's card.
+  final ValueChanged<double>? onLevel;
+
+  @override
+  ConsumerState<PageMargin> createState() => _PageMarginState();
+}
+
+class _PageMarginState extends ConsumerState<PageMargin> {
+  /// Which of its cards it shows: Open each time it opens.
+  var _filter = ThreadsFilter.open;
+
+  /// Shows the cards [filter] shows: the thread open folds when it isn't
+  /// one of them, as you chose what to see (rule 10). One that leaves the
+  /// filter as it's open, resolved under Open, stays until it folds.
+  void _choose(ThreadsFilter filter) {
+    if (widget.shows case PageNoteShows(:final note)) {
+      final notes = ref.read(pageViewProvider(widget.page)).value?.notes;
+      final open = notes?.where((each) => each.id == note).firstOrNull?.open;
+      if (open != null && !filter.shows(open: open)) {
+        ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
+      }
+    }
+    setState(() => _filter = filter);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final PageMargin(
+      :page,
+      :shows,
+      :active,
+      :places,
+      :showingNotes,
+      :showingQuestions,
+      :pageWidth,
+      :cards,
+      :rested,
+      :onShowVersion,
+      :onClose,
+      :composer,
+      :laidWidth,
+    ) = widget;
     final palette = Palette.of(context);
     final motion = Motion.of(context);
     return Semantics(
@@ -125,6 +171,8 @@ class PageMargin extends StatelessWidget {
                         rested: rested,
                         onShowVersion: onShowVersion,
                         composer: composer,
+                        filter: _filter,
+                        onLevel: widget.onLevel,
                       ),
                     },
                   ),
@@ -137,6 +185,8 @@ class PageMargin extends StatelessWidget {
                       page: page,
                       shows: shows,
                       onClose: onClose,
+                      filter: _filter,
+                      onFilter: _choose,
                     ),
                   ),
                 ],
@@ -151,7 +201,9 @@ class PageMargin extends StatelessWidget {
 
 /// The margin's head (design page 14's `.mh`), on the surface with its line
 /// under it: over the cards, Threads and how many questions and threads
-/// they are, and ×, which puts the margin away, back to the page; over a
+/// wait open, its filter, Open, Resolved and All ([ThreadsFilterTabs];
+/// patches/c6, rule 10), and ×, which puts the margin away, back to the
+/// page; over a
 /// question, ‹
 /// Threads, back to the cards, which it is of the page's open questions in
 /// page order, as `1 of 2`, ‹ and › to the one before and the one after,
@@ -162,11 +214,15 @@ class _MarginHead extends ConsumerWidget {
     required this.page,
     required this.shows,
     required this.onClose,
+    required this.filter,
+    required this.onFilter,
   });
 
   final PageId page;
   final PageShows shows;
   final VoidCallback onClose;
+  final ThreadsFilter filter;
+  final ValueChanged<ThreadsFilter> onFilter;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -235,7 +291,17 @@ class _MarginHead extends ConsumerWidget {
             ),
           ),
           Text('$count', style: small),
-          const Spacer(),
+          // At its end, and as narrow as the margin goes, narrowing with
+          // it.
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: ThreadsFilterTabs(chosen: filter, onChosen: onFilter),
+              ),
+            ),
+          ),
           close,
         ],
       );
@@ -353,6 +419,10 @@ class _PageScrollState extends State<_PageScroll> {
   /// scrolls the page nowhere.
   bool _following = false;
 
+  /// The touchpad's gestures a card's thread took, by their pointers, which
+  /// scroll that thread alone, never the page (patches/c6, rule 8).
+  final _taken = <int>{};
+
   @override
   void initState() {
     super.initState();
@@ -436,6 +506,7 @@ class _PageScrollState extends State<_PageScroll> {
   /// A touchpad's fingers moving over the margin: the page follows them,
   /// as it does under them.
   void _pan(PointerPanZoomUpdateEvent event) {
+    if (_taken.contains(event.pointer)) return;
     final moved = event.localPanDelta.dy;
     if (moved == 0) return;
     widget.onScrollDown(-moved / _scale, glides: false);
@@ -448,42 +519,49 @@ class _PageScrollState extends State<_PageScroll> {
     return Listener(
       onPointerSignal: _signal,
       onPointerPanZoomUpdate: _pan,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Positioned(
-            left: _PageScroll.besidePage(atPage),
-            top: 0,
-            right: 0,
-            bottom: 0,
-            child: widget.child,
-          ),
-          Positioned(
-            left: atPage ? 0 : null,
-            top: 0,
-            right: atPage ? null : 0,
-            bottom: 0,
-            width: _reach,
-            child: ScrollConfiguration(
-              // Its one bar is the one below, on every platform.
-              behavior: ScrollConfiguration.of(
-                context,
-              ).copyWith(scrollbars: false, overscroll: false),
-              child: QuietScrollbar(
-                controller: _bar,
-                follows: true,
-                child: SingleChildScrollView(
+      onPointerPanZoomEnd: (event) => _taken.remove(event.pointer),
+      child: NotificationListener<TakenPan>(
+        onNotification: (taken) {
+          _taken.add(taken.pointer);
+          return true;
+        },
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned(
+              left: _PageScroll.besidePage(atPage),
+              top: 0,
+              right: 0,
+              bottom: 0,
+              child: widget.child,
+            ),
+            Positioned(
+              left: atPage ? 0 : null,
+              top: 0,
+              right: atPage ? null : 0,
+              bottom: 0,
+              width: _reach,
+              child: ScrollConfiguration(
+                // Its one bar is the one below, on every platform.
+                behavior: ScrollConfiguration.of(
+                  context,
+                ).copyWith(scrollbars: false, overscroll: false),
+                child: QuietScrollbar(
                   controller: _bar,
-                  physics: const ClampingScrollPhysics(),
-                  child: SizedBox(
-                    width: _reach,
-                    height: scroll.height * _scale,
+                  follows: true,
+                  child: SingleChildScrollView(
+                    controller: _bar,
+                    physics: const ClampingScrollPhysics(),
+                    child: SizedBox(
+                      width: _reach,
+                      height: scroll.height * _scale,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -560,11 +638,19 @@ class _MarginCards extends ConsumerStatefulWidget {
     required this.cards,
     required this.rested,
     required this.onShowVersion,
+    required this.filter,
     this.composer,
+    this.onLevel,
   });
 
   final PageId page;
   final PageShows shows;
+
+  /// Which of its cards it shows.
+  final ThreadsFilter filter;
+
+  /// Scrolls the page down by as many of its pixels.
+  final ValueChanged<double>? onLevel;
 
   /// Whether the pane shows: only then are the replies of the card that
   /// shows whole read.
@@ -587,17 +673,24 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
   /// The notes carded as it last built.
   var _carded = const <PageNote>[];
 
-  /// Each note deleted since its card showed (S81), by its id: its card as
-  /// it was, whole or not, folding away at the top it stood at.
+  /// Each note deleted since its card showed (S81), or that left its
+  /// filter, resolved under Open or opened again under Resolved, by its
+  /// id: its card as it was, whole or not, folding away at the top it stood
+  /// at.
   final _leaving = <String, ({PageNote note, bool whole, double top})>{};
   String? _whole;
 
-  /// The open questions carded as it last built.
-  var _cardedQuestions = const <Decision>[];
+  /// The questions carded as it last built, none before its first build.
+  List<Decision>? _cardedQuestions;
 
-  /// Each question that settled since its card showed (L135), by its id:
-  /// its card as it was, folding away at the top it stood at.
+  /// Each question that left its filter since its card showed, as one
+  /// that settles under Open (L135), by its id: its card as it was,
+  /// folding away at the top it stood at.
   final _questionsLeaving = <DecisionId, ({Decision question, double top})>{};
+
+  /// The filter it last built under: a card that comes or goes as another
+  /// is chosen stands or goes at once, as the others glide (rule 1).
+  ThreadsFilter? _builtUnder;
 
   @override
   Widget build(BuildContext context) {
@@ -611,6 +704,7 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
       :pageWidth,
       :cards,
       :onShowVersion,
+      :filter,
     ) = widget;
     final palette = Palette.of(context);
     final panel = ref.read(sidePanelProvider.notifier);
@@ -626,23 +720,35 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
       _ => null,
     };
     final ordered = notesInPageOrder(written, reading);
+    // Its filter's (patches/c6, rule 10), and the one focused as it left
+    // them, resolved under Open, until it folds: a resolved thread's card
+    // is a card as any other. Choosing a filter that doesn't show the one
+    // focused folds it first ([_PageMarginState._choose]).
     final notes = [
       for (final note in ordered)
-        if (note.open || note.id == focused) note,
+        if (note.id == focused || filter.shows(open: note.open)) note,
     ];
-    final resolved = [
-      for (final note in ordered)
-        if (!note.open && note.id != focused) note,
-    ];
-    final questions = questionsInPageOrder(
-      ref.watch(pageQuestionsProvider(page)),
-      reading,
-    );
-    final settled = ref.watch(pageSettledQuestionsProvider(page));
-    // A question's card that leaves the open ones, settled, folds away
-    // where it stood.
+    final settled = filter.shows(open: false)
+        ? ref.watch(pageSettledQuestionsProvider(page))
+        : const <Decision>[];
+    final questions = questionsInPageOrder([
+      if (filter.shows(open: true)) ...ref.watch(pageQuestionsProvider(page)),
+      ...settled,
+    ], reading);
+    // A question's card that leaves those it shows, settled under Open,
+    // folds away where it stood, and one that comes, settled under
+    // Resolved, opens in where it stands; as another filter is chosen,
+    // they stand or go at once.
+    final refiltered = _builtUnder != null && _builtUnder != filter;
+    _builtUnder = filter;
     final open = {for (final question in questions) question.id};
-    for (final question in _cardedQuestions) {
+    final carded = _cardedQuestions;
+    final freshQuestions = carded == null || refiltered
+        ? const <DecisionId>{}
+        : open.difference({for (final question in carded) question.id});
+    if (refiltered) _questionsLeaving.clear();
+    for (final question
+        in refiltered ? const <Decision>[] : carded ?? const <Decision>[]) {
       if (open.contains(question.id) ||
           _questionsLeaving.containsKey(question.id)) {
         continue;
@@ -657,15 +763,19 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
       for (final MapEntry(:key, :value) in _questionsLeaving.entries)
         if (!open.contains(key)) key: value,
     };
-    final carded = {for (final note in notes) note.id};
+    final cardedNotes = {for (final note in notes) note.id};
     final composer = widget.composer;
-    final whole = composer == null && carded.contains(focused) ? focused : null;
-    // A card whose note is gone from the thread, deleted, folds away where
-    // it stood.
+    final whole = composer == null && cardedNotes.contains(focused)
+        ? focused
+        : null;
+    // A card whose note is gone from the thread, deleted, or from its
+    // filter, folds away where it stood.
+    if (refiltered) _leaving.clear();
     if (view != null) {
-      final kept = {for (final note in written) note.id};
-      for (final note in _carded) {
-        if (kept.contains(note.id) || _leaving.containsKey(note.id)) continue;
+      for (final note in refiltered ? const <PageNote>[] : _carded) {
+        if (cardedNotes.contains(note.id) || _leaving.containsKey(note.id)) {
+          continue;
+        }
         _leaving[note.id] = (
           note: note,
           whole: note.id == _whole,
@@ -677,7 +787,7 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
     }
     final leaving = {
       for (final MapEntry(:key, :value) in _leaving.entries)
-        if (!carded.contains(key)) key: value,
+        if (!cardedNotes.contains(key)) key: value,
     };
     // Those whose element doesn't show at the page's state, at the top.
     final pinned = {
@@ -706,8 +816,8 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
       );
     }
 
-    // An open question's card, as it shows among the others and as it folds
-    // away once settled.
+    // A question's card, as it shows among the others and as it folds away
+    // once settled; a settled one's saying what settled it.
     Widget openQuestionCard(Decision question, {required bool unfolded}) =>
         switch (pageStandsOf(
           question,
@@ -716,13 +826,13 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
           (:final stands, :final after) => _QuestionCard(
             question: question,
             text: listed[question.id] ?? questionTextOf(ref, question),
-            stands: stands,
+            stands: question.open ? stands : settledStandsOf(question),
             on: [
               onLineOf(
                 reading.questionsOn[question.id],
                 reading.nameOf(question.pageAt ?? ''),
               ),
-              ?after,
+              if (question.open) ?after else ?settledTitleOf(question),
             ].where((part) => part.isNotEmpty).join(' · '),
             unfolded: unfolded,
             onOpen: () => panel.showOnPage(PageQuestionShows(question.id)),
@@ -731,6 +841,17 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
 
     return MarginCards(
       top: marginHead + marginSide,
+      // In the page's pixels, as the page scrolls.
+      onLevel: switch (widget.onLevel) {
+        final onLevel? => (by) {
+          final placed = places.value;
+          final scale = placed != null && placed.viewport.width > 0
+              ? pageWidth / placed.viewport.width
+              : 1.0;
+          onLevel(by / scale);
+        },
+        null => null,
+      },
       elementOf: elementOf,
       levels: (places, pageWidth),
       relayout: places,
@@ -756,7 +877,7 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
             // there.
             (resting) => Grow(
               open: true,
-              grows: false,
+              grows: freshQuestions.contains(question.id),
               onGone: () {},
               child: openQuestionCard(question, unfolded: resting),
             ),
@@ -787,15 +908,16 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
                           ),
                         }
                       : null,
-                  // One whose element shows is focused where the page is;
-                  // one at the top takes the page to it.
+                  // One whose element shows is focused where it stands, the
+                  // page levelled with it (rule 6); one at the top takes the
+                  // page to it.
                   onFocus: note.id == focused
                       ? () {}
                       : pinned.contains(key)
                       ? () => panel.showOnPage(PageNoteShows(note.id))
                       : () => panel.focusOnPage(PageNoteShows(note.id)),
-                  // Folded by a click on its head, it lets its focus go,
-                  // as Escape does.
+                  // Folded by a click on it, it lets its focus go, as
+                  // Escape does.
                   onFold: () {
                     if (note.id == focused) {
                       panel.focusOnPage(const PageList());
@@ -841,100 +963,20 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
             rests: false,
           ),
       ],
-      empty: resolved.isNotEmpty || settled.isNotEmpty
-          ? null
-          : Padding(
-              padding: const EdgeInsets.fromLTRB(20, marginHead + 16, 20, 0),
-              child: Text(
-                'Turn Note on and click anything on the page to pin a note '
-                'to it, or ${primaryClickName()} it.',
-                style: TextStyle(
-                  fontSize: FontSizes.xs,
-                  height: 1.4,
-                  color: palette.ink3,
-                ),
-              ),
-            ),
-      foot: resolved.isEmpty && settled.isEmpty
-          ? null
-          : (maxHeight) => _ResolvedFoot(
-              page: page,
-              notes: resolved,
-              questions: settled,
-              maxHeight: maxHeight,
-              onShowVersion: onShowVersion,
-            ),
-    );
-  }
-}
-
-/// The margin's foot while the page has resolved threads or settled
-/// questions (A78, L135): Resolved and how many, as the phone's list has
-/// it, folded until a click opens their cards under it as the foot rises,
-/// in page order ([resolvedInPageOrder]), each folded to its line and
-/// muted, a question's saying what settled it, scrolling past [maxHeight];
-/// a click on a thread's focuses it, whole among the others, the page
-/// going to it, and on a question's shows it whole, as an open one's does
-/// ([ResolvedFoot]). A question that settles while it is open opens in at
-/// its place.
-class _ResolvedFoot extends HookConsumerWidget {
-  const _ResolvedFoot({
-    required this.page,
-    required this.notes,
-    required this.questions,
-    required this.maxHeight,
-    required this.onShowVersion,
-  });
-
-  final PageId page;
-  final List<PageNote> notes;
-  final List<Decision> questions;
-  final double maxHeight;
-  final VoidCallback onShowVersion;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final panel = ref.read(sidePanelProvider.notifier);
-    final reading = ref.watch(pageReadingProvider(page));
-    final fresh = useFreshQuestions(questions);
-    return ResolvedFoot(
-      count: notes.length + questions.length,
-      maxHeight: maxHeight,
-      cards: [
-        for (final each in resolvedInPageOrder(notes, questions, reading))
-          switch (each) {
-            final Decision question => Grow(
-              key: ValueKey(question.id),
-              open: true,
-              grows: fresh.contains(question.id),
-              onGone: () {},
-              child: _QuestionCard(
-                question: question,
-                text: questionTextOf(ref, question),
-                stands: settledStandsOf(question),
-                on: [
-                  onLineOf(
-                    reading.questionsOn[question.id],
-                    reading.nameOf(question.pageAt ?? ''),
-                  ),
-                  ?settledTitleOf(question),
-                ].join(' · '),
-                onOpen: () => panel.showOnPage(PageQuestionShows(question.id)),
-              ),
-            ),
-            final PageNote note => _NoteCard(
-              key: ValueKey(note.id),
-              page: page,
-              note: note,
-              whole: false,
-              active: false,
-              focused: false,
-              onFocus: () => panel.showOnPage(PageNoteShows(note.id)),
-              onShowVersion: onShowVersion,
-            ),
-            _ => throw StateError('Resolved holds notes and questions.'),
-          },
-      ],
+      empty: Padding(
+        padding: const EdgeInsets.fromLTRB(20, marginHead + 16, 20, 0),
+        child: Text(
+          filter == ThreadsFilter.resolved
+              ? 'No resolved threads'
+              : 'Turn Note on and click anything on the page to pin a note '
+                    'to it, or ${primaryClickName()} it.',
+          style: TextStyle(
+            fontSize: FontSizes.xs,
+            height: 1.4,
+            color: palette.ink3,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -948,16 +990,17 @@ class _ResolvedFoot extends HookConsumerWidget {
 /// read as it came whole, each version that answered it, and a field to
 /// answer while it [answers], as it shows rested on too, but for that field
 /// (L116: one card, never a second layout; L127). Showing whole, its
-/// replies are read. Focused, it stands out in
-/// its ring; [raised] alone, as the pointer rests on it, its shadow rises
-/// over the others, the cards below gliding down as it opens (L113). A
-/// pointer down anywhere on it calls [onFocus], but on its head, whole,
-/// which stays at its top as its thread scrolls: there, on the desktop, a
-/// click outside Resolve folds it, calling [onFold] (L170). Folding and
-/// opening, it glides to its new height as what it shows cross-fades.
+/// replies are read, and a reply that comes in meanwhile changes its dot,
+/// never its height (patches/c6, rule 11). Focused, it stands out in its
+/// ring; [raised] alone, as the pointer rests on it, its shadow rises over
+/// the others, the cards beside it sliding aside as it opens (L113). A
+/// click anywhere on it calls [onFocus], and anywhere on it focused, on the
+/// desktop, folds it, calling [onFold], but on its field, a link or an icon
+/// ([CardClicks]; rule 5); its head stays at its top as its thread
+/// scrolls (L170). Folding and opening, it glides to its new height as what
+/// it shows cross-fades.
 class _NoteCard extends HookConsumerWidget {
   const _NoteCard({
-    super.key,
     required this.page,
     required this.note,
     required this.whole,
@@ -985,8 +1028,8 @@ class _NoteCard extends HookConsumerWidget {
   final VoidCallback onFocus;
   final VoidCallback onShowVersion;
 
-  /// What a click on its head, whole, does besides folding it in its
-  /// margin, as letting its focus go; with none, the click does nothing.
+  /// What a click on it focused does besides folding it in its margin, as
+  /// letting its focus go; with none, the click does nothing.
   final VoidCallback? onFold;
 
   final bool raised;
@@ -1001,13 +1044,10 @@ class _NoteCard extends HookConsumerWidget {
     final replies = standsOf(note, row);
     final unread = _useReplies(ref, page, note, shows: whole, active: active);
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
-    // On the desktop, a click on its head, whole, outside Resolve, folds
-    // it, as Escape does, and it stays folded under the pointer (L170). A
-    // pointer down there doesn't focus it first.
-    final headDown = useRef(false);
+    // On the desktop, a click on it focused folds it, as Escape does, and
+    // it stays folded under the pointer (L170).
     final onFold = this.onFold;
-    final folds =
-        whole && onFold != null && FormFactor.of(context) != FormFactor.phone;
+    final folds = onFold != null && FormFactor.of(context) != FormFactor.phone;
     final Widget shown = whole
         ? Column(
             key: const ValueKey('whole'),
@@ -1018,17 +1058,7 @@ class _NoteCard extends HookConsumerWidget {
               // thread's card's does (L170).
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 9, 12, 0),
-                child: _NoteHead(
-                  page: page,
-                  note: note,
-                  onFold: folds
-                      ? () {
-                          onFold();
-                          MarginCards.foldCard(context);
-                        }
-                      : null,
-                  onFoldDown: () => headDown.value = true,
-                ),
+                child: _NoteHead(page: page, note: note),
               ),
               Flexible(
                 // It opens at its foot, its newest reply in sight, and
@@ -1036,6 +1066,7 @@ class _NoteCard extends HookConsumerWidget {
                 child: FollowsFoot(
                   entries: note.thread.length,
                   opensAtFoot: true,
+                  holdsHeight: true,
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                   child: _CardThread(
                     page: page,
@@ -1106,23 +1137,20 @@ class _NoteCard extends HookConsumerWidget {
     return Semantics(
       container: true,
       label: threadLabelOf(note, noteOnOf(ref, page, note).element),
-      child: Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerDown: (_) {
-          if (headDown.value) {
-            headDown.value = false;
-            return;
-          }
-          onFocus();
-        },
-        child: MouseRegion(
-          cursor: whole ? MouseCursor.defer : SystemMouseCursors.click,
-          child: CardGround(
-            focused: focused,
-            raised: raised,
-            // Whole, its thread scrolls in the room the margin gives it.
-            child: CardShift(child: shown),
-          ),
+      child: CardClicks(
+        open: focused,
+        onOpen: onFocus,
+        onFold: folds
+            ? () {
+                onFold();
+                MarginCards.foldCard(context);
+              }
+            : null,
+        child: CardGround(
+          focused: focused,
+          raised: raised,
+          // Whole, its thread scrolls in the room the margin gives it.
+          child: CardShift(child: shown),
         ),
       ),
     );
@@ -1131,21 +1159,12 @@ class _NoteCard extends HookConsumerWidget {
 
 /// A note's head in its thread (design page 9, *A thread focused*): what
 /// it's on at which state, and when, with Resolve while it is open
-/// ([_Resolve]). With [onFold], a click on it outside Resolve folds its
-/// card ([FoldingHead]; L170), a pointer down there telling [onFoldDown].
+/// ([_Resolve]), which takes its own click, never its card's.
 class _NoteHead extends HookConsumerWidget {
-  const _NoteHead({
-    super.key,
-    required this.page,
-    required this.note,
-    this.onFold,
-    this.onFoldDown,
-  });
+  const _NoteHead({super.key, required this.page, required this.note});
 
   final PageId page;
   final PageNote note;
-  final VoidCallback? onFold;
-  final VoidCallback? onFoldDown;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1154,9 +1173,11 @@ class _NoteHead extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => stampLabelChanges(at, now),
     );
-    return FoldingHead(
-      onFold: onFold,
-      onDown: onFoldDown ?? () {},
+    // On the desktop, read apart from its card, as the part of it a click
+    // folds by.
+    return Semantics(
+      container: FormFactor.of(context) != FormFactor.phone,
+      explicitChildNodes: true,
       child: Row(
         spacing: 6,
         children: [

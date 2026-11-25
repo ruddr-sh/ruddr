@@ -14,12 +14,13 @@ import '../support/pages.dart';
 import '../support/system.dart';
 import 'page_margin_test.dart' show n1Card, p9Card;
 import 'page_one_margin_test.dart'
-    show marginBackend, marginWeb, resolvedBackend, resolvedFoot;
+    show marginBackend, marginWeb, resolvedBackend, resolvedTab;
 
 // A page's settled questions stay among its threads (L135): one that
-// settles folds away from the open ones and stands under Resolved, with
-// what settled it, in page order, as a resolved thread does; Resolved
-// counts it, the bar's Threads doesn't, and a click shows it whole.
+// settles folds away from the open ones and stands under the margin's
+// Resolved, a card as any other beside its element (patches/c6, rule 10),
+// with what settled it, as a resolved thread does; the bar's Threads
+// doesn't count it, and a click shows it whole.
 
 /// P9 as its agent settles it on A at 14:30.
 final p9Settled = PagesPage.p9.copyWith(
@@ -34,8 +35,8 @@ final p9Withdrawn = PagesPage.p9.copyWith(
   withdrawnAt: DateTime(2026, 11, 6, 14, 30),
 );
 
-/// Where P9 stands once settled on A, as its card under Resolved says it
-/// beside its question.
+/// Where P9 stands once settled on A, as its card under the margin's
+/// Resolved says it beside its question.
 const settledOnA = 'Settled · A';
 
 /// P9's line under its question once settled on A: what it's on, then the
@@ -55,9 +56,8 @@ Future<void> tellP9(
   await deliver(tester);
 }
 
-/// [finder]'s widgets in the margin's Resolved.
-Finder inResolved(Finder finder) =>
-    find.descendant(of: find.byType(ResolvedFoot), matching: finder);
+/// [finder]'s widgets in the margin, as its Resolved shows them.
+Finder inResolved(Finder finder) => inMargin(finder);
 
 /// How much of [card] shows as it opens or folds: the height of what
 /// grows it.
@@ -79,14 +79,16 @@ void main() {
         await openThreads(tester);
       }
 
-      testWidgets('when P9 is settled on A, '
-          "then the margin's foot says Resolved · 1.", (tester) async {
+      testWidgets("when P9 is settled on A and the margin's Resolved chosen, "
+          "then P9's card stands among the margin's cards.", (tester) async {
         await show(tester);
 
         await tellP9(tester, backend, p9Settled);
         await letPageSettle(tester);
+        await tester.tap(resolvedTab);
+        await letPageSettle(tester);
 
-        expect(resolvedFoot, findsOneWidget);
+        expect(p9Card, findsOneWidget);
       });
 
       testWidgets('when P9 is settled on A, '
@@ -136,14 +138,14 @@ void main() {
         },
       );
 
-      testWidgets('when P9 is settled on A and Resolved is clicked, '
-          'then its card under Resolved says Settled · A, '
+      testWidgets("when P9 is settled on A and the margin's Resolved chosen, "
+          'then its card says Settled · A, '
           "and the option's title after what it's on.", (tester) async {
         await show(tester);
 
         await tellP9(tester, backend, p9Settled);
         await letPageSettle(tester);
-        await tester.tap(resolvedFoot);
+        await tester.tap(resolvedTab);
         await letPageSettle(tester);
 
         expect(
@@ -155,15 +157,13 @@ void main() {
         );
       });
 
-      testWidgets('when P9 is settled on A and Resolved is clicked, '
-          'then its card under Resolved shows its question whole.', (
-        tester,
-      ) async {
+      testWidgets("when P9 is settled on A and the margin's Resolved chosen, "
+          'then its card shows its question whole.', (tester) async {
         await show(tester);
 
         await tellP9(tester, backend, p9Settled);
         await letPageSettle(tester);
-        await tester.tap(resolvedFoot);
+        await tester.tap(resolvedTab);
         await letPageSettle(tester);
 
         expect(
@@ -179,14 +179,14 @@ void main() {
       });
 
       testWidgets(
-        'when P9 is settled on A, Resolved is clicked and its card there clicked, '
+        "when P9 is settled on A, the margin's Resolved chosen and its card there clicked, "
         "then the margin shows P9, ‹ Threads at the margin's head.",
         (tester) async {
           await show(tester);
 
           await tellP9(tester, backend, p9Settled);
           await letPageSettle(tester);
-          await tester.tap(resolvedFoot);
+          await tester.tap(resolvedTab);
           await letPageSettle(tester);
           await tester.tap(inResolved(p9Card));
           await letPageSettle(tester);
@@ -200,13 +200,13 @@ void main() {
         },
       );
 
-      testWidgets('when P9 is withdrawn and Resolved is clicked, '
-          'then its card under Resolved says Withdrawn.', (tester) async {
+      testWidgets("when P9 is withdrawn and the margin's Resolved chosen, "
+          'then its card says Withdrawn.', (tester) async {
         await show(tester);
 
         await tellP9(tester, backend, p9Withdrawn);
         await letPageSettle(tester);
-        await tester.tap(resolvedFoot);
+        await tester.tap(resolvedTab);
         await letPageSettle(tester);
 
         expect(inResolved(find.text('Withdrawn')), findsOneWidget);
@@ -215,7 +215,7 @@ void main() {
   );
 
   group(
-    'Given v1 given the window, its threads beside it, P9 and P10 open on it, n4 open and n1 resolved, Resolved open,',
+    'Given v1 given the window, its threads beside it, P9 and P10 open on it, n4 open and n1 resolved, its Resolved chosen,',
     () {
       late FakeBackend backend;
 
@@ -225,12 +225,12 @@ void main() {
         await startWithPage(tester, backend, marginWeb());
         await openPageExpanded(tester);
         await openThreads(tester);
-        await tester.tap(resolvedFoot);
+        await tester.tap(resolvedTab);
         await letPageSettle(tester);
       }
 
       testWidgets('when P9 is settled on A, '
-          'then midway its card opens in under Resolved.', (tester) async {
+          'then midway its card opens in where it stands.', (tester) async {
         await show(tester);
 
         await tellP9(tester, backend, p9Settled);
@@ -245,7 +245,7 @@ void main() {
       });
 
       testWidgets('when P9 is settled on A, '
-          "then Resolved holds n1's card above P9's, in page order.", (
+          "then P9's card stands above n1's, each beside its element.", (
         tester,
       ) async {
         await show(tester);
@@ -254,8 +254,8 @@ void main() {
         await letPageSettle(tester);
 
         expect(
-          tester.getTopLeft(inResolved(n1Card)).dy,
-          lessThan(tester.getTopLeft(inResolved(p9Card)).dy),
+          tester.getTopLeft(inResolved(p9Card)).dy,
+          lessThan(tester.getTopLeft(inResolved(n1Card)).dy),
         );
       });
     },
@@ -281,7 +281,7 @@ void main() {
   );
 
   group(
-    'Given v1 given the window, its threads beside it, n4 open, n1 resolved and P9 settled on A, Resolved open,',
+    'Given v1 given the window, its threads beside it, n4 open, n1 resolved and P9 settled on A, its Resolved chosen,',
     () {
       Future<void> show(WidgetTester tester) async {
         final backend = resolvedBackend();
@@ -290,7 +290,7 @@ void main() {
         await openThreads(tester);
         await tellP9(tester, backend, p9Settled);
         await letPageSettle(tester);
-        await tester.tap(find.text('Resolved · 2'));
+        await tester.tap(resolvedTab);
         await letPageSettle(tester);
       }
 

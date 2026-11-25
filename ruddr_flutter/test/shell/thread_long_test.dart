@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/shell/chat_threads.dart';
 import 'package:ruddr_flutter/src/shell/margin.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
+import 'package:ruddr_flutter/src/widgets/unselected.dart';
 
 import '../support/app.dart';
 import '../support/motion.dart';
@@ -26,8 +27,9 @@ Finder boxOf(ChatThread thread) =>
     find.descendant(of: cardOf(thread), matching: find.byType(ThreadBox));
 
 /// [thread]'s card's head, the row its title stands in.
-Finder headRowOf(ChatThread thread) =>
-    find.descendant(of: cardOf(thread), matching: find.byType(FoldingHead));
+Finder headRowOf(ChatThread thread) => find
+    .ancestor(of: headOfCard(thread), matching: find.byType(Unselected))
+    .first;
 
 /// The Threads panel's margin of cards.
 final margin = find.byType(MarginCards);

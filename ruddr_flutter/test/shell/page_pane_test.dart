@@ -30,6 +30,7 @@ import '../support/pages.dart';
 import '../support/system.dart';
 import '../support/selection.dart' show paragraphOf;
 import 'page_margin_test.dart' show newNoteCard, onScreen;
+import 'page_one_margin_test.dart' show resolvedTab;
 
 /// The page telling the window you clicked P7's rule to note it, at the
 /// card's state, its element in the page's window at [rect], reading
@@ -718,7 +719,7 @@ void main() {
 
       testWidgets(
         'when Threads is clicked, '
-        'then the margin holds the questions in page order at its top, the gone note under them, the open one next and Resolved at its foot.',
+        'then the margin holds the questions in page order at its top, the gone note under them, and the open one next.',
         (tester) async {
           await show(tester);
 
@@ -729,14 +730,13 @@ void main() {
             top('P9 · ${PagesPage.p9Question}'),
             top(thirdNote.words!),
             top(secondNote.words!),
-            top('Resolved · 1'),
           ];
           expect(tops, orderedEquals([...tops]..sort()));
         },
       );
 
       testWidgets('when Threads is clicked, '
-          'then the answered note stays folded under Resolved.', (
+          "then the answered note's card isn't among the open ones.", (
         tester,
       ) async {
         await show(tester);
@@ -744,16 +744,19 @@ void main() {
         expect(inPage(find.text(PagesPage.noteWords)), findsNothing);
       });
 
-      testWidgets('when Threads is clicked and then Resolved, '
-          'then the answered note shows under it.', (tester) async {
+      testWidgets("when Threads is clicked and then the margin's Resolved, "
+          'then the answered note shows alone in the margin.', (tester) async {
         await show(tester);
 
-        await tester.tap(inPage(find.text('Resolved · 1')));
+        await tester.tap(resolvedTab);
         await letPageSettle(tester);
 
         expect(
-          tester.getTopLeft(inPage(find.text(PagesPage.noteWords))).dy,
-          greaterThan(tester.getTopLeft(inPage(find.text('Resolved · 1'))).dy),
+          [
+            inPage(find.text(PagesPage.noteWords)),
+            inPage(find.text(secondNote.words!)),
+          ].map((each) => each.evaluate().length),
+          [1, 0],
         );
       });
 
@@ -1030,14 +1033,14 @@ void main() {
 
       testWidgets(
         'when Threads is clicked, '
-        'then its questions and threads show in the margin, your note folded under Resolved at its foot, and nothing over the page.',
+        "then its questions show in the margin, your answered note not among them, and nothing over the page.",
         (tester) async {
           await show(tester);
 
           await openThreads(tester);
 
           expect(inPage(find.text(p9Row)), findsOneWidget);
-          expect(inPage(find.text('Resolved · 1')), findsOneWidget);
+          expect(inPage(find.text(PagesPage.noteWords)), findsNothing);
           expect(inPage(find.text('QUESTIONS')), findsNothing);
         },
       );

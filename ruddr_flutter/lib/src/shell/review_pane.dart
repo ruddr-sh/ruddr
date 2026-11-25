@@ -448,6 +448,24 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _moveMargin();
   }
 
+  /// Scrolls the code down [by], to bring a thread's lines level with its
+  /// card as it opens (patches/c6, rule 6), gliding as the thread does, at
+  /// once under reduced motion.
+  void _levelCode(double by) {
+    if (!_scroll.hasClients) return;
+    final position = _scroll.position;
+    final to = (position.pixels + by).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (to == position.pixels) return;
+    final motion = Motion.of(context);
+    if (motion.medium == Duration.zero) return _scroll.jumpTo(to);
+    unawaited(
+      _scroll.animateTo(to, duration: motion.medium, curve: Motion.curve),
+    );
+  }
+
   /// Escape, a level of the review's own (A79): a lens on the bar, Since
   /// your review or Landed since main, back to what it lensed over, then,
   /// docked, the code back to the list; the margin's levels and the page's
@@ -1820,6 +1838,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                     rested: _rested,
                     onShowVersion: () {},
                     onClose: _putThreadsAway,
+                    onLevel: _levelCode,
                     composer: newLines == null || newAt == null
                         ? null
                         : (

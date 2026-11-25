@@ -6,7 +6,13 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import 'page_margin_test.dart' show n1Card, n4Card;
 import 'page_one_margin_test.dart'
-    show marginBackend, marginWeb, resolvedBackend, resolvedFoot, restOn;
+    show
+        marginBackend,
+        marginWeb,
+        openTab,
+        resolvedBackend,
+        resolvedTab,
+        restOn;
 import 'page_pane_test.dart' show sendNote;
 
 // You resolve a page's thread from its card's head (L117; decisions.md,
@@ -50,20 +56,14 @@ void main() {
         expect(backend.pageNotesResolved, [(PagesPage.id, 'n4')]);
       });
 
-      testWidgets(
-        "when n4's card is clicked and its Resolve pressed, "
-        "then n4's card folds into Resolved, the margin's foot saying Resolved · 1.",
-        (tester) async {
-          await show(tester);
+      testWidgets("when n4's card is clicked and its Resolve pressed, "
+          "then n4's card leaves the margin's open threads.", (tester) async {
+        await show(tester);
 
-          await resolveN4(tester);
+        await resolveN4(tester);
 
-          expect([n4Card, resolvedFoot].map((each) => each.evaluate().length), [
-            0,
-            1,
-          ]);
-        },
-      );
+        expect(n4Card, findsNothing);
+      });
 
       testWidgets(
         "when n4's card is clicked and its Resolve pressed, "
@@ -99,12 +99,12 @@ void main() {
       );
 
       testWidgets(
-        'when n4 is resolved from its card, opened from Resolved, written in and Escape pressed, '
-        "then n4's card stands among the open ones again, nothing left in Resolved.",
+        "when n4 is resolved from its card, opened from the margin's Resolved, written in, Escape pressed and Open chosen, "
+        "then n4's card stands among the open ones again.",
         (tester) async {
           await show(tester);
           await resolveN4(tester);
-          await tester.tap(resolvedFoot);
+          await tester.tap(resolvedTab);
           await letPageSettle(tester);
           await tester.tap(n4Card);
           await letPageSettle(tester);
@@ -112,11 +112,10 @@ void main() {
           await sendNote(tester, 'And who closed it?');
           await tester.sendKeyEvent(LogicalKeyboardKey.escape);
           await letPageSettle(tester);
+          await tester.tap(openTab);
+          await letPageSettle(tester);
 
-          expect([n4Card, resolvedFoot].map((each) => each.evaluate().length), [
-            1,
-            0,
-          ]);
+          expect(n4Card, findsOneWidget);
         },
       );
     },
@@ -124,13 +123,13 @@ void main() {
 
   testWidgets(
     'Given v1 given the window, its threads beside it, n4 open on it and n1 resolved, '
-    "when n1's card is opened from Resolved, "
+    "when n1's card is opened from the margin's Resolved, "
     'then its head holds no Resolve, its field saying writing opens it again.',
     (tester) async {
       await startWithPage(tester, resolvedBackend(), marginWeb());
       await openPageExpanded(tester);
       await openThreads(tester);
-      await tester.tap(resolvedFoot);
+      await tester.tap(resolvedTab);
       await letPageSettle(tester);
 
       await tester.tap(n1Card);
