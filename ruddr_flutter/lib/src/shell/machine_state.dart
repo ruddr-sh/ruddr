@@ -165,14 +165,59 @@ List<(String, UsageWindow?)> windowsOfSubscription(Subscription subscription) =>
 
 /// One of Claude's windows across its subscriptions (subscriptions.md,
 /// *Providers*, p2 A): each one's room, one after the other from the left,
-/// as shares of the bar, and what's left in all.
+/// as shares of the bar, and what's left in all, with the pace mark of the
+/// subscription new chats start on ([newChatsOn]) in its part.
 @immutable
 class CombinedWindow {
   const CombinedWindow({
     required this.name,
     required this.rooms,
     required this.left,
+    this.on,
+    this.onWindow,
+    this.onFrom = 0,
+    this.onShare = 0,
   });
+
+  /// The subscription new chats start on, by name, as the pace mark's tip
+  /// names it; none with none.
+  final String? on;
+
+  /// Its own of this window, where it read it: the only one whose pace
+  /// mark the bar shows, as the subscriptions' allowances may differ (the
+  /// owner, 2026-11-25; subscriptions.md, *Providers*, "Its pace mark is
+  /// the active subscription's").
+  final UsageWindow? onWindow;
+
+  /// Where its part of the bar starts, the sum of the rooms before it, and
+  /// how much of the bar its whole window would fill: one over how many
+  /// subscriptions read this window.
+  final double onFrom;
+  final double onShare;
+
+  /// Where its pace mark stands on the bar at [now]: in its part, at its
+  /// own [paceOf] over [onShare], so that its room stops short of the mark
+  /// exactly when its own bar's fill does; none where [paceOf] gives none.
+  double? paceAt(DateTime now) => switch (onWindow) {
+    final window? => switch (paceOf(window, now)) {
+      final pace? => onFrom + pace * onShare,
+      null => null,
+    },
+    null => null,
+  };
+
+  /// What resting on its pace mark says at [now], its [paceTip] naming it.
+  String? paceTipAt(DateTime now) => switch (onWindow) {
+    final window? => paceTip(window, now, who: on!),
+    null => null,
+  };
+
+  /// What the phone's line under the bar adds at [now], its [paceLine]
+  /// naming it.
+  String? paceLineAt(DateTime now) => switch (onWindow) {
+    final window? => paceLine(window, now, who: on),
+    null => null,
+  };
 
   /// Which window, as 5 h, Week or a model's own.
   final String name;
@@ -190,10 +235,22 @@ class CombinedWindow {
       other is CombinedWindow &&
       other.name == name &&
       listEquals(other.rooms, rooms) &&
-      other.left.shown == left.shown;
+      other.left.shown == left.shown &&
+      other.on == on &&
+      other.onWindow == onWindow &&
+      other.onFrom == onFrom &&
+      other.onShare == onShare;
 
   @override
-  int get hashCode => Object.hash(name, Object.hashAll(rooms), left.shown);
+  int get hashCode => Object.hash(
+    name,
+    Object.hashAll(rooms),
+    left.shown,
+    on,
+    onWindow,
+    onFrom,
+    onShare,
+  );
 }
 
 /// Claude's windows across its subscriptions, in the order [windowsOf]
@@ -214,6 +271,7 @@ List<CombinedWindow> combinedOf(Machine machine) {
       for (final model in each.windows)
         if (model.kind == UsageWindowKind.model) model.name!,
   ];
+  final on = newChatsOn(machine);
   final windows = <CombinedWindow>[];
   for (final name in {...names}) {
     final lefts = [
@@ -230,13 +288,25 @@ List<CombinedWindow> combinedOf(Machine machine) {
     ];
     final read = lefts.nonNulls.length;
     final sum = lefts.nonNulls.fold(0.0, (sum, left) => sum + left);
+    final rooms = [
+      for (final left in lefts) read == 0 ? 0.0 : (left ?? 0) / 100 / read,
+    ];
+    final onIndex = on == null ? -1 : subscriptions.indexOf(on);
     windows.add(
       CombinedWindow(
         name: name,
-        rooms: [
-          for (final left in lefts) read == 0 ? 0.0 : (left ?? 0) / 100 / read,
-        ],
+        rooms: rooms,
         left: read == 0 ? const Figure(null) : _leftFigure(sum ~/ read),
+        on: on?.name,
+        onWindow: on == null
+            ? null
+            : windowsOfSubscription(
+                on,
+              ).where((window) => window.$1 == name).firstOrNull?.$2,
+        onFrom: onIndex < 0
+            ? 0
+            : rooms.take(onIndex).fold(0.0, (sum, room) => sum + room),
+        onShare: read == 0 ? 0 : 1 / read,
       ),
     );
   }
@@ -287,22 +357,25 @@ DateTime? runOutOf(UsageWindow window, DateTime now) {
 /// What resting on [window]'s pace mark says at [now] (machine/p5 A): when
 /// it runs out at this pace, and how long before its reset, as "At this
 /// pace it runs out Sun 05:00, 5 days before it resets"; or that it lasts
-/// past its reset. None where it has no mark.
-String? paceTip(UsageWindow window, DateTime now) {
+/// past its reset. [who] names what runs out, as a subscription's name on
+/// Claude's combined bar (L225). None where it has no mark.
+String? paceTip(UsageWindow window, DateTime now, {String who = 'it'}) {
   if (paceOf(window, now) == null) return null;
   final out = runOutOf(window, now);
-  if (out == null) return 'At this pace it lasts past its reset';
-  return 'At this pace it runs out ${tryLabel(out, now)}, '
+  if (out == null) return 'At this pace $who lasts past its reset';
+  return 'At this pace $who runs out ${tryLabel(out, now)}, '
       '${gapLabel(window.resetsAt!.difference(out))} before it resets';
 }
 
 /// What the phone's line under [window]'s bar adds at [now] when it would
 /// run out before its reset (machine.md, *Providers*), as "at this pace,
-/// out Sun 05:00"; none while it lasts, or has no mark.
-String? paceLine(UsageWindow window, DateTime now) {
+/// out Sun 05:00", or with [who] naming what runs out, "at this pace, Main
+/// out Sun 05:00" (L225); none while it lasts, or has no mark.
+String? paceLine(UsageWindow window, DateTime now, {String? who}) {
   if (paceOf(window, now) == null) return null;
   final out = runOutOf(window, now);
-  return out == null ? null : 'at this pace, out ${tryLabel(out, now)}';
+  if (out == null) return null;
+  return 'at this pace, ${who == null ? '' : '$who '}out ${tryLabel(out, now)}';
 }
 
 /// [span] in its largest unit, rounded: days from a day, hours from an

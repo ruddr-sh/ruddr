@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/shell/providers_panel.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
@@ -121,6 +122,33 @@ void main() {
       );
 
       testWidgets(
+        'when you click Claude, '
+        "then the week's pace mark is Second's, in its part: at Second's 5d 23h left of 7 days, over half the bar (L225).",
+        (tester) async {
+          await showDesktop(tester, backend);
+
+          await openProvidersPanel(tester, Glyphs.claude);
+
+          final bar = tester.getRect(barBeside(tester, '40% left'));
+          final mark = tester.getCenter(
+            paceMarkOn(tester, barBeside(tester, '40% left')),
+          );
+          final secondLeft =
+              SubscriptionsDrawn.secondResets
+                  .difference(SubscriptionsDrawn.now)
+                  .inMinutes /
+              ProvidersDrawn.week;
+          expect(
+            mark.dx,
+            moreOrLessEquals(
+              bar.left + bar.width * secondLeft / 2,
+              epsilon: .5,
+            ),
+          );
+        },
+      );
+
+      testWidgets(
         'when you click Claude and then its head, '
         'then it opens per subscription: Main, your login, with no chat until Mon 09:00, its week 0% left and Fable 72%; Second, a token until Nov 2027 read from its chats 3 min ago, with 8 chats on it, its week 81% left and Fable 64%; then Add a subscription.',
         (tester) async {
@@ -169,6 +197,131 @@ void main() {
           'Main back Mon 09:00',
         ]);
       });
+    },
+  );
+
+  group(
+    "Given Main with 34% of its week left 4d 16h before it resets, read now, and new chats starting on it, and Second with all its week left and Fable's own 64%,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        final now = SubscriptionsDrawn.now;
+        backend = FakeBackend(
+          machine: ProvidersDrawn.machine.copyWith(
+            subscriptions: [
+              Subscription(
+                name: 'Main',
+                login: true,
+                windows: [
+                  UsageWindow(
+                    vendor: AgentKind.claude,
+                    kind: UsageWindowKind.week,
+                    usedPercent: 66,
+                    resetsAt: now.add(const Duration(days: 4, hours: 16)),
+                    minutes: ProvidersDrawn.week,
+                    readAt: now,
+                  ),
+                ],
+                readAt: now,
+                startsNew: true,
+              ),
+              Subscription(
+                name: 'Second',
+                windows: [
+                  UsageWindow(
+                    vendor: AgentKind.claude,
+                    kind: UsageWindowKind.week,
+                    usedPercent: 0,
+                    resetsAt: SubscriptionsDrawn.secondResets,
+                    minutes: ProvidersDrawn.week,
+                    readAt: now,
+                  ),
+                  UsageWindow(
+                    vendor: AgentKind.claude,
+                    kind: UsageWindowKind.model,
+                    name: 'Fable',
+                    usedPercent: 36,
+                    resetsAt: SubscriptionsDrawn.secondResets,
+                    minutes: ProvidersDrawn.week,
+                    readAt: now,
+                  ),
+                ],
+                readAt: now,
+                tokenEnds: SubscriptionsDrawn.tokenEnds,
+              ),
+            ],
+          ),
+        );
+      });
+
+      testWidgets(
+        'when you click Claude, '
+        "then the week's pace mark is Main's, in its part: at Main's 4d 16h left of 7 days, over half the bar (L225).",
+        (tester) async {
+          await showDesktop(tester, backend);
+
+          await openProvidersPanel(tester, Glyphs.claude);
+
+          final bar = tester.getRect(barBeside(tester, '67% left'));
+          final mark = tester.getCenter(
+            paceMarkOn(tester, barBeside(tester, '67% left')),
+          );
+          final mainLeft =
+              const Duration(days: 4, hours: 16).inMinutes /
+              ProvidersDrawn.week;
+          expect(
+            mark.dx,
+            moreOrLessEquals(bar.left + bar.width * mainLeft / 2, epsilon: .5),
+          );
+        },
+      );
+
+      testWidgets(
+        "when you click Claude and rest the pointer on the week's pace mark, "
+        'then its tip says At this pace Main runs out Sat 19:21, 3 days before it resets (L225).',
+        (tester) async {
+          await showDesktop(tester, backend);
+          await openProvidersPanel(tester, Glyphs.claude);
+          final mark = paceMarkOn(tester, barBeside(tester, '67% left'));
+
+          await restOn(tester, mark);
+
+          expect(
+            tipSays(
+              mark,
+              'At this pace Main runs out Sat 19:21, 3 days before it resets',
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets('when you click Claude, '
+          "then Fable's bar, which Main never read, has no pace mark (L225).", (
+        tester,
+      ) async {
+        await showDesktop(tester, backend);
+
+        await openProvidersPanel(tester, Glyphs.claude);
+
+        expect(paceMarkOn(tester, barBeside(tester, '64% left')), findsNothing);
+      });
+
+      testWidgets(
+        "when you tap the vendors' half of Home's foot, "
+        "then the sheet's week says under its bar, in all, when Main runs out at this pace (L225).",
+        (tester) async {
+          await showPhone(tester, backend);
+
+          await openProvidersSheet(tester);
+
+          expect(
+            providersWords(tester),
+            contains('in all · at this pace, Main out Sat 19:21'),
+          );
+        },
+      );
     },
   );
 

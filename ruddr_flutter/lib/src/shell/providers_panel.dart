@@ -406,8 +406,9 @@ class _Window extends StatelessWidget {
   final String name;
 
   /// The window across Claude's subscriptions, its bar their rooms one
-  /// after the other and its figure what's left in all, with no pace mark,
-  /// in place of [window].
+  /// after the other and its figure what's left in all, with the pace mark
+  /// of the subscription new chats start on alone (L225), in place of
+  /// [window].
   final CombinedWindow? combined;
 
   /// What its words say in place of when it resets, as the combined row's
@@ -445,6 +446,7 @@ class _Window extends StatelessWidget {
     final palette = Palette.of(context);
     final sheet = Popover.inSheet(context);
     final window = this.window;
+    final combined = this.combined;
     final figure = combined?.left ?? leftOf(window);
     final level = levelColour(palette, figure.level);
     final muted = TextStyle(color: palette.ink3);
@@ -453,8 +455,16 @@ class _Window extends StatelessWidget {
       parts: combined?.rooms,
       cause: cause,
       fill: level,
-      pace: window == null ? null : paceOf(window, now),
-      paceTip: window == null ? null : paceTip(window, now),
+      pace: switch ((combined, window)) {
+        (final combined?, _) => combined.paceAt(now),
+        (null, final window?) => paceOf(window, now),
+        (null, null) => null,
+      },
+      paceTip: switch ((combined, window)) {
+        (final combined?, _) => combined.paceTipAt(now),
+        (null, final window?) => paceTip(window, now),
+        (null, null) => null,
+      },
     );
     final left = Text(
       figure.shown == null ? figure.label : '${figure.label} left',
@@ -499,7 +509,10 @@ class _Window extends StatelessWidget {
     }
     final words = [
       ?resets,
-      if (window != null) ?paceLine(window, now),
+      if (combined != null)
+        ?combined.paceLineAt(now)
+      else if (window != null)
+        ?paceLine(window, now),
     ].join(' · ');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: _sheetRoom),
