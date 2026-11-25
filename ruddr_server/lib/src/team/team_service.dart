@@ -254,8 +254,9 @@ final class TeamService {
   /// Brings [request]'s session in, the app's way, as a member of the chat
   /// you dropped it onto, [LaunchRequest.coordinatorChatId] (S100;
   /// agents.md, p6 A): from that chat's project only (S67), named in its
-  /// team after the name you gave it, else its first message, as an hc
-  /// name, numbered when it's taken (`review-pages`, `review-pages-2`),
+  /// team after the name you gave it, else its title as its agent titles
+  /// it (S197), else its first message, as an hc name, numbered when it's
+  /// taken (`review-pages`, `review-pages-2`),
   /// with no role. It answers once its chat stands, as
   /// [AgentService.beginBringIn] does, and comes in once that chat's agent
   /// is in. A repeat comes to the member the session is already.
@@ -298,9 +299,10 @@ final class TeamService {
         .where((chat) => chat.sessionId == request.session)
         .firstOrNull;
     final again = holder?.coordinatorChatId == team ? holder?.memberName : null;
+    final shown = await _shownNameOf(request);
     // From here to the reservation nothing is awaited: two bring-ins with
     // one name make two members.
-    final name = again ?? _numbered(_nameFrom(request.name), _takenIn(team));
+    final name = again ?? _numbered(_nameFrom(shown), _takenIn(team));
     final starting = _starting[team] ??= {};
     starting.add(name);
     try {
@@ -312,6 +314,23 @@ final class TeamService {
         _settled.remove(team)?.complete();
       }
     }
+  }
+
+  /// The name [request]'s session shows in Bring in: the one you gave it,
+  /// else its title, else its first message (S197), as its agent's home
+  /// holds them; none for a session it can't find there.
+  Future<String?> _shownNameOf(LaunchRequest request) async {
+    if (request.name case final given? when given.trim().isNotEmpty) {
+      return given;
+    }
+    final session = request.session;
+    if (session == null) return null;
+    final found = await agents.outside?.find(
+      request.kind,
+      request.cwd,
+      session,
+    );
+    return found?.title ?? found?.firstMessage;
   }
 
   /// [given], a name you gave a session, as a member's name in its team:

@@ -320,10 +320,11 @@ class BringIn extends Notifier<BringInState?> {
     await Future.wait([for (final session in leading) bringIn(session)]);
   }
 
-  /// Asks the server to bring [session] in, named as its row names it, as
-  /// you named it or else by its title, which the server would otherwise
-  /// take from its first message, and as [coordinator]'s member when
-  /// given; answers how it started, or null when it was refused, which is
+  /// Asks the server to bring [session] in, named as you named it in its
+  /// row, if you did; else with no name of yours, so its chat follows its
+  /// agent's title as the agent changes it, or takes its first message
+  /// when it has none (S197; SPEC §8.5). As [coordinator]'s member when
+  /// given. Answers how it started, or null when it was refused, which is
   /// told and gives it its Bring in back.
   Future<BringInStart?> _bring(String session, {ChatId? coordinator}) async {
     final shown = state;
@@ -339,7 +340,11 @@ class BringIn extends Notifier<BringInState?> {
     try {
       final start = await ref
           .read(backendProvider)
-          .bringIn(agent, name: shown.nameOf(agent), coordinator: coordinator);
+          .bringIn(
+            agent,
+            name: shown.names[agent.session],
+            coordinator: coordinator,
+          );
       if (!ref.mounted) return start;
       ref.read(broughtFromProvider.notifier)._keep(start.chat, agent);
       final now = state;

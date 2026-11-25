@@ -12,6 +12,11 @@ final class TranscriptSummary {
   /// The agent's latest title.
   String? title;
 
+  /// The transcript the read stopped in short of its start, its budget
+  /// spent: one whose start was never read, for a title it may tell there
+  /// ([titleAtStart]); null for a read that reached every start it needed.
+  String? stoppedIn;
+
   /// The latest message, yours or the agent's.
   ChatItem? latestMessage;
 
@@ -63,11 +68,25 @@ final class TranscriptSummary {
   }
 }
 
+/// The most bytes [summarize] reads back from a chat's transcripts' end.
+const summaryScan = 4 * 1024 * 1024;
+
+/// The most bytes a title is sought in from a transcript's start, once its
+/// end told none in what was read of it (S197).
+const titleHeadScan = 1024 * 1024;
+
 /// Reads [files], newest last, backwards from their end until it has a
 /// title and a message, knows what runs, the context, the newest turn's
 /// end and when the agent last answered you, or has read [maxScan] bytes.
 /// The answer is sought in the turns that ended after [answersReadTo], the
 /// end of the latest turn read before, as the chat's row keeps it (S82).
+///
+/// The title is the newest its transcripts tell in what it reads, Claude's
+/// `ai-title`, the last winning (S197); with [titled] false, as for an
+/// agent that keeps its titles beside its transcripts (SessionTitles),
+/// none is sought. A read that stops short of a transcript's start says
+/// which ([TranscriptSummary.stoppedIn]), for a title its start tells
+/// ([titleAtStart]).
 ///
 /// The running call is the newest call with no result since the turn's
 /// last end, whatever ended after it, but one that runs no command (S58).
@@ -77,8 +96,9 @@ final class TranscriptSummary {
 Future<TranscriptSummary> summarize(
   List<TranscriptFile> files,
   TranscriptAdapter adapter, {
-  int maxScan = 4 * 1024 * 1024,
+  int maxScan = summaryScan,
   DateTime? answersReadTo,
+  bool titled = true,
 }) async {
   final summary = TranscriptSummary();
   final ended = <String>{};
@@ -86,7 +106,7 @@ Future<TranscriptSummary> summarize(
   final answered = AnsweredReader(readTo: answersReadTo);
   var turnEnded = false;
   bool known() =>
-      summary.title != null &&
+      (!titled || summary.title != null) &&
       summary.latestMessage != null &&
       (summary.runningCall != null || turnEnded) &&
       summary.contextRead &&
@@ -110,14 +130,16 @@ Future<TranscriptSummary> summarize(
     final raf = await source.open();
     try {
       final end = await lastLineEnd(raf, await raf.length(), budget: budget);
+      var start = end;
       await for (final line in linesBefore(raf, end, budget: budget)) {
+        start = line.offset;
         final text = line.text;
         if (text == null) continue;
         final entry = adapter.parse(text);
         answered.take(entry);
         summary.answeredAt = answered.answeredAt;
         switch (entry) {
-          case TitleEntry(:final title):
+          case TitleEntry(:final title) when titled:
             summary.title ??= title;
           case TurnFinished(:final at):
             turnEnded = true;
@@ -154,6 +176,7 @@ Future<TranscriptSummary> summarize(
         }
         if (known()) return read();
       }
+      if (start > 0 && budget.spent) summary.stoppedIn = file.path;
     } finally {
       await raf.close();
     }
@@ -162,6 +185,72 @@ Future<TranscriptSummary> summarize(
     answered.transcriptStart();
   }
   return read();
+}
+
+/// The title [file], a transcript, tells (S197): the newest [TitleEntry]
+/// its end tells, read back up to [maxScan] bytes as [summarize] reads
+/// it, else, when that read stopped short of its start, the last its start
+/// tells ([titleAtStart]); null for none, or a file that can't be read.
+Future<String?> titleOf(
+  File file,
+  TranscriptAdapter adapter, {
+  int maxScan = summaryScan,
+}) async {
+  final budget = ReadBudget(maxScan);
+  final RandomAccessFile raf;
+  try {
+    raf = await file.open();
+  } on FileSystemException {
+    return null;
+  }
+  var start = 0;
+  try {
+    final end = await lastLineEnd(raf, await raf.length(), budget: budget);
+    start = end;
+    await for (final line in linesBefore(raf, end, budget: budget)) {
+      start = line.offset;
+      final text = line.text;
+      if (text == null) continue;
+      if (adapter.parse(text) case TitleEntry(:final title)) return title;
+    }
+  } on FileSystemException {
+    return null;
+  } finally {
+    await raf.close();
+  }
+  return start > 0 && budget.spent ? titleAtStart(file, adapter) : null;
+}
+
+/// The last title the start of [file], a transcript, tells, in its first
+/// [maxScan] bytes (S197): a long transcript's, whose end tells none in
+/// what's read back of it. Null for none, or a file that can't be read.
+Future<String?> titleAtStart(
+  File file,
+  TranscriptAdapter adapter, {
+  int maxScan = titleHeadScan,
+}) async {
+  String? title;
+  try {
+    final raf = await file.open();
+    try {
+      await for (final line in linesFrom(
+        raf,
+        0,
+        budget: ReadBudget(maxScan),
+      )) {
+        final text = line.text;
+        if (text == null) continue;
+        if (adapter.parse(text) case TitleEntry(title: final told)) {
+          title = told;
+        }
+      }
+    } finally {
+      await raf.close();
+    }
+  } on FileSystemException {
+    return null;
+  }
+  return title;
 }
 
 /// When the session of [files], newest last, began (S95): the first time

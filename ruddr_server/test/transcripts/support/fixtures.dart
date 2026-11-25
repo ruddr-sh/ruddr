@@ -17,6 +17,18 @@ String fixture(String name) {
   ).path('transcripts/${name.substring(slash + 1)}');
 }
 
+/// The line of the Codex probe's session index in which Codex, or a
+/// `/rename`, named a thread [name] (S197; test/contract/kits/README.md),
+/// naming [thread] in its place: each scenario's thread is its own, as the
+/// tests share one database, whose chats hold their sessions.
+String codexIndexLine(String name, {required String thread}) {
+  final line = Kit.named('codex')
+      .lines('session_index.jsonl')
+      .singleWhere((line) => line.contains('"thread_name":"$name"'));
+  final probe = RegExp(r'"id":"([^"]+)"').firstMatch(line)![1]!;
+  return line.replaceFirst('"id":"$probe"', '"id":"$thread"');
+}
+
 /// The lines of the probe fixture [name].
 List<String> fixtureLines(String name) => File(fixture(name)).readAsLinesSync();
 

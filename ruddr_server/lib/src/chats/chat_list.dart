@@ -13,6 +13,7 @@ import '../transcripts/chat_links.dart' show tellsArtifact;
 import '../transcripts/chat_tail.dart';
 import '../transcripts/launch_reads.dart' show BackgroundCommand;
 import '../transcripts/pager.dart';
+import '../transcripts/session_titles.dart';
 import '../transcripts/summary.dart';
 import '../transcripts/transcript_service.dart';
 import 'chat_artifacts.dart';
@@ -39,6 +40,7 @@ final class ChatList {
     this.windows,
     this.state,
     this.asks,
+    this.titles,
     void Function(String message)? log,
   }) : _log = log ?? ((_) {}) {
     // What its rules read of a session's turns (S85, S133): one that has
@@ -61,6 +63,18 @@ final class ChatList {
   /// The members' asks (S55), whose forwards a member's Allow?s and stop
   /// carry; none without it.
   final MemberAsks? asks;
+
+  /// Where each agent keeps its sessions' titles beside their transcripts
+  /// (S197): a chat's row takes its session's from there as its agent
+  /// names it, whether it runs or not. None without it, but the titles
+  /// the transcripts tell.
+  final SessionTitles? titles;
+
+  /// Each chat's sessions, newest last, as its transcripts were last read
+  /// and its tail moved since: what its title is sought for in its
+  /// agent's index ([titles]), with the one it holds ([_sessionsOf]).
+  final _sessions = <int, List<String>>{};
+  final _titleChanges = <StreamSubscription<String>>[];
 
   /// How long Claude's cache stays warm after a request (§22).
   static const cacheLife = Duration(hours: 1);
@@ -170,6 +184,11 @@ final class ChatList {
     _chatChanges = agents.chatChanges.listen(_onChat);
     _headlines = state?.headlineChanges.listen(_onHeadline);
     _asked = asks?.changes.listen(_onAsk);
+    for (final kind in AgentKind.values) {
+      if (titles?.indexOf(kind) case final index?) {
+        _titleChanges.add(index.titled.listen(_onTitled));
+      }
+    }
   }
 
   /// Reads every chat's record once for its artifacts (S113;
@@ -220,6 +239,9 @@ final class ChatList {
     await _chatChanges?.cancel();
     await _headlines?.cancel();
     await _asked?.cancel();
+    for (final changes in _titleChanges) {
+      await changes.cancel();
+    }
     for (final tail in _tails.values.toList()) {
       await tail.close();
     }
@@ -392,6 +414,8 @@ final class ChatList {
     }
     // Its mark: the terminal it runs in now ends for the pause.
     if (chat.pausing) _endsForPause(chat, row.agentId);
+    // The session it holds may be one its agent's index names (S197).
+    _indexTitle(chatId);
     final named = _withContext(
       chatId,
       row.copyWith(
@@ -458,6 +482,44 @@ final class ChatList {
       chatId,
       row.copyWith(headline: line?.text, headlineAt: line?.at),
     );
+  }
+
+  /// Retitles each chat with [session] among its own (S197), as its
+  /// agent renamed it in its index.
+  void _onTitled(String session) {
+    for (final MapEntry(key: chatId, value: row) in _rows.entries.toList()) {
+      if (!_sessionsOf(chatId).contains(session)) continue;
+      if (_indexTitle(chatId)) {
+        _update(chatId, row.copyWith(name: _nameOf(chatId)));
+      }
+    }
+  }
+
+  /// [chatId]'s sessions, newest last (S197): those its transcripts and
+  /// its tail told, then the one the chat holds when they don't hold it
+  /// yet, as a session brought in while it waits where it runs.
+  List<String> _sessionsOf(int chatId) {
+    final told = _sessions[chatId] ?? const <String>[];
+    final held = agents.chat(chatId)?.sessionId;
+    return [...told, if (held != null && !told.contains(held)) held];
+  }
+
+  /// Takes [chatId]'s title from the index its agent keeps beside its
+  /// transcripts, when it keeps one (S197): its newest session's that the
+  /// index names ([_sessionsOf]). Says whether its title changed, which
+  /// counts as one its tail told, so a summary read across it doesn't put
+  /// back an older one.
+  bool _indexTitle(int chatId) {
+    final chat = agents.chat(chatId);
+    final index = chat == null ? null : titles?.indexOf(chat.agentKind);
+    if (index == null) return false;
+    final title = [
+      for (final session in _sessionsOf(chatId).reversed) ?index.of(session),
+    ].firstOrNull;
+    if (title == null || title == _title[chatId]) return false;
+    _titles[chatId] = (_titles[chatId] ?? 0) + 1;
+    _title[chatId] = title;
+    return true;
   }
 
   /// What [chatId]'s row is named: your name, else its agent's latest
@@ -753,8 +815,16 @@ final class ChatList {
         );
         _answersRead(chatId, readTo: at, answeredAt: answered ? at : null);
         _setRunning(chatId);
-      case TailSwitched():
+      case TailSwitched(:final key):
         running.clear();
+        // Another session, whose title its agent's index may hold already,
+        // as a resumed one's (S197).
+        (_sessions[chatId] ??= [])
+          ..remove(key)
+          ..add(key);
+        if (_indexTitle(chatId)) {
+          _update(chatId, row.copyWith(name: _nameOf(chatId)));
+        }
         // Claude's queue is read anew from the new transcript (L103).
         agents.queueLeft(chatId);
         // The last transcript's go with it, and so do its reads under way.
@@ -957,21 +1027,58 @@ final class ChatList {
       );
       final mark = await _markOf(files);
       if (unlessUnchanged && _readFrom[chat.id] == mark) return;
+      // The index its agent keeps its titles in, read for the rows; an
+      // agent with none tells them in its transcripts (S197).
+      final index = this.titles?.indexOf(chat.agentKind);
+      await index?.read;
       final titles = _titles[chat.id] ?? 0;
+      final adapter = adapterFor(chat.agentKind);
       final summary = await summarize(
         files,
-        adapterFor(chat.agentKind),
+        adapter,
         answersReadTo: agents.chat(chat.id!)?.answersReadTo,
+        titled: index == null,
       );
+      // A title the read back didn't reach, as one a long turn followed:
+      // the last the start of the transcript it stopped in tells (S197).
+      final told = switch ((summary.title, summary.stoppedIn)) {
+        (final title?, _) => title,
+        (null, final stopped?) when index == null => await titleAtStart(
+          File(stopped),
+          adapter,
+        ),
+        _ => null,
+      };
+      // A session it holds that its transcripts don't yet, as one brought
+      // in that waits where it runs: the title its transcript tells, as
+      // Bring in found it (S197). An index's is read by [_indexTitle].
+      final held = agents.chat(chat.id!)?.sessionId;
+      final coming =
+          index == null &&
+              held != null &&
+              !files.any((file) => file.key == held)
+          ? (await agents.outside?.find(chat.agentKind, chat.cwd, held))?.title
+          : null;
       final row = _rows[chat.id];
       if (row == null || _closed) return;
       _readFrom[chat.id!] = mark;
-      // The newest title: the summary's, unless the tail told one while it
-      // was read. Your name shows over it.
-      if (summary.title case final title?
+      // The newest title: the coming session's, else its transcripts',
+      // unless the tail told one while they were read. Your name shows over
+      // it.
+      if ((coming ?? told) case final title?
           when (_titles[chat.id] ?? 0) == titles) {
         _title[chat.id!] = title;
       }
+      // Its sessions, and the title its agent's index gives the newest
+      // that it names, when its agent keeps one (S197). One its tail told
+      // since its transcripts were read stays, the newest.
+      final read = [for (final file in files) file.key];
+      _sessions[chat.id!] = [
+        ...read,
+        for (final told in _sessions[chat.id] ?? const <String>[])
+          if (!read.contains(told)) told,
+      ];
+      _indexTitle(chat.id!);
       final message = summary.latestMessage;
       final newer =
           message != null &&
@@ -1233,6 +1340,7 @@ final class ChatList {
       _readFrom.remove(chatId);
       _titles.remove(chatId);
       _title.remove(chatId);
+      _sessions.remove(chatId);
       _context.remove(chatId);
       _newsThreads.remove(chatId);
       _commandReads.drop(chatId);

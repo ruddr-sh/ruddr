@@ -69,6 +69,7 @@ import 'src/threads/thread_service.dart';
 import 'src/transcripts/chat_links.dart';
 import 'src/transcripts/chat_work.dart';
 import 'src/transcripts/chat_map.dart';
+import 'src/transcripts/session_titles.dart';
 import 'src/transcripts/transcript_service.dart';
 import 'src/units/landing.dart';
 import 'src/units/review_worktrees.dart';
@@ -240,6 +241,14 @@ Future<Serverpod> run(List<String> args) async {
     own: own,
     log: (message) => stderr.writeln('models: $message'),
   );
+  // The titles the agents keep beside their sessions (S197), Codex's
+  // index, read once for every session and followed from here, for the
+  // rail's rows and Bring in.
+  final titles = SessionTitles.inHomes(
+    codexHome: codexHome,
+    log: (message) => stderr.writeln('titles: $message'),
+  );
+  pod.experimental.shutdownTasks.addTask('Session titles', titles.close);
   final agents = RuddrServices.agents = AgentService(
     gateway: gateway,
     // The folder a launch's `~` names.
@@ -258,6 +267,7 @@ Future<Serverpod> run(List<String> args) async {
       (final claude?, final codex?) => OutsideSessions(
         claudeHome: claude,
         codexHome: codex,
+        titles: titles,
       ),
       _ => null,
     },
@@ -500,6 +510,7 @@ Future<Serverpod> run(List<String> args) async {
     // Each row's headline, from its chat's state.
     state: state,
     asks: asks,
+    titles: titles,
     log: (message) => stderr.writeln('chats: $message'),
   );
   // A project's kept list sends its pages beside its artifacts (S173).

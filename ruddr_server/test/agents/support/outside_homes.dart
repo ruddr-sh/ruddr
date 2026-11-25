@@ -106,6 +106,27 @@ final class OutsideHomes {
     return file.path;
   }
 
+  /// Appends to Claude's transcript at [path] the AI title [title] it
+  /// gives session [id] anew, as it titles a session again on a later
+  /// turn (S197).
+  Future<void> claudeRetitle(
+    String path,
+    String id,
+    String title,
+  ) => File(path).writeAsString(
+    '${jsonEncode({'type': 'ai-title', 'aiTitle': title, 'sessionId': id})}\n',
+    mode: FileMode.append,
+  );
+
+  /// Appends [mebibytes] of later output to Claude's transcript at
+  /// [path], in lines of 64 KiB that the chat shows none of.
+  Future<void> claudeOutput(String path, {required int mebibytes}) {
+    final line = jsonEncode({'type': 'progress', 'text': 'x' * 65536});
+    return File(
+      path,
+    ).writeAsString('$line\n' * (mebibytes * 16), mode: FileMode.append);
+  }
+
   /// Writes Codex's rollout of thread [id], run in [cwd], whose first
   /// message is [firstMessage], last written at [at]; with [turn], its
   /// turn's context names that model, effort and approval policy.
@@ -170,6 +191,12 @@ final class OutsideHomes {
     if (at != null) await file.setLastModified(at);
     return file.path;
   }
+
+  /// Appends [lines] to Codex's session index, `session_index.jsonl`, as
+  /// Codex appends one for each name it gives a thread (S197).
+  Future<void> codexIndex(List<String> lines) => File(
+    '$codex/session_index.jsonl',
+  ).writeAsString(lines.map((line) => '$line\n').join(), mode: FileMode.append);
 
   /// Writes Claude's record of a running session, `sessions/<pid>.json`.
   Future<void> record(

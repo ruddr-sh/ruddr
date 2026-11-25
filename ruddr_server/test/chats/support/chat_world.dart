@@ -24,6 +24,7 @@ import 'package:ruddr_server/src/transcripts/chat_links.dart';
 import 'package:ruddr_server/src/transcripts/chat_map.dart';
 import 'package:ruddr_server/src/transcripts/chat_work.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
+import 'package:ruddr_server/src/transcripts/session_titles.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
@@ -47,6 +48,7 @@ final class ChatWorld {
     PagePictures? pictures,
     String? artifactPictures,
     Future<void> Function()? warmingPace,
+    SessionTitles? titles,
   }) : streams = ChatStreams(
          agents: agents,
          transcripts: transcripts,
@@ -54,7 +56,12 @@ final class ChatWorld {
          artifactPictures: artifactPictures,
        ),
        asks = MemberAsks(withSession: _withSession, agents: agents) {
-    list = ChatList(agents: agents, transcripts: transcripts, asks: asks);
+    list = ChatList(
+      agents: agents,
+      transcripts: transcripts,
+      asks: asks,
+      titles: titles,
+    );
     warming = ChatWarming(
       list: list,
       transcripts: transcripts,
@@ -92,6 +99,8 @@ final class ChatWorld {
   /// line takes its cause from [compactionCause], as `run` has its
   /// transcripts read the compactions' log. A chat's model and effort
   /// read by their names in [models], as `run` reads them in its config's.
+  /// The titles its agents keep beside their sessions are read from
+  /// [titles] (S197), as `run` reads Codex's index.
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -121,6 +130,7 @@ final class ChatWorld {
     Future<void> Function()? warmingPace,
     CompactionCause? Function(int chatId, DateTime at)? compactionCause,
     ModelLists? models,
+    SessionTitles? titles,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -187,6 +197,7 @@ final class ChatWorld {
       pictures: pictures,
       artifactPictures: artifactPictures,
       warmingPace: warmingPace,
+      titles: titles,
     );
     transcripts.start();
     await projects?.start();

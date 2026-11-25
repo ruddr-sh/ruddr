@@ -220,7 +220,7 @@ void main() {
 
     testWidgets(
       'when you click Bring in on Design pages, '
-      'then the server is asked to bring design-pages in, named Design pages, its title.',
+      'then the server is asked to bring design-pages in with no name of yours, its chat to follow its title.',
       (tester) async {
         await showBringInPage(tester, backend);
 
@@ -228,7 +228,7 @@ void main() {
 
         expect(
           backend.bringIns.map((each) => '$each').join(', '),
-          '(design-pages, Design pages, null)',
+          '(design-pages, null, null)',
         );
       },
     );
@@ -492,7 +492,7 @@ void main() {
 
     testWidgets(
       'when you name Design pages Design, empty its name again and click its Bring in, '
-      'then the server is asked to bring it in named Design pages, its title.',
+      'then the server is asked to bring it in with no name of yours.',
       (tester) async {
         await showBringInPage(tester, backend);
         await tester.tap(inFoundRow('Design pages', find.text('Design pages')));
@@ -516,7 +516,7 @@ void main() {
 
         expect(
           backend.bringIns.map((each) => '$each').join(', '),
-          '(design-pages, Design pages, null)',
+          '(design-pages, null, null)',
         );
       },
     );
@@ -551,8 +551,8 @@ void main() {
 
         expect(
           backend.bringIns.map((each) => '$each').join(', '),
-          '(design-pages, Design pages, null), '
-          "(review-pages, Review the server's pages, 1)",
+          '(design-pages, null, null), '
+          '(review-pages, null, 1)',
         );
       },
     );
@@ -626,8 +626,8 @@ void main() {
 
         expect(
           backend.bringIns.map((each) => '$each').join(', '),
-          '(design-pages, Design pages, null), '
-          "(review-pages, Review the server's pages, 1)",
+          '(design-pages, null, null), '
+          '(review-pages, null, 1)',
         );
       },
     );
@@ -779,8 +779,8 @@ void main() {
             (
               refused: true,
               asked:
-                  "(review-pages, Review the server's pages, 1), "
-                  "(review-pages, Review the server's pages, 1)",
+                  '(review-pages, null, 1), '
+                  '(review-pages, null, 1)',
             ),
           );
         },

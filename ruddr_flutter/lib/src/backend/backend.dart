@@ -280,8 +280,10 @@ abstract interface class Backend {
   Future<List<FoundRepository>> found();
 
   /// Brings [agent] in (S100; agents.md, *No form*), named [name] when you
-  /// gave it one, else after its title, with its face; with [coordinator],
-  /// as that chat's member. Answered once its chat stands, with how its
+  /// gave it one; else its chat follows its agent's title, or takes its
+  /// first message when it has none (S197). With its face; with
+  /// [coordinator], as that chat's member, named in its team after its
+  /// name, its title or its first message. Answered once its chat stands, with how its
   /// session is coming, which its chat's row then tells until it's in
   /// ([Chat.comingIn]).
   Future<BringInStart> bringIn(

@@ -176,20 +176,21 @@ void main() {
         ],
     );
 
-    testWidgets('when you bring it in without renaming it, '
-        'then the server is asked to name its chat Design pages.', (
-      tester,
-    ) async {
-      await showOver(tester, api);
+    testWidgets(
+      'when you bring it in without renaming it, '
+      "then the server is asked to bring its session in with no name of yours, its chat to follow the session's title.",
+      (tester) async {
+        await showOver(tester, api);
 
-      await tester.tap(inFoundRow('Design pages', find.text('Bring in')));
-      await letBringInCome(tester);
+        await tester.tap(inFoundRow('Design pages', find.text('Bring in')));
+        await letBringInCome(tester);
 
-      final request =
-          api.calls.singleWhere((call) => call.first == 'bringInFound')[1]!
-              as wire.LaunchRequest;
-      expect(request.name, 'Design pages');
-    });
+        final request =
+            api.calls.singleWhere((call) => call.first == 'bringInFound')[1]!
+                as wire.LaunchRequest;
+        expect((request.session, request.name), ('design-pages', null));
+      },
+    );
 
     testWidgets(
       'when you bring it in and the server ends its chat 21 before it came in, with no status 20 s after launch, '

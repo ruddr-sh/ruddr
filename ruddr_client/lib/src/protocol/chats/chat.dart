@@ -237,7 +237,8 @@ abstract class Chat
 
   /// Your name for it (SPEC §19, chats.rename), which the rail shows over
   /// its agent's titles; null shows the latest title. A session brought in
-  /// is named after its first message (SPEC §8.5).
+  /// takes the name you typed in Bring in, else none when its agent titled
+  /// it, else its first message (SPEC §8.5, S197).
   String? name;
 
   /// The session it brings in (SPEC §8.5), or resumes once paused (§21):

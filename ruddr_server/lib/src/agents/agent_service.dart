@@ -3151,8 +3151,12 @@ final class AgentService {
       final seed? when seed.isNotEmpty => seed,
       _ => _drawSeed(),
     },
-    // The one you gave it (S100), else its first message.
-    name: _given(request.name) ?? fresh?.found.firstMessage,
+    // The one you gave it (S100); else, for a session its agent gave no
+    // title, its first message. A titled one takes none of yours: its row
+    // follows its agent's title (S197; SPEC §8.5).
+    name:
+        _given(request.name) ??
+        (fresh?.found.title == null ? fresh?.found.firstMessage : null),
     // The hold on the session, on disk from here (§8.5).
     sessionId: session,
     comingIn: wait,

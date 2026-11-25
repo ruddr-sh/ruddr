@@ -5,18 +5,23 @@ import '../generated/protocol.dart';
 import '../machine/process_command.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/entry.dart';
+import '../transcripts/session_titles.dart';
+import '../transcripts/summary.dart' show titleOf;
 
-/// A session of a folder whose transcript the server found (SPEC §8.5).
+/// A session of a folder whose transcript the server found (SPEC §8.5),
+/// and its title, as its agent titles it, when it was read for it
+/// ([OutsideSessions.find]; S197).
 typedef FoundSession = ({
   String id,
   String path,
   String? firstMessage,
+  String? title,
   DateTime lastActivityAt,
 });
 
 /// A session of any folder that Claude's or Codex's home holds (S100): its
-/// folder as its own lines name it, and its title, Claude's AI title else
-/// its first message.
+/// folder as its own lines name it, and its title, as its agent titles it
+/// (S197; SessionTitles), else its first message.
 typedef OutsideSession = ({
   AgentKind kind,
   String id,
@@ -44,6 +49,7 @@ final class OutsideSessions {
     required this.claudeHome,
     required this.codexHome,
     this.procRoot = '/proc',
+    this.titles,
   });
 
   /// Claude's home: `~/.claude`, or `CLAUDE_CONFIG_DIR`.
@@ -54,6 +60,11 @@ final class OutsideSessions {
 
   /// Where the processes' `stat` files are.
   final String procRoot;
+
+  /// Where each agent keeps its sessions' titles beside their transcripts
+  /// (S197), read once for every session; none without it, but the titles
+  /// in the transcripts.
+  final SessionTitles? titles;
 
   /// How much of a transcript's start is read for its folder and its first
   /// message.
@@ -127,6 +138,9 @@ final class OutsideSessions {
   }
 
   /// [session] of [kind], when its transcript is in [folder]; else null.
+  /// Its title is the newest its agent keeps beside its transcript (S197),
+  /// else, for an agent that keeps none there, the newest its transcript
+  /// tells, Claude's last AI title ([titleOf]).
   Future<FoundSession?> find(
     AgentKind kind,
     String folder,
@@ -142,7 +156,7 @@ final class OutsideSessions {
       AgentKind.unknown => null,
     };
     if (file == null || !await file.exists()) return null;
-    return _read(kind, folder, session, file);
+    return _read(kind, folder, session, file, withTitle: true);
   }
 
   /// The folder [session] of [kind] ran in, as its own transcript names
@@ -512,13 +526,22 @@ final class OutsideSessions {
   /// [file] as [id]'s session, when its own lines name [folder] as theirs:
   /// Claude's first line with a `cwd`, Codex's `session_meta`. A Claude
   /// transcript with no `cwd` in its start counts as its directory's.
+  /// [withTitle], with its title, as [find] reads it.
   Future<FoundSession?> _read(
     AgentKind kind,
     String folder,
     String id,
-    File file,
-  ) async {
-    final head = await _headOf(kind, id, file, until: folder);
+    File file, {
+    bool withTitle = false,
+  }) async {
+    final index = withTitle ? titles?.indexOf(kind) : null;
+    final head = await _headOf(
+      kind,
+      id,
+      file,
+      until: folder,
+      withTitle: withTitle && index == null,
+    );
     if (head == null) return null;
     final cwd = head.cwd;
     if (kind == AgentKind.codex
@@ -526,21 +549,30 @@ final class OutsideSessions {
         : cwd != null && cwd != folder) {
       return null;
     }
+    await index?.read;
     return (
       id: id,
       path: file.path,
       firstMessage: head.firstMessage,
+      title: _besideTitle(index, id) ?? head.title,
       lastActivityAt: await _modified(file),
     );
   }
 
+  /// [id]'s newest title in [index], on one line; null for none.
+  static String? _besideTitle(TitleIndex? index, String id) =>
+      switch (index?.of(id)) {
+        final title? => oneLine(title),
+        null => null,
+      };
+
   /// What the start of [file], [id]'s transcript, tells: the folder its
   /// own lines name, Claude's first line with a `cwd`, Codex's
   /// `session_meta`; its first message, yours or a task another agent sent
-  /// it (SPEC §9.4); and, [withTitle], Claude's first AI title. Null for a
-  /// rollout that doesn't read as [id]'s, or a file that can't be read.
-  /// With [until], the read stops at a folder that isn't it, as no session
-  /// of that folder's.
+  /// it (SPEC §9.4); and, [withTitle], the title it tells, the newest
+  /// ([titleOf]), Claude's last AI title. Null for a rollout that doesn't
+  /// read as [id]'s, or a file that can't be read. With [until], the read
+  /// stops at a folder that isn't it, as no session of that folder's.
   Future<({String? cwd, String? firstMessage, String? title})?> _headOf(
     AgentKind kind,
     String id,
@@ -572,44 +604,53 @@ final class OutsideSessions {
             if (until != null && cwd != until) break;
           }
         }
-        final entry = firstMessage == null || (withTitle && title == null)
-            ? adapter.parse(line)
-            : null;
         if (firstMessage == null) {
-          if (entry case ItemEntry(:final item)
+          if (adapter.parse(line) case ItemEntry(:final item)
               when (item.kind == ChatItemKind.userText ||
                       item.kind == ChatItemKind.fromAgent) &&
                   !item.queued) {
             firstMessage = oneLine(item.text ?? '');
           }
         }
-        if (withTitle && title == null) {
-          if (entry case TitleEntry(title: final named)) {
-            title = oneLine(named);
-          }
-        }
-        if (firstMessage != null &&
-            cwd != null &&
-            (!withTitle || title != null)) {
-          break;
-        }
+        if (firstMessage != null && cwd != null) break;
       }
     } on FileSystemException {
       return null;
+    }
+    if (withTitle) {
+      if (await titleOf(file, adapter) case final told?) title = oneLine(told);
     }
     return (cwd: cwd, firstMessage: firstMessage, title: title);
   }
 
   /// Every session Claude's and Codex's homes hold, in any folder (S100;
   /// agents.md, A first start shows your running agents): its folder as
-  /// its own lines name it, its title, Claude's first AI title in its
-  /// start else its first message, and when it was last written. Each
+  /// its own lines name it, its title, and when it was last written. Its
+  /// title is the newest its agent keeps beside its transcript (S197), else,
+  /// for an agent that keeps none there, the newest its transcript tells,
+  /// Claude's last AI title ([titleOf]), else its first message. Each
   /// transcript is read once while its size and time stay as they were;
   /// one that names no folder is left out.
   Future<List<OutsideSession>> all() async {
     final found = <OutsideSession>[];
     final seen = <String>{};
     for (final kind in const [AgentKind.claude, AgentKind.codex]) {
+      final index = titles?.indexOf(kind);
+      await index?.read;
+      // Read as it is now, never kept with the transcript's start: a
+      // later name comes with no line in the transcript.
+      OutsideSession titled(OutsideSession session) =>
+          switch (_besideTitle(index, session.id)) {
+            final title? => (
+              kind: session.kind,
+              id: session.id,
+              path: session.path,
+              folder: session.folder,
+              title: title,
+              lastActivityAt: session.lastActivityAt,
+            ),
+            null => session,
+          };
       final transcripts = switch (kind) {
         AgentKind.claude => await _claudeTranscripts(),
         _ => [
@@ -630,10 +671,10 @@ final class OutsideSessions {
         if (kept != null &&
             kept.size == stat.size &&
             kept.modified == stat.modified) {
-          if (kept.session case final session?) found.add(session);
+          if (kept.session case final session?) found.add(titled(session));
           continue;
         }
-        final head = await _headOf(kind, id, file, withTitle: true);
+        final head = await _headOf(kind, id, file, withTitle: index == null);
         final cwd = head?.cwd;
         final session = cwd == null
             ? null
@@ -650,7 +691,7 @@ final class OutsideSessions {
           modified: stat.modified,
           session: session,
         );
-        if (session != null) found.add(session);
+        if (session != null) found.add(titled(session));
       }
     }
     _heads.removeWhere((path, _) => !seen.contains(path));
