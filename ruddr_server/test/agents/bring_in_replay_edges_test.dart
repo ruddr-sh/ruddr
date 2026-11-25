@@ -73,7 +73,9 @@ void main() {
           );
           world = await start(homes);
           writing = Completer<void>();
-          world.nextWrite = writing;
+          // The first write after the replay's run: its revival (S168: its
+          // record's move to run it again is written before it).
+          world.terminals.onRun = (_) => world.nextWrite = writing;
           replay = world.agents.bringIn(
             LaunchRequest(
               kind: AgentKind.claude,

@@ -154,7 +154,7 @@ void main() {
             's167-archived',
             DateTime.utc(2026, 11, 23, 9),
           );
-          agents = await started();
+          agents = await started(now: () => DateTime.utc(2026, 11, 23, 11));
         });
 
         group('when you archive it at 11:00,', () {
@@ -162,9 +162,7 @@ void main() {
           late List<AgentLog> log;
 
           setUpAll(() async {
-            await agents.markArchived([
-              before.id!,
-            ], at: DateTime.utc(2026, 11, 23, 11));
+            await agents.ask(before.id!, const Archive());
             after = await stored(before.id!);
             log = await logOf(before.id!);
           });
@@ -194,56 +192,6 @@ void main() {
           );
         });
       });
-
-      group(
-        'Given a chat paused at 9:00 that the server has, and an interruption on capacity another write gave its row since, which the server doesn\'t hold,',
-        () {
-          late Chat before;
-          late AgentService agents;
-          final interruption = Interruption(
-            cause: InterruptionCause.capacity,
-            since: DateTime.utc(2026, 11, 23, 8),
-          );
-
-          setUpAll(() async {
-            before = await pausedRow(
-              's167-interleaved',
-              DateTime.utc(2026, 11, 23, 9),
-            );
-            agents = await started();
-            await Chat.db.updateRow(
-              builder.build(),
-              (await stored(before.id!)).copyWith(interruption: interruption),
-              columns: (t) => [t.interruption],
-            );
-          });
-
-          group('when you archive it at 11:00,', () {
-            late Chat after;
-
-            setUpAll(() async {
-              await agents.markArchived([
-                before.id!,
-              ], at: DateTime.utc(2026, 11, 23, 11));
-              after = await stored(before.id!);
-            });
-
-            test('then its row keeps that interruption beside its mark.', () {
-              expect(after.interruption!.toJson(), interruption.toJson());
-              expect(after.archivedAt, DateTime.utc(2026, 11, 23, 11));
-            });
-
-            test(
-              'then its record holds them both: its projection is its columns.',
-              () {
-                final record = AgentRows.storedOf(after)!;
-                expect(record.interruption!.toJson(), interruption.toJson());
-                expect(AgentMachine.rowOf(record), AgentRows.columnsOf(after));
-              },
-            );
-          });
-        },
-      );
 
       group('Given a chat paused at 9:00 that the server has,', () {
         late Chat before;
@@ -296,10 +244,8 @@ void main() {
               's167-deleted',
               DateTime.utc(2026, 11, 23, 9),
             );
-            agents = await started();
-            await agents.markArchived([
-              before.id!,
-            ], at: DateTime.utc(2026, 11, 23, 11));
+            agents = await started(now: () => DateTime.utc(2026, 11, 23, 11));
+            await agents.ask(before.id!, const Archive());
           });
 
           group('when you delete it,', () {
@@ -335,7 +281,7 @@ void main() {
               's167-refused',
               DateTime.utc(2026, 11, 23, 9),
             );
-            agents = await started();
+            agents = await started(now: () => DateTime.utc(2026, 11, 23, 11));
             before = await stored(row.id!);
             await refuse(row.id!, move: 'archive');
           });
@@ -346,9 +292,7 @@ void main() {
 
             setUpAll(() async {
               error = await agents
-                  .markArchived([
-                    before.id!,
-                  ], at: DateTime.utc(2026, 11, 23, 11))
+                  .ask(before.id!, const Archive())
                   .then<Object?>((_) => null, onError: (Object e) => e);
               after = await stored(before.id!);
             });
@@ -532,9 +476,7 @@ void main() {
             late Map<String, Object?> record;
 
             setUpAll(() async {
-              await agents.markArchived([
-                before.id!,
-              ], at: DateTime.utc(2026, 11, 23, 11));
+              await agents.ask(before.id!, const Archive());
               record =
                   (jsonDecode((await stored(before.id!)).agentRecord!) as Map)
                       .cast();
@@ -661,6 +603,9 @@ claude:
             (agent, _) = await world.pausedChat('s167-newer-pick');
           });
 
+          // Its record's moves go one at a time, each stored before it
+          // holds (S168; S156, A2): the second pick's write starts once the
+          // first's landed, and shows once it lands.
           group(
             'when you pick Opus at low, then at high, the first write lands, and you resume it while the second still waits,',
             () {
@@ -680,22 +625,27 @@ claude:
                 final low = pick('low', first);
                 await first.held;
                 final high = pick('high', second);
-                await second.held;
+                Future<void>? resume;
                 try {
                   first.release();
                   await low;
+                  await second.held;
                   waiting = world.agents.pickWaiting(agent.chatId);
-                  await world.agents.resume(agent.chatId);
-                  resumed = world.runsOf(agent.chatId).last;
+                  resume = world.agents.resume(agent.chatId);
                 } finally {
                   second.release();
                   await high;
+                  await resume;
                 }
+                resumed = world.runsOf(agent.chatId).last;
               });
 
-              test('then its pick waiting is Opus at high.', () {
-                expect(waiting, (model: 'claude-opus-5-5', effort: 'high'));
-              });
+              test(
+                'then its pick waiting is Opus at low while the second\'s write waits.',
+                () {
+                  expect(waiting, (model: 'claude-opus-5-5', effort: 'low'));
+                },
+              );
 
               test('then it resumes on Opus at high.', () {
                 expect(

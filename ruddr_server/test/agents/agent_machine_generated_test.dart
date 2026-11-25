@@ -265,6 +265,7 @@ final class _Generator {
       TurnEnded(terminal),
       TurnFailed(terminal, interruption),
       Compacted(terminal),
+      ContextDropped(terminal),
       BackgroundStarted(terminal, task: pick(const ['b1', 'b2', 'b3'])),
       BackgroundEnded(terminal, task: pick(const ['b1', 'b2', 'b3'])),
       SessionKnown(terminal),
@@ -287,7 +288,9 @@ final class _Generator {
       const YourMessage(),
       const YourMessage(),
       const TheirMessage(),
+      const Held(),
       const CompactNow(),
+      CompactNow(focus: pick(const ['', 'the review']), by: Asker.agent),
       const IdleCompact(),
       StartFresh(byRole: chance(50)),
       const UndoFresh(),
@@ -376,6 +379,9 @@ final class _Generator {
               AttemptEnded(attempt),
             ]),
           );
+        case Wake():
+          // The service asks its resume once its pause at its end is in.
+          owed.add(const Resume(why: ResumeCause.message));
         case Replay(:final attempt):
           final found = terminals.values
               .where((it) => it.attempt == attempt)
@@ -422,6 +428,8 @@ final class _Generator {
               }
             case Typing.compact:
               owed.addAll([
+                // Its second look hands it to hc, now and then not.
+                if (chance(90)) Handed(terminal, ask: ask!, at: agent.now),
                 if (chance(90))
                   Typed(terminal, ask: ask)
                 else
@@ -429,7 +437,10 @@ final class _Generator {
                 LaneAnswered(terminal, ask: ask),
                 Reported(terminal, AgentState.working),
                 Reported(terminal, AgentState.idle),
-                Compacted(terminal),
+                if (chance(50))
+                  Compacted(terminal)
+                else
+                  ContextDropped(terminal),
               ]);
             case Typing.pick:
               owed.addAll([
@@ -615,12 +626,26 @@ abstract final class _Rules {
       }
     }
     for (final it in after.compactions) {
-      final due =
-          it.cause == CompactionFor.role &&
-              it.phase == CompactionPhase.owed &&
-              it.terminal != null
-          ? RoleCompactSkipped(it.attempt)
-          : null;
+      final due = switch (it.cause) {
+        CompactionFor.role
+            when it.phase == CompactionPhase.owed && it.terminal != null =>
+          RoleCompactSkipped(it.attempt),
+        // A pause's own waits as long as its wait (§21), and so does a
+        // pick's, of yours (S85); your Compact now's as long as it takes.
+        CompactionFor.pause when it.open => CompactionLate(it.attempt),
+        CompactionFor.you when it.open && it.deadline != null => CompactionLate(
+          it.attempt,
+        ),
+        // A coordinator's, handed to hc, waits for its evidence as long as
+        // its wait (compaction-path/p2 A); one a pick's joined keeps the
+        // pick's.
+        CompactionFor.member
+            when it.open &&
+                ((it.handed && it.phase != CompactionPhase.owed) ||
+                    it.deadline != null) =>
+          CompactionLate(it.attempt),
+        _ => null,
+      };
       if (wrong(it.deadline, due, 'compaction ${it.id}') case final broken?) {
         return broken;
       }
@@ -728,9 +753,16 @@ abstract final class _Rules {
       _ => null,
     };
     if (shape != null) return shape;
+    // A pause that found no session stops its agent as Stop does: it
+    // ends once its process ends (S168, today's behaviour).
+    final stopping = switch (after.pauses.lastOrNull) {
+      PauseRec(phase: PausePhase.ended, step: PauseStep.stop) => true,
+      _ => false,
+    };
     if (after.archived &&
         stand is! Paused &&
         stand is! Ended &&
+        !stopping &&
         !(stand is Pausing && stand.goal == PauseGoal.archived)) {
       return 'archived while ${after.phase.name}';
     }
@@ -838,15 +870,40 @@ abstract final class _Rules {
         if (move is TurnEnded || move is TurnFailed)
           for (final it in before.turns)
             if (it.open && it.terminal == terminal) key(it),
+        // The turn typings asked on it that hc hasn't answered: the turn
+        // each began ended or failed with it (S168).
+        if (move is TurnEnded || move is TurnFailed)
+          for (final it in before.asks)
+            if (it.open &&
+                it.terminal == terminal &&
+                it.isTurn &&
+                it.phase == AskPhase.asked)
+              key(it),
         if (move
             case Typed(:final ask?) ||
                 LaneAnswered(:final ask?) ||
                 NotTyped(:final ask))
           for (final it in before.asks)
             if (it.open && it.id == ask && it.terminal == terminal) key(it),
-        if (move is Compacted)
+        if (move is Compacted || move is ContextDropped)
           if (before.typedCompaction case final it?)
             if (it.terminal == terminal) key(it),
+        // Handed to hc, its compaction is dated and handed so.
+        if (move case Handed(:final ask))
+          for (final it in before.compactions)
+            if (it.open && it.ask == ask && it.terminal == terminal) key(it),
+        // A /compact that didn't go in goes back to what waits, as today
+        // (S168, the coordinator's ruling).
+        if (move case NotTyped(:final ask))
+          if (before.asks.any(
+            (it) =>
+                it.open &&
+                it.id == ask &&
+                it.terminal == terminal &&
+                it.phase == AskPhase.asked,
+          ))
+            for (final it in before.compactions)
+              if (it.open && it.ask == ask) key(it),
       },
       AttemptMove(:final attempt) => {
         if (move is Launched ||
@@ -862,6 +919,16 @@ abstract final class _Rules {
                 it.attempt == attempt &&
                 (move is! LaunchLost || it.phase == LaunchPhase.sent))
               key(it),
+        // A late terminal of the first launch whose wait for it ran out
+        // takes it back (S168, the coordinator's ruling).
+        if (move is Launched && before.liveTerminal == null && !before.archived)
+          for (final it in before.launches)
+            if (it.first &&
+                it.phase == LaunchPhase.lost &&
+                it.over &&
+                it.attempt == attempt &&
+                attempt == before.attempt)
+              key(it),
         if (move is AttemptEnded)
           for (final it in before.terminals)
             if (it.live && it.label == attempt) key(it),
@@ -873,6 +940,10 @@ abstract final class _Rules {
             if (it.phase == CompactionPhase.owed &&
                 it.cause == CompactionFor.role &&
                 it.attempt == attempt)
+              key(it),
+        if (move is CompactionLate)
+          for (final it in before.compactions)
+            if (it.open && it.attempt == attempt && it.deadline != null)
               key(it),
         if (move is PickTaken || move is PickRefused || move is TypeFailed)
           for (final it in before.asks)
@@ -963,6 +1034,14 @@ abstract final class _Rules {
         move is! Pause &&
         move is! Archive &&
         move is! Detach &&
+        // hc losing its terminal after its first report pauses it on its
+        // session (S99; row 16 corrected, the coordinator's ruling
+        // 2026-11-24), as a restart finding none does.
+        move is! TerminalLost &&
+        move is! Recovered &&
+        // Your message pauses an ended one at its end, its resume asked
+        // once that's stored (S111, S168: as before).
+        !(move is YourMessage && before.stand is Ended) &&
         before.stand is! Moving) {
       return 'paused by ${move.name} from ${before.phase.name}';
     }

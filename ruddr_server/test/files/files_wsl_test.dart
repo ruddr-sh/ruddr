@@ -79,5 +79,7 @@ void main() {
         );
       },
     );
-  });
+    // Its chat's record takes hc's word as it comes, on writes of its own
+    // beside the test's (S168), as the other Files tests have it.
+  }, rollbackDatabase: RollbackDatabase.disabled);
 }

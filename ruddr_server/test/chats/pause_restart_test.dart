@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
@@ -185,22 +186,21 @@ void main() {
           });
 
           group('when you compact it,', () {
-            late List<Compaction> records;
+            late List<m.CompactionRec> waiting;
             late List<String> typed;
 
             setUpAll(() async {
               await world.compactor.compact(agent.chatId);
-              // After any record a /compact would write first, and its typing.
-              await Compaction.db.find(
-                builder.build(),
-                where: (t) => t.chatId.equals(agent.chatId),
-              );
+              // After any typing a /compact would start.
               await pumpEventQueue();
-              records = await Compaction.db.find(
-                builder.build(),
-                where: (t) => t.chatId.equals(agent.chatId),
-              );
               await world.agents.gateway.get(agent.id);
+              // Yours waits on its record, which keeps what waits (S168):
+              // its row is written once it's handed to hc.
+              waiting = [
+                for (final it
+                    in world.agents.recordOf(agent.chatId)!.compactions)
+                  if (it.open) it,
+              ];
               typed = world.typedInto(agent.id);
             });
 
@@ -208,8 +208,8 @@ void main() {
               'then no /compact is recorded or typed after the mark: yours waits, asked (S165).',
               () {
                 expect(
-                  records.map((row) => (row.state, row.handedAt)).toList(),
-                  [(CompactionState.asked, null)],
+                  waiting.map((it) => (it.cause, it.typedAt)).toList(),
+                  [(m.CompactionFor.you, null)],
                 );
                 expect(typed, isEmpty);
               },

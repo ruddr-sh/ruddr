@@ -130,29 +130,24 @@ abstract final class _Rules {
               _join(s, move, t);
             }
           } else if (!t.live) {
-            if (move != null &&
-                move.step == MoveStep.joining &&
-                t.phase == TerminalPhase.lost) {
-              // Its terminal went with hc: it waits for a resume's replay.
-              s.launch(
-                launch.copyWith(
-                  phase: LaunchPhase.lost,
-                  terminal: null,
-                  deadline: null,
-                ),
-              );
-              s.moveRec(move.copyWith(step: MoveStep.launching, lost: true));
-            } else {
-              s.launch(
-                launch.copyWith(phase: LaunchPhase.ended, deadline: null),
-              );
-              if (move != null && move.step == MoveStep.joining) {
-                moveFailed(s, move, refused: false);
-              }
+            // Gone before its first report, its process's end or hc's loss
+            // of it alike: its move failed, as before (S168, the
+            // coordinator's ruling: a terminal gone before its first
+            // report ends, today's behaviour over the model's replay).
+            s.launch(launch.copyWith(phase: LaunchPhase.ended, deadline: null));
+            if (move != null && move.step == MoveStep.joining) {
+              moveFailed(s, move, refused: false);
             }
           } else if (move != null && move.step == MoveStep.launching) {
             s.moveRec(move.copyWith(step: MoveStep.joining, lost: false));
           }
+        // A relaunch hc refused waits for hc's return, its row paused and
+        // marked relaunching, and launches again then (§8.6, as before).
+        case LaunchPhase.refused
+            when move != null &&
+                move.step == MoveStep.launching &&
+                move.kind == MoveKind.relaunch:
+          break;
         case LaunchPhase.refused || LaunchPhase.ended
             when move != null && move.step == MoveStep.launching:
           moveFailed(s, move, refused: launch.phase == LaunchPhase.refused);
@@ -164,6 +159,12 @@ abstract final class _Rules {
 
   /// Its attempt's terminal reported: the move's last steps.
   static void _join(_Step s, MoveRec move, TerminalRec t) {
+    // Its role's fresh start is in: owed no longer (S125).
+    if (move.kind == MoveKind.fresh && s.record.choices.fresh) {
+      s.record = s.record.copyWith(
+        choices: s.record.choices.copyWith(fresh: false),
+      );
+    }
     // A Resume that succeeds supersedes its pause.
     if (s.record.pauses.any((it) => it.phase == PausePhase.done)) {
       s.record = s.record.copyWith(
@@ -195,7 +196,11 @@ abstract final class _Rules {
         Typing.resumeNote,
         attempt: move.attempt,
       );
-    } else if (role != null && record.turn != null) {
+    } else if (role != null &&
+        (record.turn != null || s.world.hadTurn || !s.world.turnsRead)) {
+      // A session that has had a turn, as its transcripts tell too,
+      // compacts for its role (S133, as before); one whose transcripts
+      // aren't read yet waits for them to tell.
       s.moveRec(done);
       final attempt = s.pass();
       s.compaction(
@@ -203,7 +208,7 @@ abstract final class _Rules {
           attempt: attempt,
           terminal: t.address,
           deadline: s.arm(
-            AgentMachine.roleCompactWithin,
+            s.world.waits.roleCompact,
             RoleCompactSkipped(attempt),
           ),
         ),
@@ -367,12 +372,40 @@ abstract final class _Rules {
     for (final it in s.record.compactions.toList()) {
       if (!it.open || live == null || it.terminal != live.address) continue;
       switch (it.phase) {
+        // A role's that hc refused waits again to go in, as its launch
+        // first armed it (S133).
+        case CompactionPhase.owed
+            when it.cause == CompactionFor.role && it.deadline == null:
+          s.compaction(
+            it.copyWith(
+              deadline: s.arm(
+                s.world.waits.roleCompact,
+                RoleCompactSkipped(it.attempt),
+              ),
+            ),
+          );
         case CompactionPhase.owed:
           final marked = s.record.openPause?.marked ?? false;
-          final ready = it.cause == CompactionFor.role
+          // A role's and its coordinator's go ahead of what they hold.
+          final ready =
+              it.cause == CompactionFor.role || it.cause == CompactionFor.member
               ? s.record.settledWith(held: 0)
               : s.record.settled;
-          if (!marked && ready) {
+          // One hc refused goes in at a later ready (S168, as before).
+          final waited = live.readies > it.waitsAfter;
+          // A role's, for a session with no turn, has nothing to compact
+          // once its transcripts tell so, and waits until they do (S133).
+          if (it.cause == CompactionFor.role &&
+              s.record.turn == null &&
+              !s.world.hadTurn) {
+            if (s.world.turnsRead) {
+              s.compaction(
+                it.copyWith(phase: CompactionPhase.skipped, deadline: null),
+              );
+            }
+            continue;
+          }
+          if (!marked && ready && waited) {
             final ask = _Commands.typeIn(s, live.address, Typing.compact);
             s.compaction(
               it.copyWith(
@@ -380,17 +413,49 @@ abstract final class _Rules {
                 ask: ask,
                 typedAt: s.now,
                 reportsAt: s.record.liveTerminal!.reports,
-                // Its /compact went in: no skip waits for it.
-                deadline: null,
+                // Claude's `/compact` takes its foci as its instructions,
+                // or those its command took as S165 froze it; Codex's takes
+                // none.
+                typedFoci: s.record.kind == AgentKind.codex
+                    ? 0
+                    : it.typedFoci > 0
+                    ? it.typedFoci
+                    : it.foci.length,
+                // Its /compact went in: no role's skip waits for it; a
+                // pick's wait for its end still does.
+                deadline: it.cause == CompactionFor.role ? null : it.deadline,
               ),
             );
           }
-        case CompactionPhase.asked || CompactionPhase.typed:
-          if (s.record.restedAfter(it)) {
-            s.compaction(
-              it.copyWith(phase: CompactionPhase.compacted, deadline: null),
-            );
-          }
+        // Asked or typed, a coordinator's ends on its own evidence alone,
+        // its line or its context's drop (S175, the coordinator's ruling):
+        // never on working and then resting. Any other ends on either, as
+        // before. Handed to hc, a coordinator's waits for its evidence
+        // within its wait: with none, it isn't seen, and what it held goes
+        // in (compaction-path/p2 A).
+        case CompactionPhase.asked || CompactionPhase.typed
+            when it.cause == CompactionFor.member &&
+                it.handed &&
+                it.deadline == null:
+          s.compaction(
+            it.copyWith(
+              deadline: s.arm(
+                s.world.waits.memberCompaction,
+                CompactionLate(it.attempt),
+              ),
+            ),
+          );
+        case CompactionPhase.asked || CompactionPhase.typed
+            when it.cause != CompactionFor.member && s.record.restedAfter(it):
+          s.compaction(
+            it.copyWith(phase: CompactionPhase.compacted, deadline: null),
+          );
+        // A role's is done once hc took its `/compact`, as before (S133):
+        // what it held goes in behind it, Codex queueing it.
+        case CompactionPhase.typed when it.cause == CompactionFor.role:
+          s.compaction(
+            it.copyWith(phase: CompactionPhase.compacted, deadline: null),
+          );
         default:
           break;
       }
@@ -404,7 +469,8 @@ abstract final class _Rules {
     if (pause == null) return;
     final record = s.record;
     // Its session came: no NoSession waits for it any more.
-    if (pause.deadline?.move is NoSession && record.hasSession) {
+    if (pause.deadline?.move is NoSession &&
+        (record.liveTerminal?.named ?? false)) {
       s.pause(pause.copyWith(deadline: null));
       return;
     }
@@ -436,13 +502,29 @@ abstract final class _Rules {
       return;
     }
     switch (pause.step) {
+      // Pause now's: a turn that started after its interruption is
+      // interrupted too, once its agent named its session, as its mark
+      // would go on but for that turn, as before (§21).
+      case PauseStep.turnEnd
+          when pause.hurriedAt != null &&
+              live.lastWorking > pause.hurriedAt! &&
+              live.named:
+        s.pause(pause.copyWith(hurriedAt: live.reports));
+        s.effect(Interrupt(live.address));
       case PauseStep.turnEnd:
         // A compaction's end, and a start's first report, come first.
         final own = record.ownStand;
+        // A coordinator's own pause marks once its members paused, but
+        // Pause all's, which pauses them all together.
+        final team =
+            s.world.membersPausing && pause.cause != PauseCause.pauseAll;
+        // Its agent named its session, as before: a resume's too. What's
+        // held for it goes in first, and has its turn, as before.
         if (own is! Compacting &&
             own is! Starting &&
-            record.hasSession &&
-            record.settledWith(held: 0, failed: true)) {
+            !team &&
+            live.named &&
+            record.settledWith(held: record.held, failed: true)) {
           if (pause.compacted) {
             _Commands.mark(s, pause);
           } else {
@@ -480,11 +562,21 @@ abstract final class _Rules {
               ask: ask,
               typedAt: s.now,
               reportsAt: live.reports,
+              // Past its wait, the pause goes on without it (§21).
+              deadline: s.arm(
+                s.world.waits.compaction,
+                CompactionLate(pause.attempt),
+              ),
             ),
           );
           s.pause(pause.copyWith(compaction: id));
         } else if (pause.compacts == false) {
-          _Commands.mark(s, pause);
+          if (record.settledWith(held: record.held, failed: true)) {
+            _Commands.mark(s, pause);
+          } else {
+            // A turn began as it was checked: its end first, as before.
+            s.pause(pause.copyWith(step: PauseStep.turnEnd, compacts: null));
+          }
         }
       case PauseStep.stop:
         break;
@@ -509,20 +601,25 @@ abstract final class _Rules {
     s.closeInterruption();
   }
 
-  /// A pause found no session: its agent's terminal ends.
+  /// A pause found no session: its agent's terminal ends, as Stop ends
+  /// one, and it is Ended once its process ends, as before (S168, today's
+  /// behaviour: the stop done before the chat reads ended).
   static void _ended(_Step s) {
     final pause = s.record.pauses.lastOrNull;
     final live = s.record.liveTerminal;
-    if (pause?.phase == PausePhase.ended && live != null) {
+    if (pause != null &&
+        pause.phase == PausePhase.ended &&
+        pause.step != PauseStep.stop &&
+        live != null) {
+      s.pause(pause.copyWith(step: PauseStep.stop));
       s.effect(EndTerminal(live.address));
-      s.terminal(
-        live.copyWith(phase: TerminalPhase.dropped, closedSeq: s.id()),
-      );
     }
   }
 
   /// Its latest terminal closed with no move or pause to take it: its end,
-  /// or a loss with its session kept, Interrupted with auto resume.
+  /// or a loss with its session kept, Interrupted with auto resume. One
+  /// gone before its first report never ran: its launch failed, and it
+  /// ends (S168, the coordinator's ruling: today's behaviour).
   static void _terminalClosed(_Step s) {
     final record = s.record;
     final t = record.latestTerminal;
@@ -534,27 +631,28 @@ abstract final class _Rules {
         record.pauses.any((it) => it.took == t.id)) {
       return;
     }
-    if (t.phase != TerminalPhase.lost || !record.hasSession) {
+    if (t.phase != TerminalPhase.lost || !record.hasSession || !t.firstStatus) {
       s.closeInterruption();
       return;
     }
+    // Lost after its first report, as after WSL restarts: it pauses on its
+    // session, an open interruption going with the pause (S99, today's
+    // behaviour; the coordinator's ruling 2026-11-24, row 16 corrected).
     final closed = t.closedSeq ?? 0;
     final since = [
-      ...record.interruptions,
       ...record.moves,
       ...record.pauses,
     ].any((it) => it.id > closed);
-    if (record.openInterruption == null && !since) {
-      s.interruption(
-        InterruptionRec(
+    if (since) return;
+    s.closeInterruption();
+    if (s.record.donePause == null) {
+      s.pause(
+        PauseRec(
           s.id(),
-          interruption: Interruption(
-            cause: InterruptionCause.unknown,
-            since: s.now,
-            lastAt: s.now,
-            attempt: 0,
-            nextTryAt: s.now,
-          ),
+          attempt: s.record.attempt,
+          cause: PauseCause.server,
+          goal: PauseGoal.paused,
+          phase: PausePhase.done,
         ),
       );
     }
@@ -577,8 +675,25 @@ abstract final class _Rules {
     final record = s.record;
     final live = record.liveTerminal;
     final stand = s.stand;
+    // A pick due goes in first ([_pending]).
+    if (record.choices.pick != null && !record.pickWaits) return;
+    // Your Compact now's and the idle rule's wait for what's held to go in
+    // first, as your message does; a role's and its coordinator's hold it.
+    final types = switch (stand) {
+      Running() || Interrupted() || Stopped() => true,
+      Compacting(cause: CompactCause.you || CompactCause.idle) => true,
+      // A pause before its mark takes it in, and waits for its turn, as
+      // before (§21): only its mark holds what comes.
+      Pausing() => record.openPause?.step == PauseStep.turnEnd,
+      _ => false,
+    };
+    // Not before its terminal was first ready (SPEC §8.3): a new Codex's
+    // startup turn, working before any input, takes nothing.
+    // A role's and its coordinator's hold it under a failed turn too.
     if (live == null ||
-        (stand is! Running && stand is! Interrupted && stand is! Stopped) ||
+        live.readies == 0 ||
+        !types ||
+        record.holdingCompaction != null ||
         record.liveAsks.any((it) => it.what == Typing.held)) {
       return;
     }
@@ -601,13 +716,28 @@ abstract final class _Rules {
     }
   }
 
+  /// Whether its session had a turn since it last compacted: none since,
+  /// its history is short already, and a pick compacts it no more (S85).
+  static bool _turnSinceCompaction(_Step s) {
+    final record = s.record;
+    final compaction = record.compactions.lastOrNull;
+    if (compaction != null && compaction.phase == CompactionPhase.compacted) {
+      final turn = record.turns.lastOrNull;
+      return turn != null && turn.id > compaction.id;
+    }
+    return record.turn != null || s.world.hadTurn;
+  }
+
   /// At rest, what waits for it: its role's Start fresh, a role, a
   /// relaunch, then a pick; a launch never while a background task runs or
   /// a rename holds its project.
   static void _pending(_Step s) {
     final record = s.record;
+    // A pick goes ahead of what's held: what you sent meanwhile goes in on
+    // the whole newest pick (S85, as before).
+    final picks = record.choices.pick != null && !record.pickWaits;
     if (s.stand is! Running ||
-        !record.settled ||
+        !(record.settled || (picks && record.settledWith(held: 0))) ||
         record.openMove != null ||
         record.openPause != null) {
       return;
@@ -615,7 +745,10 @@ abstract final class _Rules {
     final choices = record.choices;
     final live = record.liveTerminal!;
     final launches =
-        record.hasSession && !s.world.projectHeld && live.tasks.isEmpty;
+        record.hasSession &&
+        !s.world.projectHeld &&
+        live.tasks.isEmpty &&
+        record.held == 0;
     if (choices.fresh && launches) {
       s.pass();
       _Commands._open(
@@ -625,8 +758,9 @@ abstract final class _Rules {
         step: MoveStep.stopping,
         stops: live.address,
       );
+      // Owed until its new agent is in: a launch hc refuses leaves it
+      // paused, and its resume starts it fresh then (S125).
       s.cause = const Cause(Asker.server, 'its role starts fresh');
-      s.record = s.record.copyWith(choices: choices.copyWith(fresh: false));
       s.effect(EndTerminal(live.address));
     } else if ((choices.role != null || choices.relaunch != null) && launches) {
       s.pass();
@@ -638,10 +772,33 @@ abstract final class _Rules {
         stops: live.address,
       );
       s.cause = choices.role != null
-          ? Cause(Asker.you, 'role ${choices.role!.role ?? 'none'}')
+          ? Cause(choices.roleBy, 'role ${choices.role!.role ?? 'none'}')
           : Cause(Asker.server, choices.relaunchWhy ?? 'relaunch');
       s.effect(EndTerminal(live.address));
     } else if (record.pending.pick case final pick? when !record.pickWaits) {
+      // It compacts first, once, so the switch re-reads no long history,
+      // unless its session has had no turn to compact since it last
+      // compacted (S85, step 1).
+      if (!choices.pickCompacted && _turnSinceCompaction(s)) {
+        final attempt = s.pass();
+        s.compaction(
+          CompactionRec(
+            s.id(),
+            attempt: attempt,
+            cause: CompactionFor.you,
+            terminal: live.address,
+            deadline: s.arm(s.world.waits.compaction, CompactionLate(attempt)),
+          ),
+        );
+        // The pick's own step keeps its words; a later rest names why.
+        if (s.move is! Pick) {
+          s.cause = Cause(choices.pickBy, 'its pick compacts it first');
+        }
+        s.record = s.record.copyWith(
+          choices: choices.copyWith(pickCompacted: true),
+        );
+        return;
+      }
       final attempt = s.pass();
       _Commands._open(
         s,
@@ -650,9 +807,13 @@ abstract final class _Rules {
         step: MoveStep.typing,
         pick: pick,
       );
-      s.cause = Cause(Asker.you, '${pick.model} ${pick.effort}');
+      s.cause = Cause(choices.pickBy, '${pick.model} ${pick.effort}');
       s.record = s.record.copyWith(
-        choices: s.record.choices.copyWith(pick: null, pickWaitsOn: null),
+        choices: s.record.choices.copyWith(
+          pick: null,
+          pickWaitsOn: null,
+          pickCompacted: false,
+        ),
       );
       _Commands.typeIn(
         s,

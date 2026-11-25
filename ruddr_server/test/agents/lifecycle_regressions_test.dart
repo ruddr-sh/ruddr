@@ -191,17 +191,19 @@ void main() {
           addTearDown(() => folder.delete(recursive: true));
         });
 
+        // Its record's moves go one at a time (S168): the launch's answer
+        // is kept once its end's write lands.
         test(
-          'when the end update completes after the launch attaches its hc address, '
+          'when its end\'s write lands while the launch\'s answer waits behind it, '
           'then the stored chat retains both its address and its end time.',
           () async {
             final pending = agents.launch(
               LaunchRequest(kind: AgentKind.claude, cwd: folder.path),
             );
             await endWaiting.future.timeout(hangAfter);
-            final launched = await pending.timeout(hangAfter);
             releaseEnd.complete();
             await endWritten.future.timeout(hangAfter);
+            final launched = await pending.timeout(hangAfter);
             final chat = await eventually(
               () => Chat.db.findById(sessionBuilder.build(), launched.chatId),
               (chat) => chat?.endedAt != null,

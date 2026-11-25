@@ -70,6 +70,10 @@ enum ResumeCause {
 
   /// The rename that paused it, once its folder moved.
   rename,
+
+  /// Your message, which woke it from its end (S111): its pause at its end
+  /// stored first, its resume after ([Wake]).
+  message,
 }
 
 /// Why the server relaunches a running agent at its next rest (S156).
@@ -157,12 +161,19 @@ final class Typed extends TerminalMove {
 }
 
 /// The typing the machine asked as [ask] ([TypeIn]) didn't go in, as when
-/// hc refused the send: its ask's mark goes, and no turn begins for it.
+/// hc refused the send: its ask's mark goes, and no turn begins for it. A
+/// `/compact` of yours, its coordinator's or its role's is asked again
+/// (S168, today's behaviour): at the next ready when hc refused it
+/// ([waits]), else at once, as when the server took it back before it went
+/// in or its lost answer settled with no evidence.
 final class NotTyped extends TerminalMove {
-  const NotTyped(super.terminal, {required this.ask});
+  const NotTyped(super.terminal, {required this.ask, this.waits = true});
 
   /// The ask it resolves, as its [TypeIn] named it.
   final int ask;
+
+  /// Whether what it typed waits for the next ready to go in again.
+  final bool waits;
 
   @override
   Cause get cause => const Cause(Asker.agent, 'not typed');
@@ -202,7 +213,17 @@ final class Queued extends TerminalMove {
 
 /// The transcript marked a turn's end, one that didn't fail.
 final class TurnEnded extends TerminalMove {
-  const TurnEnded(super.terminal);
+  const TurnEnded(super.terminal, {this.at, this.read = false});
+
+  /// When its transcript marked it, when it did: a turn's end after a
+  /// typing was asked, before hc answered it, ends the turn it began too.
+  final DateTime? at;
+
+  /// Whether it was read with its transcript's history, as a restart's
+  /// first read finds it, rather than as it came: it ends only the turns
+  /// known to have begun before it; one begun at a time unknown waits for
+  /// an end that comes.
+  final bool read;
 
   @override
   Cause get cause => const Cause(Asker.agent, 'turn ended');
@@ -228,13 +249,62 @@ final class TurnFailed extends TerminalMove {
 
 /// Its compaction's line, from the transcript.
 final class Compacted extends TerminalMove {
-  const Compacted(super.terminal);
+  const Compacted(super.terminal, {this.at});
+
+  /// When its transcript wrote the line, when known: one older than the
+  /// latest `/compact`'s handoff is an earlier compaction's, and ends
+  /// nothing (S165, as before).
+  final DateTime? at;
 
   @override
   Cause get cause => const Cause(Asker.agent, 'compacted');
 
   @override
   String get name => 'compacted';
+}
+
+/// Its transcripts were read (S133): what they told of its session, as a
+/// turn it had, is the rules' now, as a role's compaction waits for.
+final class TurnsRead extends TerminalMove {
+  const TurnsRead(super.terminal);
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'transcripts read');
+
+  @override
+  String get name => 'turnsRead';
+}
+
+/// The `/compact` its record asked as [ask] is handed to hc now, past its
+/// second look (S165): its compaction is dated from here, as its line and
+/// its row read it.
+final class Handed extends TerminalMove {
+  const Handed(super.terminal, {required this.ask, required this.at});
+
+  final int ask;
+
+  /// When it was handed: a line can't come before, however late its
+  /// record takes this.
+  final DateTime at;
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'handed to hc');
+
+  @override
+  String get name => 'handed';
+}
+
+/// Its context read below the reading before it, both read after its
+/// `/compact` went in, with nothing typed between: its compaction's other
+/// evidence (S175). Never working and then resting alone.
+final class ContextDropped extends TerminalMove {
+  const ContextDropped(super.terminal);
+
+  @override
+  Cause get cause => const Cause(Asker.agent, 'its context dropped');
+
+  @override
+  String get name => 'contextDropped';
 }
 
 /// A background task the agent started, from the transcript.
@@ -343,9 +413,12 @@ final class LaunchLost extends AttemptMove {
 }
 
 /// A terminal labelled [attempt] ended before hc's answer to its launch
-/// came, or before it joined: hc tells it by its `ruddr.attempt` label.
+/// came, or before it joined: hc tells it by its `ruddr.attempt` label,
+/// with its address, [terminal], when hc names it.
 final class AttemptEnded extends AttemptMove {
-  const AttemptEnded(super.attempt);
+  const AttemptEnded(super.attempt, {this.terminal});
+
+  final String? terminal;
 
   @override
   Cause get cause => const Cause(Asker.hc, 'its new process ended');
@@ -452,6 +525,19 @@ final class NoSession extends AttemptMove {
   String get name => 'noSession';
 }
 
+/// A compaction a pause or a pick typed first didn't end within its wait
+/// (§21, S85): the move goes on without it, at its turn's end.
+final class CompactionLate extends AttemptMove {
+  const CompactionLate(super.attempt);
+
+  @override
+  Cause get cause =>
+      const Cause(Asker.server, 'its compaction didn\'t end in time');
+
+  @override
+  String get name => 'compactionLate';
+}
+
 /// Whether a pause compacts first, its context over the threshold.
 final class PauseCompacts extends AttemptMove {
   const PauseCompacts(super.attempt, {required this.compacts});
@@ -527,13 +613,18 @@ final class NextTry extends AgentMove {
   String get name => 'nextTry';
 }
 
-/// Auto resume kept the interruption, as its next try moved.
+/// Auto resume kept the interruption, as its next try moved; with
+/// [lifts], as you resumed it, its wait for you lifted.
 final class InterruptionKept extends AgentMove {
-  const InterruptionKept(this.failure, this.interruption);
+  const InterruptionKept(this.failure, this.interruption, {this.lifts = false});
 
   /// The failure it keeps, by its interruption record's id.
   final int failure;
   final Interruption interruption;
+
+  /// Whether your resume lifts the wait its give-up began (S146): it is
+  /// tried again, counted anew, as [interruption] says.
+  final bool lifts;
 
   @override
   Cause get cause => const Cause(Asker.server, 'auto resume');
@@ -542,9 +633,13 @@ final class InterruptionKept extends AgentMove {
   String get name => 'interruptionKept';
 }
 
-/// Six hours without getting through: it waits for you.
+/// Six hours without getting through: it waits for you, since [at], auto
+/// resume's time, else the step's.
 final class GiveUp extends AgentMove {
-  const GiveUp();
+  const GiveUp({this.at});
+
+  /// When auto resume gave up, by its own clock.
+  final DateTime? at;
 
   @override
   Cause get cause => const Cause(Asker.server, '6 hours');
@@ -571,10 +666,41 @@ final class HeldGone extends AgentMove {
   String get name => 'heldGone';
 }
 
+/// Its team moved (S168): a member's pause went on, which its
+/// coordinator's own pause waits for ([AgentWorld.membersPausing]). It
+/// changes no record: the rules look again.
+final class TeamMoved extends AgentMove {
+  const TeamMoved();
+
+  @override
+  bool get turn => true;
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'its team moved');
+
+  @override
+  String get name => 'teamMoved';
+}
+
 /// The server's restart, or hc's coming back: the record as stored, read
 /// with hc's snapshot of the agent's terminals.
 final class Recovered extends AgentMove {
-  const Recovered(this.terminals, {this.sessionHeld = false});
+  const Recovered(
+    this.terminals, {
+    this.sessionHeld = false,
+    this.restart = true,
+    this.kept = const [],
+    this.held = 0,
+  });
+
+  /// How many messages the server holds for its agent that its record
+  /// counts in no open batch, as a server before S168 held them, on disk
+  /// alone: each is held anew at the restart, for its next held typing.
+  final int held;
+
+  /// Whether the server restarted: else hc came back while it ran, and
+  /// what it held meanwhile stands, as a pause under way (S168).
+  final bool restart;
 
   /// The terminals hc runs for the agent's chat, by their `ruddr.chat`
   /// label.
@@ -583,11 +709,39 @@ final class Recovered extends AgentMove {
   /// Whether a process holds Claude's session.
   final bool sessionHeld;
 
+  /// The compactions S165 kept open for its chat as a server before S168
+  /// stopped, taken up at the restart as they stood.
+  final List<KeptCompaction> kept;
+
   @override
   Cause get cause => const Cause(Asker.server, 'restart');
 
   @override
   String get name => 'recovered';
+}
+
+/// A compaction S165 kept open as the server stopped (its CompactionLog
+/// row, by its [key]), which the record takes up at the restart: asked for
+/// by its coordinator ([CompactionFor.member]) with its [foci], or by you;
+/// frozen with the [typedFoci] its command took; or [handed] to hc at
+/// [handedAt], whether it went in told only by its evidence, else the
+/// lane's settling, as an answer hc lost.
+final class KeptCompaction {
+  const KeptCompaction(
+    this.key, {
+    required this.cause,
+    this.foci = const [],
+    this.typedFoci = 0,
+    this.handed = false,
+    this.handedAt,
+  });
+
+  final String key;
+  final CompactionFor cause;
+  final List<String> foci;
+  final int typedFoci;
+  final bool handed;
+  final DateTime? handedAt;
 }
 
 /// A terminal as hc's snapshot has it (S156).
@@ -598,6 +752,7 @@ final class HcTerminal {
     this.attempt,
     this.status = AgentState.unknown,
     this.asks = false,
+    this.named = false,
   });
 
   final String address;
@@ -607,6 +762,10 @@ final class HcTerminal {
   final DateTime createdAt;
   final AgentState status;
   final bool asks;
+
+  /// Whether its agent named its session, its `ruddr.session` label set
+  /// ([SessionKnown]), maybe while hc was away.
+  final bool named;
 }
 
 // Yours.
@@ -614,10 +773,15 @@ final class HcTerminal {
 /// Pause, Pause now, Pause all, the archive's, the weekly pause, a
 /// rename's or a coordinator's: [cause] says which, [now] hurries it.
 final class Pause extends AgentMove {
-  const Pause({this.why = PauseCause.you, this.now = false});
+  const Pause({this.why = PauseCause.you, this.now = false, this.sessionLeft});
 
   final PauseCause why;
   final bool now;
+
+  /// How long its agent has left to report its session, as its asker
+  /// counts it from its terminal's start (§21); none, the machine's whole
+  /// wait. None left ends it at once, as Stop does.
+  final Duration? sessionLeft;
 
   @override
   Cause get cause => Cause(
@@ -665,6 +829,7 @@ final class Resume extends AgentMove {
     ResumeCause.all => const Cause(Asker.you, 'Resume all'),
     ResumeCause.restart => const Cause(Asker.server, 'a message waits'),
     ResumeCause.rename => const Cause(Asker.server, 'the rename'),
+    ResumeCause.message => const Cause(Asker.you, 'your message'),
   };
 
   @override
@@ -682,6 +847,20 @@ final class Archive extends AgentMove {
   String get name => 'archive';
 }
 
+/// Brought in again (§8.5), its first launch's answer lost and its wait
+/// for a terminal over: that launch, of the same attempt, runs again,
+/// waiting for hc's answer as it did (S168, today's replay of a stuck
+/// chat).
+final class Rerun extends AgentMove {
+  const Rerun();
+
+  @override
+  Cause get cause => const Cause(Asker.you, 'brought in again');
+
+  @override
+  String get name => 'rerun';
+}
+
 /// Reopen.
 final class Reopen extends AgentMove {
   const Reopen();
@@ -695,7 +874,11 @@ final class Reopen extends AgentMove {
 
 /// Your message to it, or an @ naming it.
 final class YourMessage extends AgentMove {
-  const YourMessage();
+  const YourMessage({this.sessionKept = false});
+
+  /// An ended chat's session to resume found on disk, as its newest
+  /// transcript's (S111), though its terminal never named one to it.
+  final bool sessionKept;
 
   @override
   Cause get cause => const Cause(Asker.you, 'your message');
@@ -717,12 +900,35 @@ final class TheirMessage extends AgentMove {
   String get name => 'theirMessage';
 }
 
-/// Compact now.
-final class CompactNow extends AgentMove {
-  const CompactNow();
+/// A message the service held for it another way (S168; the writer map's
+/// `held`): one typed back after a pull that hc refused, the server's own
+/// notes kept first, a message waiting for a member an @ named. It waits
+/// with the held ones, kept already: no [Hold] is asked.
+final class Held extends AgentMove {
+  const Held();
 
   @override
-  Cause get cause => const Cause(Asker.you, 'Compact now');
+  Cause get cause => const Cause(Asker.server, 'held');
+
+  @override
+  String get name => 'held';
+}
+
+/// Compact now.
+final class CompactNow extends AgentMove {
+  const CompactNow({this.focus = '', this.by = Asker.you});
+
+  /// What its coordinator asks it to carry on from (S165): what comes for
+  /// it meanwhile waits behind it. None for yours.
+  final String focus;
+
+  /// You, or its coordinator's agent, by its name (rollback/p1 A).
+  final Asker by;
+
+  @override
+  Cause get cause => by == Asker.you
+      ? const Cause(Asker.you, 'Compact now')
+      : Cause(by, 'its coordinator compacts it');
 
   @override
   String get name => 'compactNow';
@@ -756,13 +962,25 @@ final class UndoFresh extends AgentMove {
 
 /// Your pick of what it runs on; [runsOnIt] when it runs on that already.
 final class Pick extends AgentMove {
-  const Pick(this.choice, {this.runsOnIt = false});
+  const Pick(
+    this.choice, {
+    this.runsOnIt = false,
+    this.by = Asker.you,
+    this.named,
+  });
 
   final RunsOn choice;
   final bool runsOnIt;
 
+  /// Who picked it: you, or a coordinator's agent for its member (L213).
+  final Asker by;
+
+  /// Its model as it was picked, by its name in its agent's list, which
+  /// its log row names (S167).
+  final String? named;
+
   @override
-  Cause get cause => Cause(Asker.you, '${choice.model} ${choice.effort}');
+  Cause get cause => Cause(by, '${named ?? choice.model} ${choice.effort}');
 
   @override
   String get name => 'pick';
@@ -782,13 +1000,16 @@ final class DropPick extends AgentMove {
 /// A role given to it, [role] null for none; [hasIt] when it has it
 /// already.
 final class TakeRole extends AgentMove {
-  const TakeRole(this.role, {this.hasIt = false});
+  const TakeRole(this.role, {this.hasIt = false, this.by = Asker.you});
 
   final String? role;
   final bool hasIt;
 
+  /// Who gave it: you, or a coordinator's agent for its member.
+  final Asker by;
+
   @override
-  Cause get cause => Cause(Asker.you, 'role ${role ?? 'none'}');
+  Cause get cause => Cause(by, 'role ${role ?? 'none'}');
 
   @override
   String get name => 'takeRole';
@@ -805,6 +1026,19 @@ final class Stop extends AgentMove {
   String get name => 'stop';
 }
 
+/// Resume all, as it's pulled, lets go of Pause all's hold on a chat it
+/// paused (S161, as before): it's held no longer, and resumes in its turn
+/// of Resume all's order.
+final class LetGo extends AgentMove {
+  const LetGo();
+
+  @override
+  Cause get cause => const Cause(Asker.you, 'Resume all');
+
+  @override
+  String get name => 'letGo';
+}
+
 /// Delete.
 final class Delete extends AgentMove {
   const Delete();
@@ -814,6 +1048,22 @@ final class Delete extends AgentMove {
 
   @override
   String get name => 'delete';
+}
+
+/// A bring-in of its session found its [terminal] live, hc reporting it
+/// late, [status] hc's word on it: an ended chat takes it as its own and
+/// runs on it, as before (§8.5).
+final class TakeIn extends AgentMove {
+  const TakeIn(this.terminal, {this.status = AgentState.unknown});
+
+  final String terminal;
+  final AgentState status;
+
+  @override
+  Cause get cause => const Cause(Asker.you, 'a bring-in of its session');
+
+  @override
+  String get name => 'takeIn';
 }
 
 /// A member detached from its team: an ended one is paused on its last
@@ -839,22 +1089,43 @@ sealed class FirstMove {
 
 /// A launch: a new chat, a member, a coordinator.
 final class FirstLaunch extends FirstMove {
-  const FirstLaunch(super.kind, {this.why = 'a new chat'});
+  const FirstLaunch(
+    super.kind, {
+    this.why = 'a new chat',
+    this.by = Asker.you,
+    this.session = false,
+  });
 
   final String why;
 
+  /// Who launched it: you, or a coordinator's agent for its member.
+  final Asker by;
+
+  /// Whether it resumes a session it brings in, run here: its terminal
+  /// runs on it from the start, as a bring-in's does.
+  final bool session;
+
   @override
-  Cause get cause => Cause(Asker.you, why);
+  Cause get cause => Cause(by, why);
 }
 
 /// A bring-in of a session that runs elsewhere, its wait at [step].
 final class BringIn extends FirstMove {
-  const BringIn(super.kind, {this.step = ComingIn.loading});
+  const BringIn(
+    super.kind, {
+    this.step = ComingIn.loading,
+    this.why = 'Bring in',
+    this.by = Asker.you,
+  });
 
   final ComingIn step;
+  final String why;
+
+  /// Who brought it in: you, or a coordinator's agent for its member.
+  final Asker by;
 
   @override
-  Cause get cause => const Cause(Asker.you, 'Bring in');
+  Cause get cause => Cause(by, why);
 }
 
 /// What a move asks the service to do once its record is stored (S156).
@@ -1048,6 +1319,22 @@ final class After extends AgentEffect {
 
   @override
   String toString() => 'After($after, ${move.name} ${move.attempt})';
+}
+
+/// Asks its resume for the message that woke it from its end (S111), once
+/// its pause at its end is stored: it reads paused, then resuming, as
+/// before.
+final class Wake extends AgentEffect {
+  const Wake();
+
+  @override
+  bool operator ==(Object other) => other is Wake;
+
+  @override
+  int get hashCode => 2;
+
+  @override
+  String toString() => 'Wake';
 }
 
 /// Forgets the chat: Delete.

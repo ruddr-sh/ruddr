@@ -114,6 +114,16 @@ final class ModelWorld {
   /// its first event; cancelled after the test or group that opened it.
   ModelStream watch() => ModelStream(models.watch());
 
+  /// [chat]'s agent at rest, as hc tells it, once its record has it: one
+  /// still starting isn't archived (S168).
+  Future<void> rests(Teammate chat) async {
+    chats.terminals.status(chat.agent.id, 'idle');
+    await chats.agents.until(
+      chat.chatId,
+      (record) => record.liveTerminal?.status.name == 'idle',
+    );
+  }
+
   /// A coordinator [name] in a project of its own, or in the git
   /// repository [repository]'s when given, its record holding [lines] once
   /// its rail has read them, waited for until its row's latest message is

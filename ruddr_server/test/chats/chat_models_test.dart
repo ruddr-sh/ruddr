@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/chats/chat_models.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
@@ -595,8 +596,7 @@ void main() {
     );
 
     group(
-      'Given a chat whose record holds your message "Plan the parser." and its reply "Planned.", '
-      'its decision shell/p1 waiting on you, your draft "Docked, I think.", '
+      'Given a paused chat whose record holds your message "Plan the parser." and its reply "Planned.", its decision shell/p1 waiting on you and your draft "Docked, I think.", '
       'and the model a device\'s stream told of it,',
       () {
         late ModelWorld world;
@@ -618,6 +618,14 @@ void main() {
             markdown: window,
           );
           await world.chats.agents.setDraft(chat.chatId, 'Docked, I think.');
+          // Paused, its archive only marks it: its pause's line is in the
+          // model told (S168).
+          await world.rests(chat);
+          await world.chats.agents.ask(chat.chatId, const m.Pause());
+          await world.chats.agents.until(
+            chat.chatId,
+            (record) => record.stand is m.Paused,
+          );
           told = await world.watch().modelOf(chat.chatId);
         });
 
@@ -625,9 +633,7 @@ void main() {
           late ChatModel read;
 
           setUpAll(() async {
-            await world.chats.agents.markArchived([
-              chat.chatId,
-            ], at: DateTime.utc(2026, 11, 20, 10));
+            await world.chats.agents.ask(chat.chatId, const m.Archive());
             read = await world.models.model(chat.chatId);
           });
 
@@ -659,7 +665,7 @@ void main() {
     );
 
     group(
-      'Given a device\'s stream holding the models of two chats, A and B,',
+      'Given a device\'s stream holding the models of two chats at rest, A and B,',
       () {
         late ModelWorld world;
         late Teammate a;
@@ -670,6 +676,8 @@ void main() {
           world = await ModelWorld.start(sessionBuilder);
           a = await world.chatWith('a', planned, last: 'Planned.');
           b = await world.chatWith('b', planned, last: 'Planned.');
+          await world.rests(a);
+          await world.rests(b);
           stream = world.watch();
           await stream.modelOf(a.chatId);
           await stream.modelOf(b.chatId);
@@ -679,9 +687,7 @@ void main() {
           late ModelStream later;
 
           setUpAll(() async {
-            await world.chats.agents.markArchived([
-              a.chatId,
-            ], at: DateTime.utc(2026, 11, 20, 10));
+            await world.chats.agents.ask(a.chatId, const m.Archive());
             await stream.until(
               (_) => stream
                   .after(a.chatId)

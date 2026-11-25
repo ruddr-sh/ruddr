@@ -9,14 +9,25 @@ abstract final class _Commands {
     final Relaunch move => _relaunch(s, move),
     final IdleCompact _ => _compact(s, CompactCause.idle),
     final NextTry _ => _nextTry(s),
-    final GiveUp _ => _giveUp(s),
-    final Pause move => _pause(s, move.why, now: move.now),
+    final GiveUp move => _giveUp(s, move),
+    final Pause move => _pause(
+      s,
+      move.why,
+      now: move.now,
+      sessionLeft: move.sessionLeft,
+    ),
     final CancelPause _ => _cancel(s),
     final Resume move => _resume(s, move),
     final Archive _ => _archive(s),
+    final Rerun _ => _rerun(s),
     final Reopen _ => _reopen(s),
-    final YourMessage _ => _yourMessage(s),
+    final YourMessage move => _yourMessage(s, move),
     final TheirMessage _ => _theirMessage(s),
+    final Held _ => _held(s),
+    final CompactNow move when move.by != Asker.you => _compactMember(
+      s,
+      move.focus.trim(),
+    ),
     final CompactNow _ => _compact(s, CompactCause.you),
     final StartFresh move => _startFresh(s, move),
     final UndoFresh _ => _fresh(s, MoveKind.undo),
@@ -25,7 +36,9 @@ abstract final class _Commands {
     final TakeRole move => _takeRole(s, move),
     final Stop _ => _stop(s),
     final Delete _ => _delete(s),
+    final LetGo _ => _letGo(s),
     final Detach _ => _detach(s),
+    final TakeIn move => _takeIn(s, move),
     final other => throw StateError('${other.name} is no command'),
   };
 
@@ -65,6 +78,22 @@ abstract final class _Commands {
           ),
         );
         return null;
+      // Yours once its pause is marked waits, asked, typed never after
+      // the mark (S165, as before); its terminal's end refuses it.
+      case Pausing()
+          when cause == CompactCause.you &&
+              (record.openPause?.marked ?? false) &&
+              record.liveTerminal != null:
+        final attempt = s.pass();
+        s.compaction(
+          CompactionRec(
+            s.id(),
+            attempt: attempt,
+            cause: CompactionFor.you,
+            terminal: record.liveTerminal!.address,
+          ),
+        );
+        return null;
       case Pausing():
         return const Refused('it pauses: its pause compacts it as it needs');
       default:
@@ -76,8 +105,54 @@ abstract final class _Commands {
     }
   }
 
+  /// Its coordinator compacts it, by its name, keeping [focus] (S165,
+  /// rollback/p1 A): at its turn's end, what comes meanwhile held behind
+  /// it. One compaction answers every ask until it ends: an ask while one
+  /// is open joins it, its focus added, and holds what comes after.
+  static Refused? _compactMember(_Step s, String focus) {
+    final record = s.record;
+    final foci = [if (focus.isNotEmpty) focus];
+    switch (s.stand) {
+      case Compacting():
+        final open = record.compactions.lastWhere(
+          (it) =>
+              it.open &&
+              it.cause != CompactionFor.pause &&
+              it.terminal == record.liveTerminal?.address,
+        );
+        s.compaction(
+          open.copyWith(
+            cause: open.cause == CompactionFor.role
+                ? null
+                : CompactionFor.member,
+            foci: [...open.foci, ...foci],
+          ),
+        );
+        return null;
+      case Running():
+        final attempt = s.pass();
+        s.compaction(
+          CompactionRec(
+            s.id(),
+            attempt: attempt,
+            cause: CompactionFor.member,
+            terminal: record.liveTerminal!.address,
+            foci: foci,
+          ),
+        );
+        return null;
+      case Pausing():
+        return const Refused('it pauses: its pause compacts it as it needs');
+      default:
+        return const Refused('no agent running at rest or at work to compact');
+    }
+  }
+
   static Refused? _nextTry(_Step s) => switch (s.stand) {
     Interrupted() => _try(s),
+    // At work again on its own, as hc said, with no turn's end to close
+    // its interruption: tried once it rests, as before (S146).
+    Running() when s.record.openInterruption != null => _try(s),
     Moving(kind: MoveKind.tryAgain) => const Refused(
       'its try goes on',
       kind: Refusal.shares,
@@ -93,7 +168,9 @@ abstract final class _Commands {
     final record = s.record;
     final from = s.stand;
     if (record.liveTerminal case final live?) {
-      if (!record.settledWith(held: record.held, failed: true)) {
+      // It goes ahead of what a compaction holds (S165, as before).
+      final held = record.holdingCompaction != null ? 0 : record.held;
+      if (!record.settledWith(held: held, failed: true)) {
         return const Refused('its turn goes on: the try waits for its end');
       }
       final attempt = s.pass();
@@ -108,13 +185,17 @@ abstract final class _Commands {
     return null;
   }
 
-  static Refused? _giveUp(_Step s) {
-    if (s.stand is! Interrupted) return const Refused('not interrupted');
-    final open = s.record.openInterruption!;
+  static Refused? _giveUp(_Step s, GiveUp move) {
+    final open = s.record.openInterruption;
+    if (open == null || (s.stand is! Interrupted && s.stand is! Running)) {
+      return const Refused('not interrupted');
+    }
     s.interruption(
       open.copyWith(
         phase: InterruptionPhase.waiting,
-        interruption: open.interruption.copyWith(waitsForYouSince: s.now),
+        interruption: open.interruption.copyWith(
+          waitsForYouSince: move.at ?? s.now,
+        ),
       ),
     );
     return null;
@@ -122,14 +203,31 @@ abstract final class _Commands {
 
   // Yours.
 
-  static Refused? _pause(_Step s, PauseCause why, {bool now = false}) {
+  static Refused? _pause(
+    _Step s,
+    PauseCause why, {
+    bool now = false,
+    Duration? sessionLeft,
+  }) {
     final record = s.record;
     final stand = s.stand;
     if (stand is Pausing) {
+      final open = record.openPause!;
+      // Pause all takes the hold of a pause under way to Paused, as its row
+      // had it (S95): Resume all resumes it. The archive's and a rename's
+      // keep their own.
+      final holds =
+          why == PauseCause.pauseAll &&
+          open.goal == PauseGoal.paused &&
+          open.cause != PauseCause.pauseAll &&
+          open.cause != PauseCause.rename;
+      if (holds) s.pause(open.copyWith(cause: PauseCause.pauseAll));
       if (!now) {
-        return const Refused('a pause goes on already', kind: Refusal.shares);
+        return holds
+            ? null
+            : const Refused('a pause goes on already', kind: Refusal.shares);
       }
-      _hurry(s, record.openPause!);
+      _hurry(s, s.record.openPause!);
       return null;
     }
     if (why == PauseCause.weekly && record.phase != AgentPhase.resting) {
@@ -139,12 +237,20 @@ abstract final class _Commands {
       return const Refused('it waits on you: answer it before the rename');
     }
     final live = record.liveTerminal;
+    // Stopped as Stop stops one, its pause having found no session: it
+    // ends, with nothing to pause on.
+    if (record.pauses.lastOrNull case PauseRec(
+      phase: PausePhase.ended,
+      step: PauseStep.stop,
+    ) when live != null) {
+      return const Refused('it ends: it reported no session to pause on');
+    }
     switch (stand) {
       case Starting() when live == null:
         return const Refused('no agent running to pause yet');
       case Starting() || Running() || Compacting() || Stopped() || Interrupted()
           when live != null:
-        _pausing(s, why, now: now);
+        _pausing(s, why, now: now, sessionLeft: sessionLeft);
         return null;
       case Interrupted() || Stopped():
         // Its terminal went: there's nothing to stop.
@@ -161,10 +267,25 @@ abstract final class _Commands {
         return null;
       case Starting() || Running() || Compacting():
         return const Refused('no agent running to pause');
+      case Moving(from: Running(), step: MoveStep.stopping)
+          when why == PauseCause.pauseAll:
+        // Pause all's hold, taken while it moves from running: it stands
+        // beside the move, as its row has it (S167), until the move's in.
+        s.pause(
+          PauseRec(
+            s.id(),
+            attempt: record.attempt,
+            cause: PauseCause.pauseAll,
+            goal: PauseGoal.paused,
+            step: PauseStep.stop,
+            phase: PausePhase.done,
+          ),
+        );
+        return null;
       case Moving(step: MoveStep.joining || MoveStep.typing):
         // It takes over from the move.
         s.moveRec(record.openMove!.copyWith(phase: MovePhase.over));
-        _pausing(s, why, now: now);
+        _pausing(s, why, now: now, sessionLeft: sessionLeft);
         return null;
       case Moving():
         return const Refused('on its way: no process of it runs yet');
@@ -179,18 +300,27 @@ abstract final class _Commands {
 
   /// A pause opens, and waits for its turn's end. The pause takes its
   /// interruption, as a rule, and any that opens under it.
-  static void _pausing(_Step s, PauseCause why, {required bool now}) {
-    final terminal = s.record.liveTerminal!.address;
+  static void _pausing(
+    _Step s,
+    PauseCause why, {
+    required bool now,
+    Duration? sessionLeft,
+  }) {
+    final live = s.record.liveTerminal!;
+    final terminal = live.address;
     final attempt = s.pass();
+    final left = sessionLeft ?? s.world.waits.noSession;
     s.pause(
       PauseRec(
         s.id(),
         attempt: attempt,
         cause: why,
         goal: why == PauseCause.archive ? PauseGoal.archived : PauseGoal.paused,
-        deadline: s.record.hasSession
+        hurriedAt: now ? live.reports : null,
+        // Until its agent names its session, a resume's too, as before.
+        deadline: s.record.liveTerminal!.named
             ? null
-            : s.arm(AgentMachine.noSessionAfter, NoSession(attempt)),
+            : s.arm(left.isNegative ? Duration.zero : left, NoSession(attempt)),
       ),
     );
     if (now) s.effect(Interrupt(terminal));
@@ -198,9 +328,11 @@ abstract final class _Commands {
 
   /// Pause now on a pause under way.
   static void _hurry(_Step s, PauseRec pause) {
+    final live = s.record.liveTerminal!;
     switch (pause.step) {
       case PauseStep.turnEnd:
-        s.effect(Interrupt(s.record.liveTerminal!.address));
+        s.pause(pause.copyWith(hurriedAt: live.reports));
+        s.effect(Interrupt(live.address));
       case PauseStep.compaction:
         mark(s, pause);
       case PauseStep.stop:
@@ -254,7 +386,12 @@ abstract final class _Commands {
         if (s.world.projectHeld && why != ResumeCause.rename) {
           return const Refused(AgentMachine.heldByRename);
         }
-        resumeFrom(s, stand);
+        // Resume all lets go of Pause all's hold as it's pulled (S161, as
+        // before): refused, it stays paused as yours, held no longer.
+        resumeFrom(
+          s,
+          why == ResumeCause.all ? const Paused(PauseCause.you) : stand,
+        );
         return null;
       case Interrupted() || Stopped(why: StopWhy.gaveUp):
         return _try(s);
@@ -324,7 +461,14 @@ abstract final class _Commands {
   /// it.
   static void resumeFrom(_Step s, AgentStand from, {Cause? cause}) {
     s.pass();
-    _open(s, MoveKind.resume, from: from, step: MoveStep.launching);
+    // Its role's fresh start still owed, as one hc refused: it comes back
+    // fresh (S125).
+    _open(
+      s,
+      s.record.choices.fresh ? MoveKind.fresh : MoveKind.resume,
+      from: from,
+      step: MoveStep.launching,
+    );
     if (cause != null) s.cause = cause;
     launch(s);
   }
@@ -390,6 +534,8 @@ abstract final class _Commands {
           s.id(),
           attempt: move.attempt,
           cause: CompactionFor.role,
+          // Its row says it owes it from its launch on (S133).
+          owedAt: s.now,
         ),
       );
     }
@@ -416,6 +562,24 @@ abstract final class _Commands {
     }
   }
 
+  /// A stuck first launch, brought in again: its lost launch runs again,
+  /// Starting, its terminal awaited as before its wait ran out.
+  static Refused? _rerun(_Step s) {
+    final record = s.record;
+    final first = record.launches.where((it) => it.first).lastOrNull;
+    if (s.stand is! Ended ||
+        first == null ||
+        first.phase != LaunchPhase.lost ||
+        !first.over ||
+        first.attempt != record.attempt) {
+      return const Refused('its launch isn\'t stuck');
+    }
+    if (s.world.projectHeld) return const Refused(AgentMachine.heldByRename);
+    s.launch(first.copyWith(phase: LaunchPhase.sent, over: false));
+    s.record = s.record.copyWith(endedAt: null);
+    return null;
+  }
+
   static Refused? _reopen(_Step s) {
     final record = s.record;
     if (!record.archived) return const Refused('not archived');
@@ -426,25 +590,36 @@ abstract final class _Commands {
         }
         s.record = record.copyWith(archivedAt: null);
         resumeFrom(s, paused);
+      // Its archive's pause goes on, and it resumes once paused, as
+      // before (S168, archive_test).
       case Pausing():
         s.record = record.copyWith(archivedAt: null);
-        _unpause(s, record.openPause!.copyWith(goal: PauseGoal.paused));
+        s.pause(record.openPause!.copyWith(goal: PauseGoal.resume));
       default:
         s.record = record.copyWith(archivedAt: null);
     }
     return null;
   }
 
-  static Refused? _yourMessage(_Step s) {
+  static Refused? _yourMessage(_Step s, YourMessage move) {
     final record = s.record;
     final live = record.liveTerminal;
     switch (s.stand) {
-      case Compacting(cause: CompactCause.role):
+      case Compacting(cause: CompactCause.role || CompactCause.member):
         // The role's compaction is its move's last step: it waits, as
-        // during the move (v3 §8).
+        // during the move (v3 §8); and behind its coordinator's (S165).
+        hold(s);
+      case Running() || Compacting() || Interrupted() || Stopped()
+          when live != null && record.held > 0:
+        // Behind what's held for it, in its line (§22).
         hold(s);
       case Running() || Compacting() || Interrupted() || Stopped()
           when live != null:
+        typeIn(s, live.address, Typing.message);
+      // Its first launch's terminal in, before its first report: typed, as
+      // before, hc refusing it while it starts, which holds it for its
+      // first ready (S168, held_fix_order_test).
+      case Starting(comingIn: null) when live != null && record.held == 0:
         typeIn(s, live.address, Typing.message);
       case Interrupted() || Stopped():
         hold(s);
@@ -482,26 +657,49 @@ abstract final class _Commands {
         if (record.archived) {
           return const Refused('archived: your message wakes nothing');
         }
-        if (!record.hasSession) {
+        if (!record.hasSession && !move.sessionKept) {
           return const Refused('ended with no session to resume');
         }
         if (s.world.projectHeld) {
           return const Refused(AgentMachine.heldByRename);
         }
         hold(s);
-        resumeFrom(s, const Ended());
+        // Paused at its end on the session it ran last, it resumes as a
+        // paused chat does (S111), once that pause is stored: its row reads
+        // paused, then resuming, as before.
+        _pausedAtEnd(s, at: s.record.endedAt ?? s.now);
+        s.effect(const Wake());
     }
     return null;
+  }
+
+  /// An ended record, paused [at] on the session it ran last (S111): its
+  /// end becomes its pause.
+  static void _pausedAtEnd(_Step s, {required DateTime at}) {
+    s.record = s.record.copyWith(endedAt: null, pausedAt: at);
+    s.pause(
+      PauseRec(
+        s.id(),
+        attempt: s.record.attempt,
+        cause: PauseCause.you,
+        goal: PauseGoal.paused,
+        phase: PausePhase.done,
+      ),
+    );
   }
 
   static Refused? _theirMessage(_Step s) {
     final record = s.record;
     final live = record.liveTerminal;
     switch (s.stand) {
-      case Compacting(cause: CompactCause.role):
+      case Compacting(cause: CompactCause.role || CompactCause.member):
         hold(s);
       case Running() || Compacting() || Interrupted() || Stopped()
-          when live != null:
+          when live != null && record.held == 0:
+        typeIn(s, live.address, Typing.message);
+      // Its first launch's terminal in, before its first report: typed, as
+      // yours is (S168, chat_news_test).
+      case Starting(comingIn: null) when live != null && record.held == 0:
         typeIn(s, live.address, Typing.message);
       case Starting() ||
           Moving() ||
@@ -545,14 +743,15 @@ abstract final class _Commands {
         attempt: attempt,
         pick: pick,
         batch: batch,
+        at: s.now,
       ),
     );
     return ask;
   }
 
   /// Holds the message just asked: it joins the batch still collecting, or
-  /// opens one.
-  static void hold(_Step s) {
+  /// opens one. With [kept], it's kept already, and no [Hold] is asked.
+  static void hold(_Step s, {bool kept = false}) {
     final collecting = s.record.batches
         .where((it) => it.phase == BatchPhase.collecting)
         .lastOrNull;
@@ -561,7 +760,14 @@ abstract final class _Commands {
     } else {
       s.batch(HeldBatch(s.id()));
     }
-    s.effect(const Hold());
+    if (!kept) s.effect(const Hold());
+  }
+
+  /// A message held another way: Ended takes none, as it types nothing.
+  static Refused? _held(_Step s) {
+    if (s.stand is Ended) return const Refused('ended: nothing goes in');
+    hold(s, kept: true);
+    return null;
   }
 
   static Refused? _startFresh(_Step s, StartFresh move) {
@@ -619,6 +825,7 @@ abstract final class _Commands {
       choices: s.record.choices.copyWith(
         pick: move.runsOnIt ? null : move.choice,
         pickWaitsOn: null,
+        pickBy: move.by,
       ),
     );
     _picksSuperseded(s);
@@ -655,6 +862,7 @@ abstract final class _Commands {
         s.record = s.record.copyWith(
           choices: s.record.choices.copyWith(
             role: move.hasIt ? null : RoleChoice(move.role),
+            roleBy: move.by,
           ),
         );
         return null;
@@ -671,9 +879,31 @@ abstract final class _Commands {
     return null;
   }
 
+  static Refused? _letGo(_Step s) {
+    final pause = s.record.donePause;
+    if (s.stand case Paused(
+      cause: PauseCause.pauseAll,
+    ) when pause != null && !pause.letGo) {
+      s.pause(pause.copyWith(letGo: true));
+      return null;
+    }
+    return const Refused('Pause all holds it not', kind: Refusal.shares);
+  }
+
   static Refused? _delete(_Step s) {
     final record = s.record;
-    if (s.stand is Moving || s.stand is Starting) {
+    // On its way till hc answered its launch, as before: one whose
+    // terminal is in, waiting for its first report, goes (S168).
+    final first = record.starting;
+    final waits = switch (s.stand) {
+      Starting() =>
+        first == null ||
+            first.phase == LaunchPhase.sent ||
+            first.phase == LaunchPhase.lost,
+      Moving() => record.openMove?.step != MoveStep.joining,
+      _ => false,
+    };
+    if (waits) {
       return const Refused('on its way: delete it once it stands');
     }
     if (record.liveTerminal case final live?) {
@@ -693,6 +923,29 @@ abstract final class _Commands {
     return null;
   }
 
+  /// An ended chat's late terminal, a bring-in of its session found live:
+  /// its own, at hc's word, its end gone (§8.5, as before).
+  static Refused? _takeIn(_Step s, TakeIn move) {
+    if (s.stand is! Ended) {
+      return const Refused('it isn\'t ended: it runs as it is');
+    }
+    final known = move.status != AgentState.unknown;
+    final ready =
+        move.status == AgentState.idle || move.status == AgentState.done;
+    s.terminal(
+      TerminalRec(
+        s.id(),
+        address: move.terminal,
+        session: true,
+        status: move.status,
+        firstStatus: known,
+        readies: ready ? 1 : 0,
+      ),
+    );
+    s.record = s.record.copyWith(endedAt: null);
+    return null;
+  }
+
   static Refused? _detach(_Step s) {
     if (s.stand is! Ended) {
       return const Refused('it isn\'t ended: it stays as it is');
@@ -700,16 +953,7 @@ abstract final class _Commands {
     if (!s.record.hasSession) {
       return const Refused('ended with no session to pause on');
     }
-    s.record = s.record.copyWith(endedAt: null, pausedAt: s.now);
-    s.pause(
-      PauseRec(
-        s.id(),
-        attempt: s.record.attempt,
-        cause: PauseCause.you,
-        goal: PauseGoal.paused,
-        phase: PausePhase.done,
-      ),
-    );
+    _pausedAtEnd(s, at: s.now);
     return null;
   }
 }

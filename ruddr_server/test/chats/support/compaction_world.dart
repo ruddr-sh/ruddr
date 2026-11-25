@@ -11,6 +11,7 @@ import 'package:ruddr_server/src/agents/settings_file.dart';
 import 'package:ruddr_server/src/chats/claude_windows.dart';
 import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/chat_tail.dart' show TailWrote;
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
@@ -19,6 +20,7 @@ import '../../agents/support/fake_terminals.dart';
 import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
+import '../../transcripts/support/fixtures.dart' show appendLines;
 
 /// The chat services on a fake core as `run` wires them for the context and
 /// compaction (SPEC §22): agents, transcripts whose compaction lines take
@@ -66,11 +68,14 @@ final class CompactionWorld {
     Future<T> withSession<T>(Future<T> Function(Session) action) =>
         action(sessionBuilder.build());
     final logLines = <String>[];
+    // One clock for both: its record dates a `/compact`'s handoff, which
+    // its compaction's line comes after (S168).
     final agents = AgentService(
       gateway: gateway,
       hooksDirectory: '/srv/ruddr/hooks',
       withSession: withSession,
       settleAfter: settleAfter,
+      now: now,
     );
     final logGate = _LogGate();
     final log = CompactionLog(
@@ -214,6 +219,40 @@ final class CompactionWorld {
   /// returned future completes once it waits there.
   Future<void> holdLogWrite(Future<void> release, {int passing = 0}) =>
       _logGate.hold(release, passing: passing);
+
+  /// Waits until [chatId]'s live tail reads [path], as [tailReads] does.
+  Future<void> untilTailReads(int chatId, String path) =>
+      tailReads(list, chatId, path);
+}
+
+/// Waits until [list]'s live tail of [chatId] reads [path], its agent's
+/// transcript: what is written there after it reaches the tail. A tail
+/// finds where it starts some time after the label or the server's start,
+/// at the transcript's end then, so until it reads one, Claude's
+/// permission-mode line, which Claude writes as it resumes and the chat
+/// shows nothing of, goes in every 50 ms, for up to 30 s.
+Future<void> tailReads(ChatList list, int chatId, String path) async {
+  final read = Completer<void>();
+  final told = list.tailEvents.listen((told) {
+    if (told.chatId == chatId && told.event is TailWrote && !read.isCompleted) {
+      read.complete();
+    }
+  });
+  try {
+    final deadline = DateTime.now().add(hangAfter);
+    while (!read.isCompleted) {
+      if (DateTime.now().isAfter(deadline)) {
+        throw TimeoutException('chat $chatId\'s tail never read $path');
+      }
+      await appendLines(path, [claudePermissionMode('default')]);
+      await Future.any([
+        read.future,
+        Future<void>.delayed(const Duration(milliseconds: 50)),
+      ]);
+    }
+  } finally {
+    await told.cancel();
+  }
 }
 
 /// The compaction log's way to the database, which a test can hold once.

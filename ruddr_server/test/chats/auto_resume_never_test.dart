@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeNote;
 import 'package:test/test.dart';
 
@@ -89,9 +90,7 @@ void main() {
         group('when you archive its chat at 17:00:30,', () {
           setUpAll(() async {
             world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 0, 30));
-            await world.chats.agents.markArchived([
-              agent.chatId,
-            ], at: DateTime.utc(2026, 11, 20, 17, 0, 30));
+            await world.chats.agents.ask(agent.chatId, const m.Archive());
             await until(() => world.interruptionOf(agent.chatId) == null);
           });
 
@@ -123,10 +122,9 @@ void main() {
         group('when Pause all holds it at 17:00:30,', () {
           setUpAll(() async {
             world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 0, 30));
-            await world.chats.agents.takePauseMarks(
-              [agent.chatId],
-              by: world.chats.agents.newPauseOperation('pause-all'),
-              held: true,
+            await world.chats.agents.ask(
+              agent.chatId,
+              const m.Pause(why: m.PauseCause.pauseAll),
             );
             await until(() => world.interruptionOf(agent.chatId) == null);
           });
@@ -267,9 +265,7 @@ void main() {
           'when you archive its chat before the check\'s write goes through, and auto resume stops, after what it was doing,',
           () {
             setUpAll(() async {
-              await world.chats.agents.markArchived([
-                agent.chatId,
-              ], at: DateTime.utc(2026, 11, 20, 17, 1));
+              await world.chats.agents.ask(agent.chatId, const m.Archive());
               sessions.release();
               await world.resume.close();
             });
@@ -309,10 +305,9 @@ void main() {
           'when Pause all holds it before the check\'s write goes through, and auto resume stops, after what it was doing,',
           () {
             setUpAll(() async {
-              await world.chats.agents.takePauseMarks(
-                [agent.chatId],
-                by: world.chats.agents.newPauseOperation('pause-all'),
-                held: true,
+              await world.chats.agents.ask(
+                agent.chatId,
+                const m.Pause(why: m.PauseCause.pauseAll),
               );
               sessions.release();
               await world.resume.close();

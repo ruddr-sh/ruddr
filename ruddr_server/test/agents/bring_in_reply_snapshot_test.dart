@@ -92,7 +92,13 @@ void main() {
             await agents.start();
             await until(() => agents.gateway.connected);
             writing = Completer<void>();
-            nextWrite = writing;
+            // The first write after the replay's run: its revival (S168:
+            // its record's move to run it again is written before it).
+            final running = core.onCall;
+            core.onCall = (method, params) {
+              if (method == 'terminal.run') nextWrite = writing;
+              return running(method, params);
+            };
             replay = agents.bringIn(
               LaunchRequest(
                 kind: AgentKind.claude,

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/languages/language_servers.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
@@ -163,7 +164,9 @@ void main() {
 
               setUpAll(() async {
                 await world.pauses.resumeAll();
-                await until(() => !world.chatOf(agent.chatId).pauseMarkOwed);
+                await until(
+                  () => !owesStep(world.agents.recordOf(agent.chatId)),
+                );
                 stored = (await Chat.db.findById(
                   builder.build(),
                   agent.chatId,
@@ -179,7 +182,7 @@ void main() {
                       live,
                       stored.pausedAt,
                       stored.inPauseAll,
-                      stored.pauseMarkOwed,
+                      owesStepOnDisk(stored),
                     ),
                     (true, null, false, false),
                   );
@@ -259,9 +262,13 @@ void main() {
             await world.status(agent.id, 'working');
             await world.pauses.pauseAll();
             await until(() => world.list.rowOf(agent.chatId)?.pausing ?? false);
-            final first = world.chatOf(agent.chatId).pauseMarkBy;
+            // The second's step shares the pause under way, its record's.
             await world.pauses.pauseAll();
-            await until(() => world.chatOf(agent.chatId).pauseMarkBy != first);
+            await until(
+              () =>
+                  world.agents.recordOf(agent.chatId)?.openPause?.cause ==
+                  m.PauseCause.pauseAll,
+            );
           });
 
           group(
@@ -320,6 +327,7 @@ void main() {
           group('when you resume it alone, and hc refuses its run,', () {
             late Object? failure;
             late Chat stored;
+            late List<String> yours;
 
             setUpAll(() async {
               failure = await world.agents
@@ -329,6 +337,14 @@ void main() {
                 builder.build(),
                 agent.chatId,
               ))!;
+              yours = [
+                for (final row in await AgentLog.db.find(
+                  builder.build(),
+                  where: (t) => t.chatId.equals(agent.chatId),
+                  orderBy: (t) => t.id,
+                ))
+                  if (row.who == 'you') row.move,
+              ];
             });
 
             test('then the resume fails.', () {
@@ -342,8 +358,9 @@ void main() {
                   (
                     stored.pausedAt != null,
                     stored.inPauseAll,
-                    stored.pauseMarkBy?.startsWith('resume:'),
-                    stored.pauseMarkOwed,
+                    // Your resume was the last step taken: its record's.
+                    yours.lastOrNull == 'resume',
+                    owesStepOnDisk(stored),
                   ),
                   (true, true, true, false),
                 );
@@ -404,7 +421,7 @@ void main() {
                 await world.pauses.pauseAll();
                 letRun.complete();
                 await world.readyResumed(coordinator);
-                await turnEnded(world, member, 'pm-older-m-2');
+                await turnEnded(world, member, 'pm-older-m-2', later: true);
                 // Keep its terminal until the transcript's turn end was
                 // observed, so pausing cannot remove that transient row first.
                 world.terminals.status(member.id, 'idle');
@@ -412,7 +429,7 @@ void main() {
                 await until(
                   () =>
                       world.chatOf(member.chatId).pausedAt != null &&
-                      !world.chatOf(member.chatId).pauseMarkOwed,
+                      !owesStep(world.agents.recordOf(member.chatId)),
                 );
                 stored = world.chatOf(member.chatId);
               });
@@ -462,7 +479,9 @@ void main() {
             );
             await before.pauses.resumeAll();
             final back = await before.readyResumed(pausedAgain);
-            await until(() => !before.chatOf(pausedAgain.chatId).pauseMarkOwed);
+            await until(
+              () => !owesStep(before.agents.recordOf(pausedAgain.chatId)),
+            );
             await before.labelSession(
               back.id,
               sessionId: 'pm-paused-again',
@@ -481,7 +500,9 @@ void main() {
                 ? throw FakeHcError('refused', 'no room for it')
                 : answer(method, params);
             await before.pauses.resumeAll();
-            await until(() => !before.chatOf(failed.chatId).pauseMarkOwed);
+            await until(
+              () => !owesStep(before.agents.recordOf(failed.chatId)),
+            );
 
             (owedAll, _) = await idleChat(before, 'pm-owed-all');
             final ending = <String>{owedAll.id};
@@ -492,13 +513,11 @@ void main() {
             await before.pauses.pauseAll();
             await until(() => before.chatOf(owedAll.chatId).pausing);
             await before.pauses.resumeAll();
+            // Resume all took its pause under way: it resumes after it.
             await until(
               () =>
-                  before
-                      .chatOf(owedAll.chatId)
-                      .pauseMarkBy
-                      ?.startsWith('resume-all:') ??
-                  false,
+                  before.agents.recordOf(owedAll.chatId)?.openPause?.goal ==
+                  m.PauseGoal.resume,
             );
 
             (owedOwn, _) = await idleChat(before, 'pm-owed-own');
@@ -510,13 +529,11 @@ void main() {
                   .resume(owedOwn.chatId)
                   .then<void>((_) {}, onError: (Object _) {}),
             );
+            // Your resume took its pause under way: it resumes after it.
             await until(
               () =>
-                  before
-                      .chatOf(owedOwn.chatId)
-                      .pauseMarkBy
-                      ?.startsWith('resume:') ??
-                  false,
+                  before.agents.recordOf(owedOwn.chatId)?.openPause?.goal ==
+                  m.PauseGoal.resume,
             );
             pausedAgainRuns = before.runsOf(pausedAgain.chatId).length;
             failedRuns = before.runsOf(failed.chatId).length;
@@ -542,8 +559,8 @@ void main() {
                 await after.readyResumed(owedOwn);
                 await until(
                   () =>
-                      !after.chatOf(owedAll.chatId).pauseMarkOwed &&
-                      !after.chatOf(owedOwn.chatId).pauseMarkOwed,
+                      !owesStep(after.agents.recordOf(owedAll.chatId)) &&
+                      !owesStep(after.agents.recordOf(owedOwn.chatId)),
                 );
                 stored = {
                   for (final agent in [pausedAgain, failed, owedAll, owedOwn])
@@ -622,8 +639,8 @@ void main() {
                 () {
                   expect(
                     (
-                      stored[owedAll.chatId]!.pauseMarkOwed,
-                      stored[owedOwn.chatId]!.pauseMarkOwed,
+                      owesStepOnDisk(stored[owedAll.chatId]!),
+                      owesStepOnDisk(stored[owedOwn.chatId]!),
                     ),
                     (false, false),
                   );

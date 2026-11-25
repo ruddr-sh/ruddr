@@ -64,16 +64,22 @@ void main() {
                 sessionPoll: const Duration(milliseconds: 20),
               );
               await until(() => after.agents.bringLine(chatId) != null);
+              String? ran;
+              after.terminals.onRun = (address) => ran = address;
               await homes.record(
                 process.pid,
                 sessionId: session,
                 procStart: process.procStart,
               );
-              await until(() => after.list.rowOf(chatId)?.hadTerminal ?? false);
+              // hc ran its new agent, which loads the session (S168).
+              await until(
+                () =>
+                    ran != null &&
+                    after.list.rowOf(chatId)?.comingIn == ComingIn.loading,
+              );
               during = after.list.rowOf(chatId)!.comingIn;
               inFleet = after.agents.agentOf(chatId) != null;
-              final address = after.agents.chat(chatId)!.hcAddress!;
-              after.terminals.label(address, {
+              after.terminals.label(ran!, {
                 'ruddr.s.$session': jsonEncode({
                   'path': path,
                   'source': 'resume',

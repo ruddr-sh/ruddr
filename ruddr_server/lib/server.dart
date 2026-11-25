@@ -263,6 +263,9 @@ Future<Serverpod> run(List<String> args) async {
     },
     log: (message) => stderr.writeln('agents: $message'),
   );
+  // A rename holds its project: no process starts in its folders but the
+  // rename's own moves (S129; S156, ruling 4).
+  agents.renaming = projects.isRenaming;
   // What a Codex agent is taught: Claude's plugins' text (S45), from the
   // hooks beside the roles; a server without them teaches Codex nothing.
   try {
@@ -802,7 +805,6 @@ Future<Serverpod> run(List<String> args) async {
   // After the chats' rows, whose tails tell each turn that ended short.
   unawaited(autoResume.start());
   unawaited(relaunches.start());
-  unawaited(picks.start());
   unawaited(units.follow());
   unawaited(wakes.follow());
   await history.start();

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -562,6 +563,7 @@ void main() {
         late DecisionWorld world;
         late Teammate agent;
         late int decisionId;
+        late Completer<void> ended;
 
         setUp(() async {
           world = await DecisionWorld.start(
@@ -570,11 +572,31 @@ void main() {
           );
           agent = await world.coordinatorOf('app');
           decisionId = await openWindow(world, agent);
-          await world.chats.agents.markPausing(
-            agent.chatId,
-            '5d0c7a21-0000-4000-8000-000000000002',
-            ready: () => true,
+          // Its record marks its pause; hc's end of its terminal waits.
+          final core = world.chats.core;
+          final handler = core.onCall;
+          final asked = Completer<void>();
+          ended = Completer<void>();
+          core.onCall = (method, params) async {
+            if (method == 'terminal.kill' && !asked.isCompleted) {
+              asked.complete();
+              await ended.future;
+            }
+            return handler(method, params);
+          };
+          addTearDown(() {
+            if (!ended.isCompleted) ended.complete();
+          });
+          world.chats.terminals.label(agent.agent.id, {
+            'ruddr.session': '5d0c7a21-0000-4000-8000-000000000002',
+          });
+          world.chats.terminals.status(agent.agent.id, 'idle');
+          await until(
+            () =>
+                world.chats.agents.recordOf(agent.chatId)?.hasSession ?? false,
           );
+          await world.chats.agents.ask(agent.chatId, const m.Pause());
+          await asked.future.timeout(hangAfter);
         });
 
         test(
@@ -587,7 +609,11 @@ void main() {
               pin: 'A',
               text: 'Too small',
             );
-            await world.chats.agents.endForPause(agent.chatId);
+            ended.complete();
+            await world.chats.agents.until(
+              agent.chatId,
+              (record) => record.stand is m.Paused,
+            );
             await world.chats.agents.resume(agent.chatId);
             final back = await world.readyBack(agent.chatId);
             await until(() => world.typedInto(back.id).isNotEmpty);

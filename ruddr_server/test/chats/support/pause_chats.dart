@@ -1,3 +1,5 @@
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
+import 'package:ruddr_server/src/agents/agent_rows.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 
 import '../../hc/support/waits.dart';
@@ -6,6 +8,19 @@ import '../../team/support/team_support.dart' show tokenOf;
 import '../../transcripts/support/fixtures.dart';
 import 'compaction_world.dart' show claudePrompt, claudeReply, claudeTurnEnd;
 import 'pause_world.dart';
+
+/// Whether [record] still owes a pause's or a resume's step: a pause
+/// under way, or a move whose terminal isn't in yet (S168: what S161's
+/// `Chat.pauseMarkOwed` told, the record holding it now).
+bool owesStep(m.AgentRecord? record) =>
+    record != null &&
+    (record.openPause != null ||
+        (record.openMove != null &&
+            record.openMove!.step != m.MoveStep.joining));
+
+/// Whether [chat]'s record, as stored, still owes such a step
+/// ([owesStep]).
+bool owesStepOnDisk(Chat chat) => owesStep(AgentRows.storedOf(chat));
 
 /// Launches Claude in [world] reporting [session], at a transcript of one
 /// turn at 40000 tokens that ended 5 seconds ago, idle. Returns its agent
@@ -26,15 +41,20 @@ Future<(AgentView, String)> idleChat(PauseWorld world, String session) async {
 
 /// Gives [agent] in [world] a transcript at [session] that records [task]
 /// if given, then a turn that ended now, and waits for its row to tell it.
+/// With [later], a transcript after the one its tail reads, which the tail
+/// reads from its end, some time after its label ([PauseWorld.untilTailReads]):
+/// its turn is written once the tail reads it.
 Future<void> turnEnded(
   PauseWorld world,
   AgentView agent,
   String session, {
   String? task,
+  bool later = false,
 }) async {
   final path = '${(await scratchFolder()).path}/$session.jsonl';
   await writeLines(path, []);
   await world.labelSession(agent.id, sessionId: session, path: path);
+  if (later) await world.untilTailReads(agent.chatId, path);
   final at = DateTime.now().toUtc();
   await appendLines(path, [
     if (task != null) claudePrompt('task', task, at),

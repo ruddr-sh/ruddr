@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
@@ -94,6 +95,9 @@ void main() {
                 'ruddr.chat': '${launched.chatId}',
                 // The launch it runs under (§8.6).
                 'ruddr.launch': '${LaunchRecipe.version}',
+                // Its record's first attempt, as its outcomes name it
+                // (S156, attempts).
+                'ruddr.attempt': '1',
               },
               'no_parent': true,
             });
@@ -225,33 +229,45 @@ void main() {
           },
         );
 
-        test(
-          'when a message is sent, '
-          'then hc pastes it into the agent.',
-          () async {
-            await agents.send(agent.id, 'Also check the docs');
-
-            final (method, params) = core.calls.last;
-            expect(method, 'terminal.send');
-            expect(params, {
-              'terminal': agent.id,
-              'text': 'Also check the docs',
-            });
-          },
-        );
-
-        test(
-          'when a message is sent while hc refuses it as blocked, '
-          'then the send fails as blocked.',
-          () async {
-            terminals.refuseSend = 'blocked';
-
-            await expectLater(
-              agents.send(agent.id, 'Go on'),
-              throwsA(isAgentException(AgentErrorKind.blocked)),
+        group('that reported idle,', () {
+          setUp(() async {
+            // Reported, it's no longer starting: what's sent goes in at
+            // once (S168; the stages table's Starting row: it waits).
+            terminals.status(agent.id, 'idle');
+            await until(
+              () =>
+                  agents.recordOf(agent.chatId)?.phase == m.AgentPhase.resting,
             );
-          },
-        );
+          });
+
+          test(
+            'when a message is sent, '
+            'then hc pastes it into the agent.',
+            () async {
+              await agents.send(agent.id, 'Also check the docs');
+
+              final (method, params) = core.calls.last;
+              expect(method, 'terminal.send');
+              expect(params, {
+                'terminal': agent.id,
+                'text': 'Also check the docs',
+              });
+            },
+          );
+
+          test(
+            'when a message is sent while hc refuses it as blocked, '
+            'then the send fails as blocked.',
+            () async {
+              terminals.refuseSend = 'blocked';
+
+              await expectLater(
+                agents.send(agent.id, 'Go on'),
+                throwsA(isAgentException(AgentErrorKind.blocked)),
+              );
+            },
+          );
+        });
 
         group('and it is working,', () {
           setUp(() async {

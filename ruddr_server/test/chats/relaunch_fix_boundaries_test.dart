@@ -60,6 +60,10 @@ void main() {
             },
             status: {'state': 'done'},
           );
+          // Run for its resume, so after its pause (S168: an unlabelled
+          // terminal made before it isn't the resume's).
+          before.terminals.records['t71']!['created_ms'] =
+              DateTime.now().millisecondsSinceEpoch;
           before.core.terminals = before.terminals.records.values.toList();
           final writing = Completer<void>();
           release = Completer<void>();

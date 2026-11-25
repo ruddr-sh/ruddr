@@ -115,7 +115,9 @@ final class Running extends AgentStand {
 }
 
 /// What a compaction is for.
-enum CompactCause { you, idle, role }
+/// Why it compacts: [member], its coordinator's, holds what comes meanwhile
+/// behind it, as [role]'s does.
+enum CompactCause { you, idle, role, member }
 
 /// A `/compact` the server types, or waits to type.
 final class Compacting extends AgentStand {
@@ -478,6 +480,7 @@ final class Deadline {
       'noTerminal' => NoTerminal(attempt),
       'noSession' => NoSession(attempt),
       'roleCompactSkipped' => RoleCompactSkipped(attempt),
+      'compactionLate' => CompactionLate(attempt),
       final other => throw FormatException('no timer $other'),
     }, DateTime.parse(json['at']! as String));
   }
@@ -579,9 +582,21 @@ final class Choices {
     this.relaunchWhy,
     this.fresh = false,
     this.pickFrom = 0,
+    this.pickCompacted = false,
+    this.pickBy = Asker.you,
+    this.roleBy = Asker.you,
   });
 
   final RunsOn? pick;
+
+  /// Who picked [pick], and who gave [role]: you, or a coordinator's
+  /// agent for its member (L213). Their moves' log rows name them.
+  final Asker pickBy;
+  final Asker roleBy;
+
+  /// Its pick's compaction went first (S85, step 1): its commands go in
+  /// at its next rest with no second one.
+  final bool pickCompacted;
 
   /// The latest pick ask whose choice was put back: its refusal puts it
   /// back once.
@@ -605,6 +620,9 @@ final class Choices {
     Object? relaunchWhy = _keep,
     bool? fresh,
     int? pickFrom,
+    bool? pickCompacted,
+    Asker? pickBy,
+    Asker? roleBy,
   }) => Choices(
     pick: identical(pick, _keep) ? this.pick : pick as RunsOn?,
     pickWaitsOn: identical(pickWaitsOn, _keep)
@@ -620,6 +638,9 @@ final class Choices {
         : relaunchWhy as String?,
     fresh: fresh ?? this.fresh,
     pickFrom: pickFrom ?? this.pickFrom,
+    pickCompacted: pickCompacted ?? this.pickCompacted,
+    pickBy: pickBy ?? this.pickBy,
+    roleBy: roleBy ?? this.roleBy,
   );
 
   Map<String, Object?> toJson() => {
@@ -631,6 +652,9 @@ final class Choices {
     'relaunchWhy': ?relaunchWhy,
     if (fresh) 'fresh': true,
     if (pickFrom != 0) 'pickFrom': pickFrom,
+    if (pickCompacted) 'pickCompacted': true,
+    if (pickBy != Asker.you) 'pickBy': pickBy.name,
+    if (roleBy != Asker.you) 'roleBy': roleBy.name,
   };
 
   static Choices fromJson(Map<String, Object?> json) => Choices(
@@ -645,6 +669,9 @@ final class Choices {
     relaunchWhy: json['relaunchWhy'] as String?,
     fresh: json['fresh'] == true,
     pickFrom: json['pickFrom'] as int? ?? 0,
+    pickCompacted: json['pickCompacted'] == true,
+    pickBy: Asker.values.byName(json['pickBy'] as String? ?? 'you'),
+    roleBy: Asker.values.byName(json['roleBy'] as String? ?? 'you'),
   );
 }
 
@@ -814,6 +841,23 @@ final class AgentRecord {
       .where((it) => it.open && it.cause != CompactionFor.pause)
       .lastOrNull;
 
+  /// The open compaction its coordinator or its role asked, which holds
+  /// what comes for it until it ends (S165), whatever came after it, as a
+  /// turn that failed under it: the try goes ahead of it and of what it
+  /// holds, as before.
+  CompactionRec? get holdingCompaction {
+    final live = liveTerminal;
+    return compactions
+        .where(
+          (it) =>
+              it.open &&
+              (it.cause == CompactionFor.member ||
+                  it.cause == CompactionFor.role) &&
+              (it.terminal == null || it.terminal == live?.address),
+        )
+        .lastOrNull;
+  }
+
   /// The open compaction on its live terminal, of any cause.
   CompactionRec? get typedCompaction {
     final live = liveTerminal;
@@ -891,7 +935,11 @@ final class AgentRecord {
       _ => const Interrupted(),
     };
     if (live == null) {
-      if (donePause case final pause?) return Paused(pause.pausedFor);
+      // Archived after its pause, it reads Archive as its columns do: an
+      // archive's mark holds it whatever paused it.
+      if (donePause case final pause?) {
+        return Paused(archived ? PauseCause.archive : pause.pausedFor);
+      }
       if (interruption != null) return interrupted;
       return const Ended();
     }
@@ -915,6 +963,7 @@ final class AgentRecord {
             switch (it.cause) {
               CompactionFor.you => CompactCause.you,
               CompactionFor.idle => CompactCause.idle,
+              CompactionFor.member => CompactCause.member,
               _ => CompactCause.role,
             },
             typedAt: it.typedAt,

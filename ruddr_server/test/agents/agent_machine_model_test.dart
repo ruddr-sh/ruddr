@@ -124,15 +124,17 @@ void main() {
         ]);
       });
 
+      // Row 16 corrected (S99, the coordinator's ruling 2026-11-24): the
+      // loss pauses it anew, the server's pause, not yours.
       test(
         'when hc loses "t2", '
-        'then it is Interrupted, never Paused: the pause went once the resume joined.',
+        'then it is Paused by the server, with no interruption: the pause you resumed went once the resume joined.',
         () {
           run.ask(const TerminalLost('t2'));
 
           expect(
-            [run.phase, run.record.interruption?.cause],
-            [AgentPhase.interrupted, InterruptionCause.unknown],
+            [run.record.stand, run.record.interruption],
+            [const Paused(PauseCause.server), null],
           );
         },
       );
@@ -175,15 +177,16 @@ void main() {
       run = AgentRun.restingOn('t1');
     });
 
+    // Row 16 corrected (S99, the coordinator's ruling 2026-11-24).
     test(
       'when the server starts again and hc runs nothing of it, '
-      'then it is Interrupted, as hc losing "t1" makes it.',
+      'then it is Paused on its session, as hc losing "t1" makes it.',
       () {
         run.restart(const []);
 
         expect(
-          [run.phase, run.record.live, run.record.interruption?.cause],
-          [AgentPhase.interrupted, null, InterruptionCause.unknown],
+          [run.phase, run.record.live, run.record.interruption],
+          [AgentPhase.paused, null, null],
         );
       },
     );
@@ -204,33 +207,28 @@ void main() {
     );
   });
 
-  // A7, 11: an interruption given up reads Stopped, with or without a live
-  // terminal.
+  // A7, 11: an interruption given up reads Stopped. Row 16 corrected (S99,
+  // the coordinator's ruling 2026-11-24): with no live terminal it is
+  // paused, with no interruption to give up.
   group(
-    'Given an agent whose terminal "t1" went with hc, its next tries refused for 6 hours,',
+    'Given an agent whose terminal "t1" went with hc 6 hours ago, paused on its session,',
     () {
       late AgentRun run;
 
       setUp(() {
         run = AgentRun.restingOn('t1')..ask(const TerminalLost('t1'));
-        run.ask(const NextTry());
-        run.ask(LaunchRefused(run.attempt, 'hc is starting'));
         run.pass(const Duration(hours: 6));
       });
 
       test(
         'when auto resume gives up, '
-        'then it is Stopped and waits for you, with no terminal.',
+        'then it is refused, and the agent stays Paused with no interruption.',
         () {
-          run.ask(const GiveUp());
+          final asked = run.ask(const GiveUp());
 
           expect(
-            [
-              run.record.stand,
-              run.record.live,
-              run.record.interruption?.waitsForYouSince,
-            ],
-            [const Stopped(StopWhy.gaveUp), null, run.now],
+            [(asked as Refused).kind, run.phase, run.record.interruption],
+            [Refusal.refused, AgentPhase.paused, null],
           );
         },
       );
@@ -625,13 +623,15 @@ void main() {
   );
 
   group(
-    'Given an agent at work on "t1" whose terminal went with hc, its next try relaunching it on "t2",',
+    'Given an agent at work on "t1" whose terminal went with hc, your resume relaunching it on "t2",',
     () {
       late AgentRun run;
 
+      // Row 16 corrected (S99, the coordinator's ruling 2026-11-24): the
+      // loss paused it, and your resume brings it back, not a try.
       setUp(() {
         run = AgentRun.workingOn('t1')
-          ..askAll([const TerminalLost('t1'), const NextTry()]);
+          ..askAll([const TerminalLost('t1'), const Resume()]);
         run.ask(Launched(run.attempt, 't2'));
       });
 
@@ -702,15 +702,21 @@ void main() {
       },
     );
 
+    // Today's behaviour (S168, the blanket rule; detach_test): a terminal
+    // gone before its first report is Ended, at a restart too, nothing
+    // launched again.
     test(
       'when its new terminal "t2" comes, and the server starts again with hc running nothing of it before "t2" reports, '
-      'then the same attempt launches again.',
+      'then nothing launches again, and it is Ended.',
       () {
         run.ask(Launched(attempt, 't2'));
         final mark = run.effects.length;
         run.restart(const []);
 
-        expect(run.effects.sublist(mark), [Launch(attempt, LaunchKind.resume)]);
+        expect(
+          [run.effects.sublist(mark).whereType<Launch>(), run.phase],
+          [isEmpty, AgentPhase.ended],
+        );
       },
     );
   });
@@ -834,15 +840,16 @@ void main() {
         ..ask(Pick(RunsOn(model: 'sonnet', effort: 'low')));
     });
 
+    // Row 16 corrected (S99, the coordinator's ruling 2026-11-24).
     test(
       'when hc loses "t1", '
-      'then it is Interrupted, to be tried again: a typing doesn\'t take its terminal\'s end.',
+      'then it is Paused on its session, with no interruption: a typing doesn\'t take its terminal\'s end.',
       () {
         run.ask(const TerminalLost('t1'));
 
         expect(
-          [run.phase, run.record.interruption?.cause],
-          [AgentPhase.interrupted, InterruptionCause.unknown],
+          [run.phase, run.record.interruption],
+          [AgentPhase.paused, null],
         );
       },
     );
@@ -973,9 +980,11 @@ void main() {
     },
   );
 
-  // The deep sweep's seed 2 (20,000 runs of 300 steps), shortened.
+  // The deep sweep's seed 2 (20,000 runs of 300 steps), shortened. Today's
+  // behaviour (S168, the coordinator's ruling): a terminal gone before its
+  // first report ends your resume, so "t3" is no replay's but a stray's.
   group(
-    'Given an agent paused from "t1" that you resume, its terminal "t2" lost as it joined, then its replay\'s "t3" lost too,',
+    'Given an agent paused from "t1" that you resume, its terminal "t2" lost as it joined, then a later "t3" of that attempt lost too,',
     () {
       late AgentRun run;
 
@@ -991,13 +1000,13 @@ void main() {
 
       test(
         'when hc refuses its launch, '
-        'then it is Paused, with no interruption: the move took both terminals\' ends.',
+        'then it is Ended, with no interruption: its terminal went before its first report.',
         () {
           run.ask(LaunchRefused(run.attempt, 'refused'));
 
           expect(
             [run.phase, run.record.interruption],
-            [AgentPhase.paused, null],
+            [AgentPhase.ended, null],
           );
         },
       );

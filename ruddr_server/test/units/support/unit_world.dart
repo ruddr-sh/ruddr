@@ -504,6 +504,11 @@ final class UnitWorld {
     await until(
       () => chats.agents.agents[teammate.agent.id]?.status?.state.name == state,
     );
+    // Its record takes hc's word after the fleet shows it (S168).
+    await chats.agents.until(
+      teammate.chatId,
+      (record) => record.liveTerminal?.status.name == state,
+    );
   }
 
   /// Gives [teammate]'s session its transcript, whose one turn ended now,

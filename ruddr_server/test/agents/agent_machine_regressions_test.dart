@@ -303,14 +303,14 @@ void main() {
       });
 
       group(
-        'when hc and the server restart and auto resume brings it back on t2,',
+        'when hc and the server restart and you resume it on t2,',
         () {
           late List<TypeIn> typed;
 
           setUpAll(() {
             run.restart(const []);
             final mark = run.effects.length;
-            run.ask(const NextTry());
+            run.ask(const Resume());
             run.askAll([
               Launched(run.attempt, 't2'),
               const Reported('t2', AgentState.idle),
@@ -318,17 +318,15 @@ void main() {
             typed = run.effects.sublist(mark).whereType<TypeIn>().toList();
           });
 
-          test('then the working agent continues its unfinished message.', () {
-            expect(beforeLoss, AgentPhase.working);
-            expect(typed, [
-              TypeIn(
-                't2',
-                Typing.resumeNote,
-                attempt: run.attempt,
-                ask: run.lastAsk,
-              ),
-            ]);
-          });
+          // The restart paused it (S99; row 16 corrected, the coordinator's
+          // ruling 2026-11-24): your resume continues nothing.
+          test(
+            'then nothing is typed: its pause took its unfinished turn.',
+            () {
+              expect(beforeLoss, AgentPhase.working);
+              expect(typed, isEmpty);
+            },
+          );
         },
       );
     },
@@ -373,14 +371,14 @@ void main() {
       });
 
       group(
-        'when hc and the server restart and auto resume brings it back on "t2", which reports idle,',
+        'when hc and the server restart and you resume it on "t2", which reports idle,',
         () {
           late List<TypeIn> typed;
 
           setUpAll(() {
             run.restart(const []);
             final mark = run.effects.length;
-            run.ask(const NextTry());
+            run.ask(const Resume());
             run.askAll([
               Launched(run.attempt, 't2'),
               const Reported('t2', AgentState.idle),
@@ -412,7 +410,7 @@ void main() {
       });
 
       group(
-        'when the lane refuses that message, hc and the server restart, and auto resume brings it back on t2,',
+        'when the lane refuses that message, hc and the server restart, and you resume it on t2,',
         () {
           late List<TypeIn> typed;
           late LastTurn? kept;
@@ -422,7 +420,7 @@ void main() {
             kept = run.record.lastTurn;
             run.restart(const []);
             final mark = run.effects.length;
-            run.ask(const NextTry());
+            run.ask(const Resume());
             run.askAll([
               Launched(run.attempt, 't2'),
               const Reported('t2', AgentState.idle),
@@ -430,15 +428,14 @@ void main() {
             typed = run.effects.sublist(mark).whereType<TypeIn>().toList();
           });
 
-          test('then its earlier unfinished turn is continued on t2.', () {
-            expect(typed, [
-              TypeIn(
-                't2',
-                Typing.resumeNote,
-                attempt: run.attempt,
-                ask: run.lastAsk,
-              ),
-            ], reason: 'The refused follow-up left lastTurn=$kept.');
+          // The restart paused it, its interruption going with the pause
+          // (S99; row 16 corrected): your resume continues nothing.
+          test('then nothing is typed: its pause took its interruption.', () {
+            expect(
+              typed,
+              isEmpty,
+              reason: 'The refused follow-up left lastTurn=$kept.',
+            );
           });
         },
       );
@@ -497,7 +494,7 @@ void main() {
       });
 
       group(
-        'when its original turn finishes, the follow-up is refused, and hc and the server restart before auto resume brings it back on t2,',
+        'when its original turn finishes, the follow-up is refused, and hc and the server restart before you resume it on t2,',
         () {
           late List<TypeIn> typed;
           late LastTurn? kept;
@@ -511,7 +508,7 @@ void main() {
             kept = run.record.lastTurn;
             run.restart(const []);
             final mark = run.effects.length;
-            run.ask(const NextTry());
+            run.ask(const Resume());
             run.askAll([
               Launched(run.attempt, 't2'),
               const Reported('t2', AgentState.idle),
@@ -550,7 +547,7 @@ void main() {
       });
 
       group(
-        'when your message starts a turn that fails on capacity, the other message is refused, and hc and the server restart before auto resume brings it back on t2,',
+        'when your message starts a turn that fails on capacity, the other message is refused, and hc and the server restart before you resume it on t2,',
         () {
           late List<TypeIn> typed;
           late LastTurn? kept;
@@ -570,7 +567,7 @@ void main() {
             kept = run.record.lastTurn;
             run.restart(const []);
             final mark = run.effects.length;
-            run.ask(const NextTry());
+            run.ask(const Resume());
             run.askAll([
               Launched(run.attempt, 't2'),
               const Reported('t2', AgentState.idle),
@@ -578,22 +575,14 @@ void main() {
             typed = run.effects.sublist(mark).whereType<TypeIn>().toList();
           });
 
+          // The restart paused it, its interruption going with the pause
+          // (S99; row 16 corrected): your resume continues nothing.
           test(
-            'then the unfinished task continues on t2 with its capacity interruption kept.',
+            'then nothing is typed on t2, and its capacity interruption went with its pause.',
             () {
               expect(
                 [typed, run.record.interruption?.cause],
-                [
-                  [
-                    TypeIn(
-                      't2',
-                      Typing.resumeNote,
-                      attempt: run.attempt,
-                      ask: run.lastAsk,
-                    ),
-                  ],
-                  InterruptionCause.capacity,
-                ],
+                [isEmpty, null],
                 reason: 'The refused second message left lastTurn=$kept.',
               );
             },
@@ -621,14 +610,14 @@ void main() {
       });
 
       group(
-        'when hc and the server restart and auto resume brings it back on "t2", which reports idle,',
+        'when hc and the server restart and you resume it on "t2", which reports idle,',
         () {
           late List<TypeIn> typed;
 
           setUpAll(() {
             run.restart(const []);
             final mark = run.effects.length;
-            run.ask(const NextTry());
+            run.ask(const Resume());
             run.askAll([
               Launched(run.attempt, 't2'),
               const Reported('t2', AgentState.idle),
@@ -636,17 +625,12 @@ void main() {
             typed = run.effects.sublist(mark).whereType<TypeIn>().toList();
           });
 
+          // The restart paused it (S99; row 16 corrected): your resume
+          // continues nothing, whatever turn the other message began.
           test(
-            'then "Continue where you stopped." is typed: the other message\'s turn may have begun.',
+            'then nothing is typed: its pause took whatever turn the other message began.',
             () {
-              expect(typed, [
-                TypeIn(
-                  't2',
-                  Typing.resumeNote,
-                  attempt: run.attempt,
-                  ask: run.lastAsk,
-                ),
-              ]);
+              expect(typed, isEmpty);
             },
           );
         },
@@ -672,14 +656,14 @@ void main() {
       });
 
       group(
-        'when hc and the server restart and auto resume brings it back on "t2", which reports idle,',
+        'when hc and the server restart and you resume it on "t2", which reports idle,',
         () {
           late List<TypeIn> typed;
 
           setUpAll(() {
             run.restart(const []);
             final mark = run.effects.length;
-            run.ask(const NextTry());
+            run.ask(const Resume());
             run.askAll([
               Launched(run.attempt, 't2'),
               const Reported('t2', AgentState.idle),
@@ -687,17 +671,12 @@ void main() {
             typed = run.effects.sublist(mark).whereType<TypeIn>().toList();
           });
 
+          // The restart paused it (S99; row 16 corrected): your resume
+          // continues nothing of your message.
           test(
-            'then "Continue where you stopped." is typed: the owner\'s typing resolved nothing of your message.',
+            'then nothing is typed: its pause took what your message began.',
             () {
-              expect(typed, [
-                TypeIn(
-                  't2',
-                  Typing.resumeNote,
-                  attempt: run.attempt,
-                  ask: run.lastAsk,
-                ),
-              ]);
+              expect(typed, isEmpty);
             },
           );
         },
@@ -724,7 +703,7 @@ void main() {
       });
 
       group(
-        'when the late report that it was typed comes, and hc and the server restart and auto resume brings it back on "t2", which reports idle,',
+        'when the late report that it was typed comes, and hc and the server restart and you resume it on "t2", which reports idle,',
         () {
           late AgentPhase afterReport;
           late List<TypeIn> typed;
@@ -734,7 +713,7 @@ void main() {
             afterReport = run.phase;
             run.restart(const []);
             final mark = run.effects.length;
-            run.ask(const NextTry());
+            run.ask(const Resume());
             run.askAll([
               Launched(run.attempt, 't2'),
               const Reported('t2', AgentState.idle),
@@ -773,14 +752,14 @@ void main() {
       });
 
       group(
-        'when hc and the server restart and auto resume brings it back on "t2", which reports idle,',
+        'when hc and the server restart and you resume it on "t2", which reports idle,',
         () {
           late List<TypeIn> typed;
 
           setUpAll(() {
             run.restart(const []);
             final mark = run.effects.length;
-            run.ask(const NextTry());
+            run.ask(const Resume());
             run.askAll([
               Launched(run.attempt, 't2'),
               const Reported('t2', AgentState.idle),
@@ -971,19 +950,58 @@ void main() {
       run = AgentRun.restingOn('t1')..ask(const CompactNow());
     });
 
-    group('when the lane says the /compact didn\'t go in,', () {
+    // Today's behaviour (S168, the coordinator's ruling 2026-11-24): hc's
+    // refusal asks it again, at the next ready, as S165's did.
+    group('when the lane says hc refused the /compact,', () {
+      late List<AgentEffect> atRefusal;
+
       setUpAll(() {
+        final mark = run.effects.length;
         run.ask(NotTyped('t1', ask: run.lastAsk));
+        atRefusal = run.effects.sublist(mark);
       });
 
-      test('then its compaction is over and it is Resting.', () {
+      test('then it still compacts, its /compact owed again.', () {
         expect(
-          [run.record.stand, run.phase],
-          [const Running(), AgentPhase.resting],
+          [run.record.stand, run.record.compaction?.phase],
+          [const Compacting(CompactCause.you), CompactionPhase.owed],
         );
+      });
+
+      test('then no /compact is typed again before its next ready.', () {
+        expect(atRefusal.whereType<TypeIn>(), isEmpty);
       });
     });
   });
+
+  group(
+    'Given an agent resting on "t1" whose /compact you asked, refused by hc,',
+    () {
+      late AgentRun run;
+
+      setUpAll(() {
+        run = AgentRun.restingOn('t1')..ask(const CompactNow());
+        run.ask(NotTyped('t1', ask: run.lastAsk));
+      });
+
+      group('when hc reports it ready again,', () {
+        late List<AgentEffect> atReady;
+
+        setUpAll(() {
+          final mark = run.effects.length;
+          run.ask(const Reported('t1', AgentState.idle));
+          atReady = run.effects.sublist(mark);
+        });
+
+        test('then its /compact is typed again.', () {
+          expect(
+            [for (final it in atReady.whereType<TypeIn>()) it.what],
+            [Typing.compact],
+          );
+        });
+      });
+    },
+  );
 
   group(
     'Given a pause compacting its agent on "t1", your message typed in meanwhile,',
@@ -1313,15 +1331,22 @@ void main() {
           late = run.ask(const Launched(1, 't1')) as Moved;
         });
 
-        test('then that terminal is ended, and it stays Ended.', () {
-          expect(
-            [late.effects, run.phase],
-            [
-              [const EndTerminal('t1')],
-              AgentPhase.ended,
-            ],
-          );
-        });
+        // A running agent is never ended for being late (S168, the
+        // coordinator's ruling: today's behaviour over the model's row).
+        test(
+          'then that terminal joins it, Starting again till its first report, its end undone.',
+          () {
+            expect(
+              [
+                late.effects.whereType<EndTerminal>(),
+                run.record.liveTerminal?.address,
+                run.record.stand,
+                run.record.endedAt,
+              ],
+              [isEmpty, 't1', const Starting(), isNull],
+            );
+          },
+        );
       });
     },
   );
@@ -1449,14 +1474,14 @@ void main() {
       });
 
       group(
-        'when hc and the server restart and auto resume brings it back on "t2", which reports idle,',
+        'when hc and the server restart and you resume it on "t2", which reports idle,',
         () {
           late List<TypeIn> typed;
 
           setUpAll(() {
             run.restart(const []);
             final mark = run.effects.length;
-            run.ask(const NextTry());
+            run.ask(const Resume());
             run.askAll([
               Launched(run.attempt, 't2'),
               const Reported('t2', AgentState.idle),
@@ -1630,11 +1655,21 @@ void main() {
           recovered = run.restart(const []) as Moved;
         });
 
-        test('then it waits for its terminal, its timer armed in full.', () {
-          expect(recovered.effects.whereType<After>(), [
-            After(AgentMachine.noTerminalAfter, NoTerminal(run.attempt)),
-          ]);
-        });
+        // It never reached hc: it ends at once, its session free (S168,
+        // the coordinator's ruling: today's behaviour over A4's restore).
+        test(
+          'then it ends at once, no wait armed, its launch not unanswered.',
+          () {
+            expect(
+              [
+                recovered.effects.whereType<After>(),
+                run.phase,
+                AgentMachine.rowOf(run.record).launchUnanswered,
+              ],
+              [isEmpty, AgentPhase.ended, false],
+            );
+          },
+        );
       });
     },
   );

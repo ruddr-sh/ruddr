@@ -304,6 +304,17 @@ abstract final class _Columns {
         .lastOrNull;
     // A move's stop marks its row pausing once it's asked.
     final marked = move != null && !move.unmarked;
+    // Its launch is in: its row says so as hc's answer came, as before
+    // (no pause, resume, relaunch, Pause all or fresh mark, no role
+    // waiting), while its record waits for its first report to join.
+    final joining = move?.step == MoveStep.joining;
+    // Resume all's resume takes it out of Pause all at once, before it's
+    // back, as before (S161): it resumes from a pause of its own. Your
+    // resume of one Pause all holds keeps it held till it's back.
+    final resumes =
+        move != null &&
+        move.from is Paused &&
+        (move.from as Paused).cause != PauseCause.pauseAll;
     return AgentColumns(
       // An ended agent's row keeps its terminal's address.
       hcAddress:
@@ -316,26 +327,37 @@ abstract final class _Columns {
       pausing:
           (record.openPause?.marked ?? false) ||
           (marked && move.step == MoveStep.stopping),
-      pausedAt: record.pausedAt,
+      // Paused while it runs nothing and has not ended: none once its
+      // launch is in, as before.
+      pausedAt: live == null && record.endedAt == null ? record.pausedAt : null,
       resuming:
           launch != null &&
           (launch.phase == LaunchPhase.sent ||
               launch.phase == LaunchPhase.lost),
       relaunching:
           marked &&
+          !joining &&
           (move.kind == MoveKind.relaunch ||
               move.kind == MoveKind.undo ||
               (move.kind == MoveKind.fresh && move.from is Running)),
       inPauseAll:
           pause != null &&
+          !joining &&
+          !resumes &&
+          !pause.letGo &&
+          // Resume all's resume goes on past its mark: held no longer.
+          pause.goal != PauseGoal.resume &&
           (pause.open || pause.phase == PausePhase.done) &&
           pause.cause == PauseCause.pauseAll,
       comingIn: first != null && first.waits ? first.comingIn : null,
-      freshing: record.choices.fresh || move?.kind == MoveKind.fresh,
+      freshing:
+          record.choices.fresh || (move?.kind == MoveKind.fresh && !joining),
       archivedAt: record.archivedAt,
       interruption: record.interruption,
       pick: record.choices.pick ?? move?.pick,
-      takesRole: record.choices.role ?? move?.role,
+      // A move's role waits till its launch is in: its agent runs in it
+      // from there, as its row's role says (S133, as before).
+      takesRole: record.choices.role ?? (joining ? null : move?.role),
       compactsForRole: role?.owedAt,
     );
   }

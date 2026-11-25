@@ -808,20 +808,23 @@ void main() {
           });
 
           group(
-            'when you give it the writer role, its agent comes back for it, the held write lands, and you send it "Write the next change.",',
+            'when you give it the writer role while that write is held, the write then lands, its agent comes back for it, and you send it "Write the next change.",',
             () {
               late List<String> typed;
 
               setUpAll(() async {
                 final reviewer = world.agentOf(old.chatId)!;
-                await world.agents.setRole(old.chatId, 'writer');
+                // Its record's moves wait for the held write (S168): the
+                // role is taken once it lands.
+                final taking = world.agents.setRole(old.chatId, 'writer');
+                release.complete();
+                await taking;
                 await until(
                   () =>
                       world.resumedAgentOf(reviewer) != null &&
                       world.chatOf(old.chatId).role == 'writer',
                 );
                 final writer = world.resumedAgentOf(reviewer)!;
-                release.complete();
                 await until(
                   () => world.logLines.contains(
                     'chat ${old.chatId}\'s /compact went in for its role',

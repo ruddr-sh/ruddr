@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -46,7 +47,10 @@ void main() {
             addTearDown(() {
               if (!release.isCompleted) release.complete();
             });
-            relaunch = world.agents.relaunch(old.chatId, ready: () => true);
+            relaunch = world.agents.relaunch(
+              old.chatId,
+              m.RelaunchCause.newCli,
+            );
             await reading.future.timeout(hangAfter);
           });
 

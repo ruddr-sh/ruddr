@@ -232,7 +232,9 @@ void main() {
               letEnd.complete();
               // Its step for it ended, back or left paused: Resume all lets
               // go of it as it's pulled (S161, rule B).
-              await until(() => !after.chatOf(agent.chatId).pauseMarkOwed);
+              await until(
+                () => !owesStep(after.agents.recordOf(agent.chatId)),
+              );
               runs = after.runsOf(agent.chatId);
               chat = after.chatOf(agent.chatId);
             });

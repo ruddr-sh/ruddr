@@ -594,6 +594,7 @@ void main() {
           late AgentView old;
           final marked = Completer<void>();
           final goOn = Completer<void>();
+          int? ownChat;
 
           setUpAll(() async {
             addTearDown(() {
@@ -608,7 +609,10 @@ void main() {
               relaunching: true,
               agentSessions: <T>(Future<T> Function(Session) action) async {
                 final written = await action(builder.build());
+                // Its own chat's: the server takes up earlier tests' chats
+                // too, as its records left them.
                 if (written is Chat &&
+                    written.id == ownChat &&
                     written.freshing &&
                     !marked.isCompleted) {
                   marked.complete();
@@ -623,53 +627,44 @@ void main() {
               role: 'reviewer',
               state: 'working',
             );
+            ownChat = old.chatId;
             world.agents.codexSkills = _skills;
           });
 
+          // Its record's moves go one at a time, each stored before the
+          // next (S168; S156, A2): a message after the fresh start's mark
+          // waits for the fresh agent, and none goes into the old one.
           group(
-            'when its agent is ready, and your message "Review the new patch." goes in and its agent works before that mark\'s write ends,',
+            'when its agent is ready, your message "Review the new patch." comes while that mark\'s write waits, and the write then lands,',
             () {
-              late List<Object?> after;
-              late Chat row;
+              late List<String> typedOld;
+              late int runs;
+              late int held;
 
               setUpAll(() async {
                 world.terminals.status(old.id, 'idle');
                 await until(() => marked.isCompleted);
-                await world.agents.sendToChat(
+                final sent = world.agents.sendToChat(
                   old.chatId,
                   'Review the new patch.',
                 );
-                await world.status(old.id, 'working');
                 goOn.complete();
-                await until(
-                  () =>
-                      world.logLines.contains(
-                        'chat ${old.chatId} didn\'t rest to start fresh: it goes '
-                        'on',
-                      ) ||
-                      world.runsOf(old.chatId).length > 1,
-                );
-                after = [
-                  world.typedInto(old.id),
-                  world.runsOf(old.chatId).length,
-                  world.agents.agentOf(old.chatId)?.id,
-                ];
-                row = (await Chat.db.findById(builder.build(), old.chatId))!;
+                await sent;
+                await until(() => world.runsOf(old.chatId).length > 1);
+                typedOld = world.typedInto(old.id);
+                runs = world.runsOf(old.chatId).length;
+                held = world.agents.recordOf(old.chatId)!.held;
               });
 
               test(
-                'then its agent goes on in the session it ran, typed your message alone.',
+                'then its old agent is typed nothing, and a fresh one runs in its chat.',
                 () {
-                  expect(after, [
-                    ['Review the new patch.'],
-                    1,
-                    old.id,
-                  ]);
+                  expect([typedOld, runs], [isEmpty, 2]);
                 },
               );
 
-              test('then its chat isn\'t marked to start fresh.', () {
-                expect(row.freshing, isFalse);
+              test('then your message waits for the fresh agent.', () {
+                expect(held, 1);
               });
             },
           );

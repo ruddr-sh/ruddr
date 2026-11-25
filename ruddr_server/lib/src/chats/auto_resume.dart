@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../agents/agent_machine.dart' as m;
 import '../agents/agent_service.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
@@ -169,6 +170,9 @@ final class AutoResume {
           if (event.kind == FleetEventKind.snapshot) _readyMaybe(null);
         }),
       )
+      // Its record decides when it's ready (S168): hc's word and the lanes
+      // show in the fleet before the record takes them.
+      ..add(agents.moved.listen((event) => _readyMaybe(event.chatId)))
       ..add(
         agents.lanesAnswered.listen(
           (agentId) => _readyMaybe(agents.agents[agentId]?.chatId),
@@ -296,6 +300,8 @@ final class AutoResume {
         waitsForYouSince: null,
         nextTryAt: _slot(interruption.cause, chatId, now),
       ),
+      // Your resume lifts its wait for you, on its record (S168).
+      lifts: waited,
     );
   }
 
@@ -316,15 +322,26 @@ final class AutoResume {
     if (chat == null) return;
     final before = chat.interruption;
     final cause = failure.cause;
-    // A failure Ruddr doesn't resume waits for you, as before.
+    final at = failure.at.toUtc();
+    // A failure Ruddr doesn't resume waits for you, as before: its turn
+    // ended, as its record hears.
     if (cause == null) {
+      agents.tellTurn(chatId, m.TurnEnded.new);
       if (before != null) await _clear(chatId);
       return;
     }
-    if (_dropsIt(chat)) return;
-    final at = failure.at.toUtc();
+    // Its record hears each failure, a chat that drops it too: its pause
+    // takes the interruption of a turn that failed under it.
+    if (_dropsIt(chat)) {
+      await agents.turnFailed(
+        chatId,
+        Interruption(cause: cause, since: at, lastAt: at, attempt: 0),
+      );
+      return;
+    }
     if (before?.waitsForYouSince != null) {
-      await _keep(chatId, before!.copyWith(lastAt: at));
+      await agents.turnFailed(chatId, before!.copyWith(lastAt: at));
+      _arm(chatId);
       return;
     }
     var next = Interruption(
@@ -355,7 +372,8 @@ final class AutoResume {
           nextTryAt: _slot(cause, chatId, at.add(_wait(next.attempt ?? 0))),
         );
     }
-    await _keep(chatId, next);
+    await agents.turnFailed(chatId, next);
+    _arm(chatId);
     // Stopped on another cause now: its login's check goes to a chat that
     // still waits on it.
     if (before?.checkId case final checkId? when next.checkId == null) {
@@ -471,7 +489,13 @@ final class AutoResume {
   /// A deleted chat is no longer its: [ChatDeletes] forgets its row.
   void _onChat(ChatChange change) {
     final chat = change.chat;
-    if (_closed || change.gone || chat.interruption == null) return;
+    if (_closed) return;
+    // Its interruption went, as its record closed it (S168): no try waits
+    // on the clock for it.
+    if (change.gone || chat.interruption == null) {
+      _timers.remove(chat.id)?.cancel();
+      return;
+    }
     if (_dropsIt(chat)) {
       unawaited(
         _inTurn(() async {
@@ -497,7 +521,7 @@ final class AutoResume {
 
   /// Whether chat [chatId]'s agent takes a resume now: live, its turn
   /// ended, and nothing waits, but what waits behind the compaction its
-  /// agent asked for, which waits for the turn the resume takes up
+  /// coordinator asked for, which waits for the turn the resume takes up
   /// (S165).
   bool _ready(int chatId) {
     final chat = agents.chat(chatId);
@@ -507,9 +531,8 @@ final class AutoResume {
     }
     return compactor.settled(
       chatId,
-      byTurn: false,
       failed: true,
-      held: agents.holdsForCompaction(chatId),
+      held: agents.recordOf(chatId)?.holdingCompaction != null,
     );
   }
 
@@ -542,6 +565,7 @@ final class AutoResume {
           chatId,
           current.copyWith(nextTryAt: null, waitsForYouSince: now),
         );
+        await agents.giveUp(chatId, at: now);
       });
       return;
     }
@@ -575,7 +599,8 @@ final class AutoResume {
     try {
       tried = await _inTurn(() => _goesIn(chatId));
       if (tried == null) return;
-      if (!await agents.typeFor(chatId, resumeNote, resumes: true)) {
+      // Its record types "Continue where you stopped." (S156, a try).
+      if (!await agents.tryAgain(chatId)) {
         await _notTyped(chatId, tried);
       }
     } on Object catch (error) {
@@ -706,8 +731,12 @@ final class AutoResume {
   }
 
   /// Keeps [interruption] as chat [chatId]'s, and times what comes next.
-  Future<void> _keep(int chatId, Interruption interruption) async {
-    await agents.setInterruption(chatId, interruption);
+  Future<void> _keep(
+    int chatId,
+    Interruption interruption, {
+    bool lifts = false,
+  }) async {
+    await agents.setInterruption(chatId, interruption, lifts: lifts);
     _arm(chatId);
   }
 

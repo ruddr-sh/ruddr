@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
@@ -170,6 +171,10 @@ void main() {
               await until(
                 () => world.rowOf(agent.chatId).contextTokens == 9000,
               );
+              await world.agents.until(
+                agent.chatId,
+                (record) => record.phase != m.AgentPhase.compacting,
+              );
               row = world.rowOf(agent.chatId);
             });
 
@@ -204,6 +209,10 @@ void main() {
                 () =>
                     world.rowOf(agent.chatId).status?.state == AgentState.idle,
               );
+              await world.agents.until(
+                agent.chatId,
+                (record) => record.phase != m.AgentPhase.compacting,
+              );
               row = world.rowOf(agent.chatId);
             });
 
@@ -230,6 +239,11 @@ void main() {
             setUpAll(() async {
               await world.agents.stop(agent.id);
               await until(() => world.rowOf(agent.chatId).agentId == null);
+              // Its record takes its end after the fleet shows it (S168).
+              await world.agents.until(
+                agent.chatId,
+                (record) => record.phase != m.AgentPhase.compacting,
+              );
               row = world.rowOf(agent.chatId);
             });
 
@@ -354,6 +368,10 @@ void main() {
               ]);
               await until(
                 () => world.rowOf(agent.chatId).contextTokens == 12000,
+              );
+              await world.agents.until(
+                agent.chatId,
+                (record) => record.phase != m.AgentPhase.compacting,
               );
               row = world.rowOf(agent.chatId);
             });

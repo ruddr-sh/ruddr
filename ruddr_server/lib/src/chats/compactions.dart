@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:math' show Random;
 
 import 'package:serverpod/serverpod.dart' show Session, Transaction;
 
+import '../agents/agent_machine.dart' as m;
+import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
-import '../transcripts/adapter.dart' show typedNote;
 import '../transcripts/transcript_service.dart';
 import 'chat_list.dart';
 
@@ -141,92 +141,26 @@ final class CompactionLog {
   }
 }
 
-/// One compaction of a chat (S165), from its ask, or its freeze when none
-/// asked, to its end, kept as its row ([CompactionLog]): its state alone
-/// says whether it has ended, and it holds what comes for its agent from an
-/// agent's ask until then. Asked, it takes the asks that join it; frozen,
-/// what it types is fixed, and nothing joins it; handing, it was, or is
-/// being, handed to hc.
-final class _Compaction {
-  _Compaction(this.row);
-
-  /// Its row, as it is now: written as each step decides it.
-  Compaction row;
-
-  CompactionState get state => row.state ?? CompactionState.done;
-
-  String get key => row.key!;
-
-  /// Each focus of the agents' asks it answers, the first first.
-  List<String> get foci => row.foci ?? const [];
-
-  /// Whether what comes for its agent waits behind it.
-  bool get holds => row.holdsFrom != null;
-
-  bool get open => state != CompactionState.done;
-
-  /// The compaction whose completion answers it, asked while that one was
-  /// frozen or handed to hc.
-  _Compaction? after;
-
-  /// When it was handed to hc, known; null before, or when a restart lost
-  /// it.
-  DateTime? handedAt;
-
-  /// Its handoff's place among the readings of its chat's context and the
-  /// sends; for one a restart took up as handed, the restart's. Null while
-  /// not handed.
-  int? sentTick;
-
-  /// Whether hc took it.
-  var taken = false;
-
-  /// Whether hc's answer to it was lost, or a restart took it up as handed:
-  /// whether it went in, only evidence tells (§21).
-  var unconfirmed = false;
-
-  /// Whether its unconfirmed send has waited the lane's settling time.
-  var settleDue = false;
-
-  /// Whether its agent worked after it was handed to hc.
-  var worked = false;
-
-  /// Whether a try of its `/compact` is under way.
-  var trying = false;
-
-  /// Whether a look at its evidence, as it settles, is under way.
-  var settling = false;
-
-  /// Whether its row was ever written, or is being written.
-  var saved = false;
-
-  /// Whether hc refused its `/compact`: it's tried again at its agent's
-  /// next readiness, after it worked or once the server is back with hc,
-  /// as a message hc refused is (§21).
-  var refused = false;
-}
-
-/// Sends `/compact` to the agents (SPEC §22): when you ask (Compact now),
-/// when an agent asks (S165; `ruddr agent compact`), and by the idle rule,
-/// 50 minutes after a turn's end with a context over 150k tokens, at most
-/// once per idle stretch, for each chat whose row has it on
-/// (Chat.autoCompact).
+/// Sends `/compact` to the agents (SPEC §22), each as its record's
+/// compaction (S156, S168): when you ask (Compact now), when its
+/// coordinator asks, by its name (S165, rollback/p1 A; `ruddr agent
+/// compact`), and by the idle rule, 50 minutes after a turn's end with a
+/// context over 150k tokens, at most once per idle stretch, for each chat
+/// whose row has it on (Chat.autoCompact).
 ///
-/// It goes through the agent's lane (AgentService.typeWhenReady), and only
-/// when the agent's last turn has ended and nothing waits: its status is
-/// idle or done, hc has answered all the server typed into it, its own
-/// queue is empty, and its transcript marked a turn's end after anything
-/// the server typed. When it isn't so, yours waits for it, and the idle
-/// rule's is dropped until the next idle stretch. The rule is timed in
-/// memory, from each row's last turn's end, which the transcripts tell
-/// again after a restart.
+/// Its record types it through the agent's lane, once the agent's last
+/// turn has ended and nothing waits: its status is idle or done, hc has
+/// answered all the server typed into it, its own queue is empty, and its
+/// transcript marked a turn's end after anything the server typed. Yours
+/// waits for that; the idle rule's is dropped until the next idle stretch
+/// when it isn't so. The rule is timed in memory, from each row's last
+/// turn's end, which the transcripts tell again after a restart.
 ///
-/// Each `/compact` it types is one compaction (S165), kept as its row:
-/// asked, then frozen with what it types, then handed to hc, then done,
-/// which alone says whether it has ended. It completes by its compaction
-/// line, the context's drop between two readings after its handoff, or its
-/// agent's rest after it worked on it; hc's answer settles the send only.
-/// A restart takes each up as its row stood.
+/// A compaction ends on its own evidence alone (S175): its compaction
+/// line, or its context's drop between two readings after its `/compact`
+/// went in; never on its agent working and then resting. Each `/compact`
+/// is kept with its cause ([CompactionLog]) as it goes in, so its line
+/// takes that cause.
 final class Compactor {
   Compactor({
     required this.agents,
@@ -238,7 +172,12 @@ final class Compactor {
     DateTime Function()? now,
     void Function(String message)? logLine,
   }) : _now = now ?? DateTime.now,
-       _logLine = logLine ?? ((_) {});
+       _logLine = logLine ?? ((_) {}) {
+    agents
+      ..compactionTyped = _typed
+      ..compactionFailed = _failed
+      ..compactedSince = _compactedSince;
+  }
 
   final AgentService agents;
   final TranscriptService transcripts;
@@ -254,24 +193,6 @@ final class Compactor {
   final DateTime Function() _now;
   final void Function(String message) _logLine;
 
-  /// Each chat's compactions, as they were made: those open, and those
-  /// done that one still open was handed to hc before, which a late
-  /// signal finds done. Their sends' order is their own ([_tick]).
-  final _records = <int, List<_Compaction>>{};
-
-  /// Each chat's writes of its compactions' rows, one after another.
-  final _writes = <int, Future<void>>{};
-
-  /// Each chat's last reading of its context, and its place among the
-  /// readings and sends ([_tick]).
-  final _readings = <int, ({int tokens, int tick})>{};
-
-  /// The order of the readings of the chats' context and of the sends.
-  var _tick = 0;
-
-  /// The timers of the unconfirmed sends, till they settle.
-  final _settles = <_Compaction, Timer>{};
-
   /// Each chat's idle rule's timer, and the turn's end it counts from.
   final _timers = <int, ({Timer timer, DateTime from})>{};
 
@@ -279,104 +200,144 @@ final class Compactor {
   /// turn's end it began at.
   final _ran = <int, DateTime>{};
 
+  /// The row of each compaction of a chat's record whose `/compact` was
+  /// handed to hc, by chat and its record's id, till it ends: back to
+  /// asked when it goes back to what waits, gone when it ends with none.
+  final _handed = <(int, int), Compaction>{};
+
+  /// The write of each such row as its compaction went back or ended,
+  /// while it runs.
+  final _writing = <(int, int), Future<void>>{};
+
   final _subscriptions = <StreamSubscription<Object?>>[];
 
   void start() {
     _subscriptions
       ..add(
         list.changes.listen((event) {
-          if (event.row case final row?) _changed(row.chatId);
+          if (event.row case final row?) _arm(row.chatId);
         }),
       )
       ..add(
         agents.watchFleet().listen((event) {
-          switch (event.kind) {
-            case FleetEventKind.snapshot:
-              for (final agent in event.agents ?? <AgentView>[]) {
-                // Back with hc: a refused `/compact` is tried again.
-                for (final record in [...?_records[agent.chatId]]) {
-                  record.refused = false;
-                }
-                _changed(agent.chatId, seen: agent);
-              }
-            case FleetEventKind.added || FleetEventKind.changed:
-              if (event.agent case final agent?) {
-                _changed(agent.chatId, seen: agent);
-              }
-            default:
+          for (final agent in [...?event.agents, ?event.agent]) {
+            _arm(agent.chatId);
           }
         }),
       )
       ..add(
-        agents.lanesAnswered.listen((agentId) {
-          if (agents.agents[agentId]?.chatId case final chatId?) {
-            _changed(chatId);
-          }
+        agents.moved.listen((event) {
+          _endedFirst(event);
+          _notSeen(event);
+          _handedBack(event);
+          _showOn(event.chatId);
+          _arm(event.chatId);
         }),
-      )
-      ..add(
-        list.compactionLines.listen((line) => _lineAt(line.chatId, line.at)),
-      )
-      ..add(
-        list.contextReadings.listen(
-          (reading) => _read(reading.chatId, reading.tokens),
-        ),
       );
     for (final row in list.rows) {
       _showOn(row.chatId);
-      _changed(row.chatId);
+      _arm(row.chatId);
     }
   }
 
-  /// Takes up the compactions a stop left open (S165), as their rows stood,
-  /// before the agents start: each that answers an ask, its hold put back
-  /// in the agents before they type anything, its link to the compaction
-  /// whose completion answers it, and an unconfirmed send's settling. Two
-  /// asked fold into one. One that answers no ask was its caller's, which
-  /// went with the stop: it's done.
-  Future<void> restore() async {
-    for (final row in log.open) {
-      if (row.asks == null || row.key == null) {
-        await _quietly(
-          row.chatId,
-          () => log.write(row.copyWith(state: CompactionState.done)),
+  /// Says so when a compaction its chat's record still owed ended with its
+  /// agent, before its `/compact` went in (§22), as before its record.
+  void _endedFirst(AgentMovedEvent event) {
+    final after = {
+      for (final it in event.moved.record.compactions) it.id: it,
+    };
+    for (final it in event.before.compactions) {
+      if (it.phase != m.CompactionPhase.owed) continue;
+      final now = after[it.id];
+      final ended = event.moved.record.terminalAt(it.terminal)?.live == false;
+      if (now?.phase == m.CompactionPhase.refused && ended) {
+        _logLine(
+          'chat ${event.chatId}\'s agent ended before its /compact went in',
         );
-        continue;
-      }
-      final record = _Compaction(row)..saved = true;
-      (_records[row.chatId] ??= []).add(record);
-      if (row.holdsFrom case final from?) {
-        agents.holdForCompaction(row.chatId, row.key!, from: from);
-      }
-      if (record.state == CompactionState.handing) {
-        record
-          ..handedAt = row.handedAt
-          ..sentTick = ++_tick
-          ..unconfirmed = true;
-        _settleLater(row.chatId, record);
       }
     }
-    for (final MapEntry(key: chatId, value: records) in _records.entries) {
-      for (final record in records) {
-        final after = record.row.after;
-        if (after == null) continue;
-        record.after = records
-            .where((each) => each.key == after && each.open)
-            .firstOrNull;
-        if (record.after == null) {
-          record.row = record.row.copyWith(after: null);
-          unawaited(_save(chatId, record));
+  }
+
+  /// Takes up the compactions S165 kept open as a server before S168
+  /// stopped: each chat's record takes up its own at its restart, as they
+  /// stood ([AgentService.takeUp]): yours and its coordinator's asks with
+  /// their foci, what a frozen one's command took, and one handed to hc,
+  /// whose evidence tells whether it went in; one that answers no ask ends,
+  /// as S165 ended it. Each row is done once its record took it up, which
+  /// carries it from there. Asked before the agents start.
+  Future<void> restore() async {
+    final open = log.open;
+    if (open.isEmpty) return;
+    final kept = <int, List<m.KeptCompaction>>{};
+    final rows = <int, List<Compaction>>{};
+    for (final row in open) {
+      (rows[row.chatId] ??= []).add(row);
+      if (_keptOf(row) case final it?) (kept[row.chatId] ??= []).add(it);
+    }
+    agents.takeUp(kept);
+    _subscriptions.add(
+      agents.moved.listen((event) {
+        if (event.move case m.Recovered(restart: true)) {
+          final done = rows.remove(event.chatId);
+          if (done != null) unawaited(_closeKept(event.chatId, done));
         }
+      }),
+    );
+  }
+
+  /// When chat [chatId]'s transcript's newest page holds a compaction line
+  /// at or after [since], the latest's time, as S165 settled a `/compact`
+  /// whose answer was lost; null for none, or when it can't be read.
+  Future<DateTime?> _compactedSince(int chatId, DateTime since) async {
+    try {
+      final page = await transcripts.page(chatId);
+      DateTime? latest;
+      for (final item in page.items) {
+        if (item.kind != ChatItemKind.compaction || item.at.isBefore(since)) {
+          continue;
+        }
+        if (latest == null || item.at.isAfter(latest)) latest = item.at;
       }
-      final asked = [
-        for (final record in records)
-          if (record.state == CompactionState.asked) record,
-      ];
-      for (final later in asked.skip(1)) {
-        _fold(chatId, asked.first, later);
+      return latest;
+    } on Object catch (error) {
+      _logLine('could not read chat $chatId\'s transcript to settle: $error');
+      return null;
+    }
+  }
+
+  /// [row], one S165 kept open, as its chat's record takes it up; null for
+  /// one that answers no ask.
+  static m.KeptCompaction? _keptOf(Compaction row) {
+    final key = row.key;
+    final cause = switch (row.asks) {
+      CompactionCause.agent => m.CompactionFor.member,
+      CompactionCause.you => m.CompactionFor.you,
+      _ => null,
+    };
+    if (key == null || cause == null) return null;
+    final handed = row.state == CompactionState.handing;
+    return m.KeptCompaction(
+      key,
+      cause: cause,
+      foci: row.foci ?? const [],
+      typedFoci: row.state == CompactionState.asked ? 0 : row.typed ?? 0,
+      handed: handed,
+      // Its handoff's time, else when S165 kept it: whatever came after the
+      // restart is after it.
+      handedAt: handed ? row.handedAt ?? row.at : null,
+    );
+  }
+
+  /// Ends chat [chatId]'s compactions S165 kept, [rows], once its record
+  /// took them up.
+  Future<void> _closeKept(int chatId, List<Compaction> rows) async {
+    for (final row in rows) {
+      try {
+        await log.write(row.copyWith(state: CompactionState.done));
+      } on Object catch (error) {
+        _logLine('could not close chat $chatId\'s compaction: $error');
       }
     }
-    await Future.wait(_writes.values);
   }
 
   Future<void> close() async {
@@ -387,120 +348,29 @@ final class Compactor {
       timer.timer.cancel();
     }
     _timers.clear();
-    for (final timer in _settles.values) {
-      timer.cancel();
-    }
-    _settles.clear();
   }
 
-  /// Compacts chat [chatId]'s agent for you: at once when its last turn
-  /// has ended and nothing waits, else once that is so. The compaction
-  /// asked for takes it; a frozen one, or one handed to hc whose answer
-  /// hasn't come, answers it; else it's a compaction asked of its own,
-  /// answered by the one under way, if any, as it completes.
+  /// Compacts chat [chatId]'s agent for you, as its record's Compact now:
+  /// at once when its last turn has ended and nothing waits, else at its
+  /// turn's end; one under way takes it.
   ///
   /// Throws [AgentException]: `notFound` for a chat that isn't this
-  /// server's; `stopped` for one with no live agent.
-  Future<void> compact(int chatId) async {
-    await _compactable(chatId);
-    if (_askedOf(chatId) case final asked?) {
-      if (asked.row.asks == null) {
-        asked.row = asked.row.copyWith(asks: CompactionCause.you);
-        await _save(chatId, asked);
-      }
-    } else if (!(_records[chatId] ?? const <_Compaction>[]).any(
-      (record) =>
-          record.state == CompactionState.frozen ||
-          (record.state == CompactionState.handing &&
-              (record.sentTick == null ||
-                  (!record.taken && !record.unconfirmed))),
-    )) {
-      await _ask(chatId, CompactionCause.you);
-    }
-    _changed(chatId);
-  }
+  /// server's; `stopped` for one with no live agent to compact.
+  Future<void> compact(int chatId) => _compactNow(chatId, const m.CompactNow());
 
-  /// Compacts chat [chatId]'s agent at an agent's ask (S165; `ruddr agent
-  /// compact`), its own or its coordinator's, keeping [focus]: once its
-  /// last turn has ended and nothing it typed waits. What comes for the
-  /// agent from now waits in the database behind it
-  /// (AgentService.holdForCompaction), so its own mail doesn't keep it
-  /// from compacting, and goes in once it has completed. Claude takes its
-  /// foci as `/compact`'s instructions, on one line; Codex, whose
-  /// `/compact` takes no text (0.169), takes a bare `/compact`, then the
-  /// foci as a note typed once it completed, ahead of what waited.
-  ///
-  /// One compaction answers every ask that comes before it ends, and no
-  /// focus is lost (the coordinator, S165 r1): an ask joins the compaction
-  /// asked for, adding its focus. One that comes once that one is frozen,
-  /// or handed to hc, is a compaction asked of its own, linked to it, and
-  /// answered as it completes: its foci go in right after, as a note
-  /// ahead of its own held mail.
+  /// Compacts member chat [chatId]'s agent at its coordinator's ask, by its
+  /// name (S165, rollback/p1 A; `ruddr agent compact`), keeping [focus]: at
+  /// its turn's end, what comes for it meanwhile held behind it, in order
+  /// after it. Claude takes its foci as `/compact`'s instructions, on one
+  /// line; Codex, whose `/compact` takes no text (0.169), takes a bare
+  /// `/compact`, then the foci as a note once it compacted, ahead of what
+  /// waited. An ask while one is open joins it, its focus added.
   ///
   /// Throws [AgentException] as [compact].
-  Future<void> compactAsked(int chatId, {String focus = ''}) async {
-    await _compactable(chatId);
-    final kept = focus.trim();
-    final asked = _askedOf(chatId);
-    if (asked == null) {
-      await _ask(chatId, CompactionCause.agent, focus: kept);
-    } else {
-      final holdsFrom =
-          asked.row.holdsFrom ?? agents.holdForCompaction(chatId, asked.key);
-      asked.row = asked.row.copyWith(
-        cause: CompactionCause.agent,
-        asks: CompactionCause.agent,
-        foci: [...asked.foci, if (kept.isNotEmpty) kept],
-        holdsFrom: holdsFrom,
-      );
-      await _save(chatId, asked);
-    }
-    _changed(chatId);
-  }
+  Future<void> compactMember(int chatId, {String focus = ''}) =>
+      _compactNow(chatId, m.CompactNow(focus: focus, by: m.Asker.agent));
 
-  /// Makes chat [chatId]'s compaction asked for [asks] (S165), its row
-  /// written: an agent's with [focus] and a hold from now; linked to the
-  /// latest open one, frozen or handed to hc, whose completion answers it.
-  Future<void> _ask(
-    int chatId,
-    CompactionCause asks, {
-    String focus = '',
-  }) async {
-    final records = _records[chatId] ??= [];
-    final under = records.where(
-      (record) => record.open && record.state != CompactionState.asked,
-    );
-    final key = _newKey();
-    final holds = asks == CompactionCause.agent;
-    final record = _Compaction(
-      Compaction(
-        chatId: chatId,
-        cause: asks,
-        at: _now().toUtc(),
-        state: CompactionState.asked,
-        key: key,
-        after: under.lastOrNull?.key,
-        foci: [if (focus.isNotEmpty) focus],
-        asks: asks,
-        holdsFrom: holds ? agents.holdForCompaction(chatId, key) : null,
-      ),
-    )..after = under.lastOrNull;
-    records.add(record);
-    await _save(chatId, record);
-  }
-
-  /// A new compaction's key: 16 random hex digits, never reused.
-  static String _newKey() {
-    final random = Random.secure();
-    return [
-      for (var i = 0; i < 8; i++)
-        random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-    ].join();
-  }
-
-  /// Throws [AgentException] for chat [chatId], as [compact] says, unless
-  /// its agent can be compacted.
-  Future<void> _compactable(int chatId) async {
+  Future<void> _compactNow(int chatId, m.CompactNow move) async {
     if (!agents.isLoaded) await agents.loaded;
     if (agents.chat(chatId) == null) {
       throw AgentException(
@@ -508,106 +378,89 @@ final class Compactor {
         message: 'no chat $chatId',
       );
     }
-    if (!(agents.agentOf(chatId)?.live ?? false)) {
-      throw AgentException(
-        kind: AgentErrorKind.stopped,
-        message: 'chat $chatId has no agent running to compact',
-      );
+    switch (await agents.ask(chatId, move)) {
+      case m.Moved() || m.Refused(kind: m.Refusal.shares):
+        return;
+      case m.Refused(:final reason):
+        throw AgentException(
+          kind: AgentErrorKind.stopped,
+          message: 'chat $chatId: $reason',
+        );
     }
   }
 
-  /// Compacts chat [chatId]'s agent for [cause], as a pause does (§21): now,
-  /// if its last turn has ended and nothing waits, recorded first; unless
-  /// not [byTurn], once it is idle and nothing waits, as after Pause now's
-  /// interruption, whose turn may mark no end; with [held], whatever
-  /// waits for it in the database, which waits behind it, as for a
-  /// role's compaction (S133). Returns whether `/compact` went in.
-  ///
-  /// It takes the compaction asked for, when there's one, and so answers
-  /// its asks (S165); else it's a compaction of its own.
+  /// Compacts chat [chatId]'s agent for [cause] now, as its record's: the
+  /// idle rule's, or yours (a unit's). Returns whether its record took it:
+  /// for the idle rule's, only at rest.
   Future<bool> compactFor(
     int chatId,
     CompactionCause cause, {
-    bool byTurn = true,
-    bool held = false,
-  }) {
-    if (!settled(chatId, byTurn: byTurn, held: held)) {
-      return Future.value(false);
+    bool byRule = false,
+  }) async {
+    // The idle rule's own looks again at its stretch as it goes in; a
+    // unit's, before its next, goes in at its rest, as before.
+    if (byRule) {
+      _byRule.add(chatId);
+    } else {
+      _byRule.remove(chatId);
     }
-    final records = _records[chatId] ??= [];
-    final asked = _askedOf(chatId);
-    if (asked?.trying ?? false) return Future.value(false);
-    final takes = asked != null && asked.after == null;
-    final record = takes ? asked : _newRecord(chatId, cause);
-    if (!takes) records.add(record);
-    // Its cause, before its freeze reads it, with nothing awaited between.
-    record.row = record.row.copyWith(cause: cause);
-    return _send(chatId, record, byTurn: byTurn, held: held || record.holds);
+    final move = cause == CompactionCause.idle
+        ? const m.IdleCompact()
+        : const m.CompactNow();
+    return await agents.ask(chatId, move) is m.Moved;
   }
 
-  /// A compaction of chat [chatId] for [cause] that answers no ask (S165):
-  /// the idle rule's, a pause's, a role's, a unit's or a pick's, written
-  /// at its freeze.
-  _Compaction _newRecord(int chatId, CompactionCause cause) => _Compaction(
-    Compaction(
-      chatId: chatId,
-      cause: cause,
-      at: _now().toUtc(),
-      state: CompactionState.asked,
-      key: _newKey(),
-    ),
-  );
+  /// The chats whose idle compaction asked is the idle rule's
+  /// ([compactFor]'s byRule), whose second look reads its stretch.
+  final _byRule = <int>{};
 
-  /// Whether a compaction of chat [chatId]'s agent was handed to hc and
-  /// hasn't completed (S165).
+  /// Whether a `/compact` of chat [chatId]'s agent went in and its
+  /// compaction hasn't ended, as its record has it.
   bool going(int chatId) =>
-      _records[chatId]?.any(
-        (record) => record.open && record.sentTick != null,
-      ) ??
+      agents
+          .recordOf(chatId)
+          ?.compactions
+          .any(
+            (it) => it.open && it.typedAt != null,
+          ) ??
       false;
 
+  /// Whether what comes for chat [chatId]'s agent waits behind a
+  /// compaction its coordinator asked for (S165), as its record has it.
+  bool holds(int chatId) => switch (agents.recordOf(chatId)?.stand) {
+    m.Compacting(cause: m.CompactCause.member) => true,
+    _ => false,
+  };
+
   /// Whether chat [chatId]'s agent's last turn has ended and nothing waits
-  /// (§22): what `/compact` and a pause's mark wait for. Its status is idle
-  /// or done; hc answered all the lane typed; Claude's own queue is empty;
-  /// nothing waits for it in the database or is going in (§21), unless
-  /// [held], as what waits there waits behind a role's compaction
-  /// (S133); its chat
-  /// isn't marked pausing, after which nothing is typed, and its pick
-  /// isn't going in (S85; Picks); and, unless not
-  /// [byTurn], its transcript marked a turn's end after anything the server
-  /// typed, as an interrupted turn may not. With [failed], what a resume
-  /// waits for (S146; AutoResume), its status may be error too, as a turn
-  /// that failed leaves it, while no Allow? of its waits.
-  bool settled(
-    int chatId, {
-    bool byTurn = true,
+  /// (§22), as its record has it: at rest, interrupted or stopped, its
+  /// status idle or done, hc's answers all in, Claude's own queue empty,
+  /// nothing held for it, unless [held], and its transcript marked a
+  /// turn's end after anything the server typed. With [failed], what a
+  /// resume waits for (S146; AutoResume), its status may be error too, as a
+  /// turn that failed leaves it.
+  bool settled(int chatId, {bool held = false, bool failed = false}) {
+    final record = agents.recordOf(chatId);
+    return record != null && settledIn(record, held: held, failed: failed);
+  }
+
+  /// Whether [record]'s agent's last turn has ended and nothing waits, as
+  /// [settled] reads it: its one reading of rest (ruling 8).
+  static bool settledIn(
+    m.AgentRecord record, {
     bool held = false,
     bool failed = false,
   }) {
-    final agent = agents.agentOf(chatId);
-    if (agent == null || !agent.live) return false;
-    if (agents.chat(chatId)?.pausing ?? true) return false;
-    // Its pick goes in (S85): nothing else does meanwhile.
-    if (agents.picking(chatId)) return false;
-    final state = agent.status?.state;
-    final rests =
-        state == AgentState.idle ||
-        state == AgentState.done ||
-        (failed && state == AgentState.error);
-    if (!rests) return false;
-    if (failed && agent.pendingApprovals.isNotEmpty) return false;
-    if (agents.unansweredIn(agent.id) > 0) return false;
-    if (transcripts.queueEmpty(chatId) == false) return false;
-    if (!held && agents.waitingCount(chatId) > 0) return false;
-    if (!byTurn) return true;
-    final ended = list.rowOf(chatId)?.lastTurnEndedAt;
-    final typed = agents.typedAt(agent.id);
-    return typed == null || (ended != null && ended.isAfter(typed));
+    final rests = switch (record.stand) {
+      m.Running() || m.Interrupted() || m.Stopped() => true,
+      _ => false,
+    };
+    return rests &&
+        record.settledWith(held: held ? 0 : record.held, failed: failed);
   }
 
   /// Waits until [done], or [timeout]; whether [done] came first. Asked at
-  /// each change of a chat, a row, the fleet or a lane: what [settled] and
-  /// a row's compaction read (S85's picks; S79's units).
+  /// each change of a chat, a row, the fleet, a lane or a record.
   Future<bool> until(bool Function() done, {Duration? timeout}) async {
     if (done()) return true;
     final reached = Completer<bool>();
@@ -620,6 +473,7 @@ final class Compactor {
       agents.watchFleet().listen(check),
       agents.lanesAnswered.listen(check),
       agents.chatChanges.listen(check),
+      agents.moved.listen(check),
     ];
     final timer = timeout == null
         ? null
@@ -636,439 +490,165 @@ final class Compactor {
     }
   }
 
-  /// Chat [chatId] changed, its agent as [seen] in the fleet's change
-  /// when it came from one: each of its status's steps counts, a working
-  /// told between two rests too.
-  void _changed(int chatId, {AgentView? seen}) {
-    if (_records[chatId] case final records? when records.isNotEmpty) {
-      final agent = seen ?? agents.agentOf(chatId);
-      // Taken up at a start, they wait for hc to tell their agents.
-      if (agent == null && !agents.gateway.synced) {
-        _arm(chatId);
-        return;
-      }
-      if (agent == null || !agent.live) {
-        if (_askedOf(chatId) != null) {
-          _logLine('chat $chatId\'s agent ended before its /compact went in');
-        }
-        // Its terminal's end ends them all.
-        for (final record in [...records]) {
-          if (record.open) _close(chatId, record);
-        }
-      } else {
-        final rests = AgentService.turnEnded(agent.status?.state);
-        if (!rests) {
-          for (final record in records) {
-            record.refused = false;
-          }
-        }
-        // Its agent works on the latest one handed to hc, then rests; one
-        // whose handoff time a restart lost takes a drop alone (§21).
-        if (_latestHanded(chatId) case final latest?
-            when latest.open && latest.handedAt != null) {
-          if (!rests) {
-            latest.worked = true;
-          } else if (latest.worked) {
-            _complete(chatId, latest);
-          }
-        }
-        // An unconfirmed send settles as the lane's does (§21), on
-        // evidence only.
-        for (final record in [...records]) {
-          if (record.unconfirmed &&
-              record.settleDue &&
-              record.open &&
-              !record.settling &&
-              rests) {
-            unawaited(_settle(chatId, record));
-          }
-        }
-        final next =
-            records
-                .where(
-                  (record) =>
-                      record.state == CompactionState.frozen && !record.trying,
-                )
-                .firstOrNull ??
-            switch (_askedOf(chatId)) {
-              final asked?
-                  when asked.after == null && !asked.trying && !asked.refused =>
-                asked,
-              _ => null,
-            };
-        if (next != null && settled(chatId, held: next.holds)) {
-          unawaited(_send(chatId, next, held: next.holds));
-        }
-      }
-    }
-    _arm(chatId);
-  }
-
-  /// Chat [chatId]'s compaction asked for, at most one.
-  _Compaction? _askedOf(int chatId) {
-    for (final record in _records[chatId] ?? const <_Compaction>[]) {
-      if (record.state == CompactionState.asked) return record;
-    }
-    return null;
-  }
-
-  /// The latest of chat [chatId]'s compactions to be handed to hc, by its
-  /// last send, done or not, among those [before] takes when given.
-  _Compaction? _latestHanded(
-    int chatId, {
-    bool Function(_Compaction record)? before,
-  }) {
-    _Compaction? latest;
-    for (final record in _records[chatId] ?? const <_Compaction>[]) {
-      final tick = record.sentTick;
-      if (tick == null || !(before?.call(record) ?? true)) continue;
-      if (latest == null || tick > latest.sentTick!) latest = record;
-    }
-    return latest;
-  }
-
-  /// Chat [chatId]'s compaction line at [at] completes the latest
-  /// compaction handed to hc at or before it, if still open. One whose
-  /// handoff time is unknown is never its.
-  void _lineAt(int chatId, DateTime at) {
-    final record = _latestHanded(
-      chatId,
-      before: (record) =>
-          record.handedAt != null && !record.handedAt!.isAfter(at),
-    );
-    if (record != null && record.open) _complete(chatId, record);
-  }
-
-  /// A reading of chat [chatId]'s context of [tokens]: one below the one
-  /// before it completes the latest compaction handed to hc, when both
-  /// were read after its handoff, with no send between; a drop that
-  /// straddles a send completes nothing, and never an earlier one.
-  void _read(int chatId, int tokens) {
-    final tick = ++_tick;
-    final before = _readings[chatId];
-    _readings[chatId] = (tokens: tokens, tick: tick);
-    if (before == null || tokens >= before.tokens) return;
-    final record = _latestHanded(chatId);
-    if (record != null && record.open && before.tick > record.sentTick!) {
-      _complete(chatId, record);
-    }
-  }
-
-  /// Settles chat [chatId]'s unconfirmed [record] (§21), its agent at rest
-  /// once the lane's settling time has passed: the transcript holding a
-  /// compaction line after its known handoff completes it; with no
-  /// evidence it's asked for again, and typed again.
-  Future<void> _settle(int chatId, _Compaction record) async {
-    record.settling = true;
+  /// Chat [chatId]'s `/compact` for [cause], its record's compaction [id],
+  /// goes in now: kept first, so its line takes its cause, and the idle
+  /// rule's stretch has had its turn. Then its second look, as before
+  /// (S165): whether it may still go in, as it might when its record asked
+  /// it; one that may not goes back to what waits, or is dropped.
+  Future<bool> _typed(int chatId, int id, CompactionCause cause) async {
+    final at = _now().toUtc();
     try {
-      var evidence = false;
-      if (record.handedAt case final handed?) {
-        try {
-          final page = await transcripts.page(chatId);
-          evidence = page.items.any(
-            (item) =>
-                item.kind == ChatItemKind.compaction &&
-                !item.at.isBefore(handed),
-          );
-        } on Object catch (error) {
-          _logLine(
-            'could not read chat $chatId\'s transcript to settle: '
-            '$error',
-          );
-        }
-      }
-      if (!record.open) return;
-      if (evidence) {
-        _complete(chatId, record);
-      } else {
-        _unfreeze(chatId, record);
-      }
-    } finally {
-      record.settling = false;
+      final row = switch (_handed[(chatId, id)]) {
+        final row? => row.copyWith(
+          state: CompactionState.done,
+          at: at,
+          handedAt: at,
+        ),
+        null => await log.record(chatId, cause, at),
+      };
+      if (_handed.containsKey((chatId, id))) await log.write(row);
+      _handed[(chatId, id)] = row;
+    } on Object catch (error) {
+      _logLine('could not keep chat $chatId\'s compaction: $error');
     }
-    _changed(chatId);
+    final may = _mayGoIn(chatId, id);
+    // Handed to hc now: its row says it compacts from here.
+    if (may) _showOn(chatId);
+    return may;
   }
 
-  /// Times chat [chatId]'s unconfirmed [record]'s settling, the lane's
-  /// time from now (§21).
-  void _settleLater(int chatId, _Compaction record) {
-    _settles.remove(record)?.cancel();
-    _settles[record] = Timer(agents.settleAfter, () {
-      _settles.remove(record);
-      record.settleDue = true;
-      _changed(chatId);
-    });
+  /// Whether chat [chatId]'s compaction [id] may still go in: its record
+  /// still asks it, the agent at rest as its cause needs, and the idle
+  /// rule's still holding for its stretch.
+  bool _mayGoIn(int chatId, int id) {
+    final record = agents.recordOf(chatId);
+    final it = record?.compactions.where((each) => each.id == id).firstOrNull;
+    if (record == null || it == null || it.phase != m.CompactionPhase.asked) {
+      return false;
+    }
+    final ahead =
+        it.cause == m.CompactionFor.role || it.cause == m.CompactionFor.member;
+    if (!record.settledWith(held: ahead ? 0 : record.held)) return false;
+    if (it.cause != m.CompactionFor.idle || !_byRule.remove(chatId)) {
+      return true;
+    }
+    final from = _ran[chatId];
+    return from != null && _idleHolds(chatId, from);
   }
 
-  /// Chat [chatId]'s [record] goes back to asked, unfrozen, as hc refused
-  /// it or its unconfirmed send settled with no evidence: what it fixed
-  /// clears, its asks, foci and hold stay, and the compaction asked for
-  /// meanwhile folds into it, so one stays asked. One that answers no ask
-  /// goes, its row forgotten.
-  void _unfreeze(int chatId, _Compaction record) {
-    if (!record.open) return;
-    _settles.remove(record)?.cancel();
-    final asks = record.row.asks;
-    if (asks == null) {
-      _forget(chatId, record);
-      return;
-    }
-    record
-      ..row = record.row.copyWith(
-        state: CompactionState.asked,
-        cause: asks,
-        at: _now().toUtc(),
-        command: null,
-        typed: null,
-        handedAt: null,
-      )
-      ..handedAt = null
-      ..sentTick = null
-      ..taken = false
-      ..unconfirmed = false
-      ..settleDue = false
-      ..worked = false;
-    final other = [
-      for (final each in _records[chatId] ?? const <_Compaction>[])
-        if (!identical(each, record) && each.state == CompactionState.asked)
-          each,
-    ];
-    if (other.isEmpty) {
-      unawaited(_save(chatId, record));
-    } else {
-      for (final later in other) {
-        _fold(chatId, record, later);
+  /// A handed compaction's row as its record's compaction went on: back
+  /// to asked as it went back to what waits, gone, and the idle rule's
+  /// stretch dropped, as it ended with no compaction, kept as it compacted.
+  void _handedBack(AgentMovedEvent event) {
+    final chatId = event.chatId;
+    final after = {
+      for (final it in event.moved.record.compactions) it.id: it,
+    };
+    for (final it in event.before.compactions) {
+      final row = _handed[(chatId, it.id)];
+      if (row == null) continue;
+      final now = after[it.id];
+      switch (now?.phase) {
+        case m.CompactionPhase.owed:
+          // No longer handed to hc: it names no line until it goes in.
+          final back = Compaction(
+            id: row.id,
+            chatId: row.chatId,
+            cause: row.cause,
+            at: row.at,
+            state: CompactionState.asked,
+          );
+          _handed[(chatId, it.id)] = back;
+          _track((chatId, it.id), _keep(back));
+        case m.CompactionPhase.refused || null:
+          _handed.remove((chatId, it.id));
+          _track(
+            (chatId, it.id),
+            _forget(row, idle: it.cause == m.CompactionFor.idle),
+          );
+        // Its line, if it comes, still takes its cause.
+        case m.CompactionPhase.compacted || m.CompactionPhase.skipped:
+          _handed.remove((chatId, it.id));
+        default:
+          break;
       }
     }
-    _showOn(chatId);
   }
 
-  /// Folds chat [chatId]'s asked [later] into its asked [earlier] (S165),
-  /// in one transaction: its foci after the earlier's, in order, its hold
-  /// joined from the lower seq, an agent's ask over yours, and its row
-  /// closed as merged.
-  void _fold(int chatId, _Compaction earlier, _Compaction later) {
-    final agent =
-        earlier.row.asks == CompactionCause.agent ||
-        later.row.asks == CompactionCause.agent;
-    final holdsFrom = agents.foldHold(
-      chatId,
-      into: earlier.key,
-      from: later.key,
-    );
-    earlier.row = earlier.row.copyWith(
-      foci: [...earlier.foci, ...later.foci],
-      holdsFrom: holdsFrom,
-      asks: agent ? CompactionCause.agent : earlier.row.asks,
-      cause: agent ? CompactionCause.agent : earlier.row.cause,
-    );
-    later.row = later.row.copyWith(state: CompactionState.done);
-    later.after = null;
-    _records[chatId]?.remove(later);
-    _persist(chatId, () async {
-      await _idOf(chatId, earlier);
-      await _idOf(chatId, later);
-      await log.withSession(
-        (session) => session.db.transaction((transaction) async {
-          await log.write(
-            earlier.row,
-            session: session,
-            transaction: transaction,
-          );
-          await log.write(
-            later.row,
-            session: session,
-            transaction: transaction,
-          );
-        }),
-      );
-    });
-  }
-
-  /// Chat [chatId]'s [record] completed, once: its row done and its notes
-  /// kept first, ahead of its held mail, in one transaction, its own foci
-  /// its line didn't take, then those of the compaction linked to it,
-  /// which it answers; then what both held goes in.
-  void _complete(int chatId, _Compaction record) {
-    if (!record.open) return;
-    _settles.remove(record)?.cancel();
-    record.row = record.row.copyWith(state: CompactionState.done);
-    final linked = [
-      for (final each in _records[chatId] ?? const <_Compaction>[])
-        if (identical(each.after, record) && each.open) each,
-    ];
-    for (final each in linked) {
-      each.row = each.row.copyWith(state: CompactionState.done);
-      _records[chatId]?.remove(each);
-    }
-    final notes = [
-      ?_noteOf(record.foci.skip(record.row.typed ?? 0).toList()),
-      for (final each in linked) ?_noteOf(each.foci),
-    ];
-    _prune(chatId);
-    _showOn(chatId);
-    _persist(chatId, () async {
-      await _idOf(chatId, record);
-      for (final each in linked) {
-        await _idOf(chatId, each);
-      }
-      await agents.keepFirstWith(chatId, notes, (session, transaction) async {
-        await log.write(
-          record.row,
-          session: session,
-          transaction: transaction,
+  /// Says so when a coordinator's compaction of its member ended with no
+  /// evidence within its wait (compaction-path/p2 A): what it held goes
+  /// in.
+  void _notSeen(AgentMovedEvent event) {
+    if (event.move is! m.CompactionLate) return;
+    final before = {for (final it in event.before.compactions) it.id: it};
+    for (final it in event.moved.record.compactions) {
+      if (it.cause == m.CompactionFor.member &&
+          it.phase == m.CompactionPhase.skipped &&
+          (before[it.id]?.open ?? false)) {
+        _logLine(
+          'chat ${event.chatId}\'s compaction wasn\'t seen: no compaction '
+          'line or context drop within its wait; what it held goes in',
         );
-        for (final each in linked) {
-          await log.write(
-            each.row,
-            session: session,
-            transaction: transaction,
-          );
-        }
-      });
-      for (final each in [record, ...linked]) {
-        if (each.holds) agents.releaseCompaction(chatId, each.key);
-      }
-    });
-  }
-
-  /// Closes chat [chatId]'s [record], its agent gone: its row done, what
-  /// it held let go, its foci dropped.
-  void _close(int chatId, _Compaction record) {
-    _settles.remove(record)?.cancel();
-    record.row = record.row.copyWith(state: CompactionState.done);
-    _records[chatId]?.remove(record);
-    _prune(chatId);
-    _showOn(chatId);
-    if (record.holds) agents.releaseCompaction(chatId, record.key);
-    if (record.saved) unawaited(_save(chatId, record));
-  }
-
-  /// Forgets chat [chatId]'s [record], one that answers no ask and didn't
-  /// go in: its row goes, and a compaction linked to it stands alone.
-  void _forget(int chatId, _Compaction record) {
-    _settles.remove(record)?.cancel();
-    record.row = record.row.copyWith(state: CompactionState.done);
-    _records[chatId]?.remove(record);
-    for (final each in _records[chatId] ?? const <_Compaction>[]) {
-      if (identical(each.after, record)) {
-        each
-          ..after = null
-          ..row = each.row.copyWith(after: null);
-        unawaited(_save(chatId, each));
       }
     }
-    _prune(chatId);
-    _showOn(chatId);
-    _persist(chatId, () async {
-      if (record.row.id != null) await log.forget(record.row);
-    });
   }
 
-  /// Drops chat [chatId]'s done compactions that no open one was handed
-  /// to hc before: a late signal that would find one still finds none
-  /// older than it open.
-  void _prune(int chatId) {
-    final records = _records[chatId];
-    if (records == null) return;
-    int? oldestOpen;
-    for (final record in records) {
-      if (record.open &&
-          record.sentTick != null &&
-          (oldestOpen == null || record.sentTick! < oldestOpen)) {
-        oldestOpen = record.sentTick;
-      }
-    }
-    records.removeWhere(
-      (record) =>
-          !record.open &&
-          (record.sentTick == null ||
-              oldestOpen == null ||
-              record.sentTick! < oldestOpen),
+  /// Keeps [write] as compaction [key]'s, while it runs.
+  void _track((int, int) key, Future<void> write) {
+    _writing[key] = write;
+    unawaited(
+      write.whenComplete(() {
+        if (identical(_writing[key], write)) _writing.remove(key);
+      }),
     );
-    if (records.isEmpty) _records.remove(chatId);
   }
 
-  /// Puts on chat [chatId]'s row since when a compaction handed to hc is
-  /// under way, the oldest open, or that none is (S50).
-  void _showOn(int chatId) {
-    _Compaction? oldest;
-    for (final record in _records[chatId] ?? const <_Compaction>[]) {
-      if (record.open &&
-          record.sentTick != null &&
-          (oldest == null || record.sentTick! < oldest.sentTick!)) {
-        oldest = record;
-      }
+  /// Chat [chatId]'s `/compact`, its record's compaction [id], didn't go
+  /// in for [error]: told once its row went back.
+  Future<void> _failed(int chatId, int? id, Object error) async {
+    if (id != null) await _writing[(chatId, id)];
+    _logLine('could not compact chat $chatId: $error');
+  }
+
+  /// Writes [row] as it is now.
+  Future<void> _keep(Compaction row) async {
+    try {
+      await log.write(row);
+    } on Object catch (error) {
+      _logLine('could not keep chat ${row.chatId}\'s compaction: $error');
     }
-    final since = oldest == null ? null : oldest.handedAt ?? oldest.row.at;
+  }
+
+  /// Forgets [row], a `/compact` that didn't go in: it names no line. The
+  /// idle rule's drops its stretch.
+  Future<void> _forget(Compaction row, {required bool idle}) async {
+    try {
+      await log.forget(row);
+    } on Object catch (error) {
+      _logLine('could not forget chat ${row.chatId}\'s compaction: $error');
+    }
+    final from = _ran[row.chatId];
+    if (idle && from != null) await _dropped(row.chatId, from);
+  }
+
+  /// Puts on chat [chatId]'s row since when a `/compact` that went in is
+  /// under way, whatever its cause, the oldest open, or that none is (S50),
+  /// as its record has it: once it's handed to hc, past its second look,
+  /// or hc took it.
+  void _showOn(int chatId) {
+    DateTime? since;
+    for (final it in agents.recordOf(chatId)?.compactions ?? const []) {
+      final typed = it.typedAt;
+      final handed =
+          it.phase == m.CompactionPhase.typed ||
+          _handed[(chatId, it.id)]?.state == CompactionState.done;
+      if (!it.open || typed == null || !handed) continue;
+      if (since == null || typed.isBefore(since)) since = typed;
+    }
     if (list.rowOf(chatId)?.compactingSince != since) {
       list.compactingFrom(chatId, since);
     }
   }
-
-  /// Writes chat [chatId]'s [record]'s row as it is when its turn comes,
-  /// after the chat's writes before it; the first writes it new.
-  Future<void> _save(int chatId, _Compaction record) {
-    record.saved = true;
-    return _persist(chatId, () async {
-      final row = record.row;
-      if (row.id == null) {
-        final saved = await log.insert(row);
-        final changed = !identical(record.row, row);
-        record.row = record.row.copyWith(id: saved.id);
-        // What changed while it was written.
-        if (changed) await log.write(record.row);
-      } else {
-        await log.write(row);
-      }
-    });
-  }
-
-  /// Gives [record] its row's id, written new if it has none yet.
-  Future<void> _idOf(int chatId, _Compaction record) async {
-    if (record.row.id != null) return;
-    final saved = await log.insert(record.row);
-    record.row = record.row.copyWith(id: saved.id);
-  }
-
-  /// Runs [write] after chat [chatId]'s writes before it, one at a time,
-  /// logging what fails.
-  Future<void> _persist(int chatId, Future<void> Function() write) {
-    final next = (_writes[chatId] ?? Future<void>.value()).then(
-      (_) => _quietly(chatId, write),
-    );
-    return _writes[chatId] = next;
-  }
-
-  Future<void> _quietly(int chatId, Future<void> Function() write) async {
-    try {
-      await write();
-    } on Object catch (error) {
-      _logLine('could not keep chat $chatId\'s compaction: $error');
-    }
-  }
-
-  /// Whether chat [chatId]'s `/compact` takes its focus as its instructions:
-  /// Claude's does; Codex's takes none.
-  bool _takesFocus(int chatId) =>
-      agents.agentOf(chatId)?.kind != AgentKind.codex;
-
-  /// What goes into chat [chatId]'s agent to compact it keeping [foci]:
-  /// Claude's `/compact` takes them as its instructions, on one line;
-  /// Codex's takes none.
-  String _compactLine(int chatId, List<String> foci) {
-    final line = foci.join(' ').replaceAll(RegExp(r'\s+'), ' ').trim();
-    return line.isEmpty || !_takesFocus(chatId) ? '/compact' : '/compact $line';
-  }
-
-  /// The note [foci] go in, typed right after a `/compact` that didn't
-  /// take them; none for no focus.
-  static String? _noteOf(List<String> foci) => foci.isEmpty
-      ? null
-      : typedNote([
-          'compacted as asked, to carry on from this focus:',
-          for (final focus in foci) ...focus.split('\n'),
-        ]);
 
   /// Whether the idle rule holds for chat [chatId] idle since [from]
   /// (§22): it has a live agent to take `/compact`, it is still the row's
@@ -1137,21 +717,20 @@ final class Compactor {
 
   /// The idle rule's turn for chat [chatId], idle since [from]: each
   /// change of its row timed it again or stopped it, so it still applies.
-  /// The whole rule is checked again just before `/compact` goes in.
+  /// Its record takes it only at rest, with no compaction open, as it
+  /// stands once it took what came before; else it's dropped for the
+  /// stretch.
   void _idle(int chatId, DateTime from) {
     _ran[chatId] = from;
-    if (!settled(chatId)) {
+    if (!_idleHolds(chatId, from)) {
       unawaited(_dropped(chatId, from));
       return;
     }
-    // While one is open, the rule's attempt is dropped.
-    if (_records[chatId]?.any((record) => record.open) ?? false) {
-      unawaited(_dropped(chatId, from));
-      return;
-    }
-    final record = _newRecord(chatId, CompactionCause.idle);
-    (_records[chatId] ??= []).add(record);
-    unawaited(_send(chatId, record, idleFrom: from));
+    unawaited(() async {
+      if (!await compactFor(chatId, CompactionCause.idle, byRule: true)) {
+        await _dropped(chatId, from);
+      }
+    }());
   }
 
   /// Drops the idle rule's attempt in chat [chatId]'s idle stretch since
@@ -1164,136 +743,5 @@ final class Compactor {
       _logLine('could not record chat $chatId\'s dropped compaction: $error');
     }
     _logLine('chat $chatId was not idle at its idle compaction: dropped');
-  }
-
-  /// Types chat [chatId]'s [record]'s `/compact` into its agent, if it is
-  /// still ready when its turn in the lane comes: for the idle rule's, of
-  /// the idle stretch since [idleFrom], while the whole rule still holds.
-  ///
-  /// Frozen first (S165), in one step with the first look, nothing awaited
-  /// between: its cause, what it types, with Claude's foci, how many it
-  /// took, and its time, which no join changes after; then written; then,
-  /// at the second look, handed to hc with exactly those, its handoff time
-  /// taken just before and written after. A frozen one that answers an ask
-  /// and doesn't go in at the second look stays frozen, handed at a later
-  /// ready with what it wrote; one that answers none goes. hc's answer
-  /// settles the send only: a refusal asks for it again; a lost answer
-  /// leaves it unconfirmed, to evidence or the lane's settling. The idle
-  /// rule's attempt that doesn't go in, whatever stopped it, is dropped for
-  /// its stretch. With [held], what waits in the database waits behind it
-  /// ([settled]). Returns whether hc took it.
-  Future<bool> _send(
-    int chatId,
-    _Compaction record, {
-    DateTime? idleFrom,
-    bool byTurn = true,
-    bool held = false,
-  }) async {
-    final agent = agents.agentOf(chatId);
-    final sendable =
-        record.state == CompactionState.asked ||
-        record.state == CompactionState.frozen;
-    if (agent == null || record.trying || !sendable) {
-      if (sendable && record.row.asks == null && !record.trying) {
-        _forget(chatId, record);
-      }
-      if (idleFrom != null) await _dropped(chatId, idleFrom);
-      return false;
-    }
-    record.trying = true;
-    var written = false;
-    var handed = false;
-    var undone = false;
-    try {
-      final typed = await agents.typeWhenReady(
-        agent.id,
-        () => record.row.command!,
-        ready: () =>
-            settled(chatId, byTurn: byTurn, held: held || record.holds) &&
-            (idleFrom == null || _idleHolds(chatId, idleFrom)),
-        before: () async {
-          if (record.state == CompactionState.asked) {
-            // The freeze: in one step with the first look.
-            final foci = _takesFocus(chatId)
-                ? [...record.foci]
-                : const <String>[];
-            record.row = record.row.copyWith(
-              state: CompactionState.handing,
-              command: _compactLine(chatId, foci),
-              typed: foci.length,
-              at: _now().toUtc(),
-            );
-          } else {
-            record.row = record.row.copyWith(state: CompactionState.handing);
-          }
-          written = true;
-          await _save(chatId, record);
-        },
-        sending: () {
-          handed = true;
-          final at = _now().toUtc();
-          record
-            ..handedAt = at
-            ..sentTick = ++_tick
-            ..taken = false
-            ..unconfirmed = false
-            ..settleDue = false
-            ..worked = false
-            ..row = record.row.copyWith(handedAt: at);
-          // Its lines read it at once; its row takes it after the send.
-          log.keep(record.row);
-          _showOn(chatId);
-        },
-        undo: () async {
-          undone = true;
-        },
-      );
-      if (typed) {
-        record.taken = true;
-        await _save(chatId, record);
-      } else {
-        if (written) _notHanded(chatId, record);
-        if (idleFrom != null) await _dropped(chatId, idleFrom);
-      }
-      return typed;
-    } on Object catch (error) {
-      _logLine('could not compact chat $chatId: $error');
-      if (handed && !undone) {
-        // hc may have typed it: evidence tells, else the lane's settling.
-        record.unconfirmed = true;
-        await _save(chatId, record);
-        _settleLater(chatId, record);
-      } else if (handed) {
-        record.refused = true;
-        _unfreeze(chatId, record);
-      } else if (written) {
-        _notHanded(chatId, record);
-      }
-      if (idleFrom != null) await _dropped(chatId, idleFrom);
-      return false;
-    } finally {
-      record.trying = false;
-      if (_records[chatId]?.any(
-            (each) =>
-                each.state == CompactionState.frozen ||
-                each.state == CompactionState.asked,
-          ) ??
-          false) {
-        _changed(chatId);
-      }
-    }
-  }
-
-  /// Chat [chatId]'s frozen [record] wasn't handed to hc at its second
-  /// look: one that answers an ask stays frozen, its row so, handed at a
-  /// later ready with what it wrote; one that answers none goes.
-  void _notHanded(int chatId, _Compaction record) {
-    if (!record.open) return;
-    if (record.row.asks == null) {
-      _forget(chatId, record);
-      return;
-    }
-    record.row = record.row.copyWith(state: CompactionState.frozen);
-    unawaited(_save(chatId, record));
   }
 }

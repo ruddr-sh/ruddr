@@ -52,12 +52,12 @@ void main() {
         });
 
         group(
-          'when it asks to compact with the focus "Keep the pending review.", its turn fails at 17:00 on a lost connection, its retry is timed for 17:01, and the clock reaches 17:01,',
+          'when its coordinator compacts it with the focus "Keep the pending review.", its turn fails at 17:00 on a lost connection, its retry is timed for 17:01, and the clock reaches 17:01,',
           () {
             late List<String> typed;
 
             setUp(() async {
-              await world.resume.compactor.compactAsked(
+              await world.resume.compactor.compactMember(
                 agent.chatId,
                 focus: 'Keep the pending review.',
               );
@@ -88,13 +88,13 @@ void main() {
         );
 
         group(
-          'when it asks to compact, another agent then sends it "Mail.", its turn fails at 17:00 on a lost connection, its retry is timed for 17:01, and the clock reaches 17:01,',
+          'when its coordinator compacts it, another agent then sends it "Mail.", its turn fails at 17:00 on a lost connection, its retry is timed for 17:01, and the clock reaches 17:01,',
           () {
             late List<String> typed;
 
             setUp(() async {
               final other = await world.idleAgent('s165-other');
-              await world.resume.compactor.compactAsked(agent.chatId);
+              await world.resume.compactor.compactMember(agent.chatId);
               await world.chats.agents.sendToChat(
                 agent.chatId,
                 'Mail.',

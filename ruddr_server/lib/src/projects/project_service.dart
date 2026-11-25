@@ -347,6 +347,10 @@ final class ProjectService {
     return _projects.any((project) => project.folder == folder);
   }
 
+  /// Whether project [projectId] renames now, or waits to (S129): its
+  /// rename holds it (S156, ruling 4).
+  bool isRenaming(int projectId) => _renaming.containsKey(projectId);
+
   /// Project [projectId]'s rename while it runs, as [watch]'s listeners
   /// see it, or with null, no longer (S129).
   Future<void> renaming(int projectId, ProjectRenaming? renaming) =>

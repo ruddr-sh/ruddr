@@ -315,11 +315,13 @@ void main() {
         setUpAll(() async {
           world = await ChatWorld.start(sessionBuilder);
           agent = await world.launch(kind: AgentKind.codex);
-          world.agents.codexSkills = skills;
+          // Its pause rests it first, as its record's pause does (S168):
+          // the skills come once it's paused.
           await world.pause(
             agent.chatId,
             session: '019a2b3c-0000-7000-8000-000000000045',
           );
+          world.agents.codexSkills = skills;
         });
 
         test(

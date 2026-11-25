@@ -379,16 +379,41 @@ void main() {
       },
     );
 
+    // Today's behaviour (S168, the coordinator's ruling 2026-11-24): a
+    // relaunch hc refused waits for hc's return, its row paused and marked
+    // relaunching, as relaunch_test's "s39-refused" has it.
     test(
       'when its old terminal ends and hc refuses the launch, '
-      'then it is Paused, the server\'s move failed.',
+      'then its relaunch waits to launch again, its row paused and marked relaunching.',
       () {
         run.askAll([
           const ProcessEnded('t1'),
           LaunchRefused(run.attempt, 'no such session'),
         ]);
+        final row = AgentMachine.rowOf(run.record);
 
-        expect(run.record.stand, const Paused(PauseCause.server));
+        expect(
+          [run.record.openMove?.step, row.pausedAt != null, row.relaunching],
+          [MoveStep.launching, true, true],
+        );
+      },
+    );
+
+    test(
+      'when its old terminal ends, hc refuses the launch, and hc is back, '
+      'then it launches again.',
+      () {
+        run.askAll([
+          const ProcessEnded('t1'),
+          LaunchRefused(run.attempt, 'no such session'),
+        ]);
+        final mark = run.effects.length;
+        run.hcBack(const []);
+
+        expect(
+          run.effects.sublist(mark).whereType<Launch>().map((it) => it.kind),
+          [LaunchKind.resume],
+        );
       },
     );
 
@@ -416,6 +441,46 @@ void main() {
     setUp(() {
       run = AgentRun.workingOn('t1')..ask(const Pause());
     });
+
+    // As its row had it (S95): Pause all holds a pause under way.
+    group(
+      'when Pause all comes, its turn ending with nothing to compact and its terminal ending after,',
+      () {
+        setUp(() {
+          run.askAll([
+            const Pause(why: PauseCause.pauseAll),
+            const Reported('t1', AgentState.idle),
+            const TurnEnded('t1'),
+            PauseCompacts(run.attempt, compacts: false),
+            const ProcessEnded('t1'),
+          ]);
+        });
+
+        test('then it is Paused by Pause all, which holds it.', () {
+          expect(
+            [run.record.stand, AgentMachine.wireOf(run.record).inPauseAll],
+            [const Paused(PauseCause.pauseAll), true],
+          );
+        });
+      },
+    );
+
+    test(
+      'when Pause all comes, its pause stopping it, and Resume all comes, '
+      'then it resumes.',
+      () {
+        run.askAll([
+          const Pause(why: PauseCause.pauseAll),
+          const Reported('t1', AgentState.idle),
+          const TurnEnded('t1'),
+          PauseCompacts(run.attempt, compacts: false),
+          const ProcessEnded('t1'),
+          const Resume(why: ResumeCause.all),
+        ]);
+
+        expect(run.phase, AgentPhase.moving);
+      },
+    );
 
     test(
       'when its turn ends, '
@@ -483,7 +548,7 @@ void main() {
             PauseCompacts(run.attempt, compacts: true),
           ]);
           compactingSince = AgentMachine.wireOf(run.record).compactingSince;
-          compact = run.effects.last;
+          compact = run.effects.whereType<TypeIn>().last;
           run.ask(const Compacted('t1'));
         });
 
@@ -1250,6 +1315,40 @@ void main() {
     );
   });
 
+  group(
+    'Given an agent resting on "t1" that you start fresh, its old terminal still ending,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.restingOn('t1')..ask(const StartFresh());
+      });
+
+      test(
+        'when Pause all comes, '
+        'then its row is held by Pause all beside the move (S167).',
+        () {
+          run.ask(const Pause(why: PauseCause.pauseAll));
+
+          expect(
+            [
+              run.record.stand,
+              AgentMachine.rowOf(run.record).inPauseAll,
+            ],
+            [
+              const Moving(
+                MoveKind.fresh,
+                from: Running(),
+                step: MoveStep.stopping,
+              ),
+              true,
+            ],
+          );
+        },
+      );
+    },
+  );
+
   group('Given an agent paused from "t1" by Pause all,', () {
     late AgentRun run;
 
@@ -1267,9 +1366,12 @@ void main() {
       },
     );
 
+    // Today's behaviour (S168, the coordinator's ruling 2026-11-24):
+    // Resume all lets go of Pause all's hold as it's pulled, before the
+    // agent is back, as pause_marks_test has it.
     test(
       'when Resume all comes, '
-      'then it resumes, its row held by Pause all until it\'s back.',
+      'then it resumes, its row held by Pause all no longer.',
       () {
         run.ask(const Resume(why: ResumeCause.all));
 
@@ -1279,7 +1381,42 @@ void main() {
             AgentMachine.wireOf(run.record).inPauseAll,
             AgentMachine.wireOf(run.record).resuming,
           ],
-          [AgentPhase.moving, true, true],
+          [AgentPhase.moving, false, true],
+        );
+      },
+    );
+
+    test(
+      'when Resume all lets go of it, '
+      'then it stays paused, its row held by Pause all no longer.',
+      () {
+        run.ask(const LetGo());
+
+        expect(
+          [run.phase, AgentMachine.wireOf(run.record).inPauseAll],
+          [AgentPhase.paused, false],
+        );
+      },
+    );
+
+    test(
+      'when you archive it, '
+      'then it is Paused under the archived mark, as its columns read it.',
+      () {
+        run.ask(const Archive());
+
+        expect(
+          [
+            run.record.stand,
+            AgentMachine.recordOf(
+              AgentMachine.rowOf(run.record),
+              kind: AgentKind.claude,
+              session: true,
+              at: DateTime.utc(2026, 11, 23),
+              cause: const Cause(Asker.server, 'its columns'),
+            ).stand,
+          ],
+          [const Paused(PauseCause.archive), const Paused(PauseCause.archive)],
         );
       },
     );
@@ -1335,11 +1472,39 @@ void main() {
       run = AgentRun.endedFrom('t1');
     });
 
+    // Paused at its end, it resumes as a paused chat does (S111): its row
+    // reads paused, ended no more, then resuming, its resume asked once
+    // that pause is stored, and a refused resume leaves it paused (S168;
+    // ended_chat_resume_test).
     test(
       'when your message comes, '
-      'then it waits, and the agent resumes on its last session (S111).',
+      'then it waits, paused at its end on its last session, and asks its resume (S111).',
       () {
+        final ended = run.record.endedAt;
+
         run.ask(const YourMessage());
+
+        expect(
+          [
+            run.record.held,
+            run.record.stand,
+            run.effects.last,
+            AgentMachine.rowOf(run.record).endedAt,
+            AgentMachine.rowOf(run.record).pausedAt,
+          ],
+          [1, const Paused(PauseCause.you), const Wake(), isNull, ended],
+        );
+      },
+    );
+
+    test(
+      'when your message comes and the resume it asks goes, '
+      'then the agent resumes on its last session from its pause at its end (S111).',
+      () {
+        run.askAll([
+          const YourMessage(),
+          const Resume(why: ResumeCause.message),
+        ]);
 
         expect(
           [run.record.held, run.record.stand, run.effects.last],
@@ -1347,12 +1512,26 @@ void main() {
             1,
             const Moving(
               MoveKind.resume,
-              from: Ended(),
+              from: Paused(PauseCause.you),
               step: MoveStep.launching,
             ),
             Launch(run.attempt, LaunchKind.resume),
           ],
         );
+      },
+    );
+
+    test(
+      'when your message comes and hc refuses the resume it asks, '
+      'then it is Paused on its session, as a paused chat\'s refused resume leaves it.',
+      () {
+        run.askAll([
+          const YourMessage(),
+          const Resume(why: ResumeCause.message),
+        ]);
+        run.ask(LaunchRefused(run.attempt, 'no such folder'));
+
+        expect(run.record.stand, const Paused(PauseCause.you));
       },
     );
 
@@ -1397,6 +1576,23 @@ void main() {
         expect(
           [run.record.archivedAt, run.phase],
           [null, AgentPhase.ended],
+        );
+      },
+    );
+
+    test(
+      'when a bring-in of its session takes in its late terminal "t2", idle, '
+      'then it rests on "t2", its end gone (§8.5).',
+      () {
+        run.ask(const TakeIn('t2', status: AgentState.idle));
+
+        expect(
+          [
+            run.phase,
+            run.record.liveTerminal?.address,
+            AgentMachine.rowOf(run.record).endedAt,
+          ],
+          [AgentPhase.resting, 't2', null],
         );
       },
     );

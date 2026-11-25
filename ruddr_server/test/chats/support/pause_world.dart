@@ -18,7 +18,6 @@ import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/team/team_service.dart';
 import 'package:ruddr_server/src/team/worktrees.dart';
-import 'package:ruddr_server/src/transcripts/chat_tail.dart' show TailWrote;
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
@@ -31,7 +30,7 @@ import '../../team/support/team_support.dart' show tokenOf;
 import '../../transcripts/support/fixtures.dart';
 import 'chat_world.dart' show scratchGit;
 import 'compaction_world.dart'
-    show claudePermissionMode, claudePrompt, claudeReply, claudeTurnEnd;
+    show claudePrompt, claudeReply, claudeTurnEnd, tailReads;
 
 /// The services pause and resume use, on a fake core, as `run` wires them
 /// (SPEC §21): agents, the team, transcripts, the chat list and streams,
@@ -165,6 +164,8 @@ final class PauseWorld {
       compactor: compactor,
       team: team,
       sessionWithin: sessionWithin,
+      // A pick's compaction waits as a pause's does: the records' one wait.
+      compactWait: picking?.compactWait ?? const Duration(minutes: 5),
       autoAfter: autoAfter,
       autoEvery: autoEvery,
       now: pausesNow,
@@ -196,7 +197,6 @@ final class PauseWorld {
           : Picks(
               agents: agents,
               compactor: compactor,
-              compactWait: picking.compactWait,
               takeWithin: picking.takeWithin,
               screenEvery: const Duration(milliseconds: 20),
               logLine: logLines.add,
@@ -218,7 +218,6 @@ final class PauseWorld {
     }
     await pauses.start();
     await world.relaunches?.start();
-    await world.picks?.start();
     return world;
   }
 
@@ -249,7 +248,6 @@ final class PauseWorld {
     if (_closed) return;
     _closed = true;
     await relaunches?.close();
-    await picks?.close();
     await pauses.close();
     await compactor.close();
     await list.close();
@@ -288,37 +286,10 @@ final class PauseWorld {
     );
   }
 
-  /// Waits until [chatId]'s live tail reads [path], its agent's transcript:
-  /// what is written there after it reaches the tail. A tail finds where
-  /// it starts some time after the label, at the transcript's end then, so
-  /// until it reads one, Claude's permission-mode line, which Claude writes
-  /// as it resumes and the chat shows nothing of, goes in every 50 ms, for
-  /// up to 5 s.
-  Future<void> untilTailReads(int chatId, String path) async {
-    final read = Completer<void>();
-    final told = list.tailEvents.listen((told) {
-      if (told.chatId == chatId &&
-          told.event is TailWrote &&
-          !read.isCompleted) {
-        read.complete();
-      }
-    });
-    try {
-      final deadline = DateTime.now().add(hangAfter);
-      while (!read.isCompleted) {
-        if (DateTime.now().isAfter(deadline)) {
-          throw TimeoutException('chat $chatId\'s tail never read $path');
-        }
-        await appendLines(path, [claudePermissionMode('default')]);
-        await Future.any([
-          read.future,
-          Future<void>.delayed(const Duration(milliseconds: 50)),
-        ]);
-      }
-    } finally {
-      await told.cancel();
-    }
-  }
+  /// Waits until [chatId]'s live tail reads [path], its agent's
+  /// transcript, as [tailReads] does.
+  Future<void> untilTailReads(int chatId, String path) =>
+      tailReads(list, chatId, path);
 
   /// Labels [agentId]'s terminal as [labelSession] does, waiting for
   /// nothing: what the label sets off may end the terminal at once.
@@ -351,6 +322,14 @@ final class PauseWorld {
     await until(
       () => agents.agents[agentId]?.status?.state.name == state,
       what: 'the fleet to show $agentId $state',
+    );
+    // Its record takes hc's word after the fleet shows it (S168), when the
+    // terminal is its record's.
+    await agents.until(
+      agents.agents[agentId]!.chatId,
+      (record) =>
+          record.liveTerminal?.address != agentId ||
+          record.liveTerminal?.status.name == state,
     );
   }
 

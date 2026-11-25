@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
@@ -288,11 +289,41 @@ final class ChatWorld {
   }
 
   /// Pauses chat [chatId]'s agent as Pause does once it is ready (SPEC
-  /// §21): its chat marked pausing with its [session], then its terminal
-  /// ended.
+  /// §21), as its record's pause: its terminal labelled with its [session]
+  /// and idle, each turn ended as its transcript tells it, what came for it
+  /// until its pause's mark too, then paused, its terminal ended.
   Future<void> pause(int chatId, {required String session}) async {
-    await agents.markPausing(chatId, session, ready: () => true);
-    await agents.endForPause(chatId);
+    final agent = agents.agentOf(chatId)!;
+    // Each turn typed into it ends as soon as hc answered its typing, as
+    // its transcript would tell: a task held for its first ready, or a
+    // line that comes for it as it pauses, as a unit's.
+    bool answered(m.AgentRecord record) =>
+        record.liveTurns.isNotEmpty &&
+        !record.liveAsks.any(
+          (it) => it.phase == m.AskPhase.asked || it.phase == m.AskPhase.typed,
+        );
+    final ends = agents.moved.where((event) => event.chatId == chatId).listen((
+      event,
+    ) {
+      if (answered(event.moved.record)) {
+        scheduleMicrotask(() => agents.tellTurn(chatId, m.TurnEnded.new));
+      }
+    });
+    try {
+      terminals.label(agent.id, {'ruddr.session': session});
+      terminals.status(agent.id, 'idle');
+      await agents.until(
+        chatId,
+        (record) => record.hasSession && record.held == 0,
+      );
+      if (answered(agents.recordOf(chatId)!)) {
+        agents.tellTurn(chatId, m.TurnEnded.new);
+      }
+      await agents.ask(chatId, const m.Pause());
+      await agents.until(chatId, (record) => record.stand is m.Paused);
+    } finally {
+      await ends.cancel();
+    }
   }
 
   /// Waits for the agent that came back for paused chat [chatId], reports

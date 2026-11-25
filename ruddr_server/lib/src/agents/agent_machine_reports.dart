@@ -59,7 +59,11 @@ abstract final class _Reports {
         'no launch waits',
         _Handle.lost,
       ),
-      AttemptEnded(:final attempt) => _attemptEnded(record, attempt),
+      AttemptEnded(:final attempt, :final terminal) => _attemptEnded(
+        record,
+        attempt,
+        terminal,
+      ),
       ComingInStep(:final attempt, :final step) => _one(
         _comingIn(record, attempt),
         'nothing comes in',
@@ -87,7 +91,7 @@ abstract final class _Reports {
       NoTerminal() => _one(
         _armed(record.launches, (it) => it.deadline, move),
         'its terminal came',
-        (it, _) => _Handle.ended(it),
+        (it, _) => _Handle.gaveUp(it),
       ),
       NoSession() => _one(
         _armed(record.pauses, (it) => it.deadline, move),
@@ -104,13 +108,19 @@ abstract final class _Reports {
         'its compaction went in',
         (it, _) => _Handle.skipped(it),
       ),
-      InterruptionKept(:final failure, :final interruption) => _one(
-        record.interruptions
-            .where((it) => it.open && it.id == failure)
-            .firstOrNull,
-        'no interruption',
-        (it, _) => _Handle.kept(it, interruption),
+      CompactionLate() => _one(
+        _armed(record.compactions, (it) => it.deadline, move),
+        'its compaction ended',
+        (it, _) => _Handle.skipped(it),
       ),
+      InterruptionKept(:final failure, :final interruption, :final lifts) =>
+        _one(
+          record.interruptions
+              .where((it) => it.open && it.id == failure)
+              .firstOrNull,
+          'no interruption',
+          (it, _) => _Handle.kept(it, interruption, lifts: lifts),
+        ),
       HeldGone(:final batch) => _maybe(
         record.batches.where((it) => it.open && it.id == batch).firstOrNull,
         (it, _) => _Handle.gone(it),
@@ -130,6 +140,7 @@ abstract final class _Reports {
       NoTerminal(:final attempt) ||
       NoSession(:final attempt) ||
       PauseCompacts(:final attempt) ||
+      CompactionLate(:final attempt) ||
       RoleCompactSkipped(:final attempt) => attempt,
       _ => null,
     };
@@ -182,18 +193,33 @@ abstract final class _Reports {
         _Handle.laneAnswered,
       ),
       LaneAnswered() => _Own.none,
-      NotTyped(:final ask) => _maybe(
-        _ask(record, t, ask),
-        (it, _) => _Handle.notTyped(it),
+      NotTyped(:final ask, :final waits) => _notTyped(record, t, ask, waits),
+      TurnsRead() => _Own.none,
+      Handed(:final ask, :final at) => _maybe(
+        record.compactions
+            .where(
+              (it) =>
+                  it.ask == ask &&
+                  it.terminal == t.address &&
+                  it.phase == CompactionPhase.asked,
+            )
+            .firstOrNull,
+        (it, _) => it.copyWith(typedAt: at, handed: true),
       ),
       Queued(:final queued) => _Own([t], (_) => [_Handle.queued(t, queued)]),
-      TurnEnded() => _turns(record, t, (turns, _) => _Handle.turnsEnded(turns)),
-      TurnFailed(:final interruption) => _turns(
+      TurnEnded(:final at, :final read) => _turnsEnded(
         record,
         t,
-        (turns, o) => _Handle.turnsFailed(turns, interruption, o),
+        at,
+        read: read,
       ),
-      Compacted() => _maybe(
+      TurnFailed(:final interruption) => _turnsFailed(record, t, interruption),
+      Compacted(:final at) when _older(record.typedCompaction, at) => _Own.none,
+      // A drop before its `/compact` reached hc is no evidence of it: hc
+      // may not have it yet (S175).
+      ContextDropped() when !(record.typedCompaction?.handed ?? false) =>
+        _Own.none,
+      Compacted() || ContextDropped() => _maybe(
         record.typedCompaction,
         (it, _) => _Handle.compacted(it),
       ),
@@ -237,14 +263,103 @@ abstract final class _Reports {
     );
   }
 
-  /// Its open turns on [t], with their [handle].
-  static _Found _turns(
+  /// Its turns end, and with an end its transcript marked [at], each turn
+  /// typing asked before it that hc hasn't answered yet: the turn it began
+  /// ended first.
+  static _Found _turnsEnded(
     AgentRecord record,
     TerminalRec t,
-    List<AgentRec> Function(List<TurnRec> turns, _Opens o) handle,
+    DateTime? at, {
+    bool read = false,
+  }) {
+    // A turn begun after the end its transcript marked is a later one; one
+    // read with its history ends only those it knows began before it.
+    final turns = [
+      for (final it in record.liveTurns)
+        if (read
+            ? at != null && it.at != null && !it.at!.isAfter(at)
+            : at == null || it.at == null || !it.at!.isAfter(at))
+          it,
+    ];
+    final asks = at == null
+        ? const <AskRec>[]
+        : [
+            for (final it in record.liveAsks)
+              if (it.terminal == t.address &&
+                  it.isTurn &&
+                  it.phase == AskPhase.asked &&
+                  !it.ended &&
+                  (it.at?.isBefore(at) ?? false))
+                it,
+          ];
+    return _Own(
+      [...turns, ...asks],
+      (_) => [
+        ..._Handle.turnsEnded(turns),
+        for (final it in asks) it.copyWith(ended: true),
+      ],
+    );
+  }
+
+  /// Its turns fail, and each turn typing asked on it by the time its
+  /// transcript marked the failure that hc hasn't answered yet: the turn
+  /// it began failed, and its answer opens none, as for an end (S168,
+  /// auto_resume_limits_test: an error read before hc's answer).
+  static _Found _turnsFailed(
+    AgentRecord record,
+    TerminalRec t,
+    Interruption interruption,
   ) {
+    final at = interruption.lastAt;
     final turns = record.liveTurns.toList();
-    return _Own(turns, (o) => handle(turns, o));
+    final asks = [
+      for (final it in record.liveAsks)
+        if (at != null &&
+            it.terminal == t.address &&
+            it.isTurn &&
+            it.phase == AskPhase.asked &&
+            !it.ended &&
+            it.at != null &&
+            !it.at!.isAfter(at))
+          it,
+    ];
+    return _Own(
+      [...turns, ...asks],
+      (o) => [
+        ..._Handle.turnsFailed(turns, interruption, o),
+        for (final it in asks) it.copyWith(ended: true),
+      ],
+    );
+  }
+
+  /// Whether a compaction line written [at] is older than [compaction]'s
+  /// `/compact`'s handoff: an earlier compaction's.
+  static bool _older(CompactionRec? compaction, DateTime? at) {
+    final typed = compaction?.typedAt;
+    return at != null && typed != null && at.isBefore(typed);
+  }
+
+  /// Its ask [id] on [t] didn't go in, and the compaction it typed, if
+  /// still asked, goes back to what waits ([_Handle.compactBack]).
+  static _Found _notTyped(
+    AgentRecord record,
+    TerminalRec t,
+    int id,
+    bool waits,
+  ) {
+    final ask = _ask(record, t, id);
+    if (ask == null) return _Own.none;
+    final compaction = ask.phase != AskPhase.asked
+        ? null
+        : record.compactions.where((it) => it.open && it.ask == id).firstOrNull;
+    return _Own(
+      [ask, ?compaction],
+      (_) => [
+        _Handle.notTyped(ask),
+        if (compaction != null)
+          _Handle.compactBack(compaction, waits ? t.readies : 0),
+      ],
+    );
   }
 
   /// The open ask [id] on [t].
@@ -256,18 +371,50 @@ abstract final class _Reports {
 
   /// hc's answer to the launch of its attempt. One for no launch awaited,
   /// or while a terminal is tracked, ends its terminal and changes nothing
-  /// (A2's exception); the tracked one's again changes nothing.
+  /// (A2's exception); the tracked one's again changes nothing. The first
+  /// launch's, once its wait for it ran out, joins it all the same: a
+  /// running agent is never ended for being late (S168, the coordinator's
+  /// ruling, today's behaviour over the model's row).
   static _Found _launched(AgentRecord record, Launched move) {
     final live = record.liveTerminal;
-    if (live?.address == move.terminal) {
+    // Its terminal joined, or ended before hc's answer came, as its
+    // attempt's end kept it.
+    if ((live ?? record.latestTerminal)?.address == move.terminal) {
       return const _NotFound('its terminal already');
     }
     final launch = record.launchOf(move.attempt);
+    if (live == null && launch != null && _gaveUp(record, launch)) {
+      return _Own(
+        [launch],
+        (o) => [
+          _Handle.launched(launch.copyWith(over: false), move.terminal, o),
+        ],
+      );
+    }
+    // One of a chat that ended, not archived, and awaits no launch, stays
+    // as hc tells it, for a bring-in of its session to take in (§8.5, as
+    // before); a late answer for a paused or archived chat ends.
+    if (live == null &&
+        record.stand is Ended &&
+        !record.archived &&
+        !record.launches.any((it) => it.waits)) {
+      return const _NotFound('it runs nothing: a bring-in may take it in');
+    }
     if (launch == null || !launch.waits || live != null) {
       return _Untracked(move.terminal);
     }
     return _Own([launch], (o) => [_Handle.launched(launch, move.terminal, o)]);
   }
+
+  /// Whether [launch] is the first, whose answer was lost and whose wait
+  /// for its terminal ran out, the latest attempt still: its chat ended
+  /// on it, and you haven't archived it since.
+  static bool _gaveUp(AgentRecord record, LaunchRec launch) =>
+      !record.archived &&
+      launch.first &&
+      launch.phase == LaunchPhase.lost &&
+      launch.over &&
+      launch.attempt == record.attempt;
 
   /// The launch of [attempt] while it waits for hc's answer.
   static LaunchRec? _waiting(AgentRecord record, int attempt) => switch (record
@@ -287,8 +434,14 @@ abstract final class _Reports {
       };
 
   /// Its new process ended: the terminal it labels, if one runs, ends as
-  /// its own report; else its launch, still waiting for hc.
-  static _Found _attemptEnded(AgentRecord record, int attempt) {
+  /// its own report; else its launch, still waiting for hc, the ended
+  /// terminal kept as its, when hc named it, so its row keeps its address
+  /// and hc's late answer naming it finds it.
+  static _Found _attemptEnded(
+    AgentRecord record,
+    int attempt,
+    String? terminal,
+  ) {
     final live = record.liveTerminal;
     if (live != null && live.label == attempt) {
       return _Own([
@@ -298,7 +451,7 @@ abstract final class _Reports {
     return _one(
       _waiting(record, attempt),
       'no launch waits',
-      (it, _) => _Handle.ended(it),
+      (it, o) => _Handle.endedOn(it, terminal, o),
     );
   }
 
@@ -415,6 +568,12 @@ final class _Opens {
 
   Deadline arm(Duration after, AttemptMove move) => _step.arm(after, move);
 
+  /// How long the waits it arms are.
+  AgentWaits get waits => _step.world.waits;
+
+  /// The step's time.
+  DateTime get now => _step.now;
+
   /// Opens [it], a record of an id this report took.
   void open(AgentRec it) {
     if (it.id < _from) throw StateError('$it is no new record');
@@ -468,7 +627,9 @@ abstract final class _Handle {
   /// Its ask went in: a turn ask's turn begins.
   static AskRec typed(AskRec ask, _Opens opens) {
     if (ask.phase != AskPhase.asked) return ask;
-    if (ask.isTurn) opens.open(TurnRec(opens.id(), terminal: ask.terminal));
+    if (ask.isTurn) {
+      opens.open(TurnRec(opens.id(), terminal: ask.terminal, at: ask.at));
+    }
     return ask.copyWith(phase: AskPhase.typed);
   }
 
@@ -480,8 +641,8 @@ abstract final class _Handle {
           ? ask.copyWith(phase: AskPhase.typed)
           : ask;
     }
-    if (ask.isTurn && ask.phase == AskPhase.asked) {
-      opens.open(TurnRec(opens.id(), terminal: ask.terminal));
+    if (ask.isTurn && ask.phase == AskPhase.asked && !ask.ended) {
+      opens.open(TurnRec(opens.id(), terminal: ask.terminal, at: ask.at));
     }
     return ask.copyWith(phase: AskPhase.answered);
   }
@@ -511,8 +672,35 @@ abstract final class _Handle {
     return failed;
   }
 
+  /// Its `/compact` didn't go in: yours, its coordinator's and its role's
+  /// wait to go in again, past [waitsAfter] readies, as before (S165);
+  /// the idle rule's and a pause's end. A coordinator's wait for evidence
+  /// starts again once it's handed again.
+  static CompactionRec compactBack(CompactionRec it, int waitsAfter) =>
+      switch (it.cause) {
+        CompactionFor.you ||
+        CompactionFor.member ||
+        CompactionFor.role => CompactionRec(
+          it.id,
+          attempt: it.attempt,
+          cause: it.cause,
+          terminal: it.terminal,
+          deadline: it.cause == CompactionFor.member && it.handed
+              ? null
+              : it.deadline,
+          owedAt: it.owedAt,
+          foci: it.foci,
+          waitsAfter: waitsAfter,
+          kept: it.kept,
+        ),
+        CompactionFor.idle || CompactionFor.pause => it.copyWith(
+          phase: CompactionPhase.refused,
+          deadline: null,
+        ),
+      };
+
   static CompactionRec compacted(CompactionRec it) =>
-      it.copyWith(phase: CompactionPhase.compacted);
+      it.copyWith(phase: CompactionPhase.compacted, deadline: null);
 
   /// Tasks by id: a replayed start or end counts nothing.
   static TerminalRec taskStarted(TerminalRec t, String task) =>
@@ -528,7 +716,8 @@ abstract final class _Handle {
           closedTasks: {...t.closedTasks, task},
         );
 
-  static TerminalRec sessionKnown(TerminalRec t) => t.copyWith(session: true);
+  static TerminalRec sessionKnown(TerminalRec t) =>
+      t.copyWith(session: true, named: true);
 
   /// It closed, [phase] as hc says, dated by the counter.
   static TerminalRec closed(
@@ -555,7 +744,7 @@ abstract final class _Handle {
       terminal: address,
       comingIn: null,
       deadline: launch.first
-          ? opens.arm(AgentMachine.noStatusAfter, NoStatus(launch.attempt))
+          ? opens.arm(opens.waits.noStatus, NoStatus(launch.attempt))
           : null,
     );
   }
@@ -568,12 +757,37 @@ abstract final class _Handle {
   static LaunchRec lost(LaunchRec it, _Opens opens) => it.copyWith(
     phase: LaunchPhase.lost,
     deadline: it.first
-        ? opens.arm(AgentMachine.noTerminalAfter, NoTerminal(it.attempt))
+        ? opens.arm(opens.waits.noTerminal, NoTerminal(it.attempt))
         : it.deadline,
   );
 
   static LaunchRec ended(LaunchRec it) =>
       it.copyWith(phase: LaunchPhase.ended, deadline: null);
+
+  /// Its process ended before hc's answer: it ends, its terminal
+  /// [address], when known, recorded ended.
+  static LaunchRec endedOn(LaunchRec it, String? address, _Opens opens) {
+    if (address != null) {
+      opens.open(
+        TerminalRec(
+          opens.id(),
+          address: address,
+          label: it.attempt,
+          session: it.session,
+          phase: TerminalPhase.ended,
+          closedSeq: opens.id(),
+        ),
+      );
+    }
+    return ended(it);
+  }
+
+  /// Its wait for a terminal ran out: it ends, its answer still lost to
+  /// the record, as its row's `launchUnanswered` keeps it across restarts
+  /// (S168): hc may still run it, and a bring-in again runs it again
+  /// ([Rerun]).
+  static LaunchRec gaveUp(LaunchRec it) =>
+      it.copyWith(over: true, deadline: null);
 
   static LaunchRec comingIn(LaunchRec it, ComingIn step) =>
       it.copyWith(comingIn: step);
@@ -603,14 +817,20 @@ abstract final class _Handle {
   // An interruption's and a held batch's.
 
   /// Auto resume's bookkeeping on its own failure: once it waits for you,
-  /// it waits until you answer.
-  static InterruptionRec kept(InterruptionRec it, Interruption interruption) =>
-      it.copyWith(
-        interruption: interruption.copyWith(
-          waitsForYouSince:
-              interruption.waitsForYouSince ?? it.interruption.waitsForYouSince,
-        ),
-      );
+  /// it waits until you answer, as your resume does ([lifts]).
+  static InterruptionRec kept(
+    InterruptionRec it,
+    Interruption interruption, {
+    bool lifts = false,
+  }) => lifts
+      ? it.copyWith(phase: InterruptionPhase.trying, interruption: interruption)
+      : it.copyWith(
+          interruption: interruption.copyWith(
+            waitsForYouSince:
+                interruption.waitsForYouSince ??
+                it.interruption.waitsForYouSince,
+          ),
+        );
 
   /// The batch's messages went: it closes, whatever became of the ask that
   /// typed it.

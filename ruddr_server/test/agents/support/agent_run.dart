@@ -99,6 +99,9 @@ final class AgentRun {
   /// Whether its coordinator's pause takes its team.
   bool teamPausing = false;
 
+  /// Whether its session has had a turn, as its transcripts tell.
+  bool hadTurn = false;
+
   /// Every effect asked, in order.
   final List<AgentEffect> effects;
 
@@ -109,6 +112,7 @@ final class AgentRun {
     now: now,
     projectHeld: projectHeld,
     teamPausing: teamPausing,
+    hadTurn: hadTurn,
   );
 
   /// The attempt under way.
@@ -145,13 +149,26 @@ final class AgentRun {
   void pass(Duration by) => now = now.add(by);
 
   /// The server's restart: the record read back from what's stored, then
-  /// told hc's [terminals].
-  Asked restart(List<HcTerminal> terminals, {bool sessionHeld = false}) {
+  /// told hc's [terminals], the compactions S165 [kept] for it, and the
+  /// messages a server before S168 [held] for it, on disk alone.
+  Asked restart(
+    List<HcTerminal> terminals, {
+    bool sessionHeld = false,
+    List<KeptCompaction> kept = const [],
+    int held = 0,
+  }) {
     record = AgentRecord.fromJson(
       (jsonDecode(jsonEncode(record.toJson())) as Map).cast(),
     );
-    return ask(Recovered(terminals, sessionHeld: sessionHeld));
+    return ask(
+      Recovered(terminals, sessionHeld: sessionHeld, kept: kept, held: held),
+    );
   }
+
+  /// hc coming back while the server runs, its record as it holds it,
+  /// then told hc's [terminals].
+  Asked hcBack(List<HcTerminal> terminals) =>
+      ask(Recovered(terminals, restart: false));
 }
 
 /// An interruption auto resume keeps for [cause], read at [at].

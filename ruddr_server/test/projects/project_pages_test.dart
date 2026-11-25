@@ -1,3 +1,4 @@
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
@@ -115,9 +116,8 @@ void main() {
           await world.pages.drop(app.token, topic: 'gone');
           final plans = await openPage(world, old, repository, 'plans');
           await noteOn(world, plans, 'Later?');
-          await world.chats.agents.markArchived([
-            old.chatId,
-          ], at: DateTime.utc(2026, 11, 23, 9));
+          // Archived as Archive archives it, its record's mark (S168).
+          await world.chats.agents.ask(old.chatId, const m.Archive());
           final other = await gitRepository(name: 'elsewhere');
           await openPage(
             world,
@@ -211,9 +211,8 @@ void main() {
           final old = await world.coordinatorInRepository(repository);
           await openPage(world, app, repository, 'docs');
           plans = await openPage(world, old, repository, 'plans');
-          await world.chats.agents.markArchived([
-            old.chatId,
-          ], at: DateTime.utc(2026, 11, 23, 9));
+          // Archived as Archive archives it, its record's mark (S168).
+          await world.chats.agents.ask(old.chatId, const m.Archive());
           final other = await gitRepository(name: 'elsewhere');
           elsewhere = await openPage(
             world,

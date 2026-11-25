@@ -6,6 +6,7 @@ import 'dart:math' show Random;
 import 'package:serverpod/serverpod.dart'
     show ColumnSelections, Session, Transaction;
 
+import '../agents/agent_machine.dart' as m;
 import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../chats/compactions.dart';
 import '../decisions/owed_lines.dart';
@@ -322,7 +323,10 @@ final class Units implements OwedLines, TeamUnits {
             _soon(chatId);
           }
         }),
-      );
+      )
+      // Its record's moves: whether it rests is its record's now (S168),
+      // which takes hc's word after the fleet shows it.
+      ..add(agents.moved.listen((event) => _soon(event.chatId)));
     if (compactor case final compactor?) {
       _subscriptions.add(
         compactor.list.changes.listen((event) {
@@ -2880,17 +2884,17 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   /// Starts member chat [chatId]'s agent fresh before its next unit, as its
-  /// role says (S125), by Start fresh's own path, at its rest
-  /// ([AgentService.startFreshByRole], [_rests]), as [_compact] goes in at
-  /// it: then waits until the fresh agent rests, as [_compact] waits for a
-  /// compaction's end. Returns whether its unit goes on now: not when its
-  /// agent no longer rests, as when your message began a turn while its
-  /// role was read or its worktree made, which waits for its next rest. One
-  /// that fails to start is logged, and its unit is handed on the session
-  /// as it stands.
+  /// role says (S125), by Start fresh's own path, at its rest, as its
+  /// record's fresh start goes ([AgentService.startFreshByRole]), as
+  /// [_compact] goes in at it: then waits until the fresh agent rests, as
+  /// [_compact] waits for a compaction's end. Returns whether its unit goes
+  /// on now: not when its agent no longer rests, as when your message
+  /// began a turn while its role was read or its worktree made, which
+  /// waits for its next rest. One that fails to start is logged, and its
+  /// unit is handed on the session as it stands.
   Future<bool> _startFresh(int chatId) async {
     try {
-      if (!await agents.startFreshByRole(chatId, ready: () => _rests(chatId))) {
+      if (!await agents.startFreshByRole(chatId)) {
         _log(
           'chat $chatId didn\'t rest to start fresh: its unit waits for its '
           'next rest',
@@ -2901,13 +2905,15 @@ final class Units implements OwedLines, TeamUnits {
       _log('chat $chatId didn\'t start fresh before its unit: $error');
       return true;
     }
-    final compactor = this.compactor;
-    if (compactor == null) return true;
-    final rested = await compactor.until(
-      () => _rests(chatId),
+    final rested = await agents.until(
+      chatId,
+      (record) =>
+          !record.choices.fresh &&
+          record.openMove == null &&
+          record.phase == m.AgentPhase.resting,
       timeout: compactWait,
     );
-    if (!rested) {
+    if (rested == null) {
       _log('chat $chatId didn\'t rest in time once fresh: its unit goes on');
     }
     return true;
@@ -2933,13 +2939,18 @@ final class Units implements OwedLines, TeamUnits {
     if (!await compactor.compactFor(chatId, CompactionCause.idle)) {
       return false;
     }
-    final ended = await compactor.until(
-      () =>
-          !(agents.agentOf(chatId)?.live ?? false) ||
-          compactor.list.rowOf(chatId)?.compactingSince == null,
+    // Its record's compaction, from its ask to its end, as its record has
+    // it: the ask goes in at its rest, after this returns (S168).
+    final ended = await agents.until(
+      chatId,
+      (record) =>
+          record.liveTerminal == null ||
+          !record.compactions.any(
+            (it) => it.open && it.cause == m.CompactionFor.idle,
+          ),
       timeout: compactWait,
     );
-    if (!ended) {
+    if (ended == null) {
       _log('chat $chatId\'s compaction didn\'t end in time: its unit goes on');
     }
     return true;

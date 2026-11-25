@@ -86,6 +86,18 @@ void main() {
     );
 
     test(
+      'when hc\'s answer is lost and 20 s pass with no terminal, '
+      'then its row still says its launch is unanswered, as hc may still run it.',
+      () {
+        run.ask(const LaunchLost(1));
+        run.pass(AgentMachine.noTerminalAfter);
+        run.ask(const NoTerminal(1));
+
+        expect(AgentMachine.rowOf(run.record).launchUnanswered, isTrue);
+      },
+    );
+
+    test(
       'when hc\'s answer is lost and its terminal "t1" comes, '
       'then it is Starting with its terminal up.',
       () {
@@ -104,6 +116,41 @@ void main() {
 
       expect([run.effects.last, run.record.held], [const Hold(), 1]);
     });
+
+    test(
+      'when your message comes and its terminal "t1" first reports working, '
+      'then the message still waits for its first ready (SPEC §8.3).',
+      () {
+        run.askAll([
+          const YourMessage(),
+          const Launched(1, 't1'),
+          const Reported('t1', AgentState.working),
+        ]);
+
+        expect(
+          [run.phase, run.effects.whereType<TypeIn>(), run.record.held],
+          [AgentPhase.working, isEmpty, 1],
+        );
+      },
+    );
+
+    test(
+      'when your message comes, and its terminal "t1" first reports working, then idle, '
+      'then the message is typed in.',
+      () {
+        run.askAll([
+          const YourMessage(),
+          const Launched(1, 't1'),
+          const Reported('t1', AgentState.working),
+          const Reported('t1', AgentState.idle),
+        ]);
+
+        expect(
+          run.effects.whereType<TypeIn>().map((it) => (it.terminal, it.what)),
+          [('t1', Typing.held)],
+        );
+      },
+    );
 
     test(
       'when you pick opus high, '
@@ -412,6 +459,104 @@ void main() {
     );
   });
 
+  group(
+    'Given a chat launched on Claude whose terminal "t1" ended before hc\'s answer came,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.launched()..ask(const AttemptEnded(1, terminal: 't1'));
+      });
+
+      test(
+        'when nothing else comes, '
+        'then it is Ended, its row keeping "t1"\'s address.',
+        () {
+          expect(
+            [run.phase, AgentMachine.rowOf(run.record).hcAddress],
+            [AgentPhase.ended, 't1'],
+          );
+        },
+      );
+
+      test(
+        'when hc\'s answer then names "t1", '
+        'then it changes nothing and ends nothing again.',
+        () {
+          final before = run.record.toFullJson();
+
+          final asked = run.ask(const Launched(1, 't1'));
+
+          expect(
+            [
+              asked is Refused || (asked as Moved).effects.isEmpty,
+              run.record.toFullJson(),
+            ],
+            [true, before],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a chat launched on Claude whose answer hc lost, Ended once 20 s passed with no terminal,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.launched()..ask(const LaunchLost(1));
+        run.pass(AgentMachine.noTerminalAfter);
+        run.ask(const NoTerminal(1));
+      });
+
+      test(
+        'when its session is brought in again, '
+        'then it is Starting again, attempt 1 waiting for hc\'s answer.',
+        () {
+          run.ask(const Rerun());
+
+          expect(
+            [run.phase, run.record.starting?.attempt, run.record.endedAt],
+            [AgentPhase.starting, 1, isNull],
+          );
+        },
+      );
+
+      test(
+        'when its session is brought in again and hc answers with "t2", '
+        'then it is Starting with "t2" up.',
+        () {
+          run.askAll([const Rerun(), const Launched(1, 't2')]);
+
+          expect(
+            [run.phase, run.record.live?.terminal],
+            [AgentPhase.starting, 't2'],
+          );
+        },
+      );
+
+      test(
+        'when it is brought in again twice, '
+        'then the second is refused, its launch no longer stuck.',
+        () {
+          run.ask(const Rerun());
+
+          final asked = run.ask(const Rerun());
+
+          expect(
+            asked,
+            isA<Refused>().having(
+              (it) => it.reason,
+              'reason',
+              'its launch isn\'t stuck',
+            ),
+          );
+        },
+      );
+    },
+  );
+
   group('Given a chat launched on Claude, its terminal "t1" up,', () {
     late AgentRun run;
 
@@ -468,6 +613,46 @@ void main() {
       expect(run.phase, AgentPhase.ended);
     });
 
+    // Typed before its first report, as before: hc refusing it while it
+    // starts holds it for its first ready (S168, held_fix_order_test).
+    test(
+      'when your message comes, '
+      'then it is typed into "t1", nothing held.',
+      () {
+        run.ask(const YourMessage());
+
+        expect(
+          [
+            run.effects.whereType<TypeIn>().map((it) => (it.terminal, it.what)),
+            run.record.held,
+          ],
+          [
+            [('t1', Typing.message)],
+            0,
+          ],
+        );
+      },
+    );
+
+    test(
+      'when another agent\'s message comes, '
+      'then it is typed into "t1", nothing held (chat_news_test).',
+      () {
+        run.ask(const TheirMessage());
+
+        expect(
+          [
+            run.effects.whereType<TypeIn>().map((it) => (it.terminal, it.what)),
+            run.record.held,
+          ],
+          [
+            [('t1', Typing.message)],
+            0,
+          ],
+        );
+      },
+    );
+
     test(
       'when you pause it, '
       'then it is Pausing, waiting a minute for its session.',
@@ -484,17 +669,25 @@ void main() {
       },
     );
 
+    // Today's behaviour (S168, the blanket rule): stopped as Stop stops
+    // one, it reads ended once its process ended (pause_one_test).
     test(
-      'when you pause it and a minute passes with no session, '
-      'then its terminal ends and it is Ended.',
+      'when you pause it, a minute passes with no session, and its process ends, '
+      'then its terminal was ended, and it is Ended.',
       () {
         run.ask(const Pause());
         run.pass(AgentMachine.noSessionAfter);
+        final mark = run.effects.length;
         run.ask(NoSession(run.attempt));
+        final ended = run.effects.sublist(mark);
+        run.ask(const ProcessEnded('t1'));
 
         expect(
-          [run.effects.last, run.phase],
-          [const EndTerminal('t1'), AgentPhase.ended],
+          [ended, run.phase],
+          [
+            [const EndTerminal('t1')],
+            AgentPhase.ended,
+          ],
         );
       },
     );
@@ -521,25 +714,22 @@ void main() {
       },
     );
 
+    // Today's behaviour (S168, the coordinator's ruling 2026-11-24): one
+    // whose launch hc answered is no longer on its way, as chat_delete_test
+    // deletes a chat whose agent hasn't reported yet.
     test(
       'when you delete it, '
-      'then it refuses with its reason and keeps the record.',
+      'then it is deleted, its terminal ended.',
       () {
-        final before = run.record.toFullJson();
-
         final asked = run.ask(const Delete());
 
         expect(
-          asked,
-          isA<Refused>()
-              .having((it) => it.kind, 'kind', Refusal.refused)
-              .having(
-                (it) => it.reason,
-                'reason',
-                'on its way: delete it once it stands',
-              ),
+          [
+            run.record.deleted,
+            (asked as Moved).effects.whereType<EndTerminal>().single.terminal,
+          ],
+          [true, 't1'],
         );
-        expect(run.record.toFullJson(), before);
       },
     );
 
@@ -714,6 +904,28 @@ void main() {
         ]);
 
         expect(run.record.stand.toJson()['kind'], 'relaunch');
+      },
+    );
+
+    test(
+      'when you pause it and hc, coming back, has its session named, '
+      'then its pause goes on past its turn\'s end, to its compaction check.',
+      () {
+        run
+          ..ask(const Pause())
+          ..hcBack([
+            HcTerminal(
+              't1',
+              createdAt: run.now,
+              status: AgentState.idle,
+              named: true,
+            ),
+          ]);
+
+        expect(
+          [(run.record.stand as Pausing).step, run.effects.last],
+          [PauseStep.compaction, CheckPauseCompaction(run.attempt)],
+        );
       },
     );
   });
@@ -944,15 +1156,17 @@ void main() {
       expect(run.effects.last, TypeIn('t1', Typing.message, ask: run.lastAsk));
     });
 
+    // Row 16 corrected (S99, the coordinator's ruling 2026-11-24): a
+    // terminal lost after its first report pauses its agent on its session.
     test(
       'when hc loses its terminal, '
-      'then it is Interrupted with its terminal gone, never Paused.',
+      'then it is Paused on its session, its terminal gone.',
       () {
         run.ask(const TerminalLost('t1'));
 
         expect(
           [run.phase, run.record.live, run.record.pausedAt],
-          [AgentPhase.interrupted, null, run.now],
+          [AgentPhase.paused, null, run.now],
         );
       },
     );
@@ -1282,6 +1496,38 @@ void main() {
     });
 
     test(
+      'when a message is held for it and your message then comes, '
+      'then yours waits behind it, held, in its line (§22).',
+      () {
+        run.ask(const Held());
+        final typed = run.effects.whereType<TypeIn>().length;
+
+        run.ask(const YourMessage());
+
+        expect(
+          [run.effects.whereType<TypeIn>().length, run.record.held],
+          [typed, 2],
+        );
+      },
+    );
+
+    test(
+      'when a message is held for it and another agent\'s then comes, '
+      'then theirs waits behind it, held, in its line (§22).',
+      () {
+        run.ask(const Held());
+        final typed = run.effects.whereType<TypeIn>().length;
+
+        run.ask(const TheirMessage());
+
+        expect(
+          [run.effects.whereType<TypeIn>().length, run.record.held],
+          [typed, 2],
+        );
+      },
+    );
+
+    test(
       'when your message is typed into its lane, '
       'then it is Working.',
       () {
@@ -1439,6 +1685,24 @@ void main() {
     );
 
     test(
+      'when its role starts it fresh, hc refuses the fresh launch, and you resume it, '
+      'then it comes back fresh, its role\'s fresh start still owed (S125).',
+      () {
+        run.ask(const StartFresh(byRole: true));
+        run.ask(const ProcessEnded('t1'));
+        run.ask(LaunchRefused(run.attempt, 'spawn_failed'));
+        final refused = run.phase;
+
+        run.ask(const Resume());
+
+        expect(
+          [refused, run.effects.whereType<Launch>().last.kind],
+          [AgentPhase.paused, LaunchKind.fresh],
+        );
+      },
+    );
+
+    test(
       'when you resume it, '
       'then it shares the existing state and keeps the record.',
       () {
@@ -1582,16 +1846,285 @@ void main() {
     );
   });
 
+  group(
+    'Given an agent resting on "t1" whose coordinator\'s /compact went in,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.restingOn('t1')
+          ..ask(const CompactNow(focus: 'Keep S168.', by: Asker.agent));
+        run.ask(Handed('t1', ask: run.lastAsk, at: run.now));
+      });
+
+      test('when its compaction\'s line comes, '
+          'then it is Resting.', () {
+        run.ask(const Compacted('t1'));
+
+        expect(run.phase, AgentPhase.resting);
+      });
+
+      test('when its context drops between two readings, '
+          'then it is Resting.', () {
+        run.ask(const ContextDropped('t1'));
+
+        expect(run.phase, AgentPhase.resting);
+      });
+
+      // Its own evidence alone ends it (S175, the coordinator's ruling).
+      test(
+        'when it works on it and hc says idle, '
+        'then it is still Compacting, for want of its own evidence.',
+        () {
+          run.askAll([
+            const Reported('t1', AgentState.working),
+            const Reported('t1', AgentState.idle),
+          ]);
+
+          expect(run.phase, AgentPhase.compacting);
+        },
+      );
+
+      // Not seen (compaction-path/p2 A).
+      test('when its wait for evidence passes with none, '
+          'then it is Resting.', () {
+        run.ask(run.record.compaction!.deadline!.move);
+
+        expect(run.phase, AgentPhase.resting);
+      });
+
+      test(
+        'when hc takes it and the server restarts with hc saying "t1" is idle, '
+        'then it is still Compacting, for want of its own evidence.',
+        () {
+          run.ask(Typed('t1', ask: run.lastAsk));
+          run.restart([
+            HcTerminal('t1', createdAt: run.now, status: AgentState.idle),
+          ]);
+
+          expect(run.phase, AgentPhase.compacting);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an agent resting on "t1" whose coordinator\'s /compact went in, another agent\'s message held behind it,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.restingOn('t1')
+          ..ask(const CompactNow(focus: 'Keep S168.', by: Asker.agent));
+        run
+          ..ask(Handed('t1', ask: run.lastAsk, at: run.now))
+          ..ask(const TheirMessage());
+      });
+
+      test('when its wait for evidence passes with none, '
+          'then the held message goes in.', () {
+        run.ask(run.record.compaction!.deadline!.move);
+
+        expect(
+          run.effects.last,
+          TypeIn('t1', Typing.held, ask: run.lastAsk, batch: run.lastBatch),
+        );
+      });
+    },
+  );
+
+  group(
+    'Given an agent resting on "t1" whose coordinator\'s /compact is asked, not yet handed to hc,',
+    () {
+      late AgentRun run;
+      late int asked;
+
+      setUp(() {
+        run = AgentRun.restingOn('t1')
+          ..ask(const CompactNow(focus: 'Keep S168.', by: Asker.agent));
+        asked = run.lastAsk;
+      });
+
+      test(
+        'when its context drops between two readings, '
+        'then it is still Compacting, its /compact still to go in.',
+        () {
+          run.ask(const ContextDropped('t1'));
+
+          expect(
+            [run.phase, run.record.compaction?.phase],
+            [AgentPhase.compacting, CompactionPhase.asked],
+          );
+        },
+      );
+
+      test(
+        'when the server restarts with hc saying "t1" is idle, '
+        'then its /compact is asked again.',
+        () {
+          run.restart([
+            HcTerminal('t1', createdAt: run.now, status: AgentState.idle),
+          ]);
+
+          expect(
+            [run.effects.last, run.lastAsk == asked],
+            [TypeIn('t1', Typing.compact, ask: run.lastAsk), false],
+          );
+        },
+      );
+    },
+  );
+
+  group('Given an agent at work on "t1" as a server before S168 stopped,', () {
+    late AgentRun run;
+
+    setUp(() {
+      run = AgentRun.workingOn('t1');
+    });
+
+    test(
+      'when the server restarts with hc saying "t1" is idle and a message that server held for it on disk alone, '
+      'then the message goes in.',
+      () {
+        run.restart([
+          HcTerminal('t1', createdAt: run.now, status: AgentState.idle),
+        ], held: 1);
+
+        expect(
+          run.effects.last,
+          TypeIn('t1', Typing.held, ask: run.lastAsk, batch: run.lastBatch),
+        );
+      },
+    );
+
+    test(
+      'when the server restarts with hc saying "t1" is idle, a message that server held for it on disk alone, and S165 keeping its coordinator\'s compaction asked with "Keep A.", '
+      'then its /compact goes in first, the message held behind it.',
+      () {
+        run.restart(
+          [HcTerminal('t1', createdAt: run.now, status: AgentState.idle)],
+          held: 1,
+          kept: const [
+            KeptCompaction(
+              'k1',
+              cause: CompactionFor.member,
+              foci: ['Keep A.'],
+            ),
+          ],
+        );
+
+        expect(
+          [run.effects.whereType<TypeIn>().last.what, run.record.held],
+          [Typing.compact, 1],
+        );
+      },
+    );
+
+    test(
+      'when the server restarts with hc saying "t1" is idle and S165 keeping its coordinator\'s compactions asked with "Keep A." and with "Keep B.", '
+      'then one /compact is asked, with both foci in order.',
+      () {
+        run.restart(
+          [HcTerminal('t1', createdAt: run.now, status: AgentState.idle)],
+          kept: const [
+            KeptCompaction(
+              'k1',
+              cause: CompactionFor.member,
+              foci: ['Keep A.'],
+            ),
+            KeptCompaction(
+              'k2',
+              cause: CompactionFor.member,
+              foci: ['Keep B.'],
+            ),
+          ],
+        );
+
+        expect(
+          [
+            run.effects.whereType<TypeIn>().last,
+            run.record.compaction?.foci,
+            run.record.compaction?.typedFoci,
+          ],
+          [
+            TypeIn('t1', Typing.compact, ask: run.lastAsk),
+            ['Keep A.', 'Keep B.'],
+            2,
+          ],
+        );
+      },
+    );
+
+    test(
+      'when the server restarts with hc saying "t1" is idle and S165 keeping its coordinator\'s compaction handed to hc, '
+      'then it is Compacting, its /compact not typed again.',
+      () {
+        run.restart(
+          [HcTerminal('t1', createdAt: run.now, status: AgentState.idle)],
+          kept: [
+            KeptCompaction(
+              'k1',
+              cause: CompactionFor.member,
+              foci: const ['Keep A.'],
+              typedFoci: 1,
+              handed: true,
+              handedAt: run.now,
+            ),
+          ],
+        );
+
+        expect(
+          [
+            run.phase,
+            run.effects.whereType<TypeIn>().where(
+              (it) => it.what == Typing.compact,
+            ),
+          ],
+          [AgentPhase.compacting, isEmpty],
+        );
+      },
+    );
+
+    test(
+      'when the server restarts twice with S165 keeping its coordinator\'s compaction both times, '
+      'then its record takes it up once.',
+      () {
+        const kept = [
+          KeptCompaction('k1', cause: CompactionFor.member, foci: ['Keep A.']),
+        ];
+        final hc = [
+          HcTerminal('t1', createdAt: run.now, status: AgentState.idle),
+        ];
+        run
+          ..restart(hc, kept: kept)
+          ..restart(hc, kept: kept);
+
+        expect(
+          run.record.compactions.where((it) => it.kept != null).length,
+          1,
+        );
+      },
+    );
+  });
+
   group('Given an agent resting on "t1" whose /compact went in,', () {
     late AgentRun run;
 
     setUp(() {
       run = AgentRun.restingOn('t1')..ask(const CompactNow());
+      run.ask(Handed('t1', ask: run.lastAsk, at: run.now));
     });
 
     test('when its compaction\'s line comes, '
         'then it is Resting.', () {
       run.ask(const Compacted('t1'));
+
+      expect(run.phase, AgentPhase.resting);
+    });
+
+    test('when its context drops between two readings, '
+        'then it is Resting.', () {
+      run.ask(const ContextDropped('t1'));
 
       expect(run.phase, AgentPhase.resting);
     });
@@ -1774,6 +2307,33 @@ void main() {
         },
       );
 
+      // Its failure read before hc's answer to the try's typing, as when
+      // the agent fails at once (S168, auto_resume_limits_test).
+      test(
+        'when its next try is typed, its turn fails again before hc answers the typing, and hc then answers it, '
+        'then it is Interrupted, no turn working, its next try armed.',
+        () {
+          run.ask(const NextTry());
+          final ask = run.lastAsk;
+          run.askAll([
+            TurnFailed(
+              't1',
+              interruptionOf(InterruptionCause.capacity, run.now),
+            ),
+            LaneAnswered('t1', ask: ask),
+          ]);
+
+          expect(
+            [
+              run.record.stand,
+              run.record.liveTurns,
+              run.record.interruption?.nextTryAt,
+            ],
+            [const Interrupted(), isEmpty, isNotNull],
+          );
+        },
+      );
+
       test('when you resume it, '
           'then it is tried now.', () {
         run.ask(const Resume());
@@ -1829,15 +2389,17 @@ void main() {
         },
       );
 
+      // Row 16 corrected (S99, the coordinator's ruling 2026-11-24): its
+      // interruption goes with the pause.
       test(
         'when hc loses its terminal, '
-        'then it is still Interrupted, its terminal gone.',
+        'then it is Paused, its terminal gone and its interruption with it.',
         () {
           run.ask(const TerminalLost('t1'));
 
           expect(
-            [run.phase, run.record.live],
-            [AgentPhase.interrupted, null],
+            [run.phase, run.record.live, run.record.interruption],
+            [AgentPhase.paused, null, null],
           );
         },
       );

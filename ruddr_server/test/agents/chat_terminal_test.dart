@@ -123,5 +123,7 @@ void main() {
         },
       );
     });
-  });
+    // Its records move one at a time per chat, each stored in a
+    // transaction, two chats' at once (S168).
+  }, rollbackDatabase: RollbackDatabase.disabled);
 }

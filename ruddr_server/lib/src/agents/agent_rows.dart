@@ -281,6 +281,72 @@ final class AgentRows {
     });
   }
 
+  /// Stores [record], its machine's move of chat [chat]'s record (S168),
+  /// with its projection as its state columns and [logs] as its log's
+  /// rows, in one transaction: all of it, or none. [chat] gives the rest
+  /// of its row, which isn't written, but its [also]: what the move brings
+  /// beside its state, as a launch's model and role. Returns the row as
+  /// stored.
+  Future<Chat> store(
+    Session db,
+    Chat chat,
+    AgentRecord record,
+    List<MoveLog> logs, {
+    List<Column> Function(ChatTable t)? also,
+  }) => db.db.transaction((tx) async {
+    final stored = await Chat.db.updateRow(
+      db,
+      withColumns(
+        chat,
+        AgentMachine.rowOf(record),
+      ).copyWith(agentRecord: jsonEncode(record.toJson())),
+      columns: (t) => [
+        ..._stateColumnsOf(t),
+        t.agentRecord,
+        ...?also?.call(t),
+      ],
+      transaction: tx,
+    );
+    for (final log in logs) {
+      await AgentLog.db.insertRow(db, logRow(chat.id!, log), transaction: tx);
+    }
+    return stored;
+  });
+
+  /// Inserts [row], a new chat's, with [record], its machine's first move
+  /// (S168), its projection as its state columns, and [logs] as its log's
+  /// first rows, in one transaction. Returns the row as stored.
+  Future<Chat> insertFirst(
+    Session db,
+    Chat row,
+    AgentRecord record,
+    List<MoveLog> logs,
+  ) => db.db.transaction((tx) async {
+    final stored = await Chat.db.insertRow(
+      db,
+      withColumns(
+        row,
+        AgentMachine.rowOf(record),
+      ).copyWith(agentRecord: jsonEncode(record.toJson())),
+      transaction: tx,
+    );
+    for (final log in logs) {
+      await AgentLog.db.insertRow(db, logRow(stored.id!, log), transaction: tx);
+    }
+    return stored;
+  });
+
+  /// [log] as chat [chatId]'s log's row.
+  static AgentLog logRow(int chatId, MoveLog log) => AgentLog(
+    chatId: chatId,
+    move: log.move,
+    who: log.cause.who.name,
+    why: log.cause.why,
+    at: log.at.toUtc(),
+    fromState: log.from?.name,
+    toState: log.to.name,
+  );
+
   /// The migration's, as the server starts: each of [rows] with no record
   /// yet gets the one its columns make, and its log's row; one whose
   /// columns were written around its record, as by hand, gets theirs
@@ -321,9 +387,13 @@ final class AgentRows {
           at: at,
         );
       } on Object catch (error) {
-        // Its columns stand as they are, read as they were: its next
-        // write, or the next start, gives it its record.
+        // Its columns stand as they are, and its record, made from them,
+        // holds in memory: its next move's write, or the next start,
+        // stores it. Till then it moves as any other (S168).
         _log?.call('could not give chat ${chat.id} its record: $error');
+        filled[chat.id!] = chat.copyWith(
+          agentRecord: jsonEncode(record.toJson()),
+        );
       }
     }
     return [for (final chat in rows) projected(filled[chat.id] ?? chat)];

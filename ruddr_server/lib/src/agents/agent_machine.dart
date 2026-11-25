@@ -20,13 +20,7 @@ library;
 import 'dart:convert';
 
 import '../generated/protocol.dart'
-    show
-        AgentKind,
-        AgentState,
-        ComingIn,
-        Interruption,
-        InterruptionCause,
-        RunsOn;
+    show AgentKind, AgentState, ComingIn, Interruption, RunsOn;
 
 part 'agent_machine_columns.dart';
 part 'agent_machine_commands.dart';
@@ -43,6 +37,10 @@ final class AgentWorld {
     required this.now,
     this.projectHeld = false,
     this.teamPausing = false,
+    this.membersPausing = false,
+    this.hadTurn = false,
+    this.turnsRead = true,
+    this.waits = const AgentWaits(),
   });
 
   final DateTime now;
@@ -54,6 +52,55 @@ final class AgentWorld {
   /// Whether its coordinator's pause takes its team: another agent's
   /// message wakes none of it.
   final bool teamPausing;
+
+  /// Whether a coordinator's members still pause for it (S168): its own
+  /// pause, but Pause all's, marks once they're paused.
+  final bool membersPausing;
+
+  /// Whether its session has had a turn, as its transcripts tell (S85):
+  /// a pick compacts first only then, as Claude refuses to compact none,
+  /// or once a turn typed into it ended.
+  final bool hadTurn;
+
+  /// Whether its transcripts were read, so [hadTurn] tells: a role's
+  /// compaction waits for that (S133, as before), till its wait runs out.
+  final bool turnsRead;
+
+  /// How long its waits are.
+  final AgentWaits waits;
+}
+
+/// How long the machine's waits are (S168): the server's own, which a test
+/// shortens.
+final class AgentWaits {
+  const AgentWaits({
+    this.noStatus = AgentMachine.noStatusAfter,
+    this.noTerminal = AgentMachine.noTerminalAfter,
+    this.noSession = AgentMachine.noSessionAfter,
+    this.roleCompact = AgentMachine.roleCompactWithin,
+    this.compaction = AgentMachine.compactionWithin,
+    this.memberCompaction = AgentMachine.memberCompactionWithin,
+  });
+
+  /// Starting's wait for its agent's first report once its terminal runs.
+  final Duration noStatus;
+
+  /// Starting's wait for a terminal once hc's answer was lost.
+  final Duration noTerminal;
+
+  /// Pausing's wait for a session.
+  final Duration noSession;
+
+  /// How long a role's compaction waits for its `/compact` to go in.
+  final Duration roleCompact;
+
+  /// How long a pause or a pick waits for the compaction it typed first to
+  /// end.
+  final Duration compaction;
+
+  /// How long a coordinator's compaction of its member waits for its
+  /// evidence once handed to hc.
+  final Duration memberCompaction;
 }
 
 /// What a move asked of a record gives (S156).
@@ -125,6 +172,15 @@ abstract final class AgentMachine {
   /// How long a role's compaction waits for its `/compact` to go in.
   static const roleCompactWithin = Duration(minutes: 2);
 
+  /// How long a pause or a pick waits for the compaction it typed first to
+  /// end (§21, S85).
+  static const compactionWithin = Duration(minutes: 5);
+
+  /// How long a coordinator's compaction of its member waits for its
+  /// evidence once its `/compact` was handed to hc (compaction-path/p2 A):
+  /// with none, it isn't seen, and what it held goes in.
+  static const memberCompactionWithin = Duration(minutes: 10);
+
   /// The refusal while a rename holds the project.
   static const heldByRename =
       'its project is being renamed: the rename resumes it once its folder '
@@ -149,6 +205,12 @@ abstract final class AgentMachine {
           attempt: 1,
           first: true,
           comingIn: move is BringIn ? move.step : null,
+          // A bring-in runs on the session it brings in, as its row has
+          // it: Detach pauses it there (S168, detach_test).
+          session: switch (move) {
+            BringIn() => true,
+            FirstLaunch(:final session) => session,
+          },
         ),
       ],
     );
@@ -168,6 +230,12 @@ abstract final class AgentMachine {
     );
   }
 
+  /// Whether [move] is a report, hc's word, the lane's, the transcript's
+  /// or a wait's end, or the records squared with hc, rather than a
+  /// command: what happened, which a failed write can't take back.
+  static bool reports(AgentMove move) =>
+      _Reports.reports(move) || move is Recovered;
+
   /// Asks [move] of [record]: one step (A2).
   static Asked ask(AgentRecord record, AgentMove move, AgentWorld world) {
     if (record.deleted) return const Refused('deleted');
@@ -178,6 +246,8 @@ abstract final class AgentMachine {
       reported = step.record;
     } else if (move case final Recovered recovered) {
       _Recovery.apply(step, recovered);
+    } else if (move is TeamMoved) {
+      // Nothing of its own: the rules look again.
     } else if (_Commands.apply(step) case final refused?) {
       return refused;
     }
@@ -231,8 +301,11 @@ abstract final class AgentMachine {
       },
       resuming: launching,
       inPauseAll: switch (stand) {
-        Pausing(cause: PauseCause.pauseAll) ||
-        Paused(cause: PauseCause.pauseAll) => true,
+        Pausing(cause: PauseCause.pauseAll, :final goal) =>
+          goal != PauseGoal.resume,
+        // Resume all let go of it: paused, held no longer.
+        Paused(cause: PauseCause.pauseAll) =>
+          !(record.donePause?.letGo ?? false),
         Moving(from: Paused(cause: PauseCause.pauseAll)) => launching,
         _ => false,
       },
@@ -360,6 +433,10 @@ final class _Step {
     }
     if (to is Ended && from is! Ended) {
       record = record.copyWith(endedAt: now);
+    } else if (from is Ended && to is! Ended) {
+      // Back from its end, as a late terminal of its first launch brings
+      // it (S168).
+      record = record.copyWith(endedAt: null);
     }
     final logs = <MoveLog>[];
     if (from != to) {

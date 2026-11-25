@@ -176,6 +176,7 @@ final class TerminalRec extends AgentRec {
     this.closedSeq,
     this.status = AgentState.unknown,
     this.asks = false,
+    this.named = false,
   });
 
   final String address;
@@ -184,8 +185,14 @@ final class TerminalRec extends AgentRec {
   final int? label;
   final TerminalPhase phase;
 
-  /// Whether its agent named its session.
+  /// Whether it has a session: its agent named one, or it runs on the one
+  /// its agent had.
   final bool session;
+
+  /// Whether its agent named its session (`ruddr.session`): what a pause
+  /// waits for before its mark, as before (§21, Pause needs the session),
+  /// a resume's too.
+  final bool named;
   final bool queued;
   final Set<String> tasks;
   final Set<String> closedTasks;
@@ -230,12 +237,14 @@ final class TerminalRec extends AgentRec {
     int? closedSeq,
     AgentState? status,
     bool? asks,
+    bool? named,
   }) => TerminalRec(
     id,
     address: address,
     label: label,
     phase: phase ?? this.phase,
     session: session ?? this.session,
+    named: named ?? this.named,
     queued: queued ?? this.queued,
     tasks: tasks ?? this.tasks,
     closedTasks: closedTasks ?? this.closedTasks,
@@ -257,6 +266,7 @@ final class TerminalRec extends AgentRec {
     'label': ?label,
     'phase': phase.name,
     if (session) 'session': true,
+    if (named) 'named': true,
     if (queued) 'queued': true,
     if (tasks.isNotEmpty) 'tasks': [...tasks],
     if (closedTasks.isNotEmpty) 'closedTasks': [...closedTasks],
@@ -282,6 +292,7 @@ final class TerminalRec extends AgentRec {
     label: json['label'] as int?,
     phase: TerminalPhase.values.byName(json['phase']! as String),
     session: json['session'] == true,
+    named: json['named'] == true,
     queued: json['queued'] == true,
     tasks: {...?(json['tasks'] as List?)?.cast<String>()},
     closedTasks: {...?(json['closedTasks'] as List?)?.cast<String>()},
@@ -308,6 +319,7 @@ final class TurnRec extends AgentRec {
     required this.terminal,
     this.phase = TurnPhase.working,
     this.typed = true,
+    this.at,
   });
 
   final String terminal;
@@ -317,11 +329,21 @@ final class TurnRec extends AgentRec {
   /// began doesn't.
   final bool typed;
 
+  /// When the server typed what began it; none for one hc or another
+  /// typing began. A turn's end its transcript marked before it is an
+  /// earlier turn's (S168).
+  final DateTime? at;
+
   @override
   bool get open => phase == TurnPhase.working;
 
-  TurnRec copyWith({TurnPhase? phase}) =>
-      TurnRec(id, terminal: terminal, phase: phase ?? this.phase, typed: typed);
+  TurnRec copyWith({TurnPhase? phase}) => TurnRec(
+    id,
+    terminal: terminal,
+    phase: phase ?? this.phase,
+    typed: typed,
+    at: at,
+  );
 
   @override
   Map<String, Object?> toJson() => {
@@ -329,6 +351,7 @@ final class TurnRec extends AgentRec {
     'terminal': terminal,
     'phase': phase.name,
     if (!typed) 'typed': false,
+    'at': ?at?.toUtc().toIso8601String(),
   };
 
   static TurnRec fromJson(Map<String, Object?> json) => TurnRec(
@@ -336,6 +359,7 @@ final class TurnRec extends AgentRec {
     terminal: json['terminal']! as String,
     phase: TurnPhase.values.byName(json['phase']! as String),
     typed: json['typed'] != false,
+    at: _time(json['at']),
   );
 }
 
@@ -355,10 +379,20 @@ final class AskRec extends AgentRec {
     this.superseded = false,
     this.batch,
     this.phase = AskPhase.asked,
+    this.at,
+    this.ended = false,
   });
 
   final Typing what;
   final String terminal;
+
+  /// When it was asked, as the lane takes it.
+  final DateTime? at;
+
+  /// Whether its transcript marked a turn's end after it was asked, before
+  /// hc's answer came: the turn it began ended first, and its answer opens
+  /// none (S168; today's "a turn's end after anything the server typed").
+  final bool ended;
 
   /// The attempt a try's note or a pick answers, as `TypeFailed` names it.
   final int? attempt;
@@ -382,7 +416,7 @@ final class AskRec extends AgentRec {
   @override
   bool get open => phase == AskPhase.asked || phase == AskPhase.typed;
 
-  AskRec copyWith({AskPhase? phase, bool? superseded}) => AskRec(
+  AskRec copyWith({AskPhase? phase, bool? superseded, bool? ended}) => AskRec(
     id,
     what: what,
     terminal: terminal,
@@ -391,6 +425,8 @@ final class AskRec extends AgentRec {
     superseded: superseded ?? this.superseded,
     batch: batch,
     phase: phase ?? this.phase,
+    at: at,
+    ended: ended ?? this.ended,
   );
 
   @override
@@ -403,6 +439,8 @@ final class AskRec extends AgentRec {
     if (superseded) 'superseded': true,
     'batch': ?batch,
     'phase': phase.name,
+    'at': ?at?.toUtc().toIso8601String(),
+    if (ended) 'ended': true,
   };
 
   static AskRec fromJson(Map<String, Object?> json) => AskRec(
@@ -414,6 +452,8 @@ final class AskRec extends AgentRec {
     superseded: json['superseded'] == true,
     batch: json['batch'] as int?,
     phase: AskPhase.values.byName(json['phase']! as String),
+    at: _time(json['at']),
+    ended: json['ended'] == true,
   );
 }
 
@@ -486,8 +526,10 @@ final class HeldBatch extends AgentRec {
 
 enum CompactionPhase { owed, asked, typed, compacted, refused, skipped }
 
-/// Whose compaction it is: [CompactCause]'s, or a pause's own.
-enum CompactionFor { you, idle, role, pause }
+/// Whose compaction it is: [CompactCause]'s, or a pause's own. A
+/// [member]'s is its coordinator's, by its name, with its focus, and what
+/// comes for it meanwhile waits behind it (S165, rollback/p1 A).
+enum CompactionFor { you, idle, role, pause, member }
 
 /// A compaction (A1): owed until its moment, asked with its `/compact`,
 /// typed once the lane told it went in, closed by its line, its refusal,
@@ -504,11 +546,38 @@ final class CompactionRec extends AgentRec {
     this.reportsAt = 0,
     this.deadline,
     this.owedAt,
+    this.foci = const [],
+    this.typedFoci = 0,
+    this.waitsAfter = 0,
+    this.handed = false,
+    this.kept,
   });
 
   final int attempt;
   final CompactionFor cause;
   final CompactionPhase phase;
+
+  /// Whether its `/compact` was handed to hc, past its second look
+  /// ([Handed]): only from there can its context's drop be its evidence,
+  /// and its coordinator's wait for evidence count.
+  final bool handed;
+
+  /// The key of the compaction S165 kept as the server stopped (its
+  /// CompactionLog row), which a restart took up as this one: never taken
+  /// up twice.
+  final String? kept;
+
+  /// Owed again once hc refused its `/compact`: it goes in after this many
+  /// readies of its terminal, or once hc is back (S168, as before).
+  final int waitsAfter;
+
+  /// What its coordinator asked it to carry on from, each ask's, in order
+  /// (S165): one compaction answers every ask until it ends.
+  final List<String> foci;
+
+  /// How many of [foci] its `/compact` took as its instructions: Claude's
+  /// takes them, Codex's none. The rest go in as a note once it compacted.
+  final int typedFoci;
 
   /// The terminal it compacts: null for a role's owed by its launch.
   final String? terminal;
@@ -537,16 +606,26 @@ final class CompactionRec extends AgentRec {
 
   CompactionRec copyWith({
     int? attempt,
+    CompactionFor? cause,
     CompactionPhase? phase,
     Object? terminal = _keep,
     int? ask,
     DateTime? typedAt,
     int? reportsAt,
     Object? deadline = _keep,
+    List<String>? foci,
+    int? typedFoci,
+    int? waitsAfter,
+    bool? handed,
   }) => CompactionRec(
     id,
     attempt: attempt ?? this.attempt,
-    cause: cause,
+    cause: cause ?? this.cause,
+    foci: foci ?? this.foci,
+    typedFoci: typedFoci ?? this.typedFoci,
+    waitsAfter: waitsAfter ?? this.waitsAfter,
+    handed: handed ?? this.handed,
+    kept: kept,
     phase: phase ?? this.phase,
     terminal: identical(terminal, _keep) ? this.terminal : terminal as String?,
     ask: ask ?? this.ask,
@@ -570,6 +649,11 @@ final class CompactionRec extends AgentRec {
     if (reportsAt != 0) 'reportsAt': reportsAt,
     'deadline': ?deadline?.toJson(),
     'owedAt': ?owedAt?.toUtc().toIso8601String(),
+    if (foci.isNotEmpty) 'foci': foci,
+    if (typedFoci != 0) 'typedFoci': typedFoci,
+    if (waitsAfter != 0) 'waitsAfter': waitsAfter,
+    if (handed) 'handed': true,
+    'kept': ?kept,
   };
 
   static CompactionRec fromJson(Map<String, Object?> json) => CompactionRec(
@@ -583,6 +667,11 @@ final class CompactionRec extends AgentRec {
     reportsAt: json['reportsAt'] as int? ?? 0,
     deadline: _deadline(json['deadline']),
     owedAt: _time(json['owedAt']),
+    foci: [...?(json['foci'] as List<Object?>?)?.cast<String>()],
+    typedFoci: json['typedFoci'] as int? ?? 0,
+    waitsAfter: json['waitsAfter'] as int? ?? 0,
+    handed: json['handed'] == true,
+    kept: json['kept'] as String?,
   );
 }
 
@@ -710,12 +799,23 @@ final class PauseRec extends AgentRec {
     this.phase = PausePhase.open,
     this.deadline,
     this.took,
+    this.letGo = false,
+    this.hurriedAt,
   });
 
   final int attempt;
   final PauseCause cause;
   final PauseGoal goal;
   final PauseStep step;
+
+  /// Pause now's: its terminal's report count at its latest interruption.
+  /// A turn that starts after it is interrupted too before its mark, as
+  /// before (§21). Null for a pause that waits for its turn's end.
+  final int? hurriedAt;
+
+  /// Whether Resume all let go of it as it was pulled (S161, as before):
+  /// a Pause all's that holds its chat no longer, resumed in its turn.
+  final bool letGo;
 
   /// Its check's answer, `PauseCompacts`, while its step asks it.
   final bool? compacts;
@@ -744,6 +844,7 @@ final class PauseRec extends AgentRec {
   bool get open => phase == PausePhase.open;
 
   PauseRec copyWith({
+    PauseCause? cause,
     PauseGoal? goal,
     PauseStep? step,
     Object? compacts = _keep,
@@ -752,10 +853,14 @@ final class PauseRec extends AgentRec {
     PausePhase? phase,
     Object? deadline = _keep,
     int? took,
+    bool? letGo,
+    int? hurriedAt,
   }) => PauseRec(
     id,
     attempt: attempt,
-    cause: cause,
+    cause: cause ?? this.cause,
+    letGo: letGo ?? this.letGo,
+    hurriedAt: hurriedAt ?? this.hurriedAt,
     goal: goal ?? this.goal,
     step: step ?? this.step,
     compacts: identical(compacts, _keep) ? this.compacts : compacts as bool?,
@@ -780,9 +885,11 @@ final class PauseRec extends AgentRec {
     'compacts': ?compacts,
     'compaction': ?compaction,
     if (compacted) 'compacted': true,
+    if (letGo) 'letGo': true,
     'phase': phase.name,
     'deadline': ?deadline?.toJson(),
     'took': ?took,
+    'hurriedAt': ?hurriedAt,
   };
 
   static PauseRec fromJson(Map<String, Object?> json) => PauseRec(
@@ -797,6 +904,8 @@ final class PauseRec extends AgentRec {
     phase: PausePhase.values.byName(json['phase']! as String),
     deadline: _deadline(json['deadline']),
     took: json['took'] as int?,
+    letGo: json['letGo'] == true,
+    hurriedAt: json['hurriedAt'] as int?,
   );
 }
 

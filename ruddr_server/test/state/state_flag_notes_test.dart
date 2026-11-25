@@ -535,5 +535,7 @@ void main() {
         });
       },
     );
-  });
+    // Its agents' records take hc's word as it comes, on writes of their
+    // own beside the test's (S168), as the other state tests have it.
+  }, rollbackDatabase: RollbackDatabase.disabled);
 }

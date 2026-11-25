@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../agents/agent_machine.dart' as m;
 import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
 import '../keyed_reads.dart';
@@ -39,7 +40,13 @@ final class ChatList {
     this.state,
     this.asks,
     void Function(String message)? log,
-  }) : _log = log ?? ((_) {});
+  }) : _log = log ?? ((_) {}) {
+    // What its rules read of a session's turns (S85, S133): one that has
+    // had none has nothing to compact, as its transcripts, once read, tell.
+    agents
+      ..hadTurn = ((chatId) => rowOf(chatId)?.lastTurnEndedAt != null)
+      ..turnsRead = transcriptsRead;
+  }
 
   final AgentService agents;
   final TranscriptService transcripts;
@@ -76,8 +83,9 @@ final class ChatList {
   final _commandReads = KeyedReads<int, Null>((_) => null);
   final _tails = <int, ChatTail>{};
 
-  /// The chats whose pause is under way, from its request (§21).
-  final _pausesUnderWay = <int>{};
+  /// The coordinators whose pause was asked while their team's starts
+  /// close, before their records take it ([pauseAsked]).
+  final _pausesAsked = <int>{};
 
   /// The terminals that end, or ended, for their chat's pause (§21, §8.6):
   /// each its chat's own as the chat was marked pausing, until hc removes
@@ -125,15 +133,6 @@ final class ChatList {
   );
 
   final _changes = StreamController<ChatListEvent>.broadcast(sync: true);
-
-  /// Each compaction line its chats' transcripts tell, with its time
-  /// ([compactionLines]).
-  final _compactionLines =
-      StreamController<({int chatId, DateTime at})>.broadcast(sync: true);
-
-  /// Each reading of its chats' context ([contextReadings]).
-  final _contextReadings =
-      StreamController<({int chatId, int tokens})>.broadcast(sync: true);
 
   /// What each chat's live tail tells, as it tells it ([tailEvents]).
   final _tailEvents =
@@ -227,28 +226,14 @@ final class ChatList {
     _tails.clear();
     await _changes.close();
     await _tailEvents.close();
-    await _compactionLines.close();
-    await _contextReadings.close();
   }
 
-  /// Each compaction line a chat's transcripts tell, as they tell it, with
-  /// the line's time: what completes the compaction it belongs to (S165;
-  /// Compactor).
-  Stream<({int chatId, DateTime at})> get compactionLines =>
-      _compactionLines.stream;
-
-  /// Each reading of a chat's context its transcripts tell, as the server
-  /// reads it, a read of the transcript's end's included: a drop between
-  /// two completes the compaction sent before both (S165; Compactor).
-  Stream<({int chatId, int tokens})> get contextReadings =>
-      _contextReadings.stream;
-
-  /// Tells [chatId]'s context as just read, when it has one.
+  /// Tells [chatId]'s record its context as just read, when it has one, a
+  /// read of the transcript's end's included: a drop between two is its
+  /// compaction's evidence (S175; AgentService.contextRead).
   void _contextRead(int chatId) {
     final tokens = _context[chatId]?.tokens;
-    if (tokens != null && !_contextReadings.isClosed) {
-      _contextReadings.add((chatId: chatId, tokens: tokens));
-    }
+    if (tokens != null) agents.contextRead(chatId, tokens);
   }
 
   /// The rows now, the most recently active first, then each change. While
@@ -692,6 +677,7 @@ final class ChatList {
       _tailEvents.add((chatId: chatId, event: event));
     }
     final running = _running[chatId] ??= {};
+    _tellRecord(chatId, event);
     switch (event) {
       case TailItems(
         :final items,
@@ -716,14 +702,6 @@ final class ChatList {
                 at: item.at,
               );
               next = _withContext(chatId, next);
-              // The Compactor's: which of its `/compact`s it completes, as
-              // the row then says.
-              if (!_compactionLines.isClosed) {
-                _compactionLines.add((chatId: chatId, at: item.at));
-                next = next.copyWith(
-                  compactingSince: _rows[chatId]?.compactingSince,
-                );
-              }
             // Never one older than the row's, as a read of the chat's end
             // may have told a later one first (S96), nor a thread's (S94).
             case ChatItemKind.userText || ChatItemKind.assistantText
@@ -816,6 +794,29 @@ final class ChatList {
     }
   }
 
+  /// Tells chat [chatId]'s record what [event], its transcript's, says of
+  /// its turn (S156, Resting means settled): its compaction's line, its
+  /// turn's end, a failed one's AutoResume's, and its queue as Claude's
+  /// transcript has it.
+  void _tellRecord(int chatId, TailEvent event) {
+    switch (event) {
+      case TailItems(:final items)
+          when items.any((item) => item.kind == ChatItemKind.compaction):
+        // Dated by its line: one older than the latest `/compact` is an
+        // earlier compaction's.
+        final at = items
+            .lastWhere((item) => item.kind == ChatItemKind.compaction)
+            .at;
+        agents.tellTurn(chatId, (terminal) => m.Compacted(terminal, at: at));
+      case TailTurnFinished(failed: false, :final at):
+        agents.tellTurn(chatId, (terminal) => m.TurnEnded(terminal, at: at));
+      default:
+    }
+    if (transcripts.queueEmpty(chatId) case final empty?) {
+      agents.tellQueue(chatId, queued: !empty);
+    }
+  }
+
   /// [row] with [chatId]'s context as its transcripts told it (§22): the
   /// window Claude's settings give its model, or Codex's own; Claude's
   /// cache warm for an hour after its latest request, as its newest
@@ -878,8 +879,21 @@ final class ChatList {
         final commands = await transcripts.backgroundCommands(chatId);
         // Its agent may have ended, or its transcript switched, meanwhile.
         if (_closed || !_tails.containsKey(chatId) || !read.lands) return;
+        final before = {
+          for (final it in _background[chatId] ?? const <BackgroundCommand>[])
+            _taskOf(it),
+        };
         _background[chatId] = commands;
         _setRunning(chatId);
+        // Its record hears each task's start and end: no launch takes it
+        // while one runs (S156).
+        final now = {for (final it in commands) _taskOf(it)};
+        for (final task in now.difference(before)) {
+          agents.tellTurn(chatId, (t) => m.BackgroundStarted(t, task: task));
+        }
+        for (final task in before.difference(now)) {
+          agents.tellTurn(chatId, (t) => m.BackgroundEnded(t, task: task));
+        }
       } finally {
         read.end();
       }
@@ -895,6 +909,11 @@ final class ChatList {
       }),
     );
   }
+
+  /// A background command's task, as its record counts it: when it
+  /// started and what it runs.
+  static String _taskOf(BackgroundCommand it) =>
+      '${it.since.toUtc().toIso8601String()} ${it.command}';
 
   static String? _commandOf(ChatItem? call) => switch (call) {
     null => null,
@@ -987,6 +1006,16 @@ final class ChatList {
         ),
       );
       if (summary.contextRead) _contextRead(chat.id!);
+      // Its turn's end, read here as the tail reads it later (S168): one
+      // its tail began after, as at a restart, ends what was typed before.
+      if (summary.lastTurnEndedAt case final at?) {
+        agents.tellTurn(
+          chat.id!,
+          (terminal) => m.TurnEnded(terminal, at: at, read: true),
+        );
+      }
+      // Its record takes what they told of its turns (S133).
+      agents.tellTurn(chat.id!, m.TurnsRead.new);
       _answersRead(
         chat.id!,
         readTo: summary.answersReadTo,
@@ -1199,7 +1228,7 @@ final class ChatList {
       _running.remove(chatId);
       _background.remove(chatId);
       unawaited(_backgroundReads.remove(chatId));
-      _pausesUnderWay.remove(chatId);
+      _pausesAsked.remove(chatId);
       _opening.remove(chatId);
       _readFrom.remove(chatId);
       _titles.remove(chatId);
@@ -1224,17 +1253,21 @@ final class ChatList {
   static bool _hadTerminal(Chat chat) =>
       chat.hcAddress != null || chat.pausedAt != null;
 
-  /// Whether [chat]'s row says pausing (§21): its pause under way, from the
-  /// request, or its mark, until its agent is paused.
+  /// Whether [chat]'s row says pausing (§21, The calls answer at once): its
+  /// record pauses, from the request on, on every device, until its agent
+  /// is paused or its pause ended another way (S168); or its mark; or, a
+  /// coordinator's, its pause asked while its team's starts close.
   bool _pausing(Chat chat) =>
       chat.pausing ||
-      (_pausesUnderWay.contains(chat.id) && chat.pausedAt == null);
+      agents.recordOf(chat.id!)?.stand is m.Pausing ||
+      (_pausesAsked.contains(chat.id) && chat.pausedAt == null);
 
-  /// Marks [chatId]'s pause under way (§21, The calls answer at once): its
-  /// row says pausing from the request on, on every device, until [on] is
-  /// false, once its agent is paused or its pause couldn't finish.
-  void pauseUnderWay(int chatId, {required bool on}) {
-    if (!(on ? _pausesUnderWay.add(chatId) : _pausesUnderWay.remove(chatId))) {
+  /// Marks coordinator [chatId]'s pause asked (§21, The calls answer at
+  /// once), as before: its row says pausing from the request on while its
+  /// team's starts close, which its record can't take before its members,
+  /// until [on] is false, once its record took the pause or refused it.
+  void pauseAsked(int chatId, {required bool on}) {
+    if (!(on ? _pausesAsked.add(chatId) : _pausesAsked.remove(chatId))) {
       return;
     }
     final row = _rows[chatId];

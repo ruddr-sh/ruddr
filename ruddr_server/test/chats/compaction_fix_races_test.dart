@@ -210,21 +210,22 @@ void main() {
               if (!writeRecord.isCompleted) writeRecord.complete();
               if (!removeRecord.isCompleted) removeRecord.complete();
             });
-            // Your Compact's ask writes its row first (S165), then its
-            // frozen record, then, as it didn't go in, its frozen state.
+            // Your Compact writes its row as its /compact is handed to hc
+            // (S168), then, as it didn't go in, its row written back as
+            // asked.
             var operation = 0;
             final log = CompactionLog(
               withSession: <T>(Future<T> Function(Session) action) async {
                 final current = ++operation;
-                if (current == 2) {
+                if (current == 1) {
                   writing.complete();
                   await writeRecord.future;
-                } else if (current == 3) {
+                } else if (current == 2) {
                   removing.complete();
                   await removeRecord.future;
                 }
                 final result = await action(builder.build());
-                if (current == 3) removed.complete();
+                if (current == 2) removed.complete();
                 return result;
               },
             );

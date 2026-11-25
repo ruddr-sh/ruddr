@@ -221,6 +221,10 @@ void main() {
                 status: {'state': 'idle'},
               ),
             ];
+            // Run for its resume, so after its pause (S168: an unlabelled
+            // terminal made before it isn't the resume's).
+            core.terminals.single['created_ms'] =
+                DateTime.now().millisecondsSinceEpoch;
           });
 
           group('when the server starts again,', () {

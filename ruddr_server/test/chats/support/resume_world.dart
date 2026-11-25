@@ -55,13 +55,17 @@ final class ResumeWorld {
         sessionBuilder,
         typesNotes: true,
         decisionSessions: decisionSessions,
+        chatsNow: clock.now,
       );
       chats = decisions.chats;
     } else {
+      // The agents on the same clock as the transcripts' lines: their
+      // records date what the server typed by it (S168).
       chats = await ChatWorld.start(
         sessionBuilder,
         core: core,
         terminals: terminals,
+        now: clock.now,
       );
     }
     final resume = AutoResume(
@@ -126,6 +130,14 @@ final class ResumeWorld {
     chats.terminals.status(agentId, state);
     await until(
       () => chats.agents.agents[agentId]?.status?.state.name == state,
+    );
+    // Its record takes hc's word after the fleet shows it (S168), when the
+    // terminal is its record's.
+    await chats.agents.until(
+      chats.agents.agents[agentId]!.chatId,
+      (record) =>
+          record.liveTerminal?.address != agentId ||
+          record.liveTerminal?.status.name == state,
     );
   }
 

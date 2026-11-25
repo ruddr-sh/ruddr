@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/languages/language_servers.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
@@ -17,10 +18,11 @@ import 'support/compaction_world.dart' show claudeReply, claudeTurnEnd;
 import 'support/pause_chats.dart';
 import 'support/pause_world.dart';
 
-/// Pause all (S95; SPEC §21; shell.md, A handbrake, not a button): refused
-/// while an agent is blocked, naming what blocks it; else every running
-/// agent pauses at once, each as a chat's pause does, at its turn's end or
-/// now, a coordinator beside its members, each chat held by it. Another
+/// Pause all (S95; SPEC §21; shell.md, A handbrake, not a button): every
+/// running agent pauses at once, each as a chat's pause does, at its
+/// turn's end or now, a blocked one once it's answered (S168, rule 3 under
+/// patches/p1 A), a coordinator beside its members, each chat held by it.
+/// Another
 /// agent's message to one it holds waits and wakes nobody, and a restart
 /// finishes it.
 void main() {
@@ -64,14 +66,17 @@ void main() {
             );
           });
 
-          group('when you pull Pause all,', () {
+          group('when you pull Pause all, and the free one is paused,', () {
             late Object? failure;
             late List<String> kills;
             late List<bool> held;
 
             setUpAll(() async {
               failure = await outcomeOf(world.pauses.pauseAll());
-              await world.agents.gateway.get(first.id);
+              await world.agents.until(
+                first.chatId,
+                (record) => record.stand is m.Paused,
+              );
               kills = killsIn(world);
               held = [
                 for (final agent in [first, second, third])
@@ -79,26 +84,17 @@ void main() {
               ];
             });
 
-            test('then it is refused, naming what blocks it.', () {
-              expect(
-                failure,
-                isA<AgentException>()
-                    .having((e) => e.kind, 'kind', AgentErrorKind.blocked)
-                    .having(
-                      (e) => e.message,
-                      'message',
-                      'nothing paused: answer them first · chat '
-                          '${second.chatId}\'s Allow?, Bash: git push origin '
-                          'fix · chat ${third.chatId} is blocked on its own '
-                          'dialog (question)',
-                    ),
-              );
+            test('then it isn\'t refused.', () {
+              expect(failure, isNull);
             });
 
-            test('then nothing is stopped, and no chat is held.', () {
-              expect(kills, isEmpty);
-              expect(held, [false, false, false]);
-            });
+            test(
+              'then each chat is held by it, and only the free one is stopped: the others wait for their answers.',
+              () {
+                expect(kills, [first.id]);
+                expect(held, [true, true, true]);
+              },
+            );
           });
         },
       );

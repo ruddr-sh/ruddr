@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/timing/call_timing.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
@@ -963,9 +964,7 @@ void main() {
           late int read;
 
           setUpAll(() async {
-            await world.agents.markArchived([
-              agent.chatId,
-            ], at: DateTime.utc(2026, 11, 20, 10));
+            await world.agents.ask(agent.chatId, const m.Archive());
             reads.count = 0;
             await world.streams.page(agent.chatId);
             read = reads.count;
@@ -1640,9 +1639,7 @@ void main() {
 
         group('when the chat is archived,', () {
           setUpAll(() async {
-            await world.agents.markArchived([
-              agent.chatId,
-            ], at: DateTime.utc(2026, 11, 20, 10));
+            await world.agents.ask(agent.chatId, const m.Archive());
             await until(
               () => !world.transcripts.keptTurns.containsKey(agent.chatId),
             );
@@ -1731,9 +1728,7 @@ void main() {
                   ),
               ]);
               await held.looked;
-              await world.agents.markArchived([
-                agent.chatId,
-              ], at: DateTime.utc(2026, 11, 20, 10));
+              await world.agents.ask(agent.chatId, const m.Archive());
               await until(
                 () => world.list.rowOf(agent.chatId)?.archivedAt != null,
               );
@@ -1877,10 +1872,11 @@ void main() {
         final reads = Reads();
         late ChatWorld world;
         late AgentView agent;
+        late String path;
 
         setUpAll(() async {
           world = await worldOf(reads);
-          (agent, _) = await chatOf(
+          (agent, path) = await chatOf(
             world,
             [
               claudePrompt(
@@ -1899,11 +1895,11 @@ void main() {
             kind: AgentKind.claude,
             state: 'idle',
           );
-          await world.agents.markArchived([
+          // Archived, it is paused as Archive pauses one (S168).
+          await world.agents.ask(agent.chatId, const m.Archive());
+          await world.agents.until(
             agent.chatId,
-          ], at: DateTime.utc(2026, 11, 20, 10));
-          await until(
-            () => world.list.rowOf(agent.chatId)?.archivedAt != null,
+            (record) => record.stand is m.Paused,
           );
           world.warming.start();
           await world.warming.warmed;
@@ -1911,7 +1907,16 @@ void main() {
 
         group('when it\'s taken out of the archive,', () {
           setUpAll(() async {
-            await world.agents.markArchived([agent.chatId], at: null);
+            await world.agents.ask(agent.chatId, const m.Reopen());
+            // Its resume's agent names the session it resumed, as its
+            // hook does.
+            await until(() => world.agents.agentOf(agent.chatId) != null);
+            await world.labelSession(
+              world.agents.agentOf(agent.chatId)!.id,
+              sessionId: 'session',
+              path: path,
+              source: 'resume',
+            );
             await until(
               () => world.transcripts.keptTurns.containsKey(agent.chatId),
             );

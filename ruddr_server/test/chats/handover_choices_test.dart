@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
+import '../hc/support/fake_core.dart' show FakeHcError;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/compaction_world.dart'
@@ -46,11 +48,20 @@ void main() {
               claudeTurnEnd('new-choice-end', at),
             ],
           );
-          await before.agents.markPausing(
-            agent.chatId,
-            'handover-core-kept',
-            ready: () => true,
-          );
+          // Its record marks its pause, and hc keeps its agent alive: the
+          // end it asks fails, and the server stops.
+          final handler = before.core.onCall;
+          final asked = Completer<void>();
+          before.core.onCall = (method, params) async {
+            if (method == 'terminal.kill') {
+              if (!asked.isCompleted) asked.complete();
+              throw FakeHcError('internal', 'hc keeps its agent alive');
+            }
+            return handler(method, params);
+          };
+          await before.agents.ask(agent.chatId, const m.Pause());
+          await asked.future.timeout(hangAfter);
+          before.core.onCall = handler;
           await before.close();
         });
 
@@ -86,8 +97,7 @@ void main() {
     );
 
     group(
-      'Given an idle Claude chat whose status line now names claude-sonnet-5-5 at high and whose transcript names plan mode, '
-      'with its pause marked and the next row write held at storage,',
+      'Given an idle Claude chat whose status line now names claude-sonnet-5-5 at high and whose transcript names plan mode, with the next row write held at storage,',
       () {
         late PauseWorld world;
         late AgentView agent;
@@ -98,13 +108,17 @@ void main() {
         setUpAll(() async {
           world = await PauseWorld.start(
             builder,
+            // The write that keeps its choices, its transcript's plan mode
+            // among them, held once written: its record's own writes
+            // before it go on (S168).
             agentSessions: <T>(Future<T> Function(Session) action) async {
-              if (hold && T == Chat) {
+              final written = await action(builder.build());
+              if (hold && written is Chat && written.permissionMode == 'plan') {
                 hold = false;
                 writing.complete();
                 await release.future;
               }
-              return action(builder.build());
+              return written;
             },
           );
           agent = await claudeIn(
@@ -128,19 +142,13 @@ void main() {
                     ?.labels['ruddr.effort'] ==
                 'high',
           );
-          await world.agents.markPausing(
-            agent.chatId,
-            'handover-write',
-            ready: () => true,
-          );
-          hold = true;
           addTearDown(() {
             if (!release.isCompleted) release.complete();
           });
         });
 
         group(
-          'when its terminal is asked to end and storage then finishes the write,',
+          'when you pause it, its terminal is asked to end, and storage then finishes the write,',
           () {
             late bool liveWhileWriting;
             late Chat onDiskBeforeKill;
@@ -158,7 +166,12 @@ void main() {
                 }
                 return handler(method, params);
               };
-              final ending = world.agents.endForPause(agent.chatId);
+              hold = true;
+              await world.agents.ask(agent.chatId, const m.Pause());
+              final ending = world.agents.until(
+                agent.chatId,
+                (record) => record.stand is m.Paused,
+              );
               await writing.future.timeout(hangAfter);
               // A core round trip while storage is held exposes a kill
               // that got ahead of the write, without a timing delay.
