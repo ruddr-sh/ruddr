@@ -195,21 +195,30 @@ class ComposerImages extends Notifier<Map<Object?, List<MarkedImage>>> {
 typedef PulledBack = ({String text, List<YourImage> images});
 
 /// Pulls [chat]'s queue back through [backend], as Up does in Claude's own
-/// box, with the images its messages carried, each read by its id and
-/// named as it was sent; null when nothing came back.
+/// box, with the images its messages carried ([keptImagesOf]); null when
+/// nothing came back.
 Future<PulledBack?> pullBackFrom(Backend backend, ChatId chat) async {
   final pulled = await backend.pullQueue(chat);
   if (pulled == null) return null;
   return (
     text: pulled.text,
-    images: await Future.wait([
-      for (final id in pulled.images)
-        backend
-            .image(chat, id)
-            .then((bytes) => YourImage(name: imageNameOf(id), bytes: bytes)),
-    ]),
+    images: await keptImagesOf(backend, chat, pulled.images),
   );
 }
+
+/// Chat [chat]'s images [ids], which words of yours carried and the server
+/// keeps, read back through [backend] to wait in a box again, each named
+/// as it was sent, in order.
+Future<List<YourImage>> keptImagesOf(
+  Backend backend,
+  ChatId chat,
+  List<String> ids,
+) => Future.wait([
+  for (final id in ids)
+    backend
+        .image(chat, id)
+        .then((bytes) => YourImage(name: imageNameOf(id), bytes: bytes)),
+]);
 
 /// Where the composer's images come from on this device: the clipboard, for
 /// Ctrl+V, and the files the clip picks (shell.md, *The composer*). The

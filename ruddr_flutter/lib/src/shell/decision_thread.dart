@@ -10,6 +10,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
+import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -24,12 +25,13 @@ import '../widgets/shown_fade.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/whole_pixels.dart';
 import 'composer.dart';
+import 'composer_images.dart' show composerImagesProvider, keptImagesOf;
 import 'decision_field.dart';
 import 'decision_text.dart';
 import 'info_run.dart';
-import 'message_text.dart';
 import 'pages_state.dart';
 import 'team.dart';
+import 'thread_view.dart' show MessageWords;
 import 'time.dart';
 
 /// A decision's thread (the decisions page's `.dthr`, *Thread and patch*):
@@ -147,9 +149,16 @@ class DecisionThread extends HookConsumerWidget {
             edit: (
               draft: ('decision note edit', decision.id, id),
               words: entry.text ?? '',
-              keep: (words) => ref
+              // As a page's note's edit does, since a note on the page's
+              // question's element carries them (S191).
+              images: () => keptImagesOf(
+                ref.read(backendProvider),
+                decision.chat,
+                entry.images,
+              ),
+              keep: (words, images) => ref
                   .read(backendProvider)
-                  .editDecisionNote(decision.id, id, words),
+                  .editDecisionNote(decision.id, id, words, images: images),
               shows: (box) => entryOf(entry, box: box),
             ),
             child: drawn,
@@ -270,6 +279,18 @@ class _EntryOf extends StatelessWidget {
 
   final DateTime now;
 
+  /// [entry], your note or answer, as a message of yours, which the
+  /// decision's chat keeps the images of.
+  ({ChatId chat, YourMessage message}) yoursIn(DecisionEntry entry) => (
+    chat: decision.chat,
+    message: YourMessage(
+      id: entry.id ?? '',
+      at: entry.at,
+      text: entry.text ?? '',
+      images: entry.images,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     // What your note or answer saw, when a patch came since.
@@ -297,9 +318,8 @@ class _EntryOf extends StatelessWidget {
           ),
           null => null,
         },
-        words: entry.text,
         box: box,
-        yours: true,
+        yours: yoursIn(entry),
       ),
       DecisionEntryKind.answer => ThreadTalk(
         who: const YouDisc(),
@@ -307,8 +327,7 @@ class _EntryOf extends StatelessWidget {
         at: stampLabel(entry.at, now),
         chip: PinChip(label: answeredLabel(decision, entry.options)),
         saw: saw,
-        words: entry.text,
-        yours: true,
+        yours: yoursIn(entry),
       ),
       DecisionEntryKind.reply => ThreadTalk(
         who: AgentDisc(chat: chat),
@@ -393,8 +412,9 @@ String blockLabel(String? block) => switch (block) {
 /// decisions page's `.tn`): who, 20 px, beside a line with their name,
 /// when, and what a note is pinned to or an answer picked, then what a
 /// note is on in its page, when it says, and then the words: yours in a
-/// bubble of your colour, drawn as your messages are, a table too, and the
-/// agent's on the page, as the decision's own words are.
+/// bubble of your colour, drawn as your messages are ([MessageWords]), a
+/// table too, the images they carried under them, and the agent's on the
+/// page, as the decision's own words are.
 class ThreadTalk extends StatelessWidget {
   const ThreadTalk({
     super.key,
@@ -406,7 +426,7 @@ class ThreadTalk extends StatelessWidget {
     this.on,
     this.words,
     this.box,
-    this.yours = false,
+    this.yours,
     this.unread = false,
   });
 
@@ -422,14 +442,16 @@ class ThreadTalk extends StatelessWidget {
   /// question's note from its page, as `On “Flags 2”`.
   final Widget? on;
 
-  /// The words, Markdown; none for an answer with no note.
+  /// The agent's words, Markdown.
   final String? words;
 
   /// What stands in the words' place while you edit them: the box they
   /// were written in (S136; [WaitingToSend]).
   final Widget? box;
 
-  final bool yours;
+  /// Your words, as a message of yours, with the images they carried,
+  /// which [chat] keeps; null for the agent's [words].
+  final ({ChatId chat, YourMessage message})? yours;
 
   /// Whether they are an agent's reply you hadn't read as they showed: a
   /// dot leads them (design page 9's `.rep p .new`).
@@ -439,8 +461,12 @@ class ThreadTalk extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final meta = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
-    final words = this.words;
-    final text = words == null || words.trim().isEmpty
+    final yours = this.yours;
+    final words = switch (yours) {
+      (:final message, chat: _) => message.text,
+      null => this.words ?? '',
+    };
+    final text = words.trim().isEmpty && (yours?.message.images.isEmpty ?? true)
         ? null
         : DefaultTextStyle.merge(
             style: TextStyle(
@@ -449,10 +475,15 @@ class ThreadTalk extends StatelessWidget {
               color: palette.ink,
             ),
             // Your bubble is as wide as your words, as your message's is,
-            // which MessageText can tell and a decision's table can't.
-            child: yours
-                ? MessageText(words)
-                : UnreadLead(unread: unread, child: DecisionText(words)),
+            // which MessageWords can tell and a decision's table can't.
+            child: switch (yours) {
+              (:final chat, :final message) => MessageWords(
+                chat: chat,
+                blocks: [message],
+                onPage: false,
+              ),
+              null => UnreadLead(unread: unread, child: DecisionText(words)),
+            },
           );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -485,7 +516,7 @@ class ThreadTalk extends StatelessWidget {
               if (box case final box?)
                 box
               else if (text != null)
-                yours
+                yours != null
                     ? Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
@@ -509,13 +540,16 @@ class ThreadTalk extends StatelessWidget {
 
 /// How words of yours that wait for Send notes are edited (S136): the
 /// box's place among the drafts, [draft]; the words it starts with,
-/// [words]; how the edit is kept, [keep], the server's refusal coming as
-/// [Refused]; and what stands in the words' place while you edit them,
-/// given the box, [shows].
+/// [words]; the images they carried, read back to wait in the box with
+/// them, [images], null where the box takes none;
+/// how the edit is kept, with the images the box holds then, [keep], the
+/// server's refusal coming as [Refused]; and what stands in the words'
+/// place while you edit them, given the box, [shows].
 typedef NoteEdit = ({
   Object draft,
   String words,
-  Future<void> Function(String words) keep,
+  Future<List<YourImage>> Function()? images,
+  Future<void> Function(String words, List<YourImage> images) keep,
   Widget Function(Widget box) shows,
 });
 
@@ -527,8 +561,10 @@ typedef NoteEdit = ({
 /// once*), it says so, with Delete, and Edit beside it for words [edit]
 /// takes, icons with their tips, shown on hover or once you click or tap
 /// them (shell.md, *An item's actions are icons*). Edit puts the words back
-/// in the box they were written in, in their place ([NoteEditBox]): Enter
-/// keeps the edit, and Escape leaves them as they were. Once they went, it
+/// in the box they were written in, in their place ([NoteEditBox]), with
+/// the images they carried, each where its token stood, as Up brings back
+/// a queued message's: Enter keeps the edit, with the images the box holds
+/// then, and Escape leaves them as they were. Once they went, it
 /// says [queued] until their agent is given them (L96), as a message the
 /// agent hasn't taken says Queued, one line under the last of yours queued
 /// one after another ([saysQueued]). Given, the dim lifts and the line
@@ -577,6 +613,8 @@ class WaitingToSend extends HookConsumerWidget {
     final hovered = useState(false);
     final tapped = useState(false);
     final editing = useState(false);
+    // Whether Edit is reading the words' images back.
+    final opening = useRef(false);
     final phone = FormFactor.of(context) == FormFactor.phone;
     Widget tipped(String tip, Widget button) =>
         phone ? button : Tooltip(message: tip, child: button);
@@ -590,11 +628,51 @@ class WaitingToSend extends HookConsumerWidget {
     final edits = editing.value && waits && edit != null;
     final dims = !edits && (waits || queued != null);
     final said = waits ? line : (saysQueued ? queued : null);
+    // The box empties as it closes, the images Edit read back into it
+    // going with its words, as it opens again (S191).
+    void empty(NoteEdit edit) {
+      ref.read(composerImagesProvider.notifier).take(edit.draft, '');
+      ref.read(composerDraftsProvider.notifier).write(edit.draft, '');
+    }
+
     void leave() {
-      if (edit != null) {
-        ref.read(composerDraftsProvider.notifier).write(edit.draft, '');
-      }
+      if (edit != null) empty(edit);
       editing.value = false;
+    }
+
+    // Edit: the words in their box again, with the images they carried
+    // once those are read back; none is lost, so one that can't be read
+    // leaves them as they were. One read at a time: Edit again while it
+    // reads, or once the box is open, does nothing, so what you write in
+    // the box stays.
+    Future<void> open(NoteEdit edit) async {
+      if (opening.value || editing.value) return;
+      opening.value = true;
+      final List<YourImage> images;
+      try {
+        images = switch (edit.images) {
+          final read? => await read(),
+          null => const [],
+        };
+      } catch (error, stack) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'ruddr',
+            context: ErrorDescription("while reading back a note's images"),
+          ),
+        );
+        return;
+      } finally {
+        opening.value = false;
+      }
+      if (!context.mounted) return;
+      empty(edit);
+      ref
+          .read(composerDraftsProvider.notifier)
+          .restore(edit.draft, edit.words, images: images);
+      editing.value = true;
     }
 
     // Words that went while you edited them stand as sent: the box goes,
@@ -624,8 +702,9 @@ class WaitingToSend extends HookConsumerWidget {
                   ? edit.shows(
                       NoteEditBox(
                         draft: edit.draft,
-                        onKeep: (words) async {
-                          await edit.keep(words);
+                        takesImages: edit.images != null,
+                        onKeep: (words, images) async {
+                          await edit.keep(words, images);
                           if (context.mounted) editing.value = false;
                         },
                         onLeave: leave,
@@ -669,14 +748,7 @@ class WaitingToSend extends HookConsumerWidget {
                                       IconButtonGhost(
                                         glyph: Glyphs.rename,
                                         label: 'Edit',
-                                        onPressed: () {
-                                          ref
-                                              .read(
-                                                composerDraftsProvider.notifier,
-                                              )
-                                              .write(edit.draft, edit.words);
-                                          editing.value = true;
-                                        },
+                                        onPressed: () => unawaited(open(edit)),
                                       ),
                                     ),
                                   tipped('Delete', delete),
@@ -697,22 +769,28 @@ class WaitingToSend extends HookConsumerWidget {
 /// Your words that wait for Send notes back in the box they were written
 /// in, in their place (S136; decisions.md, *A note that waits can be
 /// edited*): the one composer, its words [draft]'s, which hold the words
-/// as Edit put them there, focused, its caret at their end. Enter keeps
-/// them, through [onKeep], the server's refusal saying why under it, the
-/// words staying; Escape, or leaving it with nothing in it, leaves them as
-/// they were, [onLeave]. While an edit is on its way, the box stays, though
-/// Send emptied it and, on the phone, took the keyboard down with it.
+/// as Edit put them there, and the images it brought back with them where
+/// it [takesImages], focused, its caret at their end. Enter keeps them,
+/// with the images it holds then, through [onKeep], the server's refusal
+/// saying why under it, the words staying; Escape, or leaving it with
+/// nothing in it, leaves them as they were, [onLeave]. While an edit is on
+/// its way, the box stays, though Send emptied it and, on the phone, took
+/// the keyboard down with it.
 class NoteEditBox extends HookWidget {
   const NoteEditBox({
     super.key,
     required this.draft,
     required this.onKeep,
     required this.onLeave,
+    this.takesImages = false,
   });
 
   final Object draft;
-  final Future<void> Function(String words) onKeep;
+  final Future<void> Function(String words, List<YourImage> images) onKeep;
   final VoidCallback onLeave;
+
+  /// Whether it takes images, as the box the words were written in does.
+  final bool takesImages;
 
   @override
   Widget build(BuildContext context) {
@@ -750,16 +828,16 @@ class NoteEditBox extends HookWidget {
               child: MessageBox(
                 draft: draft,
                 look: BoxLook.card,
-                takesImages: false,
+                takesImages: takesImages,
                 send: BoxSend.whileWritten,
                 growsUp: false,
                 focus: focus,
                 hint: 'Your note',
-                onSend: (words, _) async {
+                onSend: (words, images) async {
                   refusal.value = null;
                   keeping.value = true;
                   try {
-                    await onKeep(words.trim());
+                    await onKeep(words.trim(), images);
                   } finally {
                     keeping.value = false;
                   }

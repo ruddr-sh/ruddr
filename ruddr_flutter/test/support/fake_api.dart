@@ -1130,7 +1130,8 @@ class FakeApi implements ServerApi {
   Object? decisionRefusal;
 
   /// Its call names the element clicked after the note's words, when there
-  /// is one: its path, its text, the page's address and version.
+  /// is one: its path, its text, the page's address and version; then its
+  /// images, when it carries any.
   @override
   Future<wire.DecisionEntry> note(
     int decisionId,
@@ -1141,6 +1142,7 @@ class FakeApi implements ServerApi {
     String? element,
     String? address,
     int? pageVersion,
+    List<wire.ChatImage>? images,
   }) async {
     calls.add([
       'note',
@@ -1149,6 +1151,7 @@ class FakeApi implements ServerApi {
       pin,
       text,
       if (path != null) ...[path, element, address, pageVersion],
+      ...?_imagesNamed(images),
     ]);
     if (decisionRefusal case final refusal?) throw refusal;
     return wire.DecisionEntry(
@@ -1203,9 +1206,16 @@ class FakeApi implements ServerApi {
   Future<wire.DecisionEntry> editDecisionNote(
     int decisionId,
     String note,
-    String text,
-  ) async {
-    calls.add(['editDecisionNote', decisionId, note, text]);
+    String text, {
+    List<wire.ChatImage>? images,
+  }) async {
+    calls.add([
+      'editDecisionNote',
+      decisionId,
+      note,
+      text,
+      ...?_imagesNamed(images),
+    ]);
     if (decisionRefusal case final refusal?) throw refusal;
     return wire.DecisionEntry(
       kind: wire.DecisionEntryKind.edit,
@@ -1313,9 +1323,19 @@ class FakeApi implements ServerApi {
     String path,
     String element,
     String? address,
-    String text,
-  ) async {
-    calls.add(['notePage', pageId, version, path, element, address, text]);
+    String text, {
+    List<wire.ChatImage>? images,
+  }) async {
+    calls.add([
+      'notePage',
+      pageId,
+      version,
+      path,
+      element,
+      address,
+      text,
+      ...?_imagesNamed(images),
+    ]);
     if (pageRefusal case final refusal?) throw refusal;
     return wire.PageEntry(
       id: 'n3',
@@ -1330,8 +1350,13 @@ class FakeApi implements ServerApi {
   }
 
   @override
-  Future<wire.PageEntry> writePage(int pageId, String note, String text) async {
-    calls.add(['writePage', pageId, note, text]);
+  Future<wire.PageEntry> writePage(
+    int pageId,
+    String note,
+    String text, {
+    List<wire.ChatImage>? images,
+  }) async {
+    calls.add(['writePage', pageId, note, text, ...?_imagesNamed(images)]);
     if (pageRefusal case final refusal?) throw refusal;
     return wire.PageEntry(
       id: 'n4',
@@ -1373,9 +1398,10 @@ class FakeApi implements ServerApi {
   Future<wire.PageEntry> editPageNote(
     int pageId,
     String note,
-    String text,
-  ) async {
-    calls.add(['editPageNote', pageId, note, text]);
+    String text, {
+    List<wire.ChatImage>? images,
+  }) async {
+    calls.add(['editPageNote', pageId, note, text, ...?_imagesNamed(images)]);
     if (pageRefusal case final refusal?) throw refusal;
     return wire.PageEntry(
       kind: wire.PageEntryKind.edit,
@@ -1384,6 +1410,18 @@ class FakeApi implements ServerApi {
       text: text,
     );
   }
+
+  /// A call's [images], when it carries any, as one argument more: each by
+  /// its name and bytes, as [sendToChat] records them.
+  static List<Object?>? _imagesNamed(List<wire.ChatImage>? images) =>
+      images == null || images.isEmpty
+      ? null
+      : [
+          [
+            for (final image in images)
+              [image.name, Uint8List.sublistView(image.bytes)],
+          ],
+        ];
 
   @override
   Future<void> seenPage(int pageId, {int? version}) async =>

@@ -274,7 +274,7 @@ abstract interface class ServerApi {
   Future<ByteData> capture(int decisionId, String name);
 
   /// `decisions.note(decisionId, version, pin, text, path:, element:,
-  /// address:, pageVersion:)`: its entry.
+  /// address:, pageVersion:, images:)`: its entry.
   Future<wire.DecisionEntry> note(
     int decisionId,
     int version,
@@ -284,6 +284,7 @@ abstract interface class ServerApi {
     String? element,
     String? address,
     int? pageVersion,
+    List<wire.ChatImage>? images,
   });
 
   /// `decisions.answer(decisionId, version, options, note, withNotes:)`:
@@ -299,12 +300,13 @@ abstract interface class ServerApi {
   /// `decisions.delete(decisionId, note)`.
   Future<void> deleteDecisionNote(int decisionId, String note);
 
-  /// `decisions.edit(decisionId, note, text)`: its entry.
+  /// `decisions.edit(decisionId, note, text, images:)`: its entry.
   Future<wire.DecisionEntry> editDecisionNote(
     int decisionId,
     String note,
-    String text,
-  );
+    String text, {
+    List<wire.ChatImage>? images,
+  });
 
   /// `decisions.seen(decisionId, version:)`.
   Future<void> seen(int decisionId, {int? version});
@@ -331,19 +333,25 @@ abstract interface class ServerApi {
   /// `pages.setStyle(phone, style)`.
   Future<void> setPagesStyle(bool phone, wire.PagesStyle style);
 
-  /// `pages.note(pageId, version, path, element, address, text)`: its
-  /// entry.
+  /// `pages.note(pageId, version, path, element, address, text, images:)`:
+  /// its entry.
   Future<wire.PageEntry> notePage(
     int pageId,
     int version,
     String path,
     String element,
     String? address,
-    String text,
-  );
+    String text, {
+    List<wire.ChatImage>? images,
+  });
 
-  /// `pages.write(pageId, note, text)`: its entry.
-  Future<wire.PageEntry> writePage(int pageId, String note, String text);
+  /// `pages.write(pageId, note, text, images:)`: its entry.
+  Future<wire.PageEntry> writePage(
+    int pageId,
+    String note,
+    String text, {
+    List<wire.ChatImage>? images,
+  });
 
   /// `pages.resolveNote(pageId, note)`: its entry.
   Future<wire.PageEntry> resolvePageNote(int pageId, String note);
@@ -357,8 +365,13 @@ abstract interface class ServerApi {
   /// `pages.delete(pageId, note)`.
   Future<void> deletePageNote(int pageId, String note);
 
-  /// `pages.edit(pageId, note, text)`: its entry.
-  Future<wire.PageEntry> editPageNote(int pageId, String note, String text);
+  /// `pages.edit(pageId, note, text, images:)`: its entry.
+  Future<wire.PageEntry> editPageNote(
+    int pageId,
+    String note,
+    String text, {
+    List<wire.ChatImage>? images,
+  });
 
   /// `pages.seen(pageId, version:)`.
   Future<void> seenPage(int pageId, {int? version});
@@ -1038,6 +1051,7 @@ class ClientApi implements ServerApi {
     String? element,
     String? address,
     int? pageVersion,
+    List<wire.ChatImage>? images,
   }) => client.decisions.note(
     decisionId,
     version,
@@ -1047,6 +1061,7 @@ class ClientApi implements ServerApi {
     element: element,
     address: address,
     pageVersion: pageVersion,
+    images: images,
   );
 
   @override
@@ -1072,8 +1087,9 @@ class ClientApi implements ServerApi {
   Future<wire.DecisionEntry> editDecisionNote(
     int decisionId,
     String note,
-    String text,
-  ) => client.decisions.edit(decisionId, note, text);
+    String text, {
+    List<wire.ChatImage>? images,
+  }) => client.decisions.edit(decisionId, note, text, images: images);
 
   @override
   Future<void> seen(int decisionId, {int? version}) =>
@@ -1111,12 +1127,25 @@ class ClientApi implements ServerApi {
     String path,
     String element,
     String? address,
-    String text,
-  ) => client.pages.note(pageId, version, path, element, address, text);
+    String text, {
+    List<wire.ChatImage>? images,
+  }) => client.pages.note(
+    pageId,
+    version,
+    path,
+    element,
+    address,
+    text,
+    images: images,
+  );
 
   @override
-  Future<wire.PageEntry> writePage(int pageId, String note, String text) =>
-      client.pages.write(pageId, note, text);
+  Future<wire.PageEntry> writePage(
+    int pageId,
+    String note,
+    String text, {
+    List<wire.ChatImage>? images,
+  }) => client.pages.write(pageId, note, text, images: images);
 
   @override
   Future<wire.PageEntry> resolvePageNote(int pageId, String note) =>
@@ -1134,8 +1163,12 @@ class ClientApi implements ServerApi {
       client.pages.delete(pageId, note);
 
   @override
-  Future<wire.PageEntry> editPageNote(int pageId, String note, String text) =>
-      client.pages.edit(pageId, note, text);
+  Future<wire.PageEntry> editPageNote(
+    int pageId,
+    String note,
+    String text, {
+    List<wire.ChatImage>? images,
+  }) => client.pages.edit(pageId, note, text, images: images);
 
   @override
   Future<void> seenPage(int pageId, {int? version}) =>

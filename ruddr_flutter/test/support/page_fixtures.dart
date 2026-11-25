@@ -548,7 +548,8 @@ show();
 
   /// A backend with the card state's chats and decisions, [questions] on
   /// the page, the page's [row] and [view], its card in Design pages' chat
-  /// with [lines] after it, and its files, telling the time by [clock].
+  /// with [lines] after it, its files, and the [images] the server keeps
+  /// by their chat and id, telling the time by [clock].
   static FakeBackend backend({
     AgentPage? row,
     AgentPageView? view,
@@ -556,6 +557,7 @@ show();
     List<ThreadItem> lines = const [],
     Map<ChatId, List<ChatThread>> chatThreads = const {},
     Map<ChatThreadId, List<ThreadItem>> threadItems = const {},
+    Map<(ChatId, String), Uint8List> images = const {},
     Clock? clock,
   }) => FakeBackend(
     chats: DecisionsPage.chats,
@@ -565,6 +567,7 @@ show();
     },
     chatThreads: chatThreads,
     threadItems: threadItems,
+    images: images,
     decisions: [...DecisionsPage.decisions, ...questions],
     decisionViews: {...DecisionsPage.views, p9.id: p9View, p10.id: p10View},
     pages: [row ?? page],

@@ -309,6 +309,7 @@ class PageEntry {
     this.id,
     this.note,
     this.words,
+    this.images = const [],
     this.version,
     this.path,
     this.text,
@@ -340,6 +341,11 @@ class PageEntry {
 
   /// Your words, in a note or a write, or the agent's reply, Markdown.
   final String? words;
+
+  /// The images your note or write carried, kept with the page's chat's
+  /// (S84): their ids, in order, the names the chat's images are served by.
+  /// [words] holds `[image 1]` where each stood.
+  final List<String> images;
 
   /// The version a note was written on, or the one a version's entry made.
   final int? version;
@@ -395,14 +401,15 @@ class PageEntry {
   /// as a message of yours is.
   bool get yours => kind == PageEntryKind.note || kind == PageEntryKind.write;
 
-  /// It with [words] as its words, as an edit leaves a note or a write
-  /// (S136).
-  PageEntry withWords(String? words) => PageEntry(
+  /// It with [words] and [images] in place of its own, as an edit leaves a
+  /// note or a write (S136).
+  PageEntry edited(String? words, List<String> images) => PageEntry(
     kind: kind,
     at: at,
     id: id,
     note: note,
     words: words,
+    images: images,
     version: version,
     path: path,
     text: text,
@@ -427,6 +434,7 @@ class PageEntry {
       other.id == id &&
       other.note == note &&
       other.words == words &&
+      listEquals(other.images, images) &&
       other.version == version &&
       other.path == path &&
       other.text == text &&
@@ -449,6 +457,7 @@ class PageEntry {
     id,
     note,
     words,
+    Object.hashAll(images),
     version,
     path,
     text,
@@ -510,8 +519,8 @@ class AgentPageView {
   /// of yours that reaches the note's latest reply clears the mark. Your
   /// delete takes the note or write it deletes out of the thread, a note's
   /// writes with it, and is kept no more than a send is (S81). Your edit
-  /// puts its words in the note's or the write's place, and isn't kept
-  /// either (S136).
+  /// puts its words and images in the note's or the write's place, and
+  /// isn't kept either (S136).
   AgentPageView gained(PageEntry entry) {
     final unread = {...this.unread};
     var thread = [...this.thread];
@@ -534,7 +543,9 @@ class AgentPageView {
       case PageEntry(kind: PageEntryKind.edit, :final edits?):
         thread = [
           for (final each in thread)
-            each.id == edits && each.yours ? each.withWords(entry.words) : each,
+            each.id == edits && each.yours
+                ? each.edited(entry.words, entry.images)
+                : each,
         ];
       case PageEntry(
         kind: PageEntryKind.delete || PageEntryKind.send || PageEntryKind.edit,

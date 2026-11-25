@@ -602,6 +602,7 @@ class DecisionEntry {
     this.pageVersion,
     this.version,
     this.text,
+    this.images = const [],
     this.options = const [],
     this.block,
     this.commits = const [],
@@ -640,6 +641,11 @@ class DecisionEntry {
   /// A note's text, an answer's note or a reply's Markdown.
   final String? text;
 
+  /// The images your note or your answer's note carried, kept with the
+  /// decision's chat's (S84): their ids, in order, the names the chat's
+  /// images are served by. [text] holds `[image 1]` where each stood.
+  final List<String> images;
+
   /// An answer's options, or the settle's.
   final List<String> options;
 
@@ -657,8 +663,9 @@ class DecisionEntry {
   /// An edit's: the note it edits, as `n3` (S136).
   final String? edits;
 
-  /// It with [text] as its words, as an edit leaves a note (S136).
-  DecisionEntry withText(String? text) => DecisionEntry(
+  /// It with [text] and [images] in place of its own, as an edit leaves a
+  /// note (S136).
+  DecisionEntry edited(String? text, List<String> images) => DecisionEntry(
     id: id,
     kind: kind,
     at: at,
@@ -669,6 +676,7 @@ class DecisionEntry {
     pageVersion: pageVersion,
     version: version,
     text: text,
+    images: images,
     options: options,
     block: block,
     commits: commits,
@@ -704,6 +712,7 @@ class DecisionEntry {
       other.pageVersion == pageVersion &&
       other.version == version &&
       other.text == text &&
+      listEquals(other.images, images) &&
       listEquals(other.options, options) &&
       other.block == block &&
       listEquals(other.commits, commits) &&
@@ -722,6 +731,7 @@ class DecisionEntry {
     pageVersion,
     version,
     text,
+    Object.hashAll(images),
     Object.hashAll(options),
     block,
     Object.hashAll(commits),
@@ -898,7 +908,7 @@ class DecisionView {
   /// delete takes the note or the answer it deletes out of the thread, and
   /// is kept no more than a send is (S81, S136); so does an answer that
   /// replaced yours that waited, coming after it. Your edit puts its words
-  /// in its note's place, and isn't kept either (S136).
+  /// and images in its note's place, and isn't kept either (S136).
   DecisionView gained(DecisionEntry entry) => switch (entry) {
     DecisionEntry(kind: DecisionEntryKind.delete, :final deletes) => copyWith(
       thread: List.unmodifiable(_without(deletes)),
@@ -907,7 +917,7 @@ class DecisionView {
       thread: List.unmodifiable([
         for (final each in thread)
           each.id == edits && each.kind == DecisionEntryKind.note
-              ? each.withText(entry.text)
+              ? each.edited(entry.text, entry.images)
               : each,
       ]),
     ),

@@ -159,15 +159,14 @@ void main() {
         await openPageExpanded(tester, shows: const PageNoteShows('n4'));
       }
 
+      // A reply takes images, as the chat's box does (S191).
       testWidgets('when it shows, '
-          "then n4's box has no clip, as a reply takes no image yet.", (
-        tester,
-      ) async {
+          "then n4's box has its clip, as a chat's box has.", (tester) async {
         await show(tester);
 
         expect(
           find.descendant(of: boxOf(n4Field), matching: findGlyph(Glyphs.clip)),
-          findsNothing,
+          findsOneWidget,
         );
       });
 
@@ -259,26 +258,26 @@ void main() {
 
       setUp(() => web = FakePageWeb());
 
-      testWidgets(
-        'when it shows, '
-        "then the new note's box has no clip, as a note takes no image yet.",
-        (tester) async {
-          await startWithPage(tester, PagesPage.backend(), web);
-          await openPageIn(tester);
-          web.shown.tell(ruleClicked());
-          await letPageSettle(tester);
-          await tester.enterText(newNoteField, 'Half a note');
-          await tester.pump();
+      // A note takes images, as the chat's box does (S191).
+      testWidgets('when it shows, '
+          "then the new note's box has its clip, as a chat's box has.", (
+        tester,
+      ) async {
+        await startWithPage(tester, PagesPage.backend(), web);
+        await openPageIn(tester);
+        web.shown.tell(ruleClicked());
+        await letPageSettle(tester);
+        await tester.enterText(newNoteField, 'Half a note');
+        await tester.pump();
 
-          expect(
-            find.descendant(
-              of: boxOf(newNoteField),
-              matching: findGlyph(Glyphs.clip),
-            ),
-            findsNothing,
-          );
-        },
-      );
+        expect(
+          find.descendant(
+            of: boxOf(newNoteField),
+            matching: findGlyph(Glyphs.clip),
+          ),
+          findsOneWidget,
+        );
+      });
 
       testWidgets('when Escape closes it and the rule is clicked again, '
           "then the new note's box holds 'Half a note'.", (tester) async {

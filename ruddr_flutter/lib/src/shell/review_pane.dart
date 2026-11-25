@@ -15,6 +15,7 @@ import '../model/code_grammar.dart';
 import '../model/highlight.dart';
 import '../model/page.dart';
 import '../model/review.dart';
+import '../model/thread.dart' show YourImage;
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -749,10 +750,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       _new != null &&
       ref.read(reviewProvider(widget.page)).hasValue;
 
-  /// Sends [words], the new note's, on the lines it takes at the commit it
-  /// was written on, as the server keeps them; its card is focused once it
-  /// went, and on the phone the sheet goes with it, as a page's does.
-  Future<void> _send(String words) async {
+  /// Sends [words], the new note's, with the [images] they carry, on the
+  /// lines it takes at the commit it was written on, as the server keeps
+  /// them; its card is focused once it went, and on the phone the sheet
+  /// goes with it, as a page's does.
+  Future<void> _send(String words, List<YourImage> images) async {
     final lines = _new;
     final at = _newAt;
     if (!_composing || lines == null || at == null) return;
@@ -766,6 +768,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           text: '',
           address: at,
           words: words.trim(),
+          images: images,
         );
     if (!mounted) return;
     _closeComposer();

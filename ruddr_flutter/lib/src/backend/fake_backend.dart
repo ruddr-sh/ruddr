@@ -1709,11 +1709,35 @@ class FakeBackend implements Backend {
       '${at.toIso8601String().replaceAll(RegExp('[-:]'), '')}-$name';
 
   /// The bytes of the image [id] of a message of yours in [chat], as the
-  /// server keeps them: one set, or one a send or a launch carried.
+  /// server keeps them: one set, or one a send or a launch carried. Each
+  /// waits on its way while [holdImages] holds them.
   @override
-  Future<Uint8List> image(ChatId chat, String id) async =>
-      _images[(chat, id)] ??
-      (throw StateError('no image $id in chat ${chat.value}'));
+  Future<Uint8List> image(ChatId chat, String id) async {
+    if (_heldImages case final held?) {
+      final read = Completer<void>();
+      held.add(read);
+      await read.future;
+    }
+    return _images[(chat, id)] ??
+        (throw StateError('no image $id in chat ${chat.value}'));
+  }
+
+  /// The image reads [holdImages] holds, oldest first; null while none is
+  /// held.
+  List<Completer<void>>? _heldImages;
+
+  /// Holds each image read from now on on its way, as over a slow
+  /// connection, until [letImageCome] lets it go on.
+  void holdImages() => _heldImages = [];
+
+  /// Lets the oldest image read [holdImages] holds go on. Whether one
+  /// waited.
+  bool letImageCome() {
+    final held = _heldImages;
+    if (held == null || held.isEmpty) return false;
+    held.removeAt(0).complete();
+    return true;
+  }
 
   /// Ends the turn as Claude's Esc does: what was queued goes in as the next
   /// one.
@@ -3699,6 +3723,7 @@ class FakeBackend implements Backend {
     String? element,
     String? address,
     int? pageVersion,
+    List<YourImage> images = const [],
   }) => _take(
     id,
     (number, _) => DecisionEntry(
@@ -3712,8 +3737,14 @@ class FakeBackend implements Backend {
       pageVersion: pageVersion,
       version: version,
       text: text.trim(),
+      images: _keptOnDecision(id, images),
     ),
   );
+
+  /// Keeps [images], your note's on decision [id], with its chat's, as the
+  /// server does (S84), and returns their ids, in order.
+  List<String> _keptOnDecision(DecisionId id, List<YourImage> images) =>
+      _keepImages(_decisions.firstWhere((each) => each.id == id).chat, images);
 
   /// Each decision the window answered with its page's notes, as a
   /// question of a page whose notes go together, in order (S136).
@@ -3922,10 +3953,16 @@ class FakeBackend implements Backend {
   final decisionNotesEdited = <(DecisionId, String, String)>[];
 
   /// Edits [note] as the server does while it waits with its page's notes
-  /// (S136): its view's thread shows it with [text]. One that doesn't wait,
-  /// or no note of yours, is refused, in the server's words.
+  /// (S136): its view's thread shows it with [text] and [images], kept with
+  /// the decision's chat's, in place of its own. One that doesn't wait, or
+  /// no note of yours, is refused, in the server's words.
   @override
-  Future<void> editDecisionNote(DecisionId id, String note, String text) async {
+  Future<void> editDecisionNote(
+    DecisionId id,
+    String note,
+    String text, {
+    List<YourImage> images = const [],
+  }) async {
     decisionNotesEdited.add((id, note, text));
     final decision = _decisions.where((each) => each.id == id).firstOrNull;
     final view = _views[id];
@@ -3952,6 +3989,7 @@ class FakeBackend implements Backend {
           at: _clock.now(),
           edits: note,
           text: text.trim(),
+          images: _keptOnDecision(id, images),
         ),
       ),
     );
@@ -4266,6 +4304,7 @@ class FakeBackend implements Backend {
     required String text,
     required String address,
     required String words,
+    List<YourImage> images = const [],
   }) => _takeOnPage(
     id,
     (number) => PageEntry(
@@ -4274,6 +4313,7 @@ class FakeBackend implements Backend {
       id: 'n$number',
       note: 'n$number',
       words: words.trim(),
+      images: _keptOnPage(id, images),
       version: version,
       path: path,
       text: text,
@@ -4282,17 +4322,27 @@ class FakeBackend implements Backend {
   );
 
   @override
-  Future<PageEntry> writeInPageNote(PageId id, String note, String words) =>
-      _takeOnPage(
-        id,
-        (number) => PageEntry(
-          kind: PageEntryKind.write,
-          at: _clock.now(),
-          id: 'n$number',
-          note: note,
-          words: words.trim(),
-        ),
-      );
+  Future<PageEntry> writeInPageNote(
+    PageId id,
+    String note,
+    String words, {
+    List<YourImage> images = const [],
+  }) => _takeOnPage(
+    id,
+    (number) => PageEntry(
+      kind: PageEntryKind.write,
+      at: _clock.now(),
+      id: 'n$number',
+      note: note,
+      words: words.trim(),
+      images: _keptOnPage(id, images),
+    ),
+  );
+
+  /// Keeps [images], your words' on page [id], with its chat's, as the
+  /// server does (S84), and returns their ids, in order.
+  List<String> _keptOnPage(PageId id, List<YourImage> images) =>
+      _keepImages(_pages.firstWhere((each) => each.id == id).chat, images);
 
   /// Each note you resolved from its card's head, by its page, in order.
   final pageNotesResolved = <(PageId, String)>[];
@@ -4582,10 +4632,16 @@ class FakeBackend implements Backend {
 
   /// Edits [note], a note or a write of yours on page [id], as the server
   /// does while it waits to be sent (S136): its view's thread shows it with
-  /// [words]. One that doesn't wait is refused, in the server's words, and
-  /// so is any on a page [pageRefusals] names, once [notedAfter] lets it go.
+  /// [words] and [images], kept with the page's chat's, in place of its
+  /// own. One that doesn't wait is refused, in the server's words, and so
+  /// is any on a page [pageRefusals] names, once [notedAfter] lets it go.
   @override
-  Future<void> editPageNote(PageId id, String note, String words) async {
+  Future<void> editPageNote(
+    PageId id,
+    String note,
+    String words, {
+    List<YourImage> images = const [],
+  }) async {
     pageNotesEdited.add((id, note, words));
     await notedAfter;
     if (pageRefusals[id] case final reason?) throw Refused(reason);
@@ -4606,6 +4662,7 @@ class FakeBackend implements Backend {
           at: _clock.now(),
           edits: note,
           words: words.trim(),
+          images: _keptOnPage(id, images),
         ),
       ),
     );

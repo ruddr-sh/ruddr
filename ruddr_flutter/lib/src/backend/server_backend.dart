@@ -1444,6 +1444,7 @@ final class ServerBackend implements Backend {
     String? element,
     String? address,
     int? pageVersion,
+    List<YourImage> images = const [],
   }) => _taken(
     () => _api.note(
       id.value,
@@ -1454,6 +1455,7 @@ final class ServerBackend implements Backend {
       element: element,
       address: address,
       pageVersion: pageVersion,
+      images: _noteImagesOf(images),
     ),
   );
 
@@ -1483,8 +1485,19 @@ final class ServerBackend implements Backend {
 
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<void> editDecisionNote(DecisionId id, String note, String text) =>
-      _refusedIn(() => _api.editDecisionNote(id.value, note, text));
+  Future<void> editDecisionNote(
+    DecisionId id,
+    String note,
+    String text, {
+    List<YourImage> images = const [],
+  }) => _refusedIn(
+    () => _api.editDecisionNote(
+      id.value,
+      note,
+      text,
+      images: _noteImagesOf(images),
+    ),
+  );
 
   @override
   Future<void> seeDecision(DecisionId id, {int? version}) =>
@@ -1615,6 +1628,7 @@ final class ServerBackend implements Backend {
     required String text,
     required String address,
     required String words,
+    List<YourImage> images = const [],
   }) => _takenOnPage(
     () => _api.notePage(
       id.value,
@@ -1623,13 +1637,25 @@ final class ServerBackend implements Backend {
       text,
       address.isEmpty ? null : address,
       words,
+      images: _noteImagesOf(images),
     ),
   );
 
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<PageEntry> writeInPageNote(PageId id, String note, String words) =>
-      _takenOnPage(() => _api.writePage(id.value, note, words));
+  Future<PageEntry> writeInPageNote(
+    PageId id,
+    String note,
+    String words, {
+    List<YourImage> images = const [],
+  }) => _takenOnPage(
+    () => _api.writePage(id.value, note, words, images: _noteImagesOf(images)),
+  );
+
+  /// [images], your note's on a page or a decision, as the server takes
+  /// them: none for words alone, which go as they did before them (S84).
+  static List<wire.ChatImage>? _noteImagesOf(List<YourImage> images) =>
+      images.isEmpty ? null : wireImagesOf(images);
 
   /// The server's refusal comes as [Refused], in its words.
   @override
@@ -1655,8 +1681,15 @@ final class ServerBackend implements Backend {
 
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<void> editPageNote(PageId id, String note, String words) =>
-      _refusedIn(() => _api.editPageNote(id.value, note, words));
+  Future<void> editPageNote(
+    PageId id,
+    String note,
+    String words, {
+    List<YourImage> images = const [],
+  }) => _refusedIn(
+    () =>
+        _api.editPageNote(id.value, note, words, images: _noteImagesOf(images)),
+  );
 
   @override
   Future<void> seeAgentPage(PageId id, {int? version}) =>

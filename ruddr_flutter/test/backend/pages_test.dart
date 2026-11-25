@@ -6,9 +6,11 @@ import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
 
 import '../support/fake_api.dart';
 import '../support/heard.dart';
+import '../support/images.dart';
 import 'server_backend_test.dart' show backendOver;
 
 /// The decisions page's row as the server lists it: Design pages' page in
@@ -389,6 +391,29 @@ void main() {
       );
     });
 
+    test(
+      'when your words in the note come after its snapshot, carrying a screenshot the server keeps, '
+      'then its view ends its thread with them, naming the screenshot by the id the server keeps it by.',
+      () async {
+        api.pageViews[1]!.last.add(v2Snapshot());
+        await views.next;
+        api.pageViews[1]!.last.add(
+          pageEntryCame(
+            ruleWrite().copyWith(
+              text: 'And on the phone? [image 1]',
+              images: ['20261106T143100.000Z-search-today.png'],
+            ),
+          ),
+        );
+        final view = await views.next;
+
+        expect(view.thread.last.words, 'And on the phone? [image 1]');
+        expect(view.thread.last.images, [
+          '20261106T143100.000Z-search-today.png',
+        ]);
+      },
+    );
+
     test("when the stream's word of v3 comes before your words, "
         'then the next view is for your words, still of v2.', () async {
       api.pageViews[1]!.last
@@ -628,6 +653,93 @@ void main() {
         ['writePage', 1, 'n1', 'And on the phone?'],
       ]);
     });
+
+    test(
+      'when your words in n1 are sent with a screenshot, '
+      'then the server is asked to write them in n1 with the screenshot, by its name and bytes.',
+      () async {
+        final screen = searchScreen();
+
+        await backend.writeInPageNote(
+          const PageId(1),
+          'n1',
+          'And on the phone? [image 1]',
+          images: [YourImage(name: 'search-today.png', bytes: screen)],
+        );
+
+        expect(api.calls, [
+          [
+            'writePage',
+            1,
+            'n1',
+            'And on the phone? [image 1]',
+            [
+              ['search-today.png', screen],
+            ],
+          ],
+        ]);
+      },
+    );
+
+    test(
+      'when your note on the rule is sent with a screenshot, '
+      'then the server is asked to note it with the screenshot, by its name and bytes.',
+      () async {
+        final screen = searchScreen();
+
+        await backend.noteOnPage(
+          const PageId(1),
+          version: 2,
+          path: '#rules > li:nth-child(3)',
+          text: "Try it opens that option in the App tab, at the bar's state.",
+          address: '#d-card',
+          words: 'Like this? [image 1]',
+          images: [YourImage(name: 'search-today.png', bytes: screen)],
+        );
+
+        expect(api.calls, [
+          [
+            'notePage',
+            1,
+            2,
+            '#rules > li:nth-child(3)',
+            "Try it opens that option in the App tab, at the bar's state.",
+            '#d-card',
+            'Like this? [image 1]',
+            [
+              ['search-today.png', screen],
+            ],
+          ],
+        ]);
+      },
+    );
+
+    test(
+      'when your edit of n4 is kept with a screenshot, '
+      'then the server is asked to edit n4 with the screenshot, by its name and bytes.',
+      () async {
+        final screen = searchScreen();
+
+        await backend.editPageNote(
+          const PageId(1),
+          'n4',
+          'It could, as here: [image 1]',
+          images: [YourImage(name: 'search-today.png', bytes: screen)],
+        );
+
+        expect(api.calls, [
+          [
+            'editPageNote',
+            1,
+            'n4',
+            'It could, as here: [image 1]',
+            [
+              ['search-today.png', screen],
+            ],
+          ],
+        ]);
+      },
+    );
 
     test('when your words in n1 are sent, '
         'then their entry is a write in n1, with your words.', () async {

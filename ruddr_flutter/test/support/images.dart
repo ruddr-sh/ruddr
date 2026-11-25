@@ -76,6 +76,15 @@ void waitInComposer(
       .write(chat, had.replaceRange(place, place, marked.mark));
 }
 
+/// Every image the app's message boxes hold, each box's in turn, those
+/// whose markers their words no longer hold too.
+List<YourImage> imagesHeld(WidgetTester tester) => [
+  for (final images in ProviderScope.containerOf(
+    tester.element(find.byType(RuddrApp)),
+  ).read(composerImagesProvider).values)
+    for (final each in images) each.image,
+];
+
 /// Writes [text] where the caret is in the composer that has the keys, as
 /// typing it does, after what it holds.
 Future<void> typeInComposer(WidgetTester tester, String text) =>

@@ -1758,8 +1758,11 @@ class BubbleView extends StatefulWidget {
   /// The chat whose agent's face leads the agent's words as a note.
   final Chat? face;
 
-  /// The chat whose thread it is in, which keeps its images.
-  final ChatId chat;
+  /// The chat whose thread it is in, which keeps its images: null
+  /// while its place doesn't know it yet, as a page's note before its
+  /// page's row comes, when its words show and its images' boxes stand
+  /// empty until it does ([MessageImages.chat]).
+  final ChatId? chat;
 
   /// The id each message of yours was drawn by before it took the place of
   /// one on its way or queued, by its own: its words and its images stay
@@ -1810,50 +1813,19 @@ class _BubbleViewState extends State<BubbleView> {
       height: 1.5,
       color: palette.ink,
     );
-    final paragraphs = [
-      for (final (index, block) in bubble.blocks.indexed)
-        // A message of images alone has no words to draw.
-        if (block is! YourMessage ||
-            block.text.isNotEmpty ||
-            !MessageImages.any(block))
-          _Paragraph(
-            key: ValueKey(widget.drawnAs[block.id] ?? block.id),
-            text: _textOf(block),
-            // As far apart as a block's own paragraphs.
-            gap: index == 0 ? 0 : MessageText.blockGap,
-            // A note has no bubble, yours or the agent's.
-            onPage: !yours || note,
-            images: switch (block) {
-              YourMessage(:final sending, :final images) =>
-                (sending?.images ?? images).length,
-              _ => 0,
-            },
-            joins:
-                widget.arrivals.contains(block.id) &&
-                !_shown.contains(block.id),
-          ),
-    ];
-    _shown.addAll(bubble.blocks.map((block) => block.id));
-    // Your images under your words (the shell page's `.shot`), 6 px under
-    // them.
-    final shots = [
-      for (final block in bubble.blocks)
-        if (block is YourMessage && MessageImages.any(block))
-          Padding(
-            key: ValueKey(('images', widget.drawnAs[block.id] ?? block.id)),
-            padding: EdgeInsets.only(top: paragraphs.isEmpty ? 0 : 6),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              widthFactor: 1,
-              child: MessageImages(chat: widget.chat, message: block),
-            ),
-          ),
-    ];
-    final column = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [...paragraphs, ...shots],
+    final column = MessageWords(
+      chat: widget.chat,
+      blocks: bubble.blocks,
+      // A note has no bubble, yours or the agent's.
+      onPage: !yours || note,
+      drawnAs: widget.drawnAs,
+      joins: {
+        for (final block in bubble.blocks)
+          if (widget.arrivals.contains(block.id) && !_shown.contains(block.id))
+            block.id,
+      },
     );
+    _shown.addAll(bubble.blocks.map((block) => block.id));
     // A note's words take the note's type.
     final words = note
         ? column
@@ -1901,14 +1873,9 @@ class _BubbleViewState extends State<BubbleView> {
               on: queued || sending != null,
               child: KeyedSubtree(
                 key: _drawn,
-                // Ringed while the new thread's card it starts is open.
-                child: ThreadFromRing(
-                  chat: widget.chat,
-                  items: _shown,
-                  corners: yours
-                      ? _yourCorners
-                      : BorderRadius.circular(Radii.control),
-                  child: yours
+                child: _ringed(
+                  yours,
+                  yours
                       ? DecoratedBox(
                           key: frame?.marks,
                           decoration: BoxDecoration(
@@ -1949,6 +1916,18 @@ class _BubbleViewState extends State<BubbleView> {
     );
     return _framed(context, frame, message);
   }
+
+  /// [drawn], the bubble, [yours] or the agent's, ringed while the new
+  /// thread's card it starts is open, in the chat it knows.
+  Widget _ringed(bool yours, Widget drawn) => switch (widget.chat) {
+    final chat? => ThreadFromRing(
+      chat: chat,
+      items: _shown,
+      corners: yours ? _yourCorners : BorderRadius.circular(Radii.control),
+      child: drawn,
+    ),
+    null => drawn,
+  };
 
   /// [message] in its [frame], if any: its whole row, as the page's `.msg`
   /// is, which the pointer hovers on the desktop and a tap marks on the
@@ -2109,6 +2088,84 @@ String _textOf(ThreadItem block) => switch (block) {
   YourMessage(:final text) || AgentMessage(:final text) => text,
   _ => '',
 };
+
+/// What a message's [blocks] say, as your bubble, the agent's words and a
+/// note draw them: each block's words a paragraph, as far apart as a
+/// block's own paragraphs, those [joins] names opening in; then, 6 px under
+/// them, the images yours carried, which [chat] keeps (the shell page's
+/// `.shot`). A message of images alone has no words to draw. Each block is
+/// known by the id [drawnAs] gives it, or its own ([BubbleView.drawnAs]).
+/// Your bubble draws it, and a decision's thread your words in theirs
+/// (AGENTS.md, Code: one core).
+class MessageWords extends StatelessWidget {
+  const MessageWords({
+    super.key,
+    required this.chat,
+    required this.blocks,
+    required this.onPage,
+    this.drawnAs = const {},
+    this.joins = const {},
+  });
+
+  /// The chat that keeps the images: null while it isn't known yet
+  /// ([MessageImages.chat]).
+  final ChatId? chat;
+
+  final List<ThreadItem> blocks;
+
+  /// Whether they are drawn on the page, as the agent's words and a note's
+  /// are, rather than in a bubble ([MessageText.onPage]).
+  final bool onPage;
+
+  final Map<String, String> drawnAs;
+
+  /// The blocks that open in, by their ids.
+  final Set<String> joins;
+
+  @override
+  Widget build(BuildContext context) {
+    final paragraphs = [
+      for (final (index, block) in blocks.indexed)
+        // A message of images alone has no words to draw.
+        if (block is! YourMessage ||
+            block.text.isNotEmpty ||
+            !MessageImages.any(block))
+          _Paragraph(
+            key: ValueKey(drawnAs[block.id] ?? block.id),
+            text: _textOf(block),
+            // As far apart as a block's own paragraphs.
+            gap: index == 0 ? 0 : MessageText.blockGap,
+            onPage: onPage,
+            images: switch (block) {
+              YourMessage(:final sending, :final images) =>
+                (sending?.images ?? images).length,
+              _ => 0,
+            },
+            joins: joins.contains(block.id),
+          ),
+    ];
+    // Your images under your words (the shell page's `.shot`), 6 px under
+    // them.
+    final shots = [
+      for (final block in blocks)
+        if (block is YourMessage && MessageImages.any(block))
+          Padding(
+            key: ValueKey(('images', drawnAs[block.id] ?? block.id)),
+            padding: EdgeInsets.only(top: paragraphs.isEmpty ? 0 : 6),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              widthFactor: 1,
+              child: MessageImages(chat: chat, message: block),
+            ),
+          ),
+    ];
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [...paragraphs, ...shots],
+    );
+  }
+}
 
 /// How a message is drawn ([BubbleView]): in the chat, yours in a bubble
 /// and the agent's on the page; or as a page's note is, in one of the

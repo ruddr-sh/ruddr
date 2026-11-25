@@ -547,6 +547,7 @@ DecisionEntry? decisionEntryOf(wire.DecisionEntry entry) {
     pageVersion: entry.pageVersion,
     version: entry.version,
     text: entry.text,
+    images: List.unmodifiable(entry.images ?? const <String>[]),
     options: List.unmodifiable(entry.options ?? const <String>[]),
     block: entry.block,
     commits: List.unmodifiable(entry.commits ?? const <String>[]),
@@ -664,6 +665,7 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
         ? entry.note ?? entry.id
         : entry.note,
     words: entry.text,
+    images: List.unmodifiable(entry.images ?? const <String>[]),
     version: entry.version,
     path: entry.path,
     text: entry.element,

@@ -490,9 +490,11 @@ abstract interface class Backend {
   /// question from its page keeps the element you clicked in the question's
   /// (S64): the one at [path], whose text was [element], at [address], the
   /// page's state, on [pageVersion], the page's version you saw; a [path]
-  /// goes with its [pageVersion]. Returns its entry, which the decision's
-  /// view gains too, as its chat gains a line for it. One the server
-  /// refuses, as on a pin that version hasn't, is [Refused].
+  /// goes with its [pageVersion]. Its [images], each where its token stands
+  /// in [text], are kept with the decision's chat's (S84), and its agent is
+  /// given each one's path after it. Returns its entry, which the
+  /// decision's view gains too, as its chat gains a line for it. One the
+  /// server refuses, as on a pin that version hasn't, is [Refused].
   Future<DecisionEntry> noteDecision(
     DecisionId id, {
     required int version,
@@ -502,6 +504,7 @@ abstract interface class Backend {
     String? element,
     String? address,
     int? pageVersion,
+    List<YourImage> images = const [],
   });
 
   /// Your answer to decision [id]: [options] of [version], the one you saw,
@@ -530,10 +533,16 @@ abstract interface class Backend {
 
   /// Edits your [note], as `n3`, on decision [id], a page's question, while
   /// it waits to be sent with its page's notes (S136's decisions.edit):
-  /// [text] in place of its words, which its agent gets once it's sent. The
-  /// decision's view shows the note as edited. One the server refuses, as
-  /// one sent meanwhile, is [Refused].
-  Future<void> editDecisionNote(DecisionId id, String note, String text);
+  /// [text] and [images] in place of its own, which its agent gets once
+  /// it's sent; the images it had go. The decision's view shows the note
+  /// as edited. One the server refuses, as one sent meanwhile, is
+  /// [Refused].
+  Future<void> editDecisionNote(
+    DecisionId id,
+    String note,
+    String text, {
+    List<YourImage> images = const [],
+  });
 
   /// Clears decision [id]'s mark for a reply you haven't seen, as the window
   /// does once it shows you the decision, and with [version], the version it
@@ -583,9 +592,11 @@ abstract interface class Backend {
 
   /// Your note [words] on page [id]'s element at [path], whose text was
   /// [text], written on [version] at [address], the page's state (pages.md,
-  /// *S52's rule* 4). Returns its entry, which the page's thread gains too,
-  /// as its chat gains a line for it; the server types it in to the page's
-  /// agent once. One the server refuses is [Refused].
+  /// *S52's rule* 4), with the [images] it carries, each where its token
+  /// stands in [words], kept with the page's chat's (S84). Returns its
+  /// entry, which the page's thread gains too, as its chat gains a line for
+  /// it; the server types it in to the page's agent once, each image's path
+  /// after it. One the server refuses is [Refused].
   Future<PageEntry> noteOnPage(
     PageId id, {
     required int version,
@@ -593,11 +604,18 @@ abstract interface class Backend {
     required String text,
     required String address,
     required String words,
+    List<YourImage> images = const [],
   });
 
-  /// Your [words] in page [id]'s note [note], as `n3`, which open it again
-  /// once resolved. Returns its entry. One the server refuses is [Refused].
-  Future<PageEntry> writeInPageNote(PageId id, String note, String words);
+  /// Your [words] in page [id]'s note [note], as `n3`, with the [images]
+  /// they carry, as [noteOnPage] takes them, which open it again once
+  /// resolved. Returns its entry. One the server refuses is [Refused].
+  Future<PageEntry> writeInPageNote(
+    PageId id,
+    String note,
+    String words, {
+    List<YourImage> images = const [],
+  });
 
   /// Resolves page [id]'s note [note], as `n3`, as you, from its card's
   /// head (L117; S71: only the app speaks for you): the resolve its agent's
@@ -625,10 +643,16 @@ abstract interface class Backend {
   Future<void> deletePageNote(PageId id, String note);
 
   /// Edits your [note], a note or a write as `n3`, on page [id] while it
-  /// waits to be sent (S136's pages.edit): [words] in place of its own,
-  /// which its agent gets once it's sent. The page's thread shows it as
-  /// edited. One the server refuses, as one sent meanwhile, is [Refused].
-  Future<void> editPageNote(PageId id, String note, String words);
+  /// waits to be sent (S136's pages.edit): [words] and [images] in place of
+  /// its own, which its agent gets once it's sent; the images it had go.
+  /// The page's thread shows it as edited. One the server refuses, as one
+  /// sent meanwhile, is [Refused].
+  Future<void> editPageNote(
+    PageId id,
+    String note,
+    String words, {
+    List<YourImage> images = const [],
+  });
 
   /// Clears page [id]'s mark for a reply you haven't seen, and with
   /// [version], Seen's, keeps it as the newest you've seen, never moved

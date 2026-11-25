@@ -31,8 +31,11 @@ final chatImageBytesProvider = FutureProvider.autoDispose
 class MessageImages extends StatelessWidget {
   const MessageImages({super.key, required this.chat, required this.message});
 
-  /// The chat whose message it is, which keeps its images.
-  final ChatId chat;
+  /// The chat whose message it is, which keeps its images: null while
+  /// its place doesn't know it yet, as a page's note before its page's
+  /// row comes, when the boxes of those the server keeps stand empty
+  /// until it does, as until their bytes come.
+  final ChatId? chat;
 
   final YourMessage message;
 
@@ -134,13 +137,16 @@ class _KeptShot extends ConsumerWidget {
     required this.number,
   });
 
-  final ChatId chat;
+  final ChatId? chat;
   final String id;
   final int? number;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => MessageShot(
-    bytes: ref.watch(chatImageBytesProvider((chat, id))).value,
+    bytes: switch (chat) {
+      final chat? => ref.watch(chatImageBytesProvider((chat, id))).value,
+      null => null,
+    },
     label: imageNameOf(id),
     number: number,
   );

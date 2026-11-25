@@ -23,6 +23,7 @@ import '../model/page.dart';
 import '../model/page_changes.dart';
 import '../model/review.dart';
 import '../model/state.dart' show UnitStatus;
+import '../model/thread.dart' show Bubble, YourImage, YourMessage;
 import '../phone/app_bar.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -57,6 +58,7 @@ import '../widgets/whole_pixels.dart';
 import '../widgets/window_shots.dart';
 import '../widgets/zoom.dart';
 import 'composer.dart' show BoxLook, BoxSend, MessageBox;
+import 'composer_images.dart' show keptImagesOf;
 import 'on_its_way.dart' show WaitsFor, readingOf, waitOf;
 import 'decision_seen.dart';
 import 'decision_thread.dart';
@@ -76,6 +78,7 @@ import 'review_state.dart';
 import 'side_panel.dart';
 import 'side_widths.dart';
 import 'thread_landing.dart';
+import 'thread_view.dart' show BubbleLook, BubbleView;
 import 'time.dart';
 import 'warm_chat.dart';
 import 'window_keys.dart' show windowKey, windowKeysWork;
@@ -1274,9 +1277,10 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// at a state the page shows.
   bool _canSend() => _composing && _note != null && _shown != null;
 
-  /// Sends [words], the new note's, which the box took out as it sent,
-  /// and puts it back if this throws, saying why ([_notSent]).
-  Future<void> _send(String words) async {
+  /// Sends [words], the new note's, with the [images] they carry, which the
+  /// box took out as it sent, and puts them back if this throws, saying why
+  /// ([_notSent]).
+  Future<void> _send(String words, List<YourImage> images) async {
     final click = _note;
     final shown = _shown;
     if (!_composing || click == null || shown == null) return;
@@ -1295,6 +1299,7 @@ class _PagePaneState extends ConsumerState<PagePane>
         element: click.text,
         address: click.address,
         pageVersion: shown,
+        images: images,
       );
       if (!mounted) return;
       _sent(PageQuestionShows(question.id));
@@ -1306,6 +1311,7 @@ class _PagePaneState extends ConsumerState<PagePane>
         text: click.text,
         address: click.address,
         words: words.trim(),
+        images: images,
       );
       if (!mounted) return;
       _sent(switch (entry.note) {
@@ -4188,7 +4194,8 @@ class _Dropped extends HookConsumerWidget {
 
 /// A note's field, at its card's foot in the margin, or its thread's in the
 /// sheet (design page 9's `.fld`): the one message box (A70), in a card's
-/// look, your words in it, which open the note again once resolved, kept
+/// look, your words in it, and the images you paste or attach, as a chat's
+/// thread's box takes them, which open the note again once resolved, kept
 /// for the note while the app runs; Enter sends on the desktop. Under it,
 /// why the last didn't go, when it didn't.
 class _NoteField extends HookWidget {
@@ -4228,15 +4235,14 @@ class _NoteField extends HookWidget {
           builder: (context, ref, _) => MessageBox(
             draft: replyDraft(page, note),
             look: BoxLook.card,
-            takesImages: false,
             send: BoxSend.whileWritten,
             growsUp: false,
             hint: open ? 'Reply…' : 'Write here and the note opens again',
-            onSend: (words, _) async {
+            onSend: (words, images) async {
               refusal.value = null;
               await ref
                   .read(backendProvider)
-                  .writeInPageNote(page, note, words.trim());
+                  .writeInPageNote(page, note, words.trim(), images: images);
             },
             onNotSent: (reason) {
               if (context.mounted) refusal.value = reason;
@@ -5668,18 +5674,44 @@ class _CardThread extends HookConsumerWidget {
                 queued: queued(entry) ? queuedLabel(chat) : null,
                 saysQueued: !sharing.contains(entry),
                 onDelete: () => unawaited(_deleteIn(ref, page, entry.id)),
-                // Its words back in the box, in their bubble's place (S136).
+                // Its words back in the box, in their bubble's place, with
+                // its images (S136).
                 edit: switch (entry.id) {
                   final id? => (
                     draft: ('page note edit', page, id),
                     words: entry.words ?? '',
-                    keep: (words) =>
-                        ref.read(backendProvider).editPageNote(page, id, words),
+                    images: switch (row?.chat) {
+                      final chat? => () => keptImagesOf(
+                        ref.read(backendProvider),
+                        chat,
+                        entry.images,
+                      ),
+                      // Never while it waits, which its row says.
+                      null => null,
+                    },
+                    keep: (words, images) => ref
+                        .read(backendProvider)
+                        .editPageNote(page, id, words, images: images),
                     shows: (box) => box,
                   ),
                   null => null,
                 },
-                child: YourNote(children: [MessageText(entry.words ?? '')]),
+                // As a message of yours in a chat's thread is drawn, its
+                // images under its words (S84; AGENTS.md, Code: one core),
+                // read once its row names the chat that keeps them.
+                child: BubbleView(
+                  chat: row?.chat,
+                  bubble: Bubble([
+                    YourMessage(
+                      id: entry.id ?? '',
+                      at: entry.at,
+                      text: entry.words ?? '',
+                      images: entry.images,
+                    ),
+                  ]),
+                  now: now,
+                  look: BubbleLook.note,
+                ),
               ),
               PageEntryKind.reply => AgentNote(
                 chat: chat,
@@ -5748,10 +5780,11 @@ class _CardThread extends HookConsumerWidget {
 /// (design page 9, *A new note*), or, not [boxed], the new note on the
 /// sheet itself, on the phone, its field the one box (L55): what it's on
 /// at which state, and the field, with Send, which says whom the note goes
-/// to, as a locked decision's box does (navigation/p6 A); what the note
-/// goes to, when it goes to a question, and why the last didn't go, when it
-/// didn't. Enter sends on the desktop, as the decision's field does, and
-/// Escape closes it.
+/// to, as a locked decision's box does (navigation/p6 A), which takes the
+/// images you paste or attach, as a chat's does, wherever the note goes;
+/// what the note goes to, when it goes to a question, and why the last
+/// didn't go, when it didn't. Enter sends on the desktop, as the decision's
+/// field does, and Escape closes it.
 class NewNoteCard extends StatelessWidget {
   const NewNoteCard({
     super.key,
@@ -5793,8 +5826,9 @@ class NewNoteCard extends StatelessWidget {
   /// Whether what it holds can go now.
   final bool Function() ready;
 
-  /// Sends the note's words, throwing what didn't go.
-  final Future<void> Function(String words) onSend;
+  /// Sends the note's words, with the images they carry, throwing what
+  /// didn't go.
+  final Future<void> Function(String words, List<YourImage> images) onSend;
 
   /// Says why the last didn't go.
   final void Function(String reason) onNotSent;
@@ -5823,7 +5857,6 @@ class NewNoteCard extends StatelessWidget {
         MessageBox(
           draft: newNoteDraft(page),
           look: BoxLook.card,
-          takesImages: false,
           send: BoxSend.whileWritten,
           growsUp: false,
           focus: focus,
@@ -5832,7 +5865,7 @@ class NewNoteCard extends StatelessWidget {
             null => 'Write a note',
           },
           ready: ready,
-          onSend: (words, _) => onSend(words),
+          onSend: onSend,
           onNotSent: onNotSent,
         ),
         if (meta != null)
