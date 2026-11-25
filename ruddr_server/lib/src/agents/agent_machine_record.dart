@@ -977,7 +977,12 @@ final class AgentRecord {
     }
     if (interruption != null) consider(interruption.id, interrupted);
     if (live.errorSeq case final seq?) {
-      consider(seq, const Stopped(StopWhy.error));
+      // hc's error on the terminal an open interruption came on tells that
+      // same failure, whichever report came first: the interruption, which
+      // knows its cause and its next try, stands for it (L219). An error
+      // with none open, or on a terminal after it, stops it.
+      final same = interruption != null && interruption.id > live.id;
+      consider(seq, same ? interrupted : const Stopped(StopWhy.error));
     }
     for (final it in launches) {
       if (it.terminal == live.address &&

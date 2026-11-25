@@ -1014,6 +1014,72 @@ void main() {
     });
 
     test(
+      'when its turn ends short on a lost connection, and hc then says it is in error, '
+      'then it is Interrupted with that interruption, hc telling the same failure.',
+      () {
+        run.askAll([
+          TurnFailed(
+            't1',
+            interruptionOf(InterruptionCause.connection, run.now),
+          ),
+          const Reported('t1', AgentState.error),
+        ]);
+
+        expect(
+          [run.record.stand, run.record.interruption?.cause],
+          [const Interrupted(), InterruptionCause.connection],
+        );
+      },
+    );
+
+    test(
+      'when hc says it is in error, and its turn then ends short on a lost connection, '
+      'then it is Interrupted with that interruption.',
+      () {
+        run.askAll([
+          const Reported('t1', AgentState.error),
+          TurnFailed(
+            't1',
+            interruptionOf(InterruptionCause.connection, run.now),
+          ),
+        ]);
+
+        expect(
+          [run.record.stand, run.record.interruption?.cause],
+          [const Interrupted(), InterruptionCause.connection],
+        );
+      },
+    );
+
+    test(
+      'when its turn ends short on a lost connection, hc then says it is in error, and its try is asked, '
+      'then the try is taken, typing "Continue where you stopped." into "t1".',
+      () {
+        run.askAll([
+          TurnFailed(
+            't1',
+            interruptionOf(InterruptionCause.connection, run.now),
+          ),
+          const Reported('t1', AgentState.error),
+        ]);
+
+        final asked = run.ask(const NextTry());
+
+        expect(
+          asked,
+          isA<Moved>().having((it) => it.effects, 'effects', [
+            TypeIn(
+              't1',
+              Typing.resumeNote,
+              attempt: run.attempt,
+              ask: run.lastAsk,
+            ),
+          ]),
+        );
+      },
+    );
+
+    test(
       'when you pause it, '
       'then it is Pausing for you, waiting for its turn\'s end.',
       () {

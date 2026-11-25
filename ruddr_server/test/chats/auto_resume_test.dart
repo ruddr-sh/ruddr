@@ -74,6 +74,44 @@ void main() {
     );
 
     group(
+      'Given a Claude agent whose turn ended on a lost connection at 17:00, its transcript read before hc said error,',
+      () {
+        late ResumeWorld world;
+        late ({String agentId, int chatId, String path}) agent;
+
+        setUpAll(() async {
+          world = await ResumeWorld.start(
+            builder,
+            clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
+          );
+          agent = await world.idleAgent('transcript-first');
+          await world.writes(agent.path, [
+            claudeApiError(
+              'e1',
+              'API Error: Connection refused',
+              DateTime.utc(2026, 11, 20, 17),
+              error: 'server_error',
+              apiError: 'connection_failed',
+            ),
+          ]);
+          await until(() => world.interruptionOf(agent.chatId) != null);
+          await world.status(agent.agentId, 'error');
+        });
+
+        test(
+          'when the clock comes to 17:01, '
+          'then "Continue where you stopped." goes into its agent.',
+          () async {
+            world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1));
+            await until(() => world.typedInto(agent.agentId).isNotEmpty);
+
+            expect(world.typedInto(agent.agentId), [resumeNote]);
+          },
+        );
+      },
+    );
+
+    group(
       'Given a Claude agent whose turn ended on a lost connection at 17:00, its next try at 17:01,',
       () {
         late ResumeWorld world;
