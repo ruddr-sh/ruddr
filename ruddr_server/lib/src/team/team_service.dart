@@ -348,9 +348,12 @@ final class TeamService {
       throw _invalid('pipe in the message: agent send $name <<\'MD\' … MD');
     }
     final target = chatReached(caller.chat, name);
+    // Ended: its row's end and pause its record's (S169), whether its
+    // terminal runs hc's word, as the fleet has it (AgentWire's rule).
     final agent = agents.agentOf(target.id!);
-    if (target.pausedAt == null &&
-        (target.endedAt != null || agent == null || !agent.live)) {
+    final row = agents.rowOf(target.id!);
+    if (row?.pausedAt == null &&
+        (row?.endedAt != null || agent == null || !agent.live)) {
       throw AgentException(
         kind: AgentErrorKind.stopped,
         message: '$name has ended',
@@ -402,8 +405,14 @@ final class TeamService {
     }
     final member = _memberNamed(caller.chat.id!, name);
     if (member == null) throw _notFound(name);
+    // Its end its record's (S169); the terminal it stops hc's, as the
+    // fleet has it: a stop stays hc's word (AgentWire's rule).
     final agent = agents.agentOf(member.id!);
-    if (member.endedAt != null || agent == null || !agent.live) return false;
+    if (agents.rowOf(member.id!)?.endedAt != null ||
+        agent == null ||
+        !agent.live) {
+      return false;
+    }
     await agents.stop(agent.id);
     return true;
   }
@@ -500,7 +509,7 @@ final class TeamService {
     final member = _memberNamed(caller.chat.id!, name);
     if (member == null) throw _notFound(name);
     await agents.setRole(member.id!, role, by: Asker.agent);
-    return agents.chat(member.id!)?.takesRole == null
+    return agents.rowOf(member.id!)?.takesRole == null
         ? '$name is in $role already, chat ${member.id}'
         : '$name takes $role at its next idle moment, chat ${member.id}';
   }
@@ -682,7 +691,8 @@ final class TeamService {
         for (final member in _membersOf(
           coordinatorChatId,
         )..sort((a, b) => a.id!.compareTo(b.id!)))
-          if (member.endedAt == null && member.role != null)
+          if (agents.recordOf(member.id!)?.endedAt == null &&
+              member.role != null)
             agentOf(member, name: member.memberName),
       ],
       about: '',
@@ -790,7 +800,9 @@ final class TeamService {
       for (final member in _membersOf(team))
         if (member.memberName == name) member,
     ];
-    return named.where((member) => member.endedAt == null).lastOrNull ??
+    return named
+            .where((member) => agents.recordOf(member.id!)?.endedAt == null)
+            .lastOrNull ??
         named.lastOrNull;
   }
 
@@ -818,7 +830,8 @@ final class TeamService {
   Set<String> _takenIn(int team) => {
     coordinator,
     for (final member in _membersOf(team))
-      if (member.endedAt == null || member.hcAddress == null)
+      if (agents.rowOf(member.id!) case final row
+          when row == null || row.endedAt == null || row.hcAddress == null)
         ?member.memberName,
     ...?_starting[team],
   };
@@ -843,11 +856,15 @@ final class TeamService {
     }
   }
 
+  /// [chat]'s member as `ls` shows it: ended as its record has it (S169),
+  /// or once hc says its terminal exited; else hc's word on it, starting
+  /// before its first.
   TeamMemberView _viewOf(Chat chat, String name) {
     final agent = agents.agentOf(chat.id!);
     final status = agent?.status;
     final String state;
-    if (chat.endedAt != null || (agent != null && !agent.live)) {
+    if (agents.recordOf(chat.id!)?.endedAt != null ||
+        (agent != null && !agent.live)) {
       state = 'ended';
     } else if (status == null) {
       state = 'starting';

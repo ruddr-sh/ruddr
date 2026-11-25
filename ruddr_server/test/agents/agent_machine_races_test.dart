@@ -756,6 +756,32 @@ void main() {
         );
       },
     );
+
+    test(
+      'when you give it the role "reviewer" and "coordinator" after it, '
+      'then only "coordinator" waits.',
+      () {
+        run.askAll([
+          const TakeRole('reviewer'),
+          const TakeRole('coordinator'),
+        ]);
+
+        expect(run.record.pending.role, const RoleChoice('coordinator'));
+      },
+    );
+
+    test(
+      'when you give it the role "coordinator" and then the role it has, '
+      'then no role waits.',
+      () {
+        run.askAll([
+          const TakeRole('coordinator'),
+          const TakeRole(null, hasIt: true),
+        ]);
+
+        expect(run.record.pending.role, isNull);
+      },
+    );
   });
 
   group(
@@ -848,6 +874,21 @@ void main() {
           expect(
             [(asked as Refused).kind, run.phase],
             [Refusal.stale, AgentPhase.moving],
+          );
+        },
+      );
+
+      test(
+        'when the server restarts with hc running nothing of it, and an outcome of the earlier attempt comes, '
+        'then it is refused as stale, and its move goes on as it was.',
+        () {
+          run.restart(const []);
+          final mark = run.effects.length;
+          final asked = run.ask(LaunchRefused(first - 1, 'too late'));
+
+          expect(
+            [(asked as Refused).kind, run.phase, run.effects.sublist(mark)],
+            [Refusal.stale, AgentPhase.moving, isEmpty],
           );
         },
       );

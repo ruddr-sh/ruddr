@@ -3782,12 +3782,16 @@ final class ReviewService {
     return null;
   }
 
-  /// Whether [chat] rests: paused, ended, archived or deleted.
-  static bool _rests(Chat chat) =>
-      chat.pausedAt != null ||
-      chat.endedAt != null ||
-      chat.archivedAt != null ||
-      chat.deletedAt != null;
+  /// Whether [chat] rests: paused, ended or archived, as its record has
+  /// it (S169), or deleted.
+  bool _rests(Chat chat) {
+    final row = _decisions.agents?.rowOf(chat.id!);
+    return chat.deletedAt != null ||
+        (row != null &&
+            (row.pausedAt != null ||
+                row.endedAt != null ||
+                row.archivedAt != null));
+  }
 
   /// [chat] moved: as it comes to rest, each language server only its
   /// reviews held stops at once (S161; review.md: pausing the chat gives

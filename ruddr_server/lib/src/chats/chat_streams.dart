@@ -199,7 +199,7 @@ final class ChatStreams {
   /// brings that failure and ends.
   Stream<ChatEvent> watch(int chatId) {
     if (!agents.isLoaded) return _onceLoaded(() => watch(chatId));
-    final chat = _chat(chatId);
+    _chat(chatId);
     final subscriptions = <StreamSubscription<Object?>>[];
     ChatTail? tail;
     HistoryFollow? expiry;
@@ -267,7 +267,10 @@ final class ChatStreams {
           await expiry?.close();
           return;
         }
-        final agentId = agents.agentOf(chatId)?.id ?? chat.hcAddress;
+        // hc's terminal of the chat, as its tail follows it; else the one
+        // its record ran last once it ended (S169).
+        final agentId =
+            agents.agentOf(chatId)?.id ?? agents.rowOf(chatId)?.hcAddress;
         final view = agents.agents[agentId];
         AgentStatusView? lastStatus = view?.status;
         var shown = {

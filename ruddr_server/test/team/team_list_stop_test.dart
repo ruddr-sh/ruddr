@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -190,6 +192,74 @@ void main() {
           },
         );
       });
+
+      group(
+        'whose Start fresh holds the removal of its old terminal, which exited, while its replacement is live,',
+        () {
+          late Completer<void> removeOld;
+          late Future<Object?> fresh;
+          late String replacement;
+
+          setUp(() async {
+            world.terminals.label(implementer.agent.id, {
+              'ruddr.session': 'first-session',
+            });
+            await readyIn(world, implementer);
+            await world.agents.until(
+              implementer.chatId,
+              (record) =>
+                  record.hasSession && record.liveTerminal?.firstStatus == true,
+            );
+            removeOld = Completer<void>();
+            final handler = world.core.onCall;
+            world.core.onCall = (method, params) async {
+              if (method == 'terminal.rm' &&
+                  params['terminal'] == implementer.agent.id) {
+                await removeOld.future;
+              }
+              return handler(method, params);
+            };
+            fresh = failureOf(
+              () => world.agents.startFresh(implementer.chatId),
+            );
+            addTearDown(() async {
+              if (!removeOld.isCompleted) removeOld.complete();
+              await untilDone(fresh, 'Start fresh to finish');
+            });
+            final record = await world.agents
+                .until(implementer.chatId, (record) {
+                  final live = record.liveTerminal;
+                  return live != null && live.address != implementer.agent.id;
+                })
+                .timeout(hangAfter);
+            replacement = record!.liveTerminal!.address;
+          });
+
+          test(
+            'when the coordinator stops it, '
+            'then it ends nothing and says it had ended, hc\'s exited terminal its agent still.',
+            () async {
+              final stopped = await world.team.stop(
+                coordinator.token,
+                'implementer',
+              );
+
+              expect(
+                [
+                  stopped,
+                  [
+                    for (final (method, params) in world.core.calls)
+                      if (method == 'terminal.kill' &&
+                          params['terminal'] == replacement)
+                        method,
+                  ],
+                ],
+                [false, isEmpty],
+              );
+            },
+          );
+        },
+      );
 
       test(
         'when the implementer stops its coordinator, '

@@ -774,6 +774,14 @@ final class AgentService {
   /// Chat [chatId]'s record as it stands, or null for none.
   m.AgentRecord? recordOf(int chatId) => _moves.recordOf(chatId);
 
+  /// Chat [chatId]'s state columns as its record gives them, its
+  /// projection ([m.AgentMachine.rowOf]): what a reader reads of them
+  /// (S169), as the row's own columns go (S170). Null for none.
+  m.AgentColumns? rowOf(int chatId) => switch (_moves.recordOf(chatId)) {
+    final record? => m.AgentMachine.rowOf(record),
+    null => null,
+  };
+
   /// Chat [chatId]'s state as the wire carries it, from its record alone,
   /// or null for none.
   m.AgentWire? wireOf(int chatId) => switch (_moves.recordOf(chatId)) {

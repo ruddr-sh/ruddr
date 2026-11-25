@@ -2734,10 +2734,13 @@ final class Units implements OwedLines, TeamUnits {
 
   /// Whether member chat [chatId]'s agent rests: its transcript marked its
   /// turn's end after all the server typed, and nothing waits on it
-  /// ([Compactor.settled], SPEC §22), so hc saying idle within a turn isn't
-  /// rest; else, with no compactor, it takes typing.
-  bool _rests(int chatId) =>
-      compactor?.settled(chatId) ?? agents.takesTyping(chatId);
+  /// ([Compactor.settledIn], SPEC §22), so hc saying idle within a turn
+  /// isn't rest: its record's one reading of rest (S169), a compactor or
+  /// none.
+  bool _rests(int chatId) => switch (agents.recordOf(chatId)) {
+    final record? => Compactor.settledIn(record),
+    null => false,
+  };
 
   /// Hands member chat [chatId] its next unit if it has none in hand and
   /// rests.

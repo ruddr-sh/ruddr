@@ -181,12 +181,12 @@ final class Relaunches {
     }
   }
 
-  /// A member back from its relaunch, its mark gone as its row says, lets
-  /// its coordinator go. Looked at once the change is told, not within it.
-  /// A deleted chat has nothing left to relaunch (S161).
+  /// A member back from its relaunch, its mark gone as its record has it
+  /// (S169), lets its coordinator go. Looked at once the change is told,
+  /// not within it. A deleted chat has nothing left to relaunch (S161).
   void _onChat(ChatChange change) {
     final chat = change.chat;
-    if (change.gone || chat.relaunching) return;
+    if (change.gone || _relaunching(chat.id!)) return;
     if (chat.coordinatorChatId case final coordinator?) {
       scheduleMicrotask(() => unawaited(_consider(coordinator)));
     }
@@ -216,7 +216,7 @@ final class Relaunches {
   /// (S125) starts fresh then instead ([_startFresh]), its wait logged
   /// once.
   Future<void> _consider(int chatId) async {
-    if (agents.chat(chatId)?.inPauseAll ?? false) return;
+    if (agents.rowOf(chatId)?.inPauseAll ?? false) return;
     if (agents.recordOf(chatId)?.choices.relaunch != null) return;
     final fresh = agents.waitsForFresh(chatId);
     if (!fresh) _toldWaiting.remove(chatId);
@@ -293,6 +293,10 @@ final class Relaunches {
   bool _membersAway(int chatId) => agents.chats.values.any(
     (chat) =>
         chat.coordinatorChatId == chatId &&
-        (chat.relaunching || agents.behind(chat.id!)),
+        (_relaunching(chat.id!) || agents.behind(chat.id!)),
   );
+
+  /// Whether chat [chatId]'s agent is coming back from its relaunch, its
+  /// mark in, as its record has it (S169).
+  bool _relaunching(int chatId) => agents.rowOf(chatId)?.relaunching ?? false;
 }
