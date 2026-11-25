@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
@@ -14,9 +15,18 @@ import 'wire_fixtures.dart';
 const retryFix = ChatId(1);
 
 /// Starts the app over [api], which lists Retry fix and Search, and opens
-/// Retry fix.
-Future<void> openRetryFix(WidgetTester tester, FakeApi api) async {
-  await pumpApp(tester, backend: ServerBackend(api));
+/// Retry fix, the app and its backend telling the time by [clock] when
+/// given.
+Future<void> openRetryFix(
+  WidgetTester tester,
+  FakeApi api, {
+  Clock? clock,
+}) async {
+  await pumpApp(
+    tester,
+    backend: ServerBackend(api, clock: clock),
+    clock: clock,
+  );
   api.lists.last.add(
     wire.ChatListEvent(
       kind: wire.ChatListEventKind.snapshot,

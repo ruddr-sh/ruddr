@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show Color;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
@@ -38,7 +39,8 @@ import 'wire.dart';
 /// start over from the server's snapshot and `resync`, after which a chat
 /// reads its newest page again (SPEC §12.4).
 final class ServerBackend implements Backend {
-  ServerBackend(this._api, {this.wait = backoff});
+  ServerBackend(this._api, {this.wait = backoff, Clock? clock})
+    : _clock = clock ?? const Clock();
 
   /// The backend over the server at [uri].
   ServerBackend.at(Uri uri) : this(ClientApi.at(uri));
@@ -47,6 +49,19 @@ final class ServerBackend implements Backend {
 
   /// How long it waits before it opens a dropped stream again.
   final Duration Function(int attempt) wait;
+
+  /// This device's clock, which tells when you saw a chat here ([seeChat]).
+  final Clock _clock;
+
+  /// When this device last told the server you saw each chat, by id
+  /// (L223): a chat's row takes it as the call goes, so that leaving a
+  /// chat never reads the seenAt from when you opened it until the
+  /// server's echo comes. The later of it and the seenAt the server's row
+  /// says stands, as one from another device, or the echo itself.
+  final _seenHere = <int, DateTime>{};
+
+  /// Tells the rail's rows which chat you just saw here.
+  final _seenChanged = StreamController<int>.broadcast(sync: true);
 
   @override
   final reach = Reach();
@@ -165,12 +180,12 @@ final class ServerBackend implements Backend {
             ..clear()
             ..addAll({
               for (final row in event.rows ?? const <wire.ChatListRow>[])
-                row.chatId: row,
+                row.chatId: _seenIn(row),
             });
         case wire.ChatListEventKind.added || wire.ChatListEventKind.changed:
           final row = event.row;
           if (row == null) return;
-          rows[row.chatId] = row;
+          rows[row.chatId] = _seenIn(row);
         case wire.ChatListEventKind.removed:
           rows.remove(event.chatId);
         case wire.ChatListEventKind.unknown:
@@ -194,8 +209,17 @@ final class ServerBackend implements Backend {
     }, onError: listener.addError);
     final screens = _screensChanged.stream.listen((_) => list());
     final projects = _projectsChanged.stream.listen((_) => list());
+    final seens = _seenChanged.stream.listen((chat) {
+      final row = rows[chat];
+      if (row == null) return;
+      final seen = _seenIn(row);
+      if (identical(seen, row)) return;
+      rows[chat] = _rows[chat] = seen;
+      list();
+    });
     _follow();
     listener.onCancel = () async {
+      await seens.cancel();
       await projects.cancel();
       await screens.cancel();
       await changes.cancel();
@@ -1505,8 +1529,23 @@ final class ServerBackend implements Backend {
   Future<void> seeDecision(DecisionId id, {int? version}) =>
       _api.seen(id.value, version: version);
 
+  /// Its row takes the time at once, on this device ([_seenHere]), and the
+  /// server's echo agrees with it.
   @override
-  Future<void> seeChat(ChatId id) => _api.seenChat(id.value);
+  Future<void> seeChat(ChatId id) {
+    _seenHere[id.value] = _clock.now();
+    _seenChanged.add(id.value);
+    return _api.seenChat(id.value);
+  }
+
+  /// [row] with the later of its seenAt and when you last saw its chat
+  /// here, the same row when its own is the later.
+  wire.ChatListRow _seenIn(wire.ChatListRow row) {
+    final here = _seenHere[row.chatId];
+    if (here == null) return row;
+    if (row.seenAt case final there? when !there.isBefore(here)) return row;
+    return row.copyWith(seenAt: here);
+  }
 
   @override
   Stream<List<AgentPage>> watchAgentPages() => Stream.multi((listener) {

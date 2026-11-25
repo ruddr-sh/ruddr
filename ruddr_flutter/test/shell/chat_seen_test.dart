@@ -2,6 +2,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
@@ -12,12 +13,16 @@ import 'package:ruddr_flutter/src/widgets/avatar.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
+import '../phone/threads_test.dart' show pressBack;
 import '../support/decision_fixtures.dart';
+import '../support/fake_api.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/phone_decision.dart';
+import '../support/retry_fix.dart';
 import '../support/thread_fixtures.dart';
+import '../support/wire_fixtures.dart';
 import 'chat_avatar_test.dart' show avatarOf;
 import 'needs_you_test.dart' show needsShown;
 
@@ -62,6 +67,24 @@ final tagAllow = Approval(
 /// The line Design pages' row says while A context with no window has
 /// news.
 const contextLine = 'Thread · A context with no window: coordinator replied';
+
+/// Lets the server tell Retry fix's row changed, its agent having answered
+/// a message of yours at [answeredAt], and seen at [seenAt] when given.
+Future<void> tellRetryFix(
+  WidgetTester tester,
+  FakeApi api, {
+  required DateTime answeredAt,
+  DateTime? seenAt,
+}) async {
+  api.send(
+    wire.ChatListEvent(
+      kind: wire.ChatListEventKind.changed,
+      row: retryFixRow().copyWith(answeredAt: answeredAt, seenAt: seenAt),
+    ),
+  );
+  await deliver(tester);
+  await settle(tester);
+}
 
 void main() {
   group('Given Brief open in the desktop window, which has the focus,', () {
@@ -575,4 +598,98 @@ void main() {
 
     expect(avatarOf(tester, 'Search · Larch').mark, AvatarMark.stop);
   });
+
+  // Leaving a chat never flashes its dot (L223): its row takes the time
+  // you saw it as the app tells the server, before the server's echo,
+  // which the fake server here never sends.
+  group(
+    'Given Retry fix open in the desktop window at 14:00, over a server that holds back its echo of each seen,',
+    () {
+      late FakeApi api;
+      late DateTime now;
+
+      setUp(() {
+        api = FakeApi();
+        now = DateTime(2026, 11, 6, 14);
+      });
+
+      Future<void> openAt14(WidgetTester tester) async {
+        setDesktopDrawingSize(tester);
+        await openRetryFix(tester, api, clock: Clock(() => now));
+      }
+
+      testWidgets(
+        'when its agent answers a message of yours at 14:01 while it shows, and you open Search at 14:02, '
+        "then Retry fix's avatar carries no dot.",
+        (tester) async {
+          await openAt14(tester);
+
+          now = DateTime(2026, 11, 6, 14, 1);
+          await tellRetryFix(tester, api, answeredAt: now);
+          now = DateTime(2026, 11, 6, 14, 2);
+          await showChat(tester, const ChatId(2));
+          await settle(tester);
+
+          expect(avatarOf(tester, 'Retry fix · pebble_sync').mark, isNull);
+        },
+      );
+
+      testWidgets(
+        'when you open Search at 14:02, and Retry fix\'s agent answers a message of yours at 14:03, '
+        "then Retry fix's avatar carries the dot of what needs you.",
+        (tester) async {
+          await openAt14(tester);
+
+          now = DateTime(2026, 11, 6, 14, 2);
+          await showChat(tester, const ChatId(2));
+          now = DateTime(2026, 11, 6, 14, 3);
+          await tellRetryFix(tester, api, answeredAt: now);
+
+          expect(
+            avatarOf(tester, 'Retry fix · pebble_sync').mark,
+            AvatarMark.need,
+          );
+        },
+      );
+
+      testWidgets(
+        'when you open Search at 14:02, and the server tells Retry fix seen at 14:05 on another device, its agent having answered a message of yours at 14:04, '
+        "then Retry fix's avatar carries no dot.",
+        (tester) async {
+          await openAt14(tester);
+
+          now = DateTime(2026, 11, 6, 14, 2);
+          await showChat(tester, const ChatId(2));
+          now = DateTime(2026, 11, 6, 14, 5);
+          await tellRetryFix(
+            tester,
+            api,
+            answeredAt: DateTime(2026, 11, 6, 14, 4),
+            seenAt: now,
+          );
+
+          expect(avatarOf(tester, 'Retry fix · pebble_sync').mark, isNull);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Retry fix open on the phone at 14:00, over a server that holds back its echo of each seen, '
+    'when its agent answers a message of yours at 14:01 while it shows, and you go Back to the list at 14:02, '
+    "then Retry fix's avatar carries no dot.",
+    (tester) async {
+      var now = DateTime(2026, 11, 6, 14);
+      final api = FakeApi();
+      setPhoneDrawingSize(tester);
+      await openRetryFix(tester, api, clock: Clock(() => now));
+
+      now = DateTime(2026, 11, 6, 14, 1);
+      await tellRetryFix(tester, api, answeredAt: now);
+      now = DateTime(2026, 11, 6, 14, 2);
+      await pressBack(tester);
+
+      expect(avatarOf(tester, 'Retry fix · pebble_sync').mark, isNull);
+    },
+  );
 }
