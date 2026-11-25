@@ -341,6 +341,7 @@ void main() {
             'usage_limit',
             'capacity',
             'limit_question',
+            'subscriptions',
           ])
             check: 'none in this copy: $check',
         };

@@ -9,3 +9,6 @@ fields:
   ### How many resets Codex's account holds, as its last read said; null
   ### for Claude, or before Codex's account was read.
   resetsLeft: int?
+  ### Its subscriptions (S203), Main's first: Claude's, each with its own
+  ### windows; null for an agent that takes none, as Codex.
+  subscriptions: List<ProviderSubscription>?

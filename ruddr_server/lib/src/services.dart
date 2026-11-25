@@ -18,6 +18,7 @@ import 'chats/picks.dart';
 import 'decisions/decision_service.dart';
 import 'machine/disk_service.dart';
 import 'machine/machine_service.dart';
+import 'machine/subscriptions.dart';
 import 'projects/project_renames.dart';
 import 'projects/project_service.dart';
 import 'roles/roles.dart';
@@ -274,6 +275,16 @@ abstract final class RuddrServices {
       _wakes ?? (throw StateError('the wakes are not set up'));
 
   static set wakes(Wakes? wakes) => _wakes = wakes;
+
+  static Subscriptions? _subscriptions;
+
+  /// Claude's subscriptions besides Main (S203). Throws [StateError]
+  /// before `run` set them up.
+  static Subscriptions get subscriptions =>
+      _subscriptions ?? (throw StateError('the subscriptions are not kept'));
+
+  static set subscriptions(Subscriptions? subscriptions) =>
+      _subscriptions = subscriptions;
 
   static MachineService? _machine;
 

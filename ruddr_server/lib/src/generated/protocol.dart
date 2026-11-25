@@ -152,6 +152,7 @@ import 'files/files_tree_event.dart' as _ifv2531e;
 import 'files/files_tree_event_kind.dart' as _imzs5doi;
 import 'files/files_worktree.dart' as _iqjan5kk;
 import 'files/files_worktree_kind.dart' as _iebu9ehu;
+import 'machine/claude_subscription.dart' as _irm063l2;
 import 'machine/disk_event.dart' as _i8yxadr1;
 import 'machine/disk_event_kind.dart' as _i06nsdye;
 import 'machine/disk_part.dart' as _ihkb8kzr;
@@ -168,6 +169,7 @@ import 'machine/machine_part.dart' as _injglmo5;
 import 'machine/machine_part_kind.dart' as _izts1xe1;
 import 'machine/project_disk.dart' as _i6czu3bj;
 import 'machine/provider_reading.dart' as _inj1xnrb;
+import 'machine/provider_subscription.dart' as _i1vr4tis;
 import 'machine/usage_window.dart' as _i8oxjd3o;
 import 'machine/usage_window_kind.dart' as _ipmz32v8;
 import 'machine/worktree_disk.dart' as _izod2o0p;
@@ -397,6 +399,7 @@ export 'files/files_tree_event.dart';
 export 'files/files_tree_event_kind.dart';
 export 'files/files_worktree.dart';
 export 'files/files_worktree_kind.dart';
+export 'machine/claude_subscription.dart';
 export 'machine/disk_event.dart';
 export 'machine/disk_event_kind.dart';
 export 'machine/disk_part.dart';
@@ -413,6 +416,7 @@ export 'machine/machine_part.dart';
 export 'machine/machine_part_kind.dart';
 export 'machine/project_disk.dart';
 export 'machine/provider_reading.dart';
+export 'machine/provider_subscription.dart';
 export 'machine/usage_window.dart';
 export 'machine/usage_window_kind.dart';
 export 'machine/worktree_disk.dart';
@@ -656,6 +660,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_imzs5doi.FilesTreeEventKind>,
           _is.getType<_iqjan5kk.FilesWorktree>,
           _is.getType<_iebu9ehu.FilesWorktreeKind>,
+          _is.getType<_irm063l2.ClaudeSubscription>,
           _is.getType<_i8yxadr1.DiskEvent>,
           _is.getType<_i06nsdye.DiskEventKind>,
           _is.getType<_ihkb8kzr.DiskPart>,
@@ -672,6 +677,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_izts1xe1.MachinePartKind>,
           _is.getType<_i6czu3bj.ProjectDisk>,
           _is.getType<_inj1xnrb.ProviderReading>,
+          _is.getType<_i1vr4tis.ProviderSubscription>,
           _is.getType<_i8oxjd3o.UsageWindow>,
           _is.getType<_ipmz32v8.UsageWindowKind>,
           _is.getType<_izod2o0p.WorktreeDisk>,
@@ -901,6 +907,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_imzs5doi.FilesTreeEventKind?>,
           _is.getType<_iqjan5kk.FilesWorktree?>,
           _is.getType<_iebu9ehu.FilesWorktreeKind?>,
+          _is.getType<_irm063l2.ClaudeSubscription?>,
           _is.getType<_i8yxadr1.DiskEvent?>,
           _is.getType<_i06nsdye.DiskEventKind?>,
           _is.getType<_ihkb8kzr.DiskPart?>,
@@ -917,6 +924,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_izts1xe1.MachinePartKind?>,
           _is.getType<_i6czu3bj.ProjectDisk?>,
           _is.getType<_inj1xnrb.ProviderReading?>,
+          _is.getType<_i1vr4tis.ProviderSubscription?>,
           _is.getType<_i8oxjd3o.UsageWindow?>,
           _is.getType<_ipmz32v8.UsageWindowKind?>,
           _is.getType<_izod2o0p.WorktreeDisk?>,
@@ -1104,6 +1112,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ihkb8kzr.DiskPart>>,
           _is.getType<List<_ihkb8kzr.DiskPart>?>,
           _is.getType<List<_izod2o0p.WorktreeDisk>>,
+          _is.getType<List<_i1vr4tis.ProviderSubscription>>,
+          _is.getType<List<_i1vr4tis.ProviderSubscription>?>,
           _is.getType<List<_ig0e5iww.Page>>,
           _is.getType<List<_ig0e5iww.Page>?>,
           _is.getType<List<_i9jqdasl.PageEntry>?>,
@@ -1275,6 +1285,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'FilesTreeEventKind',
           'FilesWorktree',
           'FilesWorktreeKind',
+          'ClaudeSubscription',
           'DiskEvent',
           'DiskEventKind',
           'DiskPart',
@@ -1291,6 +1302,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'MachinePartKind',
           'ProjectDisk',
           'ProviderReading',
+          'ProviderSubscription',
           'UsageWindow',
           'UsageWindowKind',
           'WorktreeDisk',
@@ -1940,6 +1952,12 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: true,
           dartType: 'String?',
         ),
+        _isp.ColumnDefinition(
+          name: 'subscriptionId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
       ],
       foreignKeys: [
         _isp.ForeignKeyDefinition(
@@ -2379,6 +2397,54 @@ class Protocol extends _is.DatabaseSerializationManager
           isPrimary: false,
         ),
       ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'claude_subscription',
+      dartName: 'ClaudeSubscription',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'name',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'token',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'addedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'tokenEndsAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'removedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [],
       managed: true,
     ),
     _isp.TableDefinition(
@@ -5224,6 +5290,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iebu9ehu.FilesWorktreeKind) {
       return _iebu9ehu.FilesWorktreeKind.fromJson(data) as T;
     }
+    if (t == _irm063l2.ClaudeSubscription) {
+      return _irm063l2.ClaudeSubscription.fromJson(data) as T;
+    }
     if (t == _i8yxadr1.DiskEvent) {
       return _i8yxadr1.DiskEvent.fromJson(data) as T;
     }
@@ -5271,6 +5340,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _inj1xnrb.ProviderReading) {
       return _inj1xnrb.ProviderReading.fromJson(data) as T;
+    }
+    if (t == _i1vr4tis.ProviderSubscription) {
+      return _i1vr4tis.ProviderSubscription.fromJson(data) as T;
     }
     if (t == _i8oxjd3o.UsageWindow) {
       return _i8oxjd3o.UsageWindow.fromJson(data) as T;
@@ -6005,6 +6077,10 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _iebu9ehu.FilesWorktreeKind.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_irm063l2.ClaudeSubscription?>()) {
+      return (data != null ? _irm063l2.ClaudeSubscription.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_i8yxadr1.DiskEvent?>()) {
       return (data != null ? _i8yxadr1.DiskEvent.fromJson(data) : null) as T;
     }
@@ -6057,6 +6133,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_inj1xnrb.ProviderReading?>()) {
       return (data != null ? _inj1xnrb.ProviderReading.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i1vr4tis.ProviderSubscription?>()) {
+      return (data != null
+              ? _i1vr4tis.ProviderSubscription.fromJson(data)
+              : null)
           as T;
     }
     if (t == _is.getType<_i8oxjd3o.UsageWindow?>()) {
@@ -6887,6 +6969,20 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i1vr4tis.ProviderSubscription>) {
+      return (data as List)
+              .map((e) => deserialize<_i1vr4tis.ProviderSubscription>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i1vr4tis.ProviderSubscription>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i1vr4tis.ProviderSubscription>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_ig0e5iww.Page>) {
       return (data as List).map((e) => deserialize<_ig0e5iww.Page>(e)).toList()
           as T;
@@ -7416,6 +7512,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _imzs5doi.FilesTreeEventKind => 'FilesTreeEventKind',
       _iqjan5kk.FilesWorktree => 'FilesWorktree',
       _iebu9ehu.FilesWorktreeKind => 'FilesWorktreeKind',
+      _irm063l2.ClaudeSubscription => 'ClaudeSubscription',
       _i8yxadr1.DiskEvent => 'DiskEvent',
       _i06nsdye.DiskEventKind => 'DiskEventKind',
       _ihkb8kzr.DiskPart => 'DiskPart',
@@ -7432,6 +7529,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _izts1xe1.MachinePartKind => 'MachinePartKind',
       _i6czu3bj.ProjectDisk => 'ProjectDisk',
       _inj1xnrb.ProviderReading => 'ProviderReading',
+      _i1vr4tis.ProviderSubscription => 'ProviderSubscription',
       _i8oxjd3o.UsageWindow => 'UsageWindow',
       _ipmz32v8.UsageWindowKind => 'UsageWindowKind',
       _izod2o0p.WorktreeDisk => 'WorktreeDisk',
@@ -7779,6 +7877,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'FilesWorktree';
       case _iebu9ehu.FilesWorktreeKind():
         return 'FilesWorktreeKind';
+      case _irm063l2.ClaudeSubscription():
+        return 'ClaudeSubscription';
       case _i8yxadr1.DiskEvent():
         return 'DiskEvent';
       case _i06nsdye.DiskEventKind():
@@ -7811,6 +7911,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ProjectDisk';
       case _inj1xnrb.ProviderReading():
         return 'ProviderReading';
+      case _i1vr4tis.ProviderSubscription():
+        return 'ProviderSubscription';
       case _i8oxjd3o.UsageWindow():
         return 'UsageWindow';
       case _ipmz32v8.UsageWindowKind():
@@ -8387,6 +8489,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'FilesWorktreeKind') {
       return deserialize<_iebu9ehu.FilesWorktreeKind>(data['data']);
     }
+    if (dataClassName == 'ClaudeSubscription') {
+      return deserialize<_irm063l2.ClaudeSubscription>(data['data']);
+    }
     if (dataClassName == 'DiskEvent') {
       return deserialize<_i8yxadr1.DiskEvent>(data['data']);
     }
@@ -8434,6 +8539,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ProviderReading') {
       return deserialize<_inj1xnrb.ProviderReading>(data['data']);
+    }
+    if (dataClassName == 'ProviderSubscription') {
+      return deserialize<_i1vr4tis.ProviderSubscription>(data['data']);
     }
     if (dataClassName == 'UsageWindow') {
       return deserialize<_i8oxjd3o.UsageWindow>(data['data']);
@@ -8854,6 +8962,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _iyntk669.Compaction.t;
       case _ismbzuvx.Decision:
         return _ismbzuvx.Decision.t;
+      case _irm063l2.ClaudeSubscription:
+        return _irm063l2.ClaudeSubscription.t;
       case _ig0e5iww.Page:
         return _ig0e5iww.Page.t;
       case _ixninb5k.PagesStyleChoice:

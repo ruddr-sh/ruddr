@@ -1,0 +1,491 @@
+import 'dart:io';
+
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:test/test.dart';
+
+import '../chats/support/pause_world.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import '../machine/support/given_accounts.dart';
+import '../machine/support/machine_world.dart';
+import '../machine/support/subscriptions.dart';
+import '../transcripts/support/fixtures.dart' show scratchFolder;
+
+/// A credential per process (S203; subscriptions.md, One setup): a chat on
+/// a subscription other than Main launches with its token, which its
+/// launch's shell reads from a file of the server's own and removes, so
+/// it's never in the command line or hc's records; one on Main launches
+/// as before. A new chat starts on Main while it has room, then on the next
+/// with room, and a resume keeps the chat's.
+void main() {
+  const token = 'sk-ant-oat01-second-made-up';
+
+  withServerpod(
+    'Chats on Claude\'s subscriptions',
+    (builder, _) {
+      /// The `terminal.run`s [world]'s hc was asked for chat [chatId], as
+      /// given: argv, environment and labels.
+      List<Map<String, Object?>> runsFor(PauseWorld world, int chatId) => [
+        for (final (method, params) in world.core.calls)
+          if (method == 'terminal.run' &&
+              (params['labels'] as Map?)?['ruddr.chat'] == '$chatId')
+            params,
+      ];
+
+      /// The file a launch's shell reads its token from: the word after the
+      /// shell's own.
+      String fileOf(Map<String, Object?> run) =>
+          (run['argv']! as List)[LaunchRecipe.credentialShell.length] as String;
+
+      group(
+        'Given Second kept, its token made up, and new chats starting on it,',
+        () {
+          late PauseWorld world;
+          late int second;
+          late String credentials;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(builder);
+            second = (await subscriptions.add('Second', token)).id!;
+            credentials = '${(await scratchFolder()).path}/credentials';
+            world = await PauseWorld.start(
+              builder,
+              subscriptions: subscriptions,
+              credentials: credentials,
+              startsOn: () async => second,
+            );
+          });
+
+          group('when a Claude chat launches,', () {
+            late AgentView launched;
+            late Map<String, Object?> run;
+
+            setUp(() async {
+              launched = await world.launch();
+              run = runsFor(world, launched.chatId).single;
+            });
+
+            test('then its chat runs on Second.', () {
+              expect(world.chatOf(launched.chatId).subscriptionId, second);
+            });
+
+            test(
+              'then hc runs Claude through the shell that reads its token from a file, the token alone in it.',
+              () {
+                expect(
+                  [
+                    (run['argv']! as List).take(
+                      LaunchRecipe.credentialShell.length,
+                    ),
+                    File(fileOf(run)).readAsStringSync(),
+                  ],
+                  [LaunchRecipe.credentialShell, token],
+                );
+              },
+            );
+
+            test(
+              'then the token\'s file is in the server\'s folder, readable by you alone.',
+              () {
+                final file = File(fileOf(run));
+
+                expect(
+                  [file.parent.path, file.statSync().modeString()],
+                  [credentials, 'rw-------'],
+                );
+              },
+            );
+
+            test(
+              'then neither the command line, the environment nor the labels hc was given hold the token.',
+              () {
+                expect('$run', isNot(contains(token)));
+              },
+            );
+
+            test('then its terminal is labelled with Second.', () {
+              expect(
+                (run['labels']! as Map)[LaunchRecipe.subscriptionLabel],
+                '$second',
+              );
+            });
+
+            test('then no line the server logged holds the token.', () {
+              expect(
+                world.logLines.where((line) => line.contains(token)),
+                isEmpty,
+              );
+            });
+          });
+
+          test(
+            'when a Codex chat launches, '
+            'then it runs on Main, through the login shell, as Codex takes no subscription.',
+            () async {
+              final launched = await world.launch(kind: AgentKind.codex);
+
+              expect(
+                [
+                  world.chatOf(launched.chatId).subscriptionId,
+                  (runsFor(world, launched.chatId).single['argv']! as List)
+                      .take(
+                        LaunchRecipe.loginShell.length,
+                      ),
+                ],
+                [isNull, LaunchRecipe.loginShell],
+              );
+            },
+          );
+
+          test(
+            'when a Claude chat launches, hc refusing it, '
+            'then the launch fails, and its token\'s file is gone.',
+            () async {
+              world.terminals.refuseRun = 'spawn_failed';
+              final folder = await scratchFolder();
+              Object? failed;
+              try {
+                await world.agents.launch(
+                  LaunchRequest(kind: AgentKind.claude, cwd: folder.path),
+                );
+              } on Object catch (error) {
+                failed = error;
+              }
+              final run = world.core.calls
+                  .where((call) => call.$1 == 'terminal.run')
+                  .last
+                  .$2;
+
+              expect(
+                [failed, File(fileOf(run)).existsSync()],
+                [isNotNull, false],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second kept, a Claude chat launched on it and paused, and new chats starting on Main since,',
+        () {
+          late PauseWorld world;
+          late AgentView paused;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(builder);
+            int? startsOn = (await subscriptions.add('Second', token)).id!;
+            world = await PauseWorld.start(
+              builder,
+              subscriptions: subscriptions,
+              credentials: '${(await scratchFolder()).path}/credentials',
+              startsOn: () async => startsOn,
+            );
+            (paused, _) = await world.pausedChat('s203-on-second');
+            startsOn = null;
+          });
+
+          group('when you resume it,', () {
+            late List<Map<String, Object?>> runs;
+
+            setUp(() async {
+              await world.agents.resume(paused.chatId);
+              runs = runsFor(world, paused.chatId);
+            });
+
+            test(
+              'then it comes back through the shell that reads Second\'s token, from a file of its own.',
+              () {
+                expect(
+                  [
+                    (runs.last['argv']! as List).take(
+                      LaunchRecipe.credentialShell.length,
+                    ),
+                    File(fileOf(runs.last)).readAsStringSync(),
+                  ],
+                  [LaunchRecipe.credentialShell, token],
+                );
+              },
+            );
+
+            test(
+              'then the file its first launch left, which no shell read, is gone.',
+              () {
+                expect(File(fileOf(runs.first)).existsSync(), isFalse);
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given Second kept, a Claude chat launched on it and paused, then Second removed and Third added,',
+        () {
+          late PauseWorld world;
+          late AgentView paused;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(builder);
+            final second = (await subscriptions.add('Second', token)).id!;
+            world = await PauseWorld.start(
+              builder,
+              subscriptions: subscriptions,
+              credentials: '${(await scratchFolder()).path}/credentials',
+              startsOn: () async => second,
+            );
+            (paused, _) = await world.pausedChat('s203-on-removed');
+            await subscriptions.remove(second);
+            await subscriptions.add('Third', 'third-made-up');
+          });
+
+          test(
+            'when you resume it, '
+            'then it comes back on Main through the login shell, never on Third.',
+            () async {
+              await world.agents.resume(paused.chatId);
+              final run = runsFor(world, paused.chatId).last;
+
+              expect(
+                [
+                  (run['argv']! as List).take(LaunchRecipe.loginShell.length),
+                  (run['labels']! as Map)[LaunchRecipe.subscriptionLabel],
+                ],
+                [LaunchRecipe.loginShell, isNull],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second kept, new chats starting on it, and a file where its token\'s folder goes, so none can be written,',
+        () {
+          late PauseWorld world;
+          late Set<int> before;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(builder);
+            final second = (await subscriptions.add('Second', token)).id!;
+            final credentials = '${(await scratchFolder()).path}/credentials';
+            await File(credentials).writeAsString('in the folder\'s place');
+            world = await PauseWorld.start(
+              builder,
+              subscriptions: subscriptions,
+              credentials: credentials,
+              startsOn: () async => second,
+            );
+            before = world.agents.chats.keys.toSet();
+          });
+
+          test(
+            'when a Claude chat launches, '
+            'then the launch fails as unavailable, hc runs nothing, and no chat of it is kept.',
+            () async {
+              Object? failed;
+              try {
+                await world.launch();
+              } on Object catch (error) {
+                failed = error;
+              }
+
+              expect(
+                [
+                  failed,
+                  world.core.calls.where((call) => call.$1 == 'terminal.run'),
+                  world.agents.chats.keys.toSet(),
+                ],
+                [
+                  isA<AgentException>().having(
+                    (error) => error.kind,
+                    'kind',
+                    AgentErrorKind.unavailable,
+                  ),
+                  isEmpty,
+                  before,
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second kept, a Claude chat launched on it and paused, then a file put where its token\'s folder was, so none can be written,',
+        () {
+          late PauseWorld world;
+          late AgentView paused;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(builder);
+            final second = (await subscriptions.add('Second', token)).id!;
+            final credentials = '${(await scratchFolder()).path}/credentials';
+            world = await PauseWorld.start(
+              builder,
+              subscriptions: subscriptions,
+              credentials: credentials,
+              startsOn: () async => second,
+            );
+            (paused, _) = await world.pausedChat('s203-folder-gone');
+            await Directory(credentials).delete(recursive: true);
+            await File(credentials).writeAsString('in the folder\'s place');
+          });
+
+          test(
+            'when you resume it, '
+            'then the resume fails as unavailable, hc runs nothing more, and the chat stays paused.',
+            () async {
+              final runs = runsFor(world, paused.chatId).length;
+              Object? failed;
+              try {
+                await world.agents.resume(paused.chatId);
+              } on Object catch (error) {
+                failed = error;
+              }
+
+              expect(
+                [
+                  failed,
+                  runsFor(world, paused.chatId).length,
+                  world.agents.rowOf(paused.chatId)?.pausedAt,
+                ],
+                [
+                  isA<AgentException>().having(
+                    (error) => error.kind,
+                    'kind',
+                    AgentErrorKind.unavailable,
+                  ),
+                  runs,
+                  isNotNull,
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second kept, and new chats starting on Main,',
+        () {
+          late PauseWorld world;
+          late String credentials;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(builder);
+            await subscriptions.add('Second', token);
+            credentials = '${(await scratchFolder()).path}/credentials';
+            world = await PauseWorld.start(
+              builder,
+              subscriptions: subscriptions,
+              credentials: credentials,
+            );
+          });
+
+          test(
+            'when a Claude chat launches, '
+            'then it runs on Main through the login shell, with no token\'s variable in its command line, environment or labels, no label of a subscription, and no token\'s file.',
+            () async {
+              final launched = await world.launch();
+              final run = runsFor(world, launched.chatId).single;
+
+              expect(
+                [
+                  world.chatOf(launched.chatId).subscriptionId,
+                  (run['argv']! as List).take(LaunchRecipe.loginShell.length),
+                  '$run',
+                  (run['labels']! as Map).containsKey(
+                    LaunchRecipe.subscriptionLabel,
+                  ),
+                  Directory(credentials).existsSync(),
+                ],
+                [
+                  isNull,
+                  LaunchRecipe.loginShell,
+                  allOf(
+                    isNot(contains(LaunchRecipe.credentialVariable)),
+                    isNot(contains(token)),
+                  ),
+                  false,
+                  false,
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main\'s account reading its week all used until Nov 27, the server just started with no Claude chat so nothing of Main read yet, and Second kept, which has room,',
+        () {
+          late PauseWorld world;
+          late int second;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(builder);
+            second = (await subscriptions.add('Second', token)).id!;
+            final machine = await MachineWorld.start(
+              subscriptions: subscriptions,
+              now: () => DateTime.utc(2026, 11, 25, 9),
+              accounts: GivenAccounts(
+                claude: [
+                  weekWindow(used: 100, resetsAt: DateTime.utc(2026, 11, 27)),
+                ],
+              ),
+            );
+            world = await PauseWorld.start(
+              builder,
+              core: machine.core,
+              terminals: machine.terminals,
+              subscriptions: subscriptions,
+              credentials: '${(await scratchFolder()).path}/credentials',
+              startsOn: machine.machine.startsOn,
+            );
+          });
+
+          test(
+            'when a Claude chat launches, '
+            'then it starts on Second, its launch reading Second\'s token.',
+            () async {
+              final launched = await world.launch();
+              final run = runsFor(world, launched.chatId).single;
+
+              expect(
+                [
+                  world.chatOf(launched.chatId).subscriptionId,
+                  File(fileOf(run)).readAsStringSync(),
+                ],
+                [second, token],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a token\'s file a launch before the server stopped left in its folder,',
+        () {
+          late String credentials;
+
+          setUp(() async {
+            credentials = '${(await scratchFolder()).path}/credentials';
+            await Directory(credentials).create();
+            await File('$credentials/7.left').writeAsString(token);
+          });
+
+          test(
+            'when the server starts, '
+            'then its folder holds none.',
+            () async {
+              await PauseWorld.start(
+                builder,
+                subscriptions: await keptSubscriptions(builder),
+                credentials: credentials,
+              );
+
+              expect(Directory(credentials).listSync(), isEmpty);
+            },
+          );
+        },
+      );
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
+}

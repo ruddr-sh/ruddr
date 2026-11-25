@@ -58,6 +58,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.leftOutHash,
     this.agentRecord,
     this.columnsBefore,
+    this.subscriptionId,
   }) : avatarSeed = avatarSeed ?? 'chat',
        draftVersion = draftVersion ?? 0,
        launchKept = launchKept ?? false;
@@ -99,6 +100,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? leftOutHash,
     String? agentRecord,
     String? columnsBefore,
+    int? subscriptionId,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -173,6 +175,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       leftOutHash: jsonSerialization['leftOutHash'] as String?,
       agentRecord: jsonSerialization['agentRecord'] as String?,
       columnsBefore: jsonSerialization['columnsBefore'] as String?,
+      subscriptionId: jsonSerialization['subscriptionId'] as int?,
     );
   }
 
@@ -363,6 +366,15 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// every row since, and once a record is stored.
   String? columnsBefore;
 
+  /// The Claude subscription its agent runs on (S203; subscriptions.md):
+  /// a ClaudeSubscription's id, whose token every launch of it gets as
+  /// its process starts, a resume and a relaunch as the first; null for
+  /// Main, the stored login, as every chat from before it, and for one
+  /// whose subscription was removed since, which launches on Main. Set as
+  /// the chat is made: Main while it has room, else the next with room.
+  /// Last, as a migration adds its column.
+  int? subscriptionId;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -409,6 +421,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? leftOutHash,
     String? agentRecord,
     String? columnsBefore,
+    int? subscriptionId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -453,6 +466,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (leftOutHash != null) 'leftOutHash': leftOutHash,
       if (agentRecord != null) 'agentRecord': agentRecord,
       if (columnsBefore != null) 'columnsBefore': columnsBefore,
+      if (subscriptionId != null) 'subscriptionId': subscriptionId,
     };
   }
 
@@ -483,6 +497,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (staged != null)
         'staged': staged?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (subscriptionId != null) 'subscriptionId': subscriptionId,
     };
   }
 
@@ -554,6 +569,7 @@ class _ChatImpl extends Chat {
     String? leftOutHash,
     String? agentRecord,
     String? columnsBefore,
+    int? subscriptionId,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -591,6 +607,7 @@ class _ChatImpl extends Chat {
          leftOutHash: leftOutHash,
          agentRecord: agentRecord,
          columnsBefore: columnsBefore,
+         subscriptionId: subscriptionId,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -637,6 +654,7 @@ class _ChatImpl extends Chat {
     Object? leftOutHash = _Undefined,
     Object? agentRecord = _Undefined,
     Object? columnsBefore = _Undefined,
+    Object? subscriptionId = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -701,6 +719,9 @@ class _ChatImpl extends Chat {
       columnsBefore: columnsBefore is String?
           ? columnsBefore
           : this.columnsBefore,
+      subscriptionId: subscriptionId is int?
+          ? subscriptionId
+          : this.subscriptionId,
     );
   }
 }
@@ -897,6 +918,11 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
         table.columnsBefore,
         value,
       );
+
+  _is.ColumnValue<int, int> subscriptionId(int? value) => _is.ColumnValue(
+    table.subscriptionId,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -1044,6 +1070,10 @@ class ChatTable extends _is.Table<int?> {
     );
     columnsBefore = _is.ColumnString(
       'columnsBefore',
+      this,
+    );
+    subscriptionId = _is.ColumnInt(
+      'subscriptionId',
       this,
     );
   }
@@ -1230,6 +1260,15 @@ class ChatTable extends _is.Table<int?> {
   /// every row since, and once a record is stored.
   late final _is.ColumnString columnsBefore;
 
+  /// The Claude subscription its agent runs on (S203; subscriptions.md):
+  /// a ClaudeSubscription's id, whose token every launch of it gets as
+  /// its process starts, a resume and a relaunch as the first; null for
+  /// Main, the stored login, as every chat from before it, and for one
+  /// whose subscription was removed since, which launches on Main. Set as
+  /// the chat is made: Main while it has room, else the next with room.
+  /// Last, as a migration adds its column.
+  late final _is.ColumnInt subscriptionId;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -1268,6 +1307,7 @@ class ChatTable extends _is.Table<int?> {
     leftOutHash,
     agentRecord,
     columnsBefore,
+    subscriptionId,
   ];
 }
 

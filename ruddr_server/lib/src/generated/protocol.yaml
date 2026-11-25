@@ -105,6 +105,8 @@ machine:
   - watchDisk:
   - measureDisk:
   - readProviders:
+  - addSubscription:
+  - removeSubscription:
   - resetCodex:
 ruddr:
   - identify:

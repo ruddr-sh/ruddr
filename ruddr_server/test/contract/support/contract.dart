@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/picks.dart' show asksToSwitch;
@@ -22,6 +23,7 @@ import '../../chats/support/resume_world.dart';
 import '../../decisions/support/decision_world.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
+import '../../machine/support/subscriptions.dart';
 import '../../team/support/team_support.dart' show Teammate;
 import '../../transcripts/support/fixtures.dart' show scratchFolder;
 import 'kit.dart';
@@ -413,6 +415,98 @@ void contract(Kit kit) {
           });
         },
         skip: kit.skipOf('launch'),
+      );
+
+      // Part 11 (S203; other-agents.md, The contract): an agent whose
+      // program takes a credential by process offers its subscriptions,
+      // and one that doesn't says so once, in its kit.
+      group(
+        'Given a subscription of the agent\'s besides Main, its token made up, and new chats starting on it, '
+        'when the server launches a chat of it,',
+        () {
+          const token = 'sk-ant-oat01-contract-made-up';
+          late Map<String, Object?> run;
+
+          setUpAll(() async {
+            final subscriptions = await keptSubscriptions(builder);
+            final other = (await subscriptions.add('Other', token)).id!;
+            final world = await PauseWorld.start(
+              builder,
+              subscriptions: subscriptions,
+              credentials: '${(await scratchFolder()).path}/credentials',
+              startsOn: () async => other,
+            );
+            final agent = await world.agents.launch(
+              LaunchRequest(kind: kit.kind, cwd: (await scratchFolder()).path),
+            );
+            run = world.core.calls
+                .lastWhere(
+                  (call) =>
+                      call.$1 == 'terminal.run' &&
+                      (call.$2['labels'] as Map?)?['ruddr.chat'] ==
+                          '${agent.chatId}',
+                )
+                .$2;
+          });
+
+          test(
+            'then hc is given no token, in its command line, its environment or its labels.',
+            () {
+              expect('$run', isNot(contains(token)));
+            },
+          );
+
+          test(
+            'then its launch\'s shell reads the token from a file that holds it alone.',
+            () {
+              final argv = (run['argv']! as List).cast<String>();
+              final shell = LaunchRecipe.credentialShell;
+
+              expect(
+                [
+                  argv.take(shell.length),
+                  File(argv[shell.length]).readAsStringSync(),
+                ],
+                [shell, token],
+              );
+            },
+          );
+        },
+        skip: kit.skipOf('subscriptions', needs: const ['launch']),
+      );
+
+      test(
+        'Given the agent\'s recorded check of a token its login refused, played only in a process given that token, '
+        'when Ruddr adds a subscription with that token, '
+        'then it\'s refused with the status the agent answered, and none is kept.',
+        () async {
+          const token = 'a-token-its-login-refused';
+          final accounts = ProviderAccounts(
+            claudeCheck: player.programUnder(
+              'usage/token_refused.jsonl',
+              variable: LaunchRecipe.credentialVariable,
+              value: token,
+            ),
+          );
+          addTearDown(accounts.close);
+          final subscriptions = await keptSubscriptions(
+            builder,
+            check: accounts.checkClaudeToken,
+          );
+          final status = refusedStatus(kit.lines('usage/token_refused.jsonl'));
+          Object? refused;
+          try {
+            await subscriptions.add('Other', token);
+          } on AgentException catch (error) {
+            refused = error.message;
+          }
+
+          expect(
+            [refused, subscriptions.all],
+            ['Claude refused the token ($status)', isEmpty],
+          );
+        },
+        skip: kit.skipOf('subscriptions'),
       );
 
       group(

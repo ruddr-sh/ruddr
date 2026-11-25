@@ -1,0 +1,160 @@
+import 'dart:async';
+
+import 'package:serverpod/serverpod.dart';
+
+import '../generated/protocol.dart';
+import '../serial.dart';
+
+/// Claude's subscriptions (S203; subscriptions.md, One setup): Main, the
+/// stored login, which has no row, and each other one added with its
+/// name and the token `claude setup-token` gave as it signed in as that
+/// account. Every agent reads the one `~/.claude` whichever it runs on: a
+/// subscription is a credential per process, and nothing else.
+///
+/// A token is checked once, as it's added ([check]), and kept in the
+/// database alone: never sent, logged or put in a mail. Each is held in
+/// memory from [start] on, for the launches to read with nothing awaited.
+/// One removed keeps its row, its token gone, so its id is never
+/// another's (ClaudeSubscription.removedAt).
+final class Subscriptions {
+  Subscriptions({
+    required this.withSession,
+    this.check,
+    DateTime Function()? now,
+    void Function(String message)? log,
+  }) : _now = now ?? DateTime.now,
+       _log = log ?? ((_) {});
+
+  /// Runs an action with a database session, as the agents' does.
+  final Future<T> Function<T>(Future<T> Function(Session session) action)
+  withSession;
+
+  /// Checks a token as it's added: the status Claude's login refused it
+  /// with, null when it's taken ([ProviderAccounts.checkClaudeToken]);
+  /// none takes every token.
+  final Future<int?> Function(String token)? check;
+
+  final DateTime Function() _now;
+  final void Function(String message) _log;
+
+  /// Main's name: the stored login's.
+  static const main = 'Main';
+
+  /// How long a token from `claude setup-token` lasts.
+  static const tokenLasts = Duration(days: 365);
+
+  /// The subscriptions other than Main kept now, by id, as the database
+  /// holds them.
+  final _rows = <int, ClaudeSubscription>{};
+  final _changes = StreamController<void>.broadcast();
+  final _serial = Serial();
+
+  /// The subscriptions other than Main, in the order they were added.
+  List<ClaudeSubscription> get all => [
+    for (final id in _rows.keys.toList()..sort()) _rows[id]!,
+  ];
+
+  /// The subscription with [id]; null for none, as Main's null, or one
+  /// removed.
+  ClaudeSubscription? byId(int? id) => id == null ? null : _rows[id];
+
+  /// A change: one added or removed.
+  Stream<void> get changes => _changes.stream;
+
+  /// Reads the subscriptions the database keeps.
+  Future<void> start() async {
+    final rows = await withSession(
+      (session) => ClaudeSubscription.db.find(
+        session,
+        where: (t) => t.removedAt.equals(null),
+      ),
+    );
+    _rows
+      ..clear()
+      ..addAll({for (final row in rows) row.id!: row});
+  }
+
+  Future<void> close() => _changes.close();
+
+  /// Adds the subscription [name] of [token], once [check] took the token,
+  /// its end a year from now ([tokenLasts]).
+  ///
+  /// Throws [AgentException] `invalid` for no name, Main's or one kept,
+  /// no token, or one Claude's login refused, with the status it answered:
+  /// never Claude's words, which can hold the token.
+  Future<ClaudeSubscription> add(String name, String token) async {
+    final named = name.trim();
+    final given = token.trim();
+    if (named.isEmpty) throw _invalid('a subscription needs a name');
+    if (given.isEmpty) throw _invalid('a subscription needs its token');
+    return _serial.run(() async {
+      if (_taken(named)) {
+        throw _invalid('there is a subscription named $named already');
+      }
+      final refused = await check?.call(given);
+      if (refused != null) {
+        _log('a token for $named was refused ($refused)');
+        throw _invalid('Claude refused the token ($refused)');
+      }
+      // Taken meanwhile, as its check ran.
+      if (_taken(named)) {
+        throw _invalid('there is a subscription named $named already');
+      }
+      final at = _now().toUtc();
+      final row = await withSession(
+        (session) => ClaudeSubscription.db.insertRow(
+          session,
+          ClaudeSubscription(
+            name: named,
+            token: given,
+            addedAt: at,
+            tokenEndsAt: at.add(tokenLasts),
+          ),
+        ),
+      );
+      _rows[row.id!] = row;
+      _log('subscription $named added, its token ending ${row.tokenEndsAt}');
+      _changed();
+      return row;
+    });
+  }
+
+  /// Removes the subscription [id]: its token goes, and its row stays,
+  /// marked removed, so its id is never another's. The chats on it launch
+  /// on Main from their next launch, and those running keep their process.
+  ///
+  /// Throws [AgentException] `notFound` for no such subscription kept.
+  Future<void> remove(int id) => _serial.run(() async {
+    final row = _rows[id];
+    if (row == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no subscription $id',
+      );
+    }
+    await withSession(
+      (session) => ClaudeSubscription.db.updateRow(
+        session,
+        row.copyWith(token: '', removedAt: _now().toUtc()),
+        columns: (t) => [t.token, t.removedAt],
+      ),
+    );
+    _rows.remove(id);
+    _log('subscription ${row.name} removed');
+    _changed();
+  });
+
+  /// Whether [name] is Main's or another's kept, case aside.
+  bool _taken(String name) {
+    final lower = name.toLowerCase();
+    return lower == main.toLowerCase() ||
+        _rows.values.any((row) => row.name.toLowerCase() == lower);
+  }
+
+  void _changed() {
+    if (!_changes.isClosed) _changes.add(null);
+  }
+
+  static AgentException _invalid(String message) =>
+      AgentException(kind: AgentErrorKind.invalid, message: message);
+}

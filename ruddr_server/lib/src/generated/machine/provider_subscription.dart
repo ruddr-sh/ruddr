@@ -1,0 +1,208 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
+import 'package:serverpod/serverpod.dart' as _is;
+import '../machine/usage_window.dart' as _iig8yivk;
+
+/// One of an agent's subscriptions, as Providers shows it (S203;
+/// subscriptions.md, Providers): Claude's Main, the stored login, and each
+/// other one added with its token, in the order they were added.
+abstract class ProviderSubscription
+    implements _is.SerializableModel, _is.ProtocolSerialization {
+  ProviderSubscription._({
+    this.id,
+    this.name,
+    this.windows,
+    this.readAt,
+    this.chats,
+    this.tokenEndsAt,
+    this.outUntil,
+    this.startsNew,
+  });
+
+  factory ProviderSubscription({
+    int? id,
+    String? name,
+    List<_iig8yivk.UsageWindow>? windows,
+    DateTime? readAt,
+    int? chats,
+    DateTime? tokenEndsAt,
+    DateTime? outUntil,
+    bool? startsNew,
+  }) = _ProviderSubscriptionImpl;
+
+  factory ProviderSubscription.fromJson(
+    Map<String, dynamic> jsonSerialization,
+  ) {
+    return ProviderSubscription(
+      id: jsonSerialization['id'] as int?,
+      name: jsonSerialization['name'] as String?,
+      windows: jsonSerialization['windows'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_iig8yivk.UsageWindow>>(
+              jsonSerialization['windows'],
+            ),
+      readAt: jsonSerialization['readAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['readAt']),
+      chats: jsonSerialization['chats'] as int?,
+      tokenEndsAt: jsonSerialization['tokenEndsAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['tokenEndsAt'],
+            ),
+      outUntil: jsonSerialization['outUntil'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['outUntil']),
+      startsNew: jsonSerialization['startsNew'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['startsNew']),
+    );
+  }
+
+  /// Its id in the store; null for Main.
+  int? id;
+
+  /// Its name: Main, or the one you gave it.
+  String? name;
+
+  /// Its windows as last read: Main's from its account and its chats'
+  /// status lines, another's from its chats' status lines alone (its
+  /// account's read answers none under a token); none until one of its
+  /// chats reported them.
+  List<_iig8yivk.UsageWindow>? windows;
+
+  /// When its newest windows were read; null for none read yet, as for a
+  /// subscription no chat ran on yet.
+  DateTime? readAt;
+
+  /// How many of the app's chats run on it now.
+  int? chats;
+
+  /// When its token ends; null for Main.
+  DateTime? tokenEndsAt;
+
+  /// Until when it's out of its week, which counts nothing of it until
+  /// then; null while it has room.
+  DateTime? outUntil;
+
+  /// Whether a new chat starts on it now (p1 A): Main while it has room,
+  /// then the next with room, Main when none has.
+  bool? startsNew;
+
+  /// Returns a shallow copy of this [ProviderSubscription]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  ProviderSubscription copyWith({
+    int? id,
+    String? name,
+    List<_iig8yivk.UsageWindow>? windows =
+        const _is.$UndefinedList<_iig8yivk.UsageWindow>(),
+    DateTime? readAt = const _is.$UndefinedDateTime(),
+    int? chats,
+    DateTime? tokenEndsAt = const _is.$UndefinedDateTime(),
+    DateTime? outUntil = const _is.$UndefinedDateTime(),
+    bool? startsNew,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'ProviderSubscription',
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (windows != null)
+        'windows': windows?.toJson(valueToJson: (v) => v.toJson()),
+      if (readAt != null) 'readAt': readAt?.toJson(),
+      if (chats != null) 'chats': chats,
+      if (tokenEndsAt != null) 'tokenEndsAt': tokenEndsAt?.toJson(),
+      if (outUntil != null) 'outUntil': outUntil?.toJson(),
+      if (startsNew != null) 'startsNew': startsNew,
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'ProviderSubscription',
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (windows != null)
+        'windows': windows?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (readAt != null) 'readAt': readAt?.toJson(),
+      if (chats != null) 'chats': chats,
+      if (tokenEndsAt != null) 'tokenEndsAt': tokenEndsAt?.toJson(),
+      if (outUntil != null) 'outUntil': outUntil?.toJson(),
+      if (startsNew != null) 'startsNew': startsNew,
+    };
+  }
+
+  @override
+  String toString() {
+    return _is.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _ProviderSubscriptionImpl extends ProviderSubscription {
+  _ProviderSubscriptionImpl({
+    int? id,
+    String? name,
+    List<_iig8yivk.UsageWindow>? windows,
+    DateTime? readAt,
+    int? chats,
+    DateTime? tokenEndsAt,
+    DateTime? outUntil,
+    bool? startsNew,
+  }) : super._(
+         id: id,
+         name: name,
+         windows: windows,
+         readAt: readAt,
+         chats: chats,
+         tokenEndsAt: tokenEndsAt,
+         outUntil: outUntil,
+         startsNew: startsNew,
+       );
+
+  /// Returns a shallow copy of this [ProviderSubscription]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  @override
+  ProviderSubscription copyWith({
+    Object? id = _Undefined,
+    Object? name = _Undefined,
+    List<_iig8yivk.UsageWindow>? windows =
+        const _is.$UndefinedList<_iig8yivk.UsageWindow>(),
+    DateTime? readAt = const _is.$UndefinedDateTime(),
+    Object? chats = _Undefined,
+    DateTime? tokenEndsAt = const _is.$UndefinedDateTime(),
+    DateTime? outUntil = const _is.$UndefinedDateTime(),
+    Object? startsNew = _Undefined,
+  }) {
+    return ProviderSubscription(
+      id: id is int? ? id : this.id,
+      name: name is String? ? name : this.name,
+      windows: windows is _is.UndefinedSentinel
+          ? this.windows?.map((e0) => e0.copyWith()).toList()
+          : windows,
+      readAt: readAt is _is.UndefinedSentinel ? this.readAt : readAt,
+      chats: chats is int? ? chats : this.chats,
+      tokenEndsAt: tokenEndsAt is _is.UndefinedSentinel
+          ? this.tokenEndsAt
+          : tokenEndsAt,
+      outUntil: outUntil is _is.UndefinedSentinel ? this.outUntil : outUntil,
+      startsNew: startsNew is bool? ? startsNew : this.startsNew,
+    );
+  }
+}

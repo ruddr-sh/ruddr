@@ -22,8 +22,8 @@ import 'kit.dart';
 ///   runs in the program's place ([program]);
 /// - an agent's terminal is replayed by `play_terminal.dart`, which runs
 ///   in the agent's CLI's place on a scratch core ([onPath]), and keeps
-///   the arguments it was given ([argsIn]) and what was typed into it
-///   ([typedIn]).
+///   the arguments it was given ([argsIn]), the environment it started in
+///   ([environmentIn]) and what was typed into it ([typedIn]).
 final class Player {
   Player(this.kit);
 
@@ -142,6 +142,21 @@ final class Player {
     ?notes,
   ];
 
+  /// [program] of [recording], played only in a process whose environment
+  /// holds [variable] as [value]: any other ends at once, answering
+  /// nothing, as a check run without what it was given can't tell.
+  List<String> programUnder(
+    String recording, {
+    required String variable,
+    required String value,
+  }) => [
+    '/bin/sh',
+    '-c',
+    '[ "\${$variable-}" = "\$0" ] && exec "\$@"; exit 1',
+    value,
+    ...program(recording),
+  ];
+
   /// The texts the terminal [recording] was given as pastes, in order: what
   /// was typed into its agent.
   List<String> pasted(String recording) => [
@@ -221,6 +236,13 @@ final class Player {
       } when name == event)
         (jsonDecode(stdin) as Map).cast<String, Object?>(),
   ].first;
+
+  /// The environment the player's terminal in [home] was started in.
+  static Map<String, String> environmentIn(String home) {
+    final file = File('$home/environment');
+    if (!file.existsSync()) return const {};
+    return (jsonDecode(file.readAsStringSync()) as Map).cast();
+  }
 
   /// The arguments the player's terminal in [home] was given.
   static List<String> argsIn(String home) {

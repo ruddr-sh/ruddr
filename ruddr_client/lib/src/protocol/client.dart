@@ -1801,6 +1801,41 @@ class EndpointMachine extends _isc.EndpointRef {
     {},
   );
 
+  /// Adds Claude's subscription [name] (S203; subscriptions.md, Add a
+  /// subscription), of [token], what `claude setup-token` printed as you
+  /// signed in as its account, for the owner alone: checked by one turn
+  /// of Haiku's under it, kept by the server alone, never sent back, and
+  /// given to the chats that run on it as their processes start. Providers
+  /// tells it through [watch].
+  ///
+  /// Throws [AgentException] `unauthorized` for an agent's process, and
+  /// `invalid` for no name, Main's or one taken, no token, or a token
+  /// Claude refused, with its words.
+  _ida.Future<void> addSubscription(
+    String name,
+    String token,
+  ) => caller.callServerEndpoint<void>(
+    'machine',
+    'addSubscription',
+    {
+      'name': name,
+      'token': token,
+    },
+  );
+
+  /// Removes Claude's subscription [id] (S203), for the owner alone: its
+  /// chats launch on Main from their next launch, and those running keep
+  /// their process until then.
+  ///
+  /// Throws [AgentException] `unauthorized` for an agent's process, and
+  /// `notFound` for no such subscription.
+  _ida.Future<void> removeSubscription(int id) =>
+      caller.callServerEndpoint<void>(
+        'machine',
+        'removeSubscription',
+        {'id': id},
+      );
+
   /// Reset now (S145; machine.md, Providers): has Codex use one of its
   /// account's resets, for the owner alone, then reads the account again,
   /// as [watch] then tells.

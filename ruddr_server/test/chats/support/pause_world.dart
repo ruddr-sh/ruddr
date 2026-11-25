@@ -15,6 +15,7 @@ import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/chats/pauses.dart';
 import 'package:ruddr_server/src/chats/relaunches.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/team/team_service.dart';
@@ -77,7 +78,10 @@ final class PauseWorld {
   /// with [picking], your picks go into the agents as the server types them
   /// (Picks), a compaction waited for its [compactWait] at most and each
   /// command's take for its [takeWithin]. With [projects], each chat
-  /// joins its folder's project, as the server's do.
+  /// joins its folder's project, as the server's do. With [subscriptions],
+  /// Claude's besides Main (S203), a chat on one launches with its token's
+  /// file in [credentials], and a new one starts on the one [startsOn]
+  /// names, Main unless given.
   static Future<PauseWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -101,6 +105,9 @@ final class PauseWorld {
     ModelLists? models,
     ({Duration compactWait, Duration takeWithin})? picking,
     ProjectService? projects,
+    Subscriptions? subscriptions,
+    String? credentials,
+    Future<int?> Function()? startsOn,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -127,8 +134,11 @@ final class PauseWorld {
       projectOf: projects?.projectFor,
       projectHeld: projects?.projectHolding,
       projectFolder: projects?.folderOf,
+      credentials: credentials,
       log: logLines.add,
     );
+    agents.subscriptions = subscriptions;
+    if (startsOn != null) agents.startsOn = startsOn;
     final team = TeamService(
       agents: agents,
       worktrees: Worktrees(environment: scratchGit),

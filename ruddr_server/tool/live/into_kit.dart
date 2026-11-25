@@ -142,6 +142,7 @@ Future<List<String>> intoKit(
   for (final (from, to) in const [
     ('usage_logged_in', 'usage/logged_in.jsonl'),
     ('usage_logged_out', 'usage/logged_out.jsonl'),
+    ('usage_token_refused', 'usage/token_refused.jsonl'),
     ('models', 'models.jsonl'),
   ]) {
     final file = File('$raw/accounts/$from.jsonl');

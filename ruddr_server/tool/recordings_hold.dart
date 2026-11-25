@@ -105,6 +105,24 @@ typedef Answered = ({
   String? name,
 });
 
+/// The status a token's check's conversation [lines] ended on (S203), as
+/// `{"out": …}` lines: its turn's result's, which said it failed; null
+/// for none.
+int? refusedStatus(Iterable<String> lines) {
+  for (final line in lines.toList().reversed) {
+    if (_object(line) case {'out': final String said}) {
+      if (_object(said) case {
+        'type': 'result',
+        'is_error': true,
+        'api_error_status': final int status,
+      }) {
+        return status;
+      }
+    }
+  }
+  return null;
+}
+
 /// What a usage reading's conversation [lines], as `{"out": …}` lines,
 /// answered: each window of the account's, and the resets it holds, null
 /// when it says none.

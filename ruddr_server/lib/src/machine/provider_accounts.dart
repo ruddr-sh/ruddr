@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import '../agents/launch_recipe.dart';
 import '../generated/protocol.dart';
 import '../process_end.dart';
 import 'usage_reading.dart';
@@ -69,6 +70,7 @@ abstract interface class AccountReads {
 final class ProviderAccounts implements AccountReads {
   ProviderAccounts({
     this.claude,
+    this.claudeCheck,
     this.codex,
     Duration? wait,
     Directory? under,
@@ -82,6 +84,10 @@ final class ProviderAccounts implements AccountReads {
   /// The command line of a headless Claude that answers control requests
   /// on its input, as [claudeFlags] after its program; null for none.
   final List<String>? claude;
+
+  /// The command line of a headless Claude that checks a token (S203), as
+  /// [claudeCheckFlags] after its program; null for none.
+  final List<String>? claudeCheck;
 
   /// The command line of Codex's app server, as [codexFlags] after its
   /// program; null for none.
@@ -113,6 +119,25 @@ final class ProviderAccounts implements AccountReads {
     '--strict-mcp-config',
     '--no-session-persistence',
   ];
+
+  /// Claude's flags for [claudeCheck] (S203): [claudeFlags]'s, a turn of
+  /// Haiku's, the cheapest model, with no tools, so it reads nothing and
+  /// runs nothing.
+  static const claudeCheckFlags = [
+    ...claudeFlags,
+    '--model',
+    'haiku',
+    '--tools',
+    '',
+  ];
+
+  /// What [checkClaudeToken] asks: a word back, and nothing else.
+  static const checkPrompt = 'Reply with OK.';
+
+  /// The answers that refuse a token (S203): its login refused, 401, or
+  /// forbidden, 403. Any other, as a week out's 429, comes from an account
+  /// that took it.
+  static const refusing = {401, 403};
 
   /// Codex's flags for [codex]: its app server, on its input and output,
   /// checking for no update, as Codex's agents launch, and with no plugins:
@@ -164,6 +189,47 @@ final class ProviderAccounts implements AccountReads {
       final usage = await talk.control('get_usage', {'skip_behaviors': true});
       return UsageReading.ofClaudeAccount(usage, at);
     });
+  }
+
+  /// Checks [token], one of Claude's subscriptions' from `claude
+  /// setup-token` (S203; subscriptions.md), in the cheapest way that tells
+  /// a bad one from a good one: one turn of Haiku's under it, [checkPrompt]
+  /// in, its result out. Its account's usage read can't tell, as it
+  /// answers no windows under any token, a good one's as a bad one's.
+  /// Returns the status its login refused the token with ([refusing]),
+  /// never Claude's words, which can echo the token; null when it took it,
+  /// or when the check couldn't run, as with no [claudeCheck] or a Claude
+  /// that didn't answer, logged: only a refusal tells the token is bad.
+  /// The token goes in the check's own environment, as
+  /// `CLAUDE_CODE_OAUTH_TOKEN`, never in its command line or a log.
+  Future<int?> checkClaudeToken(String token) async {
+    final command = claudeCheck;
+    if (command == null) return null;
+    try {
+      return await _talk(
+        command,
+        'Claude',
+        environment: {LaunchRecipe.credentialVariable: token},
+        (talk) async {
+          talk.say({
+            'type': 'user',
+            'message': {'role': 'user', 'content': checkPrompt},
+          });
+          final result = await talk.next(
+            (message) => message['type'] == 'result',
+          );
+          return switch (result['api_error_status']) {
+            final int status
+                when result['is_error'] == true && refusing.contains(status) =>
+              status,
+            _ => null,
+          };
+        },
+      );
+    } on AccountException catch (error) {
+      _log('Claude\'s token couldn\'t be checked: ${error.message}');
+      return null;
+    }
   }
 
   /// Codex's windows and resets, as its account gives them now; null when
@@ -257,16 +323,18 @@ final class ProviderAccounts implements AccountReads {
 
   /// Runs [command] in the reads' folder for [body], what [vendor]'s
   /// program answers, kept among the reads under way from now until its
-  /// program ended, for [close] to wait for.
+  /// program ended, for [close] to wait for; with [environment] added to
+  /// the server's own.
   Future<T> _talk<T>(
     List<String> command,
     String vendor,
-    Future<T> Function(_Talk talk) body,
-  ) {
+    Future<T> Function(_Talk talk) body, {
+    Map<String, String>? environment,
+  }) {
     if (_closed) {
       return Future.error(AccountException('$vendor\'s read stopped'));
     }
-    final read = _run(command, vendor, body);
+    final read = _run(command, vendor, body, environment: environment);
     final ended = read.then<void>((_) {}, onError: (Object _) {});
     _reads.add(ended);
     unawaited(ended.whenComplete(() => _reads.remove(ended)));
@@ -280,8 +348,9 @@ final class ProviderAccounts implements AccountReads {
   Future<T> _run<T>(
     List<String> command,
     String vendor,
-    Future<T> Function(_Talk talk) body,
-  ) async {
+    Future<T> Function(_Talk talk) body, {
+    Map<String, String>? environment,
+  }) async {
     final stopped = AccountException('$vendor\'s read stopped');
     final Directory folder;
     try {
@@ -297,6 +366,7 @@ final class ProviderAccounts implements AccountReads {
         command.first,
         command.sublist(1),
         workingDirectory: folder.path,
+        environment: environment,
       );
     } on ProcessException catch (error) {
       throw AccountException('$vendor didn\'t start: ${error.message}');
@@ -369,6 +439,12 @@ final class _Talk {
   /// What waits for an answer, by the request's id.
   final _waiting = <String, Completer<Map<String, Object?>>>{};
 
+  /// What waits for a message it says unasked, with what tells it ([next]).
+  final _watching =
+      <
+        (bool Function(Map<String, Object?>), Completer<Map<String, Object?>>)
+      >[];
+
   AccountException _ended() => AccountException(
     '$_vendor ended${_exit == null ? '' : ' with $_exit'} before it answered',
   );
@@ -376,10 +452,14 @@ final class _Talk {
   /// Ends every wait with [error], and every later one.
   void fail(AccountException error) {
     _failed ??= error;
-    for (final waiting in _waiting.values) {
+    for (final waiting in [
+      ..._waiting.values,
+      for (final (_, waiting) in _watching) waiting,
+    ]) {
       if (!waiting.isCompleted) waiting.completeError(error);
     }
     _waiting.clear();
+    _watching.clear();
   }
 
   void _take(String line) {
@@ -390,6 +470,11 @@ final class _Talk {
       return;
     }
     if (message is! Map<String, Object?>) return;
+    for (final watch in [..._watching]) {
+      if (!watch.$1(message)) continue;
+      _watching.remove(watch);
+      watch.$2.complete(message);
+    }
     // Codex's answers carry their request's id; Claude's control
     // responses theirs in `response.request_id`.
     final (id, result, error) = switch (message) {
@@ -446,6 +531,25 @@ final class _Talk {
   ) {
     final id = _next++;
     return _ask('$id', {'id': id, 'method': method, 'params': params});
+  }
+
+  /// The first message it says from now that [where] holds for, asked or
+  /// not, as a turn's result.
+  Future<Map<String, Object?>> next(bool Function(Map<String, Object?>) where) {
+    final failed = _failed;
+    if (failed != null) return Future.error(failed);
+    final message = Completer<Map<String, Object?>>();
+    _watching.add((where, message));
+    return message.future;
+  }
+
+  /// Says [message], a line of JSON, asking no answer.
+  void say(Map<String, Object?> message) {
+    try {
+      _process.stdin.writeln(jsonEncode(message));
+    } on Object {
+      // It ended: what waits fails for it.
+    }
   }
 
   /// Codex's notification [method].

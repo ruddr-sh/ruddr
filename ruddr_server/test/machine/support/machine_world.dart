@@ -2,11 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/machine_holders.dart';
 import 'package:ruddr_server/src/machine/machine_service.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
+import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/machine/system_reader.dart';
 import 'package:test/test.dart';
 
@@ -36,6 +38,8 @@ final class MachineWorld {
   /// the server's start couldn't find on the machine is [missing]. Each
   /// vendor's account is read through [accounts], each [accountsEvery]
   /// while an agent of its vendor runs; with none, no account is read.
+  /// Claude's subscriptions besides Main are [subscriptions] (S203), none
+  /// kept unless given.
   ///
   /// The system is read by [system], else by Linux's reader of [proc], an
   /// empty /proc folder when not given, with [meminfo]; it's WSL's inside
@@ -68,6 +72,7 @@ final class MachineWorld {
     AccountReads? accounts,
     Duration accountsEvery = const Duration(hours: 1),
     MachineKnown Function()? known,
+    Subscriptions? subscriptions,
   }) async {
     final folder = await Directory.systemTemp.createTemp('machine.');
     addTearDown(() => folder.delete(recursive: true));
@@ -130,6 +135,7 @@ final class MachineWorld {
       codexSessions: world.codexSessions,
       accounts: accounts,
       accountsEvery: accountsEvery,
+      subscriptions: subscriptions,
       missing: missing,
       system:
           system ??
@@ -179,9 +185,15 @@ final class MachineWorld {
   }
 
   /// Launches a terminal for an agent of [kind] in chat [chatId], as the
-  /// server labels it, its process [pid] when given, and returns its
+  /// server labels it, its process [pid] when given, on the subscription
+  /// [subscription] names (S203), Main's unless given, and returns its
   /// address.
-  Future<String> agent(AgentKind kind, {required int chatId, int? pid}) async {
+  Future<String> agent(
+    AgentKind kind, {
+    required int chatId,
+    int? pid,
+    int? subscription,
+  }) async {
     terminals.nextPid = pid;
     final terminal = await gateway.run(
       argv: [kind.name],
@@ -189,6 +201,8 @@ final class MachineWorld {
         'app': 'ruddr',
         'ruddr.agent': kind.name,
         'ruddr.chat': '$chatId',
+        if (subscription != null)
+          LaunchRecipe.subscriptionLabel: '$subscription',
       },
     );
     await until(() => gateway.terminals.containsKey(terminal.address));

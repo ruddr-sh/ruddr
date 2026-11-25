@@ -53,6 +53,7 @@ import 'src/machine/machine_holders.dart';
 import 'src/machine/machine_service.dart';
 import 'src/machine/memory_log.dart';
 import 'src/machine/provider_accounts.dart';
+import 'src/machine/subscriptions.dart';
 import 'src/machine/this_machine.dart';
 import 'src/machine/wsl_distro.dart';
 import 'src/pages/page_pictures.dart';
@@ -261,6 +262,10 @@ Future<Serverpod> run(List<String> args) async {
     projectFolder: projects.folderOf,
     images: images,
     models: models,
+    // Where a launch on another of Claude's subscriptions leaves its
+    // token's file for its shell (S203): the server's own folder, swept as
+    // it starts.
+    credentials: '${thisMachine.dataFolder}/credentials',
     // Where the agents keep their sessions: read only, to bring a session
     // in (SPEC §8.5).
     outside: switch ((claudeHome, codexHome)) {
@@ -411,9 +416,18 @@ Future<Serverpod> run(List<String> args) async {
       };
   final accounts = ProviderAccounts(
     claude: accountOf(Tool.claude, ProviderAccounts.claudeFlags),
+    claudeCheck: accountOf(Tool.claude, ProviderAccounts.claudeCheckFlags),
     codex: accountOf(Tool.codex, ProviderAccounts.codexFlags),
     log: (message) => stderr.writeln('machine: $message'),
   );
+  // Claude's subscriptions besides Main (S203): each token checked once
+  // as it's added, and given to the chats on it as their processes start.
+  final subscriptions = RuddrServices.subscriptions = Subscriptions(
+    withSession: withSession,
+    check: accounts.checkClaudeToken,
+    log: (message) => stderr.writeln('subscriptions: $message'),
+  );
+  agents.subscriptions = subscriptions;
   // The server's shutdown ends the reads under way and removes their
   // folder, once it takes no more calls.
   pod.experimental.shutdownTasks.addTask(
@@ -427,6 +441,7 @@ Future<Serverpod> run(List<String> args) async {
     loop: MachineService.defaultLoop(distro: wslDistro),
     codexSessions: codexHome == null ? null : '$codexHome/sessions',
     accounts: accounts,
+    subscriptions: subscriptions,
     // What the machine's start couldn't find, as the app reads it (S137).
     missing: thisMachine.missing,
     host: thisMachine.host,
@@ -752,6 +767,10 @@ Future<Serverpod> run(List<String> args) async {
   await units.start();
   await wakes.start();
   await decisions.start();
+  // Before the machine and the agents, which read them.
+  await subscriptions.start();
+  // A new chat starts on the subscription with room (S203; p1 A).
+  agents.startsOn = machine.startsOn;
   // Before the gateway starts, so its first snapshot's labels count.
   await machine.start();
   // Where the disk goes, by project (S144): each project's folders, what

@@ -15,7 +15,9 @@
 //   the replay's own, in its home: `$HOME/<its name>`.
 //
 // It keeps, for a test to read, the arguments it was given, each ended by
-// a NUL, in `$HOME/args`; what the hooks answered in `$HOME/decision`; and
+// a NUL, in `$HOME/args`; the environment it was started in, as a JSON
+// object, in `$HOME/environment`; what the hooks answered in
+// `$HOME/decision`; and
 // each piece of input it read, in hex, as a line of `$HOME/typed`, in
 // order. It runs on once the recording ends, as an agent at rest, reading
 // its input until it closes.
@@ -34,6 +36,7 @@ Future<void> main(List<String> args) async {
   File('$home/args').writeAsStringSync(
     [for (final arg in args.skip(1)) '$arg\x00'].join(),
   );
+  File('$home/environment').writeAsStringSync(jsonEncode(Platform.environment));
   final settingsAt = args.indexOf('--settings');
   final settings = settingsAt < 0 ? null : args[settingsAt + 1];
   final hooks = switch (settings) {

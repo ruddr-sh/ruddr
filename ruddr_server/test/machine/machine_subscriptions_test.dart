@@ -1,0 +1,462 @@
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/subscriptions.dart';
+import 'package:test/test.dart';
+
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/given_accounts.dart';
+import 'support/machine_world.dart';
+import 'support/subscriptions.dart';
+
+/// Each of Claude's subscriptions' windows (S203; subscriptions.md,
+/// Providers): Main's from its account's read and its chats' status lines,
+/// another's from its chats' status lines alone, with when they were read;
+/// how many chats run on each, its token's end, until when it's out of its
+/// week, and the one new chats start on, whose windows the status bar
+/// shows.
+void main() {
+  final now = DateTime.utc(2026, 11, 25, 9);
+  final added = DateTime.utc(2026, 11, 25, 8);
+
+  /// [subscription]'s windows: each one's kind, used share and reading.
+  List<(UsageWindowKind?, double?, DateTime?)> windowsOf(
+    ProviderSubscription subscription,
+  ) => [
+    for (final window in subscription.windows!)
+      (window.kind, window.usedPercent, window.readAt),
+  ];
+
+  /// Claude's subscriptions in [machine], as Providers reads them.
+  List<ProviderSubscription> claudeIn(Machine machine) => machine.providers!
+      .singleWhere((provider) => provider.vendor == AgentKind.claude)
+      .subscriptions!;
+
+  withServerpod(
+    'Claude\'s subscriptions in Providers',
+    (builder, _) {
+      group(
+        'Given Main\'s account reading its week 40% used at 08:50, a chat on Main, and Second, added at 08:00, whose one chat\'s status line labelled its five hours 12% used and its week 30% at 08:59,',
+        () {
+          late MachineWorld world;
+
+          setUpAll(() async {
+            final subscriptions = await keptSubscriptions(
+              builder,
+              now: () => added,
+            );
+            final second = await subscriptions.add('Second', 'second-token');
+            world = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+              accounts: GivenAccounts(
+                claude: [
+                  weekWindow(used: 40, resetsAt: DateTime.utc(2026, 11, 27)),
+                ],
+                at: () => DateTime.utc(2026, 11, 25, 8, 50),
+              ),
+            );
+            await world.agent(AgentKind.claude, chatId: 1);
+            final onSecond = await world.agent(
+              AgentKind.claude,
+              chatId: 2,
+              subscription: second.id,
+            );
+            world.limits(onSecond, {
+              'at': secondsOf(DateTime.utc(2026, 11, 25, 8, 59)),
+              'five_hour': {
+                'used_percentage': 12,
+                'resets_at': secondsOf(DateTime.utc(2026, 11, 25, 12)),
+              },
+              'seven_day': {
+                'used_percentage': 30,
+                'resets_at': secondsOf(DateTime.utc(2026, 12, 1)),
+              },
+            });
+          });
+
+          group('when the app watches the machine as Providers opens,', () {
+            late Machine machine;
+
+            setUpAll(() async {
+              final events = world.watching();
+              await world.machine.readProviders();
+              await until(
+                () =>
+                    events.lastOrNull?.machine?.providers?.any(
+                      (provider) =>
+                          provider.subscriptions?.any(
+                            (each) => each.readAt != null && each.id != null,
+                          ) ??
+                          false,
+                    ) ??
+                    false,
+                what: 'Second\'s windows',
+              );
+              machine = events.last.machine!;
+            });
+
+            test('then Claude\'s subscriptions are Main, then Second.', () {
+              expect(
+                [for (final each in claudeIn(machine)) each.name],
+                [Subscriptions.main, 'Second'],
+              );
+            });
+
+            test(
+              'then Main\'s windows are its account\'s, read at 08:50, and Second\'s its chat\'s, read at 08:59.',
+              () {
+                expect(
+                  [
+                    for (final each in claudeIn(machine))
+                      [windowsOf(each), each.readAt],
+                  ],
+                  [
+                    [
+                      [
+                        (
+                          UsageWindowKind.week,
+                          40.0,
+                          DateTime.utc(2026, 11, 25, 8, 50),
+                        ),
+                      ],
+                      DateTime.utc(2026, 11, 25, 8, 50),
+                    ],
+                    [
+                      [
+                        (
+                          UsageWindowKind.fiveHours,
+                          12.0,
+                          DateTime.utc(2026, 11, 25, 8, 59),
+                        ),
+                        (
+                          UsageWindowKind.week,
+                          30.0,
+                          DateTime.utc(2026, 11, 25, 8, 59),
+                        ),
+                      ],
+                      DateTime.utc(2026, 11, 25, 8, 59),
+                    ],
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then each counts its one chat, Second\'s token ends a year after it was added, and Main\'s none.',
+              () {
+                expect(
+                  [
+                    for (final each in claudeIn(machine))
+                      (each.chats, each.tokenEndsAt),
+                  ],
+                  [
+                    (1, null),
+                    (1, DateTime.utc(2027, 11, 25, 8)),
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then neither is out of its week, and new chats start on Main.',
+              () {
+                expect(
+                  [
+                    for (final each in claudeIn(machine))
+                      (each.outUntil, each.startsNew),
+                  ],
+                  [(null, true), (null, false)],
+                );
+              },
+            );
+
+            test('then the status bar\'s Claude windows are Main\'s.', () {
+              expect(
+                [
+                  for (final window in machine.remaining!)
+                    if (window.vendor == AgentKind.claude)
+                      (window.kind, window.usedPercent),
+                ],
+                [(UsageWindowKind.week, 40.0)],
+              );
+            });
+          });
+        },
+      );
+
+      group(
+        'Given Main\'s account reading its week all used until Nov 27, and Second, which no chat ran on yet,',
+        () {
+          late MachineWorld world;
+
+          setUpAll(() async {
+            final subscriptions = await keptSubscriptions(
+              builder,
+              now: () => added,
+            );
+            await subscriptions.add('Second', 'second-token');
+            world = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+              accounts: GivenAccounts(
+                claude: [
+                  weekWindow(used: 100, resetsAt: DateTime.utc(2026, 11, 27)),
+                ],
+                at: () => DateTime.utc(2026, 11, 25, 8, 50),
+              ),
+            );
+          });
+
+          group('when the app watches the machine as Providers opens,', () {
+            late Machine machine;
+
+            setUpAll(() async {
+              final events = world.watching();
+              await world.machine.readProviders();
+              await until(
+                () => claudeIn(events.last.machine!).first.outUntil != null,
+                what: 'Main out of its week',
+              );
+              machine = events.last.machine!;
+            });
+
+            test(
+              'then Main is out until Nov 27, and new chats start on Second.',
+              () {
+                expect(
+                  [
+                    for (final each in claudeIn(machine))
+                      (each.name, each.outUntil, each.startsNew),
+                  ],
+                  [
+                    (Subscriptions.main, DateTime.utc(2026, 11, 27), false),
+                    ('Second', null, true),
+                  ],
+                );
+              },
+            );
+
+            test('then Second has no windows and no reading yet.', () {
+              final second = claudeIn(machine).last;
+
+              expect([second.windows, second.readAt], [isEmpty, isNull]);
+            });
+
+            test(
+              'then the status bar shows no Claude window, as Second has none yet.',
+              () {
+                expect(
+                  [
+                    for (final window in machine.remaining!)
+                      if (window.vendor == AgentKind.claude) window.kind,
+                  ],
+                  isEmpty,
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given Main\'s account reading its week all used until Nov 27, nothing of it read yet as the server just started with no Claude chat, and Second, which no chat ran on yet,',
+        () {
+          late MachineWorld world;
+          late int secondId;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(
+              builder,
+              now: () => added,
+            );
+            secondId = (await subscriptions.add('Second', 'second-token')).id!;
+            world = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+              accounts: GivenAccounts(
+                claude: [
+                  weekWindow(used: 100, resetsAt: DateTime.utc(2026, 11, 27)),
+                ],
+                at: () => DateTime.utc(2026, 11, 25, 8, 50),
+              ),
+            );
+          });
+
+          test(
+            'when a new chat asks which it starts on, '
+            'then it\'s Second, as Main\'s account read first says it has no room.',
+            () async {
+              final starts = await world.machine.startsOn();
+
+              expect(starts, secondId);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second, which no chat ran on yet, Providers opened while Main\'s account answered no window, and Main\'s account reading its week all used until Nov 27 since,',
+        () {
+          late MachineWorld world;
+          late int secondId;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(
+              builder,
+              now: () => added,
+            );
+            secondId = (await subscriptions.add('Second', 'second-token')).id!;
+            final accounts = GivenAccounts(
+              at: () => DateTime.utc(2026, 11, 25, 8, 50),
+            );
+            world = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+              accounts: accounts,
+            );
+            await world.machine.readProviders();
+            accounts.claude = [
+              weekWindow(used: 100, resetsAt: DateTime.utc(2026, 11, 27)),
+            ];
+          });
+
+          test(
+            'when a new chat asks which it starts on, '
+            'then it\'s Second, as Main\'s account read again says it has no room.',
+            () async {
+              final starts = await world.machine.startsOn();
+
+              expect(starts, secondId);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main\'s account reading its week all used until Nov 27, and Second, whose chat\'s status line labelled its week all used until Nov 30 at 08:59,',
+        () {
+          late MachineWorld world;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(
+              builder,
+              now: () => added,
+            );
+            final second = await subscriptions.add('Second', 'second-token');
+            world = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+              accounts: GivenAccounts(
+                claude: [
+                  weekWindow(used: 100, resetsAt: DateTime.utc(2026, 11, 27)),
+                ],
+                at: () => DateTime.utc(2026, 11, 25, 8, 50),
+              ),
+            );
+            final onSecond = await world.agent(
+              AgentKind.claude,
+              chatId: 2,
+              subscription: second.id,
+            );
+            world.limits(onSecond, {
+              'at': secondsOf(DateTime.utc(2026, 11, 25, 8, 59)),
+              'seven_day': {
+                'used_percentage': 100,
+                'resets_at': secondsOf(DateTime.utc(2026, 11, 30)),
+              },
+            });
+            await until(
+              () => claudeIn(world.machine.machine).last.outUntil != null,
+              what: 'Second\'s week out',
+            );
+          });
+
+          test(
+            'when a new chat asks which it starts on, '
+            'then it\'s Main, as none has room.',
+            () async {
+              final starts = await world.machine.startsOn();
+
+              expect(starts, isNull);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second, whose one chat runs on it and labelled its week all used until Nov 30 at 08:59, removed, and Third added since,',
+        () {
+          late MachineWorld world;
+
+          setUpAll(() async {
+            final subscriptions = await keptSubscriptions(
+              builder,
+              now: () => added,
+            );
+            final second = await subscriptions.add('Second', 'second-token');
+            world = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+            );
+            final onSecond = await world.agent(
+              AgentKind.claude,
+              chatId: 2,
+              subscription: second.id,
+            );
+            world.limits(onSecond, {
+              'at': secondsOf(DateTime.utc(2026, 11, 25, 8, 59)),
+              'seven_day': {
+                'used_percentage': 100,
+                'resets_at': secondsOf(DateTime.utc(2026, 11, 30)),
+              },
+            });
+            await until(
+              () => claudeIn(world.machine.machine).last.outUntil != null,
+              what: 'Second\'s week out',
+            );
+            await subscriptions.remove(second.id!);
+            await subscriptions.add('Third', 'third-token');
+          });
+
+          group('when the app watches the machine,', () {
+            late Machine machine;
+
+            setUpAll(() async {
+              final events = world.watching();
+              await until(
+                () => switch (events.lastOrNull?.machine) {
+                  final machine? => [
+                    for (final each in claudeIn(machine)) each.name,
+                  ].contains('Third'),
+                  null => false,
+                },
+                what: 'Third in Providers',
+              );
+              machine = events.last.machine!;
+            });
+
+            test('then Claude\'s subscriptions are Main, then Third.', () {
+              expect(
+                [for (final each in claudeIn(machine)) each.name],
+                [Subscriptions.main, 'Third'],
+              );
+            });
+
+            test(
+              'then Third counts no chat, has no reading, and isn\'t out of its week, none of them Second\'s.',
+              () {
+                final third = claudeIn(machine).last;
+
+                expect(
+                  (third.chats, third.readAt, third.outUntil),
+                  (0, null, null),
+                );
+              },
+            );
+          });
+        },
+      );
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
+}

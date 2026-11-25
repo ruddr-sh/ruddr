@@ -146,4 +146,69 @@ void main() {
       expect((window as Map?)?.keys, ['utilization']);
     },
   );
+
+  group(
+    'Given the result of a token\'s check (S203), Claude\'s turn, with its session and its model\'s usage,',
+    () {
+      /// The check's result, its error [isError] with [status], its words
+      /// [words], its session `0f1e` and its usage, as sanitized.
+      Object? sanitizedResult({
+        required bool isError,
+        required int? status,
+        required String words,
+      }) => jsonDecode(
+        (jsonDecode(
+                  sanitizer.conversation(
+                    jsonEncode({
+                      'out': jsonEncode({
+                        'type': 'result',
+                        'subtype': 'success',
+                        'is_error': isError,
+                        'api_error_status': status,
+                        'result': words,
+                        'session_id': '0f1e',
+                        'usage': {'input_tokens': 12},
+                      }),
+                    }),
+                    const {},
+                  ),
+                )
+                as Map)['out']
+            as String,
+      );
+
+      test(
+        'when one its login refused, 401 "Failed to authenticate.", is sanitized, '
+        'then it keeps whether it failed, on what and Claude\'s words, and neither its session nor its usage.',
+        () {
+          expect(
+            sanitizedResult(
+              isError: true,
+              status: 401,
+              words: 'Failed to authenticate.',
+            ),
+            {
+              'type': 'result',
+              'subtype': 'success',
+              'is_error': true,
+              'api_error_status': 401,
+              'result': 'Failed to authenticate.',
+            },
+          );
+        },
+      );
+
+      test(
+        'when one that went through, its model\'s words "OK", is sanitized, '
+        'then its words are made up.',
+        () {
+          expect(
+            (sanitizedResult(isError: false, status: null, words: 'OK')
+                as Map)['result'],
+            'made up',
+          );
+        },
+      );
+    },
+  );
 }

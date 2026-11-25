@@ -43,6 +43,7 @@ abstract class Chat
     this.skillsHash,
     this.seenAt,
     this.staged,
+    this.subscriptionId,
   }) : avatarSeed = avatarSeed ?? 'chat',
        draftVersion = draftVersion ?? 0,
        launchKept = launchKept ?? false;
@@ -70,6 +71,7 @@ abstract class Chat
     String? skillsHash,
     DateTime? seenAt,
     List<_ib7n3y56.StagedMessage>? staged,
+    int? subscriptionId,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -112,6 +114,7 @@ abstract class Chat
           : _iiuo4gst.Protocol().deserialize<List<_ib7n3y56.StagedMessage>>(
               jsonSerialization['staged'],
             ),
+      subscriptionId: jsonSerialization['subscriptionId'] as int?,
     );
   }
 
@@ -221,6 +224,15 @@ abstract class Chat
   /// migration adds its column.
   List<_ib7n3y56.StagedMessage>? staged;
 
+  /// The Claude subscription its agent runs on (S203; subscriptions.md):
+  /// a ClaudeSubscription's id, whose token every launch of it gets as
+  /// its process starts, a resume and a relaunch as the first; null for
+  /// Main, the stored login, as every chat from before it, and for one
+  /// whose subscription was removed since, which launches on Main. Set as
+  /// the chat is made: Main while it has room, else the next with room.
+  /// Last, as a migration adds its column.
+  int? subscriptionId;
+
   /// Returns a shallow copy of this [Chat]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -248,6 +260,7 @@ abstract class Chat
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
     List<_ib7n3y56.StagedMessage>? staged =
         const _isc.$UndefinedList<_ib7n3y56.StagedMessage>(),
+    int? subscriptionId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -276,6 +289,7 @@ abstract class Chat
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (staged != null)
         'staged': staged?.toJson(valueToJson: (v) => v.toJson()),
+      if (subscriptionId != null) 'subscriptionId': subscriptionId,
     };
   }
 
@@ -306,6 +320,7 @@ abstract class Chat
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (staged != null)
         'staged': staged?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (subscriptionId != null) 'subscriptionId': subscriptionId,
     };
   }
 
@@ -341,6 +356,7 @@ class _ChatImpl extends Chat {
     String? skillsHash,
     DateTime? seenAt,
     List<_ib7n3y56.StagedMessage>? staged,
+    int? subscriptionId,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -364,6 +380,7 @@ class _ChatImpl extends Chat {
          skillsHash: skillsHash,
          seenAt: seenAt,
          staged: staged,
+         subscriptionId: subscriptionId,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -394,6 +411,7 @@ class _ChatImpl extends Chat {
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
     List<_ib7n3y56.StagedMessage>? staged =
         const _isc.$UndefinedList<_ib7n3y56.StagedMessage>(),
+    Object? subscriptionId = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -424,6 +442,9 @@ class _ChatImpl extends Chat {
       staged: staged is _isc.UndefinedSentinel
           ? this.staged?.map((e0) => e0.copyWith()).toList()
           : staged,
+      subscriptionId: subscriptionId is int?
+          ? subscriptionId
+          : this.subscriptionId,
     );
   }
 }

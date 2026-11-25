@@ -206,6 +206,18 @@ Object? answer(Object? message, Map<String, String> asked) => switch (message) {
     },
   },
   {'method': final String method} => {'method': method},
+  // A turn's end, as a token's check reads it (S203): whether it failed,
+  // and on what; Claude's words for a failure, which are its own, and
+  // made up for an answer, which is the model's.
+  {'type': 'result'} && final Map result => {
+    'type': 'result',
+    'subtype': result['subtype'],
+    'is_error': result['is_error'],
+    'api_error_status': result['api_error_status'],
+    'result': result['is_error'] == true
+        ? result['result']
+        : _likeIt(result['result']),
+  },
   _ => <String, Object?>{},
 };
 

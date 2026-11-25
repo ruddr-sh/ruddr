@@ -1,13 +1,16 @@
 // A live run's account reads (S183; S179's probe, made the live tier's):
 // the agent's account read as the server reads it (ProviderAccounts),
-// logged in, and logged out in a scratch home of no login; and its own
-// models list, as its program gives it. Each conversation recorded line by
+// logged in, and logged out in a scratch home of no login; its own
+// models list, as its program gives it; and, for an agent that takes a
+// subscription's credential by process (S203), the check of a token its
+// login refuses, as the server checks one added. Each conversation recorded line by
 // line by record_process.dart, raw in <out>: what an account answers is
 // the owner's, and only into_kit.dart's sanitized form goes into a kit.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
 
@@ -72,8 +75,46 @@ Future<void> recordAccounts(
       ...program,
     ]);
     note('${agent.name}: its models list');
+    if (LaunchRecipe.takesCredential(agent.kind)) {
+      await recordTokenRefused(agent, out, cli: cli, note: note);
+    }
   } finally {
     await empty.delete(recursive: true);
+  }
+}
+
+/// A token no login takes, for the check the server runs on a token
+/// added (S203): its shape a setup token's, its value none's.
+const refusedToken = 'sk-ant-oat01-ruddr-live-run-refused-token';
+
+/// Records [agent]'s check of [refusedToken] into [out], as the server
+/// checks a subscription's token as it's added
+/// ([ProviderAccounts.checkClaudeToken]), run by [cli]: one turn of its
+/// cheapest model, which its login refuses. The token, none's, goes
+/// through the clean environment ([clean]), which would drop the check's
+/// own, and never into the conversation recorded.
+Future<void> recordTokenRefused(
+  LiveAgent agent,
+  String out, {
+  required String cli,
+  void Function(String line) note = print,
+}) async {
+  await Directory(out).create(recursive: true);
+  final accounts = ProviderAccounts(
+    claudeCheck: [
+      ...clean({LaunchRecipe.credentialVariable: refusedToken}),
+      Platform.resolvedExecutable,
+      '${Directory.current.path}/tool/live/record_process.dart',
+      '$out/usage_token_refused.jsonl',
+      cli,
+      ...ProviderAccounts.claudeCheckFlags,
+    ],
+  );
+  try {
+    final refused = await accounts.checkClaudeToken(refusedToken);
+    note('${agent.name}: a token refused, ${refused ?? 'taken'}');
+  } finally {
+    await accounts.close();
   }
 }
 

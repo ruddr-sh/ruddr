@@ -11,6 +11,7 @@ import 'package:serverpod/serverpod.dart';
 import '../approvals/pending_approvals.dart';
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
+import '../machine/subscriptions.dart';
 import '../projects/repositories.dart';
 import '../roles/roles.dart';
 import '../team/tokens.dart';
@@ -101,6 +102,7 @@ final class AgentService {
     this.projectFolder,
     this.images,
     this.models,
+    this.credentials,
     String? home,
     DateTime Function()? now,
     void Function(String message)? log,
@@ -203,6 +205,29 @@ final class AgentService {
   /// The models and efforts a chat's agent can be picked to run on (S85),
   /// and the names its models go by; no pick without them.
   final ModelLists? models;
+
+  /// The folder a launch on a subscription other than Main writes its
+  /// token's file into, for its shell to read and remove (S203;
+  /// [_credentialOf]): the server's own, swept as it starts. Null launches
+  /// no chat on one.
+  final String? credentials;
+
+  /// Claude's subscriptions besides Main (S203): whose tokens the chats
+  /// on them launch with. Set once they're read; null launches every chat
+  /// on Main.
+  Subscriptions? subscriptions;
+
+  /// The subscription a new Claude chat starts on (S203; p1 A): its id,
+  /// null for Main. The machine's, once it watches the windows
+  /// (MachineService.startsOn), which reads Main's room first when it
+  /// knows none yet; Main until then.
+  Future<int?> Function() startsOn = _onMain;
+
+  static Future<int?> _onMain() async => null;
+
+  /// The token's file each chat's latest launch on a subscription wrote,
+  /// by chat, for the next launch to remove should its shell not have.
+  final _credentialFiles = <int, String>{};
 
   /// Opens the database sessions for the chat rows.
   final WithSession withSession;
@@ -468,6 +493,8 @@ final class AgentService {
   /// launches, so that every launch's token holds on disk before its agent
   /// can call (§20).
   Future<void> start() async {
+    // No launch from before reads its token's file now (S203).
+    await _sweepCredentials();
     final List<Chat> chats;
     try {
       // A deleted chat's row is its id's alone (S101): never read. A row
@@ -3085,6 +3112,11 @@ final class AgentService {
         : _waitOf(member: member, run: fresh.run, open: fresh.open);
     final Chat chat;
     try {
+      // The subscription it runs on (S203): Main while it has room, then
+      // the next with room, for an agent that takes one.
+      final subscription = LaunchRecipe.takesCredential(request.kind)
+          ? await startsOn()
+          : null;
       final projectId = await _projectFor(cwd, member?.coordinatorChatId);
       final made = _now();
       final why = member == null ? 'a chat' : 'member ${member.name}';
@@ -3120,6 +3152,7 @@ final class AgentService {
                 effort: effort,
                 skills: skills,
                 leaving: leaving,
+                subscription: subscription,
               ),
               moved.record,
               moved.logs,
@@ -3180,6 +3213,102 @@ final class AgentService {
     );
   }
 
+  /// The credential [chat]'s launch takes (S203; subscriptions.md, A
+  /// credential per process): on a subscription other than Main, its id
+  /// and a file of [credentials] holding its token, written now, readable
+  /// by you alone, for the launch's shell to read into its process and
+  /// remove ([LaunchRecipe.credentialShell]); the file the chat's launch
+  /// before it left, should its shell not have run, goes first. Null on
+  /// Main, for an agent that takes none, and for a chat whose
+  /// subscription was removed since, which launches on Main.
+  ///
+  /// Throws [AgentException] `unavailable` with no [credentials] folder, or
+  /// one the file can't be written in: a chat on a subscription never runs
+  /// on Main in its place.
+  Future<({int subscription, String file})?> _credentialOf(Chat chat) async {
+    final id = chat.subscriptionId;
+    if (id == null || !LaunchRecipe.takesCredential(chat.agentKind)) {
+      return null;
+    }
+    final row = subscriptions?.byId(id);
+    if (row == null) {
+      _log('chat ${chat.id}\'s subscription $id is gone: it runs on Main');
+      return null;
+    }
+    final folder = credentials;
+    if (folder == null) {
+      throw AgentException(
+        kind: AgentErrorKind.unavailable,
+        message:
+            'chat ${chat.id} runs on ${row.name}, and no folder keeps '
+            'its token for its launch',
+      );
+    }
+    await _dropCredential(chat.id!);
+    final name = [
+      for (var i = 0; i < 8; i++)
+        _secure.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ].join();
+    final file = File('$folder/${chat.id}.$name');
+    try {
+      await Directory(folder).create(recursive: true);
+      await _onlyYours('700', folder);
+      await file.create(exclusive: true);
+      await _onlyYours('600', file.path);
+      await file.writeAsString(row.token, flush: true);
+    } on Object catch (error) {
+      try {
+        if (await file.exists()) await file.delete();
+      } on FileSystemException {
+        // It goes with the next start's sweep.
+      }
+      throw AgentException(
+        kind: AgentErrorKind.unavailable,
+        message:
+            'chat ${chat.id}\'s token for ${row.name} couldn\'t be '
+            'written: $error',
+      );
+    }
+    _credentialFiles[chat.id!] = file.path;
+    return (subscription: id, file: file.path);
+  }
+
+  /// Removes the token's file [chatId]'s latest launch wrote, as hc ran
+  /// nothing of it, or a launch after it writes its own (S203).
+  Future<void> _dropCredential(int chatId) async {
+    final path = _credentialFiles.remove(chatId);
+    if (path == null) return;
+    try {
+      await File(path).delete();
+    } on PathNotFoundException {
+      // Its shell read it and removed it.
+    } on FileSystemException catch (error) {
+      _log('chat $chatId\'s token file couldn\'t be removed: ${error.message}');
+    }
+  }
+
+  /// Sweeps [credentials] as the server starts (S203): a token's file is a
+  /// launch's until its shell reads it, and none from before runs now.
+  Future<void> _sweepCredentials() async {
+    final folder = credentials;
+    if (folder == null || !await Directory(folder).exists()) return;
+    await for (final entry in Directory(folder).list()) {
+      try {
+        await entry.delete(recursive: true);
+      } on FileSystemException catch (error) {
+        _log('a token file couldn\'t be removed: ${error.message}');
+      }
+    }
+  }
+
+  /// Makes [path] readable by you alone, as [mode] says.
+  static Future<void> _onlyYours(String mode, String path) async {
+    final made = await Process.run('chmod', [mode, path]);
+    if (made.exitCode != 0) {
+      throw FileSystemException('chmod $mode: ${made.stderr}', path);
+    }
+  }
+
   /// A new chat's row, as [_launch] inserts it.
   Chat _newChat({
     required AgentKind kind,
@@ -3198,6 +3327,7 @@ final class AgentService {
     required String? effort,
     required String? skills,
     required _Leaving leaving,
+    required int? subscription,
   }) => Chat(
     agentKind: kind,
     cwd: cwd,
@@ -3232,6 +3362,7 @@ final class AgentService {
         ? CodexSkills.hashOf(skills)
         : null,
     leftOutHash: leaving.leftOut.hash,
+    subscriptionId: subscription,
   );
 
   /// [chat]'s first launch, once its session can come in: its first task
@@ -3256,10 +3387,24 @@ final class AgentService {
       await _keepSessionChoices(chatId, fresh.found.path, commandLine);
     }
     final kept = _chats[chatId]!;
+    final ({int subscription, String file})? credential;
+    try {
+      credential = await _credentialOf(kept);
+    } on Object catch (error) {
+      // Its token's file couldn't be written: hc runs nothing, and the
+      // chat goes as a launch hc refused goes.
+      if (shown) {
+        await _didNotComeIn(chatId, error);
+      } else {
+        await _forgetNew(chat);
+      }
+      rethrow;
+    }
     final recipe = LaunchRecipe.forAgent(
       kind: request.kind,
       chatId: chatId,
       hooksDirectory: hooksDirectory,
+      credential: credential,
       model: kept.model,
       effort: kept.effort,
       permissionMode: kept.permissionMode,
@@ -3330,6 +3475,7 @@ final class AgentService {
     } on Object catch (error) {
       _loading.remove(chatId);
       if (_refused(error)) {
+        await _dropCredential(chatId);
         _dropHeld(chatId);
         if (shown) {
           // Shown since the request, and its session stopped outside: it
@@ -3902,10 +4048,12 @@ final class AgentService {
     // A member's, as a child of its coordinator's terminal (S54).
     final coordinator = chat.coordinatorChatId;
     final parent = coordinator == null ? null : agentOf(coordinator);
+    final credential = await _credentialOf(kept);
     final recipe = LaunchRecipe.forAgent(
       kind: chat.agentKind,
       chatId: chatId,
       hooksDirectory: hooksDirectory,
+      credential: credential,
       model: kept.launchKept ? kept.model : _given(request.model),
       effort: kept.launchKept ? kept.effort : _given(request.effort),
       permissionMode: kept.launchKept ? kept.permissionMode : null,
@@ -3932,7 +4080,10 @@ final class AgentService {
         timeout: runTimeout,
       );
     } on Object catch (error) {
-      if (_refused(error)) throw _agentError(error) ?? error;
+      if (_refused(error)) {
+        await _dropCredential(chatId);
+        throw _agentError(error) ?? error;
+      }
       await _keepToken(chatId, token);
       return _lost(chatId, error, attempt: attempt);
     }
@@ -6429,10 +6580,21 @@ final class AgentService {
     // Your pick that waits is what it comes back on (S85; picker.md, When a
     // pick applies), and what its session runs from then.
     final pick = launch.pick;
+    // On the subscription it ran on (S203): a resume as it ran (§8.6).
+    final ({int subscription, String file})? credential;
+    try {
+      credential = await _credentialOf(chat);
+    } on Object catch (error) {
+      // Its token's file couldn't be written: hc runs nothing, as when it
+      // refuses the launch.
+      await _launchNotRun(chatId, launch, chat, error);
+      return;
+    }
     final recipe = LaunchRecipe.forAgent(
       kind: chat.agentKind,
       chatId: chatId,
       hooksDirectory: hooksDirectory,
+      credential: credential,
       model: pick?.model ?? chat.model,
       effort: pick?.effort ?? chat.effort,
       permissionMode: chat.permissionMode,
@@ -6495,28 +6657,9 @@ final class AgentService {
       );
     } on Object catch (error) {
       if (_refused(error)) {
-        // hc ran nothing: it stands where its record's failure takes it,
-        // and a pick waits for its next launch.
+        await _dropCredential(chatId);
         _launchRows.remove((chatId, attempt));
-        _launchErrors[chatId] = _agentError(error) ?? error;
-        // Said as a resume that didn't go said it (S39), one a message
-        // woke naming it, as before.
-        if (!fresh) {
-          final why = _moves.recordOf(chatId)?.cause.why;
-          final forMessage =
-              why == const m.YourMessage().cause.why ||
-              why == const m.TheirMessage().cause.why;
-          _log(
-            'could not resume chat $chatId'
-            '${forMessage ? ' for its message' : ''}: $error',
-          );
-        }
-        await _moves.ask(chatId, m.LaunchRefused(attempt, '$error'));
-        // Its role's fresh start for its skills didn't start: they're
-        // typed in once it's back instead (S125).
-        if (fresh && chat.freshFrom == null) {
-          skillsInstead(chatId, error: _agentError(error) ?? error);
-        }
+        await _launchNotRun(chatId, launch, chat, error);
         return;
       }
       // Its token holds whichever launch hc ran (§20).
@@ -6532,6 +6675,38 @@ final class AgentService {
     // It runs on your pick from here (S85).
     if (pick != null) {
       await _recordPick(chatId, (model: pick.model, effort: pick.effort));
+    }
+  }
+
+  /// Chat [chatId]'s [launch], of [chat], ran nothing, as [error] tells:
+  /// hc refused it, or its token's file couldn't be written (S203). It
+  /// stands where its record's failure takes it, and a pick waits for its
+  /// next launch.
+  Future<void> _launchNotRun(
+    int chatId,
+    m.Launch launch,
+    Chat chat,
+    Object error,
+  ) async {
+    final fresh = launch.kind == m.LaunchKind.fresh;
+    _launchErrors[chatId] = _agentError(error) ?? error;
+    // Said as a resume that didn't go said it (S39), one a message woke
+    // naming it, as before.
+    if (!fresh) {
+      final why = _moves.recordOf(chatId)?.cause.why;
+      final forMessage =
+          why == const m.YourMessage().cause.why ||
+          why == const m.TheirMessage().cause.why;
+      _log(
+        'could not resume chat $chatId'
+        '${forMessage ? ' for its message' : ''}: $error',
+      );
+    }
+    await _moves.ask(chatId, m.LaunchRefused(launch.attempt, '$error'));
+    // Its role's fresh start for its skills didn't start: they're typed in
+    // once it's back instead (S125).
+    if (fresh && chat.freshFrom == null) {
+      skillsInstead(chatId, error: _agentError(error) ?? error);
     }
   }
 

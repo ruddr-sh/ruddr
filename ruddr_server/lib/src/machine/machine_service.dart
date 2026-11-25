@@ -5,11 +5,13 @@ import 'dart:math';
 
 import 'package:hc_client/hc_client.dart';
 
+import '../agents/launch_recipe.dart';
 import '../generated/protocol.dart';
 import '../transcripts/adapter.dart' show jsonObject;
 import '../transcripts/pager.dart' show ReadBudget, lastLineEnd, linesBefore;
 import 'machine_holders.dart';
 import 'provider_accounts.dart';
+import 'subscriptions.dart';
 import 'system_reader.dart';
 import 'usage_reading.dart';
 import 'wsl_distro.dart';
@@ -39,7 +41,9 @@ import 'wsl_distro.dart';
 ///   [diskEvery], the last reading sent with each line.
 /// - Claude's windows come from the `ruddr.limits` label its status line
 ///   sets (`hooks/statusline.sh`), the newest among the app's Claude
-///   terminals; Codex's from the newest `token_count` of the newest rollout,
+///   terminals of each of its subscriptions (S203; [subscriptions]), each
+///   terminal's by its `ruddr.subscription` label, Main's with none, as
+///   every one from before it; Codex's from the newest `token_count` of the newest rollout,
 ///   any session's under [codexSessions], as the window is the account's,
 ///   or one of the app's Codex agents' transcripts.
 /// - Each vendor's account (S145; machine.md, Providers), through
@@ -53,9 +57,13 @@ import 'wsl_distro.dart';
 /// - A window past its reset reads 0% used, with no reset, until a newer
 ///   reading. Each has its length, and each vendor when it was last read
 ///   ([ProviderReading]).
-///
-/// [watch] gives the whole [Machine] now, then at each change.
-///   ([ProviderReading]).
+/// - Claude's subscriptions (S203; subscriptions.md, Providers): Main's
+///   windows are its account's with its chats' status lines', another's
+///   its chats' status lines' alone, as its account's read answers none
+///   under a token. Each says how many chats run on it, when its token
+///   ends, and until when it's out of its week. New chats start on Main
+///   while it has room, then on the next one with room ([startsOn]), and
+///   the status bar's Claude windows ([Machine.remaining]) are that one's.
 ///
 /// [watch] gives the whole [Machine] now, then at each change.
 final class MachineService {
@@ -66,6 +74,7 @@ final class MachineService {
     this.df = defaultDf,
     this.codexSessions,
     this.accounts,
+    this.subscriptions,
     this.missing = const [],
     this.host,
     this.os,
@@ -142,6 +151,10 @@ final class MachineService {
 
   /// Each vendor's account, read through its own program; null reads none.
   final AccountReads? accounts;
+
+  /// Claude's subscriptions besides Main (S203); null for none kept, as on
+  /// a machine whose Providers lists none.
+  final Subscriptions? subscriptions;
 
   /// How often a vendor's account is read while one of the app's agents of
   /// that vendor runs.
@@ -359,14 +372,15 @@ $out.Flush()
   Timer? _timer;
   Timer? _accountsTimer;
   StreamSubscription<HcChange>? _labels;
+  StreamSubscription<void>? _subscriptionChanges;
 
   /// Windows' figures from the loop's last line, with when it came; null
   /// while no loop runs.
   _Windows? _windows;
 
-  /// The newest of Claude's readings, from any of the app's Claude
-  /// terminals.
-  UsageReading? _claude;
+  /// The newest of Claude's readings from the app's Claude terminals, by
+  /// the subscription they run on: Main's under null (S203).
+  final _claude = <int?, UsageReading>{};
 
   /// The newest of Codex's readings, and the rollout last read for it.
   UsageReading? _codex;
@@ -406,6 +420,10 @@ $out.Flush()
       // The loop's lines read the rest with Windows'; without them, this.
       if (_windows == null) unawaited(_tick(turn: true));
     });
+    // A subscription added or removed changes Providers' rows.
+    _subscriptionChanges = subscriptions?.changes.listen(
+      (_) => unawaited(_tick()),
+    );
     if (accounts != null) {
       _accountsTimer = Timer.periodic(accountsEvery, (_) {
         for (final vendor in [AgentKind.claude, AgentKind.codex]) {
@@ -426,6 +444,7 @@ $out.Flush()
     _accountsTimer?.cancel();
     _process?.kill();
     await _labels?.cancel();
+    await _subscriptionChanges?.cancel();
     await accounts?.close();
     await _changes.close();
   }
@@ -642,7 +661,9 @@ $out.Flush()
       used: ramUsed,
       held: held,
     );
-    final claude = UsageReading.merged([_claude, _accounts[AgentKind.claude]]);
+    final claudes = _subscriptionsAt(now);
+    final starts = claudes.firstWhere((each) => each.startsNew ?? false);
+    final claude = _claudeOf(starts.id);
     final codexAccount = _accounts[AgentKind.codex];
     final codex = UsageReading.merged([_codex, codexAccount]);
     final machine = Machine(
@@ -662,8 +683,12 @@ $out.Flush()
           _asOf(window, now),
       ],
       providers: [
-        if (claude != null)
-          ProviderReading(vendor: AgentKind.claude, readAt: claude.at),
+        if (claude != null || subscriptions != null)
+          ProviderReading(
+            vendor: AgentKind.claude,
+            readAt: claude?.at,
+            subscriptions: subscriptions == null ? null : claudes,
+          ),
         if (codex != null || codexAccount?.resetsLeft != null)
           ProviderReading(
             vendor: AgentKind.codex,
@@ -686,6 +711,87 @@ $out.Flush()
         MachineEvent(kind: MachineEventKind.reading, machine: machine),
       );
     }
+  }
+
+  /// The subscription a new Claude chat starts on now (S203; p1 A): Main
+  /// while it has room, its week not out, then the next one added with
+  /// room, Main when none has. Its id; null for Main. With another kept
+  /// and no window of Main's known, as when the server just started with no
+  /// Claude chat, or a read before answered none, its account is read
+  /// first, a read under way waited for: its room decides. One that
+  /// answers none, or fails, leaves Main as having room.
+  Future<int?> startsOn() async {
+    if ((subscriptions?.all.isNotEmpty ?? false) && _claudeOf(null) == null) {
+      await _readAccount(AgentKind.claude);
+    }
+    return _subscriptionsAt(
+      _now().toUtc(),
+    ).firstWhere((each) => each.startsNew ?? false).id;
+  }
+
+  /// Claude's windows on subscription [id], Main's for null: its chats'
+  /// newest, with its account's for Main's.
+  UsageReading? _claudeOf(int? id) => id == null
+      ? UsageReading.merged([_claude[null], _accounts[AgentKind.claude]])
+      : _claude[id];
+
+  /// Claude's subscriptions as of [now], Main first, then the others in
+  /// the order they were added: each one's windows, its chats, its
+  /// token's end, until when it's out of its week, and whether new chats
+  /// start on it. Main alone without [subscriptions].
+  List<ProviderSubscription> _subscriptionsAt(DateTime now) {
+    final chats = <int?, int>{};
+    for (final terminal in gateway.terminals.values) {
+      if (!terminal.live ||
+          terminal.labels['ruddr.agent'] != AgentKind.claude.name) {
+        continue;
+      }
+      final on = int.tryParse(
+        terminal.labels[LaunchRecipe.subscriptionLabel] ?? '',
+      );
+      chats[on] = (chats[on] ?? 0) + 1;
+    }
+    ProviderSubscription rowOf(int? id, String name, DateTime? tokenEndsAt) {
+      final reading = _claudeOf(id);
+      return ProviderSubscription(
+        id: id,
+        name: name,
+        windows: [
+          for (final window in reading?.windows ?? const <UsageWindow>[])
+            _asOf(window, now),
+        ],
+        readAt: reading?.at,
+        chats: chats[id] ?? 0,
+        tokenEndsAt: tokenEndsAt,
+        outUntil: _weekOutUntil(reading, now),
+        startsNew: false,
+      );
+    }
+
+    final made = [
+      rowOf(null, Subscriptions.main, null),
+      for (final row in subscriptions?.all ?? const <ClaudeSubscription>[])
+        rowOf(row.id, row.name, row.tokenEndsAt),
+    ];
+    // Main while it has room, then the next with room; Main when none has.
+    final starts = max(0, made.indexWhere((each) => each.outUntil == null));
+    made[starts] = made[starts].copyWith(startsNew: true);
+    return made;
+  }
+
+  /// When [reading]'s week resets, while it's all used; null while it has
+  /// room, or for no week read.
+  static DateTime? _weekOutUntil(UsageReading? reading, DateTime now) {
+    for (final window in reading?.windows ?? const <UsageWindow>[]) {
+      final resetsAt = window.resetsAt;
+      if (window.kind == UsageWindowKind.week &&
+          (window.usedPercent ?? 0) >= 100 &&
+          resetsAt != null &&
+          now.isBefore(resetsAt)) {
+        return resetsAt;
+      }
+    }
+    return null;
   }
 
   /// [window], or, past its reset, a new one: 0% used, no reset known.
@@ -753,15 +859,18 @@ $out.Flush()
     }
   }
 
-  /// Takes [terminal]'s Claude windows when they are newer than the ones
-  /// kept. Returns whether they were.
+  /// Takes [terminal]'s Claude windows as its subscription's when they
+  /// are newer than the ones kept (S203). Returns whether they were.
   bool _takeLimits(HcTerminal terminal) {
     if (terminal.labels['ruddr.agent'] != AgentKind.claude.name) return false;
     final reading = UsageReading.ofClaudeLabel(terminal.labels[limitsLabel]);
     if (reading == null) return false;
-    final kept = _claude;
+    final on = int.tryParse(
+      terminal.labels[LaunchRecipe.subscriptionLabel] ?? '',
+    );
+    final kept = _claude[on];
     if (kept != null && !reading.at.isAfter(kept.at)) return false;
-    _claude = reading;
+    _claude[on] = reading;
     return true;
   }
 

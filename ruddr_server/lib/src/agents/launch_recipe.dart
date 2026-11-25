@@ -41,7 +41,18 @@ final class LaunchRecipe {
   /// it recorded while that path is there, as a renamed project's old
   /// path is, a link to its new one.
   /// Its terminal is labelled with the recipe's [version] (§8.6).
-  /// Throws [ArgumentError] for an unknown kind.
+  ///
+  /// On a subscription other than Main (S203; subscriptions.md), its
+  /// [credential]: the subscription's id, on the terminal's
+  /// [subscriptionLabel], and the file that holds its token, which the
+  /// launch's login shell reads into its process's own environment and
+  /// removes before the agent starts ([credentialShell]), so the token is
+  /// never in its command line, nor in hc's records, which keep a
+  /// terminal's whole environment as `terminal.run` gives it. With none,
+  /// it runs on Main, the stored login, as before.
+  ///
+  /// Throws [ArgumentError] for an unknown kind, or a [credential] for a
+  /// kind that takes none ([takesCredential]).
   ///
   /// A launch's first task isn't in argv: it is typed once the agent is
   /// ready (§8.3), since hc refuses every other send while a first turn
@@ -61,9 +72,13 @@ final class LaunchRecipe {
     String? codexSkills,
     LeftOut leftOut = const LeftOut(),
     Map<String, Object?>? hooksSettings,
+    ({int subscription, String file})? credential,
   }) {
     final developer = [?instructions, ?codexSkills].join('\n\n');
     final claude = kind == AgentKind.claude;
+    if (credential != null && !takesCredential(kind)) {
+      throw ArgumentError.value(credential, 'credential', '$kind takes none');
+    }
     final program = switch (kind) {
       AgentKind.claude => [
         'claude',
@@ -110,7 +125,14 @@ final class LaunchRecipe {
       AgentKind.unknown => throw ArgumentError.value(kind, 'kind'),
     };
     return LaunchRecipe(
-      argv: [...loginShell, ...program],
+      argv: switch (credential) {
+        null => [...loginShell, ...program],
+        (:final file, subscription: _) => [
+          ...credentialShell,
+          file,
+          ...program,
+        ],
+      },
       env: {
         'RUDDR_AGENT': '1',
         'RUDDR_HOOKS': hooksDirectory,
@@ -122,9 +144,43 @@ final class LaunchRecipe {
         'ruddr.agent': kind.name,
         'ruddr.chat': '$chatId',
         versionLabel: '$version',
+        if (credential case (:final subscription, file: _))
+          subscriptionLabel: '$subscription',
       },
     );
   }
+
+  /// Whether [kind]'s program takes its subscription's credential by
+  /// process (S203; other-agents.md, part 11): Claude's, by
+  /// `CLAUDE_CODE_OAUTH_TOKEN`. Codex's doesn't, for a personal plan:
+  /// `CODEX_ACCESS_TOKEN` is Agent Identity's, and its ChatGPT login is one
+  /// account in `auth.json`.
+  static bool takesCredential(AgentKind kind) => kind == AgentKind.claude;
+
+  /// The variable Claude takes a subscription's token from (S203): it
+  /// outranks the stored login, and a bad one fails, never falling back to
+  /// it. Its file descriptor's variable is no way: Claude reads it only in
+  /// a self-hosted runner, so a launch given it runs on the stored login.
+  static const credentialVariable = 'CLAUDE_CODE_OAUTH_TOKEN';
+
+  /// The label of a terminal launched on a subscription other than Main
+  /// (S203): its id. Main's have none.
+  static const subscriptionLabel = 'ruddr.subscription';
+
+  /// Through a login shell, as [loginShell], for a launch on another
+  /// subscription (S203): `$0` names the file that holds its token, read
+  /// into [credentialVariable] and removed, and `"$@"` is the agent's
+  /// command. A file gone or empty ends it before the agent starts, with
+  /// 78, so it never runs on the stored login in its subscription's place.
+  /// `command` keeps an alias of your profile's, as an `rm -i`, from
+  /// running in place of `cat` and `rm`.
+  static const credentialShell = [
+    '/bin/bash',
+    '-lic',
+    '$credentialVariable=\$(command cat -- "\$0") && '
+        '[ -n "\$$credentialVariable" ] || exit 78; '
+        'command rm -f -- "\$0"; export $credentialVariable; exec "\$@"',
+  ];
 
   /// The hooks' settings every Claude launch loads, in the hooks' folder
   /// (§8.1): their hooks, allow rules and status line.

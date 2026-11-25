@@ -2745,6 +2745,50 @@ class Endpoints extends _is.EndpointDispatch {
               ) async => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
                   .readProviders(session),
         ),
+        'addSubscription': _is.MethodConnector(
+          name: 'addSubscription',
+          params: {
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
+                  .addSubscription(
+                    session,
+                    params['name'],
+                    params['token'],
+                  ),
+        ),
+        'removeSubscription': _is.MethodConnector(
+          name: 'removeSubscription',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
+                  .removeSubscription(
+                    session,
+                    params['id'],
+                  ),
+        ),
         'resetCodex': _is.MethodConnector(
           name: 'resetCodex',
           params: {},
