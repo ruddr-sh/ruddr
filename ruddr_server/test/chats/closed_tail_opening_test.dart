@@ -47,6 +47,7 @@ void main() {
             final transcripts = TranscriptService(
               gateway: world.agents.gateway,
               chatOf: world.agents.chat,
+              addressOf: world.agents.addressOf,
               withSession: <T>(action) async {
                 final result = await action(builder.build());
                 if (hold && result is List<ChatTranscript>) {

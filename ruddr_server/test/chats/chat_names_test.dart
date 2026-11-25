@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
@@ -17,6 +18,7 @@ import '../agents/support/outside_homes.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/chat_world.dart';
 
@@ -179,7 +181,7 @@ void main() {
         agent = await world.launch();
         await world.agents.gateway.kill(agent.id);
         await world.agents.gateway.rm(agent.id);
-        await until(() => world.agents.chat(agent.chatId)?.endedAt != null);
+        await until(() => world.agents.rowOf(agent.chatId)?.endedAt != null);
         await until(() => rowOf(world.list, agent.chatId).agentId == null);
         stoppedBefore = rowOf(world.list, agent.chatId).stopped;
       });
@@ -311,6 +313,7 @@ void main() {
         gateway: gateway,
         withSession: <T>(action) => action(builder.build()),
         chatOf: held.agents.chat,
+        addressOf: held.agents.addressOf,
       )..start();
       addTearDown(transcripts.close);
       held.list = ChatList(agents: held.agents, transcripts: transcripts);
@@ -389,14 +392,18 @@ void main() {
           await world.homes.claudeSession(session, cwd: folder);
           chatId = (await Chat.db.insertRow(
             builder.build(),
-            Chat(
-              agentKind: AgentKind.claude,
-              cwd: folder,
-              createdAt: DateTime.utc(2026, 11, 8),
-              avatarSeed: 'stuck chat',
-              sessionId: session,
-              launchUnanswered: true,
-              endedAt: DateTime.utc(2026, 11, 8, 0, 1),
+            withState(
+              Chat(
+                agentKind: AgentKind.claude,
+                cwd: folder,
+                createdAt: DateTime.utc(2026, 11, 8),
+                avatarSeed: 'stuck chat',
+                sessionId: session,
+              ),
+              AgentColumns(
+                launchUnanswered: true,
+                endedAt: DateTime.utc(2026, 11, 8, 0, 1),
+              ),
             ),
           )).id!;
           await world.agents.start();

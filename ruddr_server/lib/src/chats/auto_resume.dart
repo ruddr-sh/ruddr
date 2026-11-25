@@ -15,6 +15,10 @@ import 'compactions.dart';
 /// clock's own, or a test's.
 typedef TimerOf = Timer Function(Duration after, void Function() callback);
 
+/// A chat with its interruption as it was read, which what's done with it
+/// reads after its own writes change it (S170).
+typedef _Interrupted = ({Chat chat, Interruption interruption});
+
 /// Resumes the agents whose turn ended short (S146; agents.md, Auto
 /// resume), as their transcripts tell why (TurnFailure): a lost
 /// connection, the provider at capacity, a usage limit, or the login. Each
@@ -193,11 +197,11 @@ final class AutoResume {
     final now = _now().toUtc();
     final kept = [
       for (final chat in agents.chats.values)
-        if (chat.interruption != null) chat,
-    ]..sort((a, b) => _tryOf(a).compareTo(_tryOf(b)));
-    for (final chat in kept) {
+        if (_interruptionOf(chat.id) case final interruption?)
+          (chat: chat, interruption: interruption),
+    ]..sort((a, b) => _tryOf(a.interruption).compareTo(_tryOf(b.interruption)));
+    for (final (:chat, :interruption) in kept) {
       final chatId = chat.id!;
-      final interruption = chat.interruption!;
       if (_dropsIt(chat)) {
         await _clear(chatId);
         continue;
@@ -219,9 +223,18 @@ final class AutoResume {
     }
   }
 
-  /// [chat]'s next try as a start orders them; one with none last.
-  static DateTime _tryOf(Chat chat) =>
-      chat.interruption?.nextTryAt ?? DateTime.utc(9999);
+  /// [interruption]'s next try as a start orders them; one with none
+  /// last.
+  static DateTime _tryOf(Interruption interruption) =>
+      interruption.nextTryAt ?? DateTime.utc(9999);
+
+  /// Chat [chatId]'s interruption, as its record has it (S170).
+  Interruption? _interruptionOf(int? chatId) =>
+      chatId == null ? null : agents.recordOf(chatId)?.interruption;
+
+  /// Chat [chatId]'s state, as its record's projection gives it (S170).
+  m.AgentColumns _stateOf(int chatId) =>
+      agents.rowOf(chatId) ?? const m.AgentColumns();
 
   /// Stops following the chats and their times; waits for the tries under
   /// way and what they change.
@@ -260,7 +273,7 @@ final class AutoResume {
         message: 'no chat $chatId',
       );
     }
-    final interruption = chat.interruption;
+    final interruption = _interruptionOf(chatId);
     if (interruption == null) {
       throw AgentException(
         kind: AgentErrorKind.invalid,
@@ -277,11 +290,11 @@ final class AutoResume {
     if (!agents.isLoaded) await agents.loaded;
     final interrupted = [
       for (final chat in agents.chats.values)
-        if (chat.interruption != null) chat,
+        if (_interruptionOf(chat.id) != null) chat,
     ]..sort((a, b) => a.id!.compareTo(b.id!));
     await _inTurn(() async {
       for (final chat in interrupted) {
-        if (agents.chat(chat.id!)?.interruption case final interruption?) {
+        if (_interruptionOf(chat.id) case final interruption?) {
           await _tryNow(chat.id!, interruption);
         }
       }
@@ -320,7 +333,7 @@ final class AutoResume {
   Future<void> _failed(int chatId, TurnFailure failure) async {
     final chat = agents.chat(chatId);
     if (chat == null) return;
-    final before = chat.interruption;
+    final before = _interruptionOf(chatId);
     final cause = failure.cause;
     final at = failure.at.toUtc();
     // A failure Ruddr doesn't resume waits for you, as before: its turn
@@ -387,7 +400,7 @@ final class AutoResume {
   Future<void> _through(int chatId) async {
     final chat = agents.chat(chatId);
     if (chat == null) return;
-    if (chat.interruption != null) await _clear(chatId);
+    if (_interruptionOf(chatId) != null) await _clear(chatId);
     await _loginWorks(chat.agentKind);
   }
 
@@ -398,8 +411,7 @@ final class AutoResume {
     final stopped = _loginStopped(vendor);
     if (stopped.isEmpty) return;
     final now = _now().toUtc();
-    for (final chat in stopped) {
-      final interruption = chat.interruption!;
+    for (final (:chat, :interruption) in stopped) {
       final wait = (interruption.lastAt ?? now).add(
         _wait(interruption.attempt ?? 0),
       );
@@ -418,20 +430,22 @@ final class AutoResume {
     await _settleChecks(stopped);
   }
 
-  /// The chats [vendor]'s login stopped that wait on it.
-  List<Chat> _loginStopped(AgentKind vendor) => [
+  /// The chats [vendor]'s login stopped that wait on it, each with its
+  /// interruption as it is now.
+  List<_Interrupted> _loginStopped(AgentKind vendor) => [
     for (final chat in agents.chats.values)
-      if (chat.agentKind == vendor &&
-          chat.interruption?.cause == InterruptionCause.login &&
-          chat.interruption?.nextTryAt == null)
-        chat,
-  ]..sort((a, b) => a.id!.compareTo(b.id!));
+      if (_interruptionOf(chat.id) case final interruption?
+          when chat.agentKind == vendor &&
+              interruption.cause == InterruptionCause.login &&
+              interruption.nextTryAt == null)
+        (chat: chat, interruption: interruption),
+  ]..sort((a, b) => a.chat.id!.compareTo(b.chat.id!));
 
   /// You answered the server's check [decisionId]: when it's a login's,
   /// you say the login works again.
   void _checkAnswered(int decisionId) {
     for (final chat in agents.chats.values) {
-      if (chat.interruption?.checkId == decisionId) {
+      if (_interruptionOf(chat.id)?.checkId == decisionId) {
         unawaited(_inTurn(() => _loginWorks(chat.agentKind)));
         return;
       }
@@ -446,7 +460,7 @@ final class AutoResume {
     final held = agents.chats.values.any(
       (other) =>
           other.agentKind == chat.agentKind &&
-          other.interruption?.checkId != null,
+          _interruptionOf(other.id)?.checkId != null,
     );
     if (held) return null;
     final decisions = this.decisions;
@@ -471,10 +485,11 @@ final class AutoResume {
     }
   }
 
-  /// Settles the checks [chats] held, and forgets them on their chats.
-  Future<void> _settleChecks(Iterable<Chat> chats) async {
-    for (final chat in chats) {
-      final id = chat.interruption?.checkId;
+  /// Settles the checks [chats] held as they were found, and forgets
+  /// them on their chats.
+  Future<void> _settleChecks(Iterable<_Interrupted> chats) async {
+    for (final (:interruption, chat: _) in chats) {
+      final id = interruption.checkId;
       if (id == null) continue;
       try {
         await decisions?.settleServerCheck(id);
@@ -492,7 +507,7 @@ final class AutoResume {
     if (_closed) return;
     // Its interruption went, as its record closed it (S168): no try waits
     // on the clock for it.
-    if (change.gone || chat.interruption == null) {
+    if (change.gone || _interruptionOf(chat.id) == null) {
       _timers.remove(chat.id)?.cancel();
       return;
     }
@@ -500,7 +515,7 @@ final class AutoResume {
       unawaited(
         _inTurn(() async {
           if (agents.chat(chat.id!) case final now? when _dropsIt(now)) {
-            if (now.interruption != null) await _clear(chat.id!);
+            if (_interruptionOf(chat.id) != null) await _clear(chat.id!);
           }
         }),
       );
@@ -512,21 +527,23 @@ final class AutoResume {
   /// Whether [chat]'s interruption goes as it is: you paused or archived
   /// it, Pause all holds it, its session starts fresh, or it was deleted.
   /// A relaunch's pause isn't yours: it waits for its agent.
-  static bool _dropsIt(Chat chat) =>
-      ((chat.pausing || chat.pausedAt != null) && !chat.relaunching) ||
-      chat.inPauseAll ||
-      chat.archivedAt != null ||
-      chat.freshing ||
-      chat.deletedAt != null;
+  bool _dropsIt(Chat chat) {
+    final state = _stateOf(chat.id!);
+    return ((state.pausing || state.pausedAt != null) && !state.relaunching) ||
+        state.inPauseAll ||
+        state.archivedAt != null ||
+        state.freshing ||
+        chat.deletedAt != null;
+  }
 
   /// Whether chat [chatId]'s agent takes a resume now: live, its turn
   /// ended, and nothing waits, but what waits behind the compaction its
   /// coordinator asked for, which waits for the turn the resume takes up
   /// (S165).
   bool _ready(int chatId) {
-    final chat = agents.chat(chatId);
-    if (chat == null) return false;
-    if (chat.relaunching || chat.resuming || chat.comingIn != null) {
+    if (agents.chat(chatId) == null) return false;
+    final state = _stateOf(chatId);
+    if (state.relaunching || state.resuming || state.comingIn != null) {
       return false;
     }
     return compactor.settled(
@@ -549,7 +566,7 @@ final class AutoResume {
   /// 6 hours of a lost connection or capacity, it waits for you instead.
   Future<void> _tryDue(int chatId) async {
     final chat = agents.chat(chatId);
-    final interruption = chat?.interruption;
+    final interruption = _interruptionOf(chatId);
     final due = interruption?.nextTryAt;
     if (chat == null || interruption == null || due == null) {
       _due.remove(chatId);
@@ -559,7 +576,7 @@ final class AutoResume {
     if (_givesUp(interruption, now)) {
       _due.remove(chatId);
       await _inTurn(() async {
-        final current = agents.chat(chatId)?.interruption;
+        final current = _interruptionOf(chatId);
         if (current == null || current.nextTryAt == null) return;
         await _keep(
           chatId,
@@ -587,7 +604,10 @@ final class AutoResume {
     }
     if (row != null && since(row.latestMessageAt)) return;
     final agent = agents.agentOf(chatId);
-    if ((agent == null || !agent.live) && !chat.relaunching && !chat.resuming) {
+    final state = _stateOf(chatId);
+    if ((agent == null || !agent.live) &&
+        !state.relaunching &&
+        !state.resuming) {
       // Its agent ended: there's nothing left to resume.
       _due.remove(chatId);
       await _clear(chatId);
@@ -624,7 +644,7 @@ final class AutoResume {
   Future<({Interruption before, Interruption going})?> _goesIn(
     int chatId,
   ) async {
-    final current = agents.chat(chatId)?.interruption;
+    final current = _interruptionOf(chatId);
     final next = current?.nextTryAt;
     final now = _now().toUtc();
     if (current == null || next == null || next.isAfter(now)) return null;
@@ -683,7 +703,7 @@ final class AutoResume {
     int chatId,
     ({Interruption before, Interruption going}) tried,
   ) async {
-    final now = agents.chat(chatId)?.interruption;
+    final now = _interruptionOf(chatId);
     if (now == null || !_same(now, tried.going)) return;
     await agents.setInterruption(chatId, tried.before);
     _due.add(chatId);
@@ -718,10 +738,11 @@ final class AutoResume {
   DateTime _slot(InterruptionCause? cause, int chatId, DateTime due) {
     final taken = [
       for (final chat in agents.chats.values)
-        if (chat.id != chatId &&
-            chat.interruption?.cause == cause &&
-            chat.interruption?.nextTryAt != null)
-          chat.interruption!.nextTryAt!,
+        if (_interruptionOf(chat.id) case final other?
+            when chat.id != chatId &&
+                other.cause == cause &&
+                other.nextTryAt != null)
+          other.nextTryAt!,
     ]..sort();
     var at = due;
     for (final other in taken) {
@@ -746,7 +767,7 @@ final class AutoResume {
     _timers.remove(chatId)?.cancel();
     _due.remove(chatId);
     final chat = agents.chat(chatId);
-    final checkId = chat?.interruption?.checkId;
+    final checkId = _interruptionOf(chatId)?.checkId;
     await agents.setInterruption(chatId, null);
     if (chat == null || checkId == null) return;
     await _handOn(chat.agentKind, checkId);
@@ -764,8 +785,8 @@ final class AutoResume {
       }
     } else {
       await _keep(
-        waiting.first.id!,
-        waiting.first.interruption!.copyWith(checkId: checkId),
+        waiting.first.chat.id!,
+        waiting.first.interruption.copyWith(checkId: checkId),
       );
     }
   }
@@ -773,7 +794,7 @@ final class AutoResume {
   /// Times chat [chatId]'s next try, or its give-up when that comes first.
   void _arm(int chatId) {
     _timers.remove(chatId)?.cancel();
-    final interruption = agents.chat(chatId)?.interruption;
+    final interruption = _interruptionOf(chatId);
     final next = interruption?.nextTryAt;
     if (_closed || interruption == null || next == null) return;
     var at = next;
@@ -793,8 +814,9 @@ final class AutoResume {
   void _watchLogins() {
     final waiting = {
       for (final chat in agents.chats.values)
-        if (chat.interruption?.cause == InterruptionCause.login &&
-            chat.interruption?.nextTryAt == null)
+        if (_interruptionOf(chat.id) case final interruption?
+            when interruption.cause == InterruptionCause.login &&
+                interruption.nextTryAt == null)
           chat.agentKind,
     };
     if (waiting.isEmpty || _closed) {

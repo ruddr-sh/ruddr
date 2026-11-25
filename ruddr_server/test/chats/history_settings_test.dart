@@ -31,6 +31,7 @@ void main() {
         ),
         withSession: <T>(_) => throw StateError('settings never query chats'),
         chatOf: (_) => null,
+        addressOf: (_) => null,
       ),
       chatOf: (_) => null,
       log: messages.add,

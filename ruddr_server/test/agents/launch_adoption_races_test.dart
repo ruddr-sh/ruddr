@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
@@ -12,6 +13,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import 'launch_lost_answer_test.dart' show eventually;
 import 'support/fake_terminals.dart';
 import 'support/timer_gate.dart';
@@ -26,12 +28,16 @@ void main() {
       return core;
     }
 
+    /// A chat kept as its launch was sent, before hc answered: Starting.
     Future<Chat> keptChat() => Chat.db.insertRow(
       sessionBuilder.build(),
-      Chat(
-        agentKind: AgentKind.claude,
-        cwd: '/scratch/kept-launch',
-        createdAt: DateTime.utc(2026, 11, 7, 9),
+      withState(
+        Chat(
+          agentKind: AgentKind.claude,
+          cwd: '/scratch/kept-launch',
+          createdAt: DateTime.utc(2026, 11, 7, 9),
+        ),
+        const AgentColumns(),
       ),
     );
 
@@ -57,8 +63,8 @@ void main() {
         hc.terminals = [terminal(chat)];
         await sessionBuilder.build().db.unsafeExecute('''
           CREATE TRIGGER reject_adoption
-          BEFORE UPDATE OF "hcAddress" ON "chat"
-          WHEN NEW.id = ${chat.id}
+          BEFORE UPDATE OF "agentRecord" ON "chat"
+          WHEN NEW.id = ${chat.id} AND NEW."agentRecord" LIKE '%"t77"%'
           BEGIN
             SELECT RAISE(FAIL, 'scratch storage failure');
           END;
@@ -78,7 +84,8 @@ void main() {
           hooksDirectory: '/scratch/hooks',
           withSession: <T>(action) => action(sessionBuilder.build()),
           log: (message) {
-            if (message.startsWith('could not give ') && !failed.isCompleted) {
+            if (message.startsWith('could not keep chat ${chat.id}\'s ') &&
+                !failed.isCompleted) {
               failed.complete();
             }
           },
@@ -107,7 +114,7 @@ void main() {
             await resynced;
             saved = (await eventually(
               () => row(chat.id!),
-              (value) => value?.hcAddress == 't77',
+              (value) => value?.agentState.hcAddress == 't77',
             ))!;
             agent = agents.agentOf(chat.id!);
           });
@@ -115,10 +122,10 @@ void main() {
           test(
             'then the terminal is eventually adopted in storage as well as the fleet.',
             () {
-              expect(afterFailure.hcAddress, isNull);
+              expect(afterFailure.agentState.hcAddress, isNull);
               expect(agent?.id, 't77');
-              expect(saved.hcAddress, 't77');
-              expect(saved.endedAt, isNull);
+              expect(saved.agentState.hcAddress, 't77');
+              expect(saved.agentState.endedAt, isNull);
             },
           );
         },
@@ -163,6 +170,7 @@ void main() {
             gateway: agents.gateway,
             withSession: <T>(action) => action(sessionBuilder.build()),
             chatOf: agents.chat,
+            addressOf: agents.addressOf,
           )..start();
           addTearDown(transcripts.close);
           list = ChatList(agents: agents, transcripts: transcripts)..start();
@@ -295,7 +303,7 @@ void main() {
             test(
               'then the in-flight chat was not ended by the earlier snapshot.',
               () {
-                expect(before.endedAt, isNull);
+                expect(before.agentState.endedAt, isNull);
               },
             );
 
@@ -303,7 +311,12 @@ void main() {
               'then the successful launch keeps its original live chat.',
               () {
                 expect(
-                  (launched.chatId, after.id, after.hcAddress, after.endedAt),
+                  (
+                    launched.chatId,
+                    after.id,
+                    after.agentState.hcAddress,
+                    after.agentState.endedAt,
+                  ),
                   (chat.id, chat.id, 't77', null),
                 );
               },

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/chats/chat_deletes.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -18,6 +19,7 @@ import '../hc/support/fake_core.dart' show terminalRecord;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../pages/support/picture_colours.dart';
+import '../support/agent_state.dart';
 import '../team/support/team_support.dart'
     show Teammate, coordinatorIn, gitRepository;
 import '../transcripts/support/fixtures.dart';
@@ -439,7 +441,7 @@ void main() {
               );
               await until(
                 () =>
-                    world.agents.chat(chatId)?.comingIn == null &&
+                    world.agents.rowOf(chatId)?.comingIn == null &&
                     world.list.rowOf(chatId)?.agentId != null,
               );
               await world.labelSession(
@@ -474,13 +476,17 @@ void main() {
             path = await homes.claudeSession(session, cwd: cwd);
             chat = await Chat.db.insertRow(
               builder.build(),
-              Chat(
-                agentKind: AgentKind.claude,
-                cwd: cwd,
-                createdAt: DateTime.utc(2026, 11, 8),
-                endedAt: DateTime.utc(2026, 11, 8, 1),
-                hcAddress: 't1',
-                sessionId: session,
+              withState(
+                Chat(
+                  agentKind: AgentKind.claude,
+                  cwd: cwd,
+                  createdAt: DateTime.utc(2026, 11, 8),
+                  sessionId: session,
+                ),
+                AgentColumns(
+                  endedAt: DateTime.utc(2026, 11, 8, 1),
+                  hcAddress: 't1',
+                ),
               ),
             );
             final labels = {

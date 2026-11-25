@@ -24,16 +24,23 @@ void main() {
       sessionBuilder,
       endpoints,
     ) {
+      /// The address each chat's row names, as its record's projection
+      /// gives it to the service (S170).
+      final addresses = <int, String>{};
+
       /// A chat row whose Claude agent runs in [address].
-      Future<Chat> chatIn(String address) => Chat.db.insertRow(
-        sessionBuilder.build(),
-        Chat(
-          agentKind: AgentKind.claude,
-          cwd: '/work/demo',
-          hcAddress: address,
-          createdAt: DateTime.utc(2026, 11, 7, 6),
-        ),
-      );
+      Future<Chat> chatIn(String address) async {
+        final chat = await Chat.db.insertRow(
+          sessionBuilder.build(),
+          Chat(
+            agentKind: AgentKind.claude,
+            cwd: '/work/demo',
+            createdAt: DateTime.utc(2026, 11, 7, 6),
+          ),
+        );
+        addresses[chat.id!] = address;
+        return chat;
+      }
 
       /// The labels of [chat]'s terminal after the hook labelled [sessions],
       /// the last one current.
@@ -75,6 +82,7 @@ void main() {
           gateway: gateway,
           withSession: <T>(action) => action(sessionBuilder.build()),
           chatOf: (id) => byId[id],
+          addressOf: (id) => byId.containsKey(id) ? addresses[id] : null,
           pager: pager,
         );
         service.start();

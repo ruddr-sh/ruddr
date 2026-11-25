@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
@@ -12,6 +13,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import 'support/fake_terminals.dart';
 import 'support/outside_homes.dart';
 import 'support/timer_gate.dart';
@@ -109,7 +111,7 @@ void main() {
       final chatId = int.parse(
         (world.firstRun!['labels'] as Map)['ruddr.chat'] as String,
       );
-      await until(() => world.agents.chat(chatId)?.endedAt != null);
+      await until(() => world.agents.rowOf(chatId)?.endedAt != null);
       return chatId;
     }
 
@@ -153,7 +155,7 @@ void main() {
           setUpAll(() async {
             final record = world.normal('terminal.run', original) as Map;
             await until(
-              () => world.agents.chat(chatId)?.hcAddress == record['address'],
+              () => world.agents.rowOf(chatId)?.hcAddress == record['address'],
             );
             answer = await _outcome(
               TeamService(agents: world.agents).list(
@@ -353,7 +355,11 @@ void main() {
             'then the chat has the new agent, live again, the hold settled.',
             () {
               expect(
-                (row?.hcAddress, row?.endedAt, row?.launchUnanswered),
+                (
+                  row?.agentState.hcAddress,
+                  row?.agentState.endedAt,
+                  row?.agentState.launchUnanswered,
+                ),
                 (again.agent.id, null, false),
               );
             },
@@ -376,7 +382,7 @@ void main() {
             late String late;
             late List<String> stopped;
             late List<String> lines;
-            late Chat? kept;
+            late AgentColumns? kept;
             late List<int> running;
 
             setUpAll(() async {
@@ -399,7 +405,7 @@ void main() {
                       (method == 'terminal.kill' || method == 'terminal.rm'))
                     method,
               ];
-              kept = world.agents.chat(chatId);
+              kept = world.agents.rowOf(chatId);
               running = [
                 for (final agent in world.agents.agents.values)
                   if (agent.live) agent.chatId,
@@ -470,14 +476,17 @@ void main() {
           () {
             late BringInResult again;
             late Chat? row;
-            late Chat? shown;
+            late AgentColumns? shown;
             late int writesBeforeEnd;
 
             setUpAll(() async {
               final ended = <Chat>[];
               final changes = world.agents.chatChanges.listen((change) {
                 final chat = change.chat;
-                if (chat.id == chatId && chat.endedAt != null) ended.add(chat);
+                if (chat.id == chatId &&
+                    world.agents.rowOf(chatId)?.endedAt != null) {
+                  ended.add(chat);
+                }
               });
               addTearDown(changes.cancel);
               final answering = Completer<void>();
@@ -516,7 +525,7 @@ void main() {
               await until(() => ended.isNotEmpty);
               await pumpEventQueue();
               row = await Chat.db.findById(sessionBuilder.build(), chatId);
-              shown = world.agents.chat(chatId);
+              shown = world.agents.rowOf(chatId);
             });
 
             test('then it is replayed, in the same chat.', () {
@@ -531,7 +540,10 @@ void main() {
             });
 
             test('then its row has the new agent, live.', () {
-              expect((row?.hcAddress, row?.endedAt), (again.agent.id, null));
+              expect(
+                (row?.agentState.hcAddress, row?.agentState.endedAt),
+                (again.agent.id, null),
+              );
             });
 
             test('then the server shows it with the new agent, live.', () {
@@ -672,7 +684,7 @@ void main() {
           reported =
               (world.normal('terminal.run', world.firstRun!)! as Map)['address']
                   as String;
-          await until(() => world.agents.chat(chatId)?.hcAddress == reported);
+          await until(() => world.agents.rowOf(chatId)?.hcAddress == reported);
         });
 
         test(

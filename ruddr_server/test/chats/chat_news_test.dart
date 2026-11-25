@@ -530,7 +530,7 @@ void main() {
 
             expect(
               rowOf(world, chatId).newsAt,
-              world.agents.chat(chatId)!.endedAt!.toUtc(),
+              world.agents.rowOf(chatId)!.endedAt!.toUtc(),
             );
           },
         );

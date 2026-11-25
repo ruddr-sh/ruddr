@@ -171,7 +171,7 @@ void main() {
         setUp(() async {
           await world.team.stop(coordinator.token, 'implementer');
           await until(
-            () => world.agents.chat(implementer.chatId)?.endedAt != null,
+            () => world.agents.rowOf(implementer.chatId)?.endedAt != null,
           );
           int kills() => world.core.calls
               .where((call) => call.$1 == 'terminal.kill')

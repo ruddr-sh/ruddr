@@ -49,7 +49,7 @@ void main() {
           setUpAll(() async {
             await world.agents.stop(agent.id);
             await until(
-              () => world.agents.chat(agent.chatId)?.endedAt != null,
+              () => world.agents.rowOf(agent.chatId)?.endedAt != null,
             );
           });
 

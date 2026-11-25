@@ -42,7 +42,7 @@ void main() {
               await until(
                 () =>
                     after.resumedAgentOf(old) != null &&
-                    after.chatOf(old.chatId).hcAddress ==
+                    after.stateOf(old.chatId).hcAddress ==
                         after.resumedAgentOf(old)!.id,
               );
               resumed = after.runsOf(old.chatId).last;

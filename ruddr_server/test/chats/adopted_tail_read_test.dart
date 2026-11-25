@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -7,6 +8,7 @@ import '../agents/support/outside_homes.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/chat_world.dart';
 
@@ -32,13 +34,17 @@ void main() {
             path = await homes.claudeSession(session, cwd: cwd);
             chat = await Chat.db.insertRow(
               builder.build(),
-              Chat(
-                agentKind: AgentKind.claude,
-                cwd: cwd,
-                createdAt: DateTime.utc(2026, 11, 8),
-                endedAt: DateTime.utc(2026, 11, 8, 1),
-                hcAddress: 't1',
-                sessionId: session,
+              withState(
+                Chat(
+                  agentKind: AgentKind.claude,
+                  cwd: cwd,
+                  createdAt: DateTime.utc(2026, 11, 8),
+                  sessionId: session,
+                ),
+                AgentColumns(
+                  endedAt: DateTime.utc(2026, 11, 8, 1),
+                  hcAddress: 't1',
+                ),
               ),
             );
             world = await ChatWorld.start(

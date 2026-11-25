@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
@@ -50,7 +51,7 @@ void main() {
         });
 
         group('when the agent finishes its turn,', () {
-          late Chat kept;
+          late AgentColumns kept;
           late int runs;
           Object? failed;
 
@@ -63,10 +64,10 @@ void main() {
             }
             await until(
               () =>
-                  !world.chatOf(agent.chatId).relaunching &&
-                  !world.chatOf(agent.chatId).resuming,
+                  !world.stateOf(agent.chatId).relaunching &&
+                  !world.stateOf(agent.chatId).resuming,
             );
-            kept = world.chatOf(agent.chatId);
+            kept = world.stateOf(agent.chatId);
             runs = world.runsOf(agent.chatId).length;
           });
 
@@ -77,8 +78,8 @@ void main() {
               expect(kept.pausedAt, isNotNull);
               expect(
                 [
-                  kept.pickModel,
-                  kept.pickEffort,
+                  kept.pick?.model,
+                  kept.pick?.effort,
                   runs,
                   world
                       .typedInto(agent.id)

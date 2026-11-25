@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
@@ -178,7 +179,7 @@ void main() {
               late Object result;
               late List<AgentSession> listed;
               late List<String> liveTerminals;
-              late Chat? retained;
+              late AgentColumns? retained;
 
               setUpAll(() async {
                 await first.close();
@@ -195,7 +196,7 @@ void main() {
                   ),
                 );
                 liveTerminals = restarted.agents.keys.toList();
-                retained = restarted.chat(original.chatId);
+                retained = restarted.rowOf(original.chatId);
               });
 
               test('then the first chat still holds the session.', () {

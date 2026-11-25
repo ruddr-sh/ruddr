@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
@@ -66,7 +67,7 @@ void main() {
 
         group('when the app picks Opus high and the row read finishes,', () {
           late Object? failure;
-          late Chat kept;
+          late AgentColumns kept;
 
           setUpAll(() async {
             final picking = after
@@ -75,7 +76,7 @@ void main() {
             release.complete();
             await starting;
             failure = await picking;
-            kept = after.chat(agent.chatId)!;
+            kept = after.rowOf(agent.chatId)!;
           });
 
           test(
@@ -83,7 +84,7 @@ void main() {
             () {
               expect(failure, isNull);
               expect(
-                (kept.pickModel, kept.pickEffort),
+                (kept.pick?.model, kept.pick?.effort),
                 ('claude-opus-5-5', 'high'),
               );
             },

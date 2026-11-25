@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 import '../agents/support/held_messages.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart'
     show claudeCompaction, claudeReply, claudeTurnEnd;
@@ -96,10 +97,10 @@ void main() {
             () {
               expect(
                 (
-                  stored.pausedAt != null,
+                  stored.agentState.pausedAt != null,
                   stored.sessionId,
-                  stored.endedAt,
-                  stored.pausing,
+                  stored.agentState.endedAt,
+                  stored.agentState.pausing,
                 ),
                 (true, 's-idle', null, false),
               );
@@ -109,7 +110,7 @@ void main() {
           test('then its thread has a line at the time it paused.', () {
             expect(
               [for (final line in lines) line.at.millisecondsSinceEpoch],
-              [stored.pausedAt!.millisecondsSinceEpoch],
+              [stored.agentState.pausedAt!.millisecondsSinceEpoch],
             );
           });
 
@@ -141,7 +142,7 @@ void main() {
               await pumpEventQueue();
               await world.agents.gateway.get(agent.id);
               stops = stopsOf(world, agent.id);
-              marked = world.chatOf(agent.chatId).pausing;
+              marked = world.stateOf(agent.chatId).pausing;
             });
 
             test('then nothing is stopped or marked while its turn runs.', () {
@@ -190,7 +191,7 @@ void main() {
 
             test('then its chat is paused on disk with its session.', () {
               expect(
-                (stored.pausedAt != null, stored.sessionId),
+                (stored.agentState.pausedAt != null, stored.sessionId),
                 (true, 's-ends'),
               );
             });
@@ -236,7 +237,7 @@ void main() {
 
           test('then its chat is paused on disk with its session.', () {
             expect(
-              (stored.pausedAt != null, stored.sessionId),
+              (stored.agentState.pausedAt != null, stored.sessionId),
               (true, 's-now'),
             );
           });
@@ -263,7 +264,7 @@ void main() {
 
             setUpAll(() async {
               await world.pauses.pause(agent.chatId);
-              await until(() => world.chatOf(agent.chatId).endedAt != null);
+              await until(() => world.stateOf(agent.chatId).endedAt != null);
               stops = stopsOf(world, agent.id);
               stored = (await Chat.db.findById(builder.build(), agent.chatId))!;
             });
@@ -274,7 +275,11 @@ void main() {
 
             test('then its chat ends on disk, not paused.', () {
               expect(
-                (stored.endedAt != null, stored.pausedAt, stored.pausing),
+                (
+                  stored.agentState.endedAt != null,
+                  stored.agentState.pausedAt,
+                  stored.agentState.pausing,
+                ),
                 (true, null, false),
               );
             });
@@ -321,7 +326,11 @@ void main() {
 
             test('then its chat is paused on disk with that session.', () {
               expect(
-                (stored.pausedAt != null, stored.sessionId, stored.endedAt),
+                (
+                  stored.agentState.pausedAt != null,
+                  stored.sessionId,
+                  stored.agentState.endedAt,
+                ),
                 (true, 's-late', null),
               );
             });
@@ -392,7 +401,7 @@ void main() {
 
             test('then its chat is paused on disk with its session.', () {
               expect(
-                (stored.pausedAt != null, stored.sessionId),
+                (stored.agentState.pausedAt != null, stored.sessionId),
                 (true, 's-full'),
               );
             });
@@ -428,7 +437,7 @@ void main() {
               await pumpEventQueue();
               await world.agents.gateway.get(agent.id);
               stops = stopsOf(world, agent.id);
-              marked = world.chatOf(agent.chatId).pausing;
+              marked = world.stateOf(agent.chatId).pausing;
             });
 
             test(
@@ -486,7 +495,7 @@ void main() {
 
             test('then its chat is paused on disk with its session.', () {
               expect(
-                (stored.pausedAt != null, stored.sessionId),
+                (stored.agentState.pausedAt != null, stored.sessionId),
                 (true, 's-after'),
               );
             });
@@ -510,7 +519,7 @@ void main() {
             });
             holdKills(world, release.future);
             unawaited(outcomeOf(world.pauses.pause(agent.chatId)));
-            await until(() => world.chatOf(agent.chatId).pausing);
+            await until(() => world.stateOf(agent.chatId).pausing);
           });
 
           group('when you send it "After the mark",', () {
@@ -559,7 +568,7 @@ void main() {
             });
             holdKills(world, release.future);
             unawaited(outcomeOf(world.pauses.pause(agent.chatId)));
-            await until(() => world.chatOf(agent.chatId).pausing);
+            await until(() => world.stateOf(agent.chatId).pausing);
             await world.agents.sendToChat(agent.chatId, 'After the mark');
           });
 
@@ -602,7 +611,7 @@ void main() {
             // hc never answers: the server stops first.
             holdKills(before, Completer<void>().future);
             unawaited(outcomeOf(before.pauses.pause(agent.chatId)));
-            await until(() => before.chatOf(agent.chatId).pausing);
+            await until(() => before.stateOf(agent.chatId).pausing);
             await before.close();
             before.terminals.records.remove(agent.id);
             before.core.terminals = before.terminals.records.values.toList();
@@ -617,7 +626,7 @@ void main() {
                 core: before.core,
                 terminals: before.terminals,
               );
-              await until(() => after.chatOf(agent.chatId).pausedAt != null);
+              await until(() => after.stateOf(agent.chatId).pausedAt != null);
               stored = (await Chat.db.findById(builder.build(), agent.chatId))!;
             });
 
@@ -626,10 +635,10 @@ void main() {
               () {
                 expect(
                   (
-                    stored.pausedAt != null,
+                    stored.agentState.pausedAt != null,
                     stored.sessionId,
-                    stored.endedAt,
-                    stored.pausing,
+                    stored.agentState.endedAt,
+                    stored.agentState.pausing,
                   ),
                   (true, 's-restart', null, false),
                 );
@@ -664,7 +673,7 @@ void main() {
                   core: before.core,
                   terminals: before.terminals,
                 );
-                await until(() => after.chatOf(agent.chatId).pausedAt != null);
+                await until(() => after.stateOf(agent.chatId).pausedAt != null);
                 stored = (await Chat.db.findById(
                   builder.build(),
                   agent.chatId,
@@ -675,7 +684,11 @@ void main() {
                 'then its chat reads as paused with that session, ready to resume.',
                 () {
                   expect(
-                    (stored.pausedAt != null, stored.sessionId, stored.endedAt),
+                    (
+                      stored.agentState.pausedAt != null,
+                      stored.sessionId,
+                      stored.agentState.endedAt,
+                    ),
                     (true, 's-wsl', null),
                   );
                 },
@@ -713,8 +726,8 @@ void main() {
                   terminals: before.terminals,
                 );
                 await until(() {
-                  final chat = after.chatOf(agent.chatId);
-                  return chat.pausedAt != null || chat.endedAt != null;
+                  final state = after.stateOf(agent.chatId);
+                  return state.pausedAt != null || state.endedAt != null;
                 });
                 stored = (await Chat.db.findById(
                   builder.build(),
@@ -726,7 +739,11 @@ void main() {
                 'then its chat reads as paused with that session, ready to resume.',
                 () {
                   expect(
-                    (stored.pausedAt != null, stored.sessionId, stored.endedAt),
+                    (
+                      stored.agentState.pausedAt != null,
+                      stored.sessionId,
+                      stored.agentState.endedAt,
+                    ),
                     (true, 's99-restart', null),
                   );
                 },
@@ -764,8 +781,8 @@ void main() {
                   terminals: before.terminals,
                 );
                 await until(() {
-                  final chat = after.chatOf(agent.chatId);
-                  return chat.pausedAt != null || chat.endedAt != null;
+                  final state = after.stateOf(agent.chatId);
+                  return state.pausedAt != null || state.endedAt != null;
                 });
                 stored = (await Chat.db.findById(
                   builder.build(),
@@ -777,7 +794,11 @@ void main() {
                 'then its chat reads as paused with that session, ready to resume.',
                 () {
                   expect(
-                    (stored.pausedAt != null, stored.sessionId, stored.endedAt),
+                    (
+                      stored.agentState.pausedAt != null,
+                      stored.sessionId,
+                      stored.agentState.endedAt,
+                    ),
                     (true, 's99-shutdown', null),
                   );
                 },
@@ -812,8 +833,8 @@ void main() {
                   terminals: before.terminals,
                 );
                 await until(() {
-                  final chat = after.chatOf(agent.chatId);
-                  return chat.pausedAt != null || chat.endedAt != null;
+                  final state = after.stateOf(agent.chatId);
+                  return state.pausedAt != null || state.endedAt != null;
                 });
                 stored = (await Chat.db.findById(
                   builder.build(),
@@ -825,7 +846,11 @@ void main() {
                 'then its chat reads as paused with that session, ready to resume.',
                 () {
                   expect(
-                    (stored.pausedAt != null, stored.sessionId, stored.endedAt),
+                    (
+                      stored.agentState.pausedAt != null,
+                      stored.sessionId,
+                      stored.agentState.endedAt,
+                    ),
                     (true, 's99-holder', null),
                   );
                 },
@@ -854,8 +879,8 @@ void main() {
               setUpAll(() async {
                 world.terminals.finish(agent.id, reason: 'holder_lost');
                 await until(() {
-                  final chat = world.chatOf(agent.chatId);
-                  return chat.pausedAt != null || chat.endedAt != null;
+                  final state = world.stateOf(agent.chatId);
+                  return state.pausedAt != null || state.endedAt != null;
                 });
                 stored = (await Chat.db.findById(
                   builder.build(),
@@ -867,7 +892,11 @@ void main() {
                 'then its chat reads as paused with that session, ready to resume.',
                 () {
                   expect(
-                    (stored.pausedAt != null, stored.sessionId, stored.endedAt),
+                    (
+                      stored.agentState.pausedAt != null,
+                      stored.sessionId,
+                      stored.agentState.endedAt,
+                    ),
                     (true, 's99-running', null),
                   );
                 },
@@ -896,8 +925,8 @@ void main() {
               setUpAll(() async {
                 world.terminals.exit(agent.id, exitCode: 0);
                 await until(() {
-                  final chat = world.chatOf(agent.chatId);
-                  return chat.pausedAt != null || chat.endedAt != null;
+                  final state = world.stateOf(agent.chatId);
+                  return state.pausedAt != null || state.endedAt != null;
                 });
                 stored = (await Chat.db.findById(
                   builder.build(),
@@ -907,7 +936,10 @@ void main() {
 
               test('then its chat reads as ended, not paused.', () {
                 expect(
-                  (stored.endedAt != null, stored.pausedAt),
+                  (
+                    stored.agentState.endedAt != null,
+                    stored.agentState.pausedAt,
+                  ),
                   (true, null),
                 );
               });
@@ -941,8 +973,8 @@ void main() {
                   terminals: before.terminals,
                 );
                 await until(() {
-                  final chat = after.chatOf(agent.chatId);
-                  return chat.pausedAt != null || chat.endedAt != null;
+                  final state = after.stateOf(agent.chatId);
+                  return state.pausedAt != null || state.endedAt != null;
                 });
                 stored = (await Chat.db.findById(
                   builder.build(),
@@ -952,7 +984,10 @@ void main() {
 
               test('then its chat reads as ended, not paused.', () {
                 expect(
-                  (stored.endedAt != null, stored.pausedAt),
+                  (
+                    stored.agentState.endedAt != null,
+                    stored.agentState.pausedAt,
+                  ),
                   (true, null),
                 );
               });

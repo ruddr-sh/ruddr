@@ -171,7 +171,7 @@ void main() {
           final chatId = int.parse(
             (world.lostRun!['labels'] as Map)['ruddr.chat'] as String,
           );
-          await until(() => world.agents.chat(chatId)?.endedAt != null);
+          await until(() => world.agents.rowOf(chatId)?.endedAt != null);
         });
 
         test(

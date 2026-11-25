@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/chats/history_expiry.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -10,6 +11,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import 'support/chat_world.dart';
 import 'support/settings_io.dart';
 
@@ -54,13 +56,17 @@ void main() {
         final session = sessionBuilder.build();
         final chat = await Chat.db.insertRow(
           session,
-          Chat(
-            agentKind: kind,
-            cwd: '/work/demo',
-            hcAddress: hcAddress,
-            createdAt: DateTime.utc(2026, 9, 30),
-            endedAt: DateTime.utc(2026, 10, 21),
-            avatarSeed: 'a1b2',
+          withState(
+            Chat(
+              agentKind: kind,
+              cwd: '/work/demo',
+              createdAt: DateTime.utc(2026, 9, 30),
+              avatarSeed: 'a1b2',
+            ),
+            AgentColumns(
+              hcAddress: hcAddress,
+              endedAt: DateTime.utc(2026, 10, 21),
+            ),
           ),
         );
         final paths = <String>[];

@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import 'support/compaction_world.dart' show claudePermissionMode;
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
@@ -67,7 +68,7 @@ void main() {
                 await until(() => world.resumedAgentOf(old) != null);
                 final resumed = world.resumedAgentOf(old)!;
                 await until(
-                  () => world.chatOf(old.chatId).hcAddress == resumed.id,
+                  () => world.stateOf(old.chatId).hcAddress == resumed.id,
                 );
                 release.complete();
                 await relaunch;
@@ -77,7 +78,7 @@ void main() {
 
               test('then the replacement stays alive on the chat.', () {
                 expect(
-                  (replacement?.live, stored.endedAt == null),
+                  (replacement?.live, stored.agentState.endedAt == null),
                   (true, true),
                 );
               });

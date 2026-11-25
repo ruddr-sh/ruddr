@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
@@ -137,6 +138,7 @@ final class PauseWorld {
       gateway: gateway,
       withSession: withSession,
       chatOf: agents.chat,
+      addressOf: agents.addressOf,
       senderChat: agents.chatAt,
       teamTarget: team.lineTarget,
       compactionCause: log.causeAt,
@@ -437,4 +439,7 @@ final class PauseWorld {
 
   /// [chatId]'s row now.
   Chat chatOf(int chatId) => agents.chat(chatId)!;
+
+  /// [chatId]'s agent's state now, its record's projection (S170).
+  AgentColumns stateOf(int chatId) => agents.rowOf(chatId)!;
 }

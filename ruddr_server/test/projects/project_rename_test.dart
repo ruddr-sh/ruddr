@@ -349,8 +349,9 @@ void main() {
             leadBackAtMembersResume = null;
             final marks = world.chats.agents.chatChanges.listen((change) {
               final chat = change.chat;
-              if (chat.id == member.chatId && chat.resuming) {
-                final lead = world.chats.chatOf(coordinator.chatId);
+              if (chat.id == member.chatId &&
+                  world.chats.stateOf(member.chatId).resuming) {
+                final lead = world.chats.stateOf(coordinator.chatId);
                 leadBackAtMembersResume ??=
                     !lead.resuming &&
                     lead.pausedAt == null &&
@@ -603,7 +604,7 @@ void main() {
             FileSystemEntity.typeSync(world.folder, followLinks: false),
             (await world.projects.project(world.projectId)).name,
             (world.chats.agentOf(claude.chatId)?.live ?? false) &&
-                world.chats.chatOf(claude.chatId).pausedAt == null,
+                world.chats.stateOf(claude.chatId).pausedAt == null,
           );
         }
 
@@ -804,7 +805,7 @@ void main() {
               ),
               for (final agent in [claude, codex])
                 (world.chats.agentOf(agent.chatId)?.live ?? false) &&
-                    world.chats.chatOf(agent.chatId).pausedAt == null,
+                    world.chats.stateOf(agent.chatId).pausedAt == null,
               (await world.projects.view(world.projectId)).renaming,
             ];
           });
@@ -1156,7 +1157,7 @@ void main() {
               meanwhile = [
                 FileSystemEntity.typeSync(world.folder, followLinks: false),
                 (world.chats.agentOf(claude.chatId)?.live ?? false) &&
-                    world.chats.chatOf(claude.chatId).pausedAt == null,
+                    world.chats.stateOf(claude.chatId).pausedAt == null,
               ];
               land.complete();
               answer = await renaming;
@@ -1335,7 +1336,7 @@ void main() {
               await File(world.teamSettings).readAsString(),
             ];
             agent = [
-              world.chats.chatOf(claude.chatId).pausedAt,
+              world.chats.stateOf(claude.chatId).pausedAt,
               world.foldersRunFor(claude.chatId).last,
               RenameWorld.valueAfter(
                 world.chats.runsOf(claude.chatId).last,
@@ -1449,7 +1450,7 @@ void main() {
               back = [
                 (await world.projects.project(world.projectId)).folder,
                 for (final chat in [one, two]) ...[
-                  world.chats.chatOf(chat.chatId).pausedAt,
+                  world.chats.stateOf(chat.chatId).pausedAt,
                   world.foldersRunFor(chat.chatId).last,
                   RenameWorld.valueAfter(
                     world.chats.runsOf(chat.chatId).last,
@@ -1584,7 +1585,7 @@ void main() {
               back = [
                 (await world.projects.project(world.projectId)).folder,
                 for (final chat in [one, two]) ...[
-                  world.chats.chatOf(chat.chatId).pausedAt,
+                  world.chats.stateOf(chat.chatId).pausedAt,
                   world.foldersRunFor(chat.chatId).last,
                   RenameWorld.valueAfter(
                     world.chats.runsOf(chat.chatId).last,
@@ -1821,9 +1822,9 @@ void main() {
               error = await renaming;
               after = [
                 (await world.projects.project(world.projectId)).folder,
-                world.chats.chatOf(one.chatId).pausedAt,
+                world.chats.stateOf(one.chatId).pausedAt,
                 world.foldersRunFor(one.chatId).last,
-                world.chats.chatOf(two.chatId).pausedAt != null,
+                world.chats.stateOf(two.chatId).pausedAt != null,
                 world.chats.chatOf(two.chatId).cwd,
               ];
             });

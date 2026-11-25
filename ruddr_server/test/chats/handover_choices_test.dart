@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart' show FakeHcError;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import 'support/compaction_world.dart'
     show claudePermissionMode, claudeReply, claudeTurnEnd;
 import 'support/pause_world.dart';
@@ -74,7 +75,7 @@ void main() {
               core: before.core,
               terminals: before.terminals,
             );
-            await until(() => after.chatOf(agent.chatId).pausedAt != null);
+            await until(() => after.stateOf(agent.chatId).pausedAt != null);
             await after.agents.resume(agent.chatId);
             final argv = after.runsOf(agent.chatId).last;
             resumed = argv.sublist(argv.indexOf('--model'));
@@ -199,7 +200,7 @@ void main() {
             );
 
             test('then the paused chat retains those choices.', () {
-              expect(stored.pausedAt, isNotNull);
+              expect(stored.agentState.pausedAt, isNotNull);
               expect(
                 (stored.model, stored.effort, stored.permissionMode),
                 ('claude-sonnet-5-5', 'high', 'plan'),

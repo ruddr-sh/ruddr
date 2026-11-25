@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
@@ -17,6 +18,7 @@ import '../chats/support/chat_world.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import 'support/team_support.dart';
 
 /// A launch's token is made with its chat's secret, which the row keeps
@@ -77,12 +79,16 @@ void main() {
       setUpAll(() async {
         chatId = (await Chat.db.insertRow(
           builder.build(),
-          Chat(
-            agentKind: AgentKind.claude,
-            cwd: '/scratch/app',
-            createdAt: DateTime.utc(2026, 11, 8),
-            avatarSeed: 'old chat',
-            endedAt: DateTime.utc(2026, 11, 8, 0, 1),
+          withState(
+            Chat(
+              agentKind: AgentKind.claude,
+              cwd: '/scratch/app',
+              createdAt: DateTime.utc(2026, 11, 8),
+              avatarSeed: 'old chat',
+            ),
+            AgentColumns(
+              endedAt: DateTime.utc(2026, 11, 8, 0, 1),
+            ),
           ),
         )).id!;
         final core = await FakeHcCore.start();
@@ -129,14 +135,18 @@ void main() {
           await homes.claudeSession(session, cwd: folder);
           chatId = (await Chat.db.insertRow(
             builder.build(),
-            Chat(
-              agentKind: AgentKind.claude,
-              cwd: folder,
-              createdAt: DateTime.utc(2026, 11, 8),
-              avatarSeed: 'old stuck chat',
-              sessionId: session,
-              launchUnanswered: true,
-              endedAt: DateTime.utc(2026, 11, 8, 0, 1),
+            withState(
+              Chat(
+                agentKind: AgentKind.claude,
+                cwd: folder,
+                createdAt: DateTime.utc(2026, 11, 8),
+                avatarSeed: 'old stuck chat',
+                sessionId: session,
+              ),
+              AgentColumns(
+                launchUnanswered: true,
+                endedAt: DateTime.utc(2026, 11, 8, 0, 1),
+              ),
             ),
           )).id!;
           core = await FakeHcCore.start();

@@ -33,7 +33,7 @@ void main() {
               state: 'idle',
             );
             await world.pauses.pause(old.chatId);
-            await until(() => world.chatOf(old.chatId).pausedAt != null);
+            await until(() => world.stateOf(old.chatId).pausedAt != null);
             await File('${roles.directory}/implementer.md').writeAsString(
               '---\nagent: claude\n---\nYou implement with the new rule.\n',
             );

@@ -3,6 +3,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart' show claudeReply, claudeTurnEnd;
 import 'support/pause_world.dart';
@@ -70,7 +71,7 @@ void main() {
 
               setUpAll(() async {
                 final after = await weekLater(before);
-                await until(() => after.chatOf(agent.chatId).pausedAt != null);
+                await until(() => after.stateOf(agent.chatId).pausedAt != null);
                 stored = (await Chat.db.findById(
                   builder.build(),
                   agent.chatId,
@@ -79,7 +80,11 @@ void main() {
 
               test('then it pauses on its own, with its session.', () {
                 expect(
-                  (stored.pausedAt != null, stored.sessionId, stored.endedAt),
+                  (
+                    stored.agentState.pausedAt != null,
+                    stored.sessionId,
+                    stored.agentState.endedAt,
+                  ),
                   (true, 'ap-week', null),
                 );
               });
@@ -120,7 +125,10 @@ void main() {
 
             test('then it isn\'t paused: it is in a turn.', () {
               expect(stops, isEmpty);
-              expect((stored.pausing, stored.pausedAt), (false, null));
+              expect(
+                (stored.agentState.pausing, stored.agentState.pausedAt),
+                (false, null),
+              );
               expect(
                 lines,
                 isNot(contains(startsWith('chat ${agent.chatId} had no turn'))),
@@ -180,7 +188,11 @@ void main() {
             test('then it stays live: its auto-pause ended.', () {
               expect(stops, isEmpty);
               expect(
-                (stored.pausing, stored.pausedAt, stored.endedAt),
+                (
+                  stored.agentState.pausing,
+                  stored.agentState.pausedAt,
+                  stored.agentState.endedAt,
+                ),
                 (false, null, null),
               );
             });

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
@@ -13,6 +14,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import 'support/fake_terminals.dart';
 
 const hooks = '/srv/ruddr/hooks';
@@ -111,8 +113,8 @@ void main() {
               (
                 launchedChat.agentKind,
                 launchedChat.cwd,
-                launchedChat.hcAddress,
-                launchedChat.endedAt,
+                launchedChat.agentState.hcAddress,
+                launchedChat.agentState.endedAt,
               ),
               (AgentKind.claude, folder.path, launched.id, null),
             );
@@ -355,7 +357,7 @@ void main() {
             await until(() => fleet.last.kind == FleetEventKind.removed);
             endedChat = (await eventually(
               () => Chat.db.findById(sessionBuilder.build(), agent.chatId),
-              (chat) => chat?.endedAt != null,
+              (chat) => chat?.agentState.endedAt != null,
             ))!;
           });
 
@@ -375,7 +377,7 @@ void main() {
           });
 
           test('then its chat row stays, ended.', () {
-            expect(endedChat.endedAt, isNotNull);
+            expect(endedChat.agentState.endedAt, isNotNull);
           });
         });
       });
@@ -468,20 +470,28 @@ void main() {
         final session = sessionBuilder.build();
         stillRunning = await Chat.db.insertRow(
           session,
-          Chat(
-            agentKind: AgentKind.claude,
-            cwd: '/work/demo',
-            hcAddress: 't1',
-            createdAt: DateTime.utc(2026, 11, 7),
+          withState(
+            Chat(
+              agentKind: AgentKind.claude,
+              cwd: '/work/demo',
+              createdAt: DateTime.utc(2026, 11, 7),
+            ),
+            AgentColumns(
+              hcAddress: 't1',
+            ),
           ),
         );
         gone = await Chat.db.insertRow(
           session,
-          Chat(
-            agentKind: AgentKind.codex,
-            cwd: '/work/demo',
-            hcAddress: 't9',
-            createdAt: DateTime.utc(2026, 11, 7),
+          withState(
+            Chat(
+              agentKind: AgentKind.codex,
+              cwd: '/work/demo',
+              createdAt: DateTime.utc(2026, 11, 7),
+            ),
+            AgentColumns(
+              hcAddress: 't9',
+            ),
           ),
         );
         core.terminals = [
@@ -507,7 +517,7 @@ void main() {
           await until(() => agents.agents.isNotEmpty);
           endedChat = (await eventually(
             () => Chat.db.findById(sessionBuilder.build(), gone.id!),
-            (chat) => chat?.endedAt != null,
+            (chat) => chat?.agentState.endedAt != null,
           ))!;
           liveChat = (await Chat.db.findById(
             sessionBuilder.build(),
@@ -523,11 +533,11 @@ void main() {
         });
 
         test('then t9\'s chat is marked ended.', () {
-          expect(endedChat.endedAt, isNotNull);
+          expect(endedChat.agentState.endedAt, isNotNull);
         });
 
         test('then t1\'s chat is not ended.', () {
-          expect(liveChat.endedAt, isNull);
+          expect(liveChat.agentState.endedAt, isNull);
         });
       });
     },

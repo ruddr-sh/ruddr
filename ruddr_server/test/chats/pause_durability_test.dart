@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart'
     show claudeReply, claudeTurnEnd, claudeCompaction;
@@ -70,7 +71,7 @@ void main() {
             });
 
             test('then its paused state is still available.', () {
-              expect(stored.pausedAt, isNotNull);
+              expect(stored.agentState.pausedAt, isNotNull);
             });
 
             test('then its thread has the pause line once.', () {
@@ -106,7 +107,7 @@ void main() {
                   .then<void>((_) {}, onError: (Object _) {}),
             );
             try {
-              await until(() => world.chatOf(agent.chatId).endedAt != null);
+              await until(() => world.stateOf(agent.chatId).endedAt != null);
             } on TimeoutException {
               // An expired session wait must finish even without readiness.
             }
@@ -123,8 +124,8 @@ void main() {
           });
 
           test('then its chat is ended rather than waiting forever.', () {
-            expect(stored.endedAt, isNotNull);
-            expect(stored.pausedAt, isNull);
+            expect(stored.agentState.endedAt, isNotNull);
+            expect(stored.agentState.pausedAt, isNull);
           });
         });
       },
@@ -188,7 +189,7 @@ void main() {
             setUpAll(() async {
               await world.pauses.pause(agent.chatId, now: true);
               typed = world.typedInto(agent.id);
-              paused = world.chatOf(agent.chatId).pausedAt != null;
+              paused = world.stateOf(agent.chatId).pausedAt != null;
             });
 
             test('then it compacts before ending its terminal.', () {

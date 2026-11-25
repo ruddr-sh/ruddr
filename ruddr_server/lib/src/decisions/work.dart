@@ -165,7 +165,7 @@ final class _WorkRows {
       final chat = change.chat;
       // Its project, its team, or its archive or delete: its row and its
       // coordinators', before and now.
-      final shape = _shapeOf(chat);
+      final shape = _shapeOf(agents, chat);
       final was = _shapes[chat.id!];
       if (was == shape) return;
       _shapes[chat.id!] = shape;
@@ -232,10 +232,10 @@ final class _WorkRows {
     if (_keyOfChat(chat) case final key?) _queue(projectId, key);
   }
 
-  static (int?, int?, bool, bool) _shapeOf(Chat chat) => (
+  static (int?, int?, bool, bool) _shapeOf(AgentService agents, Chat chat) => (
     chat.projectId,
     chat.coordinatorChatId,
-    chat.archivedAt != null,
+    agents.rowOf(chat.id!)?.archivedAt != null,
     chat.deletedAt != null,
   );
 
@@ -432,7 +432,7 @@ final class _WorkRows {
   Set<String> _keysOf(int projectId) => {
     for (final chat in _decisions.agents?.chats.values ?? const <Chat>[])
       if (chat.projectId == projectId &&
-          chat.archivedAt == null &&
+          _decisions.agents?.rowOf(chat.id!)?.archivedAt == null &&
           chat.deletedAt == null)
         ?_keyOfChat(chat),
     for (final MapEntry(key: pageId, value: review) in _reviews._rows.entries)
@@ -480,7 +480,7 @@ final class _WorkRows {
     final own =
         chat == null ||
             chat.projectId != projectId ||
-            chat.archivedAt != null ||
+            _decisions.agents?.rowOf(id)?.archivedAt != null ||
             chat.deletedAt != null
         ? null
         : _keyOfChat(chat);

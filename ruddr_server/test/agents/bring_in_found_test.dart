@@ -283,11 +283,11 @@ void main() {
             await until(
               () =>
                   world.agents.bringLine(answer.chatId) != null ||
-                  world.agents.chat(answer.chatId)?.hcAddress != null,
+                  world.agents.rowOf(answer.chatId)?.hcAddress != null,
             );
             coming = world.list.rowOf(answer.chatId)!.comingIn;
             line = world.agents.bringLine(answer.chatId)?.text;
-            inMeanwhile = world.agents.chat(answer.chatId)?.hcAddress != null;
+            inMeanwhile = world.agents.rowOf(answer.chatId)?.hcAddress != null;
           });
 
           test(

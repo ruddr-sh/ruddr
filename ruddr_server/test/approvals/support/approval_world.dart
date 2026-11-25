@@ -104,6 +104,7 @@ final class ApprovalWorld {
       gateway: gateway,
       withSession: withSession,
       chatOf: agents.chat,
+      addressOf: agents.addressOf,
       recordedLines: lines.linesOf,
     );
     final approvals = ApprovalService(

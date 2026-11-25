@@ -176,7 +176,7 @@ void main() {
 
             setUpAll(() async {
               replacement = await world.agents.resume(old.chatId);
-              await until(() => world.chatOf(old.chatId).endedAt != null);
+              await until(() => world.stateOf(old.chatId).endedAt != null);
             });
 
             test('then its row says that terminal\'s program exited.', () {

@@ -44,6 +44,7 @@ void main() {
             gateway: agents.gateway,
             withSession: agents.withSession,
             chatOf: agents.chat,
+            addressOf: agents.addressOf,
           );
           final streams = ChatStreams(agents: agents, transcripts: transcripts);
           agents.start().then(

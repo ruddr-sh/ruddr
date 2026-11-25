@@ -62,6 +62,15 @@ final class ChatChange {
   final bool gone;
 }
 
+/// What a chat's row takes beside its state as its record moves
+/// (AgentService's `_besides`): its row's change, its columns, and the
+/// launches whose own it writes.
+typedef _Besides = ({
+  Chat Function(Chat chat) row,
+  List<Column> Function(ChatTable t) columns,
+  List<(int, int)> launches,
+});
+
 /// The chats' agents (SPEC §5.3, §8, §9.6): launch, send, interrupt and stop
 /// through hc, the chat rows, and the fleet as the apps see it.
 ///
@@ -200,7 +209,7 @@ final class AgentService {
   final DateTime Function() _now;
   final void Function(String message) _log;
 
-  /// Every write of a chat's state columns, with its record (S167).
+  /// Every write of a chat's record, with its log (S167, S170).
   late final _rows = AgentRows(_now, _log);
   final _random = Random();
   final _secure = Random.secure();
@@ -462,7 +471,7 @@ final class AgentService {
     final List<Chat> chats;
     try {
       // A deleted chat's row is its id's alone (S101): never read. A row
-      // from before its record gets the one its columns make (S167).
+      // from before its record gets an Ended one (S170).
       final rows = await withSession(
         (session) async => _rows.fill(
           session,
@@ -518,8 +527,8 @@ final class AgentService {
       rethrow;
     }
     for (final chat in chats) {
-      // Its record is its machine's (S168); the row kept here holds its
-      // projection, the columns.
+      // Its record is its machine's (S168), and its state (S170): the
+      // row kept here holds the rest.
       if (AgentRows.storedOf(chat) case final record?) {
         _moves.keep(chat.id!, record);
         _restored.add(chat.id!);
@@ -540,9 +549,10 @@ final class AgentService {
   /// its line shows (§21): a paused chat's pause is recorded once.
   Future<void> _keepPauseRecords() async {
     for (final chat in _chats.values) {
-      final pausedAt = chat.pausedAt;
+      final state = _stateOf(chat.id!);
+      final pausedAt = state.pausedAt;
       // A relaunch records no pause (§8.6).
-      if (pausedAt == null || chat.relaunching) continue;
+      if (pausedAt == null || state.relaunching) continue;
       final kept =
           _pauses[chat.id]?.any((p) => p.pausedAt.isAtSameMomentAs(pausedAt)) ??
           false;
@@ -637,6 +647,7 @@ final class AgentService {
         message: 'no chat $chatId',
       );
     }
+    final state = _stateOf(chatId);
     if (chat.coordinatorChatId == null) {
       throw AgentException(
         kind: AgentErrorKind.invalid,
@@ -647,7 +658,7 @@ final class AgentService {
     // Ended, it can't resume: paused on the session it ran last, it does,
     // as its own (§21), as a chat gone from hc does, with what it ran on
     // last (S48).
-    final session = chat.endedAt == null
+    final session = state.endedAt == null
         ? null
         : await _newestSession(chatId) ?? chat.sessionId;
     final ended = session != null;
@@ -686,8 +697,8 @@ final class AgentService {
   // The machine (S168): each chat's record, the one writer of its state.
 
   /// Each chat's record, moved by its machine one move at a time (S168):
-  /// the one writer of its row's state columns, which are its projection
-  /// (AgentMachine.rowOf), and of its log.
+  /// the one writer of its state, which readers read through its
+  /// projection (AgentMachine.rowOf), and of its log.
   late final _moves = AgentMoves(
     now: _now,
     world: _worldOf,
@@ -774,13 +785,22 @@ final class AgentService {
   /// Chat [chatId]'s record as it stands, or null for none.
   m.AgentRecord? recordOf(int chatId) => _moves.recordOf(chatId);
 
-  /// Chat [chatId]'s state columns as its record gives them, its
-  /// projection ([m.AgentMachine.rowOf]): what a reader reads of them
-  /// (S169), as the row's own columns go (S170). Null for none.
+  /// Chat [chatId]'s state as its record gives it, its projection
+  /// ([m.AgentMachine.rowOf]): what a reader reads of it (S169, S170).
+  /// Null for none.
   m.AgentColumns? rowOf(int chatId) => switch (_moves.recordOf(chatId)) {
     final record? => m.AgentMachine.rowOf(record),
     null => null,
   };
+
+  /// The hc address chat [chatId]'s row names, as [rowOf] gives it: its
+  /// live terminal's, or an ended one's last. Null for none.
+  String? addressOf(int chatId) => rowOf(chatId)?.hcAddress;
+
+  /// Chat [chatId]'s state as [rowOf] gives it, and as no record's for a
+  /// chat with none: what the service reads of it (S170).
+  m.AgentColumns _stateOf(int? chatId) =>
+      (chatId == null ? null : rowOf(chatId)) ?? const m.AgentColumns();
 
   /// Chat [chatId]'s state as the wire carries it, from its record alone,
   /// or null for none.
@@ -878,19 +898,27 @@ final class AgentService {
     }
   }
 
-  /// Stores [moved], chat [chatId]'s record's move, with its projection as
-  /// the row's state columns and its log's rows, in one transaction, then
-  /// keeps the columns in memory and tells the chat's watchers when they
-  /// moved.
-  Future<void> _storeMove(
+  /// Stores [moved], chat [chatId]'s record's move from [before], its record
+  /// as last stored, with its log's rows and what its row takes beside it
+  /// as it moves from there, in one transaction, then keeps that in memory
+  /// and tells the chat's watchers when its projection moved. Returns
+  /// whether it stored it: a report whose store failed is kept in memory
+  /// alone, its record unsaved, which its next move stores (S170), all it
+  /// moved since [before] with it, and what the failed one took beside it
+  /// as it was then ([_owedBesides]).
+  Future<bool> _storeMove(
     int chatId,
     m.AgentRecord? before,
     m.Moved moved, {
     required m.AgentMove? move,
   }) async {
     final chat = _chats[chatId];
-    if (chat == null) return;
-    final besides = await _besides(chatId, before, moved.record);
+    if (chat == null) return true;
+    final besides = _joined(
+      _owedBesides[chatId],
+      await _besides(chatId, before, moved.record),
+    );
+    var stored = true;
     try {
       await withSession(
         (db) => _rows.store(
@@ -901,12 +929,18 @@ final class AgentService {
           also: besides?.columns,
         ),
       );
+      _owedBesides.remove(chatId);
+      // Its launches' own are in: none is written again.
+      besides?.launches.forEach(_launchRows.remove);
     } on Object catch (error) {
       // A command fails with its write: it never was. A report is what
       // happened, as an end: it moves all the same, in memory, and its
-      // record's next write, or the next start, stores it, as an end did
-      // before its record.
+      // record's next move stores it, changed or not, or the next start
+      // does, as an end did before its record, with what it took beside
+      // it then, as a pause's session, which hc may no longer tell.
       if (move == null || !m.AgentMachine.reports(move)) rethrow;
+      stored = false;
+      if (besides != null) _owedBesides[chatId] = besides;
       final ended = moved.record.stand is m.Ended && before?.stand is! m.Ended;
       _log(
         ended
@@ -915,16 +949,18 @@ final class AgentService {
       );
     }
     final now = _chats[chatId];
-    if (now == null) return;
-    final columns = m.AgentMachine.rowOf(moved.record);
-    final kept = AgentRows.withColumns(besides?.row(now) ?? now, columns);
-    _chats[chatId] = kept;
+    if (now == null) return stored;
+    if (besides != null) _chats[chatId] = besides.row(now);
     // A pause under way shows from its request on, before its mark (§21).
     final pausing =
         (before?.stand is m.Pausing) != (moved.record.stand is m.Pausing);
-    if (besides != null || pausing || AgentRows.columnsOf(now) != columns) {
+    if (besides != null ||
+        pausing ||
+        before == null ||
+        m.AgentMachine.rowOf(before) != m.AgentMachine.rowOf(moved.record)) {
       _owedAnnounce.add(chatId);
     }
+    return stored;
   }
 
   /// The chats whose rows a stored move changed, told once their records
@@ -946,28 +982,29 @@ final class AgentService {
   }
 
   /// What chat [chatId]'s row takes beside its state as its record moves
-  /// from [before] to [after], in the same write: a launch's own once its
-  /// terminal is in ([_launchRows]), its session once it pauses on it, or
-  /// once its terminal went with hc, as after WSL restarts: the one its
-  /// terminal named last, else its newest transcript's (§21, S99).
-  Future<
-    ({
-      Chat Function(Chat chat) row,
-      List<Column> Function(ChatTable t) columns,
-    })?
-  >
-  _besides(int chatId, m.AgentRecord? before, m.AgentRecord after) async {
+  /// from [before], as last stored, to [after], in the same write: a
+  /// launch's own once its terminal is in ([_launchRows]), kept until it's
+  /// stored ([launches]), its session once it pauses on it, or once its
+  /// terminal went with hc, as after WSL restarts: the one its terminal
+  /// named last, else its newest transcript's (§21, S99).
+  Future<_Besides?> _besides(
+    int chatId,
+    m.AgentRecord? before,
+    m.AgentRecord after,
+  ) async {
     final rows = <Chat Function(Chat)>[];
     final columns = <List<Column> Function(ChatTable)>[];
+    final launches = <(int, int)>[];
     for (final launch in after.launches) {
       if (launch.phase != m.LaunchPhase.launched) continue;
       final was = before?.launches
           .where((it) => it.id == launch.id)
           .firstOrNull;
       if (was?.phase == m.LaunchPhase.launched) continue;
-      if (_launchRows.remove((chatId, launch.attempt)) case final own?) {
+      if (_launchRows[(chatId, launch.attempt)] case final own?) {
         rows.add(own.row);
         columns.add(own.columns);
+        launches.add((chatId, launch.attempt));
       }
     }
     // An ended one paused at its end took the session it ran last first
@@ -978,14 +1015,16 @@ final class AgentService {
             (after.pausedAt != null && before?.pausedAt == null));
     if (pauses) {
       // The session it pauses on: the one its terminal named last, else,
-      // its terminal gone with hc, its newest transcript's.
+      // its terminal gone with hc, its newest transcript's. Written with
+      // the pause whatever the row holds in memory, which a store that
+      // failed moved on alone.
       final address = after.latestTerminal?.address;
       final session =
           (address == null
               ? null
               : gateway.terminals[address]?.labels['ruddr.session']) ??
           await _newestSession(chatId);
-      if (session != null && session != _chats[chatId]?.sessionId) {
+      if (session != null) {
         rows.add((chat) => chat.copyWith(sessionId: session));
         columns.add((t) => [t.sessionId]);
       }
@@ -994,6 +1033,25 @@ final class AgentService {
     return (
       row: (Chat chat) => rows.fold(chat, (row, each) => each(row)),
       columns: (ChatTable t) => [for (final each in columns) ...each(t)],
+      launches: launches,
+    );
+  }
+
+  /// What each chat's unsaved record owes its row beside it, by chat: what
+  /// a report's failed store took beside it, as it read then (S170). Its
+  /// next store writes it, under what that one takes itself.
+  final _owedBesides = <int, _Besides>{};
+
+  /// [owed], then [now] over it: both rows' changes, [now]'s last, and
+  /// their columns, each once, and launches.
+  static _Besides? _joined(_Besides? owed, _Besides? now) {
+    if (owed == null) return now;
+    if (now == null) return owed;
+    return (
+      row: (Chat chat) => now.row(owed.row(chat)),
+      columns: (ChatTable t) =>
+          {...owed.columns(t), ...now.columns(t)}.toList(),
+      launches: [...owed.launches, ...now.launches],
     );
   }
 
@@ -1452,7 +1510,6 @@ final class AgentService {
     // Once nothing from hc starts one, each move under way is stored, with
     // its record (S168).
     await _moves.close();
-    await _rows.idle;
     await _fleet.close();
     await _liveLines.close();
     await _heldGone.close();
@@ -2004,7 +2061,7 @@ final class AgentService {
 
   /// Gives chat [chatId] [role] after it's made (S133; SPEC §19), or no
   /// role for a [role] null or blank: the role its agent takes at its next
-  /// launch, kept on its row ([Chat.takesRole]) until that launch is in,
+  /// launch, kept in its record as its pending role until that launch is in,
   /// whose row's role then names it. A running agent relaunches for it at
   /// its next idle moment, on its own session, as a role's change
   /// relaunches it (Relaunches, §8.6); a paused one takes it as it
@@ -2556,7 +2613,9 @@ final class AgentService {
     if (labelled != null && created(_chats[labelled])) return labelled;
     Chat? newest;
     for (final chat in _chats.values) {
-      if (chat.hcAddress != terminal || !created(chat)) continue;
+      if (_stateOf(chat.id).hcAddress != terminal || !created(chat)) {
+        continue;
+      }
       if (newest == null || chat.createdAt.isAfter(newest.createdAt)) {
         newest = chat;
       }
@@ -2582,10 +2641,11 @@ final class AgentService {
     final waiting = _waiting[chatId];
     if (waiting != null) return waiting;
     final chat = _chats[chatId];
+    final state = _stateOf(chatId);
     // Its launch may still run: it holds the session yet.
-    if (chat?.launchUnanswered ?? false) return null;
-    final endedAt = chat?.endedAt;
-    if (chat?.sessionId == null || chat?.hcAddress != null || endedAt == null) {
+    if (state.launchUnanswered) return null;
+    final endedAt = state.endedAt;
+    if (chat?.sessionId == null || state.hcAddress != null || endedAt == null) {
       return null;
     }
     return ChatItem(
@@ -2666,7 +2726,7 @@ final class AgentService {
   ///   done. A terminal the chat was still waiting on, or a late one live
   ///   after its own ended, becomes its own first.
   /// - **Replayed.** The chat that brings it in has a launch hc never
-  ///   answered ([Chat.launchUnanswered]), and nothing tells it ran: hc's
+  ///   answered (its answer lost), and nothing tells it ran: hc's
   ///   snapshot shows no terminal for that chat or session, and for Claude
   ///   no live process's record names the session. The same chat launches
   ///   again, with the same labels, and holds the session through it.
@@ -3051,7 +3111,6 @@ final class AgentService {
                 request: request,
                 fresh: fresh,
                 session: session,
-                wait: wait,
                 roleName: roleName,
                 roleBody: roleBody,
                 member: member,
@@ -3130,7 +3189,6 @@ final class AgentService {
     required LaunchRequest request,
     required _Coming? fresh,
     required String? session,
-    required ComingIn? wait,
     required String? roleName,
     required String? roleBody,
     required _Member? member,
@@ -3159,7 +3217,6 @@ final class AgentService {
         (fresh?.found.title == null ? fresh?.found.firstMessage : null),
     // The hold on the session, on disk from here (§8.5).
     sessionId: session,
-    comingIn: wait,
     role: roleName ?? member?.role,
     roleBody: roleBody,
     coordinatorChatId: member?.coordinatorChatId,
@@ -3328,6 +3385,7 @@ final class AgentService {
   /// record and what it held go.
   Future<void> _forgetNew(Chat chat) async {
     _moves.forget(chat.id!);
+    _owedBesides.remove(chat.id);
     _chats.remove(chat.id);
     await _deleteChat(chat);
   }
@@ -3713,7 +3771,7 @@ final class AgentService {
     }
     if (chat == null || _launchingNow(chat.id!)) throw refused();
     // Its agent runs: the chat's own terminal, or the one hc reports for it.
-    final own = gateway.terminals[chat.hcAddress ?? ''];
+    final own = gateway.terminals[_stateOf(chat.id).hcAddress ?? ''];
     final reported = _reportedFor(chat.id!);
     final running = [
       own,
@@ -3722,7 +3780,9 @@ final class AgentService {
     ].where((terminal) => terminal?.live ?? false).firstOrNull;
     if (running != null && chatIdOf(running) == chat.id) {
       // One it waited on becomes its own; any other is stale (ruling 5).
-      if (running.address != chat.hcAddress) await _adopt(running);
+      if (running.address != _stateOf(chat.id).hcAddress) {
+        await _adopt(running);
+      }
       // An ended chat's late one, live, is its own now, as before (§8.5).
       if (_moves.recordOf(chat.id!)?.stand is m.Ended) {
         await _move(
@@ -3739,7 +3799,7 @@ final class AgentService {
           _fleet.add(FleetEvent(kind: FleetEventKind.changed, agent: view));
         }
       }
-      final address = _chats[chat.id]?.hcAddress;
+      final address = _stateOf(chat.id).hcAddress;
       final agent = switch (gateway.terminals[address ?? '']) {
         final adopted? when adopted.live => adopted,
         _ => running,
@@ -3747,7 +3807,7 @@ final class AgentService {
       return _AlreadyIn(_viewFor(agent, chat.id!));
     }
     if (chat != row ||
-        !chat.launchUnanswered ||
+        !_stateOf(chat.id).launchUnanswered ||
         chat.agentKind != kind ||
         labelled != null ||
         reported != null) {
@@ -3763,7 +3823,7 @@ final class AgentService {
     if (_launchingNow(chat.id!) ||
         _reportedFor(chat.id!) != null ||
         _labelledWith(session) != null ||
-        !(_chats[chat.id]?.launchUnanswered ?? false)) {
+        !_stateOf(chat.id).launchUnanswered) {
       throw refused();
     }
     return _Stuck(_chats[chat.id]!);
@@ -3976,13 +4036,15 @@ final class AgentService {
   /// after, once its agent ran; one that ended before its agent ran, as a
   /// failed stop or a restart during the wait leaves it, holds it no more,
   /// unless hc reports a terminal for it, or hc has yet to answer its
-  /// launch and may still run it ([Chat.launchUnanswered]), across
+  /// launch and may still run it (its launch's answer lost), across
   /// restarts too.
-  bool _holds(Chat chat) =>
-      chat.endedAt == null ||
-      chat.hcAddress != null ||
-      chat.launchUnanswered ||
-      _reportedFor(chat.id!) != null;
+  bool _holds(Chat chat) {
+    final state = _stateOf(chat.id);
+    return state.endedAt == null ||
+        state.hcAddress != null ||
+        state.launchUnanswered ||
+        _reportedFor(chat.id!) != null;
+  }
 
   /// The sessions no chat holds, of [kind] in [folder] (§8.5): the newest
   /// first, at most 20, each with its first message and when it was last
@@ -4235,10 +4297,11 @@ final class AgentService {
           );
         }
         final chat = _chats[coordinator];
+        final state = _stateOf(coordinator);
         if (chat == null ||
-            (chat.endedAt != null &&
-                chat.pausedAt == null &&
-                chat.comingIn == null)) {
+            (state.endedAt != null &&
+                state.pausedAt == null &&
+                state.comingIn == null)) {
           throw AgentException(
             kind: AgentErrorKind.stopped,
             message: 'its coordinator, chat $coordinator, didn\'t come in',
@@ -4492,7 +4555,7 @@ final class AgentService {
     // agent's, it's refused as before.
     var sessionKept = false;
     if (named.isEmpty && _moves.recordOf(chatId)?.stand is m.Ended) {
-      if (!yours || _chats[chatId]?.archivedAt != null) {
+      if (!yours || _stateOf(chatId).archivedAt != null) {
         throw AgentException(
           kind: AgentErrorKind.stopped,
           message: 'chat $chatId has no agent running',
@@ -4530,7 +4593,7 @@ final class AgentService {
         // terminal behind, as a pause's own end does (S104): what comes
         // after it waits behind it meanwhile (§22).
         for (final each in wakes) {
-          await _removeEnded(_chats[each]?.hcAddress);
+          await _removeEnded(_stateOf(each).hcAddress);
         }
         for (final each in named) {
           _resumeLogged(each);
@@ -4664,6 +4727,7 @@ final class AgentService {
   Future<void> _keepLastSession(int chatId, {bool removes = true}) async {
     final chat = _chats[chatId];
     if (chat == null) return;
+    final ended = _stateOf(chatId).hcAddress;
     final session =
         await _newestSession(chatId, onDisk: true) ?? chat.sessionId;
     if (session != null && session != chat.sessionId) {
@@ -4673,7 +4737,7 @@ final class AgentService {
         (t) => [t.sessionId],
       );
     }
-    if (removes) await _removeEnded(chat.hcAddress);
+    if (removes) await _removeEnded(ended);
   }
 
   /// Whether what the server types for [chatId]'s agent itself, as
@@ -4802,7 +4866,7 @@ final class AgentService {
   /// Whether [chatId]'s live agent takes another role at its next launch
   /// (S133; [setRole]), which Relaunches relaunches it for.
   bool takesRole(int chatId) =>
-      _chats[chatId]?.takesRole != null && _liveAgentOf(chatId) != null;
+      _stateOf(chatId).takesRole != null && _liveAgentOf(chatId) != null;
 
   /// [chatId]'s skills typed in after all, as S45 types them, then it's
   /// told ready, when the fresh start it waited for ([waitsForFresh])
@@ -5132,6 +5196,7 @@ final class AgentService {
         message: 'no chat $chatId',
       );
     }
+    final state = _stateOf(chatId);
     await _checkTakes(
       chatId,
       const m.StartFresh(),
@@ -5140,7 +5205,7 @@ final class AgentService {
     final live = _liveAgentOf(chatId);
     // An ended chat's is the session it ran last, as its newest transcript
     // has it, with what it ran on last (S48), as detach reads them.
-    final ended = live == null && chat.endedAt != null;
+    final ended = live == null && state.endedAt != null;
     final earlier = live != null
         ? sessionOf(chatId)
         : ended
@@ -5229,6 +5294,7 @@ final class AgentService {
         message: 'no chat $chatId',
       );
     }
+    final state = _stateOf(chatId);
     final earlier = chat.freshFrom;
     if (earlier == null) {
       throw AgentException(
@@ -5243,7 +5309,7 @@ final class AgentService {
     );
     // Its record, once its agent came in: one hc refused has none.
     final fresh = switch (_freshes[chatId]?.lastOrNull) {
-      final latest? when !chat.freshing && latest.fromSession == earlier =>
+      final latest? when !state.freshing && latest.fromSession == earlier =>
         latest,
       _ => null,
     };
@@ -5533,6 +5599,7 @@ final class AgentService {
       _held.remove(chatId);
       _settles.remove(chatId)?.cancel();
       _moves.forget(chatId);
+      _owedBesides.remove(chatId);
       for (final key in [..._timers.keys]) {
         if (key.$1 == chatId) _timers.remove(key)?.cancel();
       }
@@ -5641,7 +5708,6 @@ final class AgentService {
               cwd: chat.cwd,
               createdAt: chat.createdAt,
               projectId: chat.projectId,
-              endedAt: chat.endedAt ?? at,
               deletedAt: at,
             ),
         ], transaction: tx);
@@ -5666,7 +5732,7 @@ final class AgentService {
   /// model by its name; null for none.
   RunsOn? pickOf(int chatId) {
     final chat = _chats[chatId];
-    final waiting = chat == null ? null : _waitingOf(chat);
+    final waiting = chat == null ? null : _waitingOf(chatId);
     if (chat == null || waiting == null) return null;
     return RunsOn(
       model: _modelName(chat.agentKind, waiting.model),
@@ -5677,16 +5743,15 @@ final class AgentService {
   /// The pick waiting on [chatId], its model's id as its agent takes it;
   /// null for none.
   ({String model, String effort})? pickWaiting(int chatId) {
-    final chat = _chats[chatId];
-    return chat == null ? null : _waitingOf(chat);
+    return _chats[chatId] == null ? null : _waitingOf(chatId);
   }
 
-  /// The pick waiting on [chat], ids as its agent takes them; null for
+  /// The pick waiting on [chatId], ids as its agent takes them; null for
   /// none.
-  static ({String model, String effort})? _waitingOf(Chat chat) =>
-      switch ((chat.pickModel, chat.pickEffort)) {
-        (final model?, final effort?) => (model: model, effort: effort),
-        _ => null,
+  ({String model, String effort})? _waitingOf(int chatId) =>
+      switch (_stateOf(chatId).pick) {
+        final pick? => (model: pick.model, effort: pick.effort),
+        null => null,
       };
 
   /// Whether [chatId]'s live agent has a pick waiting (S85), which its
@@ -5748,7 +5813,7 @@ final class AgentService {
         message: 'no chat $chatId',
       );
     }
-    if (asked.endedAt != null) {
+    if (_stateOf(chatId).endedAt != null) {
       throw AgentException(
         kind: AgentErrorKind.stopped,
         message: 'chat $chatId ended: it runs on nothing now',
@@ -5775,13 +5840,12 @@ final class AgentService {
             '${lists.efforts.isEmpty ? 'none listed' : lists.efforts.join(', ')}',
       );
     }
-    final chat = _chats[chatId]!;
     // While a pick goes in, what the session names is about to change: the
     // newest choice waits, to go in from where that one leaves it.
     final same =
         runsOnPick(chatId, (model: id, effort: effort)) && !picking(chatId);
     // On it already, with nothing else waiting.
-    if (same && _waitingOf(chat) == null) return;
+    if (same && _waitingOf(chatId) == null) return;
     // Its record keeps it waiting, for its rest or its resume (ruling 7).
     await _move(
       chatId,
@@ -5941,7 +6005,7 @@ final class AgentService {
   /// model or its effort unnamed first names is its agent's own (S98).
   void runsOnRead(int chatId, {required String model, required String effort}) {
     final chat = _chats[chatId];
-    if (chat == null || chat.endedAt != null) return;
+    if (chat == null || _stateOf(chatId).endedAt != null) return;
     _toldOwn(chat, model: model, effort: effort);
     if (chat.model == model && chat.effort == effort && chat.launchKept) {
       return;
@@ -6063,7 +6127,8 @@ final class AgentService {
   Future<void> _keepChoices(int chatId) async {
     final chat = _chats[chatId];
     if (chat == null) return;
-    final labels = gateway.terminals[chat.hcAddress]?.labels ?? const {};
+    final labels =
+        gateway.terminals[_stateOf(chatId).hcAddress]?.labels ?? const {};
     LaunchChoices read = (model: null, effort: null, permissionMode: null);
     if (launchInTranscript case final named?) {
       try {
@@ -6729,7 +6794,8 @@ final class AgentService {
     Chat? newestEnded;
     for (final chat in _chats.values) {
       if (chat.coordinatorChatId != team || chat.memberName != name) continue;
-      if (chat.endedAt != null && chat.pausedAt == null) {
+      final state = _stateOf(chat.id);
+      if (state.endedAt != null && state.pausedAt == null) {
         if (newestEnded == null ||
             chat.createdAt.isAfter(newestEnded.createdAt)) {
           newestEnded = chat;
@@ -7179,7 +7245,7 @@ final class AgentService {
   bool _isTheChats(HcTerminal terminal) {
     final chatId = chatIdOf(terminal);
     if (_loading.contains(chatId)) return false;
-    final own = _chats[chatId]?.hcAddress;
+    final own = _stateOf(chatId).hcAddress;
     return own == null || own == terminal.address;
   }
 
@@ -7223,7 +7289,7 @@ final class AgentService {
   /// Whether [terminal] is a second one on its chat: the chat's own is
   /// another, and runs.
   bool _secondOnChat(HcTerminal terminal) {
-    final own = _chats[chatIdOf(terminal)]?.hcAddress;
+    final own = _stateOf(chatIdOf(terminal)).hcAddress;
     return own != null &&
         own != terminal.address &&
         (gateway.terminals[own]?.live ?? false);
@@ -7286,7 +7352,7 @@ final class AgentService {
     final address = terminal.address;
     if (_views.containsKey(address)) {
       _drop(address);
-      if (_views[_chats[keeper]?.hcAddress] case final view?) {
+      if (_views[_stateOf(keeper).hcAddress] case final view?) {
         _fleet.add(FleetEvent(kind: FleetEventKind.changed, agent: view));
       }
     }
@@ -7371,10 +7437,10 @@ final class AgentService {
     final chatId = chatIdOf(terminal);
     if (_loading.contains(chatId)) return true;
     if (!terminal.live) return false;
-    final chat = _chats[chatId];
-    return chat != null &&
-        chat.relaunching &&
-        chat.pausedAt != null &&
+    final state = _stateOf(chatId);
+    return _chats[chatId] != null &&
+        state.relaunching &&
+        state.pausedAt != null &&
         _launchingNow(chatId!);
   }
 
@@ -8201,7 +8267,7 @@ final class AgentService {
   /// chat, and the chat's row names no other terminal.
   bool _isAgentOf(String address, int chatId) {
     if (_views[address]?.chatId != chatId) return false;
-    final owner = _chats[chatId]?.hcAddress;
+    final owner = _stateOf(chatId).hcAddress;
     return owner == null || owner == address;
   }
 
@@ -8222,13 +8288,13 @@ final class AgentService {
   /// or a relaunch of it waits to hear of, whose answer may be lost or not
   /// written yet. Any other, as a paused chat's from before, is not.
   bool _showsEnded(int chatId, HcTerminal terminal) {
-    final chat = _chats[chatId];
-    return chat != null &&
-        (chat.hcAddress == terminal.address ||
+    final state = _stateOf(chatId);
+    return _chats[chatId] != null &&
+        (state.hcAddress == terminal.address ||
             _launchingNow(chatId) ||
-            chat.launchUnanswered ||
-            chat.resuming ||
-            chat.relaunching);
+            state.launchUnanswered ||
+            state.resuming ||
+            state.relaunching);
   }
 
   /// Takes out of the fleet each ended terminal of [chatId]'s it no longer

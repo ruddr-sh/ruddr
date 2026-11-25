@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 import '../agents/support/held_messages.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import '../team/support/team_support.dart' show teamRoles, tokenOf;
 import 'support/pause_chats.dart';
 import 'support/pause_world.dart';
@@ -66,9 +67,9 @@ void main() {
             test('then both are paused on disk with their sessions.', () {
               expect(
                 (
-                  storedMember.pausedAt != null,
+                  storedMember.agentState.pausedAt != null,
                   storedMember.sessionId,
-                  storedCoordinator.pausedAt != null,
+                  storedCoordinator.agentState.pausedAt != null,
                   storedCoordinator.sessionId,
                 ),
                 (true, 'tp-order-m', true, 'tp-order-c'),
@@ -101,7 +102,7 @@ void main() {
               coordinatorSession: false,
             );
             unawaited(outcomeOf(world.pauses.pause(coordinator.chatId)));
-            await until(() => world.chatOf(member.chatId).pausedAt != null);
+            await until(() => world.stateOf(member.chatId).pausedAt != null);
           });
 
           group('when the coordinator starts another member,', () {
@@ -148,7 +149,7 @@ void main() {
               coordinatorSession: false,
             );
             unawaited(outcomeOf(world.pauses.pause(coordinator.chatId)));
-            await until(() => world.chatOf(member.chatId).pausedAt != null);
+            await until(() => world.stateOf(member.chatId).pausedAt != null);
           });
 
           group(
@@ -195,7 +196,7 @@ void main() {
               coordinatorSession: false,
             );
             unawaited(outcomeOf(world.pauses.pause(coordinator.chatId)));
-            await until(() => world.chatOf(member.chatId).pausedAt != null);
+            await until(() => world.stateOf(member.chatId).pausedAt != null);
           });
 
           group('when you send the member "Go on",', () {
@@ -257,7 +258,7 @@ void main() {
 
             test('then its member stays paused, run once.', () {
               expect(memberRuns, hasLength(1));
-              expect(storedMember.pausedAt, isNotNull);
+              expect(storedMember.agentState.pausedAt, isNotNull);
             });
           });
         },

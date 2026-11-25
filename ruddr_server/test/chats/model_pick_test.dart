@@ -137,7 +137,11 @@ void main() {
                 final chat = world.chatOf(agent.chatId);
 
                 expect(
-                  (chat.model, chat.effort, chat.pickModel),
+                  (
+                    chat.model,
+                    chat.effort,
+                    world.stateOf(agent.chatId).pick?.model,
+                  ),
                   ('claude-opus-5-5', 'high', null),
                 );
               },

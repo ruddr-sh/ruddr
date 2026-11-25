@@ -46,7 +46,7 @@ void main() {
           before = await PauseWorld.start(builder);
           final (agent, _) = await before.pausedChat('s104-old');
           chatId = agent.chatId;
-          await until(() => before.chatOf(chatId).pausedAt != null);
+          await until(() => before.stateOf(chatId).pausedAt != null);
           await before.close();
           before.terminals.records['t900'] = terminalRecord(
             't900',
@@ -165,7 +165,7 @@ void main() {
               );
               await until(
                 () =>
-                    after.chatOf(agent.chatId).pausedAt != null &&
+                    after.stateOf(agent.chatId).pausedAt != null &&
                     !after.agents.gateway.terminals.containsKey(agent.id),
               );
             });

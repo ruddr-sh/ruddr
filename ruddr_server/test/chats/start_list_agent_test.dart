@@ -48,6 +48,7 @@ void main() {
             gateway: agents.gateway,
             withSession: <T>(action) => action(sessionBuilder.build()),
             chatOf: agents.chat,
+            addressOf: agents.addressOf,
           )..start();
           addTearDown(transcripts.close);
           await agents.start();

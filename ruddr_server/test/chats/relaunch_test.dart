@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
@@ -9,6 +10,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart' show claudeReply, claudeTurnEnd;
@@ -114,7 +116,7 @@ void main() {
             await until(
               () =>
                   after.resumedAgentOf(old) != null &&
-                  after.chatOf(old.chatId).hcAddress ==
+                  after.stateOf(old.chatId).hcAddress ==
                       after.resumedAgentOf(old)!.id,
             );
             resumed = after.runsOf(old.chatId).last;
@@ -173,7 +175,12 @@ void main() {
             'then its chat keeps the model claude-opus-5-5 and the effort max, and its mark is gone.',
             () {
               expect(
-                (row.model, row.effort, row.launchKept, row.relaunching),
+                (
+                  row.model,
+                  row.effort,
+                  row.launchKept,
+                  row.agentState.relaunching,
+                ),
                 ('claude-opus-5-5', 'max', true, false),
               );
             },
@@ -602,7 +609,10 @@ void main() {
           });
 
           test('then its chat is left paused, marked relaunching.', () {
-            expect((row.pausedAt != null, row.relaunching), (true, true));
+            expect(
+              (row.agentState.pausedAt != null, row.agentState.relaunching),
+              (true, true),
+            );
           });
 
           group('and hc is back,', () {
@@ -695,17 +705,21 @@ void main() {
           addTearDown(() => folder.delete(recursive: true));
           stopped = await Chat.db.insertRow(
             builder.build(),
-            Chat(
-              agentKind: AgentKind.claude,
-              cwd: folder.path,
-              createdAt: DateTime.now().toUtc(),
-              avatarSeed: 'r3r9',
-              sessionId: 's39-stopped',
-              pausedAt: DateTime.now().toUtc(),
-              model: 'opus',
-              effort: 'max',
-              launchKept: true,
-              relaunching: true,
+            withState(
+              Chat(
+                agentKind: AgentKind.claude,
+                cwd: folder.path,
+                createdAt: DateTime.now().toUtc(),
+                avatarSeed: 'r3r9',
+                sessionId: 's39-stopped',
+                model: 'opus',
+                effort: 'max',
+                launchKept: true,
+              ),
+              AgentColumns(
+                pausedAt: DateTime.now().toUtc(),
+                relaunching: true,
+              ),
             ),
           );
         });
@@ -717,7 +731,7 @@ void main() {
           setUpAll(() async {
             world = await PauseWorld.start(builder);
             await until(() => world.agentOf(stopped.id!)?.live ?? false);
-            await until(() => !world.chatOf(stopped.id!).relaunching);
+            await until(() => !world.stateOf(stopped.id!).relaunching);
             lines = [
               for (final item in (await world.streams.page(stopped.id!)).items)
                 if (item.kind == ChatItemKind.paused ||
@@ -760,15 +774,19 @@ void main() {
           addTearDown(() => folder.delete(recursive: true));
           chat = await Chat.db.insertRow(
             builder.build(),
-            Chat(
-              agentKind: AgentKind.claude,
-              cwd: folder.path,
-              createdAt: DateTime.now().toUtc(),
-              avatarSeed: 'r3j1',
-              sessionId: 's39-joins',
-              pausedAt: DateTime.now().toUtc(),
-              resuming: true,
-              relaunching: true,
+            withState(
+              Chat(
+                agentKind: AgentKind.claude,
+                cwd: folder.path,
+                createdAt: DateTime.now().toUtc(),
+                avatarSeed: 'r3j1',
+                sessionId: 's39-joins',
+              ),
+              AgentColumns(
+                pausedAt: DateTime.now().toUtc(),
+                resuming: true,
+                relaunching: true,
+              ),
             ),
           );
           core = await FakeHcCore.start();
@@ -807,8 +825,8 @@ void main() {
               core: core,
               relaunching: true,
             );
-            await until(() => world.chatOf(chat.id!).hcAddress == 't41');
-            await until(() => !world.chatOf(chat.id!).relaunching);
+            await until(() => world.stateOf(chat.id!).hcAddress == 't41');
+            await until(() => !world.stateOf(chat.id!).relaunching);
             stored = (await Chat.db.findById(builder.build(), chat.id!))!;
           });
 
@@ -816,7 +834,11 @@ void main() {
             'then that terminal joins the chat, no longer paused or marked relaunching on disk.',
             () {
               expect(
-                (stored.hcAddress, stored.pausedAt, stored.relaunching),
+                (
+                  stored.agentState.hcAddress,
+                  stored.agentState.pausedAt,
+                  stored.agentState.relaunching,
+                ),
                 ('t41', null, false),
               );
             },

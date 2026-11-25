@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -33,14 +34,14 @@ void main() {
             await world.agents.send(busy.id, 'Go on');
             await world.status(busy.id, 'working');
             await world.pauses.pauseAll();
-            await until(() => world.chatOf(idle.chatId).pausedAt != null);
+            await until(() => world.stateOf(idle.chatId).pausedAt != null);
           });
 
           group('when you cancel it with Resume all,', () {
             late List<int> answered;
             late List<String> idleRun;
             late List<String> busyCalls;
-            late Chat busyChat;
+            late AgentColumns busyChat;
             late ChatListRow busyRow;
 
             setUpAll(() async {
@@ -48,12 +49,12 @@ void main() {
               await until(() => world.runsOf(idle.chatId).length == 2);
               await until(
                 () =>
-                    !world.chatOf(busy.chatId).inPauseAll &&
+                    !world.stateOf(busy.chatId).inPauseAll &&
                     !(world.list.rowOf(busy.chatId)?.pausing ?? true),
               );
               idleRun = world.runsOf(idle.chatId).last;
               busyCalls = world.callsTo(busy.id);
-              busyChat = world.chatOf(busy.chatId);
+              busyChat = world.stateOf(busy.chatId);
               busyRow = world.list.rowOf(busy.chatId)!;
             });
 
@@ -110,7 +111,7 @@ void main() {
                 coordinator,
                 member,
                 other,
-              ].every((agent) => world.chatOf(agent.chatId).pausedAt != null),
+              ].every((agent) => world.stateOf(agent.chatId).pausedAt != null),
             );
           });
 
@@ -126,7 +127,7 @@ void main() {
               await until(
                 () => agents.every(
                   (agent) =>
-                      world.chatOf(agent.chatId).pausedAt == null &&
+                      world.stateOf(agent.chatId).pausedAt == null &&
                       world.runsOf(agent.chatId).length == 2,
                 ),
               );
@@ -144,7 +145,7 @@ void main() {
               ];
               held = [
                 for (final agent in agents)
-                  world.chatOf(agent.chatId).inPauseAll,
+                  world.stateOf(agent.chatId).inPauseAll,
               ];
             });
 
@@ -199,7 +200,7 @@ void main() {
                 ? FakeHcCore.noReply
                 : answer(method, params);
             await before.pauses.pauseAll();
-            await until(() => before.chatOf(agent.chatId).pausing);
+            await until(() => before.stateOf(agent.chatId).pausing);
             await before.close();
 
             final ending = Completer<void>();
@@ -225,7 +226,7 @@ void main() {
           group('when you pull Resume all, and hc then ends its terminal,', () {
             late List<int> answered;
             late List<List<String>> runs;
-            late Chat chat;
+            late AgentColumns chat;
 
             setUpAll(() async {
               answered = await after.pauses.resumeAll();
@@ -236,7 +237,7 @@ void main() {
                 () => !owesStep(after.agents.recordOf(agent.chatId)),
               );
               runs = after.runsOf(agent.chatId);
-              chat = after.chatOf(agent.chatId);
+              chat = after.stateOf(agent.chatId);
             });
 
             test('then it answers that chat.', () {

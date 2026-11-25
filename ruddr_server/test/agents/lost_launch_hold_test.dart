@@ -106,7 +106,7 @@ void main() {
               launched = await launching;
               await until(() => wait.pending);
               wait.fire();
-              await until(() => agents.chat(chatId)?.endedAt != null);
+              await until(() => agents.rowOf(chatId)?.endedAt != null);
               line = agents.bringLine(chatId);
               offered = await agents.sessions(AgentKind.codex, folder);
               again = await _outcome(

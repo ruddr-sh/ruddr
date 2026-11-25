@@ -47,7 +47,7 @@ void main() {
             await before.agents.sendToChat(paused.chatId, 'Second');
             release.complete();
             await first;
-            await until(() => !before.chatOf(paused.chatId).resuming);
+            await until(() => !before.stateOf(paused.chatId).resuming);
             await before.close();
             before.terminals.refuseRun = null;
           });

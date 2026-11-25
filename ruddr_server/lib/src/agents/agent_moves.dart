@@ -34,9 +34,9 @@ final class AgentMoves {
 
   final DateTime Function() _now;
 
-  /// A step's time, in UTC, to the millisecond, as the database keeps a
-  /// row's columns: what a record holds is what its projection stores, so
-  /// a restart reads it as it was written.
+  /// A step's time, in UTC, to the millisecond, as its row's columns
+  /// kept it before its record (S167): a restart reads it as it was
+  /// written.
   DateTime _clock() {
     final now = _now();
     return DateTime.fromMillisecondsSinceEpoch(
@@ -49,9 +49,12 @@ final class AgentMoves {
   final void Function(String message) _log;
 
   /// Stores [moved]'s record and its log's rows for chat `chatId`, in one
-  /// transaction; [first] for a record's first move. Throws when it
-  /// couldn't: the move is then not taken.
-  final Future<void> Function(
+  /// transaction, with what its row takes beside its record as it moves
+  /// from `before`, the record as it was last stored. Throws when it
+  /// couldn't and the move is then not taken; returns false when it
+  /// couldn't and the move is taken all the same, in memory alone, as a
+  /// report is: its record unsaved ([_unsaved]).
+  final Future<bool> Function(
     int chatId,
     AgentRecord? before,
     Moved moved, {
@@ -64,6 +67,13 @@ final class AgentMoves {
   final void Function(int chatId, AgentEffect effect) run;
 
   final _records = <int, AgentRecord>{};
+
+  /// The chats whose record moved in memory alone, its store failed (S170),
+  /// each with what the store owes: the record as it was last stored, from
+  /// which the next store takes what its row writes beside it, as a pause's
+  /// session, and the log's rows that never went in. The next move taken
+  /// stores it all, whether or not that move changes it.
+  final _unsaved = <int, ({AgentRecord? stored, List<MoveLog> logs})>{};
   final _turns = <int, Future<void>>{};
   final _moved = StreamController<AgentMovedEvent>.broadcast(sync: true);
 
@@ -80,7 +90,10 @@ final class AgentMoves {
   void keep(int chatId, AgentRecord record) => _records[chatId] = record;
 
   /// Forgets chat [chatId]'s record, as its row went.
-  void forget(int chatId) => _records.remove(chatId);
+  void forget(int chatId) {
+    _records.remove(chatId);
+    _unsaved.remove(chatId);
+  }
 
   /// Completes once each move under way now is done.
   Future<void> get idle => Future.wait(_turns.values.toList());
@@ -103,8 +116,24 @@ final class AgentMoves {
         }
         return refused;
       case final Moved moved:
-        if (_stores(before, move, moved)) {
-          await store(chatId, before, moved, move: move);
+        final owed = _unsaved[chatId];
+        if (owed != null || _stores(before, move, moved)) {
+          final stored = owed == null ? before : owed.stored;
+          final logs = [...?owed?.logs, ...moved.logs];
+          final whole = owed == null
+              ? moved
+              : Moved(
+                  moved.record,
+                  logs: logs,
+                  effects: moved.effects,
+                  stores: true,
+                  reported: moved.reported,
+                );
+          if (await store(chatId, stored, whole, move: move)) {
+            _unsaved.remove(chatId);
+          } else {
+            _unsaved[chatId] = (stored: stored, logs: logs);
+          }
         }
         _records[chatId] = moved.record;
         _told(chatId, move, before, moved);
@@ -174,7 +203,7 @@ final class AgentMoves {
   static bool _stores(AgentRecord before, AgentMove move, Moved moved) {
     if (!moved.stores) return false;
     if (!move.turn) return true;
-    // A turn's move that changes its row's columns, as a failure's new
+    // A turn's move that changes its projection, as a failure's new
     // interruption on one interrupted already, is stored too (S168).
     return before.phase != moved.record.phase ||
         before.lastTurn != moved.record.lastTurn ||

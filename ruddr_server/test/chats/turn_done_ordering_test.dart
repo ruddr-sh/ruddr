@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 import '../agents/support/held_messages.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import '../team/support/team_support.dart' show teamRoles;
 import 'support/pause_world.dart';
 
@@ -160,8 +161,9 @@ void main() {
               agentSessions: <T>(Future<T> Function(Session) action) async {
                 final written = await action(builder.build());
                 if (written is Chat &&
-                    written.hcAddress != null &&
-                    written.hcAddress == running &&
+                    written.agentRecord != null &&
+                    written.agentState.hcAddress != null &&
+                    written.agentState.hcAddress == running &&
                     !writingRevival.isCompleted) {
                   writingRevival.complete();
                   await writeRevival.future;

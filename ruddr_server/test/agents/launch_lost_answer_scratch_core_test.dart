@@ -16,6 +16,7 @@ import '../contract/support/player.dart';
 import '../hc/support/losing_proxy.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 
 /// A launch whose answer the real hc sent and the server never got (SPEC
 /// §12.3), on a scratch core of the test's own behind a proxy that loses
@@ -88,7 +89,7 @@ void main() {
               while ((await Chat.db.findById(
                     sessionBuilder.build(),
                     chat.id!,
-                  ))?.hcAddress ==
+                  ))?.agentState.hcAddress ==
                   null) {
                 if (DateTime.now().isAfter(deadline)) break;
                 await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -129,7 +130,7 @@ void main() {
               'then that terminal is the chat\'s agent, ready, and the row records it.',
               () {
                 expect(
-                  (agent?.id, agent?.status?.state, chat.hcAddress),
+                  (agent?.id, agent?.status?.state, chat.agentState.hcAddress),
                   (
                     terminalsOfTheChat.single,
                     AgentState.idle,

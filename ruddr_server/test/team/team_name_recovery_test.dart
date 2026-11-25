@@ -54,7 +54,7 @@ void main() {
           );
           await until(() => arrival.pending);
           arrival.fire();
-          await until(() => world.agents.chat(chatId)?.endedAt != null);
+          await until(() => world.agents.rowOf(chatId)?.endedAt != null);
           world.core.onCall = normal;
         });
 
@@ -75,7 +75,8 @@ void main() {
               );
               final record = normal('terminal.run', pending) as Map;
               await until(
-                () => world.agents.chat(chatId)?.hcAddress == record['address'],
+                () =>
+                    world.agents.rowOf(chatId)?.hcAddress == record['address'],
               );
               live = [
                 for (final chat in world.agents.chats.values)

@@ -568,7 +568,7 @@ void main() {
             // Taken between two writes: after the question's typing tried.
             await world.watching(coordinator.chatId);
 
-            final chat = world.chats.agents.chat(coordinator.chatId)!;
+            final chat = world.chats.agents.rowOf(coordinator.chatId)!;
             expect(
               [
                 chat.pausedAt != null,

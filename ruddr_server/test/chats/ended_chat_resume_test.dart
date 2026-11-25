@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/pause_chats.dart';
@@ -27,7 +29,7 @@ void main() {
     Future<void> stopped(PauseWorld world, AgentView agent) async {
       await world.transcripts.transcriptsOf(agent.chatId);
       await world.agents.stop(agent.id);
-      await until(() => world.chatOf(agent.chatId).endedAt != null);
+      await until(() => world.stateOf(agent.chatId).endedAt != null);
     }
 
     /// Ends [agent] in [world] as its program's exit does, hc keeping its
@@ -36,7 +38,7 @@ void main() {
     Future<void> exited(PauseWorld world, AgentView agent) async {
       await world.transcripts.transcriptsOf(agent.chatId);
       world.terminals.exit(agent.id);
-      await until(() => world.chatOf(agent.chatId).endedAt != null);
+      await until(() => world.stateOf(agent.chatId).endedAt != null);
     }
 
     /// Holds hc's answer to [method], on [terminal] when given, until the
@@ -94,7 +96,7 @@ void main() {
           endedAt = (await Chat.db.findById(
             builder.build(),
             old.chatId,
-          ))!.endedAt!;
+          ))!.agentState.endedAt!;
         });
 
         group('when you send it "Go on",', () {
@@ -229,6 +231,46 @@ void main() {
     );
 
     group(
+      'Given a Claude chat whose row has session "s170-before" and no record, as a backup restored from before its record has it (S167), its state columns gone (S170),',
+      () {
+        late PauseWorld before;
+        late AgentView old;
+
+        setUpAll(() async {
+          before = await PauseWorld.start(builder);
+          old = await before.launch();
+          await stopped(before, old);
+          await before.close();
+          final chat = (await Chat.db.findById(builder.build(), old.chatId))!;
+          await Chat.db.updateRow(
+            builder.build(),
+            chat.copyWith(sessionId: 's170-before', agentRecord: null),
+            columns: (t) => [t.sessionId, t.agentRecord],
+          );
+        });
+
+        group('when the server starts again and you send it "Go on",', () {
+          late List<String> run;
+
+          setUpAll(() async {
+            final after = await PauseWorld.start(
+              builder,
+              core: before.core,
+              terminals: before.terminals,
+            );
+            await after.agents.sendToChat(old.chatId, 'Go on');
+            await until(() => after.runsOf(old.chatId).length == 2);
+            run = after.runsOf(old.chatId).last;
+          });
+
+          test('then its agent resumes session s170-before.', () {
+            expect(run, containsAllInOrder(['--resume', 's170-before']));
+          });
+        });
+      },
+    );
+
+    group(
       'Given Claude that ran session "s111-gone" and was stopped, so it ended, its transcript\'s file gone since,',
       () {
         late PauseWorld world;
@@ -244,14 +286,14 @@ void main() {
 
         group('when you send it "Go on",', () {
           late Object? failure;
-          late Chat row;
+          late AgentColumns row;
           late int runs;
 
           setUpAll(() async {
             failure = await failureOf(
               () => world.agents.sendToChat(old.chatId, 'Go on'),
             );
-            row = world.chatOf(old.chatId);
+            row = world.stateOf(old.chatId);
             runs = world.runsOf(old.chatId).length;
           });
 
@@ -289,10 +331,14 @@ void main() {
           await before.close();
           before.terminals.finishedAway(old.id, reason: 'stopped_by_restart');
           final chat = (await Chat.db.findById(builder.build(), old.chatId))!;
+          // Its record written by hand, as its columns were (S170).
           await Chat.db.updateRow(
             builder.build(),
-            chat.copyWith(endedAt: DateTime.now().toUtc()),
-            columns: (t) => [t.endedAt],
+            withState(
+              chat,
+              chat.agentState.copyWith(endedAt: DateTime.now().toUtc()),
+            ),
+            columns: (t) => [t.agentRecord],
           );
         });
 
@@ -447,7 +493,7 @@ void main() {
           'when you send "Ask @reviewer for a second pass" to the coordinator,',
           () {
             late List<String> typed;
-            late Chat row;
+            late AgentColumns row;
             late int reviewerRuns;
 
             setUpAll(() async {
@@ -457,7 +503,7 @@ void main() {
               );
               await until(() => world.typedInto(coordinator.id).isNotEmpty);
               typed = world.typedInto(coordinator.id);
-              row = world.chatOf(reviewer.id!);
+              row = world.stateOf(reviewer.id!);
               reviewerRuns = world.runsOf(reviewer.id!).length;
             });
 
@@ -619,7 +665,11 @@ void main() {
             'then its row on disk reads paused on s111-kept, ended no more, as a restart would resume it.',
             () {
               expect(
-                (stored.pausedAt != null, stored.endedAt, stored.sessionId),
+                (
+                  stored.agentState.pausedAt != null,
+                  stored.agentState.endedAt,
+                  stored.sessionId,
+                ),
                 (true, null, 's111-kept'),
               );
             },

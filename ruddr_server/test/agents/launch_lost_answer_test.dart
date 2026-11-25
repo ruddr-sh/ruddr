@@ -10,6 +10,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import 'support/fake_terminals.dart';
 import 'support/timer_gate.dart';
 
@@ -130,7 +131,7 @@ void main() {
             agent = agents.agentOf(chat.id!);
             chat = (await eventually(
               () => chatRow(chat.id!),
-              (row) => row?.hcAddress != null,
+              (row) => row?.agentState.hcAddress != null,
             ))!;
             chatsAfter = await chatCount();
           });
@@ -163,7 +164,10 @@ void main() {
           );
 
           test('then the chat row records its address and has not ended.', () {
-            expect((chat.hcAddress, chat.endedAt), ('t77', null));
+            expect(
+              (chat.agentState.hcAddress, chat.agentState.endedAt),
+              ('t77', null),
+            );
           });
         });
       },
@@ -215,7 +219,7 @@ void main() {
           );
 
           test('then the chat row records its address.', () {
-            expect(chat.hcAddress, 't1');
+            expect(chat.agentState.hcAddress, 't1');
           });
         });
       },
@@ -276,7 +280,7 @@ void main() {
               agent = agents.agentOf(chat.id!);
               chat = (await eventually(
                 () => chatRow(chat.id!),
-                (row) => row?.hcAddress != null,
+                (row) => row?.agentState.hcAddress != null,
               ))!;
             });
 
@@ -288,7 +292,7 @@ void main() {
             });
 
             test('then the terminal joins the kept chat as its agent.', () {
-              expect((agent?.id, chat.hcAddress), ('t5', 't5'));
+              expect((agent?.id, chat.agentState.hcAddress), ('t5', 't5'));
             });
           },
         );
@@ -332,22 +336,25 @@ void main() {
             );
             during = await newestChat();
             appearance.fire();
-            await until(() => agents.chat(during.id!)?.endedAt != null);
+            await until(() => agents.rowOf(during.id!)?.endedAt != null);
             after = (await eventually(
               () => chatRow(during.id!),
-              (row) => row?.endedAt != null,
+              (row) => row?.agentState.endedAt != null,
             ))!;
           });
 
           test('then the chat stayed while it waited.', () {
-            expect((during.hcAddress, during.endedAt), (null, null));
+            expect(
+              (during.agentState.hcAddress, during.agentState.endedAt),
+              (null, null),
+            );
           });
 
           test('then the chat ended, with no agent.', () {
             expect(
               (
-                after.endedAt != null,
-                after.hcAddress,
+                after.agentState.endedAt != null,
+                after.agentState.hcAddress,
                 agents.agentOf(after.id!),
               ),
               (true, null, null),
@@ -387,10 +394,10 @@ void main() {
             ),
           );
           chat = await newestChat();
-          await until(() => agents.chat(chat.id!)?.endedAt != null);
+          await until(() => agents.rowOf(chat.id!)?.endedAt != null);
           chat = (await eventually(
             () => chatRow(chat.id!),
-            (row) => row?.endedAt != null,
+            (row) => row?.agentState.endedAt != null,
           ))!;
         });
 
@@ -413,7 +420,7 @@ void main() {
             agent = agents.agentOf(chat.id!);
             row = (await eventually(
               () => chatRow(chat.id!),
-              (row) => row?.hcAddress != null,
+              (row) => row?.agentState.hcAddress != null,
             ))!;
           });
 
@@ -422,7 +429,10 @@ void main() {
           });
 
           test('then the chat is live again, with its address.', () {
-            expect((row.hcAddress, row.endedAt), ('t9', null));
+            expect(
+              (row.agentState.hcAddress, row.agentState.endedAt),
+              ('t9', null),
+            );
           });
         });
       },
@@ -475,7 +485,7 @@ void main() {
             await until(() => second.agentOf(chat.id!) != null);
             row = (await eventually(
               () => chatRow(chat.id!),
-              (row) => row?.hcAddress != null,
+              (row) => row?.agentState.hcAddress != null,
             ))!;
           });
 
@@ -484,7 +494,10 @@ void main() {
           });
 
           test('then the chat row records its address.', () {
-            expect((row.hcAddress, row.endedAt), ('t77', null));
+            expect(
+              (row.agentState.hcAddress, row.agentState.endedAt),
+              ('t77', null),
+            );
           });
         });
       },
@@ -526,11 +539,15 @@ void main() {
             final second = await serverOn(core);
             final row = await eventually(
               () => chatRow(chat.id!),
-              (row) => row?.endedAt != null,
+              (row) => row?.agentState.endedAt != null,
             );
 
             expect(
-              (row?.endedAt != null, row?.hcAddress, second.agentOf(chat.id!)),
+              (
+                row?.agentState.endedAt != null,
+                row?.agentState.hcAddress,
+                second.agentOf(chat.id!),
+              ),
               (true, null, null),
             );
           },
@@ -625,7 +642,7 @@ void main() {
               agent = agents.agentOf(saved.id!);
               saved = (await eventually(
                 () => chatRow(saved.id!),
-                (row) => row?.hcAddress != null,
+                (row) => row?.agentState.hcAddress != null,
               ))!;
               after = await chatCount();
             });
@@ -642,7 +659,10 @@ void main() {
               'then the reported terminal joins the retained live chat.',
               () {
                 expect((agent?.chatId, agent?.id), (saved.id, 't42'));
-                expect((saved.hcAddress, saved.endedAt), ('t42', null));
+                expect(
+                  (saved.agentState.hcAddress, saved.agentState.endedAt),
+                  ('t42', null),
+                );
               },
             );
           },

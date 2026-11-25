@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import '../team/support/team_support.dart' show agentError, failureOf;
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart' show claudeReply, claudeTurnEnd;
@@ -61,7 +62,7 @@ void main() {
             marked = (await Chat.db.findById(
               builder.build(),
               agent.chatId,
-            ))!.pausing;
+            ))!.agentState.pausing;
             calls = world.callsTo(agent.id);
           });
 
@@ -139,7 +140,7 @@ void main() {
 
           setUpAll(() async {
             await world.agents.gateway.kill(agent.id);
-            await until(() => world.chatOf(agent.chatId).endedAt != null);
+            await until(() => world.stateOf(agent.chatId).endedAt != null);
             await outcomeOf(world.pauses.pause(agent.chatId));
             row = world.list.rowOf(agent.chatId)!;
           });
@@ -190,7 +191,7 @@ void main() {
         serve(world);
         agent = await world.launch();
         await world.agents.gateway.kill(agent.id);
-        await until(() => world.chatOf(agent.chatId).endedAt != null);
+        await until(() => world.stateOf(agent.chatId).endedAt != null);
       });
 
       test(
@@ -332,7 +333,7 @@ void main() {
 
           test('then its chat is paused on disk with its session.', () {
             expect(
-              (stored.pausedAt != null, stored.sessionId),
+              (stored.agentState.pausedAt != null, stored.sessionId),
               (true, 'pa-join'),
             );
           });

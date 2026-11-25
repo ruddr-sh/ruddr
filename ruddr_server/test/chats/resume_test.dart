@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart' show claudeReply, claudeTurnEnd;
 import 'support/pause_world.dart';
@@ -42,14 +44,18 @@ void main() {
         addTearDown(() => folder.delete(recursive: true));
         return Chat.db.insertRow(
           builder.build(),
-          Chat(
-            agentKind: AgentKind.claude,
-            cwd: folder.path,
-            createdAt: DateTime.now().toUtc(),
-            avatarSeed: 'a1b2',
-            sessionId: session,
-            pausedAt: DateTime.now().toUtc(),
-            resuming: true,
+          withState(
+            Chat(
+              agentKind: AgentKind.claude,
+              cwd: folder.path,
+              createdAt: DateTime.now().toUtc(),
+              avatarSeed: 'a1b2',
+              sessionId: session,
+            ),
+            AgentColumns(
+              pausedAt: DateTime.now().toUtc(),
+              resuming: true,
+            ),
           ),
         );
       }
@@ -111,7 +117,11 @@ void main() {
 
           test('then its chat is live again in the new terminal, on disk.', () {
             expect(
-              (stored.pausedAt, stored.resuming, stored.hcAddress),
+              (
+                stored.agentState.pausedAt,
+                stored.agentState.resuming,
+                stored.agentState.hcAddress,
+              ),
               (null, false, resumed.id),
             );
           });
@@ -163,7 +173,10 @@ void main() {
 
             test('then it is marked resuming, still paused.', () {
               expect(
-                (stored.resuming, stored.pausedAt != null),
+                (
+                  stored.agentState.resuming,
+                  stored.agentState.pausedAt != null,
+                ),
                 (true, true),
               );
             });
@@ -233,8 +246,8 @@ void main() {
 
             setUpAll(() async {
               world = await PauseWorld.start(builder, core: core);
-              await until(() => world.chatOf(chat.id!).hcAddress == 't40');
-              await until(() => !world.chatOf(chat.id!).resuming);
+              await until(() => world.stateOf(chat.id!).hcAddress == 't40');
+              await until(() => !world.stateOf(chat.id!).resuming);
               stored = (await Chat.db.findById(builder.build(), chat.id!))!;
             });
 
@@ -242,7 +255,11 @@ void main() {
               'then that terminal joins the chat, live, no longer paused.',
               () {
                 expect(
-                  (stored.hcAddress, stored.pausedAt, stored.resuming),
+                  (
+                    stored.agentState.hcAddress,
+                    stored.agentState.pausedAt,
+                    stored.agentState.resuming,
+                  ),
                   ('t40', null, false),
                 );
               },
@@ -271,8 +288,8 @@ void main() {
 
             setUpAll(() async {
               world = await PauseWorld.start(builder);
-              await until(() => world.chatOf(chat.id!).hcAddress != null);
-              await until(() => !world.chatOf(chat.id!).resuming);
+              await until(() => world.stateOf(chat.id!).hcAddress != null);
+              await until(() => !world.stateOf(chat.id!).resuming);
               runs = world.runsOf(chat.id!);
               stored = (await Chat.db.findById(builder.build(), chat.id!))!;
             });
@@ -284,7 +301,11 @@ void main() {
 
             test('then its chat is live again on disk.', () {
               expect(
-                (stored.hcAddress != null, stored.pausedAt, stored.resuming),
+                (
+                  stored.agentState.hcAddress != null,
+                  stored.agentState.pausedAt,
+                  stored.agentState.resuming,
+                ),
                 (true, null, false),
               );
             });

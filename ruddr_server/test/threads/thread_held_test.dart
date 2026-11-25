@@ -30,7 +30,7 @@ void main() {
           );
           await world.chats.pause(chat.chatId, session: 'thread-session');
           await until(
-            () => world.chats.agents.chat(chat.chatId)?.pausedAt != null,
+            () => world.chats.agents.rowOf(chat.chatId)?.pausedAt != null,
           );
         });
 

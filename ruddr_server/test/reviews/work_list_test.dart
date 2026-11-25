@@ -424,7 +424,7 @@ void main() {
           // Its chat as it stays: no change of its row reads it again.
           await until(
             () =>
-                world.chats.agents.chat(coordinator.chatId)?.hcAddress != null,
+                world.chats.agents.rowOf(coordinator.chatId)?.hcAddress != null,
           );
           events = await following(world, world.projectOf(coordinator));
         });
@@ -563,7 +563,7 @@ void main() {
           // Its chat as it stays: no change of its row reads it again.
           await until(
             () =>
-                world.chats.agents.chat(coordinator.chatId)?.hcAddress != null,
+                world.chats.agents.rowOf(coordinator.chatId)?.hcAddress != null,
           );
           // The first call naming a working tree's index is its follow's.
           await git.holdLast('index');
@@ -651,7 +651,7 @@ void main() {
           coordinator = await world.coordinatorInRepository(repository);
           await until(
             () =>
-                world.chats.agents.chat(coordinator.chatId)?.hcAddress != null,
+                world.chats.agents.rowOf(coordinator.chatId)?.hcAddress != null,
           );
           final record = await world.recordFor(coordinator, [
             claudeWrite(

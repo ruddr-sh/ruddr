@@ -370,7 +370,7 @@ void main() {
               core: before.core,
               terminals: before.terminals,
             );
-            await until(() => after.chatOf(agent.chatId).pausedAt != null);
+            await until(() => after.stateOf(agent.chatId).pausedAt != null);
           });
 
           test(
@@ -437,8 +437,8 @@ void main() {
               terminals: before.terminals,
             );
             await until(() {
-              final chat = after.chatOf(agent.chatId);
-              return chat.pausedAt != null || chat.endedAt != null;
+              final state = after.stateOf(agent.chatId);
+              return state.pausedAt != null || state.endedAt != null;
             });
           });
 

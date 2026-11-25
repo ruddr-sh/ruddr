@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
@@ -8,6 +9,7 @@ import 'package:serverpod/serverpod.dart' show Session;
 import '../hc/support/waits.dart';
 import '../hc/support/fake_core.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
 
@@ -31,22 +33,18 @@ void main() {
           );
           await before.close();
           chat = (await Chat.db.findById(builder.build(), old.chatId))!;
+          // Its record written by hand, as its columns were (S170).
           await Chat.db.updateRow(
             builder.build(),
-            chat.copyWith(
-              pausedAt: DateTime.now().toUtc(),
-              hcAddress: null,
-              relaunching: true,
-              resuming: true,
-              sessionId: 'review-adopt-mark',
+            withState(
+              chat.copyWith(sessionId: 'review-adopt-mark'),
+              AgentColumns(
+                pausedAt: DateTime.now().toUtc(),
+                relaunching: true,
+                resuming: true,
+              ),
             ),
-            columns: (t) => [
-              t.pausedAt,
-              t.hcAddress,
-              t.relaunching,
-              t.resuming,
-              t.sessionId,
-            ],
+            columns: (t) => [t.agentRecord, t.sessionId],
           );
           before.terminals.records.clear();
           before.terminals.records['t71'] = terminalRecord(
@@ -94,7 +92,7 @@ void main() {
           setUpAll(() async {
             await world.agents.watchFleet().first;
             release.complete();
-            await until(() => !world.chatOf(chat.id!).relaunching);
+            await until(() => !world.stateOf(chat.id!).relaunching);
             await until(() => world.agents.agents['t71']?.live ?? false);
             joined = [
               for (final a in world.agents.agents.values)
@@ -176,7 +174,7 @@ void main() {
             ))!;
             release.complete();
             await until(() => world.resumedAgentOf(old) != null);
-            await until(() => !world.chatOf(old.chatId).relaunching);
+            await until(() => !world.stateOf(old.chatId).relaunching);
             storedAfter = (await Chat.db.findById(
               builder.build(),
               old.chatId,
@@ -189,8 +187,8 @@ void main() {
 
           test('then no replacement is shown before its durable revival.', () {
             expect(early, isEmpty);
-            expect(storedBefore.relaunching, isTrue);
-            expect(storedBefore.pausedAt, isNotNull);
+            expect(storedBefore.agentState.relaunching, isTrue);
+            expect(storedBefore.agentState.pausedAt, isNotNull);
           });
 
           test(
@@ -199,10 +197,10 @@ void main() {
               expect(joined, [replacement]);
               expect(
                 (
-                  storedAfter.hcAddress,
-                  storedAfter.pausedAt,
-                  storedAfter.relaunching,
-                  storedAfter.resuming,
+                  storedAfter.agentState.hcAddress,
+                  storedAfter.agentState.pausedAt,
+                  storedAfter.agentState.relaunching,
+                  storedAfter.agentState.resuming,
                 ),
                 (replacement, null, false, false),
               );

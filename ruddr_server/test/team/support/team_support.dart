@@ -134,7 +134,7 @@ Chat memberNamed(ChatWorld world, int coordinatorChatId, String name) =>
 /// Ends [teammate]'s agent as hc would, and waits for its chat to end.
 Future<void> endIn(ChatWorld world, Teammate teammate) async {
   await world.agents.gateway.kill(teammate.agent.id);
-  await until(() => world.agents.chat(teammate.chatId)?.endedAt != null);
+  await until(() => world.agents.rowOf(teammate.chatId)?.endedAt != null);
 }
 
 /// What [call] threw, or null.

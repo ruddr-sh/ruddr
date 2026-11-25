@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart'
+    show AgentColumns, RoleChoice;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:serverpod/serverpod.dart' show Session;
@@ -9,6 +11,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import '../team/support/team_support.dart' show tokenOf;
 import '../transcripts/support/fixtures.dart';
 import 'support/pause_world.dart';
@@ -61,6 +64,7 @@ void main() {
             late ChatListRow? listedMeanwhile;
             late List<String> resumed;
             late Chat after;
+            late AgentColumns afterState;
             late ChatListRow? listedAfter;
 
             setUpAll(() async {
@@ -68,7 +72,7 @@ void main() {
               final waiting = world.chatOf(old.chatId);
               meanwhile = [
                 waiting.role,
-                waiting.takesRole?.role,
+                world.stateOf(old.chatId).takesRole?.role,
                 world.runsOf(old.chatId).length,
               ];
               await until(
@@ -79,11 +83,12 @@ void main() {
               await until(
                 () =>
                     world.resumedAgentOf(old) != null &&
-                    world.chatOf(old.chatId).hcAddress ==
+                    world.stateOf(old.chatId).hcAddress ==
                         world.resumedAgentOf(old)!.id,
               );
               resumed = world.runsOf(old.chatId).last;
               after = world.chatOf(old.chatId);
+              afterState = world.stateOf(old.chatId);
               await until(
                 () => world.list.rowOf(old.chatId)?.role == 'coordinator',
               );
@@ -146,7 +151,7 @@ void main() {
                 expect(
                   [
                     after.role,
-                    after.takesRole,
+                    afterState.takesRole,
                     after.name,
                     after.avatarSeed,
                     after.cwd,
@@ -192,17 +197,19 @@ void main() {
           group('when you give it no role,', () {
             late List<String> resumed;
             late Chat after;
+            late AgentColumns afterState;
 
             setUpAll(() async {
               await world.agents.setRole(old.chatId, null);
               await until(
                 () =>
                     world.resumedAgentOf(old) != null &&
-                    world.chatOf(old.chatId).hcAddress ==
+                    world.stateOf(old.chatId).hcAddress ==
                         world.resumedAgentOf(old)!.id,
               );
               resumed = world.runsOf(old.chatId).last;
               after = world.chatOf(old.chatId);
+              afterState = world.stateOf(old.chatId);
             });
 
             test(
@@ -222,7 +229,7 @@ void main() {
               'then its row says it\'s in no role, none waiting, with no instructions kept.',
               () {
                 expect(
-                  [after.role, after.takesRole, after.roleBody],
+                  [after.role, afterState.takesRole, after.roleBody],
                   [
                     null,
                     null,
@@ -262,7 +269,7 @@ void main() {
                 () => world.agents.setRole(old.chatId, 'gardener'),
               );
               after = [
-                world.chatOf(old.chatId).takesRole,
+                world.stateOf(old.chatId).takesRole,
                 world.chatOf(old.chatId).role,
                 world.runsOf(old.chatId).length,
               ];
@@ -311,17 +318,19 @@ void main() {
             late List<Object?> meanwhile;
             late List<String> resumed;
             late Chat after;
+            late AgentColumns afterState;
 
             setUpAll(() async {
               await world.agents.setRole(old.chatId, 'coordinator');
               meanwhile = [
                 world.chatOf(old.chatId).role,
-                world.chatOf(old.chatId).takesRole?.role,
+                world.stateOf(old.chatId).takesRole?.role,
                 world.runsOf(old.chatId).length,
               ];
               await world.agents.resume(old.chatId);
               resumed = world.runsOf(old.chatId).last;
               after = world.chatOf(old.chatId);
+              afterState = world.stateOf(old.chatId);
             });
 
             test(
@@ -347,7 +356,10 @@ void main() {
             test(
               'then its row says it\'s in the coordinator role, none waiting.',
               () {
-                expect((after.role, after.takesRole), ('coordinator', null));
+                expect(
+                  (after.role, afterState.takesRole),
+                  ('coordinator', null),
+                );
               },
             );
           });
@@ -532,7 +544,7 @@ void main() {
                 await until(
                   () =>
                       world.resumedAgentOf(old) != null &&
-                      !world.chatOf(old.chatId).resuming,
+                      !world.stateOf(old.chatId).resuming,
                 );
                 row = world.chatOf(old.chatId);
                 kept = (await Chat.db.findById(builder.build(), old.chatId))!;
@@ -544,9 +556,9 @@ void main() {
                   expect(
                     [
                       row.role,
-                      row.takesRole?.role,
+                      world.stateOf(old.chatId).takesRole?.role,
                       kept.role,
-                      kept.takesRole?.role,
+                      kept.agentState.takesRole?.role,
                     ],
                     ['reviewer', null, 'reviewer', null],
                   );
@@ -710,7 +722,7 @@ void main() {
             await until(
               () =>
                   before.resumedAgentOf(old) != null &&
-                  before.chatOf(old.chatId).compactsForRole != null,
+                  before.stateOf(old.chatId).compactsForRole != null,
             );
             address = before.resumedAgentOf(old)!.id;
             await before.labelSession(
@@ -939,18 +951,18 @@ void main() {
             );
             old = await claudeIn(world, session: 's133-ended', state: 'idle');
             world.terminals.exit(old.id, exitCode: 0);
-            await until(() => world.chatOf(old.chatId).endedAt != null);
+            await until(() => world.stateOf(old.chatId).endedAt != null);
           });
 
           group('when you give it the coordinator role,', () {
             late AgentException? error;
-            late TakenRole? waiting;
+            late RoleChoice? waiting;
 
             setUpAll(() async {
               error = await _refusalOf(
                 () => world.agents.setRole(old.chatId, 'coordinator'),
               );
-              waiting = world.chatOf(old.chatId).takesRole;
+              waiting = world.stateOf(old.chatId).takesRole;
             });
 
             test('then it\'s refused as stopped, the chat having ended.', () {
@@ -1002,18 +1014,18 @@ void main() {
             unawaited(
               world.agents.resume(old.chatId).then((_) {}, onError: (_) {}),
             );
-            await until(() => world.chatOf(old.chatId).resuming);
+            await until(() => world.stateOf(old.chatId).resuming);
           });
 
           group('when you give it the coordinator role as it resumes,', () {
             late AgentException? error;
-            late TakenRole? waiting;
+            late RoleChoice? waiting;
 
             setUpAll(() async {
               error = await _refusalOf(
                 () => world.agents.setRole(old.chatId, 'coordinator'),
               );
-              waiting = world.chatOf(old.chatId).takesRole;
+              waiting = world.stateOf(old.chatId).takesRole;
             });
 
             test(
@@ -1108,7 +1120,7 @@ void main() {
                 await until(
                   () =>
                       world.resumedAgentOf(member) != null &&
-                      world.chatOf(member.chatId).hcAddress ==
+                      world.stateOf(member.chatId).hcAddress ==
                           world.resumedAgentOf(member)!.id,
                 );
                 resumed = world.runsOf(member.chatId).last;

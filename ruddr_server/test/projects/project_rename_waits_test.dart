@@ -88,7 +88,7 @@ void main() {
                 ];
                 await until(() => world.chats.agentOf(claude.chatId) != null);
                 agent = [
-                  world.chats.chatOf(claude.chatId).pausedAt,
+                  world.chats.stateOf(claude.chatId).pausedAt,
                   world.foldersRunFor(claude.chatId).last,
                   RenameWorld.valueAfter(
                     world.chats.runsOf(claude.chatId).last,
@@ -328,7 +328,7 @@ void main() {
                 meanwhile = [
                   FileSystemEntity.typeSync(world.folder, followLinks: false),
                   (world.chats.agentOf(claude.chatId)?.live ?? false) &&
-                      world.chats.chatOf(claude.chatId).pausedAt == null,
+                      world.chats.stateOf(claude.chatId).pausedAt == null,
                 ];
                 land.complete();
                 answer = await renaming;
@@ -643,7 +643,7 @@ void main() {
                 final member = await starting;
                 await renaming;
                 back = [
-                  world.chats.chatOf(member.chatId).pausedAt,
+                  world.chats.stateOf(member.chatId).pausedAt,
                   world.foldersRunFor(member.chatId).last,
                   RenameWorld.valueAfter(
                     world.chats.runsOf(member.chatId).last,

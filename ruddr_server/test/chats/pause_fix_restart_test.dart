@@ -73,8 +73,8 @@ void main() {
             );
             await until(
               () =>
-                  before.chatOf(implementer.id!).pausing &&
-                  before.chatOf(reviewer.id!).pausing,
+                  before.stateOf(implementer.id!).pausing &&
+                  before.stateOf(reviewer.id!).pausing,
             );
             await before.agents.sendToChat(
               coordinator.chatId,

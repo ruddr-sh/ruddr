@@ -74,7 +74,7 @@ void main() {
                 await until(
                   () =>
                       world.resumedAgentOf(old) != null &&
-                      world.chatOf(old.chatId).hcAddress ==
+                      world.stateOf(old.chatId).hcAddress ==
                           world.resumedAgentOf(old)!.id,
                 );
                 resumed = world.runsOf(old.chatId).last;
@@ -150,7 +150,7 @@ void main() {
                 await until(
                   () =>
                       world.resumedAgentOf(old) != null &&
-                      world.chatOf(old.chatId).hcAddress ==
+                      world.stateOf(old.chatId).hcAddress ==
                           world.resumedAgentOf(old)!.id,
                 );
                 resumed = world.runsOf(old.chatId).last;
@@ -247,7 +247,7 @@ void main() {
                 await until(
                   () =>
                       world.resumedAgentOf(old) != null &&
-                      world.chatOf(old.chatId).hcAddress ==
+                      world.stateOf(old.chatId).hcAddress ==
                           world.resumedAgentOf(old)!.id,
                 );
                 resumed = world.runsOf(old.chatId).last;
@@ -467,7 +467,7 @@ void main() {
                 await until(
                   () =>
                       world.resumedAgentOf(old) != null &&
-                      world.chatOf(old.chatId).hcAddress ==
+                      world.stateOf(old.chatId).hcAddress ==
                           world.resumedAgentOf(old)!.id,
                 );
                 resumed = world.runsOf(old.chatId).last;

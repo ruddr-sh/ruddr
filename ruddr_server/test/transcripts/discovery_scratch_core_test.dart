@@ -59,6 +59,7 @@ void main() {
           gateway: gateway,
           withSession: withSession,
           chatOf: agents.chat,
+          addressOf: agents.addressOf,
         );
         transcripts.start();
         await agents.start();

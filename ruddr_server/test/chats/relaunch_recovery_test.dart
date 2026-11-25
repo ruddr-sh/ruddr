@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import '../transcripts/support/fixtures.dart' show appendLines;
 import 'support/compaction_world.dart' show claudeReply, claudeTurnEnd;
 import 'support/pause_world.dart';
@@ -93,7 +94,10 @@ void main() {
           );
 
           test('then the durable relaunch and pause marks have cleared.', () {
-            expect((row.relaunching, row.pausing), (false, false));
+            expect(
+              (row.agentState.relaunching, row.agentState.pausing),
+              (false, false),
+            );
           });
         });
       },

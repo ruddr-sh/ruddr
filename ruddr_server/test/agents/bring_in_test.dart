@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
@@ -15,6 +16,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import 'support/fake_terminals.dart';
 import 'support/outside_homes.dart';
 import 'support/timer_gate.dart';
@@ -75,6 +77,7 @@ void main() {
         gateway: agents.gateway,
         withSession: <T>(action) => action(sessionBuilder.build()),
         chatOf: agents.chat,
+        addressOf: agents.addressOf,
       )..start();
       await agents.start();
       final list = ChatList(agents: agents, transcripts: transcripts)..start();
@@ -390,11 +393,15 @@ void main() {
         final path = await world.homes.claudeSession(session, cwd: folder);
         holder = await Chat.db.insertRow(
           sessionBuilder.build(),
-          Chat(
-            agentKind: AgentKind.claude,
-            cwd: folder,
-            createdAt: DateTime.utc(2026, 11, 7, 9),
-            endedAt: DateTime.utc(2026, 11, 7, 10),
+          withState(
+            Chat(
+              agentKind: AgentKind.claude,
+              cwd: folder,
+              createdAt: DateTime.utc(2026, 11, 7, 9),
+            ),
+            AgentColumns(
+              endedAt: DateTime.utc(2026, 11, 7, 10),
+            ),
           ),
         );
         await ChatTranscript.db.insertRow(
@@ -1182,8 +1189,8 @@ void main() {
 
           test('then the shown chat is kept and ended in the database.', () {
             expect(persisted?.id, waiting.id);
-            expect(persisted?.endedAt, isNotNull);
-            expect(persisted?.hcAddress, isNull);
+            expect(persisted?.agentState.endedAt, isNotNull);
+            expect(persisted?.agentState.hcAddress, isNull);
           });
 
           test('then the stream tells why the session did not come in.', () {
@@ -1201,7 +1208,7 @@ void main() {
             'then a reopened chat also waits to report the ended bring-in.',
             () {
               expect(rowWhileWriting?.id, waiting.id);
-              expect(rowWhileWriting?.endedAt, isNull);
+              expect(rowWhileWriting?.agentState.endedAt, isNull);
               expect(
                 reopenedWhileWriting,
                 isNot(
@@ -1247,7 +1254,7 @@ void main() {
         group('when it is brought in with stop and watched,', () {
           late AgentException error;
           late List<ChatEvent> events;
-          late Chat chat;
+          late AgentColumns chat;
           late List<AgentSession> listedAfter;
           late bool settledBeforeDeadline;
 
@@ -1283,7 +1290,7 @@ void main() {
             clock = clock.add(const Duration(seconds: 1));
             if (poll.pending) poll.fire();
             error = (await launching)! as AgentException;
-            chat = world.agents.chat(chatId)!;
+            chat = world.agents.rowOf(chatId)!;
             listedAfter = await world.agents.sessions(AgentKind.claude, folder);
           });
 

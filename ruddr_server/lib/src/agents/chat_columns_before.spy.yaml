@@ -1,0 +1,24 @@
+### A chat row's state columns as they stood when S170's migration dropped
+### them (Chat.columnsBefore): its record's projection since S167, or its
+### agent's state itself on a row from before its record. The server's
+### start makes the row's record from them, as S167's made it from the
+### columns (AgentRows.fill). Each as the column kept it.
+class: ChatColumnsBefore
+serverOnly: true
+fields:
+  hcAddress: String?
+  endedAt: DateTime?
+  launchUnanswered: bool?
+  pausing: bool?
+  pausedAt: DateTime?
+  resuming: bool?
+  relaunching: bool?
+  pickModel: String?
+  pickEffort: String?
+  inPauseAll: bool?
+  comingIn: ComingIn?
+  freshing: bool?
+  archivedAt: DateTime?
+  takesRole: TakenRole?
+  compactsForRole: DateTime?
+  interruption: Interruption?

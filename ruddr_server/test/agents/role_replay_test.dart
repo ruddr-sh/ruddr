@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
@@ -11,6 +12,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import 'support/fake_terminals.dart';
 import 'support/outside_homes.dart';
 
@@ -78,16 +80,20 @@ void main() {
           await homes.claudeSession(session, cwd: folder);
           await Chat.db.insertRow(
             builder.build(),
-            Chat(
-              agentKind: AgentKind.claude,
-              cwd: folder,
-              createdAt: DateTime.utc(2026, 11, 8),
-              avatarSeed: 'role chat',
-              sessionId: session,
-              launchUnanswered: true,
-              endedAt: DateTime.utc(2026, 11, 8, 0, 1),
-              role: 'coordinator',
-              roleBody: 'You coordinate this chat.',
+            withState(
+              Chat(
+                agentKind: AgentKind.claude,
+                cwd: folder,
+                createdAt: DateTime.utc(2026, 11, 8),
+                avatarSeed: 'role chat',
+                sessionId: session,
+                role: 'coordinator',
+                roleBody: 'You coordinate this chat.',
+              ),
+              AgentColumns(
+                launchUnanswered: true,
+                endedAt: DateTime.utc(2026, 11, 8, 0, 1),
+              ),
             ),
           );
           (:core, :agents) = await start(
@@ -151,16 +157,20 @@ void main() {
           await homes.codexRollout(thread, cwd: folder);
           await Chat.db.insertRow(
             builder.build(),
-            Chat(
-              agentKind: AgentKind.codex,
-              cwd: folder,
-              createdAt: DateTime.utc(2026, 11, 8),
-              avatarSeed: 'role chat',
-              sessionId: thread,
-              launchUnanswered: true,
-              endedAt: DateTime.utc(2026, 11, 8, 0, 1),
-              role: 'coordinator',
-              roleBody: 'You coordinate this chat.',
+            withState(
+              Chat(
+                agentKind: AgentKind.codex,
+                cwd: folder,
+                createdAt: DateTime.utc(2026, 11, 8),
+                avatarSeed: 'role chat',
+                sessionId: thread,
+                role: 'coordinator',
+                roleBody: 'You coordinate this chat.',
+              ),
+              AgentColumns(
+                launchUnanswered: true,
+                endedAt: DateTime.utc(2026, 11, 8, 0, 1),
+              ),
             ),
           );
           (:core, :agents) = await start(

@@ -198,8 +198,9 @@ final class Wakes implements OwedLines {
     final caller = await team.callerOf(token);
     final target = team.chatReached(caller, name);
     final agent = agents.agentOf(target.id!);
-    if (target.pausedAt == null &&
-        (target.endedAt != null || agent == null || !agent.live)) {
+    final row = agents.rowOf(target.id!);
+    if (row?.pausedAt == null &&
+        (row?.endedAt != null || agent == null || !agent.live)) {
       throw AgentException(
         kind: AgentErrorKind.stopped,
         message: '$name has ended, so it rests no more',

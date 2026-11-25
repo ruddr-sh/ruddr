@@ -125,10 +125,14 @@ Future<List<int>> untilListening(
 /// applying this package's migrations to it, from the executable compiled
 /// once from the sources, with no hc core, on a port it binds itself, again
 /// as often as it's asked, until `/readyz` on that port answers 200 or 60 s
-/// pass, then stops it. The port is the one read from the server's own
-/// sockets, so no other test's server can answer for it. Returns the last
-/// answer and what it printed.
-Future<(int, String)> startAndStop(String directory) async {
+/// pass, then, with [until], until it holds too, as what the server's start
+/// writes after it answers, then stops it. The port is the one read from
+/// the server's own sockets, so no other test's server can answer for it.
+/// Returns the last answer and what it printed.
+Future<(int, String)> startAndStop(
+  String directory, {
+  Future<bool> Function()? until,
+}) async {
   final package = Directory.current.path;
   await Directory('$directory/config').create(recursive: true);
   await File(
@@ -183,6 +187,14 @@ Future<(int, String)> startAndStop(String directory) async {
         // before it answers.
         await Future<void>.delayed(const Duration(milliseconds: 200));
       }
+    }
+    // The agents start once it answers: what their start writes, as each
+    // row's record, comes after.
+    while (readyz == 200 &&
+        until != null &&
+        !await until() &&
+        DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
     }
   } on StateError {
     // It never listened: the expects say so, with what it printed.

@@ -176,6 +176,7 @@ final class ChatWorld {
       gateway: gateway,
       withSession: withSession,
       chatOf: agents.chat,
+      addressOf: agents.addressOf,
       senderChat: agents.chatAt,
       teamTarget: team.lineTarget,
       recordedLines: recordedLines,
@@ -240,6 +241,7 @@ final class ChatWorld {
         gateway: agents.gateway,
         withSession: _withSession,
         chatOf: agents.chat,
+        addressOf: agents.addressOf,
       ).transcriptsOf(chatId);
 
   /// Stops this server's services; its persisted chat rows remain.

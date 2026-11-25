@@ -14,6 +14,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../projects/support/folders.dart';
 import '../roles/support/held_role_read.dart';
+import '../support/agent_state.dart';
 import '../team/support/team_support.dart' show tokenOf;
 import '../chats/support/compaction_world.dart'
     show codexPrompt, codexReply, codexTurnEnd;
@@ -613,7 +614,8 @@ void main() {
                 // too, as its records left them.
                 if (written is Chat &&
                     written.id == ownChat &&
-                    written.freshing &&
+                    written.agentRecord != null &&
+                    written.agentState.freshing &&
                     !marked.isCompleted) {
                   marked.complete();
                   await goOn.future;

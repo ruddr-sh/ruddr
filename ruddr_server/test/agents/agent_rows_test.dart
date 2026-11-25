@@ -15,12 +15,15 @@ import '../chats/support/pause_chats.dart';
 import '../chats/support/pause_world.dart';
 import '../chats/support/pick_fixtures.dart';
 import '../hc/support/fake_core.dart';
+import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
+import '../transcripts/support/fixtures.dart';
 
-/// An agent's record on its chat's row (S167, stage (a) of S156's wiring):
-/// the server's start gives each row from before it the record its columns
-/// make, and every write of its state columns writes its record, its
-/// projection as them, and a row of its log, in one transaction.
+/// An agent's record on its chat's row (S167, S170): every move of it
+/// writes its record and a row of its log, in one transaction, and the
+/// server's start gives each row from before it, whose state columns went,
+/// an Ended record on its session.
 void main() {
   withServerpod(
     'An agent\'s record on its chat\'s row',
@@ -52,20 +55,39 @@ void main() {
 
       var sessions = 0;
 
+      /// A chat's row in [folder] with a session of its own and no record,
+      /// as before its record (S167), its state columns gone (S170).
+      Future<Chat> recordlessRow(String folder) => Chat.db.insertRow(
+        builder.build(),
+        Chat(
+          agentKind: AgentKind.claude,
+          cwd: '/scratch/$folder',
+          createdAt: DateTime.utc(2026, 11, 23, 8),
+          sessionId:
+              '0b0e5d9c-1670-4a1a-8a1a-${'${++sessions}'.padLeft(12, '0')}',
+        ),
+      );
+
       /// A chat's row in [folder], paused at [pausedAt] on a session of its
-      /// own, from before its record: inserted as the database has it.
-      Future<Chat> pausedRow(String folder, DateTime pausedAt) =>
-          Chat.db.insertRow(
-            builder.build(),
-            Chat(
-              agentKind: AgentKind.claude,
-              cwd: '/scratch/$folder',
-              createdAt: DateTime.utc(2026, 11, 23, 8),
-              pausedAt: pausedAt,
-              sessionId:
-                  '0b0e5d9c-1670-4a1a-8a1a-${'${++sessions}'.padLeft(12, '0')}',
-            ),
-          );
+      /// own, with the record of it.
+      Future<Chat> pausedRow(
+        String folder,
+        DateTime pausedAt,
+      ) => Chat.db.insertRow(
+        builder.build(),
+        withState(
+          Chat(
+            agentKind: AgentKind.claude,
+            cwd: '/scratch/$folder',
+            createdAt: DateTime.utc(2026, 11, 23, 8),
+            sessionId:
+                '0b0e5d9c-1670-4a1a-8a1a-${'${++sessions}'.padLeft(12, '0')}',
+          ),
+          AgentColumns(
+            pausedAt: pausedAt,
+          ),
+        ),
+      );
 
       Future<Chat> stored(int chatId) async =>
           (await Chat.db.findById(builder.build(), chatId))!;
@@ -100,15 +122,12 @@ void main() {
       }
 
       group(
-        'Given a chat\'s row from before its record, paused at 9:00 on its session,',
+        'Given a chat\'s row from before its record, with its session,',
         () {
           late Chat before;
 
           setUpAll(() async {
-            before = await pausedRow(
-              's167-migrated',
-              DateTime.utc(2026, 11, 23, 9),
-            );
+            before = await recordlessRow('s170-migrated');
           });
 
           group('when the server starts,', () {
@@ -121,24 +140,17 @@ void main() {
               log = await logOf(before.id!);
             });
 
-            test(
-              'then its row holds the record its columns make: paused, by you.',
-              () {
-                expect(
-                  AgentRows.storedOf(after)!.stand,
-                  const Paused(PauseCause.you),
-                );
-              },
-            );
-
-            test('then its columns are as they were.', () {
-              expect(AgentRows.columnsOf(after), AgentRows.columnsOf(before));
+            test('then its row holds an Ended record, its session kept.', () {
+              expect(
+                (AgentRows.storedOf(after)!.stand, after.sessionId),
+                (const Ended(), before.sessionId),
+              );
             });
 
-            test('then its log holds the migration\'s one row, to paused.', () {
+            test('then its log holds the migration\'s one row, to ended.', () {
               expect(
                 [for (final it in log) (it.move, it.fromState, it.toState)],
-                [('migrated', null, 'paused')],
+                [('migrated', null, 'ended')],
               );
             });
           });
@@ -168,7 +180,7 @@ void main() {
           });
 
           test('then its row holds its mark.', () {
-            expect(after.archivedAt, DateTime.utc(2026, 11, 23, 11));
+            expect(after.agentState.archivedAt, DateTime.utc(2026, 11, 23, 11));
           });
 
           test(
@@ -176,7 +188,6 @@ void main() {
             () {
               final record = AgentRows.storedOf(after)!;
               expect(record.stand, const Paused(PauseCause.archive));
-              expect(AgentMachine.rowOf(record), AgentRows.columnsOf(after));
             },
           );
 
@@ -305,47 +316,46 @@ void main() {
               'then its row stays as it was, unarchived, its record as it was.',
               () {
                 expect(
-                  (after.archivedAt, after.agentRecord),
+                  (after.agentState.archivedAt, after.agentRecord),
                   (null, before.agentRecord),
                 );
               },
             );
 
             test('then the server keeps it unarchived.', () {
-              expect(agents.chat(before.id!)!.archivedAt, isNull);
+              expect(agents.rowOf(before.id!)!.archivedAt, isNull);
             });
           });
         },
       );
 
       group(
-        'Given a chat\'s row from before its record, paused at 9:00, whose migration\'s log row the database refuses,',
+        'Given a chat\'s row from before its record, with its session, whose migration\'s log row the database refuses,',
         () {
           late Chat before;
 
           setUpAll(() async {
-            before = await pausedRow(
-              's167-unmigrated',
-              DateTime.utc(2026, 11, 23, 9),
-            );
+            before = await recordlessRow('s170-unmigrated');
             await refuse(before.id!, move: 'migrated');
           });
 
           group('when the server starts,', () {
+            late AgentService agents;
             late Chat after;
             late List<AgentLog> log;
 
             setUpAll(() async {
-              await started();
+              agents = await started();
               after = await stored(before.id!);
               log = await logOf(before.id!);
             });
 
-            test('then its row keeps no record, its columns as they were.', () {
-              expect(
-                (after.agentRecord, AgentRows.columnsOf(after)),
-                (null, AgentRows.columnsOf(before)),
-              );
+            test('then its row keeps no record.', () {
+              expect(after.agentRecord, isNull);
+            });
+
+            test('then the server keeps it ended, its record in memory.', () {
+              expect(agents.recordOf(before.id!)?.stand, const Ended());
             });
 
             test('then its log has no row.', () {
@@ -356,15 +366,12 @@ void main() {
       );
 
       group(
-        'Given a chat\'s row from before its record, paused at 9:00, whose migration\'s log row the database refused at the server\'s first start and takes since,',
+        'Given a chat\'s row from before its record, with its session, whose migration\'s log row the database refused at the server\'s first start and takes since,',
         () {
           late Chat before;
 
           setUpAll(() async {
-            before = await pausedRow(
-              's167-migrated-late',
-              DateTime.utc(2026, 11, 23, 9),
-            );
+            before = await recordlessRow('s170-migrated-late');
             final refused = await refuse(before.id!, move: 'migrated');
             await started();
             await refused.lift();
@@ -380,23 +387,223 @@ void main() {
               log = await logOf(before.id!);
             });
 
+            test('then its row holds an Ended record, its session kept.', () {
+              expect(
+                (AgentRows.storedOf(after)!.stand, after.sessionId),
+                (const Ended(), before.sessionId),
+              );
+            });
+
+            test('then its log holds the migration\'s one row, to ended.', () {
+              expect(
+                [for (final it in log) (it.move, it.fromState, it.toState)],
+                [('migrated', null, 'ended')],
+              );
+            });
+          });
+        },
+      );
+
+      group(
+        'Given a working chat whose report of its turn\'s end the database refused to store, its record idle in memory alone,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+          late Chat before;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(builder);
+            (agent, _) = await idleChat(world, 's170-unsaved');
+            await world.status(agent.id, 'working');
+            final trigger = 'refuse_record_${agent.chatId}';
+            await builder.build().db.unsafeExecute('''
+              CREATE TRIGGER $trigger BEFORE UPDATE OF "agentRecord" ON "chat"
+              WHEN NEW.id = ${agent.chatId}
+              BEGIN SELECT RAISE(ABORT, 'the row refuses its record'); END;
+            ''');
+            addTearDown(
+              () => builder.build().db.unsafeExecute(
+                'DROP TRIGGER IF EXISTS $trigger',
+              ),
+            );
+            await world.status(agent.id, 'idle');
+            before = await stored(agent.chatId);
+            await builder.build().db.unsafeExecute('DROP TRIGGER $trigger');
+          });
+
+          group(
+            'when the database stores again and hc tells it idle again,',
+            () {
+              late Chat after;
+              late String inMemory;
+
+              setUpAll(() async {
+                final told = world.agents.moved.firstWhere(
+                  (event) =>
+                      event.chatId == agent.chatId && event.move is Reported,
+                );
+                world.terminals.status(agent.id, 'idle');
+                await told.timeout(hangAfter);
+                after = await stored(agent.chatId);
+                inMemory = jsonEncode(
+                  world.agents.recordOf(agent.chatId)!.toJson(),
+                );
+              });
+
+              test(
+                'then its row holds its record as memory has it, stored at last.',
+                () {
+                  expect(before.agentRecord, isNot(inMemory));
+                  expect(after.agentRecord, inMemory);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a chat on session "s170-last-session" whose terminal hc lost, paused on it in memory alone, the database having refused that pause\'s store,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+          late Chat before;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(builder);
+            (agent, _) = await idleChat(world, 's170-last-session');
+            final refused = await refuse(agent.chatId, move: 'terminalLost');
+            world.terminals.finish(agent.id, reason: 'holder_lost');
+            await until(
+              () =>
+                  world.stateOf(agent.chatId).pausedAt != null &&
+                  world.callsTo(agent.id).contains('terminal.rm'),
+            );
+            before = await stored(agent.chatId);
+            await refused.lift();
+          });
+
+          group('when you archive it once the database stores again,', () {
+            late Chat after;
+            late List<AgentLog> log;
+
+            setUpAll(() async {
+              await world.pauses.archive(agent.chatId);
+              after = await stored(agent.chatId);
+              log = await logOf(agent.chatId);
+            });
+
+            test('then its row holds it paused and archived.', () {
+              expect(
+                (
+                  before.agentState.pausedAt,
+                  after.agentState.pausedAt != null,
+                  after.agentState.archivedAt != null,
+                ),
+                (null, true, true),
+              );
+            });
+
             test(
-              'then its row holds the record its columns make: paused, by you.',
+              'then its row holds the session it paused on, which it held none of before.',
               () {
                 expect(
-                  AgentRows.storedOf(after)!.stand,
-                  const Paused(PauseCause.you),
+                  (before.sessionId, after.sessionId),
+                  (null, 's170-last-session'),
                 );
               },
             );
 
-            test('then its log holds the migration\'s one row, to paused.', () {
+            test('then its log holds the lost terminal\'s row.', () {
               expect(
-                [for (final it in log) (it.move, it.fromState, it.toState)],
-                [('migrated', null, 'paused')],
+                [for (final it in log) it.move],
+                contains('terminalLost'),
               );
             });
           });
+        },
+      );
+
+      group(
+        'Given a Claude chat whose terminal named session "s170-only-label" before hc lost it, paused on it in memory alone, the database having refused both its transcript\'s row and that pause\'s store,',
+        () {
+          const session = 's170-only-label';
+          late PauseWorld world;
+          late AgentView agent;
+          late Chat before;
+          late List<ChatTranscript> transcripts;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(builder);
+            agent = await world.launch(kind: AgentKind.claude);
+            await world.status(agent.id, 'idle');
+            final pointer = 'refuse_pointer_${agent.chatId}';
+            await builder.build().db.unsafeExecute('''
+              CREATE TRIGGER $pointer BEFORE INSERT ON "chat_transcript"
+              WHEN NEW."chatId" = ${agent.chatId}
+              BEGIN SELECT RAISE(ABORT, 'the database refuses its transcript'); END;
+            ''');
+            addTearDown(
+              () => builder.build().db.unsafeExecute(
+                'DROP TRIGGER IF EXISTS $pointer',
+              ),
+            );
+            final refused = await refuse(agent.chatId, move: 'terminalLost');
+            final path = '${(await scratchFolder()).path}/$session.jsonl';
+            await writeLines(path, []);
+            await world.labelSession(agent.id, sessionId: session, path: path);
+            await until(
+              () =>
+                  world.agents.recordOf(agent.chatId)?.liveTerminal?.named ??
+                  false,
+            );
+            world.terminals.finish(agent.id, reason: 'holder_lost');
+            await until(
+              () =>
+                  world.stateOf(agent.chatId).pausedAt != null &&
+                  !world.agents.gateway.terminals.containsKey(agent.id),
+            );
+            transcripts = await world.transcripts.transcriptsOf(agent.chatId);
+            before = await stored(agent.chatId);
+            await builder.build().db.unsafeExecute('DROP TRIGGER $pointer');
+            await refused.lift();
+          });
+
+          group(
+            'when you archive it once the database stores again, and reopen it after the server restarts,',
+            () {
+              late Chat after;
+              late List<List<String>> runs;
+
+              setUpAll(() async {
+                await world.pauses.archive(agent.chatId);
+                after = await stored(agent.chatId);
+                await world.close();
+                final restarted = await PauseWorld.start(
+                  builder,
+                  core: world.core,
+                  terminals: world.terminals,
+                );
+                await restarted.pauses.reopen(agent.chatId);
+                runs = restarted.runsOf(agent.chatId);
+              });
+
+              test(
+                'then its row holds the session it paused on, which neither its row nor its transcripts held before.',
+                () {
+                  expect(
+                    [before.sessionId, transcripts.length, after.sessionId],
+                    [null, 0, session],
+                  );
+                },
+              );
+
+              test('then Reopen resumes that session.', () {
+                expect(runs, hasLength(2));
+                expect(runs.last, containsAllInOrder(['--resume', session]));
+              });
+            },
+          );
         },
       );
 
@@ -438,21 +645,59 @@ void main() {
             });
 
             test('then the server keeps it held by Pause all.', () {
-              expect(world.chatOf(agent.chatId).inPauseAll, isTrue);
+              expect(world.stateOf(agent.chatId).inPauseAll, isTrue);
+            });
+
+            test('then its stored record is held by Pause all.', () {
+              expect(after.agentState.inPauseAll, isTrue);
+            });
+          });
+        },
+      );
+
+      group(
+        'Given a chat paused at 9:00 that a server archived at 11:00, its record stored,',
+        () {
+          late Chat before;
+          late Chat archived;
+
+          setUpAll(() async {
+            before = await pausedRow(
+              's170-restarted',
+              DateTime.utc(2026, 11, 23, 9),
+            );
+            final first = await started(
+              now: () => DateTime.utc(2026, 11, 23, 11),
+            );
+            await first.ask(before.id!, const Archive());
+            archived = await stored(before.id!);
+          });
+
+          group('when a server starts on its row,', () {
+            late AgentService agents;
+            late Chat after;
+
+            setUpAll(() async {
+              agents = await started(
+                now: () => DateTime.utc(2026, 11, 23, 12),
+              );
+              after = await stored(before.id!);
             });
 
             test(
-              'then its row is held by Pause all, its columns its record\'s projection.',
+              'then it keeps its record as stored: paused under the archived mark since 11:00.',
               () {
+                final record = agents.recordOf(before.id!)!;
                 expect(
-                  (
-                    after.inPauseAll,
-                    AgentMachine.rowOf(AgentRows.storedOf(after)!),
-                  ),
-                  (true, AgentRows.columnsOf(after)),
+                  (jsonEncode(record.toJson()), record.stand),
+                  (archived.agentRecord, const Paused(PauseCause.archive)),
                 );
               },
             );
+
+            test('then its row keeps that record, written no more.', () {
+              expect(after.agentRecord, archived.agentRecord);
+            });
           });
         },
       );
@@ -489,83 +734,6 @@ void main() {
               },
             );
           });
-        },
-      );
-
-      group(
-        'Given a chat the server keeps paused at 9:00, and its row as a write of its archive stored it, archived at 11:00,',
-        () {
-          late Chat kept;
-          late Chat stored;
-
-          setUpAll(() {
-            kept = Chat(
-              agentKind: AgentKind.claude,
-              cwd: '/scratch/s167-kept',
-              createdAt: DateTime.utc(2026, 11, 23, 8),
-              pausedAt: DateTime.utc(2026, 11, 23, 9),
-            );
-            stored = kept.copyWith(
-              archivedAt: DateTime.utc(2026, 11, 23, 11),
-              name: 'Sled',
-            );
-          });
-
-          group(
-            'when the server keeps what that write of archivedAt stored,',
-            () {
-              late Chat now;
-
-              setUpAll(() {
-                now = AgentRows.withWritten(
-                  kept,
-                  stored,
-                  (t) => [t.archivedAt],
-                );
-              });
-
-              test('then it keeps it archived at 11:00, as stored.', () {
-                expect(now.archivedAt, DateTime.utc(2026, 11, 23, 11));
-              });
-
-              test('then it keeps what the write didn\'t name as it was.', () {
-                expect((now.name, now.pausedAt), (null, kept.pausedAt));
-              });
-            },
-          );
-        },
-      );
-
-      group(
-        'Given a chat the server keeps paused at 9:00 by its own clock, and its row as a write stored it, at the same moment in UTC,',
-        () {
-          late Chat kept;
-          late Chat stored;
-
-          setUpAll(() {
-            kept = Chat(
-              agentKind: AgentKind.claude,
-              cwd: '/scratch/s167-moment',
-              createdAt: DateTime.utc(2026, 11, 23, 8),
-              pausedAt: DateTime.utc(2026, 11, 23, 9).toLocal(),
-            );
-            stored = kept.copyWith(pausedAt: DateTime.utc(2026, 11, 23, 9));
-          });
-
-          group(
-            'when the server keeps what that write of pausedAt stored,',
-            () {
-              late Chat now;
-
-              setUpAll(() {
-                now = AgentRows.withWritten(kept, stored, (t) => [t.pausedAt]);
-              });
-
-              test('then it keeps its own, by its own clock.', () {
-                expect(now.pausedAt, DateTime.utc(2026, 11, 23, 9).toLocal());
-              });
-            },
-          );
         },
       );
 

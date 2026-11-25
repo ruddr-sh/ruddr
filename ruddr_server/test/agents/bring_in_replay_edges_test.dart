@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
@@ -10,6 +11,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import 'support/fake_terminals.dart';
 import 'support/outside_homes.dart';
 
@@ -61,14 +63,18 @@ void main() {
           await homes.claudeSession(session, cwd: folder);
           chat = await Chat.db.insertRow(
             sessionBuilder.build(),
-            Chat(
-              agentKind: AgentKind.claude,
-              cwd: folder,
-              createdAt: DateTime.utc(2026, 11, 7),
-              avatarSeed: 'stuck chat',
-              sessionId: session,
-              launchUnanswered: true,
-              endedAt: DateTime.utc(2026, 11, 7, 0, 1),
+            withState(
+              Chat(
+                agentKind: AgentKind.claude,
+                cwd: folder,
+                createdAt: DateTime.utc(2026, 11, 7),
+                avatarSeed: 'stuck chat',
+                sessionId: session,
+              ),
+              AgentColumns(
+                launchUnanswered: true,
+                endedAt: DateTime.utc(2026, 11, 7, 0, 1),
+              ),
             ),
           );
           world = await start(homes);
@@ -94,7 +100,7 @@ void main() {
           'when the terminal finishes and is removed before that write lands,',
           () {
             late Chat stored;
-            late Chat shown;
+            late AgentColumns shown;
 
             setUpAll(() async {
               await world.agents.gateway.kill(terminal);
@@ -108,12 +114,12 @@ void main() {
                 sessionBuilder.build(),
                 chat.id!,
               ))!;
-              shown = world.agents.chat(chat.id!)!;
+              shown = world.agents.rowOf(chat.id!)!;
             });
 
             test('then the durable chat is ended.', () {
-              expect(stored.hcAddress, terminal);
-              expect(stored.endedAt, isNotNull);
+              expect(stored.agentState.hcAddress, terminal);
+              expect(stored.agentState.endedAt, isNotNull);
             });
 
             test('then the chat shown to readers is ended.', () {
@@ -274,7 +280,7 @@ void main() {
               .lastWhere((call) => call.$1 == 'terminal.run')
               .$2;
           await world.agents.gateway.kill(first.id);
-          await until(() => world.agents.chat(first.chatId)?.endedAt != null);
+          await until(() => world.agents.rowOf(first.chatId)?.endedAt != null);
           lateTerminal =
               (world.core.onCall('terminal.run', launch) as Map)['address']
                   as String;

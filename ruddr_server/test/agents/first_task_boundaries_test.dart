@@ -93,7 +93,7 @@ void main() {
           await until(() => core.connections >= 2 && agents.gateway.connected);
           kept = agents.chats.values.reduce((a, b) => a.id! > b.id! ? a : b);
           appearance.fire();
-          await until(() => agents.chat(kept.id!)?.endedAt != null);
+          await until(() => agents.rowOf(kept.id!)?.endedAt != null);
         });
 
         group('when hc finally reports its live terminal ready,', () {

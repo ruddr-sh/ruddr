@@ -127,8 +127,10 @@ VALUES (11, ${ids[0]}, 'session-a', '/scratch/a.jsonl', 'startup', 1794031258001
   );
 }
 
+/// Its fields from then that every migration since keeps: its state's,
+/// `hcAddress` and `endedAt`, went with S170's, its record holding them.
 const _chatFields = '''
-SELECT "id", "agentKind", "cwd", "hcAddress", "createdAt", "endedAt"
+SELECT "id", "agentKind", "cwd", "createdAt"
 FROM "chat" ORDER BY "id";
 ''';
 

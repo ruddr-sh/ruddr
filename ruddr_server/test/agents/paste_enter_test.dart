@@ -779,7 +779,7 @@ void main() {
               await world.chats.agents.stop(world.agent.id);
               await until(
                 () =>
-                    world.chats.agents.chat(world.agent.chatId)?.endedAt !=
+                    world.chats.agents.rowOf(world.agent.chatId)?.endedAt !=
                     null,
               );
               due = world.chats.agents.dueLinesOf(world.agent.chatId);

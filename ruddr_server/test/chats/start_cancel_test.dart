@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
@@ -12,6 +13,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 
 void main() {
   withServerpod(
@@ -28,10 +30,13 @@ void main() {
           setUpAll(() async {
             final chat = await Chat.db.insertRow(
               builder.build(),
-              Chat(
-                agentKind: AgentKind.claude,
-                cwd: '/scratch/cancelled-start',
-                createdAt: DateTime.utc(2026, 11, 7),
+              withState(
+                Chat(
+                  agentKind: AgentKind.claude,
+                  cwd: '/scratch/cancelled-start',
+                  createdAt: DateTime.utc(2026, 11, 7),
+                ),
+                const AgentColumns(),
               ),
             );
             final core = await FakeHcCore.start();
@@ -58,6 +63,7 @@ void main() {
               gateway: agents.gateway,
               withSession: <T>(action) => action(builder.build()),
               chatOf: agents.chat,
+              addressOf: agents.addressOf,
             )..start();
             final list = ChatList(agents: agents, transcripts: transcripts);
             final streams = ChatStreams(

@@ -74,7 +74,11 @@ final class MemberAnswers {
     switch (answer.outcome) {
       case ApprovalOutcome.done:
         if (pending.kind == ApprovalKind.dialog) {
-          await _typeReason(member, reason, from: caller.hcAddress);
+          await _typeReason(
+            member,
+            reason,
+            from: agents.rowOf(caller.id!)?.hcAddress,
+          );
         }
         return 'denied $name\'s $approvalId';
       case ApprovalOutcome.answering:

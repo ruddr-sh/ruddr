@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -79,14 +80,14 @@ void main() {
 
         group('when the server starts again,', () {
           late ChatWorld after;
-          late Chat chat;
+          late AgentColumns chat;
           late ChatItem? line;
 
           setUpAll(() async {
             after = await serverOn(homes, after: before);
             await until(() => after.list.rowOf(chatId) != null);
             await until(() => after.agents.bringLine(chatId) != null);
-            chat = after.agents.chat(chatId)!;
+            chat = after.agents.rowOf(chatId)!;
             line = after.agents.bringLine(chatId);
           });
 
@@ -140,6 +141,7 @@ void main() {
 
         group('when its turn there ends,', () {
           late Chat chat;
+          late AgentColumns state;
 
           setUpAll(() async {
             await homes.record(
@@ -147,9 +149,10 @@ void main() {
               sessionId: session,
               procStart: process.procStart,
             );
-            await until(() => after.agents.chat(chatId)?.hcAddress != null);
+            await until(() => after.agents.rowOf(chatId)?.hcAddress != null);
             await until(() => !process.running);
             chat = after.agents.chat(chatId)!;
+            state = after.agents.rowOf(chatId)!;
           });
 
           test('then its process there is ended.', () {
@@ -160,7 +163,7 @@ void main() {
             'then the session comes in to that chat, its row coming no longer.',
             () {
               expect(
-                (chat.sessionId, chat.hcAddress != null, chat.comingIn),
+                (chat.sessionId, state.hcAddress != null, state.comingIn),
                 (session, true, null),
               );
             },
@@ -202,11 +205,12 @@ void main() {
           'then the session comes in to that chat, its row coming no longer.',
           () async {
             Process.killPid(holder.pid);
-            await until(() => after.agents.chat(chatId)?.hcAddress != null);
+            await until(() => after.agents.rowOf(chatId)?.hcAddress != null);
             final chat = after.agents.chat(chatId)!;
+            final state = after.agents.rowOf(chatId)!;
 
             expect(
-              (chat.sessionId, chat.hcAddress != null, chat.comingIn),
+              (chat.sessionId, state.hcAddress != null, state.comingIn),
               (session, true, null),
             );
           },

@@ -1,0 +1,414 @@
+{
+  "__className__": "serverpod.DatabaseMigration",
+  "actions": [
+    {
+      "__className__": "serverpod.DatabaseMigrationAction",
+      "type": "alterTable",
+      "alterTable": {
+        "__className__": "serverpod.TableMigration",
+        "name": "chat",
+        "schema": "public",
+        "addColumns": [
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "columnsBefore",
+            "fieldName": "columnsBefore",
+            "columnType": 0,
+            "isNullable": true,
+            "dartType": "String?"
+          }
+        ],
+        "deleteColumns": [
+          "hcAddress",
+          "endedAt",
+          "launchUnanswered",
+          "pausing",
+          "pausedAt",
+          "resuming",
+          "relaunching",
+          "pickModel",
+          "pickEffort",
+          "inPauseAll",
+          "comingIn",
+          "freshing",
+          "archivedAt",
+          "takesRole",
+          "compactsForRole",
+          "interruption",
+          "pauseMarkBy",
+          "pauseMarkOwed"
+        ],
+        "modifyColumns": [],
+        "addIndexes": [],
+        "deleteIndexes": [],
+        "addForeignKeys": [],
+        "deleteForeignKeys": [],
+        "warnings": [
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"hcAddress\" of table \"chat\" will be dropped.",
+            "table": "chat",
+            "columns": [
+              "hcAddress"
+            ],
+            "destrucive": true
+          },
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"endedAt\" of table \"chat\" will be dropped.",
+            "table": "chat",
+            "columns": [
+              "endedAt"
+            ],
+            "destrucive": true
+          },
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"launchUnanswered\" of table \"chat\" will be dropped.",
+            "table": "chat",
+            "columns": [
+              "launchUnanswered"
+            ],
+            "destrucive": true
+          },
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"pausing\" of table \"chat\" will be dropped.",
+            "table": "chat",
+            "columns": [
+              "pausing"
+            ],
+            "destrucive": true
+          },
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"pausedAt\" of table \"chat\" will be dropped.",
+            "table": "chat",
+            "columns": [
+              "pausedAt"
+            ],
+            "destrucive": true
+          },
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"resuming\" of table \"chat\" will be dropped.",
+            "table": "chat",
+            "columns": [
+              "resuming"
+            ],
+            "destrucive": true
+          },
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"relaunching\" of table \"chat\" will be dropped.",
+            "table": "chat",
+            "columns": [
+              "relaunching"
+            ],
+            "destrucive": true
+          },
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"pickModel\" of table \"chat\" will be dropped.",
+            "table": "chat",
+            "columns": [
+              "pickModel"
+            ],
+            "destrucive": true
+          },
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"pickEffort\" of table \"chat\" will be dropped.",
+            "table": "chat",
+            "columns": [
+              "pickEffort"
+            ],
+            "destrucive": true
+          },
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"inPauseAll\" of table \"chat\" will be dropped.",
+            "table": "chat",
+            "columns": [
+              "inPauseAll"
+            ],
+            "destrucive": true
+          },
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"comingIn\" of table \"chat\" will be dropped.",
+            "table": "chat",
+            "columns": [
+              "comingIn"
+            ],
+            "destrucive": true
+          },
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"freshing\" of table \"chat\" will be dropped.",
+            "table": "chat",
+            "columns": [
+              "freshing"
+            ],
+            "destrucive": true
+          },
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"archivedAt\" of table \"chat\" will be dropped.",
+            "table": "chat",
+            "columns": [
+              "archivedAt"
+            ],
+            "destrucive": true
+          },
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"takesRole\" of table \"chat\" will be dropped.",
+            "table": "chat",
+            "columns": [
+              "takesRole"
+            ],
+            "destrucive": true
+          },
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"compactsForRole\" of table \"chat\" will be dropped.",
+            "table": "chat",
+            "columns": [
+              "compactsForRole"
+            ],
+            "destrucive": true
+          },
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"interruption\" of table \"chat\" will be dropped.",
+            "table": "chat",
+            "columns": [
+              "interruption"
+            ],
+            "destrucive": true
+          },
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"pauseMarkBy\" of table \"chat\" will be dropped.",
+            "table": "chat",
+            "columns": [
+              "pauseMarkBy"
+            ],
+            "destrucive": true
+          },
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"pauseMarkOwed\" of table \"chat\" will be dropped.",
+            "table": "chat",
+            "columns": [
+              "pauseMarkOwed"
+            ],
+            "destrucive": true
+          }
+        ]
+      }
+    }
+  ],
+  "warnings": [
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"hcAddress\" of table \"chat\" will be dropped.",
+      "table": "chat",
+      "columns": [
+        "hcAddress"
+      ],
+      "destrucive": true
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"endedAt\" of table \"chat\" will be dropped.",
+      "table": "chat",
+      "columns": [
+        "endedAt"
+      ],
+      "destrucive": true
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"launchUnanswered\" of table \"chat\" will be dropped.",
+      "table": "chat",
+      "columns": [
+        "launchUnanswered"
+      ],
+      "destrucive": true
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"pausing\" of table \"chat\" will be dropped.",
+      "table": "chat",
+      "columns": [
+        "pausing"
+      ],
+      "destrucive": true
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"pausedAt\" of table \"chat\" will be dropped.",
+      "table": "chat",
+      "columns": [
+        "pausedAt"
+      ],
+      "destrucive": true
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"resuming\" of table \"chat\" will be dropped.",
+      "table": "chat",
+      "columns": [
+        "resuming"
+      ],
+      "destrucive": true
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"relaunching\" of table \"chat\" will be dropped.",
+      "table": "chat",
+      "columns": [
+        "relaunching"
+      ],
+      "destrucive": true
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"pickModel\" of table \"chat\" will be dropped.",
+      "table": "chat",
+      "columns": [
+        "pickModel"
+      ],
+      "destrucive": true
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"pickEffort\" of table \"chat\" will be dropped.",
+      "table": "chat",
+      "columns": [
+        "pickEffort"
+      ],
+      "destrucive": true
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"inPauseAll\" of table \"chat\" will be dropped.",
+      "table": "chat",
+      "columns": [
+        "inPauseAll"
+      ],
+      "destrucive": true
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"comingIn\" of table \"chat\" will be dropped.",
+      "table": "chat",
+      "columns": [
+        "comingIn"
+      ],
+      "destrucive": true
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"freshing\" of table \"chat\" will be dropped.",
+      "table": "chat",
+      "columns": [
+        "freshing"
+      ],
+      "destrucive": true
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"archivedAt\" of table \"chat\" will be dropped.",
+      "table": "chat",
+      "columns": [
+        "archivedAt"
+      ],
+      "destrucive": true
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"takesRole\" of table \"chat\" will be dropped.",
+      "table": "chat",
+      "columns": [
+        "takesRole"
+      ],
+      "destrucive": true
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"compactsForRole\" of table \"chat\" will be dropped.",
+      "table": "chat",
+      "columns": [
+        "compactsForRole"
+      ],
+      "destrucive": true
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"interruption\" of table \"chat\" will be dropped.",
+      "table": "chat",
+      "columns": [
+        "interruption"
+      ],
+      "destrucive": true
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"pauseMarkBy\" of table \"chat\" will be dropped.",
+      "table": "chat",
+      "columns": [
+        "pauseMarkBy"
+      ],
+      "destrucive": true
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"pauseMarkOwed\" of table \"chat\" will be dropped.",
+      "table": "chat",
+      "columns": [
+        "pauseMarkOwed"
+      ],
+      "destrucive": true
+    }
+  ],
+  "migrationApiVersion": 1
+}

@@ -62,7 +62,7 @@ void main() {
             await until(
               () =>
                   after.agents.agentOf(chatId) != null ||
-                  after.agents.chat(chatId)?.endedAt != null,
+                  after.agents.rowOf(chatId)?.endedAt != null,
             );
             inFleet = after.agents.agentOf(chatId) != null;
           });
@@ -144,12 +144,12 @@ void main() {
               );
               await until(
                 () =>
-                    world.agents.chat(memberId)?.comingIn ==
+                    world.agents.rowOf(memberId)?.comingIn ==
                         ComingIn.onceClosed ||
-                    world.agents.chat(memberId)?.endedAt != null ||
+                    world.agents.rowOf(memberId)?.endedAt != null ||
                     world.agents.agentOf(memberId) != null,
               );
-              coming = world.agents.chat(memberId)?.comingIn;
+              coming = world.agents.rowOf(memberId)?.comingIn;
               resumed = [
                 for (final call in world.core.calls)
                   if (call.$1 == 'terminal.run' &&
@@ -216,7 +216,7 @@ void main() {
           )).chatId;
           await until(
             () =>
-                world.agents.chat(memberId)?.comingIn ==
+                world.agents.rowOf(memberId)?.comingIn ==
                 ComingIn.afterCoordinator,
           );
         });
@@ -247,12 +247,12 @@ void main() {
               );
               await until(
                 () =>
-                    world.agents.chat(memberId)?.comingIn ==
+                    world.agents.rowOf(memberId)?.comingIn ==
                         ComingIn.afterTurn ||
                     world.agents.agentOf(memberId) != null,
               );
               whileBusy = (
-                world.agents.chat(memberId)?.comingIn,
+                world.agents.rowOf(memberId)?.comingIn,
                 process.running,
                 world.agents.agentOf(memberId) == null,
               );
@@ -264,7 +264,7 @@ void main() {
               await until(
                 () =>
                     (world.agents.agentOf(memberId)?.live ?? false) &&
-                    world.agents.chat(memberId)?.comingIn == null,
+                    world.agents.rowOf(memberId)?.comingIn == null,
               );
               stopped = !process.running;
               member = world.agents.chat(memberId)!;
@@ -337,7 +337,7 @@ void main() {
             coordinatorChatId: coordinator.chatId,
           );
           member = (await world.team.bringInDropped(request)).chatId;
-          await until(() => world.agents.chat(member)?.hcAddress != null);
+          await until(() => world.agents.rowOf(member)?.hcAddress != null);
         });
 
         group('when the same bring-in request is repeated,', () {

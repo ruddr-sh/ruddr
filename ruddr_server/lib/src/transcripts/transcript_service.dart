@@ -72,6 +72,7 @@ final class TranscriptService {
     required this.gateway,
     required this.withSession,
     required this.chatOf,
+    required this.addressOf,
     this.senderChat,
     this.teamTarget,
     this.compactionCause,
@@ -94,6 +95,10 @@ final class TranscriptService {
 
   /// This server's chat row [chatId], or null.
   final Chat? Function(int chatId) chatOf;
+
+  /// The hc address chat [chatId]'s row names, as its record's projection
+  /// gives it (S170; AgentService.rowOf), or null.
+  final String? Function(int chatId) addressOf;
 
   /// The chat whose agent ran in hc terminal `terminal` when a message it
   /// sent was recorded `at`, or null: what a message from another agent
@@ -1929,7 +1934,7 @@ final class TranscriptService {
   /// else the live one labelled with it, as during a launch, before the row
   /// has its address.
   HcTerminal? _terminalOf(int chatId, Map<String, HcTerminal> terminals) {
-    final named = terminals[chatOf(chatId)?.hcAddress];
+    final named = terminals[addressOf(chatId)];
     if (named != null && chatIdOf(named) == chatId) return named;
     return terminals.values
         .where((terminal) => terminal.live && chatIdOf(terminal) == chatId)
@@ -1953,7 +1958,7 @@ final class TranscriptService {
   /// Whether [terminal] is a second agent on chat [chatId] (§8.5): the
   /// chat's own is another, and runs.
   bool _secondOnChat(int chatId, HcTerminal terminal) {
-    final own = chatOf(chatId)?.hcAddress;
+    final own = addressOf(chatId);
     return own != null &&
         own != terminal.address &&
         (gateway.terminals[own]?.live ?? false);

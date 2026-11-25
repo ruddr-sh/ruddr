@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:test/test.dart';
@@ -7,6 +8,7 @@ import 'package:test/test.dart';
 import '../chats/support/chat_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import '../team/support/team_support.dart';
 import 'support/folders.dart';
 
@@ -367,24 +369,32 @@ void main() {
           final folder = await scratchFolder('old');
           coordinator = await Chat.db.insertRow(
             builder.build(),
-            Chat(
-              agentKind: AgentKind.claude,
-              cwd: folder,
-              createdAt: DateTime.now().toUtc(),
-              avatarSeed: 'a0ld',
-              endedAt: DateTime.now().toUtc(),
+            withState(
+              Chat(
+                agentKind: AgentKind.claude,
+                cwd: folder,
+                createdAt: DateTime.now().toUtc(),
+                avatarSeed: 'a0ld',
+              ),
+              AgentColumns(
+                endedAt: DateTime.now().toUtc(),
+              ),
             ),
           );
           member = await Chat.db.insertRow(
             builder.build(),
-            Chat(
-              agentKind: AgentKind.claude,
-              cwd: await scratchFolder('elsewhere'),
-              createdAt: DateTime.now().toUtc(),
-              avatarSeed: 'a0lm',
-              endedAt: DateTime.now().toUtc(),
-              coordinatorChatId: coordinator.id,
-              memberName: 'implementer',
+            withState(
+              Chat(
+                agentKind: AgentKind.claude,
+                cwd: await scratchFolder('elsewhere'),
+                createdAt: DateTime.now().toUtc(),
+                avatarSeed: 'a0lm',
+                coordinatorChatId: coordinator.id,
+                memberName: 'implementer',
+              ),
+              AgentColumns(
+                endedAt: DateTime.now().toUtc(),
+              ),
             ),
           );
         });

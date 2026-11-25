@@ -1,15 +1,12 @@
 ### A chat: one agent's conversation (SPEC §6). Its content stays in the
-### agent's transcripts; the row holds pointers only.
+### agent's transcripts; the row holds pointers only. Its agent's state is
+### its record's ([agentRecord]) alone, since its columns went (S170).
 class: Chat
 table: chat
 fields:
   agentKind: AgentKind
   cwd: String
-  ### The hc address of its agent's terminal, once launched.
-  hcAddress: String?
   createdAt: DateTime
-  ### When its agent's terminal ended: finished, or gone from hc.
-  endedAt: DateTime?
   ### The seed its avatar is drawn from (SPEC §6; shell.md, Avatars): the
   ### app's, or one the server drew at launch. A chat from before seeds were
   ### kept has `chat <id>`, the seed the app drew it with then (the
@@ -26,14 +23,8 @@ fields:
   ### request on, or from its pause, until it ends without its agent having
   ### run.
   sessionId: String?
-  ### Whether hc has yet to answer the launch of the agent that brings
-  ### [sessionId] in (SPEC §8.5): set before `terminal.run`, and cleared by
-  ### hc's answer or by its terminal joining the chat. While it is set the
-  ### chat holds the session, whatever its end and across restarts, since
-  ### hc may still run it.
-  launchUnanswered: bool, default=false
   ### The role its agent runs in (SPEC §19), or null for none: the one it
-  ### started in, or took since ([takesRole], S133).
+  ### started in, or took since (its record's pending role, S133).
   role: String?
   ### The role's body its agent gets as its own instructions at every launch
   ### of the chat (SPEC §19), as the chat was first launched with it: the
@@ -59,17 +50,6 @@ fields:
   ### Whether the idle rule compacts its agent (SPEC §22, chats.setAutoCompact);
   ### null for the agent's default, on for Claude and off for Codex.
   autoCompact: bool?
-  ### Whether its agent is pausing (SPEC §21): set, with [sessionId], before
-  ### its terminal is killed, so a restart finds it paused, never ended.
-  pausing: bool, default=false
-  ### When its agent paused (SPEC §21): its terminal gone, its session kept
-  ### in [sessionId] to resume. Cleared once the resumed agent joins it.
-  pausedAt: DateTime?
-  ### Whether its agent's resume is under way (SPEC §21, Resume runs once):
-  ### set before `terminal.run`, cleared when a terminal joins the chat.
-  ### While it stands, a second resume, or the server or its connection
-  ### coming back, replays it as a bring-in does (§8.5).
-  resuming: bool, default=false
   ### The id of the transcript line that last let one of its held messages
   ### go (SPEC §21): each line lets one go, in the order they were typed, so
   ### a line up to it, read again as after a restart, lets none go.
@@ -107,12 +87,6 @@ fields:
   ### chat paused before then has them from its transcript, where it names
   ### them, at its resume.
   launchKept: bool, default=false
-  ### Whether its agent is being relaunched under the launch as it is now
-  ### (SPEC §8.6): set, with [pausing], before its agent ends, and cleared
-  ### only once its agent is back, so a restart or an hc that refuses or
-  ### loses the resume resumes it at the next start or when hc is back,
-  ### never leaving it paused. Its end records no pause.
-  relaunching: bool, default=false
   ### A Codex chat's: the hash of the skills' text its session holds (S45;
   ### CodexSkills.hashOf), set at a fresh launch, which gives them in its
   ### developer instructions, and once hc takes them typed in. A session
@@ -137,38 +111,10 @@ fields:
   ### AgentService.news. Null for a chat from before it, which reads
   ### [answeredAt], else [createdAt], until its first news.
   newsAt: DateTime?, scope=serverOnly
-  ### What you picked for its agent to run on (S85; picker.md, p9 D): the
-  ### model's id as its agent takes it (`claude-opus-5-5`, `gpt-6.1-terra`),
-  ### and the effort. It waits for the agent's idle moment, where the server
-  ### types it into the session, compacted first, or for its resume, whose
-  ### command takes it; then it goes, and [model] and [effort] say what the
-  ### session runs. Null for none.
-  pickModel: String?
-  pickEffort: String?
-  ### Whether Pause all holds it (SPEC §21; shell.md, A handbrake): set as
-  ### Pause all starts, for each chat whose agent runs then, and kept while
-  ### it pauses and once it's paused; cleared as Resume all or Cancel is
-  ### pulled, for every chat it holds at once (S161, rule B), and once its
-  ### agent is back by its own Resume or your message. A restart pauses
-  ### each live agent whose chat it holds while its Pause all's step is
-  ### owed ([pauseMarkOwed]). Another agent's message to it waits and wakes
-  ### nobody.
-  inPauseAll: bool, default=false
-  ### How its session, brought in, is coming (S100; SPEC §8.5): it waits
-  ### where it runs, its agent stopped there once idle or once its turn
-  ### ends, a Codex thread until no other process holds it, a member
-  ### until its coordinator's agent is in; cleared once its agent is in,
-  ### or when it didn't come in. A restart takes each wait up again.
-  comingIn: ComingIn?
   ### The links you removed from its Pages (S103; live.md, The chat's
   ### Pages), each by its address (ChatLink.url) with when: kept off them
   ### until it goes by again after that.
   removedLinks: Map<String, DateTime>?, scope=serverOnly
-  ### Whether Start fresh runs for it (S101; agents.md, Start fresh): set
-  ### as it starts, its agent marked relaunching and ended if it runs, and
-  ### cleared once the new session's agent is in, which then starts from
-  ### its role's instructions alone. A restart takes it up again.
-  freshing: bool, default=false
   ### The session its latest Start fresh left (S101), which Undo resumes:
   ### kept until the next Start fresh, or Undo; null for none.
   freshFrom: String?, scope=serverOnly
@@ -178,11 +124,6 @@ fields:
   ### images folder theirs keep. The server reads no row deleted; null for
   ### every other.
   deletedAt: DateTime?, scope=serverOnly
-  ### When you archived it (S101; agents.md, Archived chats): its agent
-  ### paused as Pause pauses it, a coordinator's members with it, and the
-  ### chat at the list's foot; null once reopened, and for every other
-  ### chat.
-  archivedAt: DateTime?
   ### The messages you staged in it (S118), the newest first, each set
   ### aside from its composer until you bring it back or discard it; null
   ### for none. Written with [draft], in the same row write. Last, as a
@@ -195,43 +136,16 @@ fields:
   ### session as before, and neither reads as the other. Last, as a
   ### migration adds its column.
   leftOutHash: String?, scope=serverOnly
-  ### The role it takes at its agent's next launch (S133), given after the
-  ### chat was made: a running agent relaunches for it at its next idle
-  ### moment, a paused one takes it as it resumes. Cleared once that
-  ### launch is in, [role] naming it from then; null for none waiting. A
-  ### restart takes it up again. Last but one, as a migration adds its
-  ### column.
-  takesRole: TakenRole?
-  ### When a Codex launch that took a role it was given (S133) came in
-  ### without the role's instructions, which a resumed Codex session takes
-  ### only from its next compaction: what comes for its agent waits until
-  ### that compaction went in (Relaunches), across a restart too. Null for
-  ### none owed: a Claude's, a fresh start's, or once it went in. Last but
-  ### three, as a migration adds its column.
-  compactsForRole: DateTime?, scope=serverOnly
-  ### Its agent's turn that ended short on a cause Ruddr resumes (S146;
-  ### AutoResume): written as it ends, as each resume goes in and as Ruddr
-  ### plans the next, and cleared once a later turn gets through, or the
-  ### chat is paused, archived or ended. A restart takes it up again. Null
-  ### for none. Last but two, as a migration adds its column.
-  interruption: Interruption?
-  ### The operation that owns its pause mark (S161, rule B), as
-  ### `<kind>:<id>`, the kind `pause-all`, `resume-all`, `pause` or
-  ### `resume`: the latest Pause all or Resume all that set or cleared
-  ### [inPauseAll], or the latest pause or resume of this chat alone.
-  ### Each step of an operation acts only while it owns the mark. Null
-  ### before any. Last but two, as a migration adds its column.
-  pauseMarkBy: String?
-  ### Whether [pauseMarkBy]'s step for this chat is still owed: from the
-  ### operation taking the mark until the chat is paused, or resumed with
-  ### its terminal adopted or replayed, or its step called off or failed
-  ### for good. A restart takes each owed step up again, and only those.
-  ### Last but one, as a migration adds its column.
-  pauseMarkOwed: bool, default=false
-  ### Its agent's record (S156, S167; AgentMachine), as JSON: the records
-  ### its state's columns give ([AgentMachine.recordOf]), whose projection
-  ### ([AgentMachine.rowOf]) they are. Written with them, in the same row
-  ### write, by every write of them (AgentRows); null only for a row
-  ### deleted, or from before it until the server's start fills it. Last,
-  ### as a migration adds its column.
+  ### Its agent's record (S156, S167; AgentMachine), as JSON: its state,
+  ### which every move of it writes (AgentRows), and which readers read
+  ### through its projection ([AgentMachine.rowOf]) since its state's own
+  ### columns went (S170). Null only for a row deleted, or one from before
+  ### it, which the server's start gives its record. Last, as a migration
+  ### adds its column.
   agentRecord: String?, scope=serverOnly
+  ### Its state columns as they stood when S170's migration dropped them
+  ### ([ChatColumnsBefore], as JSON): the server's start makes its record
+  ### from them, as S167's did, for a row with none, as a backup from
+  ### before its record, or one behind them, then lets them go. Null for
+  ### every row since, and once a record is stored.
+  columnsBefore: String?, scope=serverOnly

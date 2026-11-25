@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
@@ -11,6 +12,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import 'support/fake_terminals.dart';
 import 'support/outside_homes.dart';
 
@@ -167,7 +169,7 @@ void main() {
               // Deliver the exit event, without another request from the test.
               normal('terminal.kill', {'terminal': second.id});
               await until(
-                () => world.agents.chat(second.chatId)?.endedAt != null,
+                () => world.agents.rowOf(second.chatId)?.endedAt != null,
               );
               stopped = world.stops(second.id);
               told = List.of(lines);
@@ -191,7 +193,7 @@ void main() {
             test(
               'then its chat ends on disk and its finished terminal stays.',
               () {
-                expect(ended.endedAt, isNotNull);
+                expect(ended.agentState.endedAt, isNotNull);
                 expect(terminalState, 'finished');
                 expect(keeperLives, isTrue);
               },
@@ -217,14 +219,18 @@ void main() {
           await homes.claudeSession(session, cwd: folder);
           chat = await Chat.db.insertRow(
             builder.build(),
-            Chat(
-              agentKind: AgentKind.claude,
-              cwd: folder,
-              createdAt: DateTime.utc(2026, 11, 8),
-              avatarSeed: 'held chat',
-              sessionId: session,
-              launchUnanswered: true,
-              endedAt: DateTime.utc(2026, 11, 8, 0, 1),
+            withState(
+              Chat(
+                agentKind: AgentKind.claude,
+                cwd: folder,
+                createdAt: DateTime.utc(2026, 11, 8),
+                avatarSeed: 'held chat',
+                sessionId: session,
+              ),
+              AgentColumns(
+                launchUnanswered: true,
+                endedAt: DateTime.utc(2026, 11, 8, 0, 1),
+              ),
             ),
           );
           world = await start(homes);
@@ -232,9 +238,10 @@ void main() {
           // the server starts (§12.3): their ends are written before the
           // replay runs.
           await until(
-            () => world.agents.chats.values.every(
-              (other) => other.endedAt != null || other.pausedAt != null,
-            ),
+            () => world.agents.chats.values.every((other) {
+              final state = world.agents.rowOf(other.id!);
+              return state?.endedAt != null || state?.pausedAt != null;
+            }),
           );
           writing = Completer<void>();
           // The first chat write after the replay's run: its revival.
@@ -257,7 +264,7 @@ void main() {
           'when hc reports its terminal removed and disconnects before the write lands,',
           () {
             late Chat stored;
-            late Chat shown;
+            late AgentColumns shown;
 
             setUpAll(() async {
               await world.agents.gateway.kill(terminal);
@@ -270,13 +277,13 @@ void main() {
               writing.complete();
               await replay;
               stored = (await Chat.db.findById(builder.build(), chat.id!))!;
-              shown = world.agents.chat(chat.id!)!;
+              shown = world.agents.rowOf(chat.id!)!;
             });
 
             test(
               'then the durable chat remains ended despite hc being unavailable.',
               () {
-                expect(stored.endedAt, isNotNull);
+                expect(stored.agentState.endedAt, isNotNull);
               },
             );
 

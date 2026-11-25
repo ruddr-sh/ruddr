@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
@@ -10,6 +11,7 @@ import '../agents/support/outside_homes.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import '../team/support/team_support.dart' show teamRoles, tokenOf;
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart'
@@ -79,13 +81,17 @@ void main() {
                 core: before.core,
                 terminals: before.terminals,
               );
-              await until(() => after.chatOf(agent.chatId).pausedAt != null);
+              await until(() => after.stateOf(agent.chatId).pausedAt != null);
               stored = (await Chat.db.findById(builder.build(), agent.chatId))!;
             });
 
             test('then it ends the terminal and finishes the pause.', () {
               expect(
-                (stored.pausedAt != null, stored.pausing, stored.sessionId),
+                (
+                  stored.agentState.pausedAt != null,
+                  stored.agentState.pausing,
+                  stored.sessionId,
+                ),
                 (true, false, 'pr-live'),
               );
             });
@@ -146,7 +152,7 @@ void main() {
             agent = await idleChat(world, 'pr-send');
             unansweredKills(world);
             unawaited(outcomeOf(world.pauses.pause(agent.chatId)));
-            await until(() => world.chatOf(agent.chatId).pausing);
+            await until(() => world.stateOf(agent.chatId).pausing);
           });
 
           group('when you send its agent "Via send",', () {
@@ -182,7 +188,7 @@ void main() {
             agent = await idleChat(world, 'pr-compact');
             unansweredKills(world);
             unawaited(outcomeOf(world.pauses.pause(agent.chatId)));
-            await until(() => world.chatOf(agent.chatId).pausing);
+            await until(() => world.stateOf(agent.chatId).pausing);
           });
 
           group('when you compact it,', () {
@@ -284,7 +290,7 @@ void main() {
                 for (final method in world.callsTo(coordinator.id))
                   if (method == 'terminal.kill') method,
               ];
-              marked = world.chatOf(coordinator.chatId).pausing;
+              marked = world.stateOf(coordinator.chatId).pausing;
             });
 
             test(
@@ -317,14 +323,18 @@ void main() {
             );
             chat = await Chat.db.insertRow(
               builder.build(),
-              Chat(
-                agentKind: AgentKind.claude,
-                cwd: folder,
-                createdAt: DateTime.now().toUtc(),
-                avatarSeed: 'a3c4',
-                sessionId: 'pr-running',
-                pausedAt: DateTime.now().toUtc(),
-                resuming: true,
+              withState(
+                Chat(
+                  agentKind: AgentKind.claude,
+                  cwd: folder,
+                  createdAt: DateTime.now().toUtc(),
+                  avatarSeed: 'a3c4',
+                  sessionId: 'pr-running',
+                ),
+                AgentColumns(
+                  pausedAt: DateTime.now().toUtc(),
+                  resuming: true,
+                ),
               ),
             );
           });
@@ -357,7 +367,10 @@ void main() {
 
             test('then the chat stays paused, its resume still marked.', () {
               expect(
-                (stored.pausedAt != null, stored.resuming),
+                (
+                  stored.agentState.pausedAt != null,
+                  stored.agentState.resuming,
+                ),
                 (true, true),
               );
             });

@@ -68,6 +68,7 @@ void main() {
             () {
               late BringInOutcome outcome;
               late Chat member;
+              late String? address;
               late Map<String, Object?> run;
               late List<String> members;
 
@@ -85,6 +86,7 @@ void main() {
                   coordinator.chatId,
                   'server-implementer',
                 );
+                address = world.agents.rowOf(member.id!)?.hcAddress;
                 run = runOf(world.core, member.id!);
                 await until(
                   () =>
@@ -172,7 +174,7 @@ void main() {
                 expect(
                   [
                     for (final (terminal, _, _) in sends(world.core))
-                      if (terminal == member.hcAddress) terminal,
+                      if (terminal == address) terminal,
                   ],
                   isEmpty,
                 );

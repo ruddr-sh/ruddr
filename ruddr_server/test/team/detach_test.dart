@@ -1,3 +1,4 @@
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
@@ -97,6 +98,7 @@ void main() {
           group('when the coordinator detaches it,', () {
             late String line;
             late Chat chat;
+            late AgentColumns state;
             late Chat stored;
             late int? serverpodProject;
             late ChatListRow row;
@@ -114,6 +116,7 @@ void main() {
                     world.list.rowOf(member.chatId)?.coordinatorChatId == null,
               );
               chat = world.agents.chat(member.chatId)!;
+              state = world.agents.rowOf(member.chatId)!;
               stored = (await Chat.db.findById(
                 sessionBuilder.build(),
                 member.chatId,
@@ -153,7 +156,7 @@ void main() {
               'then its chat keeps its folder, model and effort, and its agent its terminal.',
               () {
                 expect(
-                  (chat.cwd, chat.model, chat.effort, chat.hcAddress),
+                  (chat.cwd, chat.model, chat.effort, state.hcAddress),
                   (
                     worktree,
                     'claude-opus-5-5',
@@ -301,16 +304,18 @@ void main() {
             )).chatId;
             await until(() => world.agents.agentOf(chatId) != null);
             await world.team.stop(coordinator.token, 'server-implementer');
-            await until(() => world.agents.chat(chatId)?.endedAt != null);
+            await until(() => world.agents.rowOf(chatId)?.endedAt != null);
           });
 
           group('when the coordinator detaches it,', () {
             late Chat chat;
+            late AgentColumns state;
             late List<TeamMemberView> team;
 
             setUpAll(() async {
               await world.team.detach(coordinator.token, 'server-implementer');
               chat = world.agents.chat(chatId)!;
+              state = world.agents.rowOf(chatId)!;
               team = await world.team.list(coordinator.token);
             });
 
@@ -318,7 +323,7 @@ void main() {
               'then its chat is paused, no longer ended, so it can resume.',
               () {
                 expect(
-                  (chat.endedAt, chat.pausedAt == null),
+                  (state.endedAt, state.pausedAt == null),
                   (null, false),
                 );
               },
@@ -363,7 +368,7 @@ void main() {
             )).chatId;
             await until(() => world.agents.agentOf(chatId) != null);
             await world.team.stop(coordinator.token, 'server-implementer');
-            await until(() => world.agents.chat(chatId)?.endedAt != null);
+            await until(() => world.agents.rowOf(chatId)?.endedAt != null);
             await world.team.detach(coordinator.token, 'server-implementer');
           });
 
@@ -445,7 +450,7 @@ void main() {
             );
             await untilKept(world, chatId, cleared);
             await world.team.stop(coordinator.token, 'review');
-            await until(() => world.agents.chat(chatId)?.endedAt != null);
+            await until(() => world.agents.rowOf(chatId)?.endedAt != null);
           });
 
           group('when the coordinator detaches it and you resume it,', () {
@@ -505,7 +510,7 @@ void main() {
             );
             await untilKept(world, chatId, session);
             await world.team.stop(coordinator.token, 'review');
-            await until(() => world.agents.chat(chatId)?.endedAt != null);
+            await until(() => world.agents.rowOf(chatId)?.endedAt != null);
           });
 
           group('when the coordinator detaches it and you resume it,', () {

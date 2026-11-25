@@ -370,7 +370,7 @@ void main() {
           coordinator = await world.coordinatorInRepository(repository);
           await until(
             () =>
-                world.chats.agents.chat(coordinator.chatId)?.hcAddress != null,
+                world.chats.agents.rowOf(coordinator.chatId)?.hcAddress != null,
           );
           refuse = true;
         });
@@ -441,7 +441,7 @@ void main() {
           coordinator = await world.coordinatorInRepository(repository);
           await until(
             () =>
-                world.chats.agents.chat(coordinator.chatId)?.hcAddress != null,
+                world.chats.agents.rowOf(coordinator.chatId)?.hcAddress != null,
           );
           final projectId = world.projectOf(coordinator);
           // A real refusal of SQLite's, as a full disk's.
@@ -526,7 +526,7 @@ void main() {
           coordinator = await world.coordinatorInRepository(repository);
           await until(
             () =>
-                world.chats.agents.chat(coordinator.chatId)?.hcAddress != null,
+                world.chats.agents.rowOf(coordinator.chatId)?.hcAddress != null,
           );
           final projectId = world.projectOf(coordinator);
           await world.reviews

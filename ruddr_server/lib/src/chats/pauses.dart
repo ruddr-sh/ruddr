@@ -104,10 +104,12 @@ final class Pauses {
   }
 
   /// Reads Pause all's hold from the chats (S161): it holds while any
-  /// chat is held by it (Chat.inPauseAll, its record's projection), and is
+  /// chat is held by it (its record's projection's `inPauseAll`), and is
   /// told when that moves.
   void _readHold() {
-    final holds = agents.chats.values.any((chat) => chat.inPauseAll);
+    final holds = agents.chats.values.any(
+      (chat) => agents.rowOf(chat.id!)?.inPauseAll ?? false,
+    );
     if (holds != _holding) _holdIs(holds);
   }
 
@@ -326,7 +328,7 @@ final class Pauses {
     await agents.untilRead();
     final held = [
       for (final chat in agents.chats.values)
-        if (chat.inPauseAll) chat.id!,
+        if (agents.rowOf(chat.id!)?.inPauseAll ?? false) chat.id!,
     ];
     final interrupted = [
       for (final chat in agents.chats.values)

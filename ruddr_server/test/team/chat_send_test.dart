@@ -204,7 +204,7 @@ void main() {
         coordinator = await coordinatorIn(world);
         other = await world.launch();
         await world.agents.gateway.kill(other.id);
-        await until(() => world.agents.chat(other.chatId)?.endedAt != null);
+        await until(() => world.agents.rowOf(other.chatId)?.endedAt != null);
       });
 
       test(

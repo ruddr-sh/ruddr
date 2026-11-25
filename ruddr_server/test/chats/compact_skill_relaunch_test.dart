@@ -62,7 +62,7 @@ void main() {
               );
               bool back(AgentView agent) =>
                   after.resumedAgentOf(agent) != null &&
-                  after.chatOf(agent.chatId).hcAddress ==
+                  after.stateOf(agent.chatId).hcAddress ==
                       after.resumedAgentOf(agent)!.id;
               await until(() => back(claude) && back(codex));
               String? launchOf(AgentView agent) => after

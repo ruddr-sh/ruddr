@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/languages/language_servers.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
@@ -11,6 +12,7 @@ import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../languages/support/fake_languages.dart';
+import '../support/agent_state.dart';
 import '../team/support/team_support.dart' show teamRoles;
 import 'support/pause_chats.dart';
 import 'support/pause_world.dart';
@@ -42,8 +44,8 @@ void main() {
             await world.pauses.pauseAll();
             await until(
               () =>
-                  world.chatOf(first.chatId).pausedAt != null &&
-                  world.chatOf(second.chatId).pausedAt != null,
+                  world.stateOf(first.chatId).pausedAt != null &&
+                  world.stateOf(second.chatId).pausedAt != null,
             );
             told = [];
             final moves = world.pauses.allMoves.listen(told.add);
@@ -59,8 +61,8 @@ void main() {
               rows = [
                 for (final agent in [first, second])
                   (
-                    world.chatOf(agent.chatId).inPauseAll,
-                    world.chatOf(agent.chatId).pausedAt != null,
+                    world.stateOf(agent.chatId).inPauseAll,
+                    world.stateOf(agent.chatId).pausedAt != null,
                   ),
               ];
               toldThen = [...told];
@@ -110,8 +112,8 @@ void main() {
             await world.pauses.pauseAll();
             await until(
               () =>
-                  world.chatOf(kept.chatId).pausedAt != null &&
-                  world.chatOf(deleted.chatId).pausedAt != null,
+                  world.stateOf(kept.chatId).pausedAt != null &&
+                  world.stateOf(deleted.chatId).pausedAt != null,
             );
           });
 
@@ -180,8 +182,8 @@ void main() {
                   expect(
                     (
                       live,
-                      stored.pausedAt,
-                      stored.inPauseAll,
+                      stored.agentState.pausedAt,
+                      stored.agentState.inPauseAll,
                       owesStepOnDisk(stored),
                     ),
                     (true, null, false, false),
@@ -238,7 +240,12 @@ void main() {
                 'then its pause for Pause all is called off, the chat running on, no longer held.',
                 () {
                   expect(
-                    (live, kills, stored.pausedAt, stored.inPauseAll),
+                    (
+                      live,
+                      kills,
+                      stored.agentState.pausedAt,
+                      stored.agentState.inPauseAll,
+                    ),
                     (true, 0, null, false),
                   );
                 },
@@ -293,7 +300,11 @@ void main() {
                 'then neither Pause all pauses it, the chat running on, no longer held.',
                 () {
                   expect(
-                    (live, stored.pausedAt, stored.inPauseAll),
+                    (
+                      live,
+                      stored.agentState.pausedAt,
+                      stored.agentState.inPauseAll,
+                    ),
                     (true, null, false),
                   );
                 },
@@ -314,7 +325,7 @@ void main() {
             world = await PauseWorld.start(builder);
             (agent, _) = await idleChat(world, 'pm-own-failed');
             await world.pauses.pauseAll();
-            await until(() => world.chatOf(agent.chatId).pausedAt != null);
+            await until(() => world.stateOf(agent.chatId).pausedAt != null);
             final answer = world.core.onCall;
             world.core.onCall = (method, params) =>
                 method == 'terminal.run' &&
@@ -356,8 +367,8 @@ void main() {
               () {
                 expect(
                   (
-                    stored.pausedAt != null,
-                    stored.inPauseAll,
+                    stored.agentState.pausedAt != null,
+                    stored.agentState.inPauseAll,
                     // Your resume was the last step taken: its record's.
                     yours.lastOrNull == 'resume',
                     owesStepOnDisk(stored),
@@ -386,7 +397,7 @@ void main() {
             await world.status(member.id, 'working');
             await world.pauses.pauseAll();
             await until(
-              () => world.chatOf(coordinator.chatId).pausedAt != null,
+              () => world.stateOf(coordinator.chatId).pausedAt != null,
             );
             letRun = Completer<void>();
             letEnd = Completer<void>();
@@ -408,7 +419,7 @@ void main() {
           group(
             'when you pull Resume all, pull Pause all again while the coordinator\'s run waits, release that run, and end the member\'s turn before releasing its terminal end,',
             () {
-              late Chat stored;
+              late AgentColumns stored;
 
               setUpAll(() async {
                 await world.pauses.resumeAll();
@@ -428,10 +439,10 @@ void main() {
                 letEnd.complete();
                 await until(
                   () =>
-                      world.chatOf(member.chatId).pausedAt != null &&
+                      world.stateOf(member.chatId).pausedAt != null &&
                       !owesStep(world.agents.recordOf(member.chatId)),
                 );
-                stored = world.chatOf(member.chatId);
+                stored = world.stateOf(member.chatId);
               });
 
               test(
@@ -475,7 +486,7 @@ void main() {
             );
             await before.pauses.pauseAll();
             await until(
-              () => before.chatOf(pausedAgain.chatId).pausedAt != null,
+              () => before.stateOf(pausedAgain.chatId).pausedAt != null,
             );
             await before.pauses.resumeAll();
             final back = await before.readyResumed(pausedAgain);
@@ -492,7 +503,7 @@ void main() {
 
             (failed, _) = await idleChat(before, 'pm-failed');
             await before.pauses.pauseAll();
-            await until(() => before.chatOf(failed.chatId).pausedAt != null);
+            await until(() => before.stateOf(failed.chatId).pausedAt != null);
             before.core.onCall = (method, params) =>
                 method == 'terminal.run' &&
                     (params['labels'] as Map?)?['ruddr.chat'] ==
@@ -511,7 +522,7 @@ void main() {
                 ? FakeHcCore.noReply
                 : answer(method, params);
             await before.pauses.pauseAll();
-            await until(() => before.chatOf(owedAll.chatId).pausing);
+            await until(() => before.stateOf(owedAll.chatId).pausing);
             await before.pauses.resumeAll();
             // Resume all took its pause under way: it resumes after it.
             await until(
@@ -523,7 +534,7 @@ void main() {
             (owedOwn, _) = await idleChat(before, 'pm-owed-own');
             ending.add(owedOwn.id);
             await before.pauses.begin(owedOwn.chatId);
-            await until(() => before.chatOf(owedOwn.chatId).pausing);
+            await until(() => before.stateOf(owedOwn.chatId).pausing);
             unawaited(
               before.agents
                   .resume(owedOwn.chatId)
@@ -589,7 +600,7 @@ void main() {
               });
 
               test('then "pm-paused-again" stays paused, as you left it.', () {
-                final chat = stored[pausedAgain.chatId]!;
+                final chat = stored[pausedAgain.chatId]!.agentState;
                 expect(
                   (
                     chat.pausedAt != null,
@@ -601,7 +612,7 @@ void main() {
               });
 
               test('then "pm-failed" stays paused, no longer held.', () {
-                final chat = stored[failed.chatId]!;
+                final chat = stored[failed.chatId]!.agentState;
                 expect(
                   (
                     chat.pausedAt != null,
@@ -616,7 +627,10 @@ void main() {
                 'then "pm-owed-all" ended its terminal before it came back with its session.',
                 () {
                   expect(
-                    (endedBeforeRun, stored[owedAll.chatId]!.pausedAt),
+                    (
+                      endedBeforeRun,
+                      stored[owedAll.chatId]!.agentState.pausedAt,
+                    ),
                     (true, null),
                   );
                   expect(
@@ -627,7 +641,7 @@ void main() {
               );
 
               test('then "pm-owed-own" came back with its session.', () {
-                expect(stored[owedOwn.chatId]!.pausedAt, isNull);
+                expect(stored[owedOwn.chatId]!.agentState.pausedAt, isNull);
                 expect(
                   runs[owedOwn.chatId]!.last,
                   containsAllInOrder(['--resume', 'pm-owed-own']),

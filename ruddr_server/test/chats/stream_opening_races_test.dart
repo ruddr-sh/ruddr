@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
@@ -15,6 +16,7 @@ import '../agents/support/fake_terminals.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/chat_world.dart';
 
@@ -42,10 +44,13 @@ void main() {
           await transcript.writeAsString('');
           chat = await Chat.db.insertRow(
             sessionBuilder.build(),
-            Chat(
-              agentKind: AgentKind.claude,
-              cwd: folder,
-              createdAt: DateTime.now(),
+            withState(
+              Chat(
+                agentKind: AgentKind.claude,
+                cwd: folder,
+                createdAt: DateTime.now(),
+              ),
+              const AgentColumns(),
             ),
           );
           final core = await FakeHcCore.start();
@@ -70,6 +75,7 @@ void main() {
           final transcripts = TranscriptService(
             gateway: agents.gateway,
             chatOf: agents.chat,
+            addressOf: agents.addressOf,
             withSession: <T>(action) async {
               final result = await action(sessionBuilder.build());
               if (hold && result is List<ChatTranscript>) {

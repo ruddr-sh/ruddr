@@ -412,8 +412,9 @@ final class ChatList {
       _addRow(chat);
       return;
     }
+    final columns = _stateOf(chatId);
     // Its mark: the terminal it runs in now ends for the pause.
-    if (chat.pausing) _endsForPause(chat, row.agentId);
+    if (columns.pausing) _endsForPause(chat, row.agentId);
     // The session it holds may be one its agent's index names (S197).
     _indexTitle(chatId);
     final named = _withContext(
@@ -421,11 +422,11 @@ final class ChatList {
       row.copyWith(
         name: _nameOf(chatId),
         hadTerminal: _hadTerminal(chat),
-        pausedAt: chat.pausedAt,
+        pausedAt: columns.pausedAt,
         pausing: _pausing(chat),
-        resuming: chat.resuming,
-        inPauseAll: chat.inPauseAll,
-        comingIn: chat.comingIn,
+        resuming: columns.resuming,
+        inPauseAll: columns.inPauseAll,
+        comingIn: columns.comingIn,
         projectId: chat.projectId,
         coordinatorChatId: chat.coordinatorChatId,
         memberName: chat.memberName,
@@ -434,9 +435,9 @@ final class ChatList {
         role: chat.role,
         runsOn: agents.runsOnOf(chatId),
         pick: agents.pickOf(chatId),
-        takesRole: chat.takesRole,
-        archivedAt: chat.archivedAt,
-        interruption: chat.interruption,
+        takesRole: _taken(columns.takesRole),
+        archivedAt: columns.archivedAt,
+        interruption: columns.interruption,
       ),
     );
     // A row with an agent hears of its stop from the fleet.
@@ -450,7 +451,7 @@ final class ChatList {
     // interruption's too, once it comes to wait for you (S146).
     if (row.agentId == null ||
         row.interruption?.waitsForYouSince !=
-            chat.interruption?.waitsForYouSince) {
+            columns.interruption?.waitsForYouSince) {
       scheduleMicrotask(() => _agentNews(chatId, row));
     }
     // Detached (S67): it leaves its coordinator's team.
@@ -529,17 +530,22 @@ final class ChatList {
   /// Why [chat], with no agent in the fleet, stopped: a launch whose
   /// answer hc lost, and whose terminal never came, ended as an agent that
   /// never reports does (§8.3, §12.3).
-  static AgentStop? _stopWithoutAgent(Chat? chat) =>
-      chat != null && chat.hcAddress == null && chat.endedAt != null
-      ? AgentStop.noStatus
-      : null;
+  AgentStop? _stopWithoutAgent(Chat? chat) {
+    if (chat == null) return null;
+    final columns = _stateOf(chat.id!);
+    return columns.hcAddress == null && columns.endedAt != null
+        ? AgentStop.noStatus
+        : null;
+  }
 
   /// Why [agent], [chat]'s, stopped, as its row says: none for the end of
   /// a terminal that was its chat's when the chat was marked pausing, as a
   /// pause or a relaunch ends it (§21, §8.6): that end is the pause, never
   /// a stop. Any other terminal's exit, as a resumed one's, is its own.
   AgentStop? _stopOf(Chat? chat, AgentView agent) {
-    if (chat != null && chat.pausing) _endsForPause(chat, agent.id);
+    if (chat != null && _stateOf(chat.id!).pausing) {
+      _endsForPause(chat, agent.id);
+    }
     return agent.stopped == AgentStop.exited &&
             _endingForPause.contains(agent.id)
         ? null
@@ -550,7 +556,7 @@ final class ChatList {
   /// the chat's own, [chat] marked pausing.
   void _endsForPause(Chat chat, String? address) {
     if (address == null) return;
-    final own = chat.hcAddress;
+    final own = _stateOf(chat.id!).hcAddress;
     if (own == null || own == address) _endingForPause.add(address);
   }
 
@@ -665,7 +671,7 @@ final class ChatList {
         );
       case AgentStop.noStatus when terminal == null:
         // A launch whose answer hc lost, and whose terminal never came.
-        return (item: 'noStatus', at: agents.chat(row.chatId)?.endedAt);
+        return (item: 'noStatus', at: agents.rowOf(row.chatId)?.endedAt);
       case AgentStop.noStatus:
         return (item: 'noStatus:$agentId', at: _at(terminal!.createdMs));
       case AgentStop.exited:
@@ -1002,7 +1008,10 @@ final class ChatList {
         _summarizeAgain = false;
         for (final chat in agents.chats.values.toList()) {
           if (_closed) return;
-          if (chat.endedAt != null && _readFrom.containsKey(chat.id)) continue;
+          if (_stateOf(chat.id!).endedAt != null &&
+              _readFrom.containsKey(chat.id)) {
+            continue;
+          }
           await _summarize(chat, unlessUnchanged: true);
         }
       } while (_summarizeAgain);
@@ -1288,42 +1297,50 @@ final class ChatList {
     );
   }
 
-  ChatListRow _emptyRow(
-    Chat chat,
-    List<TeamMember> members,
-  ) => ChatListRow(
-    chatId: chat.id!,
-    name: chat.name,
-    avatarSeed: chat.avatarSeed,
-    cwd: chat.cwd,
-    agentKind: chat.agentKind,
-    hadTerminal: _hadTerminal(chat),
-    stopped: _stopWithoutAgent(chat),
-    pendingApprovals: [],
-    createdAt: chat.createdAt,
-    coordinatorChatId: chat.coordinatorChatId,
-    memberName: chat.memberName,
-    members: members,
-    autoCompact: chat.autoCompact ?? chat.agentKind == AgentKind.claude,
-    pausedAt: chat.pausedAt,
-    pausing: _pausing(chat),
-    resuming: chat.resuming,
-    inPauseAll: chat.inPauseAll,
-    comingIn: chat.comingIn,
-    projectId: chat.projectId,
-    headline: state?.headlineOf(chat.id!)?.text,
-    headlineAt: state?.headlineOf(chat.id!)?.at,
-    seenAt: chat.seenAt,
-    answeredAt: chat.answeredAt,
-    newsAt: AgentService.newsOf(chat),
-    role: chat.role,
-    runsOn: agents.runsOnOf(chat.id!),
-    pick: agents.pickOf(chat.id!),
-    takesRole: chat.takesRole,
-    newsThread: _newsThreads[chat.id],
-    archivedAt: chat.archivedAt,
-    interruption: chat.interruption,
-  );
+  ChatListRow _emptyRow(Chat chat, List<TeamMember> members) {
+    final columns = _stateOf(chat.id!);
+    return ChatListRow(
+      chatId: chat.id!,
+      name: chat.name,
+      avatarSeed: chat.avatarSeed,
+      cwd: chat.cwd,
+      agentKind: chat.agentKind,
+      hadTerminal: _hadTerminal(chat),
+      stopped: _stopWithoutAgent(chat),
+      pendingApprovals: [],
+      createdAt: chat.createdAt,
+      coordinatorChatId: chat.coordinatorChatId,
+      memberName: chat.memberName,
+      members: members,
+      autoCompact: chat.autoCompact ?? chat.agentKind == AgentKind.claude,
+      pausedAt: columns.pausedAt,
+      pausing: _pausing(chat),
+      resuming: columns.resuming,
+      inPauseAll: columns.inPauseAll,
+      comingIn: columns.comingIn,
+      projectId: chat.projectId,
+      headline: state?.headlineOf(chat.id!)?.text,
+      headlineAt: state?.headlineOf(chat.id!)?.at,
+      seenAt: chat.seenAt,
+      answeredAt: chat.answeredAt,
+      newsAt: AgentService.newsOf(chat),
+      role: chat.role,
+      runsOn: agents.runsOnOf(chat.id!),
+      pick: agents.pickOf(chat.id!),
+      takesRole: _taken(columns.takesRole),
+      newsThread: _newsThreads[chat.id],
+      archivedAt: columns.archivedAt,
+      interruption: columns.interruption,
+    );
+  }
+
+  /// [choice], a record's pending role, as the row's wire says it.
+  static TakenRole? _taken(m.RoleChoice? choice) =>
+      choice == null ? null : TakenRole(role: choice.role);
+
+  /// Chat [chatId]'s state, as its record's projection gives it (S170).
+  m.AgentColumns _stateOf(int chatId) =>
+      agents.rowOf(chatId) ?? const m.AgentColumns();
 
   /// Forgets [chatIds], deleted (S101; agents.md, Delete): each row goes,
   /// told as `removed`, its tail ended, and a coordinator that stays
@@ -1358,17 +1375,19 @@ final class ChatList {
   /// Whether [chat] has had a terminal (S32): hc answered its launch or its
   /// terminal joined, which its address keeps through its end, or it's
   /// paused, its address cleared until its resume.
-  static bool _hadTerminal(Chat chat) =>
-      chat.hcAddress != null || chat.pausedAt != null;
+  bool _hadTerminal(Chat chat) {
+    final columns = _stateOf(chat.id!);
+    return columns.hcAddress != null || columns.pausedAt != null;
+  }
 
   /// Whether [chat]'s row says pausing (§21, The calls answer at once): its
   /// record pauses, from the request on, on every device, until its agent
   /// is paused or its pause ended another way (S168); or its mark; or, a
   /// coordinator's, its pause asked while its team's starts close.
   bool _pausing(Chat chat) =>
-      chat.pausing ||
+      _stateOf(chat.id!).pausing ||
       agents.recordOf(chat.id!)?.stand is m.Pausing ||
-      (_pausesAsked.contains(chat.id) && chat.pausedAt == null);
+      (_pausesAsked.contains(chat.id) && _stateOf(chat.id!).pausedAt == null);
 
   /// Marks coordinator [chatId]'s pause asked (§21, The calls answer at
   /// once), as before: its row says pausing from the request on while its

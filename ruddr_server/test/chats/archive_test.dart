@@ -1,8 +1,10 @@
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart'
@@ -74,7 +76,7 @@ void main() {
 
     /// Waits until [chatIds] are paused, as their pauses go on.
     Future<void> untilPaused(PauseWorld world, List<int> chatIds) => until(
-      () => chatIds.every((chatId) => world.chatOf(chatId).pausedAt != null),
+      () => chatIds.every((chatId) => world.stateOf(chatId).pausedAt != null),
     );
 
     group(
@@ -120,8 +122,8 @@ void main() {
                 [
                   for (final row in rows)
                     (
-                      row.archivedAt != null,
-                      row.pausedAt != null,
+                      row.agentState.archivedAt != null,
+                      row.agentState.pausedAt != null,
                       row.sessionId,
                     ),
                 ],
@@ -157,7 +159,7 @@ void main() {
             session: 's101-member-3',
           );
           await world.agents.stop(coordinator.id);
-          await until(() => world.chatOf(coordinator.chatId).endedAt != null);
+          await until(() => world.stateOf(coordinator.chatId).endedAt != null);
         });
 
         test(
@@ -169,7 +171,7 @@ void main() {
 
             final row = (await Chat.db.findById(builder.build(), member.id!))!;
             expect(
-              [row.archivedAt != null, row.sessionId],
+              [row.agentState.archivedAt != null, row.sessionId],
               [true, 's101-member-3'],
             );
           },
@@ -195,22 +197,22 @@ void main() {
         });
 
         group('when it is reopened, and its turn ends after,', () {
-          late Chat row;
+          late AgentColumns row;
           late List<List<String>> runs;
 
           setUpAll(() async {
             final reopened = world.pauses.reopen(old.chatId);
-            await until(() => world.chatOf(old.chatId).archivedAt == null);
+            await until(() => world.stateOf(old.chatId).archivedAt == null);
             // Its turn ends as hc tells it: its pause goes on from there.
             world.terminals.status(old.id, 'idle');
             await reopened;
             // Until it stands: paused, or back on its session.
             await until(
               () =>
-                  world.chatOf(old.chatId).pausedAt != null ||
+                  world.stateOf(old.chatId).pausedAt != null ||
                   world.runsOf(old.chatId).length > 1,
             );
-            row = world.chatOf(old.chatId);
+            row = world.stateOf(old.chatId);
             runs = world.runsOf(old.chatId);
           });
 
@@ -280,7 +282,11 @@ void main() {
               expect(
                 [
                   for (final row in rows)
-                    (row.archivedAt, row.pausedAt, row.hcAddress != null),
+                    (
+                      row.agentState.archivedAt,
+                      row.agentState.pausedAt,
+                      row.agentState.hcAddress != null,
+                    ),
                 ],
                 [(null, null, true), (null, null, true)],
               );

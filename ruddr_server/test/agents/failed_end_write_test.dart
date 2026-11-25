@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
@@ -12,6 +13,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 
 void main() {
   withServerpod('A chat end whose write fails', (builder, _) {
@@ -29,17 +31,21 @@ void main() {
         setUpAll(() async {
           chat = await Chat.db.insertRow(
             builder.build(),
-            Chat(
-              agentKind: AgentKind.claude,
-              cwd: '/scratch/failed-bring-in-end',
-              createdAt: DateTime.utc(2026, 11, 7),
-              sessionId: '0b0e5d9c-1818-4a1a-8a1a-000000000004',
+            withState(
+              Chat(
+                agentKind: AgentKind.claude,
+                cwd: '/scratch/failed-bring-in-end',
+                createdAt: DateTime.utc(2026, 11, 7),
+                sessionId: '0b0e5d9c-1818-4a1a-8a1a-000000000004',
+              ),
+              const AgentColumns(),
             ),
           );
           await builder.build().db.unsafeExecute('''
           CREATE TRIGGER reject_chat_end
-          BEFORE UPDATE OF "endedAt" ON "chat"
+          BEFORE UPDATE OF "agentRecord" ON "chat"
           WHEN NEW.id = ${chat.id}
+            AND json_extract(NEW."agentRecord", '\$.endedAt') IS NOT NULL
           BEGIN
             SELECT RAISE(FAIL, 'scratch end write failed');
           END;
@@ -72,6 +78,7 @@ void main() {
             gateway: agents.gateway,
             withSession: agents.withSession,
             chatOf: agents.chat,
+            addressOf: agents.addressOf,
           )..start();
           addTearDown(transcripts.close);
           list = ChatList(agents: agents, transcripts: transcripts);
@@ -82,24 +89,25 @@ void main() {
           'when the server starts and restarts after SQLite accepts writes,',
           () {
             late Chat persisted;
-            late Chat remembered;
+            late AgentColumns remembered;
             late ChatEvent reopened;
             late ChatListRow rail;
             late List<String> failureLogs;
             late Chat afterRestart;
-            late Chat rememberedAfterRestart;
+            late AgentColumns rememberedAfterRestart;
 
             setUpAll(() async {
               final shown = agents.chatChanges.firstWhere(
                 (change) =>
-                    change.chat.id == chat.id && change.chat.endedAt != null,
+                    change.chat.id == chat.id &&
+                    agents.rowOf(chat.id!)?.endedAt != null,
               );
               await agents.start();
               list.start();
               await rejected.future.timeout(hangAfter);
               await shown.timeout(hangAfter);
               persisted = (await Chat.db.findById(builder.build(), chat.id!))!;
-              remembered = agents.chat(chat.id!)!;
+              remembered = agents.rowOf(chat.id!)!;
               failureLogs = List.of(logs);
               reopened = await ChatStreams(
                 agents: agents,
@@ -126,7 +134,8 @@ void main() {
               addTearDown(restarted.close);
               final written = restarted.chatChanges.firstWhere(
                 (change) =>
-                    change.chat.id == chat.id && change.chat.endedAt != null,
+                    change.chat.id == chat.id &&
+                    restarted.rowOf(chat.id!)?.endedAt != null,
               );
               await restarted.start();
               await written.timeout(hangAfter);
@@ -134,14 +143,14 @@ void main() {
                 builder.build(),
                 chat.id!,
               ))!;
-              rememberedAfterRestart = restarted.chat(chat.id!)!;
+              rememberedAfterRestart = restarted.rowOf(chat.id!)!;
             });
 
             test(
               'then storage keeps its unset end after the failed write.',
               () {
                 expect(persisted.id, chat.id);
-                expect(persisted.endedAt, isNull);
+                expect(persisted.agentState.endedAt, isNull);
               },
             );
 
@@ -186,9 +195,9 @@ void main() {
               () {
                 expect(afterRestart.id, chat.id);
                 expect(afterRestart.sessionId, chat.sessionId);
-                expect(afterRestart.endedAt, isNotNull);
+                expect(afterRestart.agentState.endedAt, isNotNull);
                 expect(
-                  afterRestart.endedAt!.millisecondsSinceEpoch,
+                  afterRestart.agentState.endedAt!.millisecondsSinceEpoch,
                   rememberedAfterRestart.endedAt!.millisecondsSinceEpoch,
                 );
               },

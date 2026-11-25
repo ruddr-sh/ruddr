@@ -71,7 +71,7 @@ void main() {
                 sessionId: session,
                 procStart: process.procStart,
               );
-              await until(() => after.agents.chat(chatId)?.endedAt != null);
+              await until(() => after.agents.rowOf(chatId)?.endedAt != null);
               listed = [
                 for (final found in await after.agents.sessions(
                   AgentKind.claude,

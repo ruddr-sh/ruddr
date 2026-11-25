@@ -255,9 +255,11 @@ abstract final class AgentMachine {
     return step.finish(reported);
   }
 
-  /// The record a chat row's state columns make (S167; the migration, by
+  /// The record a chat row's state columns made (S167; the migration, by
   /// combination): [rowOf] gives them back. Its since and cause are [at]'s
-  /// and [cause]; [session] is whether the row holds a session.
+  /// and [cause]; [session] is whether the row holds a session. The
+  /// columns went (S170): a row from before its record is given the
+  /// record of an end alone.
   static AgentRecord recordOf(
     AgentColumns columns, {
     required AgentKind kind,
@@ -272,8 +274,8 @@ abstract final class AgentMachine {
     cause: cause,
   );
 
-  /// The state columns of a chat's row, from [record] alone (S167): its
-  /// projection, as today's writers write them.
+  /// The state a chat's row held in its columns, from [record] alone
+  /// (S167): its projection, which readers read (S170).
   static AgentColumns rowOf(AgentRecord record) => _Columns.rowOf(record);
 
   /// The state's fields on the wire, from [record] alone.

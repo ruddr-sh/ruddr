@@ -430,7 +430,9 @@ void main() {
 
           expect(lost, isNotNull);
           expect(
-            memberNamed(world, coordinator.chatId, 'parser').endedAt,
+            world.agents
+                .rowOf(memberNamed(world, coordinator.chatId, 'parser').id!)
+                ?.endedAt,
             isNull,
           );
           expect(

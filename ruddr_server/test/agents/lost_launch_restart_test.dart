@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import 'support/fake_terminals.dart';
 import 'support/outside_homes.dart';
 import 'support/timer_gate.dart';
@@ -90,9 +91,12 @@ void main() {
             chatId = int.parse(
               (firstRun['labels'] as Map)['ruddr.chat'] as String,
             );
-            await until(() => first.chat(chatId)?.endedAt != null);
+            await until(() => first.rowOf(chatId)?.endedAt != null);
             // The persisted ended row must be visible before starting its reader.
-            while ((await Chat.db.findById(builder.build(), chatId))?.endedAt ==
+            while ((await Chat.db.findById(
+                  builder.build(),
+                  chatId,
+                ))?.agentState.endedAt ==
                 null) {
               await Future<void>.delayed(const Duration(milliseconds: 1));
             }

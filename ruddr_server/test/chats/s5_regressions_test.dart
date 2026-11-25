@@ -115,7 +115,7 @@ void main() {
           // a chat whose own runs is stopped (SPEC §8.5).
           await world.agents.gateway.kill(second.id);
           await until(
-            () => world.agents.chat(second.chatId)?.endedAt != null,
+            () => world.agents.rowOf(second.chatId)?.endedAt != null,
           );
           path = '${(await scratchFolder()).path}/shared.jsonl';
           await writeLines(path, [prompt('before', 'First chat')]);

@@ -62,7 +62,7 @@ void main() {
         await agents.gateway.get(keeper.id);
         terminals.label(second.id, {'ruddr.session': session});
         await until(() => stops(second.id).isNotEmpty);
-        await until(() => agents.chat(second.chatId)?.endedAt != null);
+        await until(() => agents.rowOf(second.chatId)?.endedAt != null);
         // hc removes it while the server misses the event: the next
         // snapshot doesn't list it.
         terminals.records.remove(second.id);

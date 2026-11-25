@@ -447,6 +447,7 @@ Future<Serverpod> run(List<String> args) async {
     gateway: gateway,
     withSession: withSession,
     chatOf: agents.chat,
+    addressOf: agents.addressOf,
     senderChat: agents.chatAt,
     teamTarget: team.lineTarget,
     compactionCause: compactions.causeAt,

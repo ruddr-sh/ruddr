@@ -243,7 +243,7 @@ void main() {
             );
             await before.agents.gateway.kill(agent.id);
             await before.agents.gateway.rm(agent.id);
-            await until(() => before.agents.chat(chatId)?.endedAt != null);
+            await until(() => before.agents.rowOf(chatId)?.endedAt != null);
             await before.close();
             await homes.codexIndex([
               codexIndexLine('Count fruit.txt lines', thread: fruit),
@@ -433,7 +433,7 @@ void main() {
             await until(() => rowOf(before.list, chatId).name == 'Later work');
             await before.agents.gateway.kill(agent.id);
             await before.agents.gateway.rm(agent.id);
-            await until(() => before.agents.chat(chatId)?.endedAt != null);
+            await until(() => before.agents.rowOf(chatId)?.endedAt != null);
             await before.close();
           });
 
@@ -471,7 +471,7 @@ void main() {
             ], session: 'titled-far');
             await before.agents.gateway.kill(agent.id);
             await before.agents.gateway.rm(agent.id);
-            await until(() => before.agents.chat(chatId)?.endedAt != null);
+            await until(() => before.agents.rowOf(chatId)?.endedAt != null);
             await before.close();
           });
 

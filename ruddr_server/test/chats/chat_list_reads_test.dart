@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/chat_world.dart';
 
@@ -72,12 +74,16 @@ void main() {
           final session = sessionBuilder.build();
           ended = await Chat.db.insertRow(
             session,
-            Chat(
-              agentKind: AgentKind.claude,
-              cwd: '/work/ended',
-              hcAddress: 't80',
-              createdAt: DateTime.utc(2026, 11, 7, 6),
-              endedAt: DateTime.utc(2026, 11, 7, 7),
+            withState(
+              Chat(
+                agentKind: AgentKind.claude,
+                cwd: '/work/ended',
+                createdAt: DateTime.utc(2026, 11, 7, 6),
+              ),
+              AgentColumns(
+                hcAddress: 't80',
+                endedAt: DateTime.utc(2026, 11, 7, 7),
+              ),
             ),
           );
           await ChatTranscript.db.insertRow(

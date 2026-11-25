@@ -14,26 +14,21 @@ import 'dart:async' as _ida;
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agent_kind.dart' as _i36msw6e;
-import '../agents/coming_in.dart' as _i9s76aw9;
 import '../agents/held_dequeue.dart' as _iu7lobw4;
-import '../chats/interruption.dart' as _ihnyul6m;
 import '../chats/staged_message.dart' as _ib7n3y56;
-import '../chats/taken_role.dart' as _ip9uheh9;
 
 /// A chat: one agent's conversation (SPEC §6). Its content stays in the
-/// agent's transcripts; the row holds pointers only.
+/// agent's transcripts; the row holds pointers only. Its agent's state is
+/// its record's ([agentRecord]) alone, since its columns went (S170).
 abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   Chat._({
     this.id,
     required this.agentKind,
     required this.cwd,
-    this.hcAddress,
     required this.createdAt,
-    this.endedAt,
     String? avatarSeed,
     this.name,
     this.sessionId,
-    bool? launchUnanswered,
     this.role,
     this.roleBody,
     this.coordinatorChatId,
@@ -42,9 +37,6 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.tokenSecret,
     this.projectId,
     this.autoCompact,
-    bool? pausing,
-    this.pausedAt,
-    bool? resuming,
     this.heldLineId,
     this.heldDequeues,
     this.draft,
@@ -54,51 +46,30 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.effort,
     this.permissionMode,
     bool? launchKept,
-    bool? relaunching,
     this.skillsHash,
     this.seenAt,
     this.answeredAt,
     this.answersReadTo,
     this.newsAt,
-    this.pickModel,
-    this.pickEffort,
-    bool? inPauseAll,
-    this.comingIn,
     this.removedLinks,
-    bool? freshing,
     this.freshFrom,
     this.deletedAt,
-    this.archivedAt,
     this.staged,
     this.leftOutHash,
-    this.takesRole,
-    this.compactsForRole,
-    this.interruption,
-    this.pauseMarkBy,
-    bool? pauseMarkOwed,
     this.agentRecord,
+    this.columnsBefore,
   }) : avatarSeed = avatarSeed ?? 'chat',
-       launchUnanswered = launchUnanswered ?? false,
-       pausing = pausing ?? false,
-       resuming = resuming ?? false,
        draftVersion = draftVersion ?? 0,
-       launchKept = launchKept ?? false,
-       relaunching = relaunching ?? false,
-       inPauseAll = inPauseAll ?? false,
-       freshing = freshing ?? false,
-       pauseMarkOwed = pauseMarkOwed ?? false;
+       launchKept = launchKept ?? false;
 
   factory Chat({
     int? id,
     required _i36msw6e.AgentKind agentKind,
     required String cwd,
-    String? hcAddress,
     required DateTime createdAt,
-    DateTime? endedAt,
     String? avatarSeed,
     String? name,
     String? sessionId,
-    bool? launchUnanswered,
     String? role,
     String? roleBody,
     int? coordinatorChatId,
@@ -107,9 +78,6 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? tokenSecret,
     int? projectId,
     bool? autoCompact,
-    bool? pausing,
-    DateTime? pausedAt,
-    bool? resuming,
     String? heldLineId,
     List<_iu7lobw4.HeldDequeue>? heldDequeues,
     String? draft,
@@ -119,29 +87,18 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? effort,
     String? permissionMode,
     bool? launchKept,
-    bool? relaunching,
     String? skillsHash,
     DateTime? seenAt,
     DateTime? answeredAt,
     DateTime? answersReadTo,
     DateTime? newsAt,
-    String? pickModel,
-    String? pickEffort,
-    bool? inPauseAll,
-    _i9s76aw9.ComingIn? comingIn,
     Map<String, DateTime>? removedLinks,
-    bool? freshing,
     String? freshFrom,
     DateTime? deletedAt,
-    DateTime? archivedAt,
     List<_ib7n3y56.StagedMessage>? staged,
     String? leftOutHash,
-    _ip9uheh9.TakenRole? takesRole,
-    DateTime? compactsForRole,
-    _ihnyul6m.Interruption? interruption,
-    String? pauseMarkBy,
-    bool? pauseMarkOwed,
     String? agentRecord,
+    String? columnsBefore,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -151,21 +108,12 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
         (jsonSerialization['agentKind'] as String),
       ),
       cwd: jsonSerialization['cwd'] as String,
-      hcAddress: jsonSerialization['hcAddress'] as String?,
       createdAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['createdAt'],
       ),
-      endedAt: jsonSerialization['endedAt'] == null
-          ? null
-          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['endedAt']),
       avatarSeed: jsonSerialization['avatarSeed'] as String?,
       name: jsonSerialization['name'] as String?,
       sessionId: jsonSerialization['sessionId'] as String?,
-      launchUnanswered: jsonSerialization['launchUnanswered'] == null
-          ? null
-          : _is.BoolJsonExtension.fromJson(
-              jsonSerialization['launchUnanswered'],
-            ),
       role: jsonSerialization['role'] as String?,
       roleBody: jsonSerialization['roleBody'] as String?,
       coordinatorChatId: jsonSerialization['coordinatorChatId'] as int?,
@@ -176,15 +124,6 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       autoCompact: jsonSerialization['autoCompact'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['autoCompact']),
-      pausing: jsonSerialization['pausing'] == null
-          ? null
-          : _is.BoolJsonExtension.fromJson(jsonSerialization['pausing']),
-      pausedAt: jsonSerialization['pausedAt'] == null
-          ? null
-          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['pausedAt']),
-      resuming: jsonSerialization['resuming'] == null
-          ? null
-          : _is.BoolJsonExtension.fromJson(jsonSerialization['resuming']),
       heldLineId: jsonSerialization['heldLineId'] as String?,
       heldDequeues: jsonSerialization['heldDequeues'] == null
           ? null
@@ -202,9 +141,6 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       launchKept: jsonSerialization['launchKept'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['launchKept']),
-      relaunching: jsonSerialization['relaunching'] == null
-          ? null
-          : _is.BoolJsonExtension.fromJson(jsonSerialization['relaunching']),
       skillsHash: jsonSerialization['skillsHash'] as String?,
       seenAt: jsonSerialization['seenAt'] == null
           ? null
@@ -220,57 +156,23 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       newsAt: jsonSerialization['newsAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['newsAt']),
-      pickModel: jsonSerialization['pickModel'] as String?,
-      pickEffort: jsonSerialization['pickEffort'] as String?,
-      inPauseAll: jsonSerialization['inPauseAll'] == null
-          ? null
-          : _is.BoolJsonExtension.fromJson(jsonSerialization['inPauseAll']),
-      comingIn: jsonSerialization['comingIn'] == null
-          ? null
-          : _i9s76aw9.ComingIn.fromJson(
-              (jsonSerialization['comingIn'] as String),
-            ),
       removedLinks: jsonSerialization['removedLinks'] == null
           ? null
           : _i9eg9cwp.Protocol().deserialize<Map<String, DateTime>>(
               jsonSerialization['removedLinks'],
             ),
-      freshing: jsonSerialization['freshing'] == null
-          ? null
-          : _is.BoolJsonExtension.fromJson(jsonSerialization['freshing']),
       freshFrom: jsonSerialization['freshFrom'] as String?,
       deletedAt: jsonSerialization['deletedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['deletedAt']),
-      archivedAt: jsonSerialization['archivedAt'] == null
-          ? null
-          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['archivedAt']),
       staged: jsonSerialization['staged'] == null
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<_ib7n3y56.StagedMessage>>(
               jsonSerialization['staged'],
             ),
       leftOutHash: jsonSerialization['leftOutHash'] as String?,
-      takesRole: jsonSerialization['takesRole'] == null
-          ? null
-          : _i9eg9cwp.Protocol().deserialize<_ip9uheh9.TakenRole>(
-              jsonSerialization['takesRole'],
-            ),
-      compactsForRole: jsonSerialization['compactsForRole'] == null
-          ? null
-          : _is.DateTimeJsonExtension.fromJson(
-              jsonSerialization['compactsForRole'],
-            ),
-      interruption: jsonSerialization['interruption'] == null
-          ? null
-          : _i9eg9cwp.Protocol().deserialize<_ihnyul6m.Interruption>(
-              jsonSerialization['interruption'],
-            ),
-      pauseMarkBy: jsonSerialization['pauseMarkBy'] as String?,
-      pauseMarkOwed: jsonSerialization['pauseMarkOwed'] == null
-          ? null
-          : _is.BoolJsonExtension.fromJson(jsonSerialization['pauseMarkOwed']),
       agentRecord: jsonSerialization['agentRecord'] as String?,
+      columnsBefore: jsonSerialization['columnsBefore'] as String?,
     );
   }
 
@@ -285,13 +187,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
 
   String cwd;
 
-  /// The hc address of its agent's terminal, once launched.
-  String? hcAddress;
-
   DateTime createdAt;
-
-  /// When its agent's terminal ended: finished, or gone from hc.
-  DateTime? endedAt;
 
   /// The seed its avatar is drawn from (SPEC §6; shell.md, Avatars): the
   /// app's, or one the server drew at launch. A chat from before seeds were
@@ -312,15 +208,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// run.
   String? sessionId;
 
-  /// Whether hc has yet to answer the launch of the agent that brings
-  /// [sessionId] in (SPEC §8.5): set before `terminal.run`, and cleared by
-  /// hc's answer or by its terminal joining the chat. While it is set the
-  /// chat holds the session, whatever its end and across restarts, since
-  /// hc may still run it.
-  bool launchUnanswered;
-
   /// The role its agent runs in (SPEC §19), or null for none: the one it
-  /// started in, or took since ([takesRole], S133).
+  /// started in, or took since (its record's pending role, S133).
   String? role;
 
   /// The role's body its agent gets as its own instructions at every launch
@@ -353,20 +242,6 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// Whether the idle rule compacts its agent (SPEC §22, chats.setAutoCompact);
   /// null for the agent's default, on for Claude and off for Codex.
   bool? autoCompact;
-
-  /// Whether its agent is pausing (SPEC §21): set, with [sessionId], before
-  /// its terminal is killed, so a restart finds it paused, never ended.
-  bool pausing;
-
-  /// When its agent paused (SPEC §21): its terminal gone, its session kept
-  /// in [sessionId] to resume. Cleared once the resumed agent joins it.
-  DateTime? pausedAt;
-
-  /// Whether its agent's resume is under way (SPEC §21, Resume runs once):
-  /// set before `terminal.run`, cleared when a terminal joins the chat.
-  /// While it stands, a second resume, or the server or its connection
-  /// coming back, replays it as a bring-in does (§8.5).
-  bool resuming;
 
   /// The id of the transcript line that last let one of its held messages
   /// go (SPEC §21): each line lets one go, in the order they were typed, so
@@ -414,13 +289,6 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// them, at its resume.
   bool launchKept;
 
-  /// Whether its agent is being relaunched under the launch as it is now
-  /// (SPEC §8.6): set, with [pausing], before its agent ends, and cleared
-  /// only once its agent is back, so a restart or an hc that refuses or
-  /// loses the resume resumes it at the next start or when hc is back,
-  /// never leaving it paused. Its end records no pause.
-  bool relaunching;
-
   /// A Codex chat's: the hash of the skills' text its session holds (S45;
   /// CodexSkills.hashOf), set at a fresh launch, which gives them in its
   /// developer instructions, and once hc takes them typed in. A session
@@ -450,43 +318,10 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// [answeredAt], else [createdAt], until its first news.
   DateTime? newsAt;
 
-  /// What you picked for its agent to run on (S85; picker.md, p9 D): the
-  /// model's id as its agent takes it (`claude-opus-5-5`, `gpt-6.1-terra`),
-  /// and the effort. It waits for the agent's idle moment, where the server
-  /// types it into the session, compacted first, or for its resume, whose
-  /// command takes it; then it goes, and [model] and [effort] say what the
-  /// session runs. Null for none.
-  String? pickModel;
-
-  String? pickEffort;
-
-  /// Whether Pause all holds it (SPEC §21; shell.md, A handbrake): set as
-  /// Pause all starts, for each chat whose agent runs then, and kept while
-  /// it pauses and once it's paused; cleared as Resume all or Cancel is
-  /// pulled, for every chat it holds at once (S161, rule B), and once its
-  /// agent is back by its own Resume or your message. A restart pauses
-  /// each live agent whose chat it holds while its Pause all's step is
-  /// owed ([pauseMarkOwed]). Another agent's message to it waits and wakes
-  /// nobody.
-  bool inPauseAll;
-
-  /// How its session, brought in, is coming (S100; SPEC §8.5): it waits
-  /// where it runs, its agent stopped there once idle or once its turn
-  /// ends, a Codex thread until no other process holds it, a member
-  /// until its coordinator's agent is in; cleared once its agent is in,
-  /// or when it didn't come in. A restart takes each wait up again.
-  _i9s76aw9.ComingIn? comingIn;
-
   /// The links you removed from its Pages (S103; live.md, The chat's
   /// Pages), each by its address (ChatLink.url) with when: kept off them
   /// until it goes by again after that.
   Map<String, DateTime>? removedLinks;
-
-  /// Whether Start fresh runs for it (S101; agents.md, Start fresh): set
-  /// as it starts, its agent marked relaunching and ended if it runs, and
-  /// cleared once the new session's agent is in, which then starts from
-  /// its role's instructions alone. A restart takes it up again.
-  bool freshing;
 
   /// The session its latest Start fresh left (S101), which Undo resumes:
   /// kept until the next Start fresh, or Undo; null for none.
@@ -498,12 +333,6 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// images folder theirs keep. The server reads no row deleted; null for
   /// every other.
   DateTime? deletedAt;
-
-  /// When you archived it (S101; agents.md, Archived chats): its agent
-  /// paused as Pause pauses it, a coordinator's members with it, and the
-  /// chat at the list's foot; null once reopened, and for every other
-  /// chat.
-  DateTime? archivedAt;
 
   /// The messages you staged in it (S118), the newest first, each set
   /// aside from its composer until you bring it back or discard it; null
@@ -519,51 +348,20 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// migration adds its column.
   String? leftOutHash;
 
-  /// The role it takes at its agent's next launch (S133), given after the
-  /// chat was made: a running agent relaunches for it at its next idle
-  /// moment, a paused one takes it as it resumes. Cleared once that
-  /// launch is in, [role] naming it from then; null for none waiting. A
-  /// restart takes it up again. Last but one, as a migration adds its
-  /// column.
-  _ip9uheh9.TakenRole? takesRole;
-
-  /// When a Codex launch that took a role it was given (S133) came in
-  /// without the role's instructions, which a resumed Codex session takes
-  /// only from its next compaction: what comes for its agent waits until
-  /// that compaction went in (Relaunches), across a restart too. Null for
-  /// none owed: a Claude's, a fresh start's, or once it went in. Last but
-  /// three, as a migration adds its column.
-  DateTime? compactsForRole;
-
-  /// Its agent's turn that ended short on a cause Ruddr resumes (S146;
-  /// AutoResume): written as it ends, as each resume goes in and as Ruddr
-  /// plans the next, and cleared once a later turn gets through, or the
-  /// chat is paused, archived or ended. A restart takes it up again. Null
-  /// for none. Last but two, as a migration adds its column.
-  _ihnyul6m.Interruption? interruption;
-
-  /// The operation that owns its pause mark (S161, rule B), as
-  /// `<kind>:<id>`, the kind `pause-all`, `resume-all`, `pause` or
-  /// `resume`: the latest Pause all or Resume all that set or cleared
-  /// [inPauseAll], or the latest pause or resume of this chat alone.
-  /// Each step of an operation acts only while it owns the mark. Null
-  /// before any. Last but two, as a migration adds its column.
-  String? pauseMarkBy;
-
-  /// Whether [pauseMarkBy]'s step for this chat is still owed: from the
-  /// operation taking the mark until the chat is paused, or resumed with
-  /// its terminal adopted or replayed, or its step called off or failed
-  /// for good. A restart takes each owed step up again, and only those.
-  /// Last but one, as a migration adds its column.
-  bool pauseMarkOwed;
-
-  /// Its agent's record (S156, S167; AgentMachine), as JSON: the records
-  /// its state's columns give ([AgentMachine.recordOf]), whose projection
-  /// ([AgentMachine.rowOf]) they are. Written with them, in the same row
-  /// write, by every write of them (AgentRows); null only for a row
-  /// deleted, or from before it until the server's start fills it. Last,
-  /// as a migration adds its column.
+  /// Its agent's record (S156, S167; AgentMachine), as JSON: its state,
+  /// which every move of it writes (AgentRows), and which readers read
+  /// through its projection ([AgentMachine.rowOf]) since its state's own
+  /// columns went (S170). Null only for a row deleted, or one from before
+  /// it, which the server's start gives its record. Last, as a migration
+  /// adds its column.
   String? agentRecord;
+
+  /// Its state columns as they stood when S170's migration dropped them
+  /// ([ChatColumnsBefore], as JSON): the server's start makes its record
+  /// from them, as S167's did, for a row with none, as a backup from
+  /// before its record, or one behind them, then lets them go. Null for
+  /// every row since, and once a record is stored.
+  String? columnsBefore;
 
   @override
   _is.Table<int?> get table => t;
@@ -575,13 +373,10 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? id,
     _i36msw6e.AgentKind? agentKind,
     String? cwd,
-    String? hcAddress,
     DateTime? createdAt,
-    DateTime? endedAt = const _is.$UndefinedDateTime(),
     String? avatarSeed,
     String? name,
     String? sessionId,
-    bool? launchUnanswered,
     String? role,
     String? roleBody,
     int? coordinatorChatId,
@@ -590,9 +385,6 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? tokenSecret,
     int? projectId,
     bool? autoCompact,
-    bool? pausing,
-    DateTime? pausedAt = const _is.$UndefinedDateTime(),
-    bool? resuming,
     String? heldLineId,
     List<_iu7lobw4.HeldDequeue>? heldDequeues =
         const _is.$UndefinedList<_iu7lobw4.HeldDequeue>(),
@@ -603,31 +395,20 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? effort,
     String? permissionMode,
     bool? launchKept,
-    bool? relaunching,
     String? skillsHash,
     DateTime? seenAt = const _is.$UndefinedDateTime(),
     DateTime? answeredAt = const _is.$UndefinedDateTime(),
     DateTime? answersReadTo = const _is.$UndefinedDateTime(),
     DateTime? newsAt = const _is.$UndefinedDateTime(),
-    String? pickModel,
-    String? pickEffort,
-    bool? inPauseAll,
-    _i9s76aw9.ComingIn? comingIn,
     Map<String, DateTime>? removedLinks =
         const _is.$UndefinedMap<String, DateTime>(),
-    bool? freshing,
     String? freshFrom,
     DateTime? deletedAt = const _is.$UndefinedDateTime(),
-    DateTime? archivedAt = const _is.$UndefinedDateTime(),
     List<_ib7n3y56.StagedMessage>? staged =
         const _is.$UndefinedList<_ib7n3y56.StagedMessage>(),
     String? leftOutHash,
-    _ip9uheh9.TakenRole? takesRole = const _UndefinedChat$takesRole(),
-    DateTime? compactsForRole = const _is.$UndefinedDateTime(),
-    _ihnyul6m.Interruption? interruption = const _UndefinedChat$interruption(),
-    String? pauseMarkBy,
-    bool? pauseMarkOwed,
     String? agentRecord,
+    String? columnsBefore,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -636,13 +417,10 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (id != null) 'id': id,
       'agentKind': agentKind.toJson(),
       'cwd': cwd,
-      if (hcAddress != null) 'hcAddress': hcAddress,
       'createdAt': createdAt.toJson(),
-      if (endedAt != null) 'endedAt': endedAt?.toJson(),
       'avatarSeed': avatarSeed,
       if (name != null) 'name': name,
       if (sessionId != null) 'sessionId': sessionId,
-      'launchUnanswered': launchUnanswered,
       if (role != null) 'role': role,
       if (roleBody != null) 'roleBody': roleBody,
       if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
@@ -651,9 +429,6 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (tokenSecret != null) 'tokenSecret': tokenSecret,
       if (projectId != null) 'projectId': projectId,
       if (autoCompact != null) 'autoCompact': autoCompact,
-      'pausing': pausing,
-      if (pausedAt != null) 'pausedAt': pausedAt?.toJson(),
-      'resuming': resuming,
       if (heldLineId != null) 'heldLineId': heldLineId,
       if (heldDequeues != null)
         'heldDequeues': heldDequeues?.toJson(valueToJson: (v) => v.toJson()),
@@ -664,31 +439,20 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (effort != null) 'effort': effort,
       if (permissionMode != null) 'permissionMode': permissionMode,
       'launchKept': launchKept,
-      'relaunching': relaunching,
       if (skillsHash != null) 'skillsHash': skillsHash,
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (answeredAt != null) 'answeredAt': answeredAt?.toJson(),
       if (answersReadTo != null) 'answersReadTo': answersReadTo?.toJson(),
       if (newsAt != null) 'newsAt': newsAt?.toJson(),
-      if (pickModel != null) 'pickModel': pickModel,
-      if (pickEffort != null) 'pickEffort': pickEffort,
-      'inPauseAll': inPauseAll,
-      if (comingIn != null) 'comingIn': comingIn?.toJson(),
       if (removedLinks != null)
         'removedLinks': removedLinks?.toJson(valueToJson: (v) => v.toJson()),
-      'freshing': freshing,
       if (freshFrom != null) 'freshFrom': freshFrom,
       if (deletedAt != null) 'deletedAt': deletedAt?.toJson(),
-      if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
       if (staged != null)
         'staged': staged?.toJson(valueToJson: (v) => v.toJson()),
       if (leftOutHash != null) 'leftOutHash': leftOutHash,
-      if (takesRole != null) 'takesRole': takesRole?.toJson(),
-      if (compactsForRole != null) 'compactsForRole': compactsForRole?.toJson(),
-      if (interruption != null) 'interruption': interruption?.toJson(),
-      if (pauseMarkBy != null) 'pauseMarkBy': pauseMarkBy,
-      'pauseMarkOwed': pauseMarkOwed,
       if (agentRecord != null) 'agentRecord': agentRecord,
+      if (columnsBefore != null) 'columnsBefore': columnsBefore,
     };
   }
 
@@ -699,21 +463,15 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (id != null) 'id': id,
       'agentKind': agentKind.toJson(),
       'cwd': cwd,
-      if (hcAddress != null) 'hcAddress': hcAddress,
       'createdAt': createdAt.toJson(),
-      if (endedAt != null) 'endedAt': endedAt?.toJson(),
       'avatarSeed': avatarSeed,
       if (name != null) 'name': name,
       if (sessionId != null) 'sessionId': sessionId,
-      'launchUnanswered': launchUnanswered,
       if (role != null) 'role': role,
       if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
       if (memberName != null) 'memberName': memberName,
       if (projectId != null) 'projectId': projectId,
       if (autoCompact != null) 'autoCompact': autoCompact,
-      'pausing': pausing,
-      if (pausedAt != null) 'pausedAt': pausedAt?.toJson(),
-      'resuming': resuming,
       if (draft != null) 'draft': draft,
       if (draftAt != null) 'draftAt': draftAt?.toJson(),
       'draftVersion': draftVersion,
@@ -721,22 +479,10 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (effort != null) 'effort': effort,
       if (permissionMode != null) 'permissionMode': permissionMode,
       'launchKept': launchKept,
-      'relaunching': relaunching,
       if (skillsHash != null) 'skillsHash': skillsHash,
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
-      if (pickModel != null) 'pickModel': pickModel,
-      if (pickEffort != null) 'pickEffort': pickEffort,
-      'inPauseAll': inPauseAll,
-      if (comingIn != null) 'comingIn': comingIn?.toJson(),
-      'freshing': freshing,
-      if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
       if (staged != null)
         'staged': staged?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
-      if (takesRole != null) 'takesRole': takesRole?.toJsonForProtocol(),
-      if (interruption != null)
-        'interruption': interruption?.toJsonForProtocol(),
-      if (pauseMarkBy != null) 'pauseMarkBy': pauseMarkBy,
-      'pauseMarkOwed': pauseMarkOwed,
     };
   }
 
@@ -770,28 +516,15 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
 
 class _Undefined {}
 
-class _UndefinedChat$takesRole extends _is.UndefinedSentinel
-    implements _ip9uheh9.TakenRole {
-  const _UndefinedChat$takesRole();
-}
-
-class _UndefinedChat$interruption extends _is.UndefinedSentinel
-    implements _ihnyul6m.Interruption {
-  const _UndefinedChat$interruption();
-}
-
 class _ChatImpl extends Chat {
   _ChatImpl({
     int? id,
     required _i36msw6e.AgentKind agentKind,
     required String cwd,
-    String? hcAddress,
     required DateTime createdAt,
-    DateTime? endedAt,
     String? avatarSeed,
     String? name,
     String? sessionId,
-    bool? launchUnanswered,
     String? role,
     String? roleBody,
     int? coordinatorChatId,
@@ -800,9 +533,6 @@ class _ChatImpl extends Chat {
     String? tokenSecret,
     int? projectId,
     bool? autoCompact,
-    bool? pausing,
-    DateTime? pausedAt,
-    bool? resuming,
     String? heldLineId,
     List<_iu7lobw4.HeldDequeue>? heldDequeues,
     String? draft,
@@ -812,40 +542,26 @@ class _ChatImpl extends Chat {
     String? effort,
     String? permissionMode,
     bool? launchKept,
-    bool? relaunching,
     String? skillsHash,
     DateTime? seenAt,
     DateTime? answeredAt,
     DateTime? answersReadTo,
     DateTime? newsAt,
-    String? pickModel,
-    String? pickEffort,
-    bool? inPauseAll,
-    _i9s76aw9.ComingIn? comingIn,
     Map<String, DateTime>? removedLinks,
-    bool? freshing,
     String? freshFrom,
     DateTime? deletedAt,
-    DateTime? archivedAt,
     List<_ib7n3y56.StagedMessage>? staged,
     String? leftOutHash,
-    _ip9uheh9.TakenRole? takesRole,
-    DateTime? compactsForRole,
-    _ihnyul6m.Interruption? interruption,
-    String? pauseMarkBy,
-    bool? pauseMarkOwed,
     String? agentRecord,
+    String? columnsBefore,
   }) : super._(
          id: id,
          agentKind: agentKind,
          cwd: cwd,
-         hcAddress: hcAddress,
          createdAt: createdAt,
-         endedAt: endedAt,
          avatarSeed: avatarSeed,
          name: name,
          sessionId: sessionId,
-         launchUnanswered: launchUnanswered,
          role: role,
          roleBody: roleBody,
          coordinatorChatId: coordinatorChatId,
@@ -854,9 +570,6 @@ class _ChatImpl extends Chat {
          tokenSecret: tokenSecret,
          projectId: projectId,
          autoCompact: autoCompact,
-         pausing: pausing,
-         pausedAt: pausedAt,
-         resuming: resuming,
          heldLineId: heldLineId,
          heldDequeues: heldDequeues,
          draft: draft,
@@ -866,29 +579,18 @@ class _ChatImpl extends Chat {
          effort: effort,
          permissionMode: permissionMode,
          launchKept: launchKept,
-         relaunching: relaunching,
          skillsHash: skillsHash,
          seenAt: seenAt,
          answeredAt: answeredAt,
          answersReadTo: answersReadTo,
          newsAt: newsAt,
-         pickModel: pickModel,
-         pickEffort: pickEffort,
-         inPauseAll: inPauseAll,
-         comingIn: comingIn,
          removedLinks: removedLinks,
-         freshing: freshing,
          freshFrom: freshFrom,
          deletedAt: deletedAt,
-         archivedAt: archivedAt,
          staged: staged,
          leftOutHash: leftOutHash,
-         takesRole: takesRole,
-         compactsForRole: compactsForRole,
-         interruption: interruption,
-         pauseMarkBy: pauseMarkBy,
-         pauseMarkOwed: pauseMarkOwed,
          agentRecord: agentRecord,
+         columnsBefore: columnsBefore,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -899,13 +601,10 @@ class _ChatImpl extends Chat {
     Object? id = _Undefined,
     _i36msw6e.AgentKind? agentKind,
     String? cwd,
-    Object? hcAddress = _Undefined,
     DateTime? createdAt,
-    DateTime? endedAt = const _is.$UndefinedDateTime(),
     String? avatarSeed,
     Object? name = _Undefined,
     Object? sessionId = _Undefined,
-    bool? launchUnanswered,
     Object? role = _Undefined,
     Object? roleBody = _Undefined,
     Object? coordinatorChatId = _Undefined,
@@ -914,9 +613,6 @@ class _ChatImpl extends Chat {
     Object? tokenSecret = _Undefined,
     Object? projectId = _Undefined,
     Object? autoCompact = _Undefined,
-    bool? pausing,
-    DateTime? pausedAt = const _is.$UndefinedDateTime(),
-    bool? resuming,
     Object? heldLineId = _Undefined,
     List<_iu7lobw4.HeldDequeue>? heldDequeues =
         const _is.$UndefinedList<_iu7lobw4.HeldDequeue>(),
@@ -927,43 +623,29 @@ class _ChatImpl extends Chat {
     Object? effort = _Undefined,
     Object? permissionMode = _Undefined,
     bool? launchKept,
-    bool? relaunching,
     Object? skillsHash = _Undefined,
     DateTime? seenAt = const _is.$UndefinedDateTime(),
     DateTime? answeredAt = const _is.$UndefinedDateTime(),
     DateTime? answersReadTo = const _is.$UndefinedDateTime(),
     DateTime? newsAt = const _is.$UndefinedDateTime(),
-    Object? pickModel = _Undefined,
-    Object? pickEffort = _Undefined,
-    bool? inPauseAll,
-    Object? comingIn = _Undefined,
     Map<String, DateTime>? removedLinks =
         const _is.$UndefinedMap<String, DateTime>(),
-    bool? freshing,
     Object? freshFrom = _Undefined,
     DateTime? deletedAt = const _is.$UndefinedDateTime(),
-    DateTime? archivedAt = const _is.$UndefinedDateTime(),
     List<_ib7n3y56.StagedMessage>? staged =
         const _is.$UndefinedList<_ib7n3y56.StagedMessage>(),
     Object? leftOutHash = _Undefined,
-    _ip9uheh9.TakenRole? takesRole = const _UndefinedChat$takesRole(),
-    DateTime? compactsForRole = const _is.$UndefinedDateTime(),
-    _ihnyul6m.Interruption? interruption = const _UndefinedChat$interruption(),
-    Object? pauseMarkBy = _Undefined,
-    bool? pauseMarkOwed,
     Object? agentRecord = _Undefined,
+    Object? columnsBefore = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
       agentKind: agentKind ?? this.agentKind,
       cwd: cwd ?? this.cwd,
-      hcAddress: hcAddress is String? ? hcAddress : this.hcAddress,
       createdAt: createdAt ?? this.createdAt,
-      endedAt: endedAt is _is.UndefinedSentinel ? this.endedAt : endedAt,
       avatarSeed: avatarSeed ?? this.avatarSeed,
       name: name is String? ? name : this.name,
       sessionId: sessionId is String? ? sessionId : this.sessionId,
-      launchUnanswered: launchUnanswered ?? this.launchUnanswered,
       role: role is String? ? role : this.role,
       roleBody: roleBody is String? ? roleBody : this.roleBody,
       coordinatorChatId: coordinatorChatId is int?
@@ -974,9 +656,6 @@ class _ChatImpl extends Chat {
       tokenSecret: tokenSecret is String? ? tokenSecret : this.tokenSecret,
       projectId: projectId is int? ? projectId : this.projectId,
       autoCompact: autoCompact is bool? ? autoCompact : this.autoCompact,
-      pausing: pausing ?? this.pausing,
-      pausedAt: pausedAt is _is.UndefinedSentinel ? this.pausedAt : pausedAt,
-      resuming: resuming ?? this.resuming,
       heldLineId: heldLineId is String? ? heldLineId : this.heldLineId,
       heldDequeues: heldDequeues is _is.UndefinedSentinel
           ? this.heldDequeues?.map((e0) => e0.copyWith()).toList()
@@ -990,7 +669,6 @@ class _ChatImpl extends Chat {
           ? permissionMode
           : this.permissionMode,
       launchKept: launchKept ?? this.launchKept,
-      relaunching: relaunching ?? this.relaunching,
       skillsHash: skillsHash is String? ? skillsHash : this.skillsHash,
       seenAt: seenAt is _is.UndefinedSentinel ? this.seenAt : seenAt,
       answeredAt: answeredAt is _is.UndefinedSentinel
@@ -1000,10 +678,6 @@ class _ChatImpl extends Chat {
           ? this.answersReadTo
           : answersReadTo,
       newsAt: newsAt is _is.UndefinedSentinel ? this.newsAt : newsAt,
-      pickModel: pickModel is String? ? pickModel : this.pickModel,
-      pickEffort: pickEffort is String? ? pickEffort : this.pickEffort,
-      inPauseAll: inPauseAll ?? this.inPauseAll,
-      comingIn: comingIn is _i9s76aw9.ComingIn? ? comingIn : this.comingIn,
       removedLinks: removedLinks is _is.UndefinedSentinel
           ? this.removedLinks?.map(
               (
@@ -1015,30 +689,18 @@ class _ChatImpl extends Chat {
               ),
             )
           : removedLinks,
-      freshing: freshing ?? this.freshing,
       freshFrom: freshFrom is String? ? freshFrom : this.freshFrom,
       deletedAt: deletedAt is _is.UndefinedSentinel
           ? this.deletedAt
           : deletedAt,
-      archivedAt: archivedAt is _is.UndefinedSentinel
-          ? this.archivedAt
-          : archivedAt,
       staged: staged is _is.UndefinedSentinel
           ? this.staged?.map((e0) => e0.copyWith()).toList()
           : staged,
       leftOutHash: leftOutHash is String? ? leftOutHash : this.leftOutHash,
-      takesRole: takesRole is _is.UndefinedSentinel
-          ? this.takesRole?.copyWith()
-          : takesRole,
-      compactsForRole: compactsForRole is _is.UndefinedSentinel
-          ? this.compactsForRole
-          : compactsForRole,
-      interruption: interruption is _is.UndefinedSentinel
-          ? this.interruption?.copyWith()
-          : interruption,
-      pauseMarkBy: pauseMarkBy is String? ? pauseMarkBy : this.pauseMarkBy,
-      pauseMarkOwed: pauseMarkOwed ?? this.pauseMarkOwed,
       agentRecord: agentRecord is String? ? agentRecord : this.agentRecord,
+      columnsBefore: columnsBefore is String?
+          ? columnsBefore
+          : this.columnsBefore,
     );
   }
 }
@@ -1058,20 +720,9 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     value,
   );
 
-  _is.ColumnValue<String, String> hcAddress(String? value) => _is.ColumnValue(
-    table.hcAddress,
-    value,
-  );
-
   _is.ColumnValue<DateTime, DateTime> createdAt(DateTime value) =>
       _is.ColumnValue(
         table.createdAt,
-        value,
-      );
-
-  _is.ColumnValue<DateTime, DateTime> endedAt(DateTime? value) =>
-      _is.ColumnValue(
-        table.endedAt,
         value,
       );
 
@@ -1087,11 +738,6 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
 
   _is.ColumnValue<String, String> sessionId(String? value) => _is.ColumnValue(
     table.sessionId,
-    value,
-  );
-
-  _is.ColumnValue<bool, bool> launchUnanswered(bool value) => _is.ColumnValue(
-    table.launchUnanswered,
     value,
   );
 
@@ -1132,22 +778,6 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
 
   _is.ColumnValue<bool, bool> autoCompact(bool? value) => _is.ColumnValue(
     table.autoCompact,
-    value,
-  );
-
-  _is.ColumnValue<bool, bool> pausing(bool value) => _is.ColumnValue(
-    table.pausing,
-    value,
-  );
-
-  _is.ColumnValue<DateTime, DateTime> pausedAt(DateTime? value) =>
-      _is.ColumnValue(
-        table.pausedAt,
-        value,
-      );
-
-  _is.ColumnValue<bool, bool> resuming(bool value) => _is.ColumnValue(
-    table.resuming,
     value,
   );
 
@@ -1199,11 +829,6 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     value,
   );
 
-  _is.ColumnValue<bool, bool> relaunching(bool value) => _is.ColumnValue(
-    table.relaunching,
-    value,
-  );
-
   _is.ColumnValue<String, String> skillsHash(String? value) => _is.ColumnValue(
     table.skillsHash,
     value,
@@ -1233,37 +858,10 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
         value,
       );
 
-  _is.ColumnValue<String, String> pickModel(String? value) => _is.ColumnValue(
-    table.pickModel,
-    value,
-  );
-
-  _is.ColumnValue<String, String> pickEffort(String? value) => _is.ColumnValue(
-    table.pickEffort,
-    value,
-  );
-
-  _is.ColumnValue<bool, bool> inPauseAll(bool value) => _is.ColumnValue(
-    table.inPauseAll,
-    value,
-  );
-
-  _is.ColumnValue<_i9s76aw9.ComingIn, _i9s76aw9.ComingIn> comingIn(
-    _i9s76aw9.ComingIn? value,
-  ) => _is.ColumnValue(
-    table.comingIn,
-    value,
-  );
-
   _is.ColumnValue<Map<String, DateTime>, Map<String, DateTime>> removedLinks(
     Map<String, DateTime>? value,
   ) => _is.ColumnValue(
     table.removedLinks,
-    value,
-  );
-
-  _is.ColumnValue<bool, bool> freshing(bool value) => _is.ColumnValue(
-    table.freshing,
     value,
   );
 
@@ -1278,12 +876,6 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
         value,
       );
 
-  _is.ColumnValue<DateTime, DateTime> archivedAt(DateTime? value) =>
-      _is.ColumnValue(
-        table.archivedAt,
-        value,
-      );
-
   _is.ColumnValue<List<_ib7n3y56.StagedMessage>, List<_ib7n3y56.StagedMessage>>
   staged(List<_ib7n3y56.StagedMessage>? value) => _is.ColumnValue(
     table.staged,
@@ -1295,40 +887,16 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     value,
   );
 
-  _is.ColumnValue<_ip9uheh9.TakenRole, _ip9uheh9.TakenRole> takesRole(
-    _ip9uheh9.TakenRole? value,
-  ) => _is.ColumnValue(
-    table.takesRole,
-    value,
-  );
-
-  _is.ColumnValue<DateTime, DateTime> compactsForRole(DateTime? value) =>
-      _is.ColumnValue(
-        table.compactsForRole,
-        value,
-      );
-
-  _is.ColumnValue<_ihnyul6m.Interruption, _ihnyul6m.Interruption> interruption(
-    _ihnyul6m.Interruption? value,
-  ) => _is.ColumnValue(
-    table.interruption,
-    value,
-  );
-
-  _is.ColumnValue<String, String> pauseMarkBy(String? value) => _is.ColumnValue(
-    table.pauseMarkBy,
-    value,
-  );
-
-  _is.ColumnValue<bool, bool> pauseMarkOwed(bool value) => _is.ColumnValue(
-    table.pauseMarkOwed,
-    value,
-  );
-
   _is.ColumnValue<String, String> agentRecord(String? value) => _is.ColumnValue(
     table.agentRecord,
     value,
   );
+
+  _is.ColumnValue<String, String> columnsBefore(String? value) =>
+      _is.ColumnValue(
+        table.columnsBefore,
+        value,
+      );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -1343,16 +911,8 @@ class ChatTable extends _is.Table<int?> {
       'cwd',
       this,
     );
-    hcAddress = _is.ColumnString(
-      'hcAddress',
-      this,
-    );
     createdAt = _is.ColumnDateTime(
       'createdAt',
-      this,
-    );
-    endedAt = _is.ColumnDateTime(
-      'endedAt',
       this,
     );
     avatarSeed = _is.ColumnString(
@@ -1367,11 +927,6 @@ class ChatTable extends _is.Table<int?> {
     sessionId = _is.ColumnString(
       'sessionId',
       this,
-    );
-    launchUnanswered = _is.ColumnBool(
-      'launchUnanswered',
-      this,
-      hasDefault: true,
     );
     role = _is.ColumnString(
       'role',
@@ -1404,20 +959,6 @@ class ChatTable extends _is.Table<int?> {
     autoCompact = _is.ColumnBool(
       'autoCompact',
       this,
-    );
-    pausing = _is.ColumnBool(
-      'pausing',
-      this,
-      hasDefault: true,
-    );
-    pausedAt = _is.ColumnDateTime(
-      'pausedAt',
-      this,
-    );
-    resuming = _is.ColumnBool(
-      'resuming',
-      this,
-      hasDefault: true,
     );
     heldLineId = _is.ColumnString(
       'heldLineId',
@@ -1457,11 +998,6 @@ class ChatTable extends _is.Table<int?> {
       this,
       hasDefault: true,
     );
-    relaunching = _is.ColumnBool(
-      'relaunching',
-      this,
-      hasDefault: true,
-    );
     skillsHash = _is.ColumnString(
       'skillsHash',
       this,
@@ -1482,32 +1018,9 @@ class ChatTable extends _is.Table<int?> {
       'newsAt',
       this,
     );
-    pickModel = _is.ColumnString(
-      'pickModel',
-      this,
-    );
-    pickEffort = _is.ColumnString(
-      'pickEffort',
-      this,
-    );
-    inPauseAll = _is.ColumnBool(
-      'inPauseAll',
-      this,
-      hasDefault: true,
-    );
-    comingIn = _is.ColumnEnum(
-      'comingIn',
-      this,
-      _is.EnumSerialization.byName,
-    );
     removedLinks = _is.ColumnSerializable<Map<String, DateTime>>(
       'removedLinks',
       this,
-    );
-    freshing = _is.ColumnBool(
-      'freshing',
-      this,
-      hasDefault: true,
     );
     freshFrom = _is.ColumnString(
       'freshFrom',
@@ -1515,10 +1028,6 @@ class ChatTable extends _is.Table<int?> {
     );
     deletedAt = _is.ColumnDateTime(
       'deletedAt',
-      this,
-    );
-    archivedAt = _is.ColumnDateTime(
-      'archivedAt',
       this,
     );
     staged = _is.ColumnSerializable<List<_ib7n3y56.StagedMessage>>(
@@ -1529,29 +1038,12 @@ class ChatTable extends _is.Table<int?> {
       'leftOutHash',
       this,
     );
-    takesRole = _is.ColumnSerializable<_ip9uheh9.TakenRole>(
-      'takesRole',
-      this,
-    );
-    compactsForRole = _is.ColumnDateTime(
-      'compactsForRole',
-      this,
-    );
-    interruption = _is.ColumnSerializable<_ihnyul6m.Interruption>(
-      'interruption',
-      this,
-    );
-    pauseMarkBy = _is.ColumnString(
-      'pauseMarkBy',
-      this,
-    );
-    pauseMarkOwed = _is.ColumnBool(
-      'pauseMarkOwed',
-      this,
-      hasDefault: true,
-    );
     agentRecord = _is.ColumnString(
       'agentRecord',
+      this,
+    );
+    columnsBefore = _is.ColumnString(
+      'columnsBefore',
       this,
     );
   }
@@ -1562,13 +1054,7 @@ class ChatTable extends _is.Table<int?> {
 
   late final _is.ColumnString cwd;
 
-  /// The hc address of its agent's terminal, once launched.
-  late final _is.ColumnString hcAddress;
-
   late final _is.ColumnDateTime createdAt;
-
-  /// When its agent's terminal ended: finished, or gone from hc.
-  late final _is.ColumnDateTime endedAt;
 
   /// The seed its avatar is drawn from (SPEC §6; shell.md, Avatars): the
   /// app's, or one the server drew at launch. A chat from before seeds were
@@ -1589,15 +1075,8 @@ class ChatTable extends _is.Table<int?> {
   /// run.
   late final _is.ColumnString sessionId;
 
-  /// Whether hc has yet to answer the launch of the agent that brings
-  /// [sessionId] in (SPEC §8.5): set before `terminal.run`, and cleared by
-  /// hc's answer or by its terminal joining the chat. While it is set the
-  /// chat holds the session, whatever its end and across restarts, since
-  /// hc may still run it.
-  late final _is.ColumnBool launchUnanswered;
-
   /// The role its agent runs in (SPEC §19), or null for none: the one it
-  /// started in, or took since ([takesRole], S133).
+  /// started in, or took since (its record's pending role, S133).
   late final _is.ColumnString role;
 
   /// The role's body its agent gets as its own instructions at every launch
@@ -1630,20 +1109,6 @@ class ChatTable extends _is.Table<int?> {
   /// Whether the idle rule compacts its agent (SPEC §22, chats.setAutoCompact);
   /// null for the agent's default, on for Claude and off for Codex.
   late final _is.ColumnBool autoCompact;
-
-  /// Whether its agent is pausing (SPEC §21): set, with [sessionId], before
-  /// its terminal is killed, so a restart finds it paused, never ended.
-  late final _is.ColumnBool pausing;
-
-  /// When its agent paused (SPEC §21): its terminal gone, its session kept
-  /// in [sessionId] to resume. Cleared once the resumed agent joins it.
-  late final _is.ColumnDateTime pausedAt;
-
-  /// Whether its agent's resume is under way (SPEC §21, Resume runs once):
-  /// set before `terminal.run`, cleared when a terminal joins the chat.
-  /// While it stands, a second resume, or the server or its connection
-  /// coming back, replays it as a bring-in does (§8.5).
-  late final _is.ColumnBool resuming;
 
   /// The id of the transcript line that last let one of its held messages
   /// go (SPEC §21): each line lets one go, in the order they were typed, so
@@ -1691,13 +1156,6 @@ class ChatTable extends _is.Table<int?> {
   /// them, at its resume.
   late final _is.ColumnBool launchKept;
 
-  /// Whether its agent is being relaunched under the launch as it is now
-  /// (SPEC §8.6): set, with [pausing], before its agent ends, and cleared
-  /// only once its agent is back, so a restart or an hc that refuses or
-  /// loses the resume resumes it at the next start or when hc is back,
-  /// never leaving it paused. Its end records no pause.
-  late final _is.ColumnBool relaunching;
-
   /// A Codex chat's: the hash of the skills' text its session holds (S45;
   /// CodexSkills.hashOf), set at a fresh launch, which gives them in its
   /// developer instructions, and once hc takes them typed in. A session
@@ -1727,43 +1185,10 @@ class ChatTable extends _is.Table<int?> {
   /// [answeredAt], else [createdAt], until its first news.
   late final _is.ColumnDateTime newsAt;
 
-  /// What you picked for its agent to run on (S85; picker.md, p9 D): the
-  /// model's id as its agent takes it (`claude-opus-5-5`, `gpt-6.1-terra`),
-  /// and the effort. It waits for the agent's idle moment, where the server
-  /// types it into the session, compacted first, or for its resume, whose
-  /// command takes it; then it goes, and [model] and [effort] say what the
-  /// session runs. Null for none.
-  late final _is.ColumnString pickModel;
-
-  late final _is.ColumnString pickEffort;
-
-  /// Whether Pause all holds it (SPEC §21; shell.md, A handbrake): set as
-  /// Pause all starts, for each chat whose agent runs then, and kept while
-  /// it pauses and once it's paused; cleared as Resume all or Cancel is
-  /// pulled, for every chat it holds at once (S161, rule B), and once its
-  /// agent is back by its own Resume or your message. A restart pauses
-  /// each live agent whose chat it holds while its Pause all's step is
-  /// owed ([pauseMarkOwed]). Another agent's message to it waits and wakes
-  /// nobody.
-  late final _is.ColumnBool inPauseAll;
-
-  /// How its session, brought in, is coming (S100; SPEC §8.5): it waits
-  /// where it runs, its agent stopped there once idle or once its turn
-  /// ends, a Codex thread until no other process holds it, a member
-  /// until its coordinator's agent is in; cleared once its agent is in,
-  /// or when it didn't come in. A restart takes each wait up again.
-  late final _is.ColumnEnum<_i9s76aw9.ComingIn> comingIn;
-
   /// The links you removed from its Pages (S103; live.md, The chat's
   /// Pages), each by its address (ChatLink.url) with when: kept off them
   /// until it goes by again after that.
   late final _is.ColumnSerializable<Map<String, DateTime>> removedLinks;
-
-  /// Whether Start fresh runs for it (S101; agents.md, Start fresh): set
-  /// as it starts, its agent marked relaunching and ended if it runs, and
-  /// cleared once the new session's agent is in, which then starts from
-  /// its role's instructions alone. A restart takes it up again.
-  late final _is.ColumnBool freshing;
 
   /// The session its latest Start fresh left (S101), which Undo resumes:
   /// kept until the next Start fresh, or Undo; null for none.
@@ -1775,12 +1200,6 @@ class ChatTable extends _is.Table<int?> {
   /// images folder theirs keep. The server reads no row deleted; null for
   /// every other.
   late final _is.ColumnDateTime deletedAt;
-
-  /// When you archived it (S101; agents.md, Archived chats): its agent
-  /// paused as Pause pauses it, a coordinator's members with it, and the
-  /// chat at the list's foot; null once reopened, and for every other
-  /// chat.
-  late final _is.ColumnDateTime archivedAt;
 
   /// The messages you staged in it (S118), the newest first, each set
   /// aside from its composer until you bring it back or discard it; null
@@ -1796,64 +1215,30 @@ class ChatTable extends _is.Table<int?> {
   /// migration adds its column.
   late final _is.ColumnString leftOutHash;
 
-  /// The role it takes at its agent's next launch (S133), given after the
-  /// chat was made: a running agent relaunches for it at its next idle
-  /// moment, a paused one takes it as it resumes. Cleared once that
-  /// launch is in, [role] naming it from then; null for none waiting. A
-  /// restart takes it up again. Last but one, as a migration adds its
-  /// column.
-  late final _is.ColumnSerializable<_ip9uheh9.TakenRole> takesRole;
-
-  /// When a Codex launch that took a role it was given (S133) came in
-  /// without the role's instructions, which a resumed Codex session takes
-  /// only from its next compaction: what comes for its agent waits until
-  /// that compaction went in (Relaunches), across a restart too. Null for
-  /// none owed: a Claude's, a fresh start's, or once it went in. Last but
-  /// three, as a migration adds its column.
-  late final _is.ColumnDateTime compactsForRole;
-
-  /// Its agent's turn that ended short on a cause Ruddr resumes (S146;
-  /// AutoResume): written as it ends, as each resume goes in and as Ruddr
-  /// plans the next, and cleared once a later turn gets through, or the
-  /// chat is paused, archived or ended. A restart takes it up again. Null
-  /// for none. Last but two, as a migration adds its column.
-  late final _is.ColumnSerializable<_ihnyul6m.Interruption> interruption;
-
-  /// The operation that owns its pause mark (S161, rule B), as
-  /// `<kind>:<id>`, the kind `pause-all`, `resume-all`, `pause` or
-  /// `resume`: the latest Pause all or Resume all that set or cleared
-  /// [inPauseAll], or the latest pause or resume of this chat alone.
-  /// Each step of an operation acts only while it owns the mark. Null
-  /// before any. Last but two, as a migration adds its column.
-  late final _is.ColumnString pauseMarkBy;
-
-  /// Whether [pauseMarkBy]'s step for this chat is still owed: from the
-  /// operation taking the mark until the chat is paused, or resumed with
-  /// its terminal adopted or replayed, or its step called off or failed
-  /// for good. A restart takes each owed step up again, and only those.
-  /// Last but one, as a migration adds its column.
-  late final _is.ColumnBool pauseMarkOwed;
-
-  /// Its agent's record (S156, S167; AgentMachine), as JSON: the records
-  /// its state's columns give ([AgentMachine.recordOf]), whose projection
-  /// ([AgentMachine.rowOf]) they are. Written with them, in the same row
-  /// write, by every write of them (AgentRows); null only for a row
-  /// deleted, or from before it until the server's start fills it. Last,
-  /// as a migration adds its column.
+  /// Its agent's record (S156, S167; AgentMachine), as JSON: its state,
+  /// which every move of it writes (AgentRows), and which readers read
+  /// through its projection ([AgentMachine.rowOf]) since its state's own
+  /// columns went (S170). Null only for a row deleted, or one from before
+  /// it, which the server's start gives its record. Last, as a migration
+  /// adds its column.
   late final _is.ColumnString agentRecord;
+
+  /// Its state columns as they stood when S170's migration dropped them
+  /// ([ChatColumnsBefore], as JSON): the server's start makes its record
+  /// from them, as S167's did, for a row with none, as a backup from
+  /// before its record, or one behind them, then lets them go. Null for
+  /// every row since, and once a record is stored.
+  late final _is.ColumnString columnsBefore;
 
   @override
   List<_is.Column> get columns => [
     id,
     agentKind,
     cwd,
-    hcAddress,
     createdAt,
-    endedAt,
     avatarSeed,
     name,
     sessionId,
-    launchUnanswered,
     role,
     roleBody,
     coordinatorChatId,
@@ -1862,9 +1247,6 @@ class ChatTable extends _is.Table<int?> {
     tokenSecret,
     projectId,
     autoCompact,
-    pausing,
-    pausedAt,
-    resuming,
     heldLineId,
     heldDequeues,
     draft,
@@ -1874,29 +1256,18 @@ class ChatTable extends _is.Table<int?> {
     effort,
     permissionMode,
     launchKept,
-    relaunching,
     skillsHash,
     seenAt,
     answeredAt,
     answersReadTo,
     newsAt,
-    pickModel,
-    pickEffort,
-    inPauseAll,
-    comingIn,
     removedLinks,
-    freshing,
     freshFrom,
     deletedAt,
-    archivedAt,
     staged,
     leftOutHash,
-    takesRole,
-    compactsForRole,
-    interruption,
-    pauseMarkBy,
-    pauseMarkOwed,
     agentRecord,
+    columnsBefore,
   ];
 }
 

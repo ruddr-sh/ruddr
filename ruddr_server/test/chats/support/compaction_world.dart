@@ -88,6 +88,7 @@ final class CompactionWorld {
       gateway: gateway,
       withSession: withSession,
       chatOf: agents.chat,
+      addressOf: agents.addressOf,
       compactionCause: log.causeAt,
     );
     final list = ChatList(

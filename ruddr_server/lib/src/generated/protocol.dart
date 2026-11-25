@@ -62,6 +62,7 @@ import 'agents/approval_request.dart' as _ivp3ei8d;
 import 'agents/bring_in_outcome.dart' as _ixn6xgka;
 import 'agents/bring_in_result.dart' as _i1cj2i24;
 import 'agents/bring_in_start.dart' as _iperzs8b;
+import 'agents/chat_columns_before.dart' as _it0ouhcs;
 import 'agents/chat_fresh.dart' as _iuz2xkt3;
 import 'agents/chat_pause.dart' as _iz0ttvim;
 import 'agents/chat_pick.dart' as _iz6dwt1j;
@@ -302,6 +303,7 @@ export 'agents/approval_request.dart';
 export 'agents/bring_in_outcome.dart';
 export 'agents/bring_in_result.dart';
 export 'agents/bring_in_start.dart';
+export 'agents/chat_columns_before.dart';
 export 'agents/chat_fresh.dart';
 export 'agents/chat_pause.dart';
 export 'agents/chat_pick.dart';
@@ -556,6 +558,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ixn6xgka.BringInOutcome>,
           _is.getType<_i1cj2i24.BringInResult>,
           _is.getType<_iperzs8b.BringInStart>,
+          _is.getType<_it0ouhcs.ChatColumnsBefore>,
           _is.getType<_iuz2xkt3.ChatFresh>,
           _is.getType<_iz0ttvim.ChatPause>,
           _is.getType<_iz6dwt1j.ChatPick>,
@@ -796,6 +799,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ixn6xgka.BringInOutcome?>,
           _is.getType<_i1cj2i24.BringInResult?>,
           _is.getType<_iperzs8b.BringInStart?>,
+          _is.getType<_it0ouhcs.ChatColumnsBefore?>,
           _is.getType<_iuz2xkt3.ChatFresh?>,
           _is.getType<_iz0ttvim.ChatPause?>,
           _is.getType<_iz6dwt1j.ChatPick?>,
@@ -1161,6 +1165,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'BringInOutcome',
           'BringInResult',
           'BringInStart',
+          'ChatColumnsBefore',
           'ChatFresh',
           'ChatPause',
           'ChatPick',
@@ -1711,22 +1716,10 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'String',
         ),
         _isp.ColumnDefinition(
-          name: 'hcAddress',
-          columnType: _isp.ColumnType.text,
-          isNullable: true,
-          dartType: 'String?',
-        ),
-        _isp.ColumnDefinition(
           name: 'createdAt',
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: false,
           dartType: 'DateTime',
-        ),
-        _isp.ColumnDefinition(
-          name: 'endedAt',
-          columnType: _isp.ColumnType.timestampWithoutTimeZone,
-          isNullable: true,
-          dartType: 'DateTime?',
         ),
         _isp.ColumnDefinition(
           name: 'avatarSeed',
@@ -1746,13 +1739,6 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.text,
           isNullable: true,
           dartType: 'String?',
-        ),
-        _isp.ColumnDefinition(
-          name: 'launchUnanswered',
-          columnType: _isp.ColumnType.boolean,
-          isNullable: false,
-          dartType: 'bool',
-          columnDefault: 'false',
         ),
         _isp.ColumnDefinition(
           name: 'role',
@@ -1801,26 +1787,6 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.boolean,
           isNullable: true,
           dartType: 'bool?',
-        ),
-        _isp.ColumnDefinition(
-          name: 'pausing',
-          columnType: _isp.ColumnType.boolean,
-          isNullable: false,
-          dartType: 'bool',
-          columnDefault: 'false',
-        ),
-        _isp.ColumnDefinition(
-          name: 'pausedAt',
-          columnType: _isp.ColumnType.timestampWithoutTimeZone,
-          isNullable: true,
-          dartType: 'DateTime?',
-        ),
-        _isp.ColumnDefinition(
-          name: 'resuming',
-          columnType: _isp.ColumnType.boolean,
-          isNullable: false,
-          dartType: 'bool',
-          columnDefault: 'false',
         ),
         _isp.ColumnDefinition(
           name: 'heldLineId',
@@ -1879,13 +1845,6 @@ class Protocol extends _is.DatabaseSerializationManager
           columnDefault: 'false',
         ),
         _isp.ColumnDefinition(
-          name: 'relaunching',
-          columnType: _isp.ColumnType.boolean,
-          isNullable: false,
-          dartType: 'bool',
-          columnDefault: 'false',
-        ),
-        _isp.ColumnDefinition(
           name: 'skillsHash',
           columnType: _isp.ColumnType.text,
           isNullable: true,
@@ -1916,42 +1875,10 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'DateTime?',
         ),
         _isp.ColumnDefinition(
-          name: 'pickModel',
-          columnType: _isp.ColumnType.text,
-          isNullable: true,
-          dartType: 'String?',
-        ),
-        _isp.ColumnDefinition(
-          name: 'pickEffort',
-          columnType: _isp.ColumnType.text,
-          isNullable: true,
-          dartType: 'String?',
-        ),
-        _isp.ColumnDefinition(
-          name: 'inPauseAll',
-          columnType: _isp.ColumnType.boolean,
-          isNullable: false,
-          dartType: 'bool',
-          columnDefault: 'false',
-        ),
-        _isp.ColumnDefinition(
-          name: 'comingIn',
-          columnType: _isp.ColumnType.text,
-          isNullable: true,
-          dartType: 'protocol:ComingIn?',
-        ),
-        _isp.ColumnDefinition(
           name: 'removedLinks',
           columnType: _isp.ColumnType.json,
           isNullable: true,
           dartType: 'Map<String,DateTime>?',
-        ),
-        _isp.ColumnDefinition(
-          name: 'freshing',
-          columnType: _isp.ColumnType.boolean,
-          isNullable: false,
-          dartType: 'bool',
-          columnDefault: 'false',
         ),
         _isp.ColumnDefinition(
           name: 'freshFrom',
@@ -1961,12 +1888,6 @@ class Protocol extends _is.DatabaseSerializationManager
         ),
         _isp.ColumnDefinition(
           name: 'deletedAt',
-          columnType: _isp.ColumnType.timestampWithoutTimeZone,
-          isNullable: true,
-          dartType: 'DateTime?',
-        ),
-        _isp.ColumnDefinition(
-          name: 'archivedAt',
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: true,
           dartType: 'DateTime?',
@@ -1984,38 +1905,13 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'String?',
         ),
         _isp.ColumnDefinition(
-          name: 'takesRole',
-          columnType: _isp.ColumnType.json,
-          isNullable: true,
-          dartType: 'protocol:TakenRole?',
-        ),
-        _isp.ColumnDefinition(
-          name: 'compactsForRole',
-          columnType: _isp.ColumnType.timestampWithoutTimeZone,
-          isNullable: true,
-          dartType: 'DateTime?',
-        ),
-        _isp.ColumnDefinition(
-          name: 'interruption',
-          columnType: _isp.ColumnType.json,
-          isNullable: true,
-          dartType: 'protocol:Interruption?',
-        ),
-        _isp.ColumnDefinition(
-          name: 'pauseMarkBy',
+          name: 'agentRecord',
           columnType: _isp.ColumnType.text,
           isNullable: true,
           dartType: 'String?',
         ),
         _isp.ColumnDefinition(
-          name: 'pauseMarkOwed',
-          columnType: _isp.ColumnType.boolean,
-          isNullable: false,
-          dartType: 'bool',
-          columnDefault: 'false',
-        ),
-        _isp.ColumnDefinition(
-          name: 'agentRecord',
+          name: 'columnsBefore',
           columnType: _isp.ColumnType.text,
           isNullable: true,
           dartType: 'String?',
@@ -4947,6 +4843,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iperzs8b.BringInStart) {
       return _iperzs8b.BringInStart.fromJson(data) as T;
     }
+    if (t == _it0ouhcs.ChatColumnsBefore) {
+      return _it0ouhcs.ChatColumnsBefore.fromJson(data) as T;
+    }
     if (t == _iuz2xkt3.ChatFresh) {
       return _iuz2xkt3.ChatFresh.fromJson(data) as T;
     }
@@ -5672,6 +5571,10 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_iperzs8b.BringInStart?>()) {
       return (data != null ? _iperzs8b.BringInStart.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_it0ouhcs.ChatColumnsBefore?>()) {
+      return (data != null ? _it0ouhcs.ChatColumnsBefore.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_iuz2xkt3.ChatFresh?>()) {
       return (data != null ? _iuz2xkt3.ChatFresh.fromJson(data) : null) as T;
@@ -7258,6 +7161,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _ixn6xgka.BringInOutcome => 'BringInOutcome',
       _i1cj2i24.BringInResult => 'BringInResult',
       _iperzs8b.BringInStart => 'BringInStart',
+      _it0ouhcs.ChatColumnsBefore => 'ChatColumnsBefore',
       _iuz2xkt3.ChatFresh => 'ChatFresh',
       _iz0ttvim.ChatPause => 'ChatPause',
       _iz6dwt1j.ChatPick => 'ChatPick',
@@ -7526,6 +7430,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'BringInResult';
       case _iperzs8b.BringInStart():
         return 'BringInStart';
+      case _it0ouhcs.ChatColumnsBefore():
+        return 'ChatColumnsBefore';
       case _iuz2xkt3.ChatFresh():
         return 'ChatFresh';
       case _iz0ttvim.ChatPause():
@@ -8033,6 +7939,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'BringInStart') {
       return deserialize<_iperzs8b.BringInStart>(data['data']);
+    }
+    if (dataClassName == 'ChatColumnsBefore') {
+      return deserialize<_it0ouhcs.ChatColumnsBefore>(data['data']);
     }
     if (dataClassName == 'ChatFresh') {
       return deserialize<_iuz2xkt3.ChatFresh>(data['data']);

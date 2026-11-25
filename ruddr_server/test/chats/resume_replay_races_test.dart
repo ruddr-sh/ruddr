@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
@@ -8,6 +9,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import 'support/pause_world.dart';
 
 void main() {
@@ -139,7 +141,7 @@ void main() {
           'when a resync loses that terminal and hc goes away before the write lands,',
           () {
             late Chat stored;
-            late Chat shown;
+            late AgentColumns shown;
 
             setUpAll(() async {
               world.terminals.records.remove(resumed);
@@ -161,11 +163,11 @@ void main() {
                 builder.build(),
                 paused.chatId,
               ))!;
-              shown = world.chatOf(paused.chatId);
+              shown = world.stateOf(paused.chatId);
             });
 
             test('then the stored chat remembers the observed end.', () {
-              expect(stored.endedAt, isNotNull);
+              expect(stored.agentState.endedAt, isNotNull);
             });
 
             test('then readers see that end while hc is unavailable.', () {

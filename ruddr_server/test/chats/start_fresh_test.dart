@@ -1,11 +1,13 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/team/fresh_lines.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/pause_world.dart';
@@ -101,7 +103,11 @@ void main() {
             'then its chat keeps session s101-a for Undo, and its mark is gone.',
             () {
               expect(
-                [row.freshFrom, row.freshing, row.relaunching],
+                [
+                  row.freshFrom,
+                  row.agentState.freshing,
+                  row.agentState.relaunching,
+                ],
                 ['s101-a', false, false],
               );
             },
@@ -364,7 +370,7 @@ void main() {
             state: 'idle',
           );
           await world.agents.stop(old.id);
-          await until(() => world.chatOf(old.chatId).endedAt != null);
+          await until(() => world.stateOf(old.chatId).endedAt != null);
         });
 
         group('when it is started fresh,', () {
@@ -418,11 +424,13 @@ void main() {
         late AgentView fresh;
         late List<String> run;
         late Chat row;
+        late AgentColumns state;
 
         setUpAll(() async {
           fresh = await world.agents.startFresh(paused.chatId);
           run = world.runsOf(paused.chatId).last;
           row = world.chatOf(paused.chatId);
+          state = world.stateOf(paused.chatId);
         });
 
         test('then a new agent runs in its chat, on a new session.', () {
@@ -436,7 +444,7 @@ void main() {
           'then it is paused no more, and keeps s101-paused for Undo.',
           () {
             expect(
-              [row.pausedAt, row.freshFrom],
+              [state.pausedAt, row.freshFrom],
               [null, 's101-paused'],
             );
           },

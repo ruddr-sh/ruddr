@@ -473,7 +473,7 @@ void contract(Kit kit) {
             await session.world.pauses.pause(session.agent.chatId);
             await until(
               () =>
-                  session.world.agents.chat(session.agent.chatId)?.pausedAt !=
+                  session.world.agents.rowOf(session.agent.chatId)?.pausedAt !=
                   null,
               what: 'its chat to be paused',
             );

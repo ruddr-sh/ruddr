@@ -3,6 +3,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import '../team/support/team_support.dart';
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
@@ -40,7 +41,7 @@ void main() {
                 await until(
                   () =>
                       after.resumedAgentOf(old) != null &&
-                      after.chatOf(old.chatId).hcAddress ==
+                      after.stateOf(old.chatId).hcAddress ==
                           after.resumedAgentOf(old)!.id,
                 );
               }
@@ -78,9 +79,9 @@ void main() {
                 () {
                   expect(
                     [
-                      stored.endedAt,
-                      after.chatOf(old.chatId).endedAt,
-                      stored.hcAddress,
+                      stored.agentState.endedAt,
+                      after.stateOf(old.chatId).endedAt,
+                      stored.agentState.hcAddress,
                     ],
                     [null, null, resumed.id],
                   );

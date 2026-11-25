@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -10,6 +11,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/agent_state.dart';
 import 'agent_service_test.dart' show startedService, hooks, eventually;
 import 'support/fake_terminals.dart';
 
@@ -99,12 +101,16 @@ void main() {
         addTearDown(core.stop);
         ended = await Chat.db.insertRow(
           sessionBuilder.build(),
-          Chat(
-            agentKind: AgentKind.claude,
-            cwd: '/work/demo',
-            hcAddress: 't77',
-            createdAt: endedAt.subtract(const Duration(hours: 1)),
-            endedAt: endedAt,
+          withState(
+            Chat(
+              agentKind: AgentKind.claude,
+              cwd: '/work/demo',
+              createdAt: endedAt.subtract(const Duration(hours: 1)),
+            ),
+            AgentColumns(
+              hcAddress: 't77',
+              endedAt: endedAt,
+            ),
           ),
         );
       });
@@ -124,8 +130,8 @@ void main() {
             ended.id!,
           );
 
-          expect(after!.endedAt, endedAt);
-          expect(after.hcAddress, 't77');
+          expect(after!.agentState.endedAt, endedAt);
+          expect(after.agentState.hcAddress, 't77');
         },
       );
     });
@@ -206,11 +212,11 @@ void main() {
             final launched = await pending.timeout(hangAfter);
             final chat = await eventually(
               () => Chat.db.findById(sessionBuilder.build(), launched.chatId),
-              (chat) => chat?.endedAt != null,
+              (chat) => chat?.agentState.endedAt != null,
             );
 
-            expect(chat!.hcAddress, launched.id);
-            expect(chat.endedAt, isNotNull);
+            expect(chat!.agentState.hcAddress, launched.id);
+            expect(chat.agentState.endedAt, isNotNull);
           },
         );
       },

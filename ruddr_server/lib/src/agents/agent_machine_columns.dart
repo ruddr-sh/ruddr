@@ -1,10 +1,10 @@
 part of 'agent_machine.dart';
 
-/// The columns a chat's row holds its agent's state in (S167), as today's
-/// writers write them: [AgentMachine.recordOf] gives the record they make,
-/// and [AgentMachine.rowOf] gives them back from it, its projection. Its
-/// session's id, its pause marks (S161) and its deletion stay the row's
-/// own.
+/// The columns a chat's row held its agent's state in (S167), as its
+/// writers wrote them before its record: [AgentMachine.rowOf] gives them
+/// from the record, its projection, which readers read since the columns
+/// went (S170), and [AgentMachine.recordOf] the record they make. Its
+/// session's id and its deletion stay the row's own.
 final class AgentColumns {
   const AgentColumns({
     this.hcAddress,
@@ -73,7 +73,7 @@ final class AgentColumns {
   String toString() => jsonEncode(toJson());
 }
 
-/// The record a row's columns make, and the columns a record gives (S167).
+/// The record a row's columns made, and the columns a record gives (S167).
 abstract final class _Columns {
   /// The record [c] makes, as the migration reads each combination of them
   /// that today's writers reach (`s156-stages-ask2.md`, "The migration, by
