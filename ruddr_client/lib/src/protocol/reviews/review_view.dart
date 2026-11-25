@@ -15,6 +15,7 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../reviews/review_commit.dart' as _iahb1qze;
 import '../reviews/review_file.dart' as _im9tu9vl;
 import '../reviews/review_folder_view.dart' as _irpfd8bc;
+import '../reviews/review_push_view.dart' as _i4sgusbj;
 import '../reviews/review_source.dart' as _ip9be2jv;
 import '../reviews/review_unit_view.dart' as _ipug0z23;
 
@@ -37,6 +38,7 @@ abstract class ReviewView
     this.units,
     required this.files,
     required this.commits,
+    this.pushes,
     this.path,
     this.wslDistro,
   });
@@ -54,6 +56,7 @@ abstract class ReviewView
     List<_ipug0z23.ReviewUnitView>? units,
     required List<_im9tu9vl.ReviewFile> files,
     required List<_iahb1qze.ReviewCommit> commits,
+    List<_i4sgusbj.ReviewPushView>? pushes,
     String? path,
     String? wslDistro,
   }) = _ReviewViewImpl;
@@ -86,6 +89,11 @@ abstract class ReviewView
       commits: _iiuo4gst.Protocol().deserialize<List<_iahb1qze.ReviewCommit>>(
         jsonSerialization['commits'],
       ),
+      pushes: jsonSerialization['pushes'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_i4sgusbj.ReviewPushView>>(
+              jsonSerialization['pushes'],
+            ),
       path: jsonSerialization['path'] as String?,
       wslDistro: jsonSerialization['wslDistro'] as String?,
     );
@@ -134,6 +142,12 @@ abstract class ReviewView
   /// Its commits, oldest first.
   List<_iahb1qze.ReviewCommit> commits;
 
+  /// The force pushes its folders took (S200; review.md, Round 4,
+  /// Commits), oldest first: each head that moved to a commit that
+  /// doesn't hold the one before, with the commits it replaced, as
+  /// History draws them. Null from a server before S200.
+  List<_i4sgusbj.ReviewPushView>? pushes;
+
   /// Where its code lives on disk (S184), for Open in VS Code: the full
   /// path its files' paths run from, a chat's or a team's folder, the one
   /// it started in, or a PR's worktree at its head. Null when that folder
@@ -163,6 +177,8 @@ abstract class ReviewView
         const _isc.$UndefinedList<_ipug0z23.ReviewUnitView>(),
     List<_im9tu9vl.ReviewFile>? files,
     List<_iahb1qze.ReviewCommit>? commits,
+    List<_i4sgusbj.ReviewPushView>? pushes =
+        const _isc.$UndefinedList<_i4sgusbj.ReviewPushView>(),
     String? path,
     String? wslDistro,
   });
@@ -183,6 +199,8 @@ abstract class ReviewView
       if (units != null) 'units': units?.toJson(valueToJson: (v) => v.toJson()),
       'files': files.toJson(valueToJson: (v) => v.toJson()),
       'commits': commits.toJson(valueToJson: (v) => v.toJson()),
+      if (pushes != null)
+        'pushes': pushes?.toJson(valueToJson: (v) => v.toJson()),
       if (path != null) 'path': path,
       if (wslDistro != null) 'wslDistro': wslDistro,
     };
@@ -206,6 +224,8 @@ abstract class ReviewView
         'units': units?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'files': files.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'commits': commits.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (pushes != null)
+        'pushes': pushes?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (path != null) 'path': path,
       if (wslDistro != null) 'wslDistro': wslDistro,
     };
@@ -233,6 +253,7 @@ class _ReviewViewImpl extends ReviewView {
     List<_ipug0z23.ReviewUnitView>? units,
     required List<_im9tu9vl.ReviewFile> files,
     required List<_iahb1qze.ReviewCommit> commits,
+    List<_i4sgusbj.ReviewPushView>? pushes,
     String? path,
     String? wslDistro,
   }) : super._(
@@ -248,6 +269,7 @@ class _ReviewViewImpl extends ReviewView {
          units: units,
          files: files,
          commits: commits,
+         pushes: pushes,
          path: path,
          wslDistro: wslDistro,
        );
@@ -271,6 +293,8 @@ class _ReviewViewImpl extends ReviewView {
         const _isc.$UndefinedList<_ipug0z23.ReviewUnitView>(),
     List<_im9tu9vl.ReviewFile>? files,
     List<_iahb1qze.ReviewCommit>? commits,
+    List<_i4sgusbj.ReviewPushView>? pushes =
+        const _isc.$UndefinedList<_i4sgusbj.ReviewPushView>(),
     Object? path = _Undefined,
     Object? wslDistro = _Undefined,
   }) {
@@ -291,6 +315,9 @@ class _ReviewViewImpl extends ReviewView {
           : units,
       files: files ?? this.files.map((e0) => e0.copyWith()).toList(),
       commits: commits ?? this.commits.map((e0) => e0.copyWith()).toList(),
+      pushes: pushes is _isc.UndefinedSentinel
+          ? this.pushes?.map((e0) => e0.copyWith()).toList()
+          : pushes,
       path: path is String? ? path : this.path,
       wslDistro: wslDistro is String? ? wslDistro : this.wslDistro,
     );

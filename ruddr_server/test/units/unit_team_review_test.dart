@@ -218,6 +218,46 @@ void main() {
                 );
               },
             );
+
+            test(
+              'then the review keeps S1\'s round 1 commit as replaced, under a push of S1\'s from its round 1 to its round 2.',
+              () {
+                final roundOne = [
+                  for (final commit
+                      in events
+                          .lastWhere(
+                            (event) =>
+                                event.view?.units?.any(
+                                  (unit) =>
+                                      unit.name == 'S1' && unit.round == 1,
+                                ) ??
+                                false,
+                          )
+                          .view!
+                          .commits)
+                    if (commit.folder == 'S1') commit.sha,
+                ];
+                final roundTwo = [
+                  for (final commit in view.commits)
+                    if (commit.folder == 'S1') commit.sha,
+                ];
+
+                expect(
+                  [
+                    for (final push in view.pushes!)
+                      [
+                        push.folder,
+                        push.was,
+                        push.head,
+                        [for (final commit in push.replaced) commit.sha],
+                      ],
+                  ],
+                  [
+                    ['S1', roundOne.single, roundTwo.single, roundOne],
+                  ],
+                );
+              },
+            );
           },
         );
       },

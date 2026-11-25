@@ -8,6 +8,13 @@ fields:
   head: String
   ### The head you last looked at (Seen); null before your first Seen.
   seenHead: String?
+  ### When you last looked (S200), as History's flag says it; null before
+  ### your first Seen, and for one before S200.
+  seenAt: DateTime?
+  ### Where your last review stood on each folder's line (S200;
+  ### review.md, Round 4, Commits): History's flags, of the folders you
+  ### looked at, in the review's order. Null from a server before S200.
+  seen: List<ReviewSeen>?
   ### The ids of the changes you marked reviewed, of those at the head.
   marked: List<String>
   ### The commits since your review, oldest first: those the head you

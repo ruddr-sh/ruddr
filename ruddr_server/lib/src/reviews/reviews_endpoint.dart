@@ -72,6 +72,18 @@ class ReviewsEndpoint extends Endpoint {
     await RuddrServices.reviews.markCommit(pageId, sha, marked: marked);
   });
 
+  /// What commit [commit] of review [pageId], by its key or its sha, alone
+  /// changed, from its first parent (S200): Only its changes, and its
+  /// files' diffs as History opens them, each line with its numbers at both
+  /// ends; with [path], that file alone, its lines read even when
+  /// generated.
+  Future<ReviewCommitDiff> commitDiff(
+    Session session,
+    int pageId,
+    String commit, {
+    String? path,
+  }) => RuddrServices.reviews.commitDiff(pageId, commit, path: path);
+
   /// Seen: review [pageId]'s head is the one you last looked at, so the
   /// commits since your review start after it.
   Future<void> seen(Session session, int pageId) =>

@@ -35,6 +35,11 @@ fields:
   files: List<ReviewFile>
   ### Its commits, oldest first.
   commits: List<ReviewCommit>
+  ### The force pushes its folders took (S200; review.md, Round 4,
+  ### Commits), oldest first: each head that moved to a commit that
+  ### doesn't hold the one before, with the commits it replaced, as
+  ### History draws them. Null from a server before S200.
+  pushes: List<ReviewPushView>?
   ### Where its code lives on disk (S184), for Open in VS Code: the full
   ### path its files' paths run from, a chat's or a team's folder, the one
   ### it started in, or a PR's worktree at its head. Null when that folder

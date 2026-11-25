@@ -1,0 +1,21 @@
+### A force push of a review's folder as the app draws it (S200;
+### review.md, Round 4, Commits; [ReviewView.pushes]): History's dashed
+### ring, over the commit [onto] names, the commits it replaced under it.
+class: ReviewPushView
+fields:
+  ### Its folder's key ([ReviewFolderView.key]).
+  folder: String, default=''
+  ### When the review found its head moved, in UTC.
+  at: DateTime
+  ### The head it replaced, and the one it moved to.
+  was: String
+  head: String
+  ### Where those two last met (their merge base): the commit of its
+  ### folder's it stands over, newest first; under every one of them when
+  ### its folder's commits don't hold it, as a base the push moved past,
+  ### or null, for nowhere.
+  onto: String?
+  ### The commits it replaced, oldest first, as the review read them then:
+  ### none of them has changes of the review's now ([ReviewCommit.files]
+  ### and [ReviewCommit.changes] empty).
+  replaced: List<ReviewCommit>

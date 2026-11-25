@@ -17,7 +17,8 @@ import 'package:serverpod/serverpod.dart' as _is;
 /// row: a git worktree its agent started in, wrote in or ran commands in,
 /// on a branch of the project's repository, holding changes of its own.
 /// Its files, commits and changes are read from git each time its head
-/// moves, never kept, as a review's are; a folder with nothing left goes.
+/// moves, never kept, as a review's are; a folder with nothing left goes
+/// from the review, its row kept [away] for its return (S200).
 abstract class ReviewFolder
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
   ReviewFolder._({
@@ -30,7 +31,8 @@ abstract class ReviewFolder
     required this.head,
     this.uncommitted,
     this.seenHead,
-  });
+    bool? away,
+  }) : away = away ?? false;
 
   factory ReviewFolder({
     int? id,
@@ -42,6 +44,7 @@ abstract class ReviewFolder
     required String head,
     String? uncommitted,
     String? seenHead,
+    bool? away,
   }) = _ReviewFolderImpl;
 
   factory ReviewFolder.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -55,6 +58,9 @@ abstract class ReviewFolder
       head: jsonSerialization['head'] as String,
       uncommitted: jsonSerialization['uncommitted'] as String?,
       seenHead: jsonSerialization['seenHead'] as String?,
+      away: jsonSerialization['away'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['away']),
     );
   }
 
@@ -93,6 +99,13 @@ abstract class ReviewFolder
   /// then; null before your first Seen.
   String? seenHead;
 
+  /// Whether it left the review, nothing of its own left in it, as a
+  /// reset to its base leaves it, or its branch let go, as a rebase paused
+  /// on a conflict lets it go (S200): kept, with your Seen there and where
+  /// it stood as last read, for when it comes back, as a force push it
+  /// took meanwhile is read from there.
+  bool away;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -109,6 +122,7 @@ abstract class ReviewFolder
     String? head,
     String? uncommitted,
     String? seenHead,
+    bool? away,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -123,6 +137,7 @@ abstract class ReviewFolder
       'head': head,
       if (uncommitted != null) 'uncommitted': uncommitted,
       if (seenHead != null) 'seenHead': seenHead,
+      'away': away,
     };
   }
 
@@ -172,6 +187,7 @@ class _ReviewFolderImpl extends ReviewFolder {
     required String head,
     String? uncommitted,
     String? seenHead,
+    bool? away,
   }) : super._(
          id: id,
          pageId: pageId,
@@ -182,6 +198,7 @@ class _ReviewFolderImpl extends ReviewFolder {
          head: head,
          uncommitted: uncommitted,
          seenHead: seenHead,
+         away: away,
        );
 
   /// Returns a shallow copy of this [ReviewFolder]
@@ -198,6 +215,7 @@ class _ReviewFolderImpl extends ReviewFolder {
     String? head,
     Object? uncommitted = _Undefined,
     Object? seenHead = _Undefined,
+    bool? away,
   }) {
     return ReviewFolder(
       id: id is int? ? id : this.id,
@@ -209,6 +227,7 @@ class _ReviewFolderImpl extends ReviewFolder {
       head: head ?? this.head,
       uncommitted: uncommitted is String? ? uncommitted : this.uncommitted,
       seenHead: seenHead is String? ? seenHead : this.seenHead,
+      away: away ?? this.away,
     );
   }
 }
@@ -255,6 +274,11 @@ class ReviewFolderUpdateTable extends _is.UpdateTable<ReviewFolderTable> {
     table.seenHead,
     value,
   );
+
+  _is.ColumnValue<bool, bool> away(bool value) => _is.ColumnValue(
+    table.away,
+    value,
+  );
 }
 
 class ReviewFolderTable extends _is.Table<int?> {
@@ -292,6 +316,11 @@ class ReviewFolderTable extends _is.Table<int?> {
       'seenHead',
       this,
     );
+    away = _is.ColumnBool(
+      'away',
+      this,
+      hasDefault: true,
+    );
   }
 
   late final ReviewFolderUpdateTable updateTable;
@@ -324,6 +353,13 @@ class ReviewFolderTable extends _is.Table<int?> {
   /// then; null before your first Seen.
   late final _is.ColumnString seenHead;
 
+  /// Whether it left the review, nothing of its own left in it, as a
+  /// reset to its base leaves it, or its branch let go, as a rebase paused
+  /// on a conflict lets it go (S200): kept, with your Seen there and where
+  /// it stood as last read, for when it comes back, as a force push it
+  /// took meanwhile is read from there.
+  late final _is.ColumnBool away;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -335,6 +371,7 @@ class ReviewFolderTable extends _is.Table<int?> {
     head,
     uncommitted,
     seenHead,
+    away,
   ];
 }
 

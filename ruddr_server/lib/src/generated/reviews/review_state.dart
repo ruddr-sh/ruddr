@@ -13,6 +13,7 @@
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../reviews/review_row.dart' as _ioryf38l;
+import '../reviews/review_seen.dart' as _ihazdymi;
 
 /// Where a review stands (S115): what you marked, what came since your
 /// review, and its list's groups, by file and by commit, told again as
@@ -23,6 +24,8 @@ abstract class ReviewState
     required this.pageId,
     required this.head,
     this.seenHead,
+    this.seenAt,
+    this.seen,
     required this.marked,
     required this.since,
     required this.files,
@@ -35,6 +38,8 @@ abstract class ReviewState
     required int pageId,
     required String head,
     String? seenHead,
+    DateTime? seenAt,
+    List<_ihazdymi.ReviewSeen>? seen,
     required List<String> marked,
     required List<String> since,
     required List<_ioryf38l.ReviewRow> files,
@@ -48,6 +53,14 @@ abstract class ReviewState
       pageId: jsonSerialization['pageId'] as int,
       head: jsonSerialization['head'] as String,
       seenHead: jsonSerialization['seenHead'] as String?,
+      seenAt: jsonSerialization['seenAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['seenAt']),
+      seen: jsonSerialization['seen'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_ihazdymi.ReviewSeen>>(
+              jsonSerialization['seen'],
+            ),
       marked: _i9eg9cwp.Protocol().deserialize<List<String>>(
         jsonSerialization['marked'],
       ),
@@ -78,6 +91,15 @@ abstract class ReviewState
 
   /// The head you last looked at (Seen); null before your first Seen.
   String? seenHead;
+
+  /// When you last looked (S200), as History's flag says it; null before
+  /// your first Seen, and for one before S200.
+  DateTime? seenAt;
+
+  /// Where your last review stood on each folder's line (S200;
+  /// review.md, Round 4, Commits): History's flags, of the folders you
+  /// looked at, in the review's order. Null from a server before S200.
+  List<_ihazdymi.ReviewSeen>? seen;
 
   /// The ids of the changes you marked reviewed, of those at the head.
   List<String> marked;
@@ -110,6 +132,9 @@ abstract class ReviewState
     int? pageId,
     String? head,
     String? seenHead,
+    DateTime? seenAt = const _is.$UndefinedDateTime(),
+    List<_ihazdymi.ReviewSeen>? seen =
+        const _is.$UndefinedList<_ihazdymi.ReviewSeen>(),
     List<String>? marked,
     List<String>? since,
     List<_ioryf38l.ReviewRow>? files,
@@ -124,6 +149,8 @@ abstract class ReviewState
       'pageId': pageId,
       'head': head,
       if (seenHead != null) 'seenHead': seenHead,
+      if (seenAt != null) 'seenAt': seenAt?.toJson(),
+      if (seen != null) 'seen': seen?.toJson(valueToJson: (v) => v.toJson()),
       'marked': marked.toJson(),
       'since': since.toJson(),
       'files': files.toJson(valueToJson: (v) => v.toJson()),
@@ -140,6 +167,9 @@ abstract class ReviewState
       'pageId': pageId,
       'head': head,
       if (seenHead != null) 'seenHead': seenHead,
+      if (seenAt != null) 'seenAt': seenAt?.toJson(),
+      if (seen != null)
+        'seen': seen?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'marked': marked.toJson(),
       'since': since.toJson(),
       'files': files.toJson(valueToJson: (v) => v.toJsonForProtocol()),
@@ -162,6 +192,8 @@ class _ReviewStateImpl extends ReviewState {
     required int pageId,
     required String head,
     String? seenHead,
+    DateTime? seenAt,
+    List<_ihazdymi.ReviewSeen>? seen,
     required List<String> marked,
     required List<String> since,
     required List<_ioryf38l.ReviewRow> files,
@@ -172,6 +204,8 @@ class _ReviewStateImpl extends ReviewState {
          pageId: pageId,
          head: head,
          seenHead: seenHead,
+         seenAt: seenAt,
+         seen: seen,
          marked: marked,
          since: since,
          files: files,
@@ -188,6 +222,9 @@ class _ReviewStateImpl extends ReviewState {
     int? pageId,
     String? head,
     Object? seenHead = _Undefined,
+    DateTime? seenAt = const _is.$UndefinedDateTime(),
+    List<_ihazdymi.ReviewSeen>? seen =
+        const _is.$UndefinedList<_ihazdymi.ReviewSeen>(),
     List<String>? marked,
     List<String>? since,
     List<_ioryf38l.ReviewRow>? files,
@@ -199,6 +236,10 @@ class _ReviewStateImpl extends ReviewState {
       pageId: pageId ?? this.pageId,
       head: head ?? this.head,
       seenHead: seenHead is String? ? seenHead : this.seenHead,
+      seenAt: seenAt is _is.UndefinedSentinel ? this.seenAt : seenAt,
+      seen: seen is _is.UndefinedSentinel
+          ? this.seen?.map((e0) => e0.copyWith()).toList()
+          : seen,
       marked: marked ?? this.marked.map((e0) => e0).toList(),
       since: since ?? this.since.map((e0) => e0).toList(),
       files: files ?? this.files.map((e0) => e0.copyWith()).toList(),

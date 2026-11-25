@@ -187,10 +187,15 @@ final class ReviewService {
   /// one it started in first, then in the order they joined.
   final _folders = <int, List<ReviewFolder>>{};
 
+  /// The folders that left each chat's work's review, kept for their
+  /// return (S200; [ReviewFolder.away]), by its page's id, then by the
+  /// folder.
+  final _away = <int, Map<String, ReviewFolder>>{};
+
   /// The files another chat's tools wrote in each of a review's folders,
   /// which it leaves out (S130; [_leftOutIn]), by its page's id, then by
-  /// the folder: their paths in it.
-  final _leftOut = <int, Map<String, Set<String>>>{};
+  /// the folder: their paths in it, and the base they were read since.
+  final _leftOut = <int, Map<String, ({String base, Set<String> files})>>{};
 
   /// What each review's chat's work held as its folders were last read,
   /// by its page's id (S130): a turn with no new folder and no write of
@@ -208,6 +213,10 @@ final class ReviewService {
   /// Each team's review's units (S131; [_unitsNow]), by its page's id, in
   /// its units' order.
   final _units = <int, List<ReviewUnit>>{};
+
+  /// Each review's force pushes (S200; [_keepPushes]), by its page's id,
+  /// oldest first, read from their rows once.
+  final _pushes = <int, Future<List<ReviewPush>>>{};
 
   /// The units' moves (S131): a team's review reads its units again.
   StreamSubscription<TeamUnit>? _unitMoves;
@@ -282,8 +291,13 @@ final class ReviewService {
       ..clear()
       ..addEntries([for (final row in rows) MapEntry(row.pageId, row)]);
     _folders.clear();
+    _away.clear();
     for (final folder in folders) {
-      (_folders[folder.pageId] ??= []).add(folder);
+      if (folder.away) {
+        (_away[folder.pageId] ??= {})[folder.folder] = folder;
+      } else {
+        (_folders[folder.pageId] ??= []).add(folder);
+      }
     }
     for (final pageId in _folders.keys.toList()) {
       _folders[pageId] = _ordered(pageId, _folders[pageId]!);
@@ -1176,23 +1190,7 @@ final class ReviewService {
     int pageId,
     String sha, {
     required bool marked,
-  }) => _marking(pageId, marked, (read) {
-    // By its key, as a commit two folders share is one of each (S130),
-    // else by its sha, the folder the chat started in first.
-    final commit =
-        read.view.commits.where((commit) => commit.key == sha).firstOrNull ??
-        read.view.commits
-            .where(
-              (commit) =>
-                  commit.sha == sha ||
-                  (sha.length >= 7 && commit.sha.startsWith(sha)),
-            )
-            .firstOrNull;
-    if (commit == null) {
-      throw DecisionService._invalid('the review has no commit $sha');
-    }
-    return commit.changes;
-  });
+  }) => _marking(pageId, marked, (read) => _commitIn(read, sha).changes);
 
   /// Marks the changes [changesOf] names, or with [marked] false takes
   /// their marks back, then tells every device the review's state.
@@ -1243,11 +1241,13 @@ final class ReviewService {
     await _reviewOf(pageId);
     await _inReview(pageId, () async {
       final row = _rows[pageId]!;
+      // When, History's flag's time (S200).
+      final now = _decisions._now().toUtc();
       if (row.source == ReviewSource.pr) {
         if (row.seenHead == row.head) return;
         _rows[pageId] = await _updated(
-          row.copyWith(seenHead: row.head),
-          (t) => [t.seenHead],
+          row.copyWith(seenHead: row.head, seenAt: now),
+          (t) => [t.seenHead, t.seenAt],
         );
       } else if (row.source == ReviewSource.team) {
         // What landed, its row's, and each unit's round (S131).
@@ -1260,12 +1260,10 @@ final class ReviewService {
             if (unit.seenHead != units[at].seenHead) unit,
         ];
         if (moved.isEmpty && row.seenHead == row.head) return;
-        if (row.seenHead != row.head) {
-          _rows[pageId] = await _updated(
-            row.copyWith(seenHead: row.head),
-            (t) => [t.seenHead],
-          );
-        }
+        _rows[pageId] = await _updated(
+          row.copyWith(seenHead: row.head, seenAt: now),
+          (t) => [t.seenHead, t.seenAt],
+        );
         if (moved.isNotEmpty) {
           await _decisions.withSession(
             (session) => ReviewUnit.db.update(
@@ -1295,6 +1293,10 @@ final class ReviewService {
           ),
         );
         _folders[pageId] = seen;
+        _rows[pageId] = await _updated(
+          row.copyWith(seenAt: now),
+          (t) => [t.seenAt],
+        );
       }
       await _readOf(pageId);
       _tell(
@@ -1638,6 +1640,8 @@ final class ReviewService {
     final row = _rows[pageId]!;
     final page = _pages._rows[pageId]!;
     final before = _folders[pageId] ?? const <ReviewFolder>[];
+    final away = _away[pageId] ?? const <String, ReviewFolder>{};
+    final sourcesBefore = _sourcesOf(pageId);
     final seen = _seenWork[pageId] = _WorkRead();
     final read = await _foldersOf(
       page.chatId,
@@ -1655,6 +1659,25 @@ final class ReviewService {
       for (final folder in before)
         if (!now.containsKey(folder.folder)) folder,
     ];
+    // Each that left kept away, at where it stands now when it was read
+    // (S200): a rebase paused on a conflict, its branch let go, isn't.
+    final left = [
+      for (final folder in gone)
+        (seen.folders[folder.folder] ?? folder).copyWith(
+          id: folder.id,
+          seenHead: folder.seenHead,
+          away: true,
+        ),
+    ];
+    // Those that come back, from where they stood as they left.
+    final back = [
+      for (final folder in joined)
+        if (away.containsKey(folder.folder)) folder,
+    ];
+    final fresh = [
+      for (final folder in joined)
+        if (!away.containsKey(folder.folder)) folder,
+    ];
     final moved = [
       for (final folder in read)
         if (was[folder.folder] case final old? when _differs(old, folder))
@@ -1670,18 +1693,25 @@ final class ReviewService {
       return _followFolders(pageId);
     }
     final inserted = await _decisions.withSession((session) async {
-      if (gone.isNotEmpty) await ReviewFolder.db.delete(session, gone);
-      if (moved.isNotEmpty) await ReviewFolder.db.update(session, moved);
-      return joined.isEmpty
+      if ([...left, ...moved, ...back] case final kept when kept.isNotEmpty) {
+        await ReviewFolder.db.update(session, kept);
+      }
+      return fresh.isEmpty
           ? <ReviewFolder>[]
-          : await ReviewFolder.db.insert(session, joined);
+          : await ReviewFolder.db.insert(session, fresh);
     });
     final updated = {for (final folder in moved) folder.folder: folder};
     _folders[pageId] = _ordered(pageId, [
       for (final folder in before)
         if (now.containsKey(folder.folder)) updated[folder.folder] ?? folder,
+      ...back,
       ...inserted,
     ]);
+    _away[pageId] = {
+      for (final MapEntry(key: path, value: folder) in away.entries)
+        if (!now.containsKey(path)) path: folder,
+      for (final folder in left) folder.folder: folder,
+    };
     final first = _folders[pageId]!.firstOrNull ?? bare;
     if (first != null && _mirrorMoves(row, first)) {
       _rows[pageId] = await _updated(
@@ -1700,6 +1730,16 @@ final class ReviewService {
       }
     }
     _keepHead(pageId);
+    // A folder that came back, from where it stood as it left; one that
+    // left, at where it stands now.
+    await _keepPushes(
+      pageId,
+      [
+        ...sourcesBefore,
+        for (final folder in back) _sourceOf(row, away[folder.folder]!),
+      ],
+      left: [for (final folder in left) _sourceOf(row, folder)],
+    );
     final reviewed = _read[pageId] = await _compute(pageId);
     // A folder that left, or a base that moved, leaves its bases (S177).
     _keepBases(pageId);
@@ -1715,7 +1755,7 @@ final class ReviewService {
       for (final folder in moved)
         if (was[folder.folder]!.head != folder.head)
           (folder.folder, folder.head),
-      for (final folder in inserted) (folder.folder, null),
+      for (final folder in [...back, ...inserted]) (folder.folder, null),
     ];
     for (final (path, head) in lines) {
       final folder = now[path]!;
@@ -1761,6 +1801,7 @@ final class ReviewService {
   Future<void> _readTeam(int pageId) async {
     var row = _rows[pageId]!;
     final page = _pages._rows[pageId]!;
+    final sourcesBefore = _sourcesOf(pageId);
     final units =
         _decisions.teamUnits?.unitsOf(page.chatId) ?? const <TeamUnit>[];
     var moved = false;
@@ -1799,6 +1840,7 @@ final class ReviewService {
     final read = _read[pageId];
     if (moved || read == null) {
       _keepHead(pageId);
+      await _keepPushes(pageId, sourcesBefore);
       final reviewed = _read[pageId] = await _compute(pageId);
       // A unit that left, or a base that moved, leaves its bases (S177).
       _keepBases(pageId);
@@ -2455,7 +2497,10 @@ final class ReviewService {
         read.wroteAt = at;
       }
     }
+    // Those that left too, as one coming back keeps its row and its Seen
+    // (S200).
     final kept = {
+      ...?_away[pageId],
       for (final folder in _folders[pageId] ?? const <ReviewFolder>[])
         folder.folder: folder,
     };
@@ -2486,7 +2531,9 @@ final class ReviewService {
           base,
           work,
         );
-        if (pageId != null) (_leftOut[pageId] ??= {})[top] = leftOut;
+        if (pageId != null) {
+          (_leftOut[pageId] ??= {})[top] = (base: base, files: leftOut);
+        }
         // What isn't committed counts only where some of it is its own.
         var uncommitted = await _git.notCommitted(top, head, store: _store);
         if (uncommitted != null &&
@@ -2505,6 +2552,7 @@ final class ReviewService {
           seenHead: kept[top]?.seenHead,
         );
         if (top == anchor) read?.anchor = folder;
+        read?.folders[top] = folder;
         if (!await _ownIn(top, base, uncommitted ?? head, leftOut)) continue;
         folders.add(folder);
       } on ReviewGitException catch (error) {
@@ -2678,6 +2726,7 @@ final class ReviewService {
   /// `Commit <sha> <subject>`, and none when its base alone moved.
   Future<void> _headIs(int pageId, String head, {String? baseBranch}) async {
     final row = _rows[pageId]!;
+    final sourcesBefore = _sourcesOf(pageId);
     final against = row.source == ReviewSource.pr
         ? _baseRef(_addressOf(row.url!)!)
         : await _git.branchCommitOf(row.folder, row.baseBranch);
@@ -2708,6 +2757,7 @@ final class ReviewService {
       (t) => [t.head, t.base, t.baseBranch],
     );
     if (head != moved.head || head != row.head) _keepHead(pageId);
+    await _keepPushes(pageId, sourcesBefore);
     final read = _read[pageId] = await _compute(pageId);
     // A base that moved leaves its bases (S177).
     _keepBases(pageId);
@@ -3342,18 +3392,7 @@ final class ReviewService {
           );
     return [
       for (final hunk in read.hunks)
-        for (final line in hunk.lines)
-          ReviewLine(
-            kind: line.kind,
-            oldLine: line.oldLine,
-            newLine: line.newLine,
-            text: line.text,
-            commit: switch (line.kind) {
-              ReviewLineKind.added => blame?.added[line.newLine],
-              ReviewLineKind.removed => blame?.removed[line.oldLine],
-              _ => null,
-            },
-          ),
+        for (final line in hunk.lines) _reviewLineOf(line, blame),
     ];
   }
 
@@ -3739,6 +3778,372 @@ final class ReviewService {
       (_) => keep(),
     );
   }
+
+  /// Keeps the force pushes review [pageId]'s folders took since [before],
+  /// its folders as it last took them (S200; review.md, Round 4, Commits):
+  /// each shown then, and there now, as the review reads it or, for one
+  /// that left it, its changes all gone, as [left] has it, on the same
+  /// branch in the same folder, whose head moved to a commit that doesn't
+  /// hold the one before, as a rebase, an amend or a reset pushed, with
+  /// the commits the review listed there that the new head doesn't, its
+  /// replaced ones, when it listed any ([_listedIn]): a chat's work's
+  /// without those that wrote only another chat's files; when, by the
+  /// review's clock; and where its two heads last met. A folder git can't
+  /// read keeps none, logged.
+  Future<void> _keepPushes(
+    int pageId,
+    List<_Source> before, {
+    List<_Source> left = const [],
+  }) async {
+    final was = {
+      for (final source in before)
+        if (source.shown) source.key: source,
+    };
+    final now = <String, _Source>{};
+    for (final source in [...left, ..._sourcesOf(pageId)]) {
+      now.putIfAbsent(source.key, () => source);
+    }
+    // The review as it was last read, at [before].
+    final last = _read[pageId];
+    final pushes = <ReviewPush>[];
+    for (final old in was.values) {
+      final source = now[old.key];
+      if (source == null ||
+          old.head == source.head ||
+          old.folder != source.folder ||
+          old.branch != source.branch) {
+        continue;
+      }
+      try {
+        if ((await _git.notIn(source.folder, source.head, [
+          old.head,
+        ])).isEmpty) {
+          continue;
+        }
+        final held = [
+          for (final commit in await _listedIn(pageId, last, old))
+            if (!commit.uncommitted) commit,
+        ];
+        final gone = (await _git.notIn(source.folder, source.head, [
+          for (final commit in held) commit.sha,
+        ])).toSet();
+        if (gone.isEmpty) continue;
+        pushes.add(
+          ReviewPush(
+            pageId: pageId,
+            folder: old.key,
+            at: _decisions._now().toUtc(),
+            was: old.head,
+            head: source.head,
+            onto: await _git.mergeBase(source.folder, old.head, source.head),
+            replaced: [
+              for (final commit in held)
+                if (gone.contains(commit.sha))
+                  commit.copyWith(files: const [], changes: const []),
+            ],
+          ),
+        );
+      } on ReviewGitException catch (error) {
+        _decisions._log(
+          'review $pageId: ${old.folder}\'s push not kept: ${error.message}',
+        );
+      } on AgentException catch (error) {
+        _decisions._log(
+          'review $pageId: ${old.folder}\'s push not kept: ${error.message}',
+        );
+      }
+    }
+    if (pushes.isEmpty) return;
+    final kept = await _pushesOf(pageId);
+    final inserted = await _decisions.withSession(
+      (session) => ReviewPush.db.insert(session, pushes),
+    );
+    _pushes[pageId] = Future.value([...kept, ...inserted]);
+  }
+
+  /// The commits review [pageId] listed in [source], one of its folders
+  /// as it was read (S200): those of [last], its last read, when that one
+  /// read it there, else as the review lists them ([_computeIn]), as after
+  /// a restart.
+  Future<List<ReviewCommit>> _listedIn(
+    int pageId,
+    _ReadReview? last,
+    _Source source,
+  ) async {
+    if (last != null &&
+        last.sources.any(
+          (each) =>
+              each.key == source.key &&
+              each.base == source.base &&
+              each.head == source.head,
+        )) {
+      return [
+        for (final commit in last.view.commits)
+          if (commit.folder == source.key) commit,
+      ];
+    }
+    return (await _computeIn(pageId, _rows[pageId]!, source)).commits;
+  }
+
+  /// Review [pageId]'s force pushes, oldest first, read from their rows
+  /// once (S200).
+  Future<List<ReviewPush>> _pushesOf(int pageId) =>
+      _pushes[pageId] ??= _decisions.withSession(
+        (session) => ReviewPush.db.find(
+          session,
+          where: (t) => t.pageId.equals(pageId),
+          orderBy: (t) => t.id,
+        ),
+      );
+
+  /// What commit [commit] of review [pageId] alone changed (S200;
+  /// review.md, Round 4, Commits): Only its changes, and its files' diffs
+  /// as History opens them, from its first parent to it, as its folder's
+  /// changes are read ([_diffIn]) and listed ([_reviewFileOf]), a chat's
+  /// work's without another chat's files, and a folded file's one change
+  /// ([ReviewFile.folded]), generated code's or one too long to show
+  /// whole, with no lines, counting what it removes and adds; with
+  /// [path], a path carrying its folder ([ReviewFile.path]), that file
+  /// alone, a folded one's lines read as its fold opening reads them
+  /// ([foldedChange]). [commit] is one the review lists, or one a force
+  /// push replaced ([ReviewView.pushes]): its key ([ReviewCommit.key]),
+  /// else its sha, or that sha's first 7 characters or more, as
+  /// [markCommit] takes it. Its changes' ids are read as the review's are;
+  /// each added or removed line is the commit's own. It waits for the
+  /// review's read alone.
+  ///
+  /// Throws [AgentException]: `notFound` for no such review; `invalid`
+  /// for a commit it doesn't have, or one git can't read.
+  Future<ReviewCommitDiff> commitDiff(
+    int pageId,
+    String commit, {
+    String? path,
+  }) async {
+    await _reviewOf(pageId);
+    final read = await _inReview(pageId, () => _readOf(pageId));
+    final found =
+        _commitAmong([
+          ...read.view.commits,
+          for (final push in read.view.pushes ?? const <ReviewPushView>[])
+            ...push.replaced,
+        ], commit) ??
+        (throw DecisionService._invalid('the review has no commit $commit'));
+    final row = _rows[pageId]!;
+    final source = read.sources
+        .where((source) => source.key == found.folder)
+        .firstOrNull;
+    if (source == null) {
+      throw DecisionService._invalid('the review has no commit $commit');
+    }
+    try {
+      // What isn't committed runs over its folder's head.
+      final parent = found.uncommitted
+          ? source.head
+          : await _git.commitOf(source.folder, '${found.sha}^');
+      // From its parent, else from nothing.
+      final own = _Source(
+        key: source.key,
+        folder: source.folder,
+        worktree: source.worktree,
+        branch: source.branch,
+        baseBranch: source.baseBranch,
+        base: parent ?? _emptyTree,
+        head: found.uncommitted ? source.head : found.sha,
+        uncommitted: found.uncommitted ? found.sha : null,
+        started: source.started,
+        // Another chat's files, as its review leaves them out.
+        leftOutBase: source.base,
+      );
+      final diffs = await _diffIn(pageId, row, own);
+      final local = path == null ? null : _localIn(source, path);
+      final apart = {for (final file in diffs.apart) file.path};
+      final files = <ReviewFile>[];
+      for (final file in diffs.files) {
+        if (local != null && file.path != local && file.from != local) {
+          continue;
+        }
+        final listed = _reviewFileOf(
+          own,
+          file,
+          ids: await _changeIdsIn(own, file),
+          // Each line it adds or removes is its own.
+          blame: (
+            added: {
+              for (final hunk in file.hunks)
+                for (final line in hunk.lines)
+                  if (line.kind == ReviewLineKind.added)
+                    line.newLine!: found.sha,
+            },
+            removed: {
+              for (final hunk in file.hunks)
+                for (final line in hunk.lines)
+                  if (line.kind == ReviewLineKind.removed)
+                    line.oldLine!: found.sha,
+            },
+            touching: [found.sha],
+          ),
+          commits: [found.sha],
+          folded: diffs.folded[file.path],
+          generated: apart.contains(file.path),
+        );
+        // A folded file asked for by its path, its lines read as its fold
+        // opening reads them ([foldedChange]).
+        files.add(
+          !listed.folded || local == null
+              ? listed
+              : listed.copyWith(
+                  changes: [
+                    listed.changes.single.copyWith(
+                      lines: await _foldedLinesOf(
+                        own,
+                        listed,
+                        blamed: (
+                          shas: {found.sha},
+                          childOf: {own.base: found.sha},
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+        );
+      }
+      return ReviewCommitDiff(
+        key: found.key ?? found.sha,
+        sha: found.sha,
+        folder: found.folder,
+        parent: parent,
+        files: files,
+      );
+    } on ReviewGitException catch (error) {
+      throw DecisionService._invalid('$commit can\'t be read: $error');
+    }
+  }
+
+  /// Git's id of the empty tree, which a commit with no parent's diff runs
+  /// from.
+  static const _emptyTree = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
+  /// [read]'s commit [commit] names ([_commitAmong]).
+  ///
+  /// Throws [AgentException] `invalid` for none.
+  static ReviewCommit _commitIn(_ReadReview read, String commit) =>
+      _commitAmong(read.view.commits, commit) ??
+      (throw DecisionService._invalid('the review has no commit $commit'));
+
+  /// The commit of [commits] [commit] names: by its key, as a commit two
+  /// folders share is one of each (S130), else by its sha, or its first 7
+  /// characters or more, the folder the chat started in first; null for
+  /// none.
+  static ReviewCommit? _commitAmong(
+    List<ReviewCommit> commits,
+    String commit,
+  ) =>
+      commits.where((each) => each.key == commit).firstOrNull ??
+      commits
+          .where(
+            (each) =>
+                each.sha == commit ||
+                (commit.length >= 7 && each.sha.startsWith(commit)),
+          )
+          .firstOrNull;
+
+  /// [file] of [source]'s diff as the review lists it (S115, S200), its
+  /// path carrying [source]'s key: its changes, by [ids], each line with
+  /// the commit [blame] gives it ([_reviewLineOf]), and each change with
+  /// those of [commits], in their order, that wrote its lines; a file with
+  /// no hunks, one folded ([folded], what it adds and removes, as numstat
+  /// counts them; S160, S202), binary or a bare rename, with one change
+  /// with no lines, whose commits are those that changed it; and whether
+  /// it's generated code ([generated]; S160).
+  static ReviewFile _reviewFileOf(
+    _Source source,
+    DiffFile file, {
+    required List<String> ids,
+    required _Blamed blame,
+    required List<String> commits,
+    required ({int added, int removed})? folded,
+    required bool generated,
+  }) {
+    final changes = <ReviewChange>[
+      // A folded file's one change, marked whole, holds the lines it
+      // removes and adds, as numstat counts them (S160, S202).
+      if (file.hunks.isEmpty)
+        ReviewChange(
+          id: ids.single,
+          oldStart: 0,
+          oldCount: folded?.removed ?? 0,
+          newStart: 0,
+          newCount: folded?.added ?? 0,
+          lines: const [],
+          commits: blame.touching,
+        ),
+      for (final (at, hunk) in file.hunks.indexed)
+        if ([
+              for (final line in hunk.lines) _reviewLineOf(line, blame),
+            ]
+            case final lines)
+          if ({for (final line in lines) ?line.commit} case final by)
+            ReviewChange(
+              id: ids[at],
+              oldStart: hunk.oldStart,
+              oldCount: hunk.oldCount,
+              newStart: hunk.newStart,
+              newCount: hunk.newCount,
+              lines: lines,
+              commits: [
+                for (final commit in commits)
+                  if (by.contains(commit)) commit,
+              ],
+            ),
+    ];
+    final uncommitted = source.uncommitted;
+    final ends = (
+      base: _noBlob.hasMatch(file.oldBlob) ? null : file.oldBlob,
+      head: _noBlob.hasMatch(file.newBlob) ? null : file.newBlob,
+    );
+    return ReviewFile(
+      path: source.pathOf(file.path),
+      folder: source.key,
+      folderPath: file.path,
+      uncommitted:
+          uncommitted != null &&
+          changes.any((change) => change.commits.contains(uncommitted)),
+      status: _statusOf(file.status),
+      from: file.status == 'R' ? source.pathOf(file.from!) : null,
+      generated: generated,
+      folded: folded != null,
+      binary: file.binary,
+      // A binary file's have no text to give (S172).
+      oldBlob: file.binary ? null : ends.base,
+      newBlob: file.binary ? null : ends.head,
+      changes: changes,
+    );
+  }
+
+  /// [line] of a diff as the review lists it, with the commit [blame]
+  /// gives it: an added line's by its number at the head, a removed
+  /// line's by its number at the base; none for a line around a change,
+  /// or with no [blame].
+  static ReviewLine _reviewLineOf(DiffLine line, _Blamed? blame) => ReviewLine(
+    kind: line.kind,
+    oldLine: line.oldLine,
+    newLine: line.newLine,
+    text: line.text,
+    commit: switch (line.kind) {
+      ReviewLineKind.added => blame?.added[line.newLine],
+      ReviewLineKind.removed => blame?.removed[line.oldLine],
+      _ => null,
+    },
+  );
+
+  /// [status], git's letter for what happened to a file, as the review
+  /// names it.
+  static ReviewFileStatus _statusOf(String status) => switch (status) {
+    'A' || 'C' => ReviewFileStatus.added,
+    'D' => ReviewFileStatus.removed,
+    'R' => ReviewFileStatus.renamed,
+    _ => ReviewFileStatus.changed,
+  };
 
   /// [place] as the app shows it: one in [folders]' base as its file at
   /// the base, one in their head as its file at the head, each by its path
@@ -4261,21 +4666,21 @@ final class ReviewService {
         ),
       ];
     }
-    return [
-      for (final folder in folders)
-        _Source(
-          key: _keyOf(row.folder, folder.folder),
-          folder: folder.folder,
-          branch: folder.branch,
-          baseBranch: folder.baseBranch,
-          base: folder.base,
-          head: folder.head,
-          uncommitted: folder.uncommitted,
-          seenHead: folder.seenHead,
-          started: folder.folder == row.folder,
-        ),
-    ];
+    return [for (final folder in folders) _sourceOf(row, folder)];
   }
+
+  /// [folder] of a chat's work, as its review [row] reads it.
+  static _Source _sourceOf(Review row, ReviewFolder folder) => _Source(
+    key: _keyOf(row.folder, folder.folder),
+    folder: folder.folder,
+    branch: folder.branch,
+    baseBranch: folder.baseBranch,
+    base: folder.base,
+    head: folder.head,
+    uncommitted: folder.uncommitted,
+    seenHead: folder.seenHead,
+    started: folder.folder == row.folder,
+  );
 
   /// Review [pageId]'s folder now whose key is [key]; null for none.
   _Source? _sourceNow(int pageId, String key) {
@@ -4344,6 +4749,7 @@ final class ReviewService {
     }
     final first = sources.firstOrNull;
     final where = await _whereOf(row);
+    final shown = {for (final source in sources) source.key};
     return _ReadReview(
       view: ReviewView(
         pageId: row.pageId,
@@ -4356,6 +4762,18 @@ final class ReviewService {
         head: first?.at ?? row.head,
         files: files,
         commits: commits,
+        pushes: [
+          for (final push in await _pushesOf(pageId))
+            if (shown.contains(push.folder))
+              ReviewPushView(
+                folder: push.folder,
+                at: push.at,
+                was: push.was,
+                head: push.head,
+                onto: push.onto,
+                replaced: push.replaced,
+              ),
+        ],
         path: where.path,
         wslDistro: where.wslDistro,
         units: _unitViews(pageId),
@@ -4518,89 +4936,19 @@ final class ReviewService {
     final reviewFiles = <ReviewFile>[];
     final pathOf = <String, String>{};
     for (final (index, file) in files.indexed) {
-      final path = source.pathOf(file.path);
-      final ids = await _changeIdsIn(source, file);
-      final blame = blamed[index];
-      final changes = <ReviewChange>[];
-      if (file.hunks.isEmpty) {
-        // A folded file's one change, marked whole, holds the lines it
-        // removes and adds, as numstat counts them (S160, S202).
-        final counted = foldedFiles[file.path];
-        changes.add(
-          ReviewChange(
-            id: ids.single,
-            oldStart: 0,
-            oldCount: counted?.removed ?? 0,
-            newStart: 0,
-            newCount: counted?.added ?? 0,
-            lines: const [],
-            commits: blame.touching,
-          ),
-        );
-      }
-      for (final (at, hunk) in file.hunks.indexed) {
-        final lines = [
-          for (final line in hunk.lines)
-            ReviewLine(
-              kind: line.kind,
-              oldLine: line.oldLine,
-              newLine: line.newLine,
-              text: line.text,
-              commit: switch (line.kind) {
-                ReviewLineKind.added => blame.added[line.newLine],
-                ReviewLineKind.removed => blame.removed[line.oldLine],
-                _ => null,
-              },
-            ),
-        ];
-        final by = {for (final line in lines) ?line.commit};
-        changes.add(
-          ReviewChange(
-            id: ids[at],
-            oldStart: hunk.oldStart,
-            oldCount: hunk.oldCount,
-            newStart: hunk.newStart,
-            newCount: hunk.newCount,
-            lines: lines,
-            commits: [
-              for (final commit in commits)
-                if (by.contains(commit.sha)) commit.sha,
-            ],
-          ),
-        );
-      }
-      for (final change in changes) {
-        pathOf[change.id] = path;
-      }
-      final uncommitted = source.uncommitted;
-      final ends = (
-        base: _noBlob.hasMatch(file.oldBlob) ? null : file.oldBlob,
-        head: _noBlob.hasMatch(file.newBlob) ? null : file.newBlob,
+      final listed = _reviewFileOf(
+        source,
+        file,
+        ids: await _changeIdsIn(source, file),
+        blame: blamed[index],
+        commits: [for (final commit in commits) commit.sha],
+        folded: foldedFiles[file.path],
+        generated: apart.contains(file.path),
       );
-      reviewFiles.add(
-        ReviewFile(
-          path: path,
-          folder: source.key,
-          folderPath: file.path,
-          uncommitted:
-              uncommitted != null &&
-              changes.any((change) => change.commits.contains(uncommitted)),
-          status: switch (file.status) {
-            'A' || 'C' => ReviewFileStatus.added,
-            'D' => ReviewFileStatus.removed,
-            'R' => ReviewFileStatus.renamed,
-            _ => ReviewFileStatus.changed,
-          },
-          from: file.status == 'R' ? source.pathOf(file.from!) : null,
-          generated: apart.contains(file.path),
-          folded: foldedFiles.containsKey(file.path),
-          binary: file.binary,
-          // A binary file's have no text to give (S172).
-          oldBlob: file.binary ? null : ends.base,
-          newBlob: file.binary ? null : ends.head,
-          changes: changes,
-        ),
-      );
+      for (final change in listed.changes) {
+        pathOf[change.id] = listed.path;
+      }
+      reviewFiles.add(listed);
     }
     // The units of Ruddr's team that landed its commits (S199).
     final landed =
@@ -4687,23 +5035,26 @@ final class ReviewService {
   >
   _diffIn(int pageId, Review row, _Source source) async {
     final folder = source.folder;
-    // Only a chat's work leaves another's files out.
+    // Only a chat's work leaves another's files out, those written since
+    // its base was committed: as read with its folders, when they were
+    // read at that base.
+    final since = source.leftOutBase ?? source.base;
+    final cached = _leftOut[pageId]?[folder];
     final leftOut = row.source != ReviewSource.branch
         ? const <String>{}
-        : _leftOut[pageId]?[folder] ??
-              await _leftOutIn(
-                _pages._rows[pageId]!.chatId,
-                (await _decisions.withSession(
-                  (session) =>
-                      Chat.db.findById(session, _pages._rows[pageId]!.chatId),
-                ))?.projectId,
-                folder,
-                source.base,
-                await _decisions.chatWork?.call(
-                      _pages._rows[pageId]!.chatId,
-                    ) ??
-                    ChatWork.none(),
-              );
+        : cached != null && cached.base == since
+        ? cached.files
+        : await _leftOutIn(
+            _pages._rows[pageId]!.chatId,
+            (await _decisions.withSession(
+              (session) =>
+                  Chat.db.findById(session, _pages._rows[pageId]!.chatId),
+            ))?.projectId,
+            folder,
+            since,
+            await _decisions.chatWork?.call(_pages._rows[pageId]!.chatId) ??
+                ChatWork.none(),
+          );
     bool kept(DiffFile file) =>
         !leftOut.contains(file.path) &&
         (file.from == null || !leftOut.contains(file.from));
@@ -5065,6 +5416,8 @@ final class ReviewService {
       for (final note in waiting) ...await _commitsOfNote(pageId, read, note),
     };
     final since = <String>[];
+    // Where your last review stood on each folder's line (S200).
+    final stood = <ReviewSeen>[];
     for (final source in read.sources) {
       final seen = _sourceNow(pageId, source.key)?.seenHead;
       if (seen == null) continue;
@@ -5072,9 +5425,24 @@ final class ReviewService {
         for (final commit in read.view.commits)
           if (commit.folder == source.key) commit.sha,
       ];
-      for (final sha in await _git.notIn(source.folder, seen, shas)) {
+      final later = await _git.notIn(source.folder, seen, shas);
+      for (final sha in later) {
         since.add(source.commitKey(sha));
       }
+      final replaced = {
+        for (final push in read.view.pushes ?? const <ReviewPushView>[])
+          if (push.folder == source.key)
+            for (final commit in push.replaced) commit.sha,
+      };
+      stood.add(
+        ReviewSeen(
+          folder: source.key,
+          head: seen,
+          after: shas.contains(seen) || replaced.contains(seen)
+              ? seen
+              : shas.where((sha) => !later.contains(sha)).lastOrNull,
+        ),
+      );
     }
     // Generated code's changes, which no count holds (S160).
     final generated = {
@@ -5116,6 +5484,8 @@ final class ReviewService {
       seenHead: first == null
           ? _rows[pageId]!.seenHead
           : _sourceNow(pageId, first.key)?.seenHead,
+      seenAt: _rows[pageId]!.seenAt,
+      seen: stood,
       marked: [
         for (final file in read.view.files)
           for (final change in file.changes)
@@ -5661,6 +6031,10 @@ final class _WorkRead {
   /// The folder the chat started in as read, its own or not; null when
   /// it's on no branch, or in no repository.
   ReviewFolder? anchor;
+
+  /// Each folder as read, its own or not, by its top (S200): where one
+  /// that left the review, its changes all gone, stands now.
+  final folders = <String, ReviewFolder>{};
 }
 
 /// A folder a review reads (S130): one of a chat's work's, or a PR's
@@ -5678,6 +6052,7 @@ final class _Source {
     this.seenHead,
     this.started = false,
     this.shown = true,
+    this.leftOutBase,
   });
 
   /// What its files' paths start with ([ReviewFolderView.key]).
@@ -5707,6 +6082,11 @@ final class _Source {
   /// Whether the review shows it: the folder the chat started in, with
   /// none left, is read for its code alone.
   final bool shown;
+
+  /// The base whose commit another chat's files it leaves out count from
+  /// ([ReviewService._leftOutIn]), when it isn't its own [base]: a
+  /// commit's own changes count them as their review does (S200).
+  final String? leftOutBase;
 
   /// What its changes run to.
   String get at => uncommitted ?? head;

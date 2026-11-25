@@ -352,6 +352,74 @@ void main() {
             );
           },
         );
+
+        test(
+          'when the PR is force-pushed to a commit "feat: Tune the brakes again" over main, and gh reads it as its head, '
+          'then the app is told the review at it with that push, from tune\'s commit to the new one, over main\'s, tune\'s commit replaced under it.',
+          () async {
+            await gitIn(repository, ['checkout', '-q', '-B', 'brakes', main]);
+            final again = await commitChanges(
+              repository,
+              'feat: Tune the brakes again',
+              branch: 'brakes',
+              at: '2026-11-15T10:00:00Z',
+              files: {
+                'lib/sled.dart': numberedLines(3, replaced: {2: 'again 2'}),
+              },
+            );
+            await pushTo(repository, bare, again, 'refs/pull/7/head');
+            github
+              ..put(
+                '/repos/acme/rocket-sled/pulls/7',
+                pullOf(head: again, base: main, baseRef: 'main', bare: bare),
+                modified: DateTime.utc(2026, 11, 15, 10),
+              )
+              ..putList(
+                '/repos/acme/rocket-sled/pulls/7/commits',
+                [
+                  commitOf(
+                    again,
+                    parent: main,
+                    message: 'feat: Tune the brakes again',
+                    author: 'Sled Maker',
+                  ),
+                ],
+                modified: DateTime.utc(2026, 11, 15, 10),
+              );
+            await until(
+              () => events.any(
+                (event) =>
+                    event.kind == ReviewEventKind.head &&
+                    event.view!.head == again,
+              ),
+            );
+            final view = events
+                .lastWhere((event) => event.kind == ReviewEventKind.head)
+                .view!;
+
+            expect(
+              [
+                for (final push in view.pushes!)
+                  [
+                    push.folder,
+                    push.was,
+                    push.head,
+                    push.onto,
+                    [for (final commit in push.replaced) commit.sha],
+                  ],
+              ],
+              [
+                [
+                  '',
+                  tune,
+                  again,
+                  main,
+                  [tune],
+                ],
+              ],
+            );
+          },
+        );
       },
     );
 

@@ -155,6 +155,7 @@ reviews:
   - mark:
   - markFile:
   - markCommit:
+  - commitDiff:
   - seen:
   - definition:
   - usages:

@@ -3881,6 +3881,37 @@ class Endpoints extends _is.EndpointDispatch {
                     params['marked'],
                   ),
         ),
+        'commitDiff': _is.MethodConnector(
+          name: 'commitDiff',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'commit': _is.ParameterDescription(
+              name: 'commit',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .commitDiff(
+                    session,
+                    params['pageId'],
+                    params['commit'],
+                    path: params['path'],
+                  ),
+        ),
         'seen': _is.MethodConnector(
           name: 'seen',
           params: {

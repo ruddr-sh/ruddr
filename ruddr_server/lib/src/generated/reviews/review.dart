@@ -35,6 +35,7 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required this.base,
     required this.head,
     this.seenHead,
+    this.seenAt,
     this.askedAt,
     this.openedAt,
   });
@@ -52,6 +53,7 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required String base,
     required String head,
     String? seenHead,
+    DateTime? seenAt,
     DateTime? askedAt,
     DateTime? openedAt,
   }) = _ReviewImpl;
@@ -72,6 +74,9 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
       base: jsonSerialization['base'] as String,
       head: jsonSerialization['head'] as String,
       seenHead: jsonSerialization['seenHead'] as String?,
+      seenAt: jsonSerialization['seenAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['seenAt']),
       askedAt: jsonSerialization['askedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['askedAt']),
@@ -127,6 +132,11 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// while nothing is since your review.
   String? seenHead;
 
+  /// When your Seen last moved a head you looked at, its own or its
+  /// folders' or units' (S200): History's flag's time. Null before your
+  /// first Seen, and for one before S200.
+  DateTime? seenAt;
+
   /// When its agent last asked you to look at it, with `ruddr review
   /// open` (S130); null for never.
   DateTime? askedAt;
@@ -154,6 +164,7 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? base,
     String? head,
     String? seenHead,
+    DateTime? seenAt = const _is.$UndefinedDateTime(),
     DateTime? askedAt = const _is.$UndefinedDateTime(),
     DateTime? openedAt = const _is.$UndefinedDateTime(),
   });
@@ -173,6 +184,7 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'base': base,
       'head': head,
       if (seenHead != null) 'seenHead': seenHead,
+      if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (askedAt != null) 'askedAt': askedAt?.toJson(),
       if (openedAt != null) 'openedAt': openedAt?.toJson(),
     };
@@ -227,6 +239,7 @@ class _ReviewImpl extends Review {
     required String base,
     required String head,
     String? seenHead,
+    DateTime? seenAt,
     DateTime? askedAt,
     DateTime? openedAt,
   }) : super._(
@@ -242,6 +255,7 @@ class _ReviewImpl extends Review {
          base: base,
          head: head,
          seenHead: seenHead,
+         seenAt: seenAt,
          askedAt: askedAt,
          openedAt: openedAt,
        );
@@ -263,6 +277,7 @@ class _ReviewImpl extends Review {
     String? base,
     String? head,
     Object? seenHead = _Undefined,
+    DateTime? seenAt = const _is.$UndefinedDateTime(),
     DateTime? askedAt = const _is.$UndefinedDateTime(),
     DateTime? openedAt = const _is.$UndefinedDateTime(),
   }) {
@@ -279,6 +294,7 @@ class _ReviewImpl extends Review {
       base: base ?? this.base,
       head: head ?? this.head,
       seenHead: seenHead is String? ? seenHead : this.seenHead,
+      seenAt: seenAt is _is.UndefinedSentinel ? this.seenAt : seenAt,
       askedAt: askedAt is _is.UndefinedSentinel ? this.askedAt : askedAt,
       openedAt: openedAt is _is.UndefinedSentinel ? this.openedAt : openedAt,
     );
@@ -345,6 +361,12 @@ class ReviewUpdateTable extends _is.UpdateTable<ReviewTable> {
     value,
   );
 
+  _is.ColumnValue<DateTime, DateTime> seenAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.seenAt,
+        value,
+      );
+
   _is.ColumnValue<DateTime, DateTime> askedAt(DateTime? value) =>
       _is.ColumnValue(
         table.askedAt,
@@ -406,6 +428,10 @@ class ReviewTable extends _is.Table<int?> {
       'seenHead',
       this,
     );
+    seenAt = _is.ColumnDateTime(
+      'seenAt',
+      this,
+    );
     askedAt = _is.ColumnDateTime(
       'askedAt',
       this,
@@ -457,6 +483,11 @@ class ReviewTable extends _is.Table<int?> {
   /// while nothing is since your review.
   late final _is.ColumnString seenHead;
 
+  /// When your Seen last moved a head you looked at, its own or its
+  /// folders' or units' (S200): History's flag's time. Null before your
+  /// first Seen, and for one before S200.
+  late final _is.ColumnDateTime seenAt;
+
   /// When its agent last asked you to look at it, with `ruddr review
   /// open` (S130); null for never.
   late final _is.ColumnDateTime askedAt;
@@ -479,6 +510,7 @@ class ReviewTable extends _is.Table<int?> {
     base,
     head,
     seenHead,
+    seenAt,
     askedAt,
     openedAt,
   ];

@@ -1,0 +1,28 @@
+### A force push a review's folder took (S200; review.md, Round 4,
+### Commits), beside its row: its head moved to a commit that doesn't hold
+### the one before, as a rebase or an amend pushed. History draws it as a
+### dashed ring, the commits it replaced under it. Kept as the review read
+### it then, since git may not keep what it replaced.
+class: ReviewPush
+serverOnly: true
+table: review_push
+fields:
+  ### Its review's page's row.
+  pageId: int
+  ### Its folder's key ([ReviewFolderView.key]).
+  folder: String
+  ### When the review read it: when it found its head moved.
+  at: DateTime
+  ### The head it replaced, and the one it moved to.
+  was: String
+  head: String
+  ### Where those two last met (their merge base), which History draws it
+  ### over; null for nowhere.
+  onto: String?
+  ### The commits of the review it replaced: those [was] held beyond its
+  ### folder's base then that [head] doesn't, oldest first, as the review
+  ### read them, none of them with changes of its own now.
+  replaced: List<ReviewCommit>
+indexes:
+  review_push_page_idx:
+    fields: pageId

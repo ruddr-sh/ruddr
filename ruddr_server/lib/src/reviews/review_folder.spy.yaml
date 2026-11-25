@@ -2,7 +2,8 @@
 ### row: a git worktree its agent started in, wrote in or ran commands in,
 ### on a branch of the project's repository, holding changes of its own.
 ### Its files, commits and changes are read from git each time its head
-### moves, never kept, as a review's are; a folder with nothing left goes.
+### moves, never kept, as a review's are; a folder with nothing left goes
+### from the review, its row kept [away] for its return (S200).
 class: ReviewFolder
 serverOnly: true
 table: review_folder
@@ -27,6 +28,12 @@ fields:
   ### What you last looked at (Seen): its head or its uncommitted commit
   ### then; null before your first Seen.
   seenHead: String?
+  ### Whether it left the review, nothing of its own left in it, as a
+  ### reset to its base leaves it, or its branch let go, as a rebase paused
+  ### on a conflict lets it go (S200): kept, with your Seen there and where
+  ### it stood as last read, for when it comes back, as a force push it
+  ### took meanwhile is read from there.
+  away: bool, default=false
 indexes:
   review_folder_page_idx:
     fields: pageId, folder

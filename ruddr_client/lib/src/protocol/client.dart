@@ -101,6 +101,8 @@ import 'package:ruddr_client/src/protocol/reviews/review_change.dart'
     as _i2v66n7j;
 import 'package:ruddr_client/src/protocol/reviews/review_code.dart'
     as _itlfgrmt;
+import 'package:ruddr_client/src/protocol/reviews/review_commit_diff.dart'
+    as _iepkvpn3;
 import 'package:ruddr_client/src/protocol/reviews/review_event.dart'
     as _ishh68tx;
 import 'package:ruddr_client/src/protocol/reviews/review_found_symbol.dart'
@@ -2535,6 +2537,25 @@ class EndpointReviews extends _isc.EndpointRef {
       'pageId': pageId,
       'sha': sha,
       'marked': marked,
+    },
+  );
+
+  /// What commit [commit] of review [pageId], by its key or its sha, alone
+  /// changed, from its first parent (S200): Only its changes, and its
+  /// files' diffs as History opens them, each line with its numbers at both
+  /// ends; with [path], that file alone, its lines read even when
+  /// generated.
+  _ida.Future<_iepkvpn3.ReviewCommitDiff> commitDiff(
+    int pageId,
+    String commit, {
+    String? path,
+  }) => caller.callServerEndpoint<_iepkvpn3.ReviewCommitDiff>(
+    'reviews',
+    'commitDiff',
+    {
+      'pageId': pageId,
+      'commit': commit,
+      'path': path,
     },
   );
 

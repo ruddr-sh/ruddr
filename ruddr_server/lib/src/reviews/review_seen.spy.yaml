@@ -1,0 +1,14 @@
+### Where your last review stood on a folder's line (S200; review.md,
+### Round 4, Commits; [ReviewState.seen]): History's flag.
+class: ReviewSeen
+fields:
+  ### Its folder's key ([ReviewFolderView.key]).
+  folder: String, default=''
+  ### The head you last looked at there (Seen).
+  head: String
+  ### The commit it stands after, oldest first: [head] itself where its
+  ### folder's commits, or those a force push replaced
+  ### ([ReviewPushView.replaced]), hold it; else the newest of its
+  ### folder's commits [head] holds. Null for none of them: it stands
+  ### before them all, at its folder's base.
+  after: String?

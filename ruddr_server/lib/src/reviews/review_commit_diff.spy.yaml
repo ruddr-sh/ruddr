@@ -1,0 +1,20 @@
+### What a commit of a review alone changed (S200; review.md, Round 4,
+### Commits), as `reviews.commitDiff` gives it: Only its changes, and its
+### files' diffs as History opens them, from its first parent to it.
+class: ReviewCommitDiff
+fields:
+  ### The commit as the review names it ([ReviewCommit.key]), its sha, and
+  ### its folder's key.
+  key: String
+  sha: String
+  folder: String, default=''
+  ### The commit its diff runs from: its first parent; null for one with
+  ### none, whose diff runs from nothing.
+  parent: String?
+  ### Its files, in git's order, as a review's ([ReviewFile]): each path
+  ### carrying its folder's key, each change's lines with their numbers at
+  ### both ends, each added or removed line the commit's own. A folded
+  ### file's one change ([ReviewFile.folded]), generated code's or one too
+  ### long to show whole, has no lines, and counts the lines it removes and
+  ### adds, unless the file was asked for by its path, which reads them.
+  files: List<ReviewFile>
