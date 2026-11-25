@@ -13,14 +13,15 @@ import 'review_code.dart';
 
 // The rows of a pane of code as they're laid out (A133; lifted from Files'
 // rows worked out once, A118), for Files and the review alike: where each
-// starts, how tall each stands as its lines wrap (A134), which stands
-// where, and the row of each note's lines, worked out once each time the
-// rows, the wrap or the pane's width change, never for a frame. A row that
-// moves, a fold growing open, a change folding into its divider or a
-// definition's card growing, moves its own height alone, and the code
-// follows it with no build. The code's one list, positioned_sliver_list's,
-// takes its heights from here (review-speed/p4 B), as do its margin, its
-// tip and its clicks, so that none of them is ever corrected.
+// starts, how tall each stands as its lines wrap (A134), and which stands
+// where, worked out once each time the rows, the wrap or the pane's width
+// change, never for a frame. A row that moves, a fold growing open, a change
+// folding into its divider, a definition's card growing or a thread opening
+// inline, moves its own height alone, and the code follows it with no
+// build. The code's one list, positioned_sliver_list's, takes its heights
+// from here (review-speed/p4 B), as do its tip and its clicks, so that none
+// of them is ever corrected; but for a thread's card, which is measured as
+// it's laid out, the rows under it standing again once the frame is drawn.
 
 /// The rows a pane of code shows and where they stand: those laid out with
 /// [lay], their places worked out once, each line as many rows tall as its
@@ -103,10 +104,9 @@ class CodeLayout extends ChangeNotifier {
 
   /// Where each of [settled] starts, and, last, how tall they all are with
   /// the room at their foot, once asked; each row's index by its id, once
-  /// asked; and the first row of each lines asked of, as found.
+  /// asked.
   List<double>? _settledOffsets;
   Map<Object, int>? _ids;
-  final _found = <CodeLines, int?>{};
 
   final _moved = _Ticks();
 
@@ -190,13 +190,43 @@ class CodeLayout extends ChangeNotifier {
   }
 
   /// How tall [row], not a line, stands now: a definition's card with its
-  /// lines as it wraps them, where the device draws one.
+  /// lines as it wraps them, where the device draws one; a thread inline as
+  /// far as it has grown, its card as last measured.
   double _heightOf(CodeRow row) => switch (row) {
     final CodePeek peek when _metrics.drawsPeek => peek.heightIn(
       peekRowsOf(peek),
     ),
+    final CodeThread thread when _metrics.drawsPeek => thread.heightIn(
+      _cards[thread.id],
+    ),
     _ => _metrics.heightOf(row),
   };
+
+  /// How tall each thread inline stands open, its card with the room around
+  /// it, by its row's id, as last measured ([measured]); and whether the
+  /// rows stand again for one that changed, once the frame is drawn.
+  final _cards = <Object, double>{};
+  bool _measuring = false;
+
+  /// The thread inline named [id] stands [whole] tall open, as its card was
+  /// laid out ([CodeThreadBox]): it stands so at once, and, once the frame
+  /// is drawn, the rows under it stand again where it leaves them, told to
+  /// what follows their places, as its card grows, a reply coming in or a
+  /// box growing a line.
+  void measured(Object id, double whole) {
+    if (_cards[id] == whole) return;
+    _cards[id] = whole;
+    if (_measuring) return;
+    _measuring = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _measuring = false;
+      if (_gone) return;
+      _settledOffsets = null;
+      _place(_rows);
+      _moved.tick();
+      notifyListeners();
+    });
+  }
 
   /// How tall [row] stands at rest, a line as many rows as it wraps into.
   double restOf(CodeRow row) => switch (row) {
@@ -262,7 +292,6 @@ class CodeLayout extends ChangeNotifier {
   void _place(List<CodeRow> rows) {
     _rows = rows;
     _ids = null;
-    _found.clear();
     _version++;
     final own = Float64List(rows.length);
     Float64List? endsRow, above, whole;
@@ -446,13 +475,6 @@ class CodeLayout extends ChangeNotifier {
     return low;
   }
 
-  /// The first row of [rows] that is one of [lines]; none while none is.
-  /// Found once for each lines as long as the rows stand.
-  int? rowOf(CodeLines lines) => _found.putIfAbsent(lines, () {
-    final at = _rows.indexWhere((row) => isIn(row, lines));
-    return at < 0 ? null : at;
-  });
-
   @override
   void dispose() {
     for (final motion in _motions) {
@@ -516,7 +538,7 @@ class CodeMetrics {
   double heightOf(CodeRow row) => switch ((head, row)) {
     (null, _) => row.height,
     (final head?, CodeHead()) => head,
-    (_, CodePeek()) => 0,
+    (_, CodePeek() || CodeThread()) => 0,
     _ => fold,
   };
 
@@ -627,6 +649,94 @@ class RenderCodeRowBox extends RenderProxyBox {
     return constraints.constrain(
       Size(constraints.maxWidth, at == null ? 0 : _layout.heightAt(at)),
     );
+  }
+}
+
+/// A thread inline in a pane of code, named [id] in [layout] ([CodeThread]):
+/// its [child], what it shows folded or open, laid out at the row's width
+/// as tall as it takes, up to [room], and measured there ([CodeLayout.measured]);
+/// itself as tall as the row has grown, its child cut at its foot. Laid out
+/// again for each tick of the layout's motions, as its row's are.
+class CodeThreadBox extends SingleChildRenderObjectWidget {
+  const CodeThreadBox({
+    super.key,
+    required this.layout,
+    required this.id,
+    required this.room,
+    required super.child,
+  });
+
+  final CodeLayout layout;
+  final Object id;
+  final double room;
+
+  @override
+  RenderCodeThreadBox createRenderObject(BuildContext context) =>
+      RenderCodeThreadBox(layout, id, room);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderCodeThreadBox renderObject,
+  ) {
+    renderObject
+      ..codeLayout = layout
+      ..id = id
+      ..room = room;
+  }
+}
+
+class RenderCodeThreadBox extends RenderCodeRowBox {
+  RenderCodeThreadBox(CodeLayout layout, Object id, this._room)
+    : super(layout, id, 0);
+
+  double _room;
+  set room(double value) {
+    if (value == _room) return;
+    _room = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final width = constraints.maxWidth;
+    final child = this.child;
+    if (child != null) {
+      child.layout(
+        BoxConstraints(minWidth: width, maxWidth: width, maxHeight: _room),
+        parentUsesSize: true,
+      );
+      _layout.measured(_id, child.size.height);
+    }
+    final at = _layout.indexOf(_id);
+    size = constraints.constrain(
+      Size(width, at == null ? 0 : _layout.heightAt(at)),
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child == null) return;
+    _clip.layer = context.pushClipRect(
+      needsCompositing,
+      offset,
+      Offset.zero & size,
+      super.paint,
+      oldLayer: _clip.layer,
+    );
+  }
+
+  final _clip = LayerHandle<ClipRectLayer>();
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      (Offset.zero & size).contains(position) &&
+      super.hitTestChildren(result, position: position);
+
+  @override
+  void dispose() {
+    _clip.layer = null;
+    super.dispose();
   }
 }
 

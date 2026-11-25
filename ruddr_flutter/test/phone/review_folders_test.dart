@@ -151,7 +151,7 @@ void main() {
             (
               screen: 1,
               listed:
-                  '4 changes to review / Files / Commits / In the review / 4 files · +4 −0 / '
+                  '4 changes to review / Files / Threads / Commits / In the review / 4 files · +4 −0 / '
                   'herdr · projects / · where it started · not committed / '
                   'docs / 1 / SAVINGS.md / 1 / '
                   'herdr-optimizer · measure-tokens / · a worktree it made · 2 commits / '

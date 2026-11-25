@@ -267,6 +267,7 @@ void main() {
               '6 changes to review',
               'Units',
               'Files',
+              'Threads',
               'Commits',
               'WAITING ON YOU',
               '1',
@@ -380,7 +381,7 @@ void main() {
             await tester.tap(inReviewList(find.text('Files')));
             await letPageSettle(tester);
 
-            expect(reviewListed(tester).skip(4).take(28), [
+            expect(reviewListed(tester).skip(5).take(28), [
               'WAITING ON YOU',
               '1',
               'A110',

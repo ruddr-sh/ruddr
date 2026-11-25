@@ -348,6 +348,18 @@ class PageStanding {
       Object.hash(questions, toSend, threads, questionsOnAgent, threadsOnAgent);
 }
 
+/// Where [note] stands in its list's three groups (navigation.md, *Every
+/// list in three groups*; A151's answer 7) on [page], its row: waiting on
+/// you while open with its agent's word last, or with words of yours
+/// waiting for Send notes (S81), which [PageStanding] counts in its
+/// `toSend`; answered while open, waiting on its agent; settled once
+/// resolved.
+Standing noteStandingOf(PageNote note, AgentPage? page) => !note.open
+    ? Standing.settled
+    : note.repliedLast || (page != null && note.waitsOn(page))
+    ? Standing.waiting
+    : Standing.answered;
+
 /// What of page [id] waits, by kind, and so where it stands
 /// ([PageStanding.of]), as its open pane reads it: its version and its
 /// thread as it read them, its questions as the decisions list them.

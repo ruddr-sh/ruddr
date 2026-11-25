@@ -253,6 +253,7 @@ void main() {
             expect(reviewListed(tester), [
               '4 changes to review',
               'Files',
+              'Threads',
               'Commits',
               'In the review',
               '4 files · +4 −0',
@@ -292,7 +293,7 @@ void main() {
             await tester.tap(inReviewList(find.text('Commits')));
             await letPageSettle(tester);
 
-            expect(reviewListed(tester).skip(8), [
+            expect(reviewListed(tester).skip(9), [
               'herdr · projects',
               '· where it started · not committed',
               'Not committed',
@@ -396,7 +397,7 @@ void main() {
 
             await clickWorkLine(tester);
 
-            expect(reviewListed(tester).skip(11), [
+            expect(reviewListed(tester).skip(12), [
               'herdr-optimizer · measure-tokens',
               '· a worktree it made · 2 commits · not committed',
               'ruddr_server',
@@ -480,7 +481,7 @@ void main() {
             await tester.tap(inReviewList(find.text('REVIEWED')));
             await letPageSettle(tester);
 
-            expect(reviewListed(tester).skip(17), [
+            expect(reviewListed(tester).skip(18), [
               'REVIEWED',
               '1',
               'herdr-optimizer · measure-tokens',

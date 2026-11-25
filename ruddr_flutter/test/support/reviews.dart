@@ -58,6 +58,9 @@ Finder inReviewList(Finder finder) =>
 
 /// The review's code, and what [finder] finds in it.
 Finder get reviewCode => inReview(find.byType(ReviewCode));
+
+/// The Threads key in the review's list, whatever it counts (A151).
+Finder get threadsKey => inReviewList(find.textContaining(RegExp('^Threads')));
 Finder inReviewCode(Finder finder) =>
     find.descendant(of: reviewCode, matching: finder);
 

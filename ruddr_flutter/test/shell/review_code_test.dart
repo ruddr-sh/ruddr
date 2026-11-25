@@ -120,7 +120,7 @@ void main() {
             ),
             (
               listed:
-                  '1 change to review / Files / Commits / WAITING ON YOU / 1 / '
+                  '1 change to review / Files / Threads / Commits / WAITING ON YOU / 1 / '
                   'picker.dart / 1 / In the review / 2 files · +7 −1 / '
                   'ruddr_flutter / 1 / lib/src/shell / 1 / picker.dart / 1 / '
                   'test/shell / picker_test.dart',
@@ -143,6 +143,7 @@ void main() {
           expect(reviewListed(tester), [
             '1 change to review',
             'Files',
+            'Threads',
             'Commits',
             'History',
             'All changes',
@@ -341,7 +342,7 @@ void main() {
           ),
           (
             listed:
-                '1 change to review / Files / Commits / In the review / '
+                '1 change to review / Files / Threads / Commits / In the review / '
                 '2 files · +7 −1 / ruddr_flutter / 1 / lib/src/shell / '
                 'picker.dart / test/shell / 1 / picker_test.dart / 1',
             mark: 'green check',

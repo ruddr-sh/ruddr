@@ -393,6 +393,144 @@ final class CodePeek extends CodeRow {
   Object get id => ('peek', under);
 }
 
+/// A thread inline under the last of its lines the code shows (review.md,
+/// *Threads inline*, p1 B; A151): folded, its one line (round 4's
+/// `.th-fold`), or open, its card whole (`.th-in`), the code under it
+/// moved down, as [growth] goes from 0, folded, to 1, open (motion.md, *The
+/// review*: a thread under its lines opens down from its folded line as the
+/// code below glides down, and folds back up into it). With no [note], the
+/// box of a new note on [lines], opening from nothing under them and
+/// folding back there. How tall it stands open is its card's, as its
+/// pane's layout measures it ([CodeLayout.measured]).
+final class CodeThread extends CodeRow {
+  const CodeThread(
+    super.file, {
+    required this.note,
+    required this.lines,
+    required this.under,
+    required this.growth,
+  });
+
+  /// Its note's number on the page, as `n3`; none for a new note's box.
+  final String? note;
+  final CodeLines lines;
+  final Object under;
+  final Animation<double> growth;
+
+  /// How tall it stands folded: its line with the room around it, or
+  /// nothing, a new note's.
+  double get folded => note == null ? 0 : threadFoldHeight;
+
+  /// How tall it stands as far as it has grown, [whole] tall open; folded
+  /// until its card is measured.
+  double heightIn(double? whole) =>
+      folded + ((whole ?? folded) - folded) * growth.value;
+
+  /// Its height folded: its pane's layout measures it open.
+  @override
+  double get height => heightIn(null);
+
+  @override
+  Iterable<Animation<double>> get motions => [growth];
+
+  @override
+  Object get id => ('thread', note);
+}
+
+/// A folded thread's line with the room above and under it (`.th-fold`'s
+/// height and margin); and how wide a thread inline stands at most, folded
+/// or open (`.th-fold` and `.th-in .th-card`).
+const threadFoldHeight = 34.0;
+const threadWidest = 760.0;
+
+/// What [withThreads] places: a thread inline at its [lines], by its
+/// [note], or a new note's box, with none, open as far as [growth] goes.
+typedef CodeThreadAt = ({
+  String? note,
+  CodeLines lines,
+  Animation<double> growth,
+});
+
+/// [rows] with each of [threads] under the last of its lines they show
+/// ([CodeThread]), in order, those under one line one under another; one
+/// whose lines none of them shows under what hides them, a fold or an
+/// accepted change ([foldsIn]), whose opening shows them (A151's answer);
+/// one they can't reach, nowhere: it stands in the list's Threads alone.
+List<CodeRow> withThreads(List<CodeRow> rows, List<CodeThreadAt> threads) {
+  if (threads.isEmpty) return rows;
+  final under = <int, List<CodeThreadAt>>{};
+  for (final thread in threads) {
+    var at = rows.lastIndexWhere((row) => isIn(row, thread.lines));
+    if (at < 0) at = rows.lastIndexWhere((row) => foldsIn(row, thread.lines));
+    if (at >= 0) (under[at] ??= []).add(thread);
+  }
+  return [
+    for (final (at, row) in rows.indexed) ...[
+      row,
+      for (final thread in under[at] ?? const <CodeThreadAt>[])
+        CodeThread(
+          row.file,
+          note: thread.note,
+          lines: thread.lines,
+          under: row.id,
+          growth: thread.growth,
+        ),
+    ],
+  ];
+}
+
+/// A thread inline as far as it has grown ([CodeThread]): folded, at rest,
+/// its line, [fold]; open, its [card] with the room above and under it
+/// (`.th-in`), the folded line fading out over its top as the card fades in
+/// under it, as [growth] goes, the card standing as one all along, so that
+/// its box keeps what you write as it opens and folds.
+class ReviewThreadInline extends StatelessWidget {
+  const ReviewThreadInline({
+    super.key,
+    required this.growth,
+    required this.fold,
+    this.card,
+  });
+
+  final Animation<double> growth;
+  final Widget fold;
+  final Widget? card;
+
+  /// The room above and under an open card (`.th-in`'s padding).
+  static const cardTop = 8.0;
+  static const cardBottom = 12.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final card = this.card;
+    if (card == null) return fold;
+    return AnimatedBuilder(
+      animation: growth,
+      child: Padding(
+        padding: const EdgeInsets.only(top: cardTop, bottom: cardBottom),
+        child: card,
+      ),
+      builder: (context, open) {
+        final t = growth.value;
+        return Stack(
+          children: [
+            Opacity(opacity: t, child: open),
+            if (t < 1)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                child: IgnorePointer(
+                  child: Opacity(opacity: 1 - t, child: fold),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 /// The peek's room above and under it (`.peek`'s margin), its head
 /// (`.peek-h`), its actions (`.peek-a`), the room under its lines and its
 /// foot (`.peek-f`).
@@ -592,7 +730,9 @@ const _endsRoomed = AlwaysStoppedAnimation<double>(1);
 /// diff take moves with it too ([CodeLine.endsRoom]).
 ///
 /// A fold whose lines [reading] names, by its key, says it reads them; one
-/// [failed] holds, why their reading failed.
+/// [failed] holds, why their reading failed. Each of [threads] stands
+/// inline under its lines ([withThreads]), a definition's [peek] right
+/// under the line it was asked on.
 List<CodeRow> codeRowsOf(
   List<ReviewSection> sections, {
   required bool heads,
@@ -603,6 +743,7 @@ List<CodeRow> codeRowsOf(
   Map<String, List<String>> opened = const {},
   (String, Animation<double>)? growing,
   CodePeekDrawn? peek,
+  List<CodeThreadAt> threads = const [],
   Set<String> reading = const {},
   Map<String, ViewFailed> failed = const {},
 }) {
@@ -807,7 +948,7 @@ List<CodeRow> codeRowsOf(
       before = change;
     }
   }
-  return withPeek(rows, peek);
+  return withPeek(withThreads(rows, threads), peek);
 }
 
 /// [rows] with a definition's [peek] under the line that names it, while
@@ -1174,13 +1315,16 @@ bool foldsIn(CodeRow row, CodeLines lines) {
 /// once its diff shows again; with [bright], a lens's, the lines of the
 /// other commits fade further.
 /// The change in front of you, [front], has the accent's bar at its start.
-/// The lines of the thread whose card is focused or rested on are ringed,
-/// [ringed], and a click on them opens the card, [onRinged]; those a new
-/// note takes, [taken], are ringed on the accent's soft ground.
+/// The lines of the thread open and of the one rested on are ringed,
+/// [ringed], and a click on either's opens it, [onRinged] told which;
+/// those a new note takes, [taken], are
+/// ringed on the accent's soft ground. A thread stands inline under its
+/// lines (review.md, *Threads inline*; A151), drawn by [threadOf], the
+/// code's text's start in, never taller than the code's pane.
 ///
 /// A drag down the gutter, over its numbers and signs, takes the lines it
 /// passes for a new note, [onNote], as Ctrl+click on a line takes that
-/// line, and a click does with [noting]; any other click puts its change in
+/// line (round 4's *Note*); any other click puts its change in
 /// front of you, [onStand], or, on a line of no change, as a file read
 /// whole in Files (A118), puts the line in front of you, [onLine]. A click
 /// on a fold, or on a reviewed change's divider, opens it, [onOpen]. A line
@@ -1213,9 +1357,9 @@ class ReviewCode extends StatefulWidget {
     this.diffOf,
     this.bright,
     this.front,
-    this.ringed,
+    this.ringed = const [],
     this.taken,
-    this.noting = false,
+    this.threadOf,
     this.onRinged,
     this.onShown,
     this.language = CodeLanguage.none,
@@ -1281,14 +1425,16 @@ class ReviewCode extends StatefulWidget {
   final Set<String> marked;
   final Set<String>? bright;
   final String? front;
-  final CodeLines? ringed;
+  final List<CodeLines> ringed;
   final CodeLines? taken;
-  final bool noting;
+
+  /// What a thread inline shows, folded and open ([CodeThread]).
+  final Widget Function(CodeThread thread)? threadOf;
   final void Function(ReviewChange change, bool marked) onMark;
   final void Function(CodeLines lines) onNote;
   final void Function(ReviewChange change) onStand;
   final ValueChanged<CodeRow> onOpen;
-  final VoidCallback? onRinged;
+  final ValueChanged<CodeLines>? onRinged;
 
   /// How much of their light a change's lines keep, marked or not, when
   /// no motion moves it.
@@ -1697,10 +1843,9 @@ class _ReviewCodeState extends State<ReviewCode> {
         return widget.onName!(row, name);
       }
     }
-    if (isIn(row, widget.ringed)) return widget.onRinged?.call();
     final side = sideOf(row.line);
     final number = numberAt(row.line, side);
-    if ((widget.noting || primaryHeld()) && number != null) {
+    if (primaryHeld() && number != null) {
       return widget.onNote((
         file: pathAt(row.file, side),
         first: number,
@@ -1708,9 +1853,14 @@ class _ReviewCodeState extends State<ReviewCode> {
         side: side,
       ));
     }
+    if (_ringedOf(row) case final lines?) return widget.onRinged?.call(lines);
     if (row.change case final change?) return widget.onStand(change);
     widget.onLine?.call(row);
   }
+
+  /// The ringed lines [row] is in, the first given; none for none.
+  CodeLines? _ringedOf(CodeRow row) =>
+      widget.ringed.where((lines) => isIn(row, lines)).firstOrNull;
 
   /// [row]'s tokens: its grammar's, refined by its language's server's,
   /// worked out again only once one of their sources changed.
@@ -1776,7 +1926,7 @@ class _ReviewCodeState extends State<ReviewCode> {
         ends: ends,
         faded: fadedIn(widget.bright, row),
         front: change != null && widget.front == change.id,
-        ringed: isIn(row, widget.ringed),
+        ringed: _ringedOf(row) != null,
         taken: isIn(row, taken),
         span: span,
         rows: widget.layout.rowsAt(row),
@@ -1818,7 +1968,7 @@ class _ReviewCodeState extends State<ReviewCode> {
           change == null ? null : widget.diffOf?.call(change),
           fadedIn(widget.bright, row),
           change != null && widget.front == change.id,
-          isIn(row, widget.ringed),
+          _ringedOf(row) != null,
           isIn(row, taken),
           _tokensOf(row),
           widget.popups.linksOn(row.id) ? Object() : null,
@@ -1827,7 +1977,7 @@ class _ReviewCodeState extends State<ReviewCode> {
           widget.wraps,
           pulseOf(widget.pulse, row),
         );
-      case CodePeek():
+      case CodePeek() || CodeThread():
         return Object();
       default:
         return (row, palette, widget.language);
@@ -1842,17 +1992,45 @@ class _ReviewCodeState extends State<ReviewCode> {
     if (kept != null && kept.drawn == drawn) return kept.widget;
     final built = KeyedSubtree(
       key: ValueKey<Object>(row.id),
-      // As tall as the layout has it, as it moves too.
-      child: CodeRowBox(
-        layout: widget.layout,
-        id: row.id,
-        rest: widget.layout.restOf(row),
-        child: _drawnRow(row, taken, palette),
-      ),
+      child: switch (row) {
+        // As tall as it has grown, its card measured as it's laid out.
+        final CodeThread thread => CodeThreadBox(
+          layout: widget.layout,
+          id: row.id,
+          room: math.max(
+            threadFoldHeight,
+            _paneHeight - codeTop - codeFoot - 2 * threadFoldHeight,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.only(left: _gutterEnd, right: 28),
+            // As tall as what it shows, never the room it's given.
+            child: Align(
+              alignment: Alignment.topLeft,
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: threadWidest),
+                child: widget.threadOf?.call(thread) ?? const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ),
+        // As tall as the layout has it, as it moves too.
+        _ => CodeRowBox(
+          layout: widget.layout,
+          id: row.id,
+          rest: widget.layout.restOf(row),
+          child: _drawnRow(row, taken, palette),
+        ),
+      },
     );
     _built[row.id] = (drawn: drawn, widget: built);
     return built;
   }
+
+  /// How tall the code's pane stands, as it was last laid out: a thread's
+  /// card stands no taller, its room above and under it left, its thread
+  /// scrolling in it past that.
+  double _paneHeight = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -1892,6 +2070,7 @@ class _ReviewCodeState extends State<ReviewCode> {
                 child: LayoutBuilder(
                   builder: (context, room) {
                     _wrapAt(room.maxWidth);
+                    _paneHeight = room.maxHeight;
                     final list = CustomScrollView(
                       controller: widget.scroll,
                       semanticChildCount: rows.length,
@@ -1989,9 +2168,11 @@ class _ReviewCodeState extends State<ReviewCode> {
     );
   }
 
-  /// [row] as the code draws it, [taken] the lines a new note takes.
+  /// [row] as the code draws it, [taken] the lines a new note takes; a
+  /// thread inline its box draws ([_builtRow]).
   Widget _drawnRow(CodeRow row, CodeLines? taken, Palette palette) =>
       switch (row) {
+        CodeThread() => const SizedBox.shrink(),
         // Growing from under its line, cut at its foot, as tall as it
         // stands as it settles shorter into what it read, and as tall as
         // what it read as it settles taller; a click outside it closes it,
@@ -4701,7 +4882,8 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
   Widget _drawnRow(CodeRow row, double column, Palette palette) {
     final language = widget.language;
     return switch (row) {
-      CodePeek() => const SizedBox.shrink(),
+      // The phone's threads stand in its sheet (A103).
+      CodePeek() || CodeThread() => const SizedBox.shrink(),
       final CodeHead head => ReviewHeadRow(
         head,
         symbol: language.symbolOf(head.file, head.first),

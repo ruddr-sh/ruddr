@@ -168,6 +168,7 @@ final changesGrammarProvider = Provider<ChangesGrammar>(
 enum ReviewKey {
   units('Units'),
   files('Files'),
+  threads('Threads'),
   commits('Commits');
 
   const ReviewKey(this.label);
@@ -176,10 +177,10 @@ enum ReviewKey {
 }
 
 /// The keys [review]'s list has: a team's, Units first (round 3, A team's,
-/// by unit); another's, Files and Commits.
+/// by unit); then Files, Threads and Commits (round 4's *The list*).
 List<ReviewKey> reviewKeysOf(Review review) => review.ofTeam
     ? ReviewKey.values
-    : const [ReviewKey.files, ReviewKey.commits];
+    : const [ReviewKey.files, ReviewKey.threads, ReviewKey.commits];
 
 /// What a review's code shows: a file's changes, a commit's changes alone,
 /// the changes since your review, or every change, each a lens but the

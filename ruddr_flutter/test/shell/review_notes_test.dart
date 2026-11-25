@@ -7,8 +7,9 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard, NoteFold;
+
 import '../support/calls.dart' show containerOf;
-import '../support/motion.dart' show settle;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
@@ -16,21 +17,37 @@ import 'review_code_test.dart' show pickerShown;
 import 'review_folded_test.dart' show benchReview;
 
 // A note on a review's lines is a thread of its page (A101; review.md,
-// *Round 2: Ruddr's own*; round 2's note state): Ctrl+click on a line, or a
-// drag down the gutter, starts one, its card opening level with its lines;
-// its card stands in the margin level with them, as a page's does with its
-// element, its lines ringed while it's focused or rested on, a click on
-// them opening it; Send notes, the agent's reply in its thread, and
-// Resolve on its head.
+// *Round 2: Ruddr's own*; round 2's note state), inline under its lines
+// (review.md, *Threads inline*; A151): Ctrl+click on a line, or a drag down
+// the gutter, starts one, its box opening under the lines' last line; its
+// thread stands folded there, its lines ringed while it's open or rested
+// on, a click on them opening it; Send notes, and Resolve on its head.
+// review_threads_test.dart holds how a thread opens and folds inline.
 
 /// The picker's two lines that keep the model it picks, 42 and 43.
 const line42 = '    if (model == state) return;';
 const line43 = '    state = model;';
 
-/// The line the first commit took out, line 12 at the review's base.
+/// The line the first commit took out, line 12 at the review's base, and
+/// the one it put in its place.
 const removedLine = '    return ModelList(models);';
+const addedLine12 = '    final picked = ref.watch(pickedProvider);';
 
-/// The new note's card, and your note's on lines 42 to 43, in the margin.
+/// The picker's line under 43, 44.
+const line44 = '    _keep(model);';
+
+/// Whether [finder] stands between the lines reading [above] and [below],
+/// clear of both.
+bool standsBetween(
+  WidgetTester tester,
+  Finder finder, {
+  required String above,
+  required String below,
+}) =>
+    tester.getRect(codeLine(above)).bottom <= tester.getTopLeft(finder).dy &&
+    tester.getBottomLeft(finder).dy <= tester.getTopLeft(codeLine(below)).dy;
+
+/// The new note's box, and your note's thread on lines 42 to 43, inline.
 Finder get newNote => inReview(find.bySemanticsLabel(RegExp('^A new note')));
 Finder get n1Card =>
     inReview(find.bySemanticsLabel(RegExp('^Your note on picker.dart 42–43')));
@@ -75,9 +92,7 @@ void main() {
     setUp(() => backend = ReviewPage.backend());
 
     testWidgets('when line 42 is clicked with Ctrl held, '
-        'then a new note opens on it, in the margin, level with it.', (
-      tester,
-    ) async {
+        'then a new note opens on it, between it and line 43.', (tester) async {
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
 
@@ -92,14 +107,16 @@ void main() {
               )
               .evaluate()
               .length,
-          top: tester.getTopLeft(newNote).dy,
+          between: standsBetween(tester, newNote, above: line42, below: line43),
         ),
-        (on: 1, top: tester.getTopLeft(codeLine(line42)).dy),
+        (on: 1, between: true),
       );
     });
 
     testWidgets('when lines 42 to 43 are dragged down the gutter, '
-        'then a new note opens on both, level with the first.', (tester) async {
+        'then a new note opens on both, between line 43 and line 44.', (
+      tester,
+    ) async {
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
 
@@ -114,11 +131,27 @@ void main() {
               )
               .evaluate()
               .length,
-          top: tester.getTopLeft(newNote).dy,
+          between: standsBetween(tester, newNote, above: line43, below: line44),
         ),
-        (on: 1, top: tester.getTopLeft(codeLine(line42)).dy),
+        (on: 1, between: true),
       );
     });
+
+    testWidgets(
+      'when a note on line 42 is begun and Space is typed in its box, '
+      'then no change is marked.',
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        await ctrlClick(tester, line42);
+        await tester.enterText(inReview(find.byType(EditableText)), 'Why');
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await letPageSettle(tester);
+
+        expect(backend.reviewMarks, isEmpty);
+      },
+    );
 
     testWidgets('when a note on line 42 is written and sent, '
         'then the server keeps it on line 42 at the review’s head.', (
@@ -144,29 +177,35 @@ void main() {
       );
     });
 
-    testWidgets('when the removed line 12 is clicked with Ctrl held, '
-        'then a new note opens on it, in the margin, level with it.', (
-      tester,
-    ) async {
-      await startWithReview(tester, backend);
-      await openReviewExpanded(tester);
+    testWidgets(
+      'when the removed line 12 is clicked with Ctrl held, '
+      'then a new note opens on it, between it and the line put in its place.',
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
 
-      await ctrlClick(tester, removedLine);
+        await ctrlClick(tester, removedLine);
 
-      expect(
-        (
-          on: find
-              .descendant(
-                of: newNote,
-                matching: find.text('On “picker.dart 12”'),
-              )
-              .evaluate()
-              .length,
-          top: tester.getTopLeft(newNote).dy,
-        ),
-        (on: 1, top: tester.getTopLeft(codeLine(removedLine)).dy),
-      );
-    });
+        expect(
+          (
+            on: find
+                .descendant(
+                  of: newNote,
+                  matching: find.text('On “picker.dart 12”'),
+                )
+                .evaluate()
+                .length,
+            between: standsBetween(
+              tester,
+              newNote,
+              above: removedLine,
+              below: addedLine12,
+            ),
+          ),
+          (on: 1, between: true),
+        );
+      },
+    );
 
     testWidgets('when a note on the removed line 12 is written and sent, '
         'then the server keeps it on line 12 at the review’s base.', (
@@ -227,8 +266,8 @@ void main() {
       );
 
       testWidgets(
-        'when its card is clicked, '
-        'then the fold opens, read once, and line 20 stands level with its card.',
+        'when its folded line is clicked, '
+        'then the fold opens, read once, and its card stands between line 20 and line 21.',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -242,16 +281,13 @@ void main() {
 
           expect(backend.reviewLinesRead, ['${ReviewPage.picker} head 15–40']);
           expect(
-            tester.getTopLeft(codeLine(ReviewPage.pickerAtHead[19])).dy,
-            tester
-                .getTopLeft(
-                  inReview(
-                    find.bySemanticsLabel(
-                      RegExp('^Your note on picker.dart 20'),
-                    ),
-                  ),
-                )
-                .dy,
+            standsBetween(
+              tester,
+              inReviewCode(find.byType(NoteCard)),
+              above: ReviewPage.pickerAtHead[19],
+              below: ReviewPage.pickerAtHead[20],
+            ),
+            isTrue,
           );
         },
       );
@@ -317,7 +353,7 @@ void main() {
         ),
       );
 
-      testWidgets('when its card is clicked, '
+      testWidgets('when its folded line is clicked, '
           'then the removed line is ringed in the renamed picker.', (
         tester,
       ) async {
@@ -347,31 +383,31 @@ void main() {
         ),
       );
 
-      testWidgets('when it opens, '
-          'then its card stands in the margin, level with the removed line.', (
-        tester,
-      ) async {
-        await startWithReview(tester, backend);
+      testWidgets(
+        'when it opens, '
+        'then its thread stands folded between the removed line and the line put in its place.',
+        (tester) async {
+          await startWithReview(tester, backend);
 
-        await openReviewExpanded(tester);
+          await openReviewExpanded(tester);
 
-        expect(
-          tester
-              .getTopLeft(
-                inReview(
-                  find.bySemanticsLabel(RegExp('^Your note on picker.dart 12')),
-                ),
-              )
-              .dy,
-          tester.getTopLeft(codeLine(removedLine)).dy,
-        );
-      });
+          expect(
+            standsBetween(
+              tester,
+              inReviewCode(find.byType(NoteFold)),
+              above: removedLine,
+              below: addedLine12,
+            ),
+            isTrue,
+          );
+        },
+      );
     },
   );
 
   testWidgets(
     "Given the review given the window, the picker's first change marked, and your note on lines 12 to 13 at the review’s base, the line the change takes out and the one under it, "
-    'when its card is clicked, '
+    'when its folded line is clicked, '
     'then the line it takes out shows again in its diff, hide diff at its end.',
     (tester) async {
       await startWithReview(
@@ -412,7 +448,7 @@ void main() {
   testWidgets(
     'Given the review given the window, both changes of lib/bench.dart marked, each turning a line into another, '
     "and your note on its base's lines 1 to 8, from the first's removed line to the second's, "
-    'when its card is clicked, '
+    'when its folded line is clicked, '
     'then both removed lines show again.',
     (tester) async {
       await startWithReview(
@@ -506,32 +542,7 @@ void main() {
 
     setUp(() => backend = noteBackend());
 
-    testWidgets('when it opens, '
-        "then its card stands in the margin, level with line 42.", (
-      tester,
-    ) async {
-      await startWithReview(tester, backend);
-
-      await openReviewExpanded(tester);
-
-      expect(
-        tester.getTopLeft(n1Card).dy,
-        tester.getTopLeft(codeLine(line42)).dy,
-      );
-    });
-
-    testWidgets('when its card is clicked, '
-        'then lines 42 and 43 are ringed.', (tester) async {
-      await startWithReview(tester, backend);
-      await openReviewExpanded(tester);
-
-      await tester.tap(n1Card);
-      await letPageSettle(tester);
-
-      expect(ringedLines(tester), [42, 43]);
-    });
-
-    testWidgets('when the pointer rests on its card, '
+    testWidgets('when the pointer rests on its folded line, '
         'then lines 42 and 43 are ringed.', (tester) async {
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
@@ -548,7 +559,7 @@ void main() {
       expect(ringedLines(tester), [42, 43]);
     });
 
-    testWidgets('when Resolve is clicked on its focused card, '
+    testWidgets('when Resolve is clicked on its open card, '
         'then the server resolves it.', (tester) async {
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
@@ -564,83 +575,6 @@ void main() {
       );
     });
   });
-
-  group(
-    "Given the review given the window on the long list, its code scrolled down 200, your notes on its lines 20 to 21 and on its line 21, the second's card pushed down under the first's,",
-    () {
-      late FakeBackend backend;
-
-      /// Your note on the long list's [lines], from its [first] line.
-      PageEntry listNote(String id, String lines, int first, int last) =>
-          PageEntry(
-            kind: PageEntryKind.note,
-            at: DateTime(2026, 11, 6, 13, 58),
-            id: id,
-            note: id,
-            words: 'Is $lines right?',
-            path: '${LongReview.longList}:$lines',
-            text: [
-              for (var n = first; n <= last; n++) LongReview.listLine(n),
-            ].join('\n'),
-            address: ReviewPage.second,
-          );
-
-      setUp(
-        () => backend = LongReview.backend(
-          view: ReviewPage.viewOf([
-            listNote('n1', '20-21', 20, 21),
-            listNote('n5', '21', 21, 21),
-          ]),
-        ),
-      );
-
-      testWidgets(
-        "when the second's card is clicked, "
-        'then the code scrolls its line 21 level with its card, which stayed where it opened.',
-        (tester) async {
-          await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
-          await tester.tap(inReviewList(find.text('long_list.dart')));
-          await letPageSettle(tester);
-          tester
-              .widgetList<Scrollable>(
-                find.descendant(
-                  of: reviewCode,
-                  matching: find.byType(Scrollable),
-                ),
-              )
-              .firstWhere((each) => each.axisDirection == AxisDirection.down)
-              .controller!
-              .jumpTo(200);
-          await letPageSettle(tester);
-          final card = inReview(
-            find.bySemanticsLabel(RegExp('^Your note on long_list.dart 21')),
-          );
-          final mouse = await tester.createGesture(
-            kind: PointerDeviceKind.mouse,
-          );
-          addTearDown(mouse.removePointer);
-          await mouse.addPointer(location: Offset.zero);
-          await mouse.moveTo(tester.getCenter(card));
-          await tester.pump();
-          final stood = tester.getTopLeft(card).dy;
-
-          await mouse.down(tester.getCenter(card));
-          await mouse.up();
-          await letPageSettle(tester);
-          await settle(tester);
-
-          expect(
-            (
-              card: tester.getTopLeft(card).dy,
-              line: tester.getTopLeft(codeLine(LongReview.listLine(21))).dy,
-            ),
-            (card: stood, line: stood),
-          );
-        },
-      );
-    },
-  );
 
   group(
     'Given the review given the window, your note on lines 42 to 43 open, its lines ringed,',
@@ -672,32 +606,6 @@ void main() {
           );
         },
       );
-    },
-  );
-
-  group(
-    "Given the review given the window, your note on lines 42 to 43 and its agent's reply,",
-    () {
-      late FakeBackend backend;
-
-      setUp(() => backend = noteBackend(thread: [ReviewPage.reply]));
-
-      testWidgets('when its card is clicked, '
-          'then the reply shows in its thread.', (tester) async {
-        await startWithReview(tester, backend);
-        await openReviewExpanded(tester);
-
-        await tester.tap(n1Card);
-        await letPageSettle(tester);
-
-        expect(
-          find.descendant(
-            of: n1Card,
-            matching: find.textContaining(ReviewPage.reply.words!),
-          ),
-          findsOneWidget,
-        );
-      });
     },
   );
 

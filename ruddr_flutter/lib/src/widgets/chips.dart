@@ -189,6 +189,7 @@ class Tabs<T> extends StatelessWidget {
     this.height = 24,
     this.compact = false,
     this.tileOf,
+    this.countOf,
   });
 
   final List<T> values;
@@ -212,6 +213,11 @@ class Tabs<T> extends StatelessWidget {
   /// raised hover's ground (the owner, 2026-11-15: "Remove the border … to
   /// make it cleaner").
   final bool compact;
+
+  /// How many of what each holds wait on you, which a compact one says
+  /// after its label in the accent, as a review's Threads (A151); none at
+  /// none, or for none.
+  final int? Function(T value)? countOf;
 
   /// What each shows in place of its label, as Machine's tiles (design page
   /// 24's `.tiles`): they fill the row, as tall as what they show, in a
@@ -374,8 +380,18 @@ class Tabs<T> extends StatelessWidget {
                     ),
                     borderRadius: BorderRadius.circular(Radii.control),
                   ),
-                  child: Text(
-                    labelOf(value),
+                  child: Text.rich(
+                    TextSpan(
+                      text: labelOf(value),
+                      children: [
+                        if (countOf?.call(value) case final count?
+                            when count > 0)
+                          TextSpan(
+                            text: ' $count',
+                            style: TextStyle(color: palette.accent),
+                          ),
+                      ],
+                    ),
                     maxLines: 1,
                     softWrap: false,
                     style: TextStyle(

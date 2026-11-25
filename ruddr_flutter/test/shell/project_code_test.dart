@@ -188,7 +188,11 @@ void main() {
                     )
                     .evaluate()
                     .take(3))
-              (text.widget as Text).data,
+              switch (text.widget as Text) {
+                // A compact tab's label is rich, for the count it can
+                // carry (A151).
+                final text => text.data ?? text.textSpan!.toPlainText(),
+              },
           ],
           ['Code', 'herdr · ~/code/herdr', 'Work'],
         );

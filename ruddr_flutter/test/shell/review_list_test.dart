@@ -121,8 +121,9 @@ void main() {
         await tester.tap(inReviewList(find.text('Commits')));
         await letPageSettle(tester);
 
-        expect(reviewListed(tester).sublist(1, 7), [
+        expect(reviewListed(tester).sublist(1, 8), [
           'Files',
+          'Threads',
           'Commits',
           'History',
           'All changes',

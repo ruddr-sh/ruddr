@@ -165,6 +165,7 @@ void main() {
             '1 change to review',
             'Units',
             'Files',
+            'Threads',
             'Commits',
             'TO REVIEW',
             '1',
@@ -185,7 +186,7 @@ void main() {
           await tester.tap(generatedHead);
           await letPageSettle(tester);
 
-          expect(reviewListed(tester).skip(8), [
+          expect(reviewListed(tester).skip(9), [
             'GENERATED',
             '1',
             'S150 The protocol regenerated',
@@ -243,7 +244,7 @@ void main() {
           await tester.tap(inReviewList(find.text('Files')));
           await letPageSettle(tester);
 
-          expect(reviewListed(tester).skip(4), [
+          expect(reviewListed(tester).skip(5), [
             'In the review',
             '1 file · +1 −0',
             'S147',
@@ -269,7 +270,7 @@ void main() {
           await tester.tap(generatedHead);
           await letPageSettle(tester);
 
-          expect(reviewListed(tester).skip(12), [
+          expect(reviewListed(tester).skip(13), [
             'GENERATED',
             '2',
             'S147',
@@ -323,7 +324,7 @@ void main() {
           await tester.tap(generatedHead);
           await letPageSettle(tester);
 
-          expect(reviewListed(tester).skip(7), [
+          expect(reviewListed(tester).skip(8), [
             'TO REVIEW',
             '1',
             'S147',
@@ -637,7 +638,7 @@ void main() {
           expect(
             [
               [for (final mark in backend.reviewMarks) mark.changes],
-              reviewListed(tester).skip(12),
+              reviewListed(tester).skip(13),
               [
                 for (final mark in tester.widgetList<ReviewFileMark>(
                   inReviewList(find.byType(ReviewFileMark)),
@@ -866,7 +867,7 @@ void main() {
           expect(
             [reviewListed(tester), codeShown(tester), backend.reviewFoldedRead],
             [
-              ['Files', 'Commits', 'GENERATED', '1'],
+              ['Files', 'Threads', 'Commits', 'GENERATED', '1'],
               <String>[],
               <String>[],
             ],
@@ -1003,7 +1004,7 @@ void main() {
           expect(
             [reviewListed(tester), codeShown(tester), backend.reviewFoldedRead],
             [
-              ['Units', 'Files', 'Commits', 'GENERATED', '1'],
+              ['Units', 'Files', 'Threads', 'Commits', 'GENERATED', '1'],
               <String>[],
               <String>[],
             ],

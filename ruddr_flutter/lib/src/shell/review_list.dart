@@ -3,7 +3,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart' show chatsProvider;
-import '../model/page.dart' show PageId, PageNote;
+import '../model/page.dart' show AgentPage, PageEntryKind, PageId, PageNote;
 import '../model/review.dart';
 import '../model/state.dart' show Stand, StateKind;
 import '../theme/form_factor.dart';
@@ -20,18 +20,22 @@ import '../widgets/wheel_glide.dart';
 import 'chat_avatar.dart';
 import 'info_run.dart' show FileName, PathTip;
 import 'list_groups.dart';
+import 'message_text.dart' show messageLineSpans;
 import '../widgets/share_bar.dart';
 import 'files_state.dart' show FilesTree;
-import 'pages_state.dart' show agentPageProvider, pageViewProvider;
+import 'page_pane.dart' show standsOf;
+import 'pages_state.dart'
+    show agentPageProvider, noteStandingOf, pageViewProvider;
 import 'path_tree.dart';
-import 'review_code.dart' show ReviewCheck, codeLinesOf, pathAt;
+import 'review_code.dart' show CodeLines, ReviewCheck, codeLinesOf, pathAt;
 import 'review_state.dart';
 import 'state_panel.dart' show StateMarker;
 import 'time.dart';
 
 // A review's list, a column at its code's left (review.md, *Its list, a
-// column at the code's left*; round 2's `.ct`, p2 A): its keys, Files and
-// Commits, then its three groups, as every list in the app; a chat's work's
+// column at the code's left*; round 2's `.ct`, p2 A): its keys, Files,
+// Threads and Commits, then its three groups, as every list in the app; a
+// chat's work's
 // in each of its folders (round 3, *A chat's review holds every folder*); a
 // team's, Units first, a row per unit (round 3, *A team's work*).
 
@@ -65,6 +69,15 @@ const _phoneFile = 13.5;
 /// changes are left, the lines it adds and removes in their place while the
 /// pointer rests on it ([ReviewFileCounts]); a folder's, how many changes
 /// are left in it.
+///
+/// Its Threads (round 4's *Threads*; A151), the threads on its lines,
+/// yours with its chat's agent and a unit's reviewer's findings: Waiting on
+/// you, then Answered, each under its heading with how many it holds,
+/// Resolved folded until a click opens it ([noteStandingOf]). A row says
+/// its lines and its file over its words and its latest reply's, ending
+/// with where it stands, as its folded line does ([standsOf]), or its check
+/// once resolved; the one open inline, [openNote], is selected, and a click
+/// opens it, [onThread]. The key says how many wait on you after its name.
 ///
 /// Its Commits: Waiting on you, To review and Reviewed, each under its
 /// heading with how many it holds, while it holds any, Reviewed folded
@@ -100,10 +113,17 @@ class ReviewList extends HookConsumerWidget {
     required this.onHistory,
     required this.onAll,
     required this.onMark,
+    this.onThread,
+    this.openNote,
     this.yourMarks = 0,
   });
 
   final Review review;
+
+  /// Opens the thread of the note it names, as a click on its row in
+  /// Threads does; and the one open now.
+  final ValueChanged<String>? onThread;
+  final String? openNote;
 
   /// How many times you marked its changes, or took a mark back: a move
   /// of its progress after one of them is yours, and glides (A135's
@@ -132,16 +152,25 @@ class ReviewList extends HookConsumerWidget {
     );
     final reviewedOpen = useState(false);
     final generatedOpen = useState(false);
+    final resolvedOpen = useState(false);
     // The tree's folders you folded, by their folder's key and their path
     // in it, as long as the review stays open: each is open as it opens.
     final folded = useState(const <(String?, String)>{});
-    // Your open threads on each file's lines, by its path, which Files
-    // alone counts.
+    // The review's threads, its notes, each on its lines, by where it
+    // stands; and your open threads on each file's lines, by its path,
+    // which Files alone counts.
+    final notes =
+        ref.watch(pageViewProvider(review.page)).value?.notes ??
+        const <PageNote>[];
+    final pageRow = ref.watch(agentPageProvider(review.page));
+    final standing = <Standing, List<(PageNote, CodeLines)>>{};
+    for (final note in notes) {
+      if (codeLinesOf(note, review) case final lines?) {
+        (standing[noteStandingOf(note, pageRow)] ??= []).add((note, lines));
+      }
+    }
     final threads = keyed == ReviewKey.files
-        ? _threadsOn(
-            review,
-            ref.watch(pageViewProvider(review.page)).value?.notes ?? const [],
-          )
+        ? _threadsOn(review, notes)
         : const <String, int>{};
     // On the phone, its rows a finger's height (round 2's `.phone .ct-r`).
     final phone = FormFactor.of(context) == FormFactor.phone;
@@ -149,7 +178,7 @@ class ReviewList extends HookConsumerWidget {
     final rows = switch (keyed) {
       ReviewKey.files => review.state.files,
       ReviewKey.commits => review.state.commits,
-      ReviewKey.units => const <ReviewRow>[],
+      ReviewKey.units || ReviewKey.threads => const <ReviewRow>[],
     };
     // By the review's own order, the files' git's, the commits' oldest
     // first, the units' as they were added, rows of a group the server had
@@ -161,6 +190,7 @@ class ReviewList extends HookConsumerWidget {
       ReviewKey.files => [for (final file in review.files) file.path],
       ReviewKey.commits => [for (final commit in review.commits) commit.key],
       ReviewKey.units => [for (final unit in review.units) unit.key],
+      ReviewKey.threads => const <String>[],
     };
     ReviewGroup groupOf(String key) => switch (review.unitOf(key)) {
       final unit? when keyed == ReviewKey.units => unitGroupOf(review, unit),
@@ -398,6 +428,7 @@ class ReviewList extends HookConsumerWidget {
               if (file.folderKey == key)
                 for (final change in file.changes) change.id,
           ],
+          ReviewKey.threads => const <String>[],
         })
           if (!marked.contains(change)) change,
     ];
@@ -495,7 +526,37 @@ class ReviewList extends HookConsumerWidget {
         if (groupOf(key) != ReviewGroup.generated) key,
     ];
     final List<Widget> parts;
-    if (keyed == ReviewKey.files) {
+    if (keyed == ReviewKey.threads) {
+      parts = [
+        for (final group in Standing.values)
+          if (standing[group] case final held? when held.isNotEmpty) ...[
+            if (group == Standing.settled)
+              FoldingSection(
+                key: const ValueKey(('threads', Standing.settled)),
+                name: 'Resolved',
+                count: held.length,
+                open: resolvedOpen.value,
+                onTap: () => resolvedOpen.value = !resolvedOpen.value,
+              )
+            else
+              ListSection(
+                group.label,
+                held.length,
+                key: ValueKey(('threads', group)),
+              ),
+            if (group != Standing.settled || resolvedOpen.value)
+              for (final (note, lines) in held)
+                _ThreadRow(
+                  key: ValueKey(('thread', note.id)),
+                  note: note,
+                  lines: lines,
+                  page: pageRow,
+                  selected: note.id == openNote,
+                  onTap: () => onThread?.call(note.id),
+                ),
+          ],
+      ];
+    } else if (keyed == ReviewKey.files) {
       final waiting = groups[ReviewGroup.waitingOnYou] ?? const [];
       final generated = groups[ReviewGroup.generated] ?? const [];
       var added = 0;
@@ -582,6 +643,11 @@ class ReviewList extends HookConsumerWidget {
                   values: reviewKeysOf(review),
                   chosen: keyed,
                   labelOf: (key) => key.label,
+                  // How many threads wait on you, as the bar's Threads
+                  // counted them.
+                  countOf: (key) => key == ReviewKey.threads
+                      ? standing[Standing.waiting]?.length
+                      : null,
                   onChosen: onKey,
                   compact: true,
                 ),
@@ -611,6 +677,108 @@ class ReviewList extends HookConsumerWidget {
             ...parts,
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A thread's row in Threads (round 4's `.thr`): its icon, then its lines
+/// and its file's name over [note]'s words and its latest reply's, cut
+/// short, ending with where it stands on [page], its row, as its folded
+/// line says it ([standsOf]), a dot before it while a reply is one you
+/// haven't read, or a green check once resolved, its words muted then.
+class _ThreadRow extends StatelessWidget {
+  const _ThreadRow({
+    super.key,
+    required this.note,
+    required this.lines,
+    required this.page,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final PageNote note;
+  final CodeLines lines;
+  final AgentPage? page;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final at = lines.first == lines.last
+        ? 'Line ${lines.first}'
+        : 'Lines ${lines.first}–${lines.last}';
+    final file = lines.file.split('/').last;
+    final latest = note.thread
+        .where((entry) => entry.kind == PageEntryKind.reply)
+        .lastOrNull
+        ?.words;
+    final stands = standsOf(note, page);
+    final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    return _Row(
+      label: '$at, $file',
+      group: null,
+      selected: selected,
+      onTap: onTap,
+      leading: Padding(
+        padding: const EdgeInsets.only(top: 1),
+        child: Glyph(Glyphs.thread, size: 14, color: palette.ink3),
+      ),
+      // Each message's words as its bubble reads them, never their marks
+      // ([MessageLine]).
+      sub: Text.rich(
+        TextSpan(
+          children: [
+            for (final (at, words) in [note.words, ?latest].indexed) ...[
+              if (at > 0) const TextSpan(text: ' '),
+              ...messageLineSpans(
+                words,
+                palette: palette,
+                fontSize: FontSizes.xs,
+              ),
+            ],
+          ],
+        ),
+        style: TextStyle(color: note.open ? palette.ink2 : palette.ink4),
+      ),
+      trailing: !note.open
+          ? Glyph(Glyphs.check, size: 12, color: palette.positive)
+          : stands.isEmpty
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (note.unread) ...[
+                  const UnreadDot(),
+                  const SizedBox(width: UnreadDot.gap),
+                ],
+                Text(stands, style: small),
+              ],
+            ),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: at,
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: note.open ? palette.ink : palette.ink4,
+              ),
+            ),
+            TextSpan(
+              text: '  $file',
+              style: TextStyle(
+                fontFamily: Fonts.mono,
+                fontSize: 11,
+                color: palette.ink3,
+              ),
+            ),
+          ],
+        ),
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
       ),
     );
   }

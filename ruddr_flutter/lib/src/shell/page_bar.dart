@@ -14,7 +14,8 @@ part of 'page_pane.dart';
 /// it away, its icon alone docked (`#d-docked`), and Note, which turns note
 /// mode on and off. Before Threads, the notes' switch, and on Together Send
 /// notes with how many wait while any does, its words given the window
-/// (S81).
+/// (S81). A review's has no Threads, its threads inline under their lines
+/// and listed in its list's Threads (review.md, round 4; A151).
 class PageBar extends StatelessWidget {
   const PageBar({
     super.key,
@@ -81,7 +82,10 @@ class PageBar extends StatelessWidget {
   /// Turns Note on or off; null for a page that takes no notes, one its
   /// agent dropped, whose bar has no Note.
   final VoidCallback? onNoting;
-  final VoidCallback onList;
+
+  /// Threads, which opens the margin and puts it away; null for a bar with
+  /// no Threads, a review's.
+  final VoidCallback? onList;
 
   /// Back to Pages, leaving the page from any depth (L115); null for none.
   final VoidCallback? onBack;
@@ -215,17 +219,18 @@ class PageBar extends StatelessWidget {
                           ),
                         ],
                       ),
-                    _BarButton(
-                      glyph: Glyphs.thread,
-                      label: 'Threads',
-                      // Docked, its icon and its count alone.
-                      shows: expanded,
-                      count: threads == 0 ? null : threads,
-                      you: true,
-                      on: listOpen,
-                      ghost: true,
-                      onPressed: onList,
-                    ),
+                    if (onList case final onList?)
+                      _BarButton(
+                        glyph: Glyphs.thread,
+                        label: 'Threads',
+                        // Docked, its icon and its count alone.
+                        shows: expanded,
+                        count: threads == 0 ? null : threads,
+                        you: true,
+                        on: listOpen,
+                        ghost: true,
+                        onPressed: onList,
+                      ),
                     if (onNoting case final onNoting?)
                       _BarButton(
                         glyph: Glyphs.notePlus,

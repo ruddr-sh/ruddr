@@ -16,7 +16,8 @@ import '../support/reviews.dart';
 import 'review_code_test.dart' show pickBox;
 import 'review_fold_test.dart' show theFold;
 import 'review_language_test.dart' show line42, openPicker;
-import 'review_notes_test.dart' show n1Card, noteBackend;
+import 'review_notes_test.dart'
+    show line43, line44, n1Card, noteBackend, standsBetween;
 
 // The review's code builds for a change, never for a frame of its motion
 // (A133; the review's speed page, causes 3, 7 and 8): a fold growing open,
@@ -81,7 +82,7 @@ void main() {
   });
 
   testWidgets(
-    'Given the review given a full-HD window, the picker picked, its two changes not marked yet, and your note on its lines 42 to 43 in the margin, '
+    'Given the review given a full-HD window, the picker picked, its two changes not marked yet, and your note on its lines 42 to 43 folded under them, '
     'when Mark file reviewed is clicked and a frame of its two changes folding passes, '
     "then the code's places move once in it, not once for each change.",
     (tester) async {
@@ -107,7 +108,7 @@ void main() {
   );
 
   group(
-    'Given the review given a window 500 high, the picker shown, the 26 lines between its changes opened, and your note on its lines 42 to 43 in the margin,',
+    'Given the review given a window 500 high, the picker shown, the 26 lines between its changes opened, and your note on its lines 42 to 43 folded under them,',
     () {
       late FakeBackend backend;
 
@@ -155,14 +156,24 @@ void main() {
       });
 
       testWidgets('when the code scrolls twenty notches down, '
-          "then the note's card stands level with line 42.", (tester) async {
+          "then the note's folded line stands between line 43 and line 44.", (
+        tester,
+      ) async {
         final scroll = await openItsFold(tester);
 
         await scrollNotches(tester, tester.getCenter(reviewCode), 20);
 
         expect(
-          (scrolled: scroll.pixels > 0, level: tester.getTopLeft(n1Card).dy),
-          (scrolled: true, level: tester.getTopLeft(codeLine(line42)).dy),
+          (
+            scrolled: scroll.pixels > 0,
+            between: standsBetween(
+              tester,
+              n1Card,
+              above: line43,
+              below: line44,
+            ),
+          ),
+          (scrolled: true, between: true),
         );
       });
     },

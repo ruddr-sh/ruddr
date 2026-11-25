@@ -9,19 +9,19 @@ import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/system.dart';
-import '../support/keys.dart';
-import '../support/threads.dart' show iconNamed, restOn;
 
 // Docked beside the chat, at a panel's width, a review shows its list
 // alone, a pick opening its code there, ‹ or Escape going back to the list
 // (A101; round 2's docked state); each change of layout moves as motion.md
-// says: the list and the code cross-fade, and the margin slides in beside
-// the code.
+// says: the list and the code cross-fade, and a new note's box opens
+// under its line inline, as given the window (A151), the code below gliding
+// down.
 
-/// The picker's row in the list, its first line, and its line 42.
+/// The picker's row in the list, its first line, and its lines 42 and 43.
 Finder get pickerRow => inReviewList(find.text('picker.dart'));
 const pickFirst = '  Widget build(BuildContext context, WidgetRef ref) {';
 const line42 = '    if (model == state) return;';
+const line43 = '    state = model;';
 
 /// The code's ‹, back to the list.
 Finder get backToList => inReview(
@@ -30,9 +30,8 @@ Finder get backToList => inReview(
   ),
 );
 
-/// The review's margin, beside its code.
-Finder get reviewMargin =>
-    inReview(find.bySemanticsLabel(RegExp("^The page's margin")));
+/// A new note's box, inline in the review's code.
+Finder get newNote => inReview(find.bySemanticsLabel(RegExp('^A new note')));
 
 /// Clicks line 42 with Ctrl held, which starts a note on it, and pumps the
 /// frame that starts what that moves.
@@ -83,28 +82,6 @@ void main() {
         (list: 0, code: 1, back: 1),
       );
     });
-
-    testWidgets(
-      "when the picker is clicked, a note started on line 42, and the pointer rests on the pill's ✓, "
-      'then its tip says Mark and go to the next, naming Space.',
-      (tester) async {
-        await startWithReview(tester, backend);
-        await openReviewDocked(tester);
-        await tester.tap(pickerRow);
-        await letPageSettle(tester);
-        // The margin beside the code leaves the pill too narrow for words.
-        await startNoteOn42(tester);
-        await letPageSettle(tester);
-        final mark = inReview(iconNamed('Mark and go to the next'));
-
-        await restOn(tester, mark);
-
-        expect(
-          tipSays(mark, 'Mark and go to the next', keys: 'Space'),
-          findsOneWidget,
-        );
-      },
-    );
 
     testWidgets('when the picker is clicked, '
         'then midway its code is fading in over the list fading out.', (
@@ -208,37 +185,44 @@ void main() {
       );
     });
 
-    testWidgets('when line 42 is clicked with Ctrl held, '
-        'then midway the margin is sliding in from the panel’s end.', (
-      tester,
-    ) async {
-      await show(tester);
-      final panel = tester.getRect(theReview);
+    testWidgets(
+      'when line 42 is clicked with Ctrl held, '
+      "then midway line 43 is gliding down as a new note's box opens over it.",
+      (tester) async {
+        await show(tester);
+        final before = tester.getTopLeft(codeLine(line43)).dy;
 
-      await startNoteOn42(tester);
-      await tester.pump(midMotion);
-      final midway = tester.getRect(reviewMargin).left;
-      await letPageSettle(tester);
+        await startNoteOn42(tester);
+        await tester.pump(midMotion);
+        final midway = tester.getTopLeft(codeLine(line43)).dy;
+        await letPageSettle(tester);
 
-      expect(
-        midway,
-        inExclusiveRange(tester.getRect(reviewMargin).left, panel.right),
-      );
-    });
+        expect(
+          midway,
+          inExclusiveRange(before, tester.getTopLeft(codeLine(line43)).dy),
+        );
+      },
+    );
 
     testWidgets(
       'when line 42 is clicked with Ctrl held, '
-      "then within motion.md's limit the margin stands where it comes to rest, at the panel’s end.",
+      "then within motion.md's limit a new note's box stands between line 42 and line 43.",
       (tester) async {
         await show(tester);
-        final panel = tester.getRect(theReview);
 
         await startNoteOn42(tester);
         await tester.pump(motionLimit);
 
         expect(
-          tester.getRect(reviewMargin).right,
-          moreOrLessEquals(panel.right),
+          (
+            above:
+                tester.getRect(codeLine(line42)).bottom <=
+                tester.getRect(newNote).top,
+            below:
+                tester.getRect(newNote).bottom <=
+                tester.getRect(codeLine(line43)).top,
+          ),
+          (above: true, below: true),
         );
       },
     );
@@ -247,20 +231,26 @@ void main() {
   testWidgets(
     "Given the review docked beside the chat, the picker's code open, and reduced motion, "
     'when line 42 is clicked with Ctrl held, '
-    'then the next frame shows the margin at the panel’s end, and nothing moves.',
+    "then the next frame shows a new note's box under line 42, and nothing moves.",
     (tester) async {
       setReducedMotion(tester);
       await startWithReview(tester, ReviewPage.backend());
       await openReviewDocked(tester);
       await tester.tap(pickerRow);
       await letPageSettle(tester);
-      final panel = tester.getRect(theReview);
 
       await startNoteOn42(tester);
       await tester.pump();
 
-      expect(tester.getRect(reviewMargin).right, moreOrLessEquals(panel.right));
-      expect(moving(tester), isFalse);
+      expect(
+        (
+          under:
+              tester.getRect(codeLine(line42)).bottom <=
+              tester.getRect(newNote).top,
+          moving: moving(tester),
+        ),
+        (under: true, moving: false),
+      );
     },
   );
 }

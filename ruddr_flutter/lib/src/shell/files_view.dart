@@ -1477,7 +1477,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
             language: language,
             scroll: _scroll,
             marked: const {},
-            ringed: linesOf(rested) ?? linesOf(focusedKey),
+            ringed: [?(linesOf(rested) ?? linesOf(focusedKey))],
             taken: _composing ? _new : null,
             onMark: (_, _) {},
             onNote: (lines) {
@@ -1512,7 +1512,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
               rows: _layout.peekRowsOf(peek),
               wraps: _layout.wrap.wraps,
             ),
-            onRinged: () {
+            onRinged: (_) {
               final key = linesOf(rested) != null ? rested : focusedKey;
               if (key == null) return;
               places.focus(ChatThreadId(int.parse(key.substring(7))));

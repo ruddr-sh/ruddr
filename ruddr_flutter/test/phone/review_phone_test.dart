@@ -5,6 +5,8 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/shell/page_pane.dart'
+    show PageThreadList, SheetThread;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/theme/highlight.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
@@ -170,6 +172,7 @@ void main() {
           expect(reviewListed(tester), [
             '3 changes to review',
             'Files',
+            'Threads',
             'Commits',
             'In the review',
             '2 files · +7 −1',
@@ -513,6 +516,37 @@ void main() {
 
         expect(backend.notesSent, [ReviewPage.id]);
       });
+
+      testWidgets(
+        "when Open review, its list's Threads and your note's row are tapped, "
+        'then the sheet comes up on your note’s thread, with its words.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          await tester.tap(threadsKey);
+          await letPageSettle(tester);
+
+          await tester.tap(inReviewList(find.text('Lines 42–43  picker.dart')));
+          await letPageSettle(tester);
+
+          expect(
+            (
+              threads: [
+                for (final each in tester.widgetList<SheetThread>(
+                  inReviewSheet(find.byType(SheetThread)),
+                ))
+                  each.note,
+              ].join(', '),
+              lists: inReviewSheet(
+                find.byType(PageThreadList),
+              ).evaluate().length,
+              words: inReviewSheet(
+                find.textContaining(ReviewPage.note.words!),
+              ).evaluate().length,
+            ),
+            (threads: 'n1', lists: 0, words: 1),
+          );
+        },
+      );
 
       testWidgets('when Open review and Threads are tapped, '
           'then the sheet’s list says your note is on picker.dart 42–43.', (

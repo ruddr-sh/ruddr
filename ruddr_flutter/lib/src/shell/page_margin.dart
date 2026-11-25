@@ -890,7 +890,7 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
                 open: true,
                 grows: false,
                 onGone: () {},
-                child: _NoteCard(
+                child: NoteCard(
                   page: page,
                   note: note,
                   // Rested on, it shows as it does focused (L116), but for
@@ -950,7 +950,7 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
               onGone: () {
                 if (mounted) setState(() => _leaving.remove(id));
               },
-              child: _NoteCard(
+              child: NoteCard(
                 page: page,
                 note: left.note,
                 whole: left.whole,
@@ -999,8 +999,14 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
 /// ([CardClicks]; rule 5); its head stays at its top as its thread
 /// scrolls (L170). Folding and opening, it glides to its new height as what
 /// it shows cross-fades.
-class _NoteCard extends HookConsumerWidget {
-  const _NoteCard({
+///
+/// It is the review's thread inline too, under its lines (review.md,
+/// *Threads inline*; A151): whole, in the room the code gives it, a click
+/// on its head folding it, [onHead], never one inside it, where its box and
+/// its bubbles take their own.
+class NoteCard extends HookConsumerWidget {
+  const NoteCard({
+    super.key,
     required this.page,
     required this.note,
     required this.whole,
@@ -1009,6 +1015,7 @@ class _NoteCard extends HookConsumerWidget {
     required this.onFocus,
     required this.onShowVersion,
     this.onFold,
+    this.onHead,
     this.raised = false,
     this.answers = true,
     this.on,
@@ -1031,6 +1038,10 @@ class _NoteCard extends HookConsumerWidget {
   /// What a click on it focused does besides folding it in its margin, as
   /// letting its focus go; with none, the click does nothing.
   final VoidCallback? onFold;
+
+  /// What a click on its head does, whole; none for a head a click passes
+  /// through to the card.
+  final VoidCallback? onHead;
 
   final bool raised;
   final String? on;
@@ -1056,9 +1067,12 @@ class _NoteCard extends HookConsumerWidget {
             children: [
               // Its head stays at its top as its thread scrolls, as a
               // thread's card's does (L170).
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 9, 12, 0),
-                child: _NoteHead(page: page, note: note),
+              _HeadClicks(
+                onHead: onHead,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 9, 12, 0),
+                  child: _NoteHead(page: page, note: note),
+                ),
               ),
               Flexible(
                 // It opens at its foot, its newest reply in sight, and
@@ -1155,6 +1169,163 @@ class _NoteCard extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// A note's thread folded to one line inline, under the lines it's on, as
+/// the review's are (review.md, *Threads inline*; round 4's `.th-fold`;
+/// A151): its thread's icon, a check once resolved; the face of the agent
+/// in it, its page's, or a finding's reviewer's (S131); your note's words,
+/// then its latest reply's, muted; and where it stands at its end, as its
+/// folded card says it ([standsOf]), a dot before it while a reply is one
+/// you haven't read. Its card's ground and line, folded (n65). A click
+/// opens it, [onOpen].
+class NoteFold extends ConsumerWidget {
+  const NoteFold({
+    super.key,
+    required this.page,
+    required this.note,
+    required this.onOpen,
+  });
+
+  final PageId page;
+  final PageNote note;
+  final VoidCallback onOpen;
+
+  /// How tall its line stands, within the room above and under it.
+  static const height = 30.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final row = ref.watch(agentPageProvider(page));
+    final reading = ref.watch(pageReadingProvider(page));
+    final faded = !note.open || reading.gone(note.id);
+    final chat = ref.watch(
+      chatsProvider.select((chats) {
+        final all = chats.value ?? const <Chat>[];
+        final holder = all.where((each) => each.id == row?.chat).firstOrNull;
+        // A finding's reviewer, by its name in the holder's team (S131).
+        if (note.first case PageEntry(
+          kind: PageEntryKind.finding,
+          :final by?,
+        )) {
+          final member = (holder?.members ?? const <Member>[])
+              .where((each) => each.name == by)
+              .firstOrNull;
+          return all.where((each) => each.id == member?.chat).firstOrNull;
+        }
+        return holder;
+      }),
+    );
+    final latest = note.thread
+        .where((entry) => entry.kind == PageEntryKind.reply)
+        .lastOrNull
+        ?.words;
+    final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    return Semantics(
+      container: true,
+      button: true,
+      label: threadLabelOf(note, noteOnOf(ref, page, note).element),
+      onTap: onOpen,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              vertical: (threadFoldHeight - height) / 2,
+            ),
+            child: Container(
+              height: height,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: palette.page,
+                borderRadius: BorderRadius.circular(8),
+                border: PixelBorder.allOf(context, color: palette.line2),
+              ),
+              child: DefaultTextStyle.merge(
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    Glyph(
+                      note.open ? Glyphs.thread : Glyphs.check,
+                      size: 14,
+                      color: palette.ink3,
+                    ),
+                    if (chat != null)
+                      Avatar(
+                        seed: chat.avatarSeed,
+                        colors: AvatarPalettes.of(chat.palette),
+                        size: 16,
+                        ring: palette.page,
+                      ),
+                    Flexible(
+                      child: MessageLine(
+                        note.words,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: FontSizes.s,
+                          fontWeight: FontWeight.w600,
+                          color: faded ? palette.ink3 : palette.ink,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: switch (latest) {
+                        final words? => MessageLine(
+                          words,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: FontSizes.s,
+                            color: palette.ink3,
+                          ),
+                        ),
+                        null => const SizedBox.shrink(),
+                      },
+                    ),
+                    if (standsOf(note, row) case final stands
+                        when stands.isNotEmpty)
+                      _Replies(stands, unread: note.unread, style: small),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A card's head, [child], whose click [onHead] takes, its pointer a
+/// hand, as a part with its own click ([CardClicks]); as it is for none.
+class _HeadClicks extends StatelessWidget {
+  const _HeadClicks({required this.onHead, required this.child});
+
+  final VoidCallback? onHead;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => switch (onHead) {
+    final onHead? => MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onHead,
+        child: child,
+      ),
+    ),
+    null => child,
+  };
 }
 
 /// A note's head in its thread (design page 9, *A thread focused*): what
