@@ -44,7 +44,8 @@ class FakePageSurface implements PageSurface {
     this.still,
     this.loadTakes = Duration.zero,
     this.paintsLate = false,
-  });
+    bool paintWaits = false,
+  }) : _painting = paintWaits ? Completer<void>() : null;
 
   final Uint8List? still;
 
@@ -52,7 +53,9 @@ class FakePageSurface implements PageSurface {
   /// kept view a few frames after it shows again (L195).
   final bool paintsLate;
 
-  /// Whether it draws nothing, woken, until it paints, and its paint.
+  /// Whether it draws nothing, woken, until it paints, and its paint: the
+  /// first, made with `paintWaits`, waited for by [drawn] until [paint],
+  /// as a new view paints a while after it loads.
   final _blank = ValueNotifier(false);
   Completer<void>? _painting;
 
@@ -60,12 +63,17 @@ class FakePageSurface implements PageSurface {
   /// until it paints.
   bool get draws => !_blank.value;
 
-  /// Paints what it draws, woken while it [paintsLate].
+  /// Paints what it draws, woken while it [paintsLate], or as it was made
+  /// waiting to paint.
   void paint() {
     _blank.value = false;
     _painting?.complete();
     _painting = null;
   }
+
+  /// How many times the window built its view anew, as WebView2 makes its
+  /// platform view again each time: once while it stays.
+  var mounts = 0;
 
   /// How long a load takes before the page is ready, as a real page's does.
   final Duration loadTakes;
@@ -141,9 +149,12 @@ class FakePageSurface implements PageSurface {
   /// As a page's window does, a new size has it tell where its elements
   /// are.
   @override
-  Widget build(BuildContext context) => Listener(
-    onPointerDown: (event) => presses.add(event.localPosition),
-    child: _drawn(),
+  Widget build(BuildContext context) => _FakeView(
+    surface: this,
+    child: Listener(
+      onPointerDown: (event) => presses.add(event.localPosition),
+      child: _drawn(),
+    ),
   );
 
   Widget _drawn() => LayoutBuilder(
@@ -280,8 +291,15 @@ class FakePageSurface implements PageSurface {
   Future<void> drawn({
     Duration within = const Duration(milliseconds: 250),
   }) async {
-    await _painting?.future.timeout(within, onTimeout: () {});
+    final painting = _painting;
+    if (painting == null) return;
+    waitsToPaint = true;
+    await painting.future.timeout(within, onTimeout: () {});
+    waitsToPaint = false;
   }
+
+  /// Whether the window waits for its view to paint ([drawn]).
+  var waitsToPaint = false;
 
   @override
   void pause() => paused = true;
@@ -312,6 +330,29 @@ class FakePageSurface implements PageSurface {
   }
 }
 
+/// A fake page's view as the window builds it, counting each time it's
+/// built anew ([FakePageSurface.mounts]).
+class _FakeView extends StatefulWidget {
+  const _FakeView({required this.surface, required this.child});
+
+  final FakePageSurface surface;
+  final Widget child;
+
+  @override
+  State<_FakeView> createState() => _FakeViewState();
+}
+
+class _FakeViewState extends State<_FakeView> {
+  @override
+  void initState() {
+    super.initState();
+    widget.surface.mounts++;
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// What stands for a web page's WebView in the window's tests (L52): it
 /// draws [still] where the page goes, keeps a history as a browser does,
 /// what it loads and where its own links take it ([go]), and tells where
@@ -320,9 +361,35 @@ class FakePageSurface implements PageSurface {
 /// out at, whether it is suspended, and each time it woke ([resumes]); and
 /// it hands the app the head's keys pressed in it ([press]).
 class FakeSiteSurface implements SiteSurface {
-  FakeSiteSurface({this.still});
+  FakeSiteSurface({this.still, this.paintsLate = false});
 
   final Uint8List? still;
+
+  /// Whether, woken, it draws nothing until [paint], as WebView2 paints a
+  /// kept view a few frames after it shows again (L195).
+  final bool paintsLate;
+
+  /// Whether it draws nothing, woken, until it paints, and its paint.
+  final _blank = ValueNotifier(false);
+  Completer<void>? _painting;
+
+  /// Whether its view draws the page: not, woken while it [paintsLate],
+  /// until it paints.
+  bool get draws => !_blank.value;
+
+  /// Paints what it draws, woken while it [paintsLate].
+  void paint() {
+    _blank.value = false;
+    _painting?.complete();
+    _painting = null;
+  }
+
+  @override
+  Future<void> drawn({
+    Duration within = const Duration(milliseconds: 250),
+  }) async {
+    await _painting?.future.timeout(within, onTimeout: () {});
+  }
 
   final _events = StreamController<SiteAt>.broadcast();
   final _keys = StreamController<SiteKey>.broadcast();
@@ -381,20 +448,28 @@ class FakeSiteSurface implements SiteSurface {
     if (!paused) return;
     paused = false;
     resumes++;
+    if (paintsLate) {
+      _blank.value = true;
+      _painting ??= Completer<void>();
+    }
   }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, room) {
       sizes.add(room.biggest);
-      return switch (still) {
-        final still? => Image.memory(
-          still,
-          fit: BoxFit.none,
-          alignment: Alignment.topCenter,
-        ),
-        null => const SizedBox.expand(),
-      };
+      // Woken while it paints late, nothing until it paints (L195).
+      return ValueListenableBuilder(
+        valueListenable: _blank,
+        builder: (context, blank, _) => switch (still) {
+          final still? when !blank => Image.memory(
+            still,
+            fit: BoxFit.none,
+            alignment: Alignment.topCenter,
+          ),
+          _ => const SizedBox.expand(),
+        },
+      );
     },
   );
 
@@ -456,6 +531,20 @@ class FakePageWeb implements PageWeb {
   /// WebView2 paints a kept view a few frames after it shows again (L195).
   bool paintsLate = false;
 
+  /// Whether each new surface waits to paint until it's told
+  /// ([FakePageSurface.paint]), as a new version's view paints a while
+  /// after it loads beside the one shown.
+  bool paintWaits = false;
+
+  /// The surfaces whose views a reader sees in the window, as its
+  /// semantics has them: not one under another's, loading beside it. Read
+  /// with semantics on.
+  List<FakePageSurface> get inSight => [
+    for (final element in find.bySemanticsLabel('The page').evaluate())
+      if (element.findAncestorWidgetOfExactType<_FakeView>() case final view?)
+        view.surface,
+  ];
+
   /// The names of the page's states, which each new surface's tabs say.
   final stateNames = <String, String>{
     '#d-card': 'From the card',
@@ -481,6 +570,11 @@ class FakePageWeb implements PageWeb {
   /// The still each new web page's surface draws.
   Uint8List? siteStill;
 
+  /// Whether each new web page's surface, woken, draws nothing until it
+  /// paints, as WebView2 paints a view a few frames after it shows again
+  /// (L195).
+  bool sitePaintsLate = false;
+
   final sites = <FakeSiteSurface>[];
 
   /// The web page's surface the window made last.
@@ -502,6 +596,7 @@ class FakePageWeb implements PageWeb {
             still: still,
             loadTakes: loadTakes,
             paintsLate: paintsLate,
+            paintWaits: paintWaits,
           )
           ..stateNames.addAll(stateNames)
           ..goneNotes.addAll(goneNotes)
@@ -517,7 +612,8 @@ class FakePageWeb implements PageWeb {
 
   @override
   SiteSurface site() {
-    final site = FakeSiteSurface(still: siteStill)..titles.addAll(siteTitles);
+    final site = FakeSiteSurface(still: siteStill, paintsLate: sitePaintsLate)
+      ..titles.addAll(siteTitles);
     sites.add(site);
     return site;
   }

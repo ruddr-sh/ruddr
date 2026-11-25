@@ -17,9 +17,6 @@ class WindowShot {
   /// Where [image] stands in the box it was taken of, in the box's points.
   final Rect rect;
 
-  /// What it holds, in bytes.
-  int get bytes => image.width * image.height * 4;
-
   void dispose() => image.dispose();
 }
 

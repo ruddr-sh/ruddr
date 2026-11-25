@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import '../model/chat.dart';
 import '../theme/form_factor.dart';
 import 'decisions_state.dart';
+import 'page_life.dart';
 import 'page_web.dart';
 import 'time.dart';
 import 'window_place.dart';
@@ -337,7 +338,8 @@ void openLivePage(
   read(sidePanelProvider.notifier).openWeb(url, from: from);
 }
 
-/// Every chat's live pages ([LivePages]), and each awake one's surface.
+/// Every chat's live pages ([LivePages]), and each awake one's view's
+/// life ([SiteLife]).
 final livePagesProvider = NotifierProvider<LivePagesNotifier, LivePages>(
   LivePagesNotifier.new,
 );
@@ -347,15 +349,16 @@ final livePagesProvider = NotifierProvider<LivePagesNotifier, LivePages>(
 /// awake across the chats, each suspended while hidden; past that, the one
 /// seen longest ago falls asleep, and so does one out of sight for
 /// [LiveLimits.away]; a pinned one stays awake, and so does the one on
-/// screen. Asleep, a page holds no surface; shown, it wakes from its
-/// address, saying so once. One whose view's renderer went, as Android
+/// screen. Asleep, a page holds no view; shown, it wakes from its address,
+/// saying so once. Each view's own life is its [SiteLife]'s: made, loaded,
+/// heard, suspended with what the window drew of it as it leaves the
+/// screen, and let go; this says which are awake. One whose view's renderer went, as Android
 /// ends it, falls asleep in its place too (A93). The page on screen is the one the panel that
 /// shows holds, as its chat's; each change is kept in the file, for the
 /// next window. While the app is in the background, the web's timers stop
 /// ([PageWeb.timers]), and run again as it comes back (A93).
 class LivePagesNotifier extends Notifier<LivePages> {
-  final _surfaces = <int, SiteSurface>{};
-  final _heard = <int, List<StreamSubscription<Object?>>>{};
+  final _lives = <int, SiteLife>{};
   final _away = <int, Timer>{};
 
   /// When each was last on screen, in the order the window saw them.
@@ -381,7 +384,7 @@ class LivePagesNotifier extends Notifier<LivePages> {
     );
     ref.onDispose(() {
       background.dispose();
-      for (final id in [..._surfaces.keys]) {
+      for (final id in [..._lives.keys]) {
         _letGo(id);
       }
       for (final timer in _away.values) {
@@ -402,23 +405,27 @@ class LivePagesNotifier extends Notifier<LivePages> {
   /// The head's keys each page's view hears, by the page.
   Stream<(int, SiteKey)> get keys => _keys.stream;
 
-  /// Page [id]'s surface, made as it is first shown awake, loading its
+  /// Page [id]'s surface, as its life has it ([lifeOf]); null for one
+  /// asleep or closed.
+  SiteSurface? surfaceOf(int id) => lifeOf(id)?.surface;
+
+  /// Page [id]'s view's life, made as it is first shown awake, loading its
   /// address; null for one asleep or closed.
-  SiteSurface? surfaceOf(int id) {
+  SiteLife? lifeOf(int id) {
     final page = state.byId(id);
     if (page == null || page.asleep) return null;
-    final made = _surfaces[id];
+    final made = _lives[id];
     if (made != null) return made;
-    final surface = ref.read(pageWebProvider).site();
-    _surfaces[id] = surface;
-    _heard[id] = [
-      surface.events.listen((at) => _went(id, at)),
-      surface.keys.listen((key) => _keys.add((id, key))),
-      surface.gone.listen((_) => _lost(id)),
-    ];
-    if (state.onScreen != id) surface.pause();
-    unawaited(surface.load(page.url).catchError((Object _) {}));
-    return surface;
+    final life = SiteLife(
+      ref.read(pageWebProvider).site,
+      onAt: (at) => _went(id, at),
+      onKey: (key) => _keys.add((id, key)),
+      onGone: () => _lost(id),
+    );
+    _lives[id] = life;
+    if (state.onScreen != id) life.pause();
+    unawaited(life.load(page.url).catchError((Object _) {}));
+    return life;
   }
 
   /// Opens [url] in [chat]'s panel: the page it has at that address, or a
@@ -566,13 +573,13 @@ class LivePagesNotifier extends Notifier<LivePages> {
     if (was != id) {
       if (was != null && next.byId(was) != null) {
         _seen[was] = ++_seenCount;
-        _surfaces[was]?.pause();
+        _lives[was]?.leave();
         if (!(next.byId(was)?.pinned ?? true)) _goneAway(was);
       }
       if (id != null) {
         _seen[id] = ++_seenCount;
         _away.remove(id)?.cancel();
-        _surfaces[id]?.resume();
+        _lives[id]?.resume();
       }
       next = next.copyWith(onScreen: () => id);
     }
@@ -643,12 +650,7 @@ class LivePagesNotifier extends Notifier<LivePages> {
     }
   }
 
-  void _letGo(int id) {
-    for (final heard in _heard.remove(id) ?? const []) {
-      unawaited(heard.cancel());
-    }
-    _surfaces.remove(id)?.dispose();
-  }
+  void _letGo(int id) => _lives.remove(id)?.dispose();
 
   void _went(int id, SiteAt at) {
     final page = state.byId(id);

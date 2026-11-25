@@ -1,0 +1,424 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/page_pane.dart';
+import 'package:ruddr_flutter/src/shell/page_web.dart';
+import 'package:ruddr_flutter/src/widgets/window_shots.dart';
+
+import '../support/app.dart';
+import '../support/fixtures.dart';
+import '../support/links.dart';
+import '../support/motion.dart';
+import '../support/page_fixtures.dart';
+import '../support/pages.dart';
+import 'page_pane_test.dart' show ruleClicked, sendNote;
+
+// A page's view in the side panel has one life (pages.md, *One controller
+// for each page view*; patches/c1, A145): a new version loads beside the
+// one shown and takes its place once painted, where you are; a view kept
+// while its chat is away keeps what the window drew of it, and goes with
+// it; and a live page's view shows what the window drew of it as it went
+// until it paints, as an agent's does.
+
+/// The decisions page's v2, at its From the card state.
+final v2AtTheCard = 'http://page.test/p1/v2/${PagesPage.file}#d-card';
+
+/// Which of [web]'s views the window shows, in the order it made them, and
+/// how many times it built each: 'v1 built once', or 'v2 built twice'.
+String inSightOf(FakePageWeb web) => [
+  for (final view in web.inSight)
+    'v${web.surfaces.indexOf(view) + 1} built ${timesOf(view.mounts)}',
+].join(', ');
+
+/// How many times, in words.
+String timesOf(int count) => switch (count) {
+  1 => 'once',
+  2 => 'twice',
+  _ => '$count times',
+};
+
+/// Starts the app with the decisions page in Design pages' panel at its
+/// From the card state, scrolled [down].
+Future<FakeBackend> openAtTheCard(
+  WidgetTester tester,
+  FakePageWeb web, {
+  required double down,
+}) async {
+  final backend = PagesPage.backend();
+  await startWithPage(tester, backend, web);
+  await openPageIn(tester);
+  web.shown
+    ..scrollBy(down)
+    ..tell(const PageAt(address: '#d-card', name: 'From the card'));
+  await letPageSettle(tester);
+  return backend;
+}
+
+void main() {
+  group(
+    "Given the decisions page in Design pages' panel at its From the card state, 340 px down, its views loading in 300 ms,",
+    () {
+      late FakePageWeb web;
+
+      setUp(() {
+        web = FakePageWeb()..loadTakes = const Duration(milliseconds: 300);
+      });
+
+      testWidgets(
+        'when v2 is published and half its load passes, '
+        "then the window shows v1's view, built once, v2 loading in another beside it.",
+        (tester) async {
+          final backend = await openAtTheCard(tester, web, down: 340);
+          final semantics = tester.ensureSemantics();
+
+          backend.publishPage(PagesPage.id, PagesPage.v2);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 150));
+          final shown = (
+            shows: inSightOf(web),
+            beside: [for (final view in web.surfaces.skip(1)) ...view.loads],
+          );
+          semantics.dispose();
+          await letPageSettle(tester);
+
+          expect(
+            (shows: shown.shows, beside: shown.beside.join()),
+            (shows: 'v1 built once', beside: v2AtTheCard),
+          );
+        },
+      );
+
+      testWidgets(
+        'when v2 is published and loads, '
+        "then each frame draws the page 340 px down, v2's view in v1's place in the end, built once.",
+        (tester) async {
+          final backend = await openAtTheCard(tester, web, down: 340);
+          final semantics = tester.ensureSemantics();
+
+          backend.publishPage(PagesPage.id, PagesPage.v2);
+          final frames = await eachFrame(
+            tester,
+            const Duration(milliseconds: 600),
+            () => [for (final view in web.inSight) view.drawnAt].join(' and '),
+          );
+          final shown = (
+            shows: inSightOf(web),
+            at: '${web.inSight.single.loads.last}',
+          );
+          semantics.dispose();
+
+          expect(
+            (
+              frames: frames.toSet().join(', '),
+              shows: shown.shows,
+              at: shown.at,
+              v1: web.surfaces.first.disposed ? 'let go' : 'kept',
+            ),
+            (
+              frames: '340.0',
+              shows: 'v2 built once',
+              at: v2AtTheCard,
+              v1: 'let go',
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given the decisions page in Design pages' panel at its From the card state, 340 px down, and v2 published, its view loaded beside v1's and waiting to paint,",
+    () {
+      late FakePageWeb web;
+      late FakeBackend backend;
+      late FakePageSurface v1;
+      late FakePageSurface v2;
+
+      setUp(() {
+        web = FakePageWeb();
+      });
+
+      Future<void> v2WaitsToPaint(WidgetTester tester) async {
+        backend = await openAtTheCard(tester, web, down: 340);
+        web.paintWaits = true;
+        backend.publishPage(PagesPage.id, PagesPage.v2);
+        // As soon as it waits: what the window draws of it waits a while.
+        for (var frame = 0; frame < 20; frame++) {
+          await tester.pump();
+          if (web.surfaces.length == 2 && web.shown.waitsToPaint) break;
+        }
+        [v1, v2] = web.surfaces;
+      }
+
+      testWidgets('when v1 is scrolled 260 px further down before v2 paints, '
+          "then v2's view takes v1's place 600 px down.", (tester) async {
+        await v2WaitsToPaint(tester);
+        final semantics = tester.ensureSemantics();
+
+        v1.scrollBy(260);
+        await tester.pump();
+        v2.paint();
+        await letPageSettle(tester);
+        final shown = (shows: inSightOf(web), at: v2.drawnAt);
+        semantics.dispose();
+
+        expect(shown, (shows: 'v2 built once', at: 600.0));
+      });
+
+      testWidgets('when v1 is taken to its Try it state before v2 paints, '
+          "then v2's view takes v1's place at its Try it state.", (
+        tester,
+      ) async {
+        await v2WaitsToPaint(tester);
+
+        await v1.go('#d-tryit');
+        await tester.pump();
+        v2.paint();
+        await letPageSettle(tester);
+
+        expect(
+          (
+            v1: v1.disposed ? 'let go' : 'kept',
+            at: v2.wentTo.lastOrNull?.address ?? '#${v2.loads.last.fragment}',
+          ),
+          (v1: 'let go', at: '#d-tryit'),
+        );
+      });
+
+      testWidgets('when Search opens, '
+          "then v1's view and v2's are both suspended.", (tester) async {
+        await v2WaitsToPaint(tester);
+
+        openChat(tester, ChatState.search.id);
+        await tester.pump();
+        final paused = (v1: v1.paused, v2: v2.paused);
+        v2.paint();
+        await letPageSettle(tester);
+
+        expect(paused, (v1: true, v2: true));
+      });
+
+      testWidgets(
+        'when an element of v1 is clicked to note, v2 paints, and the note is sent, '
+        "then the note is on v1's element, in v1.",
+        (tester) async {
+          await v2WaitsToPaint(tester);
+
+          v1.tell(ruleClicked());
+          await tester.pump();
+          v2.paint();
+          await letPageSettle(tester);
+          await sendNote(tester, 'Say what the card holds.');
+
+          final (_, note) = backend.pageNotes.single;
+          expect(
+            (version: note.version, on: note.text, at: note.address),
+            (version: 1, on: PagesPage.ruleText, at: '#d-card'),
+          );
+        },
+      );
+
+      testWidgets('when Note is turned on before v2 paints, '
+          "then v2's view takes v1's place with Note on.", (tester) async {
+        await v2WaitsToPaint(tester);
+
+        await tester.tap(noteButton);
+        await tester.pump();
+        v2.paint();
+        await letPageSettle(tester);
+
+        expect(
+          (v1: v1.disposed ? 'let go' : 'kept', noting: v2.notings.last),
+          (v1: 'let go', noting: true),
+        );
+      });
+
+      testWidgets(
+        'when Threads opens before v2 paints, '
+        "then v2's view takes v1's place with its own scrollbar hidden, the margin's alone showing.",
+        (tester) async {
+          await v2WaitsToPaint(tester);
+
+          await tester.tap(threadsButton);
+          await tester.pump();
+          v2.paint();
+          await letPageSettle(tester);
+
+          expect(
+            (
+              v1: v1.disposed ? 'let go' : 'kept',
+              ownBar: v2.ownBars.lastOrNull,
+            ),
+            (v1: 'let go', ownBar: false),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given the decisions page in Cadernos' panel, 1200 px down, then in the panels of Search, Observações and Contagens, its views painting a while after they show again, as WebView2 does, and Triage open,",
+    () {
+      late FakePageWeb web;
+
+      setUp(() {
+        web = FakePageWeb()..paintsLate = true;
+      });
+
+      Future<void> leave(WidgetTester tester) async {
+        await startWithPage(tester, PagesPage.backend(), web);
+        await showChat(tester, ChatState.cadernos.id);
+        await openPageIn(tester);
+        web.shown.scrollBy(1200);
+        await letPageSettle(tester);
+        for (final chat in [
+          ChatState.search,
+          ChatState.observacoes,
+          ChatState.contagens,
+        ]) {
+          await showChat(tester, chat.id);
+          await openPageIn(tester);
+        }
+        await showChat(tester, ChatState.triage.id);
+        await letPageSettle(tester);
+      }
+
+      testWidgets(
+        'when Contagens opens again, '
+        'then its first frame draws what the window drew of the page as it went.',
+        (tester) async {
+          await leave(tester);
+
+          openChat(tester, ChatState.contagens.id);
+          await tester.pump();
+          final drawn = find.byType(WindowShotView).evaluate().length;
+          web.shown.paint();
+          await letPageSettle(tester);
+
+          expect(drawn, 1);
+        },
+      );
+
+      testWidgets(
+        'when Contagens opens again and its view paints, '
+        "then what the window drew of the page goes, the page's pane not built again for it.",
+        (tester) async {
+          await leave(tester);
+          openChat(tester, ChatState.contagens.id);
+          await letPageSettle(tester);
+
+          final rebuilt = <Widget>[];
+          debugOnRebuildDirtyWidget = (element, _) =>
+              rebuilt.add(element.widget);
+          web.shown.paint();
+          await letPageSettle(tester);
+          debugOnRebuildDirtyWidget = null;
+
+          expect(
+            (
+              drawn: find.byType(WindowShotView).evaluate().length,
+              panes: rebuilt.whereType<PagePane>().length,
+            ),
+            (drawn: 0, panes: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when Cadernos opens again, '
+        'then its first frame draws nothing the window drew of the page, which went with its view.',
+        (tester) async {
+          await leave(tester);
+
+          openChat(tester, ChatState.cadernos.id);
+          await tester.pump();
+          final drawn = find.byType(WindowShotView).evaluate().length;
+          await letPageSettle(tester);
+
+          expect(
+            (
+              drawn: drawn,
+              view: web.surfaces.first.disposed ? 'let go' : 'kept',
+            ),
+            (drawn: 0, view: 'let go'),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given the artifact's web page in Design pages' panel, its view painting a while after it shows again, as WebView2 does, "
+    'and Search open,',
+    () {
+      late FakePageWeb web;
+
+      setUp(() {
+        web = siteWeb()..sitePaintsLate = true;
+      });
+
+      Future<void> leave(WidgetTester tester) async {
+        await startWithPage(
+          tester,
+          artifactBackend(),
+          web,
+          overrides: [OpenedLinks().override],
+        );
+        await tester.tap(artifactLine);
+        await letPageSettle(tester);
+        await showChat(tester, ChatState.search.id);
+        await settle(tester);
+      }
+
+      /// What the window draws in the web page's place now.
+      String drawn() {
+        if (find.byType(WindowShotView).evaluate().isNotEmpty) {
+          return 'what the window drew';
+        }
+        final view = inWebPage(find.byType(Image));
+        return web.shownSite.draws && view.evaluate().isNotEmpty
+            ? 'its view'
+            : 'nothing';
+      }
+
+      testWidgets(
+        'when Design pages opens again, '
+        'then each frame until its view paints draws what the window drew of the web page as it went.',
+        (tester) async {
+          await leave(tester);
+
+          openChat(tester, PagesPage.chat.id);
+          await tester.pump();
+          final frames = [
+            drawn(),
+            ...await eachFrame(
+              tester,
+              const Duration(milliseconds: 100),
+              drawn,
+            ),
+          ];
+          web.shownSite.paint();
+          await letPageSettle(tester);
+
+          expect(frames.toSet().join(', '), 'what the window drew');
+        },
+      );
+
+      testWidgets(
+        'when Design pages opens again and its view paints, '
+        'then its view draws the web page, what the window drew of it gone.',
+        (tester) async {
+          await leave(tester);
+
+          openChat(tester, PagesPage.chat.id);
+          await tester.pump();
+          web.shownSite.paint();
+          await tester.pump();
+          await tester.pump();
+
+          expect(drawn(), 'its view');
+        },
+      );
+    },
+  );
+}

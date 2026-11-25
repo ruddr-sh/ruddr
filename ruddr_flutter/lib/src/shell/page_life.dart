@@ -1,0 +1,666 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+
+import '../model/page.dart';
+import '../theme/palette.dart';
+import '../widgets/window_shots.dart';
+import '../widgets/zoom.dart';
+import 'decisions_state.dart' show PageSpot;
+import 'page_web.dart';
+
+// A page's view in the side panel, an agent's page's or a site's, as one
+// controller owns its life (pages.md, *One controller for each page view*;
+// patches/c1, area 3): the panes show what it says, and none decides a
+// fade, a picture or a well.
+
+/// One page view's life (patches/c1): its view, made with it and let go
+/// with it, awake or suspended as it's told; what the window drew of it
+/// as it left the screen, standing in its place once it's built again
+/// until it paints (L195); and drawn at 100%, as a browser draws it,
+/// outside the app's zoom (L189). An agent's page's ([AgentPageLife]) has
+/// its version and its place too, and a site's ([SiteLife]) its address.
+/// Which views stay alive is a policy beside it: [PageViews] keeps an
+/// agent's page's three, and the live pages say which sites are awake.
+///
+/// It tells its panes, as a listener, only what they show of it, as the
+/// version an agent's page shows and whether Note is on; what its view
+/// alone draws, as its picture going once it paints, its view alone
+/// hears.
+abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
+  PageLife(this._make) : _surface = _make();
+
+  /// Makes a view, as it's made with its first and, for an agent's page,
+  /// with each version it loads beside the one shown.
+  final S Function() _make;
+  S _surface;
+
+  /// Its view now.
+  S get surface => _surface;
+
+  var _paused = false;
+  var _disposed = false;
+
+  /// What the window drew of the view as it left the screen, for when it's
+  /// built again, and what stands in its place then, until it paints.
+  WindowShot? _leaving;
+  WindowShot? _picture;
+
+  /// Where its view was built last, for what the window draws of it.
+  _LifeViewState? _shownIn;
+
+  /// What its view draws changed, as it alone hears it.
+  final _look = ValueNotifier(0);
+
+  /// Whether it shows its page whole, which what the window draws of it
+  /// keeps.
+  bool get _whole => true;
+
+  /// Whether its view stands under the panel's well, and so takes neither
+  /// the pointer nor a reader's eye.
+  bool get _covered => false;
+
+  /// Keeps what the window draws of the view now, as it leaves the screen,
+  /// to stand in its place once its view is built again, until it paints;
+  /// nothing while it shows its page in part.
+  void shoot() {
+    _leaving?.dispose();
+    _leaving = null;
+    if (!_whole) return;
+    if (_shownIn?.context.findRenderObject() case final RenderBox box) {
+      _leaving = WindowShots.shoot(box);
+    }
+  }
+
+  /// Back on the screen before its view was built again: what the window
+  /// drew of it as it left goes.
+  void stays() {
+    _leaving?.dispose();
+    _leaving = null;
+  }
+
+  /// Suspends it while it's out of sight (WebView2's TrySuspend), each of
+  /// its views.
+  void pause() {
+    _paused = true;
+    for (final (view, _) in _views) {
+      view.pause();
+    }
+  }
+
+  /// Wakes it as it shows again, or warms, each of its views.
+  void resume() {
+    _paused = false;
+    for (final (view, _) in _views) {
+      view.resume();
+    }
+  }
+
+  /// Its view, as a pane shows it: at 100%, what the window drew of it over
+  /// it until it paints, and [over] over all of it, at 100% too.
+  Widget view({Key? key, List<Widget> over = const []}) =>
+      _LifeView(key: key, life: this, over: over);
+
+  /// Its views, as the window draws them, one over the one before, each
+  /// with whether it's hidden from the pointer and a reader: the one it
+  /// shows, the last, over any it loads beside it.
+  List<(S, bool)> get _views => [(_surface, _covered)];
+
+  /// What stands over its view in its place.
+  List<Widget> _over(BuildContext context) => const [];
+
+  /// Its view built again: what the window drew of it as it left stands
+  /// over it until it paints, within a second.
+  void _built(_LifeViewState shown) {
+    _shownIn = shown;
+    final shot = _leaving;
+    _leaving = null;
+    if (shot == null) return;
+    _picture?.dispose();
+    _picture = shot;
+    unawaited(
+      _surface.drawn(within: const Duration(seconds: 1)).whenComplete(() {
+        if (!identical(_picture, shot)) return;
+        _picture = null;
+        shot.dispose();
+        _redraw();
+      }),
+    );
+  }
+
+  void _unbuilt(_LifeViewState shown) {
+    if (identical(_shownIn, shown)) _shownIn = null;
+  }
+
+  /// Tells its panes what they show of it changed, and its view.
+  void _told() {
+    if (_disposed) return;
+    notifyListeners();
+    _redraw();
+  }
+
+  /// Tells its view what it draws changed.
+  void _redraw() {
+    if (!_disposed) _look.value++;
+  }
+
+  /// Lets its views go, with what the window drew of them.
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    for (final (view, _) in _views) {
+      view.dispose();
+    }
+    _leaving?.dispose();
+    _leaving = null;
+    _picture?.dispose();
+    _picture = null;
+    _look.dispose();
+    super.dispose();
+  }
+}
+
+/// An agent's page's view's life (pages.md, *A page stays where you left
+/// it*, and *One controller for each page view*): the version it shows,
+/// loaded where it opens, and each newer one loaded beside it, where you
+/// are, taking its place once painted, with no jump to its top; its place,
+/// the state it stands at and how far down; and what it's dressed in, the
+/// app's colours, the app's layer, its scrollbar and Note, put on each
+/// view it takes. Until it stands where it opens down its page, the
+/// panel's well stands in its place (L192). Should its view's renderer go,
+/// as Android ends it, it opens again in a new view from the server's
+/// copy, where it stood (A93).
+class AgentPageLife extends PageLife<PageSurface> {
+  AgentPageLife(this.page, this._web) : super(_web.surface) {
+    _hear();
+  }
+
+  final PageId page;
+  final PageWeb _web;
+
+  /// What its view tells, whichever view it is: the one shown.
+  Stream<PageEvent> get events => _events.stream;
+  final _events = StreamController<PageEvent>.broadcast();
+  final _heard = <StreamSubscription<Object?>>[];
+
+  /// The version it shows, once loaded.
+  int? get shown => _shown;
+  int? _shown;
+
+  /// The page as it's to show it, and where the first view opens.
+  AgentPageView? _wanted;
+  String _opensAt = '';
+
+  /// Where it opens, as it was handed over, until it first shows.
+  PageSpot? get handed => _handed;
+  PageSpot? _handed;
+
+  /// The version a load failed at, which it asks for again only once
+  /// another is wanted.
+  int? _failed;
+
+  /// How many views it opened anew, its renderers gone, and the one a load
+  /// is on its way in: a load in a view that went holds nothing up.
+  var _opened = 0;
+  int? _loadingIn;
+
+  /// Where its page is, as it last told.
+  String get address => _address;
+  String _address = '';
+
+  /// How far down its page is, as it last told as it scrolled, or as far
+  /// as it was last taken.
+  double get y => _y;
+  double _y = 0;
+
+  @override
+  bool get _covered => _well;
+  var _well = false;
+
+  @override
+  bool get _whole => _shown != null && !_well;
+
+  /// What it's dressed in: the app's colours, whether Note is on, whether
+  /// the page shows its own scrollbar, and the layer put on it.
+  Map<String, String>? _colors;
+  bool get noting => _noting;
+  var _noting = false;
+  bool get ownBar => _ownBar;
+  var _ownBar = true;
+  PageLayer? get put => _put;
+  PageLayer? _put;
+
+  /// The view a newer version loads in, beside the one shown, until it
+  /// takes its place.
+  PageSurface? _beside;
+
+  /// Whether a newer version waits beside the one shown, painted or not,
+  /// rather than take its place, as while you write a note on an element
+  /// of the one shown ([hold]); and what lets it go.
+  var _holds = false;
+  Completer<void>? _letGo;
+
+  /// Holds a newer version beside the one shown from taking its place
+  /// while [holds], as while you write a note on the one shown, whose
+  /// element and version it's on; let go, it takes it once it has painted
+  /// where the one shown stands then.
+  void hold(bool holds) {
+    _holds = holds;
+    if (!holds) _goOn();
+  }
+
+  /// Lets a newer version held beside the one shown go on.
+  void _goOn() {
+    _letGo?.complete();
+    _letGo = null;
+  }
+
+  void _hear() {
+    for (final heard in _heard) {
+      unawaited(heard.cancel());
+    }
+    _heard
+      ..clear()
+      ..add(
+        _surface.events.listen((event) {
+          switch (event) {
+            case PageReady(:final address) || PageAt(:final address):
+              _address = address;
+            case PagePlaces(:final y):
+              _y = y;
+            default:
+          }
+          if (!_events.isClosed) _events.add(event);
+        }),
+      )
+      ..add(_surface.gone.listen((_) => _reopen()));
+  }
+
+  /// Opens where [spot] stands, as Reopen handed it over (A54), its first
+  /// view under the well while it goes down there: at its state, as far
+  /// down.
+  void handOver(PageSpot? spot) {
+    if (_shown != null || spot == null) return;
+    _handed = spot;
+    _well = spot.y > 0;
+  }
+
+  /// Shows [view] once it is a version it doesn't show yet: the first where
+  /// it was handed over, else at [at]; a newer one where you are, loaded
+  /// beside the one shown.
+  void want(AgentPageView view, {String at = ''}) {
+    if (_wanted?.version != view.version) _failed = null;
+    _wanted = view;
+    if (_shown == null) _opensAt = at;
+    unawaited(_follow());
+  }
+
+  /// Loads what's wanted, and then what came meanwhile.
+  Future<void> _follow() async {
+    final view = _wanted;
+    final opened = _opened;
+    if (_disposed ||
+        _loadingIn == opened ||
+        view == null ||
+        view.version == _shown ||
+        view.version == _failed) {
+      return;
+    }
+    _loadingIn = opened;
+    try {
+      _shown == null ? await _open(view) : await _loadBeside(view);
+    } catch (error, stack) {
+      if (opened == _opened && !_disposed) {
+        _failed = view.version;
+        _report(error, stack, 'while loading a page');
+        // What it shows of it shows, where it stands.
+        if (_well) {
+          _well = false;
+          _redraw();
+        }
+      }
+    } finally {
+      if (_loadingIn == opened) _loadingIn = null;
+    }
+    if (opened == _opened) await _follow();
+  }
+
+  /// Whether [surface] is no longer its view, its renderer having gone.
+  bool _stale(PageSurface surface) =>
+      _disposed || !identical(surface, _surface);
+
+  /// Loads [view] in its first view, where it was handed over or at its
+  /// state for what the panel shows, as far down, under the well while it
+  /// goes down there.
+  Future<void> _open(AgentPageView view) async {
+    final surface = _surface;
+    final address = _handed?.address ?? _opensAt;
+    final y = _handed?.y;
+    final url = await _web.urlOf(
+      page,
+      view.version,
+      view.file,
+      address: address,
+    );
+    if (_stale(surface)) return;
+    await surface.load(url);
+    if (_stale(surface)) return;
+    _address = address;
+    // A page loaded anew shows its own scrollbar, until the margin's hides
+    // it, and the layer goes on it anew.
+    _ownBar = true;
+    _put = null;
+    await _dressView(surface, layer: false);
+    if (_stale(surface)) return;
+    if (y != null) {
+      await surface.scrollTo(y);
+      _y = y;
+    }
+    // Under the well, it shows once its view draws it there.
+    if (_well) await surface.drawn();
+    if (_stale(surface)) return;
+    _shown = view.version;
+    _well = false;
+    _told();
+  }
+
+  /// Loads [view] beside the view shown, where it stands, dressed as it
+  /// is, and once its view has painted where the one shown stands then, at
+  /// its state and as far down, has it take that one's place. Should you
+  /// take the one shown to another state, or scroll it, before then, the
+  /// new one goes there too and paints again, until it has painted where
+  /// the one shown still stands; and while it's held ([hold]), it waits,
+  /// then goes there.
+  Future<void> _loadBeside(AgentPageView view) async {
+    final shown = _surface;
+    final beside = _make();
+    _beside = beside;
+    if (_paused) beside.pause();
+    _redraw();
+    try {
+      var at = _address;
+      final url = await _web.urlOf(page, view.version, view.file, address: at);
+      if (_stale(shown)) return;
+      await beside.load(url);
+      if (_stale(shown)) return;
+      await _dressView(beside, layer: true);
+      double y;
+      while (true) {
+        if (_stale(shown)) return;
+        if (_address != at) {
+          at = _address;
+          // The page's own start, from another state.
+          await beside.go(at.isEmpty ? '#' : at);
+          if (_stale(shown)) return;
+        }
+        y = await shown.scrollY();
+        if (_stale(shown)) return;
+        await beside.scrollTo(y);
+        await beside.drawn();
+        if (_stale(shown)) return;
+        if (_address == at && await shown.scrollY() == y) {
+          if (!_holds) break;
+          await (_letGo ??= Completer<void>()).future;
+        }
+      }
+      if (_stale(shown)) return;
+      _beside = null;
+      _surface = beside;
+      _hear();
+      _shown = view.version;
+      _y = y;
+      // Its layer goes on anew, for the places it finds in this version.
+      _put = null;
+      shown.dispose();
+      _told();
+    } finally {
+      if (identical(_beside, beside)) {
+        _beside = null;
+        beside.dispose();
+        _redraw();
+      }
+    }
+  }
+
+  /// Puts what it's dressed in on [surface]: the app's colours, Note, and
+  /// its scrollbar; and its layer, once [layer].
+  Future<void> _dressView(PageSurface surface, {required bool layer}) async {
+    if (_colors case final colors?) await surface.theme(colors);
+    await surface.noting(_noting);
+    if (!_ownBar) await surface.ownBar(false);
+    if (layer) {
+      if (_put case final put?) await surface.layer(put);
+    }
+  }
+
+  /// Gives its page the app's [colors], once they changed.
+  Future<void> theme(Map<String, String> colors) async {
+    if (mapEquals(colors, _colors)) return;
+    _colors = colors;
+    await _putOnEach((view) => view.theme(colors));
+  }
+
+  /// Turns Note on or off.
+  Future<void> setNoting(bool on) async {
+    _noting = on;
+    if (!_disposed) notifyListeners();
+    await _putOnEach((view) => view.noting(on));
+  }
+
+  /// Shows its page's own scrollbar, or hides it while the app draws one
+  /// beside the margin (L95).
+  Future<void> showOwnBar(bool shows) async {
+    _ownBar = shows;
+    await _putOnEach((view) => view.ownBar(shows), unloaded: true);
+  }
+
+  /// Puts a change of what it's dressed in on each of its views at once:
+  /// the one shown, once loaded, or with [unloaded] before, and one loading
+  /// beside it, whose dress puts on what it's in by then, so that the one
+  /// taking the shown one's place is dressed as it was.
+  Future<void> _putOnEach(
+    Future<void> Function(PageSurface view) put, {
+    bool unloaded = false,
+  }) => Future.wait([
+    for (final (view, _) in _views)
+      if (!identical(view, _surface) || unloaded || _shown != null) put(view),
+  ]);
+
+  /// Puts [layer] on its page, in place of the one before, and what the
+  /// layer found there.
+  Future<LayerFound> layer(PageLayer layer) {
+    _put = layer;
+    return _surface.layer(layer);
+  }
+
+  /// Its view's renderer went, as Android ends it under memory pressure
+  /// (A93): its page opens again in a new view from the server's copy,
+  /// where it stood, at its state and as far down as it last told, under
+  /// the well until it stands there.
+  void _reopen() {
+    if (_disposed) return;
+    final gone = _surface;
+    final beside = _beside;
+    _beside = null;
+    beside?.dispose();
+    _goOn();
+    _surface = _make();
+    if (_paused) _surface.pause();
+    _hear();
+    _handed = PageSpot(
+      address: _address,
+      y: _y,
+      listOpen: _handed?.listOpen ?? false,
+    );
+    _shown = null;
+    _put = null;
+    _failed = null;
+    _well = _y > 0;
+    _picture?.dispose();
+    _picture = null;
+    _leaving?.dispose();
+    _leaving = null;
+    _opened++;
+    gone.dispose();
+    _told();
+    unawaited(_follow());
+  }
+
+  /// The one a newer version loads in, under the one shown, which hides
+  /// it, painting as it loads.
+  @override
+  List<(PageSurface, bool)> get _views => [
+    if (_beside case final beside?) (beside, true),
+    (_surface, _covered),
+  ];
+
+  @override
+  List<Widget> _over(BuildContext context) => [
+    if (_well)
+      ColoredBox(key: const ValueKey('well'), color: Palette.of(context).well),
+  ];
+
+  void _report(Object error, StackTrace stack, String doing) =>
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'ruddr',
+          context: ErrorDescription(doing),
+        ),
+      );
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    for (final heard in _heard) {
+      unawaited(heard.cancel());
+    }
+    unawaited(_events.close());
+    super.dispose();
+    _beside = null;
+    _goOn();
+  }
+}
+
+/// A site's view's life, a web page by its address (live.md): made as its
+/// page wakes, loading its address, what it tells told on to [onAt],
+/// [onKey] and [onGone]; and as it leaves the screen, what the window
+/// drew of it kept for when it shows again, and suspended.
+class SiteLife extends PageLife<SiteSurface> {
+  SiteLife(
+    super.make, {
+    required void Function(SiteAt at) onAt,
+    required void Function(SiteKey key) onKey,
+    required VoidCallback onGone,
+  }) {
+    _heard.addAll([
+      surface.events.listen(onAt),
+      surface.keys.listen(onKey),
+      surface.gone.listen((_) => onGone()),
+    ]);
+  }
+
+  final _heard = <StreamSubscription<Object?>>[];
+
+  /// Loads [url] in its view.
+  Future<void> load(Uri url) => surface.load(url);
+
+  /// Leaves the screen: what the window draws of it now stands in its
+  /// place once it shows again, until it paints, and it's suspended.
+  void leave() {
+    shoot();
+    pause();
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    for (final heard in _heard) {
+      unawaited(heard.cancel());
+    }
+    super.dispose();
+  }
+}
+
+class _LifeView extends StatefulWidget {
+  const _LifeView({super.key, required this.life, required this.over});
+
+  final PageLife life;
+  final List<Widget> over;
+
+  @override
+  State<_LifeView> createState() => _LifeViewState();
+}
+
+class _LifeViewState extends State<_LifeView> {
+  @override
+  void initState() {
+    super.initState();
+    widget.life
+      .._look.addListener(_changed)
+      .._built(this);
+  }
+
+  @override
+  void didUpdateWidget(_LifeView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.life, widget.life)) return;
+    final was = oldWidget.life;
+    if (!was._disposed) was._look.removeListener(_changed);
+    was._unbuilt(this);
+    widget.life
+      .._look.addListener(_changed)
+      .._built(this);
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    final life = widget.life;
+    if (!life._disposed) life._look.removeListener(_changed);
+    life._unbuilt(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final life = widget.life;
+    return Unzoomed(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Each by its view, wrapped alike, so that a view loading beside
+          // the one shown, and then taking its place, keeps its build, and
+          // the window its platform view (patches/c1).
+          for (final (view, hidden) in life._views)
+            KeyedSubtree(
+              key: ObjectKey(view),
+              child: ExcludeSemantics(
+                excluding: hidden,
+                child: IgnorePointer(
+                  ignoring: hidden,
+                  child: view.build(context),
+                ),
+              ),
+            ),
+          if (life._picture case final shot?)
+            KeyedSubtree(
+              key: ObjectKey(shot),
+              child: IgnorePointer(child: WindowShotView(shot: shot)),
+            ),
+          ...life._over(context),
+          KeyedSubtree(
+            key: const ValueKey('over'),
+            child: Stack(fit: StackFit.expand, children: widget.over),
+          ),
+        ],
+      ),
+    );
+  }
+}

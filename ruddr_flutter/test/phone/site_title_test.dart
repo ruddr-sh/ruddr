@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 
@@ -11,13 +13,15 @@ import 'live_page_test.dart'
         onLiveScreen,
         openOpenPages,
         pullRequest,
+        shownPage,
         showDesignPages,
         syncDemo;
 
 // A live page's title (L124): its view tells its address and its title each
 // on its own, in whatever order they come, the address only once the view
 // says whether it can go back; whatever the order, the page keeps the title
-// its site gives, as it opens and as it wakes.
+// its site gives, as it opens and as it wakes, and once it loaded, the title
+// its page holds, read through its view's keyed read (A145).
 
 void main() {
   group(
@@ -69,6 +73,64 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  testWidgets(
+    "Given the Flutter docs on their own screen on the phone, on Android's web view, untitled, "
+    'when they load without their view telling their title on its own, '
+    'then their app bar says their title, as their page holds it.',
+    (tester) async {
+      final view = AndroidWebViewCreation()
+        ..answer(tester)
+        ..title = 'Testing Flutter apps';
+      final web = WebPageWeb(artifactBackend());
+      addTearDown(web.dispose);
+      await showDesignPages(tester, web);
+      await openEach(tester, [flutterTesting]);
+
+      await view.goesTo(tester, Uri.parse(flutterTesting));
+      await view.loads(tester, Uri.parse(flutterTesting));
+      await letPageSettle(tester);
+
+      expect(onLiveScreen(find.text('Testing Flutter apps')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "Given the Flutter docs, titled, on their own screen on the phone, on Android's web view, "
+    'when they go on to the sync demo, which loads before its view says whether it can go back, '
+    'then the page keeps each address with its own title.',
+    (tester) async {
+      final view = AndroidWebViewCreation()..answer(tester);
+      final web = WebPageWeb(artifactBackend());
+      addTearDown(web.dispose);
+      await showDesignPages(tester, web);
+      await openEach(tester, [flutterTesting]);
+      await view.goesTo(tester, Uri.parse(flutterTesting));
+      await view.tellsTitle(tester, 'Testing Flutter apps');
+      await letPageSettle(tester);
+
+      final history = Completer<void>();
+      view
+        ..historyWaits.add(history.future)
+        ..title = 'Sync demo';
+      await view.goesTo(tester, Uri.parse(syncDemo));
+      await view.loads(tester, Uri.parse(syncDemo));
+      await letPageSettle(tester);
+      String standing() => switch (shownPage(tester)) {
+        final page? => '${page.url} · ${page.title}',
+        null => 'none',
+      };
+      final stood = [standing()];
+      history.complete();
+      await letPageSettle(tester);
+      stood.add(standing());
+
+      expect(stood, [
+        '$flutterTesting · Testing Flutter apps',
+        '$syncDemo · Sync demo',
+      ]);
     },
   );
 

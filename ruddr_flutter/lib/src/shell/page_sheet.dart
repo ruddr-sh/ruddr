@@ -1,0 +1,1118 @@
+part of 'page_pane.dart';
+
+// The phone's sheet over the page's lower half (design page 9 v3,
+// *Phone*; L55), and what it holds: the list, a note's thread, a
+// question, a new note.
+
+/// The room the page keeps above the sheet in a window shorter than a
+/// desktop's, for the tap that closes it (L122).
+const _aboveSheet = 48.0;
+
+/// How tall the sheet is at the most, on the phone, from the foot of the
+/// page's [room] (design page 9, *Its threads*): its lower half, above which
+/// a note's element is brought; in a window shorter than a desktop's, as on
+/// a phone turned sideways, all but [_aboveSheet] of it, whatever it holds,
+/// so that a page's question opens whole there; and while the [keyboard] is
+/// up, all it leaves, the keyboard taking the [_aboveSheet] first as it
+/// rises and giving it back as it goes, so where you write stands whole
+/// over it (L122).
+double _sheetHeightIn(
+  BuildContext context,
+  double room, {
+  double keyboard = 0,
+}) =>
+    MediaQuery.sizeOf(context).height * Zoom.factorOf(context) <
+        FormFactor.desktopFromHeight
+    ? math.max(0.0, room - math.max(keyboard, _aboveSheet))
+    : room / 2;
+
+/// The share of the page's [room] the sheet covers at the most
+/// ([_sheetHeightIn]), from its foot.
+double _sheetShareIn(BuildContext context, double room) =>
+    room > 0 ? _sheetHeightIn(context, room) / room : 0;
+
+/// The sheet's insets (page 9's `.psheet`), its top's alone, the room its
+/// grab takes with what stands above and under it (`.grab`), and the gap
+/// between what it holds: at the phone's sizes, the grab
+/// [SheetSizes.underGrab] over what it holds (L128). Its sides' and its
+/// foot's are a question's small grey margin round its ground (phone/p2
+/// B), and what else it holds stands [_heldSide] further in, its words at
+/// [SheetSizes.side] as its rows and its thread stand them in, and
+/// [SheetSizes.overBar] over its foot ([heldInSheet]).
+const _sheetTop = 6.0;
+const _sheetEdge = 8.0;
+const _sheetInsets = EdgeInsets.fromLTRB(
+  _sheetEdge,
+  _sheetTop,
+  _sheetEdge,
+  _sheetEdge,
+);
+const _sheetInside = SheetSizes.side - _sheetEdge;
+const _heldSide = _sheetInside - _onSheetSide;
+const _grabRoom = 2 + 4 + SheetSizes.underGrab - _sheetGap;
+const _sheetGap = 4.0;
+
+/// What the page's sheet holds, at the phone's sizes (L128): a question
+/// whole as it is, its ground inset at the sheet's edge; anything else
+/// [_heldSide] further in, its words at [SheetSizes.side], and
+/// [SheetSizes.overBar] over its foot, keyed as what it holds, so that one
+/// still cross-fades into the next.
+Widget? heldInSheet(Widget? held) => held == null || held is _SheetQuestion
+    ? held
+    : Padding(
+        key: held.key,
+        padding: const EdgeInsets.fromLTRB(
+          _heldSide,
+          0,
+          _heldSide,
+          SheetSizes.overBar - _sheetEdge,
+        ),
+        child: held,
+      );
+
+/// A thread's head in the sheet (`.ps-nav`): its buttons' height, and the
+/// room under them.
+const _navHeight = 28.0;
+const _navUnder = 4.0;
+
+/// How far in a thread or a note stands on the sheet itself, with no box
+/// of its own (`.psheet .card`): its top's alone, and its sides', as far
+/// as the list's rows stand their words in, so that both stand at the
+/// phone's [SheetSizes.side] ([_heldSide]; L128).
+const _onSheetTop = 2.0;
+const _onSheetSide = 8.0;
+
+/// How far down the sheet its thread's first line stands, at its middle
+/// (a card's `.on`), which the light line rises from.
+const _sheetFirstLine =
+    _sheetTop +
+    _grabRoom +
+    _sheetGap +
+    _navHeight +
+    _navUnder +
+    _sheetGap +
+    _onSheetTop +
+    FontSizes.xs * 1.35 / 2;
+
+/// The sheet a page's threads come up in on the phone, over the page's lower
+/// half, the page in sight above it (design page 9, *Its
+/// threads* and *A thread*; L55): on the surface, raised, its top corners
+/// round, with its grab, holding [child], the list, a thread or a new
+/// note, as tall as it is up to [_sheetHeightIn] of the room, one
+/// cross-fading into the next as the sheet glides to its height. It rises
+/// from the room's foot as it comes, and goes back down once [child] is
+/// null, holding what it held (motion.md, *Phone*). It stands on the
+/// phone's keyboard while that is up (L56). While it holds
+/// something, [line] draws the light line from it, told where the sheet
+/// stands in the room and what tells it moved. It follows a swipe on its
+/// grab or its head, as the popover's sheet does ([SheetSwipe]), and a
+/// swipe that closes it, or a tap on the page above it, calls [onClose]
+/// (L97). Holding more than its half, it is pulled up by its grab, or by
+/// its list once that's at its top, to the room under the app bar, the
+/// page dimmed under it and the light line gone, and rests again pulled
+/// down, as the popover's sheet does ([SheetRests]; A96).
+class PageSheet extends StatefulWidget {
+  const PageSheet({
+    super.key,
+    required this.child,
+    required this.line,
+    required this.onClose,
+  });
+
+  final Widget? child;
+  final Widget Function(Rect? Function() sheet, Listenable moving) line;
+  final VoidCallback onClose;
+
+  @override
+  State<PageSheet> createState() => _PageSheetState();
+}
+
+class _PageSheetState extends State<PageSheet>
+    with TickerProviderStateMixin
+    implements SheetMoves {
+  /// Where it is on its rise, from the room's foot at 0 to its place at 1:
+  /// on the one curve as it rises and goes back down, and with the finger
+  /// as a swipe takes it.
+  late final AnimationController _rise = AnimationController(vsync: this)
+    ..addStatusListener((status) {
+      // Down, it lets what it held go, and rests again.
+      if (status.isDismissed && mounted) {
+        _rests.reset();
+        setState(() {});
+      }
+    });
+
+  /// Where it rests and where it's pulled up to, and the scroll of its
+  /// list, which hands it a pull past the list's top (A96).
+  late final SheetRests _rests;
+  late final _scroll = SheetScroll(this);
+  late final _lineShows = ReverseAnimation(_rests.pulled);
+
+  /// How dim the page under it is: as far as it's pulled up, and as far as
+  /// it stands on its rise, so that the dim goes as it goes.
+  late final Animation<double> _dims = _Times(_rests.pulled, _rise);
+
+  @override
+  void initState() {
+    super.initState();
+    _rests = SheetRests(vsync: this)..pulled.addListener(_pulled);
+  }
+
+  /// Whether it's pulled up, part of the way or all of it, which what it
+  /// holds hears ([_InPageSheet]).
+  var _pulledUp = false;
+
+  void _pulled() {
+    final up = _rests.pulled.value > 0;
+    if (up != _pulledUp && mounted) setState(() => _pulledUp = up);
+  }
+
+  late final Animation<Offset> _slide = _rise.drive(
+    Tween(begin: const Offset(0, 1), end: Offset.zero),
+  );
+
+  /// Where and when a touch went down on the page above it.
+  PointerDownEvent? _downAbove;
+
+  /// What it holds, kept as it goes back down.
+  late Widget? _held = widget.child;
+
+  /// The sheet itself, and a tick each time it is laid out, as its height
+  /// glides.
+  final _panel = GlobalKey();
+  final _laidOut = ValueNotifier(0);
+  late final Listenable _moved = Listenable.merge([_rise, _laidOut]);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _rise.duration = Motion.of(context).medium;
+    if (widget.child != null && _rise.isDismissed) _up();
+  }
+
+  @override
+  void didUpdateWidget(PageSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.child case final child?) {
+      _held = child;
+      if (!_rise.isForwardOrCompleted) _up();
+    } else if (_rise.isForwardOrCompleted) {
+      // From where it is, on the one curve.
+      unawaited(_rise.animateBack(0, curve: Motion.curve));
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    _rests.dispose();
+    _laidOut.dispose();
+    _rise.dispose();
+    super.dispose();
+  }
+
+  /// To its place from where it is, on the one curve.
+  void _up() => unawaited(_rise.animateTo(1, curve: Motion.curve));
+
+  /// How tall the sheet is, once laid out.
+  double? get _height => _panel.currentContext?.size?.height;
+
+  /// Takes the sheet down by [delta], as a swipe does, or back up to its
+  /// place, and closes it once it gets to the foot; pulled up, it rests
+  /// again first, and holding more than its half, a pull up past its place
+  /// pulls it up ([SheetRests]). Returns what of [delta] it doesn't take.
+  @override
+  double follow(double delta) {
+    final height = _height;
+    if (widget.child == null || height == null || height == 0) return 0;
+    return _rests.follow(_rise, height, delta, widget.onClose);
+  }
+
+  /// Let go at [velocity] down, it closes or settles back, or between its
+  /// rests settles on one.
+  @override
+  void let(double velocity) {
+    if (widget.child == null) return;
+    _rests.let(
+      _rise,
+      _height ?? 0,
+      velocity,
+      Motion.of(context).medium,
+      widget.onClose,
+    );
+  }
+
+  @override
+  bool get moving => widget.child == null || _rise.value < 1 || _rests.between;
+
+  @override
+  bool get rises =>
+      widget.child != null && _rise.value >= 1 && _rests.rises(_height ?? 0);
+
+  /// A touch went down outside the sheet: on the page above it, when it is
+  /// in the sheet's room, and not on the page's bar.
+  void _downOutside(PointerDownEvent event) {
+    final room = context.findRenderObject();
+    final above =
+        room is RenderBox &&
+        room.hasSize &&
+        (Offset.zero & room.size).contains(room.globalToLocal(event.position));
+    _downAbove = above ? event : null;
+  }
+
+  /// A touch that went down on the page above lifted: a tap, lifting soon
+  /// and near where it went down, closes the sheet, and a scroll or a long
+  /// press leaves it.
+  void _upOutside(PointerUpEvent event) {
+    final down = _downAbove;
+    _downAbove = null;
+    if (down == null || widget.child == null) return;
+    if ((event.position - down.position).distance >= kTouchSlop ||
+        event.timeStamp - down.timeStamp >= kLongPressTimeout) {
+      return;
+    }
+    widget.onClose();
+  }
+
+  /// Where the sheet stands in its room now, as it moves; null while it
+  /// isn't laid out.
+  Rect? _sheetAt() {
+    final panel = _panel.currentContext?.findRenderObject();
+    final room = context.findRenderObject();
+    if (panel is! RenderBox || room is! RenderBox || !panel.hasSize) {
+      return null;
+    }
+    return MatrixUtils.transformRect(
+      panel.getTransformTo(room),
+      Offset.zero & panel.size,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final held = widget.child ?? (_rise.isDismissed ? null : _held);
+    if (held == null) return const SizedBox.shrink();
+    final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    // Its ground runs under the system's bar at the screen's foot, which
+    // the room stands over (L128); with the keyboard up, none is left.
+    final bar = MediaQuery.paddingOf(context).bottom;
+    // The keyboard, up, pushes it up to stand on it (L56).
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    return LayoutBuilder(
+      builder: (context, room) {
+        // Where it rests, and pulled up, the room under the app bar (A96).
+        // Each with the system's bar its ground runs under (L128).
+        final rest =
+            bar + _sheetHeightIn(context, room.maxHeight, keyboard: keyboard);
+        _rests
+          ..rest = rest
+          ..full = math.max(
+            rest,
+            bar + room.maxHeight - keyboard - SheetSwipe.underAppBar,
+          );
+        // A thread or a question whole hands it its pulls as the list
+        // does, and a question pulled up takes the height of these
+        // rests, built after them: the last layout's are a keyboard's
+        // as it goes.
+        final content = SheetPulls(
+          sheet: this,
+          child: _InPageSheet(
+            scroll: _scroll,
+            tallest: _pulledUp ? _rests.full - bar : null,
+            child: AnimatedSwitcher(
+              duration: motion.medium,
+              switchInCurve: Motion.curve,
+              switchOutCurve: Motion.reverseCurve,
+              layoutBuilder: (current, previous) => Stack(
+                alignment: Alignment.topLeft,
+                children: [
+                  for (final each in previous)
+                    Positioned(left: 0, top: 0, right: 0, child: each),
+                  ?current,
+                ],
+              ),
+              child: held,
+            ),
+          ),
+        );
+        return Stack(
+          fit: StackFit.expand,
+          clipBehavior: Clip.none,
+          children: [
+            // Pulled up, the page under it dims as under a sheet over the
+            // screen (page 21, Pulled up), and brightens as it goes.
+            Positioned.fill(
+              child: IgnorePointer(
+                child: FadeTransition(
+                  opacity: _dims,
+                  child: ColoredBox(color: palette.scrim),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: keyboard - bar,
+              // Below the screen's foot, it doesn't show. A tap outside it, on
+              // the page above, closes it.
+              child: TapRegion(
+                onTapOutside: _downOutside,
+                onTapUpOutside: _upOutside,
+                child: ClipRect(
+                  clipper: const _AboveFoot(),
+                  child: SlideTransition(
+                    position: _slide,
+                    child: _LaidOut(
+                      onLaidOut: (_) => _laidOut.value++,
+                      child: ListenableBuilder(
+                        listenable: _rests.pulled,
+                        builder: (context, _) {
+                          // On its way up, and up, as tall as it's been pulled,
+                          // what it holds taking all of that.
+                          final pulled = _rests.pulled.value > 0;
+                          return ConstrainedBox(
+                            key: _panel,
+                            constraints: pulled
+                                ? BoxConstraints.tightFor(height: _rests.height)
+                                : BoxConstraints(maxHeight: rest),
+                            child: Semantics(
+                              container: true,
+                              explicitChildNodes: true,
+                              label: "The page's sheet",
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: palette.surface,
+                                  borderRadius: const BorderRadius.vertical(
+                                    top: Radius.circular(16),
+                                  ),
+                                  boxShadow: palette.shadow2,
+                                ),
+                                // Over the page, it takes every tap on it, and
+                                // follows a swipe on its grab or its head, what
+                                // scrolls in it taking its own.
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onVerticalDragUpdate: (details) =>
+                                      follow(details.primaryDelta!),
+                                  onVerticalDragEnd: (details) =>
+                                      let(details.velocity.pixelsPerSecond.dy),
+                                  child: Padding(
+                                    padding: _sheetInsets.copyWith(
+                                      bottom: _sheetInsets.bottom + bar,
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        _grab,
+                                        const SizedBox(height: _sheetGap),
+                                        Flexible(
+                                          // Pulled up, what it holds takes the
+                                          // sheet's height with the finger.
+                                          fit: pulled
+                                              ? FlexFit.tight
+                                              : FlexFit.loose,
+                                          // Reduced motion takes its height at once:
+                                          // an AnimatedSize given no time lays itself
+                                          // out again as it lays out.
+                                          child: motion.medium == Duration.zero
+                                              ? content
+                                              : AnimatedSize(
+                                                  duration: motion.medium,
+                                                  curve: Motion.curve,
+                                                  alignment:
+                                                      Alignment.topCenter,
+                                                  child: content,
+                                                ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            // Its light line, gone as it's pulled up over the page (A96).
+            Positioned.fill(
+              child: IgnorePointer(
+                child: FadeTransition(
+                  opacity: _lineShows,
+                  child: widget.line(_sheetAt, _moved),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// What the page's sheet on the phone tells what it holds (A96): the scroll
+/// of its list, which hands the sheet a pull past the list's top, and how
+/// tall it is at the most while it's pulled up, which a question whole
+/// takes, as it does the sheet's half at rest.
+class _InPageSheet extends InheritedWidget {
+  const _InPageSheet({
+    required this.scroll,
+    required this.tallest,
+    required super.child,
+  });
+
+  final SheetScroll scroll;
+  final double? tallest;
+
+  static _InPageSheet? _of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_InPageSheet>();
+
+  static SheetScroll? scrollOf(BuildContext context) => _of(context)?.scroll;
+
+  static double? tallestOf(BuildContext context) => _of(context)?.tallest;
+
+  @override
+  bool updateShouldNotify(_InPageSheet oldWidget) =>
+      scroll != oldWidget.scroll || tallest != oldWidget.tallest;
+}
+
+/// [first] times [next], as each moves.
+class _Times extends CompoundAnimation<double> {
+  _Times(Animation<double> first, Animation<double> next)
+    : super(first: first, next: next);
+
+  @override
+  double get value => first.value * next.value;
+}
+
+/// Clips what stands below its foot, and nothing above or beside it, where
+/// a raised sheet's shadow falls.
+class _AboveFoot extends CustomClipper<Rect> {
+  const _AboveFoot();
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(-size.width, -size.height, 2 * size.width, size.height);
+
+  @override
+  bool shouldReclip(_AboveFoot oldClipper) => false;
+}
+
+/// The sheet's grab (page 9's `.grab`), in its room: 2 px above it, and the
+/// rest of [_grabRoom] under it.
+const _grab = SheetGrab(margin: EdgeInsets.only(top: 2, bottom: _grabRoom - 6));
+
+/// [child], telling [onLaidOut] its size each time it is laid out.
+class _LaidOut extends SingleChildRenderObjectWidget {
+  const _LaidOut({required this.onLaidOut, super.child});
+
+  final ValueChanged<Size> onLaidOut;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderLaidOut(onLaidOut);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderLaidOut renderObject) {
+    renderObject.onLaidOut = onLaidOut;
+  }
+}
+
+class _RenderLaidOut extends RenderProxyBox {
+  _RenderLaidOut(this.onLaidOut);
+
+  ValueChanged<Size> onLaidOut;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    onLaidOut(size);
+  }
+}
+
+/// A note's thread in the sheet, on the phone (design page 9, *A thread*): its
+/// head, then the thread on the sheet itself, as its card in the margin
+/// holds it but with no box of its own, and its field, the one box
+/// (decisions.md, *A note is its thread*). Showing, its replies are read.
+class SheetThread extends HookConsumerWidget {
+  const SheetThread({
+    super.key,
+    required this.page,
+    required this.note,
+    required this.active,
+    required this.onShowVersion,
+  });
+
+  final PageId page;
+  final String note;
+
+  /// Whether the pane shows: only then are its replies read.
+  final bool active;
+
+  final VoidCallback onShowVersion;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final panel = ref.read(sidePanelProvider.notifier);
+    final view = ref.watch(pageViewProvider(page)).value;
+    final reading = ref.watch(pageReadingProvider(page));
+    final notes = view?.notes ?? const <PageNote>[];
+    final found = notes.where((each) => each.id == note).firstOrNull;
+    final unread = _useReplies(ref, page, found, shows: true, active: active);
+    // The open threads in page order, as the list has them, which ‹ and ›
+    // step through.
+    final open = [
+      for (final each in notesInPageOrder(notes, reading))
+        if (each.open) each.id,
+    ];
+    final at = open.indexOf(note);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SheetNav(
+          onBack: () => panel.showOnPage(const PageList()),
+          at: at < 0 ? null : (at, open.length),
+          resolved: switch (found?.resolvedIn) {
+            null => null,
+            0 => 'Resolved',
+            final version => 'Resolved in v$version',
+          },
+          onStep: (by) =>
+              panel.showOnPage(PageNoteShows(open[(at + by) % open.length])),
+        ),
+        const SizedBox(height: _sheetGap),
+        if (found != null) ...[
+          Flexible(
+            // At its foot, it follows what comes in (L69).
+            child: FollowsFoot(
+              entries: found.thread.length,
+              padding: const EdgeInsets.fromLTRB(
+                _onSheetSide,
+                _onSheetTop,
+                _onSheetSide,
+                0,
+              ),
+              child: Semantics(
+                container: true,
+                label: threadLabelOf(
+                  found,
+                  elementTitleOf(found.text, found.path),
+                ),
+                child: _CardThread(
+                  page: page,
+                  note: found,
+                  unread: unread,
+                  onShowVersion: onShowVersion,
+                ),
+              ),
+            ),
+          ),
+          // A finding's thread is its reviewer's, read-only (S131).
+          if (!found.finding) ...[
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: _onSheetSide),
+              child: _NoteField(page: page, note: found.id, open: found.open),
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+/// A page's question whole in the sheet, on the phone (A78; navigation.md,
+/// *The phone*): its head, ‹ Threads back to the sheet's list, and which it
+/// is of the page's open questions in page order, with ‹ and ›; then the
+/// question as the margin holds it, the decision's header without its ‹,
+/// [maxHeight] tall at the most, the sheet's share of the room, as it
+/// cross-fades out too. In less room than its head, the decision's and its
+/// box take, the decision's body gives way first, and then its head goes
+/// out of sight above (L122). Its heads stand on the sheet's grey, and the
+/// rest on the decision's own ground, inset with a small grey margin round
+/// it (phone/p2 B; L128).
+class _SheetQuestion extends ConsumerWidget {
+  const _SheetQuestion({
+    super.key,
+    required this.page,
+    required this.id,
+    required this.active,
+    required this.maxHeight,
+  });
+
+  final PageId page;
+  final DecisionId id;
+  final double maxHeight;
+
+  /// Whether the pane shows: only then are its replies seen.
+  final bool active;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final panel = ref.read(sidePanelProvider.notifier);
+    final open = [
+      for (final question in questionsInPageOrder(
+        ref.watch(pageQuestionsProvider(page)),
+        ref.watch(pageReadingProvider(page)),
+      ))
+        question.id,
+    ];
+    final at = open.indexOf(id);
+    return ConstrainedBox(
+      // Pulled up, the sheet's height there (A96).
+      constraints: BoxConstraints(
+        maxHeight: _InPageSheet.tallestOf(context) ?? maxHeight,
+      ),
+      child: _PageQuestion(
+        page: page,
+        id: id,
+        active: active,
+        // On the sheet's grey, the decision's own ground inset under its
+        // head (phone/p2 B; L128).
+        inset: true,
+        above: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            _heldSide,
+            0,
+            _heldSide,
+            _sheetGap,
+          ),
+          child: _SheetNav(
+            kind: 'question',
+            onBack: () => panel.showOnPage(const PageList()),
+            at: at < 0 ? null : (at, open.length),
+            resolved: null,
+            onStep: (by) => panel.showOnPage(
+              PageQuestionShows(open[(at + by) % open.length]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A thread's head in the sheet (page 9's `.ps-nav`), or a question's
+/// (A78): ‹ Threads, back to the list; and, for an open one, which it is of
+/// the open ones of its [kind] in page order, as `1 of 3`, with ‹ and › to
+/// the one before and the one after, round from the last to the first; for
+/// a resolved thread, in their place, what resolved it.
+class _SheetNav extends StatelessWidget {
+  const _SheetNav({
+    required this.onBack,
+    required this.at,
+    required this.resolved,
+    required this.onStep,
+    this.kind = 'thread',
+  });
+
+  final VoidCallback onBack;
+
+  /// What it steps through, as ‹ and › say it: `thread` or `question`.
+  final String kind;
+
+  /// Which it is, from 0, and of how many; null for one that isn't open.
+  final (int, int)? at;
+
+  /// What resolved it, as `Resolved in v2`; null while it is open.
+  final String? resolved;
+
+  /// Steps by one, back or on.
+  final ValueChanged<int> onStep;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final small = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 0, 2, _navUnder),
+      child: SizedBox(
+        height: _navHeight,
+        child: Row(
+          spacing: 10,
+          children: [
+            BackToThreads(onTap: onBack),
+            const Spacer(),
+            if (resolved case final resolved? when at == null)
+              Text(resolved, style: small),
+            if (at case (final index, final count)) ...[
+              Text('${index + 1} of $count', style: small),
+              _StepButton(
+                label: 'The $kind before',
+                back: true,
+                onTap: () => onStep(-1),
+              ),
+              _StepButton(label: 'The $kind after', onTap: () => onStep(1)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// ‹ or › in a thread's head in the sheet (page 9's `.ps-nav .ib`): its
+/// chevron on the raised ground, with its tip; [small] in the margin's
+/// head (design page 14's `.mh .ib`), on no ground until hovered.
+class _StepButton extends HookWidget {
+  const _StepButton({
+    required this.label,
+    required this.onTap,
+    this.back = false,
+    this.small = false,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+
+  /// Whether it is ‹, its chevron turned back.
+  final bool back;
+
+  final bool small;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    return Tooltip(
+      message: label,
+      child: TouchTarget(
+        child: Semantics(
+          button: true,
+          label: label,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => hovered.value = true,
+            onExit: (_) => hovered.value = false,
+            child: Unselected(
+              child: GestureDetector(
+                onTap: onTap,
+                child: StateFade(
+                  on: hovered.value,
+                  builder: (context, t, glyph) => Container(
+                    width: small ? 24 : _navHeight,
+                    height: small ? 24 : _navHeight,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: small
+                          ? palette.hoverRaised.withValues(
+                              alpha: palette.hoverRaised.a * t,
+                            )
+                          : Color.lerp(
+                              palette.hoverRaised,
+                              palette.accentSoft,
+                              t,
+                            ),
+                      borderRadius: BorderRadius.circular(Radii.control),
+                    ),
+                    child: glyph,
+                  ),
+                  child: RotatedBox(
+                    quarterTurns: back ? 2 : 0,
+                    child: Glyph(
+                      Glyphs.chevronRight,
+                      size: 13,
+                      color: small ? palette.ink3 : palette.ink2,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A version's entry in a note's thread (the decisions page's *Its thread*,
+/// How it behaves 3): the version, how many changes it made from the one
+/// before, as rendered, once compared, and the questions it opened; the
+/// latest's with Show, which takes the page to what it changed.
+class _VersionEntry extends ConsumerWidget {
+  const _VersionEntry({
+    required this.page,
+    required this.entry,
+    required this.latest,
+    required this.onShow,
+  });
+
+  final PageId page;
+  final PageEntry entry;
+  final bool latest;
+  final VoidCallback onShow;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final version = entry.version ?? 0;
+    final changes = version > 1
+        ? ref.watch(pageChangesProvider((page, version - 1, version))).value
+        : null;
+    final parts = [
+      if (changes != null && changes.count > 0)
+        '${changes.count} ${changes.count == 1 ? 'change' : 'changes'}',
+      if (entry.opened.isNotEmpty)
+        '${entry.opened.map((code) => code.toUpperCase()).join(', ')} opened',
+    ];
+    final style = TextStyle(
+      fontSize: FontSizes.s,
+      height: InfoLineRow.height,
+      color: Palette.of(context).ink2,
+    );
+    // The latest's Show follows its line's words.
+    return Padding(
+      padding: const EdgeInsets.only(left: 2),
+      child: InfoLineRow(
+        glyph: Glyphs.history,
+        what: 'v$version',
+        detail: parts.isEmpty ? null : InfoDetail.plain(parts.join(' · ')),
+        trailing: latest
+            ? QueueLink(label: 'Show v$version', style: style, onTap: onShow)
+            : null,
+      ),
+    );
+  }
+}
+
+/// The line over a page its agent dropped (S83): when, and the questions
+/// its drop withdrew, as its line in the chat names them.
+class _Dropped extends HookConsumerWidget {
+  const _Dropped({required this.at, required this.view});
+
+  /// When its agent dropped it.
+  final DateTime at;
+
+  /// The page's view, whose thread's last drop names the questions it
+  /// withdrew; null until it comes.
+  final AgentPageView? view;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => stampLabelChanges(at, now),
+    );
+    final withdrew =
+        view?.thread
+            .where((entry) => entry.kind == PageEntryKind.drop)
+            .lastOrNull
+            ?.opened ??
+        const <String>[];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+      decoration: BoxDecoration(
+        border: PixelBorder.of(
+          context,
+          bottom: BorderSide(color: palette.line),
+        ),
+      ),
+      child: InfoLineRow(
+        glyph: Glyphs.close,
+        what: 'Dropped',
+        detail: withdrew.isEmpty
+            ? null
+            : InfoDetail.plain(
+                'withdrew '
+                '${withdrew.map((code) => code.toUpperCase()).join(', ')}',
+              ),
+        when: stampLabel(at, now),
+      ),
+    );
+  }
+}
+
+/// A note's field, at its card's foot in the margin, or its thread's in the
+/// sheet (design page 9's `.fld`): the one message box (A70), in a card's
+/// look, your words in it, and the images you paste or attach, as a chat's
+/// thread's box takes them, which open the note again once resolved, kept
+/// for the note while the app runs; Enter sends on the desktop. Under it,
+/// why the last didn't go, when it didn't.
+class _NoteField extends HookWidget {
+  const _NoteField({
+    required this.page,
+    required this.note,
+    required this.open,
+  });
+
+  final PageId page;
+  final String note;
+  final bool open;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final refusal = useState<String?>(null);
+    final refused = switch (refusal.value) {
+      final reason? => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(
+          'Not sent: $reason',
+          style: TextStyle(
+            fontSize: FontSizes.xs,
+            height: 1.35,
+            color: palette.ink3,
+          ),
+        ),
+      ),
+      null => null,
+    };
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Consumer(
+          builder: (context, ref, _) => MessageBox(
+            draft: replyDraft(page, note),
+            look: BoxLook.card,
+            send: BoxSend.whileWritten,
+            growsUp: false,
+            hint: open ? 'Reply…' : 'Write here and the note opens again',
+            onSend: (words, images) async {
+              refusal.value = null;
+              await ref
+                  .read(backendProvider)
+                  .writeInPageNote(page, note, words.trim(), images: images);
+            },
+            onNotSent: (reason) {
+              if (context.mounted) refusal.value = reason;
+            },
+          ),
+        ),
+        ?refused,
+      ],
+    );
+  }
+}
+
+/// What the box a reply to [page]'s note [note] is written in is known
+/// by, which keeps it while the app runs.
+Object replyDraft(PageId page, String note) => ('reply', page, note);
+
+/// What the box a new note on [page] is written in is known by, which keeps
+/// it while the app runs, through Escape and a click elsewhere, until it
+/// goes.
+Object newNoteDraft(PageId page) => ('new note', page);
+
+/// A page's question beside the drawing (the decisions page's next version
+/// state): the decision, with Back to the page's list, its replies seen
+/// while it shows, as in the panel; in the sheet, [above] its head.
+class _PageQuestion extends HookConsumerWidget {
+  const _PageQuestion({
+    required this.page,
+    required this.id,
+    required this.active,
+    this.above,
+    this.inset = false,
+  });
+
+  final PageId page;
+  final DecisionId id;
+  final bool active;
+
+  /// What stands above the decision's head: the sheet's head.
+  final Widget? above;
+
+  /// Whether it stands inset on the sheet ([DecisionPane.inset]).
+  final bool inset;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    useDecisionSeen(ref, id, versions: true, showing: active);
+    final fromNote = ref.watch(
+      decisionsProvider.select(
+        (decisions) => decisions.value
+            ?.where((each) => each.id == id)
+            .firstOrNull
+            ?.fromNote,
+      ),
+    );
+    final view = ref.watch(pageViewProvider(page)).value;
+    final reading = ref.watch(pageReadingProvider(page));
+    final note = fromNote == null
+        ? null
+        : view?.notes.where((each) => each.id == fromNote).firstOrNull;
+    return DecisionPane(
+      id: id,
+      onPage: true,
+      pageStandsAt: reading.at,
+      above: above,
+      inset: inset,
+      threadFrom: note == null
+          ? null
+          : _FromNote(note: note, name: reading.nameOf(note.address)),
+    );
+  }
+}
+
+/// The line a page's question's thread starts with: the note it came from,
+/// at its state, and what resolved it (the decisions page's next version
+/// state, "From your note on rule 7"). An info line, whose note is cut
+/// short before its state and resolve, as the composer's head keeps its
+/// state, down to nothing; then its state and resolve are cut short too,
+/// so that a state's long name fits beside the page (L73).
+class _FromNote extends StatelessWidget {
+  const _FromNote({required this.note, required this.name});
+
+  /// The glyph's size, and the room between the line's parts.
+  static const _glyph = 14.0;
+  static const _gap = 8.0;
+
+  final PageNote note;
+
+  /// The name of the state it was written at.
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final resolved = switch (note.resolvedIn) {
+      null => '',
+      0 => ' · resolved',
+      final version => ' · resolved in v$version',
+    };
+    final palette = Palette.of(context);
+    return DefaultTextStyle.merge(
+      style: TextStyle(
+        fontSize: FontSizes.s,
+        height: InfoLineRow.height,
+        color: palette.ink3,
+      ),
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      child: LineBox(
+        fontSize: FontSizes.s,
+        height: InfoLineRow.height,
+        child: LayoutBuilder(
+          builder: (context, room) => Row(
+            spacing: _gap,
+            children: [
+              Glyph(Glyphs.message, size: _glyph, color: palette.ink4),
+              Flexible(
+                child: Text(
+                  'From your note on ${elementTitleOf(note.text, note.path)}',
+                  style: const TextStyle(fontWeight: FontWeight.w500),
+                ),
+              ),
+              // Once the note is cut to nothing, its state gives way too.
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: math.max(0, room.maxWidth - _glyph - 2 * _gap),
+                ),
+                child: Text('$name$resolved'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

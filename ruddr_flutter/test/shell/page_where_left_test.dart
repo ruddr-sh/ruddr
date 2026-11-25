@@ -11,13 +11,16 @@ import '../support/pages.dart';
 // chat (pages.md, *A page stays where you left it*; L192): the frame it first
 // draws in draws it there, never its top first, and nothing moves after.
 
-/// Opens [chat] again, and reads, for each frame of the second after, how far down the window draws the page: null for a frame
-/// that draws none of it, as while the panel's well stands in its place.
+/// Opens [chat] again, and reads, for each frame of the second after, how
+/// far down the window draws the page, in the view [showing] gives, the
+/// one made last unless given: null for a frame that draws none of it, as
+/// while the panel's well stands in its place.
 Future<List<double?>> comeBack(
   WidgetTester tester,
   FakePageWeb web,
-  ChatId chat,
-) async {
+  ChatId chat, {
+  FakePageSurface Function()? showing,
+}) async {
   final semantics = tester.ensureSemantics();
   openChat(tester, chat);
   final frames = <double?>[];
@@ -26,7 +29,7 @@ Future<List<double?>> comeBack(
     frames.add(
       find.bySemanticsLabel('The page').evaluate().isEmpty
           ? null
-          : web.shown.drawnAt,
+          : (showing?.call() ?? web.shown).drawnAt,
     );
   }
   semantics.dispose();
@@ -94,14 +97,21 @@ void main() {
 
       testWidgets(
         'when v2 comes while Search shows and Design pages opens again, '
-        'then each frame of the next second that draws the page draws v2 1200 px down.',
+        'then each frame of the next second that draws the page draws it 1200 px down, v2 loading beside it.',
         (tester) async {
           await leave(tester);
           backend
             ..publishPage(PagesPage.id, PagesPage.v2)
             ..tellPage(PagesPage.id, PagesPage.v2);
 
-          final frames = await comeBack(tester, web, PagesPage.chat.id);
+          // The view the window shows: the oldest it holds, v2's loading
+          // beside it until it takes its place.
+          final frames = await comeBack(
+            tester,
+            web,
+            PagesPage.chat.id,
+            showing: () => web.surfaces.firstWhere((each) => !each.disposed),
+          );
 
           expect(
             web.shown.loads.last,

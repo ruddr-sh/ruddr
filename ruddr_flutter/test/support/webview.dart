@@ -155,6 +155,10 @@ abstract class PlatformViewCreation {
   /// none once it's spent.
   final iconAnswers = <({Future<void> wait, String icon})>[];
 
+  /// What the views answer for their page's title as it's read, as its
+  /// document holds it; none until a test says.
+  String? title;
+
   /// The channels the plugin tells the views' events on, each named for its
   /// view's keeping when it's kept alive, else for the view, in the order
   /// they were made.
@@ -199,6 +203,7 @@ abstract class PlatformViewCreation {
           }
           return switch (call.method) {
             'canGoBack' || 'canGoForward' => false,
+            'getTitle' => title,
             _ => null,
           };
         });

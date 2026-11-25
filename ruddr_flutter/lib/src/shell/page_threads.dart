@@ -1,0 +1,767 @@
+part of 'page_pane.dart';
+
+// The page's list of threads, as the margin and the phone's sheet show
+// it, its rows and what each says of its note or question.
+
+/// What the element at [path] is called, as a note on it says it: as
+/// [elementNameOf] says it, from its [text] and the tag its path ends on.
+String elementTitleOf(String text, String path) =>
+    elementNameOf(text, tagOfPath(path));
+
+/// What [note]'s thread is called for a screen reader, on [element]: your
+/// note on it, or, a unit's reviewer's finding (S131), the reviewer's.
+String threadLabelOf(PageNote note, String element) => switch (note.first) {
+  PageEntry(kind: PageEntryKind.finding, :final by) =>
+    "${by ?? 'Its reviewer'}'s finding on $element",
+  _ => 'Your note on $element',
+};
+
+/// What [note] on page [page] is on, as its card's `On “…”` says it, and
+/// what follows it: its element and its state, or Gone once the page lost
+/// it; a review's note its file and lines, then `changed since` its commit
+/// once a later head changed them, else nothing (A101; round 2's note
+/// state).
+({String element, String rest}) noteOnOf(
+  WidgetRef ref,
+  PageId page,
+  PageNote note,
+) {
+  if (ref.watch(agentPageProvider(page))?.review ?? false) {
+    final changed = ref.watch(
+      reviewProvider(page).select(
+        (review) => review.value?.state.changed.contains(note.id) ?? false,
+      ),
+    );
+    return (
+      element: reviewLinesLabel(note.path),
+      rest: changed ? 'changed since ${shortSha(note.address)}' : '',
+    );
+  }
+  final reading = ref.watch(pageReadingProvider(page));
+  return (
+    element: elementTitleOf(note.text, note.path),
+    rest: reading.gone(note.id) ? 'Gone' : reading.nameOf(note.address),
+  );
+}
+
+/// What's on the page, in the phone's sheet, as tall as it is up to the
+/// sheet's room (design page 9, *Its threads*): its open questions first,
+/// each with its code and its question, where it stands, and what it's on
+/// at which state; then its threads in page order, each with its first
+/// line, its replies, a dot before them while one is a reply you haven't
+/// read, and what it's on at which state, those whose element is gone
+/// last; then Resolved, folded to how many, which a tap opens: its settled
+/// questions, each with what settled it, then its resolved threads (L135).
+/// A question that settles folds away from the questions, and opens in
+/// under Resolved while that is open. Picking one shows it in the sheet, a
+/// question whole (A78), and takes the page to it. With no threads, it says
+/// how to pin one.
+class PageThreadList extends HookConsumerWidget {
+  const PageThreadList({super.key, required this.page});
+
+  final PageId page;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final panel = ref.read(sidePanelProvider.notifier);
+    final reading = ref.watch(pageReadingProvider(page));
+    final view = ref.watch(pageViewProvider(page)).value;
+    final resolvedOpen = useState(false);
+    final scroll = useWheelGlideController();
+    final listed = {
+      for (final listed in ref.watch(listedDecisionsProvider))
+        listed.decision.id: listed.question,
+    };
+    final questions = questionsInPageOrder(
+      ref.watch(pageQuestionsProvider(page)),
+      reading,
+    );
+    final settled = questionsInPageOrder(
+      ref.watch(pageSettledQuestionsProvider(page)),
+      reading,
+    );
+    final leaving = useLeavingQuestions(questions);
+    final fresh = useFreshQuestions(settled);
+    final notes = notesInPageOrder(view?.notes ?? const [], reading);
+    final threads = [
+      for (final note in notes)
+        if (note.open) note,
+    ];
+    final resolved = [
+      for (final note in notes)
+        if (!note.open) note,
+    ];
+    final row = ref.watch(agentPageProvider(page));
+    Widget rowOf(PageNote note) => _ListRow(
+      key: ValueKey(note.id),
+      glyph: Glyphs.thread,
+      text: note.words,
+      stands: standsOf(note, row),
+      unread: note.unread,
+      // What it's on as its card says it: a review's note its file and
+      // lines (A103).
+      on: switch (noteOnOf(ref, page, note)) {
+        (:final element, :final rest) => onLineOf(element, rest),
+      },
+      faded: !note.open || reading.gone(note.id),
+      onTap: () => panel.showOnPage(PageNoteShows(note.id)),
+    );
+    Widget questionRowOf(Decision question) => switch (pageStandsOf(
+      question,
+      ref.watch(agentNameProvider(question.chat)),
+    )) {
+      (:final stands, :final after) => _ListRow(
+        key: ValueKey(question.id),
+        glyph: Glyphs.decide,
+        accent: question.open,
+        lead: '${question.codeLabel} · ',
+        text: listed[question.id] ?? questionTextOf(ref, question),
+        stands: question.open ? stands : settledStandsOf(question),
+        on: [
+          onLineOf(
+            reading.questionsOn[question.id],
+            reading.nameOf(question.pageAt ?? ''),
+          ),
+          if (question.open) ?after else ?settledTitleOf(question),
+        ].where((part) => part.isNotEmpty).join(' · '),
+        faded: !question.open,
+        // Whole in the sheet, as Needs you opens it (A78).
+        onTap: () => panel.showOnPage(PageQuestionShows(question.id)),
+      ),
+    };
+    // Fading at its foot while more of it stands below, its scroll handing
+    // the sheet a pull past its top (A96).
+    return SheetFade(
+      child: ListView(
+        controller: _InPageSheet.scrollOf(context) ?? scroll,
+        primary: false,
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
+        children: [
+          _SheetTitleRow(
+            page: row,
+            count: threads.length,
+            toSend: ref.watch(pageNotesToSendProvider(page)),
+          ),
+          if (questions.isNotEmpty || leaving.leaving.isNotEmpty) ...[
+            // The heading folds away with its last question (motion.md,
+            // Lists).
+            Grow(
+              key: const ValueKey('questions'),
+              open: questions.isNotEmpty,
+              grows: false,
+              onGone: () {},
+              child: _Section(label: 'Questions', count: '${questions.length}'),
+            ),
+            for (final question in questions)
+              Grow(
+                key: ValueKey(question.id),
+                open: true,
+                grows: false,
+                onGone: () {},
+                child: questionRowOf(question),
+              ),
+            // A question that settled, as it was, folding away (L135).
+            for (final MapEntry(key: id, value: question)
+                in leaving.leaving.entries)
+              Grow(
+                key: ValueKey(id),
+                open: false,
+                grows: false,
+                onGone: () => leaving.gone(id),
+                child: questionRowOf(question),
+              ),
+          ],
+          _Section(
+            label: 'Threads',
+            count: threads.isEmpty ? '0' : '${threads.length}, in page order',
+          ),
+          if (threads.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Text(
+                'Long-press anything on the page to pin a note to it.',
+                style: TextStyle(
+                  fontSize: FontSizes.xs,
+                  height: 1.4,
+                  color: palette.ink3,
+                ),
+              ),
+            ),
+          for (final note in threads) rowOf(note),
+          if (resolved.isNotEmpty || settled.isNotEmpty) ...[
+            ResolvedRow(
+              count: settled.length + resolved.length,
+              open: resolvedOpen.value,
+              onTap: () => resolvedOpen.value = !resolvedOpen.value,
+            ),
+            Fold(
+              child: resolvedOpen.value
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Its questions above its threads, as the open
+                        // list has them (L135).
+                        for (final question in settled)
+                          Grow(
+                            key: ValueKey(question.id),
+                            open: true,
+                            grows: fresh.contains(question.id),
+                            onGone: () {},
+                            child: questionRowOf(question),
+                          ),
+                        for (final note in resolved) rowOf(note),
+                      ],
+                    )
+                  : null,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The open [questions] that left them since the last build, each as it
+/// was, by its id (L135): its row or card folds away where it stood, and
+/// whoever shows it takes it out as its fold ends.
+({Map<DecisionId, Decision> leaving, void Function(DecisionId) gone})
+useLeavingQuestions(List<Decision> questions) {
+  final was = useRef(questions);
+  final leaving = useRef(<DecisionId, Decision>{});
+  final gone = useState(0);
+  final open = {for (final question in questions) question.id};
+  for (final question in was.value) {
+    if (!open.contains(question.id)) {
+      leaving.value.putIfAbsent(question.id, () => question);
+    }
+  }
+  leaving.value.removeWhere((id, _) => open.contains(id));
+  was.value = questions;
+  return (
+    leaving: {...leaving.value},
+    gone: (id) {
+      leaving.value.remove(id);
+      gone.value++;
+    },
+  );
+}
+
+/// The ids of the settled [questions] that weren't among them at the last
+/// build (L135), which open in where they show, as one that settles while
+/// Resolved is open does; none at the first build, where they all stand.
+Set<DecisionId> useFreshQuestions(List<Decision> questions) {
+  final known = useRef<Set<DecisionId>?>(null);
+  final ids = {for (final question in questions) question.id};
+  final fresh = switch (known.value) {
+    null => const <DecisionId>{},
+    final known => ids.difference(known),
+  };
+  known.value = ids;
+  return fresh;
+}
+
+/// A page's [question] as its row and card say it once it isn't listed
+/// open: its `#` line, as the server or its view has it, else its topic and
+/// code.
+String questionTextOf(WidgetRef ref, Decision question) =>
+    question.question.isNotEmpty
+    ? question.question
+    : ref.watch(decisionViewProvider(question.id)).value?.question ??
+          question.topicLabel;
+
+/// Where [note] stands, as a list's row and a folded card say it after its
+/// first line: `Waits` while words of yours in it wait for Send notes on
+/// [page], its row (S81), then `Queued` until its agent is given them
+/// (L96), else its replies ([repliesOf]).
+String standsOf(PageNote note, AgentPage? page) => switch (page) {
+  final page? when note.waitsOn(page) => 'Waits',
+  final page? when note.queuedOn(page) => 'Queued',
+  _ => repliesOf(note),
+};
+
+/// The head of the page's list in its sheet, on the phone, its title row
+/// (design page 21, A page's threads; L128): Threads at a sheet's title's
+/// size with how many are open, [count], and at its end, for an agent's
+/// [page], Send notes with its words while your notes wait on it, [toSend]
+/// of them (S81), then the notes' switch, its tip on a long press.
+class _SheetTitleRow extends StatelessWidget {
+  const _SheetTitleRow({
+    required this.page,
+    required this.count,
+    required this.toSend,
+  });
+
+  final AgentPage? page;
+  final int count;
+  final int toSend;
+
+  @override
+  Widget build(BuildContext context) {
+    final page = this.page;
+    // Its words where the rows' stand.
+    final title = SheetTitle(
+      title: Text.rich(
+        TextSpan(
+          children: [
+            const TextSpan(text: 'Threads'),
+            TextSpan(
+              text: '  $count',
+              style: TextStyle(
+                fontSize: SheetSizes.words,
+                fontWeight: FontWeight.w500,
+                color: Palette.of(context).ink3,
+              ),
+            ),
+          ],
+        ),
+      ),
+      trailing: [
+        if (page != null) ...[
+          _SendNotes(page: page, count: toSend, shows: true),
+          _NotesSwitch(page: page, sheet: true),
+        ],
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: _onSheetSide),
+      child: title,
+    );
+  }
+}
+
+/// How many replies [note]'s agent wrote in it, as a list's row and a
+/// folded card say it: none for none.
+String repliesOf(PageNote note) {
+  final replies = note.thread
+      .where((entry) => entry.kind == PageEntryKind.reply)
+      .length;
+  return switch (replies) {
+    0 => '',
+    1 => '1 reply',
+    _ => '$replies replies',
+  };
+}
+
+/// [replies], how many a thread has, as its row and its folded card say
+/// it, led by a dot while one is a reply you haven't read (design page 9's
+/// `.c .new`).
+class _Replies extends StatelessWidget {
+  const _Replies(this.replies, {required this.unread, required this.style});
+
+  final String replies;
+  final bool unread;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(replies, style: style);
+    if (!unread) return text;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const UnreadDot(),
+        const SizedBox(width: UnreadDot.gap),
+        text,
+      ],
+    );
+  }
+}
+
+/// Reads [note]'s replies while what calls it [shows] them whole and one
+/// is a reply you haven't read, one that comes meanwhile too, as long as
+/// the pane is [active] (design page 9, *At rest*, How it behaves 2; L51):
+/// their dot goes on every device. Returns the replies it marks as ones
+/// you hadn't read: each that was while it showed them whole, until it
+/// no longer does.
+Set<String> _useReplies(
+  WidgetRef ref,
+  PageId page,
+  PageNote? note, {
+  required bool shows,
+  required bool active,
+}) {
+  final marked = useRef(const <String>{});
+  if (!shows || note == null) {
+    marked.value = const {};
+  } else if (note.unread) {
+    marked.value = {...marked.value, ...note.unreadReplies};
+  }
+  final id = note?.id;
+  final reads = shows && active && (note?.unread ?? false);
+  useEffect(() {
+    if (reads && id != null) unawaited(_readIn(ref, page, id));
+    return null;
+  }, [page, id, reads]);
+  return marked.value;
+}
+
+/// Deletes your note or write [note] on [page] as it waits for Send notes
+/// (S81): one the server refuses, as one sent meanwhile, is reported.
+Future<void> _deleteIn(WidgetRef ref, PageId page, String? note) async {
+  if (note == null) return;
+  await _reported(
+    ref.read(backendProvider).deletePageNote(page, note),
+    'while deleting a note',
+  );
+}
+
+/// A thread's Resolve, on its head (L117; decisions.md, *The agent
+/// resolves a note with the version that answers it*): an icon with its
+/// tip, which resolves [note] on [page] as you ([_resolveIn]).
+class _Resolve extends ConsumerWidget {
+  const _Resolve({required this.page, required this.note});
+
+  final PageId page;
+  final String note;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final button = IconButtonGhost(
+      glyph: Glyphs.check,
+      label: 'Resolve',
+      onPressed: () => unawaited(
+        _resolveIn(
+          ProviderScope.containerOf(context, listen: false),
+          page,
+          note,
+        ),
+      ),
+    );
+    return FormFactor.of(context) == FormFactor.phone
+        ? button
+        : Tooltip(message: 'Resolve', child: button);
+  }
+}
+
+/// Resolves your note [note] on [page] as you (L117), the same resolve its
+/// agent's `ruddr note resolve` makes: once the server takes it, the
+/// margin or the sheet that showed it goes back to the page's threads, its
+/// card folding into Resolved. One the server refuses is reported. Read
+/// through [container], as the card that asked folds away meanwhile.
+Future<void> _resolveIn(
+  ProviderContainer container,
+  PageId page,
+  String note,
+) => _reported(
+  container.read(backendProvider).resolvePageNote(page, note).then((_) {
+    if (container.read(sidePanelProvider).pageShows == PageNoteShows(note)) {
+      container.read(sidePanelProvider.notifier).focusOnPage(const PageList());
+    }
+  }),
+  'while resolving a note',
+);
+
+/// Turns [page]'s notes the other way, as its switch does (S81): to at
+/// once, what waits goes.
+Future<void> _turnNotes(WidgetRef ref, AgentPage page) => _reported(
+  ref
+      .read(backendProvider)
+      .setPageNotes(
+        page.id,
+        page.notes == PageNotes.together
+            ? PageNotes.atOnce
+            : PageNotes.together,
+      ),
+  "while turning a page's notes",
+);
+
+/// Send notes on [page] (S81).
+Future<void> _sendNotes(WidgetRef ref, PageId page) => _reported(
+  ref.read(backendProvider).sendPageNotes(page),
+  "while sending a page's notes",
+);
+
+/// Waits for [future], reporting what it throws, as [doing].
+Future<void> _reported(Future<void> future, String doing) async {
+  try {
+    await future;
+  } catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription(doing),
+      ),
+    );
+  }
+}
+
+/// The notes' switch in a page's bar, docked and given the window, and at
+/// the head of its sheet's list on the phone (S81; decisions.md, *A page's
+/// notes go together or at once*): an icon with its tip, as an item's
+/// actions are (shell.md), which shows the page's way with your notes,
+/// Together's layers or At once's bolt, the one crossing into the other as
+/// it turns; a click turns it.
+class _NotesSwitch extends ConsumerWidget {
+  const _NotesSwitch({required this.page, this.sheet = false});
+
+  final AgentPage page;
+
+  /// Whether it ends the phone's sheet's title row, at the sheet's sizes: as
+  /// tall as the row, its icon a sheet's (L128).
+  final bool sheet;
+
+  /// Its tips, Together's and At once's.
+  static const together = 'Notes go together, until Send notes';
+  static const atOnce = 'Notes go at once';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final goesTogether = page.notes == PageNotes.together;
+    return _BarButton(
+      glyph: goesTogether ? Glyphs.together : Glyphs.faster,
+      label: goesTogether ? together : atOnce,
+      shows: false,
+      on: false,
+      toggled: goesTogether,
+      ghost: true,
+      height: sheet ? 40 : 28,
+      glyphSize: sheet ? SheetSizes.glyph : 14,
+      onPressed: () => unawaited(_turnNotes(ref, page)),
+    );
+  }
+}
+
+/// Send notes, with how many of your notes on [page] wait to be sent,
+/// [count] (S81): on the raised ground, its words while it [shows] them, as
+/// given the window and on the phone, else its icon and count with its tip.
+/// It opens in place as the first note waits, what's beside it giving way,
+/// and folds away once they're sent or the notes go at once (motion.md,
+/// *The rule*); [gap] stands between it and what it follows, and goes with
+/// it.
+class _SendNotes extends ConsumerWidget {
+  const _SendNotes({
+    required this.page,
+    required this.count,
+    required this.shows,
+    this.gap = 0,
+  });
+
+  final AgentPage? page;
+  final int count;
+  final bool shows;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final page = this.page;
+    return Fold(
+      axis: Axis.horizontal,
+      fades: true,
+      child: page == null || page.notes != PageNotes.together || count == 0
+          ? null
+          : Padding(
+              padding: EdgeInsetsDirectional.only(start: gap),
+              child: _BarButton(
+                glyph: Glyphs.send,
+                label: 'Send notes',
+                shows: shows,
+                count: count,
+                on: false,
+                onPressed: () => unawaited(_sendNotes(ref, page.id)),
+              ),
+            ),
+    );
+  }
+}
+
+/// Tells the server you read note [note]'s replies on [page]: a call it
+/// doesn't take leaves the mark, and is reported.
+Future<void> _readIn(WidgetRef ref, PageId page, String note) async {
+  try {
+    await ref.read(backendProvider).readPageNote(page, note);
+  } catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription("while marking a note's replies read"),
+      ),
+    );
+  }
+}
+
+/// What a thread or a question is on, at [state], as its row and its card
+/// say it: `On “Mark all read” · Coming back`, or its state alone for an
+/// element with no name, and its element alone with no state, as a
+/// review's note's lines (A101).
+String onLineOf(String? element, String state) => switch (element) {
+  final element? when element.isNotEmpty && state.isEmpty => 'On “$element”',
+  final element? when element.isNotEmpty => 'On “$element” · $state',
+  _ => state,
+};
+
+/// A part's heading in the list (design page 9's `.dl-h`), with how many
+/// it holds.
+class _Section extends StatelessWidget {
+  const _Section({required this.label, required this.count});
+
+  final String label;
+  final String count;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final style = TextStyle(
+      fontSize: FontSizes.xs,
+      height: 1.3,
+      color: palette.ink3,
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 12, 8, 4),
+      child: Row(
+        spacing: 6,
+        children: [
+          Text(
+            label.toUpperCase(),
+            style: style.copyWith(
+              fontWeight: FontWeight.w600,
+              letterSpacing: .08 * FontSizes.xs,
+            ),
+          ),
+          Text(count, style: style),
+        ],
+      ),
+    );
+  }
+}
+
+/// A row of the list (design page 9's `.dl-r`): its icon, its words and
+/// where it stands, a thread's led by a dot while a reply in it is one you
+/// haven't read, and under them what it's on at which state. Its words are
+/// the first line of [text], a note's or a question's, as its bubble reads
+/// it (A69), after [lead].
+class _ListRow extends HookWidget {
+  const _ListRow({
+    super.key,
+    required this.glyph,
+    required this.text,
+    required this.stands,
+    required this.on,
+    required this.onTap,
+    this.lead = '',
+    this.unread = false,
+    this.accent = false,
+    this.faded = false,
+  });
+
+  final GlyphData glyph;
+  final String text;
+  final String lead;
+  final String stands;
+  final String on;
+  final VoidCallback onTap;
+
+  /// Whether a reply in its thread is one you haven't read.
+  final bool unread;
+
+  /// Whether its icon is in the accent, as a question's.
+  final bool accent;
+
+  /// Whether it is done with, resolved or gone: its words muted.
+  final bool faded;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    return TouchTarget(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => hovered.value = true,
+        onExit: (_) => hovered.value = false,
+        child: Unselected(
+          joins: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: StateFade(
+              on: hovered.value,
+              builder: (context, t, row) => Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                decoration: BoxDecoration(
+                  color: palette.hover.withValues(alpha: palette.hover.a * t),
+                  borderRadius: BorderRadius.circular(Radii.control),
+                ),
+                child: row,
+              ),
+              child: DefaultTextStyle.merge(
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 16,
+                      height: 18,
+                      child: Center(
+                        child: Glyph(
+                          glyph,
+                          size: 13,
+                          color: accent ? palette.accent : palette.ink3,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 1,
+                        children: [
+                          Row(
+                            spacing: 10,
+                            children: [
+                              Expanded(
+                                child: MessageLine(
+                                  text,
+                                  lead: lead,
+                                  first: true,
+                                  style: TextStyle(
+                                    fontSize: FontSizes.s,
+                                    height: 1.45,
+                                    color: faded ? palette.ink3 : palette.ink,
+                                  ),
+                                ),
+                              ),
+                              if (stands.isNotEmpty)
+                                _Replies(stands, unread: unread, style: small),
+                            ],
+                          ),
+                          Text(on, style: small),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The first question [entry]'s version opened on [page], when the window
+/// has it.
+DecisionId? _firstOpened(WidgetRef ref, AgentPage? page, PageEntry entry) {
+  if (page == null || entry.opened.isEmpty) return null;
+  final code = entry.opened.first.toLowerCase();
+  return ref
+      .read(decisionsProvider)
+      .value
+      ?.where(
+        (each) =>
+            each.project == page.project &&
+            each.topic == page.topic &&
+            each.code.toLowerCase() == code,
+      )
+      .firstOrNull
+      ?.id;
+}

@@ -175,19 +175,13 @@ class WindowBody extends HookConsumerWidget {
     // panel already in place: nothing fades or slides (A65).
     final warmth = ref.watch(warmChatProvider);
     final fromPreview = warmth.kept && warmth.opened?.owner == owner;
-    // A chat's panel whose page the window kept as it was left, at its
-    // latest version, shows it as it stood in its first frame, in place of
-    // the one left: nothing fades (L194). One a newer version came to while
-    // away fades in as it loads where you were.
+    // A chat's panel whose page the window kept as it was left shows it as
+    // it stood in its first frame, in place of the one left: nothing fades
+    // (L194). A newer version that came while away loads beside it and
+    // takes its place once painted (patches/c1).
     final keptPage = switch ((owner, panel.pageShown)) {
       (final ChatId chat, final page?) when switched && showing =>
-        ref
-            .read(pageViewsProvider)
-            .holds(
-              chat,
-              page,
-              version: ref.read(agentPageProvider(page))?.latestVersion,
-            ),
+        ref.read(pageViewsProvider).holds(chat, page),
       _ => false,
     };
     final atOnce = fromPreview || keptPage;

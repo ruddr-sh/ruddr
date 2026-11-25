@@ -25,7 +25,6 @@ import '../widgets/popover.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
-import '../widgets/zoom.dart';
 import 'chat_links.dart';
 import 'chat_pages.dart' show ListedRow;
 import 'decisions_state.dart';
@@ -107,9 +106,9 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
         : ref.watch(
             livePagesProvider.select((pages) => pages.currentOf(widget.chat)),
           );
-    final surface = page == null
+    final life = page == null
         ? null
-        : ref.read(livePagesProvider.notifier).surfaceOf(page.id);
+        : ref.read(livePagesProvider.notifier).lifeOf(page.id);
     // A new page's options stand over the page, which stays as it is
     // under them (live.md, *A new page*), or alone on the page's ground.
     final asked = ref.watch(liveNewPageProvider);
@@ -150,17 +149,14 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
                           child: Semantics(
                             container: true,
                             label: 'The web page',
-                            // Each page's own view, as it was left; a new
-                            // one once its renderer went (A93). At 100%,
-                            // as an agent's page is (L189).
-                            child: Unzoomed(
-                              child: KeyedSubtree(
-                                key: ObjectKey(surface),
-                                child:
-                                    surface?.build(context) ??
-                                    const SizedBox.expand(),
-                              ),
-                            ),
+                            // Each page's own view, as its life has it:
+                            // as it was left, what the window drew of it
+                            // standing in its place until it paints, and
+                            // a new one once its renderer went (A93), at
+                            // 100% (L189).
+                            child:
+                                life?.view(key: ObjectKey(life)) ??
+                                const SizedBox.expand(),
                           ),
                         ),
                       ),

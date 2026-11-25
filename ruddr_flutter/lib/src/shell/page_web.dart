@@ -296,9 +296,40 @@ class LayerFound {
   final int changes;
 }
 
-/// What shows a page's version and the app's layer on it, in the panel.
-abstract class PageSurface {
+/// What every page's view in the panel is, an agent's page's or a site's,
+/// whose life its page's life owns (`page_life.dart`): built in the panel, the same view each time
+/// it's built again, as it was left; suspended while it's hidden; telling
+/// once its renderer went, and once it has painted.
+abstract class WebSurface {
   /// The surface itself.
+  Widget build(BuildContext context);
+
+  /// Tells once its view's renderer went, as Android ends it under memory
+  /// pressure (A93), or as WebKit ends its content process on a Mac (A123).
+  Stream<void> get gone;
+
+  /// Completes once the view shows what the page draws now, as after a
+  /// scroll, or as a kept view built again paints (L195): on WebView2,
+  /// once its next frame lands, or [within] when none comes, as for a page
+  /// that didn't move; at once elsewhere, where the view tells no frames
+  /// (L192).
+  Future<void> drawn({Duration within = const Duration(milliseconds: 250)});
+
+  /// Suspends the page while it is hidden: it runs nothing, and gives back
+  /// what memory it can (WebView2's TrySuspend).
+  void pause();
+
+  /// Wakes the page as it shows again, or warms, from where [pause] left
+  /// it.
+  void resume();
+
+  void dispose();
+}
+
+/// What shows a page's version and the app's layer on it, in the panel.
+abstract class PageSurface implements WebSurface {
+  /// The surface itself.
+  @override
   Widget build(BuildContext context);
 
   /// What the page tells, as it comes.
@@ -308,6 +339,7 @@ abstract class PageSurface {
   /// pressure (A93), or as WebKit ends its content process on a Mac (A123):
   /// the view shows nothing more, and the page opens again from the
   /// server's copy in another surface.
+  @override
   Stream<void> get gone;
 
   /// Loads [url], and completes once the page's script is ready.
@@ -355,19 +387,19 @@ abstract class PageSurface {
   Future<void> scrollTo(double y);
 
   /// Completes once the view shows what the page draws now, as after
-  /// [scrollTo], or as a kept view built again paints (L195): on WebView2,
-  /// once its next frame lands, or [within] when none comes, as for a page
-  /// that didn't move; at once elsewhere, where the view tells no frames
-  /// (L192).
+  /// [scrollTo], or as a kept view built again paints (L195).
+  @override
   Future<void> drawn({Duration within = const Duration(milliseconds: 250)});
 
   /// Suspends the page while its chat is away, its view kept: it runs
   /// nothing, and gives back what memory it can (WebView2's TrySuspend), as
   /// a site's does (L192).
+  @override
   void pause();
 
   /// Wakes the page as its chat shows again, or warms, from where [pause]
   /// left it.
+  @override
   void resume();
 
   /// Scrolls the page itself [by] its pixels down, whatever is under the
@@ -379,6 +411,7 @@ abstract class PageSurface {
   /// beside its margin (L95).
   Future<void> ownBar(bool shows);
 
+  @override
   void dispose();
 }
 
@@ -453,9 +486,10 @@ enum SiteKey {
 /// links going on in it, with none of the app's layer; a browser's back,
 /// forward and reload. It lasts while it is hidden, its view kept for the
 /// next time it shows, suspended (live.md, *Awake within limits*; L105).
-abstract class SiteSurface {
+abstract class SiteSurface implements WebSurface {
   /// The surface itself: the same view each time it is built again, as it
   /// was left.
+  @override
   Widget build(BuildContext context);
 
   /// Where the page is, whether it can go back and forward, and its title
@@ -468,13 +502,16 @@ abstract class SiteSurface {
   /// Tells once its view's renderer went, as Android ends it under memory
   /// pressure (A93), or as WebKit ends its content process on a Mac (A123):
   /// the view shows nothing more, and the page falls asleep in its place.
+  @override
   Stream<void> get gone;
 
   /// Suspends the page while it is hidden: it runs nothing, and gives back
   /// what memory it can (WebView2's TrySuspend).
+  @override
   void pause();
 
   /// Wakes the page as it shows again, from where [pause] left it.
+  @override
   void resume();
 
   /// Loads [url].
@@ -489,6 +526,7 @@ abstract class SiteSurface {
   /// Loads the page again.
   Future<void> reload();
 
+  @override
   void dispose();
 }
 
@@ -1094,9 +1132,7 @@ class _WebSurface implements PageSurface {
   }) async {
     if (InAppWebViewPlatform.instance is! WindowsInAppWebViewPlatform) return;
     final controller = await _controller;
-    await WebViewFrames.of(
-      controller.getViewId(),
-    ).first.timeout(within, onTimeout: () {});
+    await nextOf(WebViewFrames.of(controller.getViewId()), within: within);
   }
 
   @override
@@ -1119,8 +1155,27 @@ class _WebSurface implements PageSurface {
   }
 }
 
+/// Completes once [frames] tells its next, as a view's next frame lands on
+/// WebView2, or once [within] passes with none, and stops listening to
+/// them either way: a view that draws no frame leaves nothing listening
+/// behind it. Each view's wait for its next frame is this one.
+Future<void> nextOf(Stream<void> frames, {required Duration within}) {
+  final next = Completer<void>();
+  late final StreamSubscription<void> heard;
+  final timer = Timer(within, () {
+    unawaited(heard.cancel());
+    if (!next.isCompleted) next.complete();
+  });
+  heard = frames.listen((_) {
+    timer.cancel();
+    unawaited(heard.cancel());
+    if (!next.isCompleted) next.complete();
+  });
+  return next.future;
+}
+
 /// What a read of a web page's view is for ([_WebSite._reads]).
-enum _SiteRead { address, icon, pan }
+enum _SiteRead { address, title, icon, pan }
 
 /// A web page by its address on WebView2, with no script of the app's in
 /// it but the head's keys ([siteKeys]): what it tells is its view's, its
@@ -1150,22 +1205,24 @@ class _WebSite implements SiteSurface {
   /// What it told last.
   SiteAt? _at;
 
-  /// The title its view told last, kept for the address it tells after,
-  /// which comes only once the view says whether it can go back, its read
-  /// of that landing ([_went]): a title can come before it, as a page opens
-  /// or wakes (L124).
+  /// The page's title, as its view told it last or as it was read once the
+  /// page loaded, kept for the address it tells after, which comes only
+  /// once the view says whether it can go back, its read of that landing
+  /// ([_went]): a title can come before it, as a page opens or wakes
+  /// (L124).
   var _title = '';
 
   /// Its reads of its view, by what each is for (SPEC §12.5): where it
-  /// went and whether it can go back from there, and its icon, each landing
-  /// only as its kind's newest, so that an older page's never takes a newer
-  /// one's place, the icon only while the view still shows the page it was
-  /// read on ([_visits]); and where a pan's scrollers are, only while the
-  /// gesture it was for goes on.
+  /// went and whether it can go back from there, its title once its page
+  /// loaded, and its icon, each landing only as its kind's newest, so that
+  /// an older page's never takes a newer one's place, the title and the
+  /// icon only while the view still shows the page they were read on
+  /// ([_visits]); and where a pan's scrollers are, only while the gesture
+  /// it was for goes on.
   late final _reads = KeyedReads<_SiteRead>(
     (read) => switch (read) {
       _SiteRead.address => null,
-      _SiteRead.icon => _visits,
+      _SiteRead.title || _SiteRead.icon => _visits,
       _SiteRead.pan => _gesture,
     },
   );
@@ -1214,7 +1271,10 @@ class _WebSite implements SiteSurface {
             onPan: _pans.add,
             onAddress: (url) => unawaited(_went(url)),
             onTitle: (title) => _tell(title: title),
-            onLoaded: () => unawaited(_findIcon()),
+            onLoaded: () {
+              unawaited(_readTitle());
+              unawaited(_findIcon());
+            },
             onGone: () {
               if (!_gone.isClosed) _gone.add(null);
             },
@@ -1246,9 +1306,13 @@ class _WebSite implements SiteSurface {
     if (_disposed && _built == 0) _letGo();
   }
 
-  /// Tells what changed of where the page is, its title or its icon.
+  /// Tells what changed of where the page is, its title or its icon. A
+  /// title or an icon while where its view went is still being read is the
+  /// page's it went to, and waits for that address, which tells it (SPEC
+  /// §12.5).
   void _tell({Uri? url, bool? canBack, bool? canForward, String? title}) {
     if (title != null) _title = title;
+    if (url == null && _reads.reading(_SiteRead.address)) return;
     final last = _at;
     final at = url ?? last?.url;
     if (at == null || _events.isClosed) return;
@@ -1268,6 +1332,19 @@ class _WebSite implements SiteSurface {
     if (next == last) return;
     _at = next;
     _events.add(next);
+  }
+
+  /// Reads the page's title as it has loaded, as its document holds it,
+  /// whether or not its view told it on its own.
+  Future<void> _readTitle() async {
+    final read = _reads.begin(_SiteRead.title);
+    try {
+      final controller = await _controller;
+      final title = await controller.getTitle();
+      if (title != null && read.lands) _tell(title: title);
+    } catch (_) {
+      // A page that went has no title to tell.
+    }
   }
 
   /// Finds the site's icon as the page names it, or the one sites keep at
@@ -1320,6 +1397,8 @@ class _WebSite implements SiteSurface {
       _tell(url: url, canBack: canBack, canForward: canForward);
     } catch (_) {
       // A view that went tells nothing more.
+    } finally {
+      read.end();
     }
   }
 
@@ -1356,6 +1435,16 @@ class _WebSite implements SiteSurface {
   Future<void> load(Uri url) async {
     final controller = await _controller;
     await controller.loadUrl(urlRequest: URLRequest(url: WebUri.uri(url)));
+  }
+
+  /// On WebView2, once its next frame lands, as a page's ([_WebSurface]).
+  @override
+  Future<void> drawn({
+    Duration within = const Duration(milliseconds: 250),
+  }) async {
+    if (InAppWebViewPlatform.instance is! WindowsInAppWebViewPlatform) return;
+    final controller = await _controller;
+    await nextOf(WebViewFrames.of(controller.getViewId()), within: within);
   }
 
   @override
