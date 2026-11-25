@@ -248,13 +248,14 @@ class ReviewFile {
     this.status = ReviewFileStatus.changed,
     this.from,
     this.generated = false,
+    bool? folded,
     this.binary = false,
     this.folderKey = '',
     this.folderPath,
     this.uncommitted = false,
     this.oldBlob,
     this.newBlob,
-  });
+  }) : folded = folded ?? generated;
 
   /// Its path at the head; a removed file's at the base. In a chat's work,
   /// from the folder the chat started in, carrying its own folder's, as
@@ -274,10 +275,15 @@ class ReviewFile {
   final String? from;
 
   /// Whether it's generated code, as `*.g.dart` or Serverpod's client
-  /// (S160): it stands apart, folded, and no count holds it. It has one
-  /// change, marked whole, whose lines the review carries none of: they're
-  /// read as its fold opens (S160's `reviews.generatedChange`).
+  /// (S160): it stands apart, [folded], and no count holds it.
   final bool generated;
+
+  /// Whether its one change comes with none of its lines, whatever the
+  /// reason (S202): generated code's, as it is unless told, or a change too
+  /// long to show whole, which counts as any. Its change, marked whole,
+  /// stands folded into one divider, and its lines are read as it opens
+  /// (`reviews.foldedChange`).
+  final bool folded;
   final bool binary;
   final List<ReviewChange> changes;
 
@@ -298,7 +304,7 @@ class ReviewFile {
 
   /// How many lines its changes add and remove, as its row counts them
   /// (round 3's `.ct-r .n`): their lines', or, for a change the review
-  /// carries none of, as a generated file's before its fold opens (S160),
+  /// carries none of, as a folded file's before its fold opens (S160),
   /// what its counts say, as numstat does. Counted once for each file, the
   /// first time its row asks, as its changes never change ([_lines]).
   ({int added, int removed}) get lines => _lines[this] ??= _linesOf(changes);
@@ -329,14 +335,15 @@ class ReviewFile {
     return (added: added, removed: removed);
   }
 
-  /// It with [changes] for its own, as a generated file's one change with
-  /// its lines once its fold opens (S160).
+  /// It with [changes] for its own, as a folded file's one change with its
+  /// lines once its fold opens (S160, S202).
   ReviewFile withChanges(List<ReviewChange> changes) => ReviewFile(
     path: path,
     changes: List.unmodifiable(changes),
     status: status,
     from: from,
     generated: generated,
+    folded: folded,
     binary: binary,
     folderKey: folderKey,
     folderPath: folderPath,
@@ -366,6 +373,7 @@ class ReviewFile {
       other.status == status &&
       other.from == from &&
       other.generated == generated &&
+      other.folded == folded &&
       other.binary == binary &&
       other.folderKey == folderKey &&
       other.folderPath == folderPath &&
@@ -380,6 +388,7 @@ class ReviewFile {
     status,
     from,
     generated,
+    folded,
     binary,
     folderKey,
     folderPath,

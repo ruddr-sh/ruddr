@@ -4164,8 +4164,8 @@ class Endpoints extends _is.EndpointDispatch {
                     ahead: params['ahead'],
                   ),
         ),
-        'generatedChange': _is.MethodConnector(
-          name: 'generatedChange',
+        'foldedChange': _is.MethodConnector(
+          name: 'foldedChange',
           params: {
             'pageId': _is.ParameterDescription(
               name: 'pageId',
@@ -4183,7 +4183,7 @@ class Endpoints extends _is.EndpointDispatch {
                 _is.Session session,
                 Map<String, dynamic> params,
               ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
-                  .generatedChange(
+                  .foldedChange(
                     session,
                     params['pageId'],
                     params['path'],

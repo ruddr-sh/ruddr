@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:positioned_sliver_list/positioned_sliver_list.dart';
+import 'package:ruddr_client/counts.dart';
 
 import '../shell.dart' show Shell;
 import '../model/code_grammar.dart';
@@ -199,7 +200,7 @@ final class CodeFold extends CodeRow {
 
 /// Where a line stands among lines growing open from their divider as
 /// [growth] goes (motion.md, *The review*: lines shown from a divider open
-/// downward from it), a fold's, a reviewed change's or a generated file's:
+/// downward from it), a fold's, a reviewed change's or a folded file's:
 /// the [at]th of [count], from 0. Each is a row of its own, so that only
 /// those in view are built as they grow (A134): together as tall as the
 /// divider at first and as all of them at last, they show from their top,
@@ -258,29 +259,34 @@ final class CodeReviewed extends CodeRow {
   Object get id => ('reviewed', change.id);
 }
 
-/// A generated file folded into one divider (S160): how many lines its
-/// one change removes and adds, which a click opens, its lines read then.
-final class CodeGenerated extends CodeRow {
-  const CodeGenerated(super.file, this.changes);
+/// A folded file in one divider ([ReviewFile.folded]; S160, S202),
+/// generated code's or a change too long to show whole: how many lines
+/// its one change removes and adds, which a click opens, its lines read
+/// then.
+final class CodeFoldedFile extends CodeRow {
+  const CodeFoldedFile(super.file, this.changes);
 
   final List<ReviewChange> changes;
 
   /// How many lines it folds.
-  int get lines =>
-      changes.fold(0, (sum, change) => sum + change.oldCount + change.newCount);
+  int get lines => added + removed;
+
+  /// How many lines its change adds, and removes.
+  int get added => changes.fold(0, (sum, change) => sum + change.newCount);
+  int get removed => changes.fold(0, (sum, change) => sum + change.oldCount);
 
   /// What names it among what the code opened.
-  String get key => generatedKeyOf(file);
+  String get key => foldedKeyOf(file);
 
   @override
   double get height => codeFoldHeight;
 
   @override
-  Object get id => ('generated', file.path);
+  Object get id => ('folded', file.path);
 }
 
-/// What names generated [file]'s divider among what the code opened.
-String generatedKeyOf(ReviewFile file) => 'generated:${file.path}';
+/// What names folded [file]'s divider among what the code opened.
+String foldedKeyOf(ReviewFile file) => 'folded:${file.path}';
 
 /// A definition's peek as it opens (A102; page 4's `.peek`): where the name
 /// is defined, and its lines from [first] with their tokens by their
@@ -511,10 +517,10 @@ final class CodeLine extends CodeRow {
 /// over several files shows them, and a fold between two changes that have
 /// lines between them: its lines in its place once [opened] holds them, by
 /// its key, while [growing] grows them open, by its key, as its motion
-/// goes. A generated file stands folded into one divider (S160), after its
-/// head in a lens, until [unfolded] names it, by its key, and its lines are
-/// read; its one change holds its hunks, with a fold where their numbers
-/// jump.
+/// goes. A folded file stands folded into one divider (S160, S202), after
+/// its head in a lens, until [unfolded] names it, by its key, and its lines
+/// are read; its one change holds its hunks, with a fold where their
+/// numbers jump.
 ///
 /// A change of [marked] stands folded into its divider, unless [unfolded]
 /// names it; one [folding] holds folds into it, as its motion goes.
@@ -585,8 +591,8 @@ List<CodeRow> codeRowsOf(
     int? lastOld;
     int? lastNew;
     for (final (at, line) in lines.indexed) {
-      // A generated file's one change holds all its hunks (S160): where
-      // their lines' numbers jump, the lines between them fold.
+      // A folded file's one change holds all its hunks (S160): where their
+      // lines' numbers jump, the lines between them fold.
       final jumps =
           (line.newLine != null &&
               lastNew != null &&
@@ -622,8 +628,8 @@ List<CodeRow> codeRowsOf(
         ),
       );
     }
-    if (file.generated) {
-      final key = generatedKeyOf(file);
+    if (file.folded) {
+      final key = foldedKeyOf(file);
       final read = changes.any((change) => change.lines.isNotEmpty);
       switch (growing) {
         // Opening from its divider once its lines are read, as a click on
@@ -634,7 +640,7 @@ List<CodeRow> codeRowsOf(
           ], growth);
           continue;
         case _ when !read || !unfolded.contains(key):
-          rows.add(CodeGenerated(file, changes));
+          rows.add(CodeFoldedFile(file, changes));
           continue;
       }
     }
@@ -997,10 +1003,10 @@ bool foldsIn(CodeRow row, CodeLines lines) {
         },
       );
     // Its lines unread, it folds every line of its file.
-    case CodeGenerated(:final changes)
+    case CodeFoldedFile(:final changes)
         when changes.every((change) => change.lines.isEmpty):
       return true;
-    case CodeGenerated(:final changes):
+    case CodeFoldedFile(:final changes):
       return changes.any(
         (change) => change.lines.any(
           (line) => switch (numberAt(line, lines.side)) {
@@ -1835,9 +1841,12 @@ class _ReviewCodeState extends State<ReviewCode> {
             onOpen: () => widget.onOpen(reviewed),
           ),
         ),
-        final CodeGenerated generated => ReviewFoldRow(
-          generated,
-          onOpen: () => widget.onOpen(generated),
+        final CodeFoldedFile folded => CodeRealSize(
+          child: ReviewFoldRow(
+            folded,
+            box: _boxOf(folded, marked: widget.marked, onMark: widget.onMark),
+            onOpen: () => widget.onOpen(folded),
+          ),
         ),
         // A line stands in one way, folding, opening or not, so that what
         // it draws keeps its own fades as its change folds into its divider
@@ -1962,20 +1971,26 @@ class CodeSymbol extends StatelessWidget {
 /// How many changes [count] is, as `3 changes`.
 String changesLabel(int count) => '$count ${count == 1 ? 'change' : 'changes'}';
 
-/// The lines between two changes, folded (`.fold`), or a change you
-/// reviewed, folded into its divider (page 4's `4 lines, reviewed`): its
-/// chevron and how many, on the surface; a click opens it, [onOpen].
+/// The lines between two changes, folded (`.fold`), a change you
+/// reviewed, folded into its divider (page 4's `4 lines, reviewed`), or a
+/// folded file's (S160, S202): its chevron and how many, on the surface; a
+/// click opens it, [onOpen]. A change too long to show whole says so, and
+/// with [box], has its box in the boxes' column, which marks it.
 class ReviewFoldRow extends StatelessWidget {
   const ReviewFoldRow(
     this.fold, {
     super.key,
     required this.onOpen,
     this.symbol,
+    this.box,
   });
 
-  /// A [CodeFold], a [CodeReviewed] or a [CodeGenerated].
+  /// A [CodeFold], a [CodeReviewed] or a [CodeFoldedFile].
   final CodeRow fold;
   final VoidCallback onOpen;
+
+  /// Its change's box, marked or not, and what a click on it marks.
+  final ({bool marked, ValueChanged<bool> onMark})? box;
 
   /// The symbol of its change, a reviewed change's own, before its count,
   /// as page 4 draws it, or the change after a fold's, after its count
@@ -1988,14 +2003,26 @@ class ReviewFoldRow extends StatelessWidget {
     final (count, reviewed) = switch (fold) {
       CodeFold(:final lines) => (lines, false),
       CodeReviewed(:final lines) => (lines, true),
-      CodeGenerated(:final lines) => (lines, false),
+      CodeFoldedFile(:final lines) => (lines, false),
       _ => (0, false),
     };
-    final words = [
-      '$count ${count == 1 ? 'line' : 'lines'}',
-      if (reviewed) 'reviewed',
-      if (fold is CodeGenerated) 'generated',
-    ].join(', ');
+    final words = switch (fold) {
+      CodeFoldedFile(:final file, :final added, :final removed)
+          when !file.generated =>
+        [
+          if (added > 0) '${withThousands(added)} ${_linesWord(added)} added',
+          if (removed > 0)
+            added > 0
+                ? '${withThousands(removed)} removed'
+                : '${withThousands(removed)} ${_linesWord(removed)} removed',
+          'too many to show at once',
+        ].join(', '),
+      _ => [
+        '$count ${_linesWord(count)}',
+        if (reviewed) 'reviewed',
+        if (fold is CodeFoldedFile) 'generated',
+      ].join(', '),
+    };
     final symbol = this.symbol;
     if (fold case CodeFold(
       :final reading,
@@ -2008,7 +2035,8 @@ class ReviewFoldRow extends StatelessWidget {
         ground: palette.surface,
       );
     }
-    return Semantics(
+    final box = this.box;
+    final folded = Semantics(
       button: true,
       label: switch (symbol) {
         null => words,
@@ -2024,16 +2052,32 @@ class ReviewFoldRow extends StatelessWidget {
           onTap: onOpen,
           child: Container(
             color: palette.surface,
-            padding: const EdgeInsets.fromLTRB(30, 0, 16, 0),
+            // Its chevron where the folds' stand, past the boxes' column.
+            padding: EdgeInsets.fromLTRB(
+              box == null ? _foldIndent : _foldIndent - _boxColumn,
+              0,
+              16,
+              0,
+            ),
             child: Row(
               spacing: 8,
               children: [
                 Glyph(Glyphs.chevronRight, size: 12, color: palette.ink4),
                 if (reviewed && symbol != null)
                   Flexible(child: CodeSymbol(symbol)),
-                Text(
-                  words,
-                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+                // Cut where a narrow pane ends, as a change too long to
+                // show whole says so at length.
+                Flexible(
+                  child: Text(
+                    words,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: FontSizes.s,
+                      color: palette.ink3,
+                    ),
+                  ),
                 ),
                 if (!reviewed && symbol != null)
                   Flexible(child: CodeSymbol(symbol)),
@@ -2043,7 +2087,44 @@ class ReviewFoldRow extends StatelessWidget {
         ),
       ),
     );
+    if (box == null) return folded;
+    return ColoredBox(
+      color: palette.surface,
+      child: Row(
+        children: [
+          SizedBox(
+            width: _boxColumn,
+            child: Center(
+              child: _MarkBox(marked: box.marked, onMark: box.onMark),
+            ),
+          ),
+          Expanded(child: folded),
+        ],
+      ),
+    );
   }
+}
+
+/// How many [count] lines is, as a fold says them: `line` or `lines`.
+String _linesWord(int count) => count == 1 ? 'line' : 'lines';
+
+/// How far in a fold's chevron stands, in a line's own pixels.
+const _foldIndent = 30.0;
+
+/// Folded [file]'s box on its divider, [marked] or not, which [onMark]
+/// marks (S202): a change too long to show whole counts as any, and is
+/// marked there; generated code's has none, as it stands apart.
+({bool marked, ValueChanged<bool> onMark})? _boxOf(
+  CodeFoldedFile folded, {
+  required Set<String> marked,
+  required void Function(ReviewChange change, bool marked) onMark,
+}) {
+  final change = folded.changes.singleOrNull;
+  if (folded.file.generated || change == null) return null;
+  return (
+    marked: marked.contains(change.id),
+    onMark: (marks) => onMark(change, marks),
+  );
 }
 
 /// A fold whose lines are on their way (loading.md, *Inside a view that
@@ -2071,7 +2152,7 @@ class _FoldReading extends HookWidget {
     final held = useOnItsWay(reading ? true : null) != null;
     return Container(
       color: ground,
-      padding: const EdgeInsets.fromLTRB(30, 0, 16, 0),
+      padding: const EdgeInsets.fromLTRB(_foldIndent, 0, 16, 0),
       alignment: Alignment.centerLeft,
       child: switch (failed) {
         final failed? => OnItsWayLine.failed(failed),
@@ -3972,9 +4053,10 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
         symbol: language.symbolOf(reviewed.file, reviewed.change),
         onOpen: () => widget.onOpen(reviewed),
       ),
-      final CodeGenerated generated => ReviewFoldRow(
-        generated,
-        onOpen: () => widget.onOpen(generated),
+      final CodeFoldedFile folded => ReviewFoldRow(
+        folded,
+        box: _boxOf(folded, marked: widget.marked, onMark: widget.onMark),
+        onOpen: () => widget.onOpen(folded),
       ),
       // A line stands in one way, folding, opening or not, as the
       // desktop's: cut to its height, built once given room as its divider

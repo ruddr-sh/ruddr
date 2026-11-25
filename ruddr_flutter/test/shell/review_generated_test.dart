@@ -222,7 +222,7 @@ void main() {
                   file.folderPath,
                   for (final change in file.changes) change.lines.length,
                 ],
-              backend.reviewGeneratedRead,
+              backend.reviewFoldedRead,
             ],
             [
               ['lib/src/chats/chat_list.dart', 1],
@@ -297,7 +297,7 @@ void main() {
 
           expect(
             [
-              backend.reviewGeneratedRead,
+              backend.reviewFoldedRead,
               codeShown(tester),
               colourOf(tester, codeTextOf(rowClass), 'class'),
             ],
@@ -479,7 +479,7 @@ void main() {
         (tester) async {
           final held = Completer<void>();
           addTearDown(held.complete);
-          backend.reviewGeneratedWait.add(held.future);
+          backend.reviewFoldedWait.add(held.future);
           await openTeamReview(tester, backend);
           await tester.tap(
             inReviewList(find.text('S147 One stream of every chat')),
@@ -492,7 +492,7 @@ void main() {
           await letPageSettle(tester);
 
           expect(
-            [codeShown(tester).skip(2), backend.reviewGeneratedRead],
+            [codeShown(tester).skip(2), backend.reviewFoldedRead],
             [
               [
                 "ruddr_client/lib/src/protocol/chats/chat_list_row.dart 1 change · round 1's patch",
@@ -512,7 +512,7 @@ void main() {
           addTearDown(() {
             if (!held.isCompleted) held.complete();
           });
-          backend.reviewGeneratedWait.add(held.future);
+          backend.reviewFoldedWait.add(held.future);
           await openTeamReview(tester, backend);
           await tester.tap(
             inReviewList(find.text('S147 One stream of every chat')),
@@ -864,11 +864,7 @@ void main() {
           await openReviewExpanded(tester);
 
           expect(
-            [
-              reviewListed(tester),
-              codeShown(tester),
-              backend.reviewGeneratedRead,
-            ],
+            [reviewListed(tester), codeShown(tester), backend.reviewFoldedRead],
             [
               ['Files', 'Commits', 'GENERATED', '1'],
               <String>[],
@@ -886,7 +882,7 @@ void main() {
           addTearDown(() {
             if (!held.isCompleted) held.complete();
           });
-          backend.reviewGeneratedWait.add(held.future);
+          backend.reviewFoldedWait.add(held.future);
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
           await tester.tap(generatedHead);
@@ -899,7 +895,7 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(
-            [backend.reviewGeneratedRead, tester.takeException()],
+            [backend.reviewFoldedRead, tester.takeException()],
             [
               ['lib/brake.g.dart'],
               null,
@@ -1005,11 +1001,7 @@ void main() {
           await openTeamReview(tester, backend);
 
           expect(
-            [
-              reviewListed(tester),
-              codeShown(tester),
-              backend.reviewGeneratedRead,
-            ],
+            [reviewListed(tester), codeShown(tester), backend.reviewFoldedRead],
             [
               ['Units', 'Files', 'Commits', 'GENERATED', '1'],
               <String>[],

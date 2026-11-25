@@ -162,7 +162,7 @@ reviews:
   - places:
   - symbolsNamed:
   - hover:
-  - generatedChange:
+  - foldedChange:
   - lines:
   - texts:
   - code:

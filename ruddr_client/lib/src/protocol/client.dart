@@ -2684,15 +2684,16 @@ class EndpointReviews extends _isc.EndpointRef {
     },
   );
 
-  /// Generated file [path]'s one change in review [pageId], with its lines
-  /// (S160), as its fold opens: the review's first view carries none of
-  /// them, and its language's server is never asked about it.
-  _ida.Future<_i2v66n7j.ReviewChange> generatedChange(
+  /// Folded file [path]'s one change in review [pageId], with its lines,
+  /// as its fold opens ([ReviewFile.folded]; S160, S202): the review's
+  /// view carries none of them, and its language's server is never asked
+  /// about them.
+  _ida.Future<_i2v66n7j.ReviewChange> foldedChange(
     int pageId,
     String path,
   ) => caller.callServerEndpoint<_i2v66n7j.ReviewChange>(
     'reviews',
-    'generatedChange',
+    'foldedChange',
     {
       'pageId': pageId,
       'path': path,

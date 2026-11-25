@@ -484,10 +484,7 @@ void main() {
 
       setUp(() {
         api = FakeApi()
-          ..reviewGenerated[(
-            reviewPage,
-            'lib/picker.g.dart',
-          )] = wire.ReviewChange(
+          ..reviewFolded[(reviewPage, 'lib/picker.g.dart')] = wire.ReviewChange(
             id: 'g1',
             oldStart: 0,
             oldCount: 0,
@@ -508,10 +505,9 @@ void main() {
         'when its fold opens, '
         'then the server is asked for its change, which comes with its line, its count and its commit.',
         () async {
-          final change = await backendOver(api).reviewGeneratedChange(
-            const PageId(reviewPage),
-            'lib/picker.g.dart',
-          );
+          final change = await backendOver(
+            api,
+          ).reviewFoldedChange(const PageId(reviewPage), 'lib/picker.g.dart');
 
           expect(
             [
@@ -525,7 +521,7 @@ void main() {
               change.commits,
             ],
             [
-              ['reviewGeneratedChange', reviewPage, 'lib/picker.g.dart'],
+              ['reviewFoldedChange', reviewPage, 'lib/picker.g.dart'],
               'g1',
               [0, 1],
               [

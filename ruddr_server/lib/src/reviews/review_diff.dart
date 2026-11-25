@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
@@ -15,6 +16,7 @@ final class DiffFile {
     required this.newBlob,
     required this.binary,
     required this.hunks,
+    this.cut = false,
   });
 
   /// git's letter for what happened to it: `A`, `M`, `D`, `R`, `C` or `T`.
@@ -34,6 +36,11 @@ final class DiffFile {
   final bool binary;
 
   final List<DiffHunk> hunks;
+
+  /// Whether its patch ran past what a read holds of one file
+  /// ([PatchBlocks]; S202), so none of its lines was kept: it has no
+  /// hunks.
+  final bool cut;
 }
 
 /// A hunk of a [DiffFile]'s patch.
@@ -82,18 +89,24 @@ const diffArguments = [
 /// and [patch], its patch of the same diff, whose blocks come in the same
 /// order: one per record, or two for a type change (`T`), a removal and an
 /// addition.
-List<DiffFile> parseDiff(String raw, String patch) {
+List<DiffFile> parseDiff(String raw, String patch) =>
+    parseDiffBlocks(raw, _blocksOf(patch));
+
+/// The files of a diff, as [parseDiff] reads them, from [raw] and the lines
+/// of each of its patch's [blocks], in order; a block null for one cut
+/// ([PatchBlocks]), whose file comes [DiffFile.cut], with no hunks.
+List<DiffFile> parseDiffBlocks(String raw, List<List<String>?> blocks) {
   final records = _rawRecordsOf(raw);
-  final blocks = _blocksOf(patch);
   final files = <DiffFile>[];
   var next = 0;
   for (final record in records) {
-    final taken = <List<String>>[];
+    final taken = <List<String>?>[];
     final count = record.status == 'T' ? 2 : 1;
     for (var i = 0; i < count && next < blocks.length; i++) {
       taken.add(blocks[next++]);
     }
-    final hunks = [for (final block in taken) ..._hunksOf(block)];
+    final whole = [for (final block in taken) ?block];
+    final cut = whole.length < taken.length;
     files.add(
       DiffFile(
         status: record.status,
@@ -101,12 +114,138 @@ List<DiffFile> parseDiff(String raw, String patch) {
         from: record.from,
         oldBlob: record.oldBlob,
         newBlob: record.newBlob,
-        binary: taken.any(_isBinary),
-        hunks: hunks,
+        binary: !cut && whole.any(_isBinary),
+        hunks: cut ? const [] : [for (final block in whole) ..._hunksOf(block)],
+        cut: cut,
       ),
     );
   }
   return files;
+}
+
+/// A block's lines, from its text: split at newlines alone, as
+/// [_blocksOf] splits a patch, its last line's newline ending it.
+List<String> blockLinesOf(String text) =>
+    (text.endsWith('\n') ? text.substring(0, text.length - 1) : text).split(
+      '\n',
+    );
+
+/// A patch's blocks, a file's each from its `diff --git` line, read as git
+/// prints them (S202): each one's bytes held while the text of its lines
+/// is within [most] bytes, each line's with its newline, never its sign,
+/// nor a header's nor a hunk's head; one past them is cut, and the rest of
+/// its bytes let go as they come, so no more than [most] bytes of one
+/// block's text are ever held, with its heads and its lines' signs,
+/// however long its lines.
+final class PatchBlocks {
+  PatchBlocks({required this.most});
+
+  /// The most bytes of one block's text held.
+  final int most;
+
+  /// What starts a block, at a line's start.
+  static final _marker = ascii.encode('diff --git ');
+
+  /// The first bytes of a hunk's head, and of its lines: a line around its
+  /// changes, one added and one removed.
+  static const _hunk = 0x40;
+  static const _around = 0x20;
+  static const _added = 0x2b;
+  static const _removed = 0x2d;
+
+  /// The blocks read, in order: each one's bytes, or null for one cut.
+  final _blocks = <Uint8List?>[];
+
+  /// The block being read, its bytes so far; null before the first and
+  /// once it's cut.
+  BytesBuilder? _block;
+
+  /// How many bytes of text the block being read holds; whether its hunks
+  /// began, past its header; and whether the line read now is one of its
+  /// hunks' lines, its bytes past its sign text.
+  var _text = 0;
+  var _inHunks = false;
+  var _counts = false;
+
+  /// How many of the marker's bytes the line read now starts with, held
+  /// back until it tells whether it starts a block; -1 past them.
+  var _matched = 0;
+
+  /// Takes [chunk], the patch's next bytes.
+  void add(List<int> chunk) {
+    // The first of [chunk]'s bytes not given to a block yet.
+    var from = 0;
+    for (var at = 0; at < chunk.length; at++) {
+      final byte = chunk[at];
+      if (_matched >= 0) {
+        if (byte == _marker[_matched]) {
+          if (++_matched == _marker.length) {
+            _begin();
+            _matched = -1;
+            from = at + 1;
+          }
+          continue;
+        }
+        // Not a block's start: the bytes held back are its line's, and
+        // its first byte tells what it is, its sign never text.
+        final first = _matched == 0;
+        _give(_marker, 0, _matched);
+        _matched = -1;
+        from = at;
+        _counts =
+            first &&
+            _inHunks &&
+            (byte == _around || byte == _added || byte == _removed);
+        if (first && byte == _hunk) _inHunks = true;
+        if (byte != 10) continue;
+      } else if (_counts) {
+        _text++;
+      }
+      if (byte == 10) {
+        _give(chunk, from, at + 1);
+        from = at + 1;
+        _matched = 0;
+      }
+    }
+    if (_matched < 0) _give(chunk, from, chunk.length);
+  }
+
+  /// The blocks read, once the patch ended: each one's bytes, or null for
+  /// one cut.
+  List<Uint8List?> close() {
+    if (_matched > 0) _give(_marker, 0, _matched);
+    _matched = -1;
+    _end();
+    return _blocks;
+  }
+
+  /// A block starts, at its marker: the one before it ends.
+  void _begin() {
+    _end();
+    _block = BytesBuilder(copy: false)..add(_marker);
+    _text = 0;
+    _inHunks = false;
+    _counts = false;
+    _blocks.add(null);
+  }
+
+  /// The block read ends: kept, unless it was cut.
+  void _end() {
+    if (_block case final block?) _blocks.last = block.takeBytes();
+    _block = null;
+  }
+
+  /// Gives [bytes] from [start] to [end] to the block being read; once its
+  /// text is past [most], it's cut, and nothing more of it is held.
+  void _give(List<int> bytes, int start, int end) {
+    final block = _block;
+    if (block == null || end <= start) return;
+    if (_text > most) {
+      _block = null;
+      return;
+    }
+    block.add(bytes.sublist(start, end));
+  }
 }
 
 typedef _RawRecord = ({

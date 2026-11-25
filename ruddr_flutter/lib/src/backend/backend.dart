@@ -686,8 +686,9 @@ abstract interface class Backend {
   /// Review [page]'s file at [path] is shown (S161): its code, which the
   /// server reads only for files shown, is asked once for its ends
   /// (reviews.code), and comes in [watchReview]'s stream; nothing for one
-  /// held, or asked already.
-  void showReviewFile(PageId page, String path);
+  /// held, or asked already. A folded file's only as it's shown [opened],
+  /// the lines its fold read showing, never for its closed divider (S202).
+  void showReviewFile(PageId page, String path, {bool opened = false});
 
   /// Project [project]'s work, as its Code lists it (S130's reviews.work):
   /// a row for each chat's work, each team's and each PR's review a chat
@@ -710,10 +711,10 @@ abstract interface class Backend {
   /// commits since your review start after it.
   Future<void> seeReview(PageId page);
 
-  /// Generated file [path]'s one change in review [page], with its lines,
-  /// as its fold opens (S160's reviews.generatedChange): the review carries
-  /// none of them.
-  Future<ReviewChange> reviewGeneratedChange(PageId page, String path);
+  /// Folded file [path]'s one change in review [page], with its lines, as
+  /// its fold opens (S202's reviews.foldedChange; [ReviewFile.folded]): the
+  /// review carries none of them.
+  Future<ReviewChange> reviewFoldedChange(PageId page, String path);
 
   /// The lines [from] to [to] of review [page]'s file at [path], at its
   /// [side] (S117's reviews.lines), as a fold between two changes opens:

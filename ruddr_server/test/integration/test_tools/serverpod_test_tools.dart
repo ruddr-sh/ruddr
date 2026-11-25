@@ -5819,7 +5819,7 @@ class _ReviewsEndpoint {
     });
   }
 
-  _ida.Future<_ivs132f8.ReviewChange> generatedChange(
+  _ida.Future<_ivs132f8.ReviewChange> foldedChange(
     _ist.TestSessionBuilder sessionBuilder,
     int pageId,
     String path,
@@ -5828,13 +5828,13 @@ class _ReviewsEndpoint {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
             endpoint: 'reviews',
-            method: 'generatedChange',
+            method: 'foldedChange',
           );
       try {
         var _localCallContext = await _endpointDispatch.getMethodCallContext(
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'reviews',
-          methodName: 'generatedChange',
+          methodName: 'foldedChange',
           parameters: _ist.testObjectToJson({
             'pageId': pageId,
             'path': path,

@@ -4805,7 +4805,8 @@ class FakeBackend implements Backend {
     return row.id;
   }
 
-  /// Each review file shown ([showReviewFile]), as `<page> <path>`, in
+  /// Each review file shown ([showReviewFile]), as `<page> <path>`, and
+  /// ` opened` after it for a folded file shown with its fold's lines, in
   /// order: the reviews the fake tells carry their code already.
   final reviewFilesShown = <String>[];
 
@@ -4828,14 +4829,15 @@ class FakeBackend implements Backend {
       side == CodeSide.base ? file.from ?? file.path : file.path;
 
   /// A file shown: its texts given once, as the server sends them by
-  /// their blobs (S172), when it [sendsTexts].
+  /// their blobs (S172), when it [sendsTexts]; a folded file's never, its
+  /// lines read as its fold opens (S202).
   @override
-  void showReviewFile(PageId page, String path) {
-    reviewFilesShown.add('${page.value} $path');
+  void showReviewFile(PageId page, String path, {bool opened = false}) {
+    reviewFilesShown.add('${page.value} $path${opened ? ' opened' : ''}');
     final review = _reviews[page];
     if (!sendsTexts || review == null) return;
     final file = review.fileAt(path);
-    if (file == null || file.binary) return;
+    if (file == null || file.binary || file.folded) return;
     final texts = {
       for (final side in CodeSide.values)
         if (_reviewFiles[(page, _pathAt(file, side), side)] case final lines?)
@@ -4898,36 +4900,37 @@ class FakeBackend implements Backend {
   /// server's snapshot of it comes.
   Future<void>? reviewsHeld;
 
-  /// [review] as the server sends it (S160): each generated file's one
+  /// [review] as the server sends it (S160, S202): each folded file's one
   /// change, as its fixture gives it, counting the lines it removes and
   /// adds and carrying none of them, as its fold reads them
-  /// ([reviewGeneratedChange]); when it [sendsTexts], each file naming its
+  /// ([reviewFoldedChange]); when it [sendsTexts], each file naming its
   /// blobs, and the texts given so far (S172).
   Review _sentOf(Review review) {
-    final generated = _generatedSentOf(review);
-    if (!sendsTexts) return generated;
+    final sent = _foldedSentOf(review);
+    if (!sendsTexts) return sent;
     String? blobAt(ReviewFile file, CodeSide side) =>
         file.binary ||
             !_reviewFiles.containsKey((review.page, _pathAt(file, side), side))
         ? null
         : _blobOf(_pathAt(file, side), side);
     return Review(
-      page: generated.page,
-      source: generated.source,
-      url: generated.url,
-      title: generated.title,
-      branch: generated.branch,
-      baseBranch: generated.baseBranch,
-      base: generated.base,
-      head: generated.head,
+      page: sent.page,
+      source: sent.source,
+      url: sent.url,
+      title: sent.title,
+      branch: sent.branch,
+      baseBranch: sent.baseBranch,
+      base: sent.base,
+      head: sent.head,
       files: [
-        for (final file in generated.files)
+        for (final file in sent.files)
           ReviewFile(
             path: file.path,
             changes: file.changes,
             status: file.status,
             from: file.from,
             generated: file.generated,
+            folded: file.folded,
             binary: file.binary,
             folderKey: file.folderKey,
             folderPath: file.folderPath,
@@ -4936,20 +4939,20 @@ class FakeBackend implements Backend {
             newBlob: blobAt(file, CodeSide.head),
           ),
       ],
-      commits: generated.commits,
-      state: generated.state,
-      code: generated.code,
-      folders: generated.folders,
-      units: generated.units,
-      path: generated.path,
-      wslDistro: generated.wslDistro,
+      commits: sent.commits,
+      state: sent.state,
+      code: sent.code,
+      folders: sent.folders,
+      units: sent.units,
+      path: sent.path,
+      wslDistro: sent.wslDistro,
     ).withTexts(_textsSent[review.page] ?? const {});
   }
 
-  /// [review] with each generated file's one change as the server sends
-  /// it (S160).
-  static Review _generatedSentOf(Review review) {
-    if (!review.files.any((file) => file.generated)) return review;
+  /// [review] with each folded file's one change as the server sends it
+  /// (S160, S202).
+  static Review _foldedSentOf(Review review) {
+    if (!review.files.any((file) => file.folded)) return review;
     return Review(
       page: review.page,
       source: review.source,
@@ -4961,8 +4964,8 @@ class FakeBackend implements Backend {
       head: review.head,
       files: [
         for (final file in review.files)
-          if (file.generated)
-            file.withChanges([_generatedOf(file, lines: false)])
+          if (file.folded)
+            file.withChanges([_foldedOf(file, lines: false)])
           else
             file,
       ],
@@ -4976,9 +4979,9 @@ class FakeBackend implements Backend {
     );
   }
 
-  /// Generated [file]'s one change, as the server counts it, with its
-  /// lines when [lines].
-  static ReviewChange _generatedOf(ReviewFile file, {required bool lines}) {
+  /// Folded [file]'s one change, as the server counts it, with its lines
+  /// when [lines].
+  static ReviewChange _foldedOf(ReviewFile file, {required bool lines}) {
     final change = file.changes.single;
     int count(ReviewLineKind kind) =>
         change.lines.where((line) => line.kind == kind).length;
@@ -4991,27 +4994,27 @@ class FakeBackend implements Backend {
     );
   }
 
-  /// Each generated file whose one change was read, in order, by its path.
-  final reviewGeneratedRead = <String>[];
+  /// Each folded file whose one change was read, in order, by its path.
+  final reviewFoldedRead = <String>[];
 
-  /// What the next reads of a generated file's change wait for before the
+  /// What the next reads of a folded file's change wait for before the
   /// server answers them, in order, as from a slow server.
-  final reviewGeneratedWait = <Future<void>>[];
+  final reviewFoldedWait = <Future<void>>[];
 
-  /// Generated file [path]'s one change with its lines, as the server's
-  /// `reviews.generatedChange` reads it (S160); a file the review holds no
-  /// generated code at is refused, in its words.
+  /// Folded file [path]'s one change with its lines, as the server's
+  /// `reviews.foldedChange` reads it (S160, S202); a file the review
+  /// doesn't hold folded is refused, in its words.
   @override
-  Future<ReviewChange> reviewGeneratedChange(PageId page, String path) async {
-    reviewGeneratedRead.add(path);
-    await _waitFirst(reviewGeneratedWait);
+  Future<ReviewChange> reviewFoldedChange(PageId page, String path) async {
+    reviewFoldedRead.add(path);
+    await _waitFirst(reviewFoldedWait);
     final file = _reviews[page]?.files
-        .where((file) => file.path == path && file.generated)
+        .where((file) => file.path == path && file.folded)
         .firstOrNull;
     if (file == null) {
-      throw Refused('the review holds no generated file $path');
+      throw Refused('the review holds no folded file $path');
     }
-    return _generatedOf(file, lines: true);
+    return _foldedOf(file, lines: true);
   }
 
   /// Review [page] as the server reads it now.

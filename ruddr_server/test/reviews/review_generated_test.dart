@@ -281,7 +281,7 @@ void main() {
               lines: serverLines(log).length,
               called: gitFrom(0).length,
             );
-            change = await world.reviews.generatedChange(pageId, client);
+            change = await world.reviews.foldedChange(pageId, client);
             calls = gitFrom(since);
             asked = askedFrom(from);
           });

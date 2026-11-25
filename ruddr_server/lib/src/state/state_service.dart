@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_client/counts.dart';
 import 'package:serverpod/serverpod.dart'
     show ColumnOrderingOperations, Session, Transaction;
 
@@ -1475,7 +1476,7 @@ final class StateService {
     return [
       'opened $count',
       '$items ${items == 1 ? 'item' : 'items'} read',
-      '${_thousands(known)} $tokens',
+      '${withThousands(known)} $tokens',
       if (unknown > 0)
         '$unknown ${unknown == 1 ? 'open\'s' : 'opens\''} context unknown',
     ].join(', ');
@@ -1497,17 +1498,6 @@ final class StateService {
       '${day.year}-${_twoDigits(day.month)}-${_twoDigits(day.day)}';
 
   static String _twoDigits(int value) => '$value'.padLeft(2, '0');
-
-  /// [value] with its thousands apart, as `250,000`.
-  static String _thousands(int value) {
-    final digits = '$value';
-    final grouped = StringBuffer();
-    for (var i = 0; i < digits.length; i++) {
-      if (i > 0 && (digits.length - i) % 3 == 0) grouped.write(',');
-      grouped.write(digits[i]);
-    }
-    return grouped.toString();
-  }
 
   /// Marks item [block] of chat [chatId] read up to [version], the version
   /// the app showed you, as ✓ on its row, a rest on it or a click on it

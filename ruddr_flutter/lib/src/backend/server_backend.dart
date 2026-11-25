@@ -1797,7 +1797,10 @@ final class ServerBackend implements Backend {
 
     // A file shown: its code asked at its ends until it comes, the
     // review's own stream taking it as a code event. A binary or generated
-    // file has none (S160). Code held is current only while its base is the
+    // file has none (S160). A folded file's lines come only as its fold
+    // opens (S202): its texts are never asked, and a change too long to
+    // show whole has its code asked only as it's shown [opened], its fold's
+    // lines read, never for its closed divider. Code held is current only while its base is the
     // file's and the state announces that base as its evidence says: one
     // read before its base was exported goes stale once the state names it,
     // and the next show asks again (S161, rule A).
@@ -1826,13 +1829,16 @@ final class ServerBackend implements Backend {
       );
     }
 
-    void show(String path) {
+    void show(String path, bool opened) {
       final now = review;
       if (now == null) return;
       final file = now.files.where((file) => file.path == path).firstOrNull;
-      if (file == null || file.binary) return;
-      showTexts(file);
-      if (file.generated) return;
+      if (file == null || file.binary || file.generated) return;
+      if (!file.folded) {
+        showTexts(file);
+      } else if (!opened) {
+        return;
+      }
       final base = now.endsOf(path).base;
       final resolved = announced(now, path);
       if (now.code.containsKey(path) &&
@@ -1873,12 +1879,12 @@ final class ServerBackend implements Backend {
 
   /// Each review's streams' shows of a file ([showReviewFile]), by its
   /// page.
-  final _reviewShows = <PageId, Set<void Function(String path)>>{};
+  final _reviewShows = <PageId, Set<void Function(String path, bool opened)>>{};
 
   @override
-  void showReviewFile(PageId page, String path) {
+  void showReviewFile(PageId page, String path, {bool opened = false}) {
     for (final show in [...?_reviewShows[page]]) {
-      show(path);
+      show(path, opened);
     }
   }
 
@@ -1938,8 +1944,8 @@ final class ServerBackend implements Backend {
   Future<void> seeReview(PageId page) => _api.seenReview(page.value);
 
   @override
-  Future<ReviewChange> reviewGeneratedChange(PageId page, String path) async =>
-      reviewChangeOf(await _api.reviewGeneratedChange(page.value, path));
+  Future<ReviewChange> reviewFoldedChange(PageId page, String path) async =>
+      reviewChangeOf(await _api.reviewFoldedChange(page.value, path));
 
   @override
   Future<ReviewLinesRead> reviewLines(

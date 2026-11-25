@@ -26,12 +26,14 @@ abstract class ReviewFile
     required this.status,
     this.from,
     required this.generated,
+    bool? folded,
     required this.binary,
     this.oldBlob,
     this.newBlob,
     required this.changes,
   }) : folder = folder ?? '',
-       uncommitted = uncommitted ?? false;
+       uncommitted = uncommitted ?? false,
+       folded = folded ?? false;
 
   factory ReviewFile({
     required String path,
@@ -41,6 +43,7 @@ abstract class ReviewFile
     required _idwncyza.ReviewFileStatus status,
     String? from,
     required bool generated,
+    bool? folded,
     required bool binary,
     String? oldBlob,
     String? newBlob,
@@ -60,6 +63,9 @@ abstract class ReviewFile
       ),
       from: jsonSerialization['from'] as String?,
       generated: _is.BoolJsonExtension.fromJson(jsonSerialization['generated']),
+      folded: jsonSerialization['folded'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['folded']),
       binary: _is.BoolJsonExtension.fromJson(jsonSerialization['binary']),
       oldBlob: jsonSerialization['oldBlob'] as String?,
       newBlob: jsonSerialization['newBlob'] as String?,
@@ -93,11 +99,19 @@ abstract class ReviewFile
   /// its repository's files switch on, those every repository takes and
   /// its `.review.yaml`'s, or by the header its generator wrote in its
   /// first lines. It stands apart, folded and not counted, and its
-  /// language's server is never asked about it. Its diff is read only as
-  /// its fold opens (`reviews.generatedChange`): it has one change, marked
-  /// whole, keyed by its paths and blobs as a change with no lines is,
-  /// whose commits are those that changed it, never blamed.
+  /// language's server is never asked about it. It's [folded].
   bool generated;
+
+  /// Whether its one change comes with none of its lines, which are read
+  /// as its fold opens (`reviews.foldedChange`; S202), whatever the
+  /// reason: generated code's (S160), or a change too long to show whole,
+  /// past 20,000 changed lines or 1 MB of its lines' text, which counts
+  /// as any change. Its one change is marked whole, keyed by its paths and
+  /// blobs as a change with no lines is, counts the lines it removes and
+  /// adds, as numstat does, and its commits are those that changed it. A
+  /// too long one's lines, read, carry the commits that wrote them, and
+  /// its code is read once its fold opens; generated code's never.
+  bool folded;
 
   /// Whether git reads it as binary: its one change has no lines.
   bool binary;
@@ -124,6 +138,7 @@ abstract class ReviewFile
     _idwncyza.ReviewFileStatus? status,
     String? from,
     bool? generated,
+    bool? folded,
     bool? binary,
     String? oldBlob,
     String? newBlob,
@@ -140,6 +155,7 @@ abstract class ReviewFile
       'status': status.toJson(),
       if (from != null) 'from': from,
       'generated': generated,
+      'folded': folded,
       'binary': binary,
       if (oldBlob != null) 'oldBlob': oldBlob,
       if (newBlob != null) 'newBlob': newBlob,
@@ -158,6 +174,7 @@ abstract class ReviewFile
       'status': status.toJson(),
       if (from != null) 'from': from,
       'generated': generated,
+      'folded': folded,
       'binary': binary,
       if (oldBlob != null) 'oldBlob': oldBlob,
       if (newBlob != null) 'newBlob': newBlob,
@@ -182,6 +199,7 @@ class _ReviewFileImpl extends ReviewFile {
     required _idwncyza.ReviewFileStatus status,
     String? from,
     required bool generated,
+    bool? folded,
     required bool binary,
     String? oldBlob,
     String? newBlob,
@@ -194,6 +212,7 @@ class _ReviewFileImpl extends ReviewFile {
          status: status,
          from: from,
          generated: generated,
+         folded: folded,
          binary: binary,
          oldBlob: oldBlob,
          newBlob: newBlob,
@@ -212,6 +231,7 @@ class _ReviewFileImpl extends ReviewFile {
     _idwncyza.ReviewFileStatus? status,
     Object? from = _Undefined,
     bool? generated,
+    bool? folded,
     bool? binary,
     Object? oldBlob = _Undefined,
     Object? newBlob = _Undefined,
@@ -225,6 +245,7 @@ class _ReviewFileImpl extends ReviewFile {
       status: status ?? this.status,
       from: from is String? ? from : this.from,
       generated: generated ?? this.generated,
+      folded: folded ?? this.folded,
       binary: binary ?? this.binary,
       oldBlob: oldBlob is String? ? oldBlob : this.oldBlob,
       newBlob: newBlob is String? ? newBlob : this.newBlob,

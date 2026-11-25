@@ -176,11 +176,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   final _failed = <String, ViewFailed>{};
   String? _growing;
 
-  /// The generated files whose lines were read as they opened (S160), read
-  /// by their grammars before they open, by their one change's id, which
-  /// keys its content; and those being read.
-  final _generated = <String, ReviewFile>{};
-  final _generatedReading = <String>{};
+  /// The folded files whose lines were read as they opened (S160, S202),
+  /// read by their grammars before they open, by their one change's id,
+  /// which keys its content; and those being read.
+  final _folded = <String, ReviewFile>{};
+  final _foldedReading = <String>{};
 
   /// The generated file shown alone that the code opened by itself, as a
   /// click on its row asks, and its change: each pick, and each new head
@@ -204,8 +204,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   late final _clock = CodeClock(this);
 
   /// Bumped each time what the rows are made of changes beyond the review
-  /// and the marks: a fold opened, a change unfolded, a generated file
-  /// read.
+  /// and the marks: a fold opened, a change unfolded, a folded file read.
   var _rowsVersion = 0;
 
   /// What the code goes on to once the lines it goes to show
@@ -221,7 +220,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   Object? get peekView => _view;
 
   /// What the code reads, and goes on to, by what each is for (SPEC
-  /// §12.5): a fold's lines or a generated file's, each landing only while
+  /// §12.5): a fold's lines or a folded file's, each landing only while
   /// the view is the one it began under ([ReviewPlace.view]) and its file
   /// still at the base and head it was read at; what the code goes on to
   /// once the lines it goes to show, only under that view; and a fold's
@@ -648,13 +647,30 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     );
   }
 
-  /// Whether [place]'s line is one of [file]'s changes' lines.
-  static bool _inDiff(ReviewFile file, ReviewDefinition place) =>
-      file.changes.any(
-        (change) => change.lines.any(
-          (line) => numberAt(line, place.side) == place.line,
-        ),
-      );
+  /// Whether [place]'s line is one of [file]'s changes' lines: a folded
+  /// file's as its fold read them (S202). Before its fold is read, one too
+  /// long to show whole holds the line only when it holds every line at
+  /// its side, as a file added whole holds every line at its head, which
+  /// Go to it in this diff opens its fold to; else the peek opens the file.
+  /// Generated code's never, as it stands apart.
+  bool _inDiff(ReviewFile file, ReviewDefinition place) {
+    if (file.generated) return false;
+    final changes = [
+      for (final change in file.changes)
+        _folded[change.id]?.changes.single ?? change,
+    ];
+    if (file.folded && changes.every((change) => change.lines.isEmpty)) {
+      return switch (file.status) {
+        ReviewFileStatus.added => place.side == CodeSide.head,
+        ReviewFileStatus.removed => place.side == CodeSide.base,
+        _ => false,
+      };
+    }
+    return changes.any(
+      (change) =>
+          change.lines.any((line) => numberAt(line, place.side) == place.line),
+    );
+  }
 
   /// A place the code reaches in one of the review's files, but generated
   /// code's, takes the code to its line, as Go to it in this diff does
@@ -1007,31 +1023,28 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           _rowsVersion++;
         });
         unawaited(_foldIn.forward(from: 0));
-      case CodeGenerated(:final file):
-        return _openGenerated(file);
+      case CodeFoldedFile(:final file):
+        return _openFolded(file);
       default:
     }
   }
 
-  /// Opens generated [file] (S160), growing its lines open from its
+  /// Opens folded [file] (S160, S202), growing its lines open from its
   /// divider: its one change's lines read from the server first, the
   /// review having none of them, and by its grammar. One being read stays
   /// as it is, and one read before opens at once.
-  Future<void> _openGenerated(ReviewFile file) async {
-    final key = generatedKeyOf(file);
+  Future<void> _openFolded(ReviewFile file) async {
+    final key = foldedKeyOf(file);
     final id = file.changes.firstOrNull?.id;
-    if (id == null || _generatedReading.contains(id)) return;
+    if (id == null || _foldedReading.contains(id)) return;
     final read = _reads.begin((lines: key, path: file.path));
-    if (!_generated.containsKey(id)) {
-      setState(() => _generatedReading.add(id));
+    if (!_folded.containsKey(id)) {
+      setState(() => _foldedReading.add(id));
       // Taken before the server answers: the pane may be gone by then.
       final backend = ref.read(backendProvider);
       final grammar = ref.read(changesGrammarProvider);
       try {
-        final change = await backend.reviewGeneratedChange(
-          widget.page,
-          file.path,
-        );
+        final change = await backend.reviewFoldedChange(widget.page, file.path);
         if (!mounted) return;
         final opened = file.withChanges([change]);
         await grammar.readFiles([opened]);
@@ -1043,7 +1056,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             for (final change in each.changes) change.id,
         };
         // What a new head changed no longer stands.
-        _generated
+        _folded
           ..removeWhere((id, _) => !ids.contains(id))
           ..[id] = opened;
         _rowsVersion++;
@@ -1054,14 +1067,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             exception: error,
             stack: stack,
             library: 'ruddr',
-            context: ErrorDescription(
-              "while opening a review's generated file",
-            ),
+            context: ErrorDescription("while opening a review's folded file"),
           ),
         );
         return;
       } finally {
-        if (mounted) setState(() => _generatedReading.remove(id));
+        if (mounted) setState(() => _foldedReading.remove(id));
       }
     }
     if (!mounted || _unfolded.contains(key) || !read.lands) return;
@@ -1073,15 +1084,28 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     unawaited(_foldIn.forward(from: 0));
   }
 
-  /// [sections] with each generated file's lines that were read as it
-  /// opened (S160), in place of its change, which carries none.
-  List<ReviewSection> _withGenerated(List<ReviewSection> sections) => [
+  /// The file at [path] is shown, as a row of it is built: its code read
+  /// as it's shown (S161), a folded file's only once this pane opened its
+  /// fold, its lines read (S202).
+  void _shownFile(String path) {
+    final file = ref.read(reviewProvider(widget.page)).value?.fileAt(path);
+    final opened =
+        file != null &&
+        file.folded &&
+        _unfolded.contains(foldedKeyOf(file)) &&
+        file.changes.any((change) => _folded.containsKey(change.id));
+    ref.read(backendProvider).showReviewFile(widget.page, path, opened: opened);
+  }
+
+  /// [sections] with each folded file's lines that were read as it opened
+  /// (S160, S202), in place of its change, which carries none.
+  List<ReviewSection> _withFolded(List<ReviewSection> sections) => [
     for (final section in sections)
       switch (section.file.changes.firstOrNull?.id) {
-        final id? when section.file.generated && _generated.containsKey(id) =>
-          ReviewSection(_generated[id]!, [
+        final id? when section.file.folded && _folded.containsKey(id) =>
+          ReviewSection(_folded[id]!, [
             for (final change in section.changes)
-              if (change.id == id) _generated[id]!.changes.single else change,
+              if (change.id == id) _folded[id]!.changes.single else change,
           ], round: section.round),
         _ => section,
       },
@@ -1274,7 +1298,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   Animation<double>? _lightOf(ReviewChange change) =>
       _clock.of(('light', change.id));
 
-  /// [review]'s sections as [shows] shows them, with the generated files
+  /// [review]'s sections as [shows] shows them, with the folded files
   /// read as they opened: made again only once the review's files, its
   /// commits, its state or what it shows change, not as its colours come.
   List<ReviewSection> _sectionsOf(Review? review, ReviewShows? shows) {
@@ -1291,7 +1315,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _sectionsFor = sectionsFor;
     return _sections = review == null || shows == null
         ? const []
-        : _withGenerated(sectionsOf(review, shows));
+        : _withFolded(sectionsOf(review, shows));
   }
 
   /// Lays the code's rows out for [sections], as [shows] shows them, with
@@ -1423,14 +1447,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // What's left, where you are and Space's next count (S160).
     final counted = countedOf(sections, shows);
     // A generated file shown alone, as a click on its row picks it, opens
-    // by itself, once the frame is drawn.
+    // by itself, once the frame is drawn; a change too long to show whole
+    // waits for a click on its divider.
     final alone = shows is ReviewFileShows ? sections.singleOrNull?.file : null;
     final shownAlone = (shows, alone?.changes.firstOrNull?.id);
     if (shownAlone != _generatedShown) {
       _generatedShown = shownAlone;
       if (alone != null && alone.generated) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _shown == shows) unawaited(_openGenerated(alone));
+          if (mounted && _shown == shows) unawaited(_openFolded(alone));
         });
       }
     }
@@ -1512,8 +1537,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         }
         if (byPlace) {
           final front = standing.at;
-          bool frontsIt(CodeRow row) =>
-              row is CodeLine && row.change?.id == front?.id;
+          // Its first line, or the divider of the folded file it's of.
+          bool frontsIt(CodeRow row) => switch (row) {
+            CodeLine(:final change?) => change.id == front?.id,
+            CodeFoldedFile(:final changes) => changes.any(
+              (change) => change.id == front?.id,
+            ),
+            _ => false,
+          };
           if (front == null || !_settled.any(frontsIt)) {
             if (_scroll.hasClients) _scroll.jumpTo(0);
           } else {
@@ -1663,8 +1694,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             lightOf: _lightOf,
             language: _language,
             // The server reads a file's code as it's shown (S161).
-            onShown: (path) =>
-                ref.read(backendProvider).showReviewFile(widget.page, path),
+            onShown: _shownFile,
             scroll: _scroll,
             marked: marked,
             bright: review == null || shows == null
@@ -2074,8 +2104,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                 lightOf: _lightOf,
                 language: _language,
                 // The server reads a file's code as it's shown (S161).
-                onShown: (path) =>
-                    ref.read(backendProvider).showReviewFile(widget.page, path),
+                onShown: _shownFile,
                 marked: marked,
                 bright: review == null || shows == null
                     ? null
@@ -2254,14 +2283,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }
 
   /// Whether the code shows every change of [file], as its own view does:
-  /// each in its lines, folded into its divider, or in its generated
-  /// file's.
+  /// each in its lines, folded into its divider, or in its folded file's.
   bool _showsWhole(ReviewFile file) => file.changes.every(
     (change) => _rows.any(
       (row) => switch (row) {
         CodeLine(change: final shown?) => shown.id == change.id,
         CodeReviewed(change: final shown) => shown.id == change.id,
-        CodeGenerated(:final changes) => changes.any(
+        CodeFoldedFile(:final changes) => changes.any(
           (shown) => shown.id == change.id,
         ),
         _ => false,

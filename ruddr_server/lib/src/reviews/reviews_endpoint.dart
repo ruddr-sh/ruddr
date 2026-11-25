@@ -181,14 +181,15 @@ class ReviewsEndpoint extends Endpoint {
     ahead: ahead ?? false,
   );
 
-  /// Generated file [path]'s one change in review [pageId], with its lines
-  /// (S160), as its fold opens: the review's first view carries none of
-  /// them, and its language's server is never asked about it.
-  Future<ReviewChange> generatedChange(
+  /// Folded file [path]'s one change in review [pageId], with its lines,
+  /// as its fold opens ([ReviewFile.folded]; S160, S202): the review's
+  /// view carries none of them, and its language's server is never asked
+  /// about them.
+  Future<ReviewChange> foldedChange(
     Session session,
     int pageId,
     String path,
-  ) => RuddrServices.reviews.generatedChange(pageId, path);
+  ) => RuddrServices.reviews.foldedChange(pageId, path);
 
   /// The lines [from] to [to], from 1, of the file at [path], from review
   /// [pageId]'s repository's top, at its [side], as git holds it there

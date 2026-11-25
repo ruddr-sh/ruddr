@@ -1577,18 +1577,15 @@ class FakeApi implements ServerApi {
     return reviewHovers[(pageId, path, side, line, start)];
   }
 
-  /// Each review's generated files' changes with their lines, by the
-  /// review and the path, as `reviews.generatedChange` reads them (S160).
-  final reviewGenerated = <(int, String), wire.ReviewChange>{};
+  /// Each review's folded files' changes with their lines, by the review
+  /// and the path, as `reviews.foldedChange` reads them (S160, S202).
+  final reviewFolded = <(int, String), wire.ReviewChange>{};
 
   @override
-  Future<wire.ReviewChange> reviewGeneratedChange(
-    int pageId,
-    String path,
-  ) async {
-    calls.add(['reviewGeneratedChange', pageId, path]);
-    return reviewGenerated[(pageId, path)] ??
-        (throw StateError('no generated file $path in review $pageId'));
+  Future<wire.ReviewChange> reviewFoldedChange(int pageId, String path) async {
+    calls.add(['reviewFoldedChange', pageId, path]);
+    return reviewFolded[(pageId, path)] ??
+        (throw StateError('no folded file $path in review $pageId'));
   }
 
   /// Each review file's code, as `reviews.code` answers it (S161), by the

@@ -264,6 +264,7 @@ void main() {
                   path: 'lib/picker.g.dart',
                   status: wire.ReviewFileStatus.changed,
                   generated: true,
+                  folded: true,
                   binary: false,
                   changes: [pickChange()],
                 ),
@@ -316,6 +317,164 @@ void main() {
           expect(
             api.calls.where((call) => call.first == 'reviewCode'),
             isEmpty,
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the server watching the review, its snapshot come with bench/results.json, folded as too long to show whole, its one change r1 carrying none of its lines and its text at the head the blob "results-blob", whose 80,780 lines the server holds (S202),',
+    () {
+      late FakeApi api;
+      late ServerBackend backend;
+
+      setUp(() async {
+        api = FakeApi()
+          ..reviewBlobs[(reviewPage, 'results-blob')] = 'run\n' * 80780
+          ..reviewFolded[(
+            reviewPage,
+            'bench/results.json',
+          )] = wire.ReviewChange(
+            id: 'r1',
+            oldStart: 0,
+            oldCount: 0,
+            newStart: 0,
+            newCount: 1,
+            lines: [
+              wire.ReviewLine(
+                kind: wire.ReviewLineKind.added,
+                newLine: 1,
+                text: 'run',
+              ),
+            ],
+            commits: [first],
+          );
+        backend = backendOver(api);
+        final reviews = Heard(backend.watchReview(const PageId(reviewPage)));
+        await pumpEventQueue();
+        api.reviewStreams[reviewPage]!.last.add(
+          wire.ReviewEvent(
+            kind: wire.ReviewEventKind.snapshot,
+            view: viewAt(
+              first,
+              files: [
+                wire.ReviewFile(
+                  path: 'bench/results.json',
+                  status: wire.ReviewFileStatus.added,
+                  generated: false,
+                  folded: true,
+                  binary: false,
+                  newBlob: 'results-blob',
+                  changes: [
+                    wire.ReviewChange(
+                      id: 'r1',
+                      oldStart: 0,
+                      oldCount: 0,
+                      newStart: 0,
+                      newCount: 80780,
+                      lines: [],
+                      commits: [first],
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            state: wire.ReviewState(
+              pageId: reviewPage,
+              head: first,
+              seenHead: first,
+              marked: [],
+              since: [],
+              files: [
+                wire.ReviewRow(
+                  key: 'bench/results.json',
+                  group: wire.ReviewGroup.toReview,
+                  changes: 1,
+                  marked: 0,
+                ),
+              ],
+              commits: [],
+              changed: [],
+            ),
+          ),
+        );
+        await reviews.next;
+      });
+
+      test(
+        'when the review shows it, '
+        'then the server is asked for neither its code nor its text, its lines unread until its fold opens.',
+        () async {
+          backend.showReviewFile(
+            const PageId(reviewPage),
+            'bench/results.json',
+          );
+          await pumpEventQueue();
+
+          expect(
+            api.calls.where(
+              (call) =>
+                  call.first == 'reviewCode' || call.first == 'reviewTexts',
+            ),
+            isEmpty,
+          );
+        },
+      );
+
+      test(
+        'when the review shows it with its fold opened, '
+        'then the server is asked for its code once, and never for its text.',
+        () async {
+          backend.showReviewFile(
+            const PageId(reviewPage),
+            'bench/results.json',
+            opened: true,
+          );
+          await pumpEventQueue();
+
+          expect(
+            [
+              for (final call in api.calls)
+                if (call.first == 'reviewCode' || call.first == 'reviewTexts')
+                  call,
+            ],
+            [
+              ['reviewCode', reviewPage, 'bench/results.json'],
+            ],
+          );
+        },
+      );
+
+      test(
+        'when its fold reads its lines, the review shows it with its fold opened, and then with its fold closed, as the review opened again shows it, '
+        'then the server is asked for its code once, for its fold opened.',
+        () async {
+          await backend.reviewFoldedChange(
+            const PageId(reviewPage),
+            'bench/results.json',
+          );
+
+          backend.showReviewFile(
+            const PageId(reviewPage),
+            'bench/results.json',
+            opened: true,
+          );
+          await pumpEventQueue();
+          backend.showReviewFile(
+            const PageId(reviewPage),
+            'bench/results.json',
+          );
+          await pumpEventQueue();
+
+          expect(
+            [
+              for (final call in api.calls)
+                if (call.first == 'reviewCode') call,
+            ],
+            [
+              ['reviewCode', reviewPage, 'bench/results.json'],
+            ],
           );
         },
       );

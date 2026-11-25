@@ -750,6 +750,7 @@ Review reviewOf(wire.ReviewView view, wire.ReviewState state) => Review(
         oldBlob: file.oldBlob,
         newBlob: file.newBlob,
         generated: file.generated,
+        folded: file.folded,
         binary: file.binary,
         changes: List.unmodifiable([
           for (final change in file.changes) reviewChangeOf(change),
@@ -880,8 +881,8 @@ FilesFile filesFileOf(wire.FilesFile file) => FilesFile(
 /// [state] of a review as its page draws it (S115): a row of a group the app
 /// doesn't know yet stands to review.
 /// [change], a review's change as the wire tells it: a hunk with its
-/// lines, or a generated file's one change, its lines once its fold opens
-/// (S160).
+/// lines, or a folded file's one change, its lines once its fold opens
+/// (S160, S202).
 ReviewChange reviewChangeOf(wire.ReviewChange change) => ReviewChange(
   id: change.id,
   oldStart: change.oldStart,

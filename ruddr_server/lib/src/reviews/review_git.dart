@@ -221,7 +221,9 @@ final class ReviewGit {
   /// The diff from [from] to [to], its files and their hunks, only of
   /// [paths] when given, pathspecs as git takes them; with [hunks] false,
   /// its files alone, their statuses, paths and blobs, none of their lines
-  /// read (S160).
+  /// read (S160). With [fileMost], no more than that many bytes of one
+  /// file's lines' text are held as it's read ([PatchBlocks]): a file's
+  /// past them comes [DiffFile.cut], with no hunks (S202).
   Future<List<DiffFile>> diff(
     String folder,
     String from,
@@ -229,6 +231,7 @@ final class ReviewGit {
     List<String>? paths,
     int context = 3,
     bool hunks = true,
+    int? fileMost,
   }) async {
     final args = [
       ...diffArguments.where((arg) => !arg.startsWith('--unified=')),
@@ -245,8 +248,15 @@ final class ReviewGit {
       ...args,
     ]);
     if (!hunks) return parseDiff(raw, '');
-    final patch = await _out(folder, ['diff', ...args]);
-    return parseDiff(raw, patch);
+    if (fileMost == null) {
+      return parseDiff(raw, await _out(folder, ['diff', ...args]));
+    }
+    final blocks = PatchBlocks(most: fileMost);
+    await _streamed(folder, ['diff', ...args], blocks.add);
+    return parseDiffBlocks(raw, [
+      for (final block in blocks.close())
+        block == null ? null : blockLinesOf(_text.decode(block)),
+    ]);
   }
 
   /// The commits [range] holds that changed each of [paths], each from
@@ -1304,6 +1314,41 @@ final class ReviewGit {
       final words = (await Future.wait(said)).join(' ').trim();
       throw ReviewGitException(
         'git archive: ${words.isEmpty ? 'exit $archived, tar $extracted' : words}',
+      );
+    }
+  }
+
+  /// Runs git with [args] in [folder], as [_run] does, giving what it
+  /// prints to [take] as it comes, none of it held here.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<void> _streamed(
+    String folder,
+    List<String> args,
+    void Function(List<int> bytes) take,
+  ) async {
+    final Process process;
+    try {
+      process = await Process.start(
+        git,
+        ['-C', folder, '-c', 'core.quotePath=false', ...args],
+        environment: {
+          ...?environment,
+          'GIT_TERMINAL_PROMPT': '0',
+          'GIT_OPTIONAL_LOCKS': '0',
+        },
+      );
+    } on ProcessException catch (error) {
+      throw ReviewGitException('git ${_verbOf(args)}: ${error.message}');
+    }
+    unawaited(process.stdin.close());
+    final said = process.stderr.transform(_text.decoder).join();
+    await process.stdout.forEach(take);
+    final code = await process.exitCode;
+    if (code != 0) {
+      final words = (await said).trim();
+      throw ReviewGitException(
+        'git ${_verbOf(args)}: ${words.isEmpty ? 'exit $code' : words}',
       );
     }
   }

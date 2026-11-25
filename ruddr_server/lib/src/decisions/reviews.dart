@@ -257,6 +257,14 @@ final class ReviewService {
   /// How many files' blames run at once.
   static const _blamesAtOnce = 4;
 
+  /// A change too long to show whole comes folded, with none of its lines
+  /// ([ReviewFile.folded]; S202): past this many changed lines, as
+  /// the first design's `GENERATED_MAX_LINES`, or past [foldPastBytes] bytes of
+  /// its lines' text, 1 MB, each line's with its newline, as GitHub folds
+  /// its large diffs.
+  static const foldPastLines = 20000;
+  static const foldPastBytes = 1000000;
+
   /// A PR's URL on GitHub: its owner, repository and number.
   static final _pullUrl = RegExp(
     r'^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/pull/'
@@ -2751,8 +2759,11 @@ final class ReviewService {
   /// that didn't move since is read from memory. A base is read once a
   /// definition or a hover there wrote its folder ([_baseFolder]); until
   /// then its lines take the grammar's colours alone, and a removal's
-  /// symbol is the head's where its lines went. Null for a binary or
-  /// generated file, or one of no language; and for none yet, the app
+  /// symbol is the head's where its lines went. A change too long to show
+  /// whole ([ReviewFile.folded]; S202), which the app asks once its fold
+  /// opened, takes its lines from its diff, read now, as its fold does
+  /// ([foldedChange]). Null for a binary or generated file, or one of no
+  /// language; and for none yet, the app
   /// asking again as it shows the file next: its server can't read it, its
   /// head wasn't read, as while Pause all holds, or its folder's base or
   /// head moved as it was read. A server that can't start, or one this
@@ -2791,7 +2802,19 @@ final class ReviewService {
       return languages.unservedAt(file.path) ? lackingAll() : null;
     }
     try {
-      return await _codeOf(pageId, source, file);
+      return await _codeOf(
+        pageId,
+        source,
+        file.folded
+            ? file.copyWith(
+                changes: [
+                  file.changes.single.copyWith(
+                    lines: await _foldedLinesOf(source, file),
+                  ),
+                ],
+              )
+            : file,
+      );
     } on LspUnstarted catch (error) {
       _decisions._log('review $pageId: $path\'s code can\'t be read: $error');
       return lackingAll();
@@ -3105,33 +3128,39 @@ final class ReviewService {
     if (await gone.exists()) await gone.delete(recursive: true);
   }
 
-  /// Generated file [path]'s one change in review [pageId], a path
-  /// carrying its folder ([ReviewFile.path]), with its lines (S160): its
-  /// diff read now, as its fold opens, at the ends the review was read at,
-  /// never blamed nor given to its language's server. Its lines are its
-  /// hunks', in order, each with the three lines around it; the view's
-  /// change carries none of them.
+  /// Folded file [path]'s one change in review [pageId], a path carrying
+  /// its folder ([ReviewFile.path]), with its lines ([ReviewFile.folded];
+  /// S160, S202): its diff read now, as its fold opens, at the ends the
+  /// review was read at. Its lines are its hunks', in order, each with the
+  /// three lines around it; the view's change carries none of them. A
+  /// change too long to show whole has its lines' commits, blamed as any
+  /// change's; generated code's are never blamed nor given to its
+  /// language's server.
   ///
   /// Throws [AgentException]: `notFound` for no such review; `invalid` for
-  /// a file it doesn't hold as generated code, or one git can't read.
-  Future<ReviewChange> generatedChange(int pageId, String path) async {
+  /// a file it doesn't hold folded, or one git can't read.
+  Future<ReviewChange> foldedChange(int pageId, String path) async {
     await _reviewOf(pageId);
     return _inReview(pageId, () async {
       final read = await _readOf(pageId);
       final file = read.view.files
-          .where((file) => file.path == path && file.generated)
+          .where((file) => file.path == path && file.folded)
           .firstOrNull;
       final source = read.sources
           .where((source) => source.key == file?.folder)
           .firstOrNull;
       if (file == null || source == null) {
         throw DecisionService._invalid(
-          'the review holds no generated file $path',
+          'the review holds no folded file $path',
         );
       }
       try {
         return file.changes.single.copyWith(
-          lines: await _generatedLinesOf(source, file),
+          lines: await _foldedLinesOf(
+            source,
+            file,
+            blamed: file.generated ? null : _blamingIn(read, source),
+          ),
         );
       } on ReviewGitException catch (error) {
         throw DecisionService._invalid('$path can\'t be read: $error');
@@ -3269,17 +3298,22 @@ final class ReviewService {
   static String _inFolder(String dir, String name) =>
       dir.isEmpty ? name : '$dir/$name';
 
-  /// The lines of [file], generated code of [source]'s, at the ends the
-  /// review was read at (S160): its diff read now, its hunks' lines in
-  /// order, each with the three lines around it, never blamed. What its
-  /// fold shows ([generatedChange]), and what a place in it is changed by
-  /// ([_changedAt]).
+  /// The lines of [file], folded in [source] ([ReviewFile.folded]), at the
+  /// ends the review was read at (S160, S202): its diff read now, its
+  /// hunks' lines in order, each with the three lines around it. What its
+  /// fold shows ([foldedChange]), and what a place in it is changed by
+  /// ([_changedAt]). With [blamed], read, the commits that wrote [file]'s
+  /// lines, of [shas] over its folder's range, as [_computeIn] blames any
+  /// change's, a removed line's the one after the last it was in, by
+  /// [childOf]: a change too long to show whole counts as any; generated
+  /// code's is never blamed.
   ///
   /// Throws [ReviewGitException] when git can't read it.
-  Future<List<ReviewLine>> _generatedLinesOf(
+  Future<List<ReviewLine>> _foldedLinesOf(
     _Source source,
-    ReviewFile file,
-  ) async {
+    ReviewFile file, {
+    ({Set<String> shas, Map<String, String> childOf})? blamed,
+  }) async {
     String localOf(String path) =>
         source.key.isEmpty ? path : path.substring(source.key.length + 1);
     final local = localOf(file.path);
@@ -3295,19 +3329,46 @@ final class ReviewService {
           ':(top,literal)$each',
       ],
     );
+    final read = diff.where((each) => each.path == local).firstOrNull;
+    if (read == null) return const [];
+    final blame = blamed == null
+        ? null
+        : await _blameOf(
+            source.folder,
+            source.range,
+            read,
+            blamed.shas,
+            blamed.childOf,
+          );
     return [
-      for (final hunk
-          in diff.where((each) => each.path == local).firstOrNull?.hunks ??
-              const <DiffHunk>[])
+      for (final hunk in read.hunks)
         for (final line in hunk.lines)
           ReviewLine(
             kind: line.kind,
             oldLine: line.oldLine,
             newLine: line.newLine,
             text: line.text,
+            commit: switch (line.kind) {
+              ReviewLineKind.added => blame?.added[line.newLine],
+              ReviewLineKind.removed => blame?.removed[line.oldLine],
+              _ => null,
+            },
           ),
     ];
   }
+
+  /// What [source]'s changes are blamed over in [read] ([_foldedLinesOf]):
+  /// its commits' shas, and the commit after each.
+  static ({Set<String> shas, Map<String, String> childOf}) _blamingIn(
+    _ReadReview read,
+    _Source source,
+  ) => (
+    shas: {
+      for (final commit in read.view.commits)
+        if (commit.folder == source.key) commit.sha,
+    },
+    childOf: read.childOf[source.key] ?? const {},
+  );
 
   /// The lines [from] to [to], from 1, of the file at [path] in review
   /// [pageId]'s folder it's in, a path carrying its folder
@@ -3763,9 +3824,9 @@ final class ReviewService {
   /// Whether line [line], from 0, of the file at [path] of review
   /// [pageId], a path carrying its folder, is one of its changes' lines at
   /// [side]: one added, at the head, or one removed, at the base. A
-  /// generated file's change holds no lines (S160): its diff, in
-  /// [source], gives them, read once into [generated]; unchanged when git
-  /// can't read it, logged.
+  /// folded file's change holds no lines ([ReviewFile.folded]): its diff,
+  /// in [source], gives them, read once into [generated]; unchanged when
+  /// git can't read it, logged.
   Future<bool> _changedAt(
     int pageId,
     _Source source,
@@ -3778,10 +3839,9 @@ final class ReviewService {
     for (final file in _read[pageId]?.view.files ?? const <ReviewFile>[]) {
       if ((atBase ? file.from ?? file.path : file.path) != path) continue;
       final List<ReviewLine> lines;
-      if (file.generated &&
-          file.changes.every((change) => change.lines.isEmpty)) {
+      if (file.folded && file.changes.every((change) => change.lines.isEmpty)) {
         try {
-          lines = await (generated[file.path] ??= _generatedLinesOf(
+          lines = await (generated[file.path] ??= _foldedLinesOf(
             source,
             file,
           ));
@@ -4357,7 +4417,8 @@ final class ReviewService {
   /// changes, each line with the commit that wrote or removed it, and its
   /// commits, what isn't committed last as its own (S130), each keyed by
   /// [source]'s key; and what its repository sets apart as generated code
-  /// (S160), each file's [ReviewFile.generated]. A chat's work leaves out
+  /// (S160), each file's [ReviewFile.generated], and the files that come
+  /// folded ([ReviewFile.folded]; S202). A chat's work leaves out
   /// the files another chat's tools wrote there ([_leftOutIn]), and then
   /// the commits that wrote nothing else.
   Future<
@@ -4375,35 +4436,23 @@ final class ReviewService {
     final List<GitCommit> commits;
     final Set<String> leftOut;
     final GeneratedCode generated;
-    // Generated code's files, by their paths in [folder], none of their
-    // lines read (S160): how many each adds and removes, and the commits
-    // that changed it.
-    final generatedFiles = <String, ({int added, int removed})>{};
+    final Set<String> apart;
+    // The files that come folded, by their paths in [folder], none of their
+    // lines kept (S160, S202): how many each adds and removes, and the
+    // commits that changed it.
+    final Map<String, ({int added, int removed})> foldedFiles;
     final Map<String, List<String>> touched;
     try {
       final diffs = await _diffIn(pageId, row, source);
       files = diffs.files;
       leftOut = diffs.leftOut;
       generated = diffs.generated;
-      final apartPaths = [
-        for (final file in diffs.apart) ...[file.path, ?file.from],
-      ];
-      if (diffs.apart.isNotEmpty) {
-        final counted = {
-          for (final file in await _git.numstat(
-            folder,
-            source.base,
-            source.at,
-            paths: [for (final path in apartPaths) ':(top,literal)$path'],
-          ))
-            file.path: (added: file.added, removed: file.removed),
-        };
-        for (final file in diffs.apart) {
-          generatedFiles[file.path] =
-              counted[file.path] ?? (added: 0, removed: 0);
-        }
-      }
-      touched = await _git.touchedBy(folder, source.range, apartPaths);
+      apart = {for (final file in diffs.apart) file.path};
+      foldedFiles = diffs.folded;
+      touched = await _git.touchedBy(folder, source.range, [
+        for (final file in files)
+          if (foldedFiles.containsKey(file.path)) ...[file.path, ?file.from],
+      ]);
       // A PR's as gh lists them, with its authors' names there, those
       // base..head holds alone: a list from before its base moved keeps
       // commits the base took.
@@ -4446,9 +4495,9 @@ final class ReviewService {
       blamed.addAll(
         await Future.wait([
           for (final file in files.skip(start).take(_blamesAtOnce))
-            // Generated code is never blamed (S160): its one change's
+            // A folded file is never blamed (S160, S202): its one change's
             // commits are those that changed it.
-            if (generatedFiles.containsKey(file.path))
+            if (foldedFiles.containsKey(file.path))
               Future.value((
                 added: const <int, String>{},
                 removed: const <int, String>{},
@@ -4474,9 +4523,9 @@ final class ReviewService {
       final blame = blamed[index];
       final changes = <ReviewChange>[];
       if (file.hunks.isEmpty) {
-        // A generated file's one change, marked whole, holds the lines it
-        // removes and adds, as numstat counts them (S160).
-        final counted = generatedFiles[file.path];
+        // A folded file's one change, marked whole, holds the lines it
+        // removes and adds, as numstat counts them (S160, S202).
+        final counted = foldedFiles[file.path];
         changes.add(
           ReviewChange(
             id: ids.single,
@@ -4543,7 +4592,8 @@ final class ReviewService {
             _ => ReviewFileStatus.changed,
           },
           from: file.status == 'R' ? source.pathOf(file.from!) : null,
-          generated: generatedFiles.containsKey(file.path),
+          generated: apart.contains(file.path),
+          folded: foldedFiles.containsKey(file.path),
           binary: file.binary,
           // A binary file's have no text to give (S172).
           oldBlob: file.binary ? null : ends.base,
@@ -4615,8 +4665,14 @@ final class ReviewService {
   /// [source]'s files in review [pageId], [row] (S160; S159), as its diff
   /// lists them: a chat's work's without another chat's ([_leftOutIn]),
   /// those it left out; what its repository sets apart as generated code
-  /// ([_apartIn]), and those files, none of their lines read; and the
-  /// others with their hunks. What [_computeIn] blames, and Code's Work
+  /// ([_apartIn]), and those files; those that come folded, none of their
+  /// lines kept ([ReviewFile.folded]; S202), generated code's and those
+  /// whose change is too long to show whole, past [foldPastLines] changed
+  /// lines or [foldPastBytes] bytes of its lines' text, with the lines
+  /// each adds and removes, as numstat counts them; and the others with
+  /// their hunks. Neither generated code's nor a change past
+  /// [foldPastLines] has its patch read, and no more than [foldPastBytes]
+  /// of another's text is held as it's read ([PatchBlocks]). What [_computeIn] blames, and Code's Work
   /// counts ([_workCountOf]).
   ///
   /// Throws [ReviewGitException] with what git said.
@@ -4626,6 +4682,7 @@ final class ReviewService {
       Set<String> leftOut,
       GeneratedCode generated,
       List<DiffFile> apart,
+      Map<String, ({int added, int removed})> folded,
     })
   >
   _diffIn(int pageId, Review row, _Source source) async {
@@ -4650,8 +4707,8 @@ final class ReviewService {
     bool kept(DiffFile file) =>
         !leftOut.contains(file.path) &&
         (file.from == null || !leftOut.contains(file.from));
-    // Its files first, none of their lines: a generated one's diff is read
-    // only as it opens ([generatedChange]).
+    // Its files first, none of their lines: a folded one's diff is read
+    // only as it opens ([foldedChange]).
     final listed = [
       for (final file in await _git.diff(
         folder,
@@ -4668,34 +4725,59 @@ final class ReviewService {
       paths: [for (final file in listed) file.path],
       others: [for (final file in listed) ?file.from],
     );
-    final apartFiles = [
+    final counted = {
+      for (final file in await _git.numstat(folder, source.base, source.at))
+        file.path: (added: file.added, removed: file.removed),
+    };
+    ({int added, int removed}) countOf(DiffFile file) =>
+        counted[file.path] ?? (added: 0, removed: 0);
+    // Generated code's, and a change past [foldPastLines], are never read.
+    bool unreadAt(DiffFile file) =>
+        apart.contains(file.path) ||
+        countOf(file).added + countOf(file).removed > foldPastLines;
+    final unread = [
       for (final file in listed)
-        if (apart.contains(file.path)) file,
+        if (unreadAt(file)) file,
     ];
     final read = {
       for (final file in await _git.diff(
         folder,
         source.base,
         source.at,
-        paths: apartFiles.isEmpty
+        paths: unread.isEmpty
             ? null
             : [
                 ':/',
-                for (final file in apartFiles)
+                for (final file in unread)
                   for (final path in [file.path, ?file.from])
                     ':(exclude,top,literal)$path',
               ],
+        fileMost: foldPastBytes,
       ))
         file.path: file,
     };
+    final folded = <String, ({int added, int removed})>{};
+    final files = <DiffFile>[];
+    for (final file in listed) {
+      final whole = read[file.path];
+      // Its patch past [foldPastBytes], cut as it was read, comes folded
+      // too.
+      if (unreadAt(file) || (whole?.cut ?? false)) {
+        folded[file.path] = countOf(file);
+        files.add(file);
+      } else if (whole != null) {
+        files.add(whole);
+      }
+    }
     return (
-      files: [
-        for (final file in listed)
-          if (apart.contains(file.path)) file else ?read[file.path],
-      ],
+      files: files,
       leftOut: leftOut,
       generated: generated,
-      apart: apartFiles,
+      apart: [
+        for (final file in listed)
+          if (apart.contains(file.path)) file,
+      ],
+      folded: folded,
     );
   }
 
@@ -4776,7 +4858,8 @@ final class ReviewService {
       );
 
   /// What Code's Work counts of review [pageId] (S159): its files,
-  /// generated code's left out (S160), and the lines they add and remove;
+  /// generated code's left out (S160), and the lines they add and remove,
+  /// a folded change's as numstat counts them (S202);
   /// whether a change of theirs is left to mark, or a commit came since
   /// your review; and whether a note's answer waits unread. From the review
   /// as it was last read; else from its diffs and your marks, never blamed,
@@ -4796,10 +4879,24 @@ final class ReviewService {
       }
     }
 
+    // A folded file's one change, which holds none of its lines.
+    void countFolded(({int added, int removed}) counted) {
+      files++;
+      added += counted.added;
+      removed += counted.removed;
+    }
+
     if (_read[pageId] case final read?) {
       final state = await _stateOf(pageId);
       for (final file in read.view.files) {
         if (file.generated) continue;
+        if (file.folded) {
+          countFolded((
+            added: file.changes.single.newCount,
+            removed: file.changes.single.oldCount,
+          ));
+          continue;
+        }
         count([
           for (final change in file.changes)
             for (final line in change.lines) line.kind,
@@ -4831,10 +4928,14 @@ final class ReviewService {
         final apart = {for (final file in diffs.apart) file.path};
         for (final file in diffs.files) {
           if (apart.contains(file.path)) continue;
-          count([
-            for (final hunk in file.hunks)
-              for (final line in hunk.lines) line.kind,
-          ]);
+          if (diffs.folded[file.path] case final counted?) {
+            countFolded(counted);
+          } else {
+            count([
+              for (final hunk in file.hunks)
+                for (final line in hunk.lines) line.kind,
+            ]);
+          }
           if (!left &&
               (await _changeIdsIn(
                 source,
