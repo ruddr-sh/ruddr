@@ -2,10 +2,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewFileCounts;
 
+import '../support/app.dart' show mouseIn;
 import '../support/captures.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
+import '../support/review_lists.dart'
+    show listRowOf, markShown, treeRowOf, treeShown;
 import '../support/reviews.dart';
 import '../support/system.dart';
 import 'review_language_test.dart' show line42, modelAt, openPicker;
@@ -15,8 +19,10 @@ import 'review_language_test.dart' show line42, modelAt, openPicker;
 // code's fold, saying how many lines it adds and removes and that they're
 // too many to show at once, its box on the fold; a click on the fold asks
 // the server for its lines and opens them, and nothing opens it by
-// itself. It counts as any change: its row stands to review with its
-// lines, and its box marks it.
+// itself. It counts as any change: its file sits in the review's tree as
+// any does (round 4's *Files, as the first design draws them*), its dot until its
+// change is marked, its change left counted and its lines on hover, and
+// its box marks it, checking the file.
 
 /// A review of the branch "bench" holding [files], in one commit, made up,
 /// the changes [marked] names marked.
@@ -121,25 +127,46 @@ void main() {
 
       testWidgets(
         'when its review opens given the window, '
-        'then its list holds results.json to review beside bench.dart, counting its 3 lines added.',
+        "then its tree holds results.json under bench, beside bench.dart under lib, results.json's dot shown and its row counting its 1 change left.",
         (tester) async {
           await startWithReview(tester, backend);
 
           await openReviewExpanded(tester);
 
-          expect(reviewListed(tester), [
-            '2 changes to review',
-            'Files',
-            'Commits',
-            'TO REVIEW',
-            '2',
-            'bench · bench',
-            '· a worktree it made · 1 commit',
-            'results.json',
-            '+3',
-            'bench.dart',
-            '+1',
-          ]);
+          expect(
+            [
+              treeShown(tester),
+              markShown(tester, 'results.json'),
+              listRowOf(tester, 'results.json'),
+            ],
+            [
+              ['bench', '  results.json', 'lib', '  bench.dart'],
+              'dot',
+              ['results.json', '1'],
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        "when its review opens given the window and the pointer rests on results.json's row, where its count stands, "
+        'then its 1 change left gives its place to the 3 lines it adds.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          final mouse = await mouseIn(tester);
+
+          await mouse.moveTo(
+            tester.getCenter(
+              find.descendant(
+                of: treeRowOf('results.json'),
+                matching: find.byType(ReviewFileCounts),
+              ),
+            ),
+          );
+          await letPageSettle(tester);
+
+          expect(listRowOf(tester, 'results.json'), ['results.json', '+3 −0']);
         },
       );
 
@@ -200,7 +227,7 @@ void main() {
 
       testWidgets(
         'when its review opens given the window and its divider\'s box is clicked, '
-        'then its one change is marked, and its list holds results.json reviewed, bench.dart left to review.',
+        "then its one change is marked, and results.json's row shows its green check with no change left, bench.dart's its dot and its 1.",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -213,21 +240,26 @@ void main() {
           expect(
             [
               [for (final mark in backend.reviewMarks) mark.changes],
-              reviewListed(tester).skip(3),
+              [
+                markShown(tester, 'results.json'),
+                listRowOf(tester, 'results.json'),
+              ],
+              [
+                markShown(tester, 'bench.dart'),
+                listRowOf(tester, 'bench.dart'),
+              ],
             ],
             [
               [
                 ['r1'],
               ],
               [
-                'TO REVIEW',
-                '1',
-                'bench · bench',
-                '· a worktree it made · 1 commit',
-                'bench.dart',
-                '+1',
-                'REVIEWED',
-                '1',
+                'green check',
+                ['results.json'],
+              ],
+              [
+                'dot',
+                ['bench.dart', '1'],
               ],
             ],
           );

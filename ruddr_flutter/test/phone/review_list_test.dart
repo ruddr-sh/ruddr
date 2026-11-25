@@ -10,8 +10,10 @@ import '../support/reviews.dart';
 import 'review_phone_test.dart' show line10, phoneBoxOn;
 
 // The review's list on the phone as page 4 drew it (A135): its progress,
-// a commit on two lines, History and All changes under Commits, and each
-// file's lines added and removed, as on the desktop.
+// a commit on two lines, History and All changes under Commits; and each
+// file's changes left, its lines added and removed never in their place,
+// the phone having no pointer to rest on its row (A149; round 4's *Files,
+// as the first design draws them*).
 
 void main() {
   group(
@@ -52,15 +54,12 @@ void main() {
         },
       );
 
-      testWidgets(
-        "when its card's Open review is tapped, "
-        "then the picker's row reads the 4 lines its changes add and the 1 they remove.",
-        (tester) async {
-          await openReviewOnPhone(tester, backend);
+      testWidgets("when its card's Open review is tapped, "
+          "then the picker's row reads its 2 changes left.", (tester) async {
+        await openReviewOnPhone(tester, backend);
 
-          expect(listRowOf(tester, 'picker.dart'), ['picker.dart', '+4 −1']);
-        },
-      );
+        expect(listRowOf(tester, 'picker.dart'), ['picker.dart', '2']);
+      });
 
       testWidgets(
         'when Open review and Commits are tapped, '

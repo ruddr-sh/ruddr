@@ -380,22 +380,33 @@ void main() {
             await tester.tap(inReviewList(find.text('Files')));
             await letPageSettle(tester);
 
-            expect(reviewListed(tester).skip(4).take(17), [
+            expect(reviewListed(tester).skip(4).take(28), [
               'WAITING ON YOU',
               '1',
               'A110',
               '· A card opens around your pointer',
               'card.dart',
-              'TO REVIEW',
-              '5',
+              '1',
+              'In the review',
+              '7 files · +8 −0',
               'pebble_sync · sync-v2',
               '· landed since main · 1 commit',
+              'lib/sync',
+              '1',
               'retry.dart',
-              '+1',
+              '1',
+              'A110',
+              '· A card opens around your pointer',
+              'lib/src/shell',
+              '1',
+              'card.dart',
+              '1',
               'S125',
               '· A role says when its agents start fresh',
+              'ruddr_server/lib/src/roles',
+              '1',
               'starts_fresh.spy.yaml',
-              '+1',
+              '1',
               'L167',
               '· Back first collapses an expanded panel',
             ]);

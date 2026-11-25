@@ -20,6 +20,7 @@ import 'app.dart' show drawingClock;
 import 'calls.dart' show containerOf;
 import 'fixtures.dart';
 import 'pages.dart';
+import 'path_trees.dart' show linesDrawnIn;
 import 'reviews.dart' show lineTextReading;
 import 'work_fixtures.dart';
 
@@ -247,6 +248,20 @@ List<String> filesRows(WidgetTester tester) => [
   for (final row in tester.widgetList<FilesRow>(find.byType(FilesRow)))
     [?row.lead, row.label, ?row.detail].join(' '),
 ];
+
+/// Each row of Files' tree, in its order, as its name and the lines of the
+/// folders over it it draws, the outermost first ([linesDrawnIn]): `units
+/// runs closes`.
+List<String> filesLines(WidgetTester tester) {
+  final rows = find.byType(FilesRow);
+  return [
+    for (var at = 0; at < rows.evaluate().length; at++)
+      [
+        tester.widget<FilesRow>(rows.at(at)).label,
+        ...linesDrawnIn(tester, rows.at(at)),
+      ].join(' '),
+  ];
+}
 
 /// The worktree's picker's chip, and the items its menu lists, each its
 /// name and its branch.

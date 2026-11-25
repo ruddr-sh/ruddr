@@ -46,6 +46,7 @@ import 'margin.dart';
 import 'mentions.dart';
 import 'vs_code.dart';
 import 'page_pane.dart' show marginHead;
+import 'path_tree.dart';
 import 'project_work.dart';
 import 'rail_state.dart';
 import 'read_selection.dart';
@@ -431,8 +432,9 @@ class ProjectFiles extends ConsumerWidget {
           SizedBox(
             width: reviewListWidth,
             child: DecoratedBox(
+              // On the code's ground, as the review's list (round 4, n42).
               decoration: BoxDecoration(
-                color: palette.surface,
+                color: palette.page,
                 border: PixelBorder.of(
                   context,
                   right: BorderSide(color: palette.line),
@@ -516,9 +518,10 @@ class _FilesColumn extends HookConsumerWidget {
   }
 }
 
-/// A row of Files' column (`.ct-r.tr`): [glyph], then [label], [detail]
-/// muted after it, in from the column's side by [depth] steps, on the
-/// hover's ground once [chosen], with a dot at its end when [dot].
+/// A row of Files' column (`.ct-r.tr`), as a tree's rows stand
+/// ([PathTreeRow]): [glyph], then [label], [detail] muted after it, in from
+/// the column's side by [depth] steps, its folders' [lines] through it, on
+/// the hover's ground once [chosen], with a dot at its end when [dot].
 class FilesRow extends StatelessWidget {
   const FilesRow({
     super.key,
@@ -527,6 +530,7 @@ class FilesRow extends StatelessWidget {
     required this.onTap,
     this.detail,
     this.depth = 0,
+    this.lines = const [],
     this.chosen = false,
     this.dot = false,
     this.mono = true,
@@ -537,14 +541,12 @@ class FilesRow extends StatelessWidget {
   final String label;
   final String? detail;
   final int depth;
+  final List<TreeLine> lines;
   final bool chosen;
   final bool dot;
   final bool mono;
   final String? lead;
   final VoidCallback onTap;
-
-  /// How far in each step down the tree stands.
-  static const step = 12.0;
 
   @override
   Widget build(BuildContext context) {
@@ -552,69 +554,67 @@ class FilesRow extends StatelessWidget {
     final phone = FormFactor.of(context) == FormFactor.phone;
     final size = phone ? 13.5 : 12.0;
     final lead = this.lead;
-    return Semantics(
-      button: true,
-      selected: chosen,
+    return PathTreeRow(
+      lines: lines,
+      depth: depth,
+      // As tall as it stood before the tree took its lines (round 4's
+      // `.fv-tree .tr`, 25 px a row and 1 between).
+      height: phone ? 40 : 26,
       label: label,
-      excludeSemantics: true,
-      child: ListRowGround(
-        padding: EdgeInsets.fromLTRB(8 + depth * step, 0, 8, 0),
-        minHeight: phone ? 40 : 26,
-        ground: chosen ? palette.hover : null,
-        onTap: onTap,
-        child: Row(
-          spacing: 6,
-          children: [
-            Glyph(glyph, size: phone ? 15 : 13, color: palette.ink3),
-            if (lead != null)
-              Text(
-                lead,
-                style: TextStyle(
-                  fontFamily: Fonts.code,
-                  fontSize: size - 1,
-                  color: palette.ink3,
-                ),
-              ),
-            // Its name keeps what room there is, its folder after it.
-            Expanded(
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(text: label),
-                    if (detail case final detail?)
-                      TextSpan(
-                        text: '  $detail',
-                        style: TextStyle(
-                          fontSize: size - 1,
-                          color: palette.ink3,
-                        ),
-                      ),
-                  ],
-                ),
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: mono ? Fonts.code : null,
-                  fontSize: size,
-                  color: palette.ink,
-                ),
+      selected: chosen,
+      ground: chosen ? palette.hover : null,
+      onTap: onTap,
+      lead: Glyph(glyph, size: phone ? 15 : 13, color: palette.ink3),
+      builder: (context, _) => Row(
+        spacing: 6,
+        children: [
+          if (lead != null)
+            Text(
+              lead,
+              style: TextStyle(
+                fontFamily: Fonts.code,
+                fontSize: size - 1,
+                color: palette.ink3,
               ),
             ),
-            if (dot) const UnreadDot(),
-          ],
-        ),
+          // Its name keeps what room there is, its folder after it.
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: label),
+                  if (detail case final detail?)
+                    TextSpan(
+                      text: '  $detail',
+                      style: TextStyle(fontSize: size - 1, color: palette.ink3),
+                    ),
+                ],
+              ),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: mono ? Fonts.code : null,
+                fontSize: size,
+                color: palette.ink,
+              ),
+            ),
+          ),
+          if (dot) const UnreadDot(),
+        ],
       ),
     );
   }
 }
 
-/// The tree of [worktree] (`.rv3 .ct`): each folder's folders, then its
-/// files, a folder's held open by a click on it, its rows opening under
-/// it, one step in, from the tree held whole, with no call (A129), an open
-/// one holding one folder alone standing as one row with it, as `lib/src`;
-/// a click on a file opens it, its row chosen; a file with an open thread
-/// on its lines has a dot.
+/// The tree of [worktree] (`.rv3 .ct`), walked as every tree of paths is
+/// ([walkTree]): each folder's folders, then its files, a folder's held
+/// open by a click on it, its rows opening under it, one step in, from the
+/// tree held whole, with no call (A129), an open one holding one folder
+/// alone standing as one row with it, as `lib/src`; each folder's line
+/// running while more of it follows and closing on its last row (n30,
+/// n41); a click on a file opens it, its row chosen; a file with an open
+/// thread on its lines has a dot.
 class FilesTreeList extends ConsumerWidget {
   const FilesTreeList({
     super.key,
@@ -642,7 +642,6 @@ class FilesTreeList extends ConsumerWidget {
               const <ChatThread>[])
         if (thread.open) ?thread.lines?.path,
     };
-    final rows = <Widget>[];
     // The whole tree, which each folder opens from with no call (A129).
     final at = (project: project, worktree: worktree.path);
     final read = ref.watch(filesTreeProvider(at));
@@ -660,44 +659,30 @@ class FilesTreeList extends ConsumerWidget {
         builder: (_) => const SizedBox(),
       );
     }
-    List<FilesEntry> entriesOf(String folder) => tree.under(folder);
-    void rowsOf(String folder, int depth) {
-      for (final entry in entriesOf(folder)) {
-        final open = place.open.contains(entry.path);
-        // An open folder holding one folder alone stands as one row with
-        // it, as `lib/src`, its rows those of the last.
-        var label = entry.name;
-        var under = entry.path;
-        if (entry.folder && open) {
-          while (true) {
-            final inner = entriesOf(under);
-            if (inner.length != 1 || !inner.single.folder) break;
-            label = '$label/${inner.single.name}';
-            under = inner.single.path;
-          }
-        }
-        rows.add(
-          FilesRow(
-            key: ValueKey(entry.path),
-            glyph: entry.folder
-                ? (open ? Glyphs.chevronDown : Glyphs.chevronRight)
-                : Glyphs.file,
-            label: label,
-            depth: depth,
-            chosen: !entry.folder && entry.path == place.file,
-            dot: !entry.folder && noted.contains(entry.path),
-            onTap: entry.folder
-                ? () => places.toggle(entry.path)
-                : () => places.openFile(entry.path),
-          ),
-        );
-        if (entry.folder && open) rowsOf(under, depth + 1);
-      }
-    }
-
     // Its top's rows take their places at once as they first come, as what
     // a list's start brings does; a folder's open in under it.
-    rowsOf('', 0);
+    final rows = [
+      for (final (:entry, :label, :lines) in walkTree(
+        under: tree.under,
+        open: place.open.contains,
+      ))
+        FilesRow(
+          key: ValueKey(entry.path),
+          glyph: entry.folder
+              ? (place.open.contains(entry.path)
+                    ? Glyphs.chevronDown
+                    : Glyphs.chevronRight)
+              : Glyphs.file,
+          label: label,
+          depth: lines.length,
+          lines: lines,
+          chosen: !entry.folder && entry.path == place.file,
+          dot: !entry.folder && noted.contains(entry.path),
+          onTap: entry.folder
+              ? () => places.toggle(entry.path)
+              : () => places.openFile(entry.path),
+        ),
+    ];
     return WaitsFor(
       wait: null,
       builder: (_) => Semantics(

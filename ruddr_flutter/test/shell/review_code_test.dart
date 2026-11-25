@@ -1,14 +1,16 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show Opacity;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/review_code.dart';
+import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewFileMark;
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
-import 'package:ruddr_flutter/src/widgets/unread_dot.dart';
 
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
+import '../support/review_lists.dart' show markShown;
 import '../support/reviews.dart';
 import '../support/system.dart';
 import '../support/keys.dart';
@@ -17,7 +19,8 @@ import '../support/buttons.dart';
 
 // A review given the window (A101; review.md, *Round 2: Ruddr's own*;
 // round 2's chain state, a file in place of a chain): its list at the
-// code's left, Files and Commits in their three groups; the code of what
+// code's left, Files as its tree (A149) and Commits in their three
+// groups; the code of what
 // it picked, a box to mark each change, a reviewed change folding into its
 // divider and open again from it, faded, folds between
 // changes, Mark file reviewed, and the pill at its foot; a commit, or the
@@ -85,41 +88,28 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        'then Files lists the picker under Waiting on you, with its dot, and Reviewed folded.',
+        'then Files lists the picker under Waiting on you, then its tree holds the picker and its test, the test checked.',
         (tester) async {
           await startWithReview(tester, backend);
 
           await openReviewExpanded(tester);
 
-          expect(reviewListed(tester), [
-            '1 change to review',
-            'Files',
-            'Commits',
-            'WAITING ON YOU',
-            '1',
-            'picker.dart',
-            'REVIEWED',
-            '1',
-          ]);
-          expect(inReviewList(find.byType(UnreadDot)), findsOneWidget);
+          expect(
+            (
+              listed: reviewListed(tester).join(' / '),
+              mark: markShown(tester, 'picker_test.dart'),
+            ),
+            (
+              listed:
+                  '1 change to review / Files / Commits / WAITING ON YOU / 1 / '
+                  'picker.dart / 1 / In the review / 2 files · +7 −1 / '
+                  'ruddr_flutter / 1 / lib/src/shell / 1 / picker.dart / 1 / '
+                  'test/shell / picker_test.dart',
+              mark: 'green check',
+            ),
+          );
         },
       );
-
-      testWidgets('when Reviewed is clicked, '
-          'then the test stands under it.', (tester) async {
-        await startWithReview(tester, backend);
-        await openReviewExpanded(tester);
-
-        await tester.tap(inReviewList(find.text('REVIEWED')));
-        await letPageSettle(tester);
-
-        expect(reviewListed(tester).skip(6), [
-          'REVIEWED',
-          '1',
-          'picker_test.dart',
-          '+3',
-        ]);
-      });
 
       testWidgets(
         'when Commits is clicked, '
@@ -282,22 +272,27 @@ void main() {
     });
 
     testWidgets('when Mark file reviewed is clicked, '
-        "then midway the test's row is gliding up to the picker's place.", (
+        "then midway the picker's check is fading in over its dot.", (
       tester,
     ) async {
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
-      final row = inReviewList(find.text('picker_test.dart'));
-      final from = tester.getTopLeft(row).dy;
 
       await tester.tap(find.widgetWithText(Button, 'Mark file reviewed'));
       await tester.pump();
+      await tester.pump();
       await tester.pump(midMotion);
-      final gliding = tester.getTopLeft(row).dy;
-      await letPageSettle(tester);
-      final to = tester.getTopLeft(row).dy;
 
-      expect(gliding, inExclusiveRange(to, from));
+      final fades = [
+        for (final fade in tester.widgetList<Opacity>(
+          find.descendant(
+            of: inReviewList(find.byType(ReviewFileMark)).first,
+            matching: find.byType(Opacity),
+          ),
+        ))
+          fade.opacity > 0 && fade.opacity < 1,
+      ];
+      expect(fades, [true, true]);
     });
 
     testWidgets('when Mark file reviewed is clicked, '
@@ -313,7 +308,7 @@ void main() {
 
     testWidgets(
       'when Mark file reviewed is clicked, '
-      'then the list moves the picker to Reviewed, and the test leads To review.',
+      "then the picker's row is checked where it stands in the tree, its test's 1 change left the tree's last.",
       (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
@@ -321,17 +316,19 @@ void main() {
         await tester.tap(find.widgetWithText(Button, 'Mark file reviewed'));
         await letPageSettle(tester);
 
-        expect(reviewListed(tester), [
-          '1 change to review',
-          'Files',
-          'Commits',
-          'TO REVIEW',
-          '1',
-          'picker_test.dart',
-          '+3',
-          'REVIEWED',
-          '1',
-        ]);
+        expect(
+          (
+            listed: reviewListed(tester).join(' / '),
+            mark: markShown(tester, 'picker.dart'),
+          ),
+          (
+            listed:
+                '1 change to review / Files / Commits / In the review / '
+                '2 files · +7 −1 / ruddr_flutter / 1 / lib/src/shell / '
+                'picker.dart / test/shell / 1 / picker_test.dart / 1',
+            mark: 'green check',
+          ),
+        );
       },
     );
 

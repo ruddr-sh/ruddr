@@ -1,8 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewFileCounts;
 
-import '../support/app.dart' show deliver;
+import '../support/app.dart' show deliver, mouseIn;
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
@@ -18,7 +19,8 @@ import 'review_generated_test.dart' show generatedHead;
 // those reviewed, generated code's left out; a commit on two lines, its
 // subject over its sha, type and date; under Commits, History, the commits
 // newest first in the code's place, and All changes, a lens over every
-// change; and each file's lines added and removed.
+// change; and each file's changes left, its lines added and removed while
+// the pointer rests on it (A149).
 
 void main() {
   group("Given the picker's review given the window, none of its 3 changes marked,", () {
@@ -76,7 +78,7 @@ void main() {
 
     testWidgets(
       'when it opens, '
-      "then the picker's row reads the 4 lines its changes add and the 1 they remove, and its test's the 3 it adds.",
+      "then the picker's row reads its 2 changes left, and its test's its 1.",
       (tester) async {
         await startWithReview(tester, backend);
 
@@ -87,7 +89,7 @@ void main() {
             picker: listRowOf(tester, 'picker.dart').join(' '),
             test: listRowOf(tester, 'picker_test.dart').join(' '),
           ),
-          (picker: 'picker.dart +4 −1', test: 'picker_test.dart +3'),
+          (picker: 'picker.dart 2', test: 'picker_test.dart 1'),
         );
       },
     );
@@ -267,13 +269,23 @@ void main() {
       );
 
       testWidgets(
-        'when Generated is clicked, '
-        "then the generated file's row reads the 5 lines it adds and the 2 it removes.",
+        "when Generated is clicked and the pointer rests on the generated file's row, where its count stands, "
+        'then it reads the 5 lines its change adds and the 2 it removes.',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
-
           await tester.tap(generatedHead);
+          await letPageSettle(tester);
+          final mouse = await mouseIn(tester);
+
+          await mouse.moveTo(
+            tester.getCenter(
+              find.descendant(
+                of: treeRowOf('brake.g.dart'),
+                matching: find.byType(ReviewFileCounts),
+              ),
+            ),
+          );
           await letPageSettle(tester);
 
           expect(listRowOf(tester, 'brake.g.dart'), ['brake.g.dart', '+5 −2']);

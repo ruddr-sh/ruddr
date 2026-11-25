@@ -158,7 +158,7 @@ void main() {
 
       testWidgets(
         "when its card's Open review is tapped, "
-        'then the review opens full screen on its list: Files and Commits, and the picker and its test to review.',
+        'then the review opens full screen on its list: Files and Commits, and the picker and its test in its tree, each with its changes left.',
         (tester) async {
           await openReviewOnPhone(tester, backend);
 
@@ -166,12 +166,18 @@ void main() {
             '3 changes to review',
             'Files',
             'Commits',
-            'TO REVIEW',
+            'In the review',
+            '2 files · +7 −1',
+            'ruddr_flutter',
+            '3',
+            'lib/src/shell',
             '2',
             'picker.dart',
-            '+4 −1',
+            '2',
+            'test/shell',
+            '1',
             'picker_test.dart',
-            '+3',
+            '1',
           ]);
         },
       );

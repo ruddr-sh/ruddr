@@ -346,10 +346,11 @@ Future<void> openReviewOnPhone(WidgetTester tester, FakeBackend backend) async {
   await letPageSettle(tester);
 }
 
-/// Taps the review's row reading [name] in its list on the phone, which
-/// opens its code there, and waits out what that moves.
+/// Taps the review's row reading [name] in its list on the phone, the first
+/// of them, Waiting on you's before its tree's, which opens its code there,
+/// and waits out what that moves.
 Future<void> openOnPhone(WidgetTester tester, String name) async {
-  await tester.tap(inReviewList(find.text(name)));
+  await tester.tap(inReviewList(find.text(name)).first);
   await letPageSettle(tester);
 }
 

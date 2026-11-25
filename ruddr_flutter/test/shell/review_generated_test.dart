@@ -8,8 +8,8 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/state.dart';
+import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewFileMark;
 import 'package:ruddr_flutter/src/shell/review_state.dart';
-import 'package:ruddr_flutter/src/shell/state_panel.dart' show StateMarker;
 import 'package:ruddr_flutter/src/theme/highlight.dart';
 
 import '../support/calls.dart' show containerOf;
@@ -236,7 +236,7 @@ void main() {
 
       testWidgets(
         'when its list goes to Files, '
-        'then chat_list.dart stands to review, and Generated at its foot, folded, holding the 2 generated files.',
+        "then chat_list.dart stands in S147's tree with its 1 change left, and Generated at its foot, folded, holding the 2 generated files.",
         (tester) async {
           await openTeamReview(tester, backend);
 
@@ -244,12 +244,14 @@ void main() {
           await letPageSettle(tester);
 
           expect(reviewListed(tester).skip(4), [
-            'TO REVIEW',
-            '1',
+            'In the review',
+            '1 file · +1 −0',
             'S147',
             '· One stream of every chat',
+            'lib/src/chats',
+            '1',
             'chat_list.dart',
-            '+1',
+            '1',
             'GENERATED',
             '2',
           ]);
@@ -267,17 +269,17 @@ void main() {
           await tester.tap(generatedHead);
           await letPageSettle(tester);
 
-          expect(reviewListed(tester).skip(10), [
+          expect(reviewListed(tester).skip(12), [
             'GENERATED',
             '2',
             'S147',
             '· One stream of every chat',
             'chat_list_row.dart',
-            '+3',
+            '1',
             'S150',
             '· The protocol regenerated',
             'protocol.dart',
-            '+1',
+            '1',
           ]);
         },
       );
@@ -635,12 +637,12 @@ void main() {
           expect(
             [
               [for (final mark in backend.reviewMarks) mark.changes],
-              reviewListed(tester).skip(10),
+              reviewListed(tester).skip(12),
               [
-                for (final marker in tester.widgetList<StateMarker>(
-                  inReviewList(find.byType(StateMarker)),
+                for (final mark in tester.widgetList<ReviewFileMark>(
+                  inReviewList(find.byType(ReviewFileMark)),
                 ))
-                  marker.stand,
+                  mark.reviewed,
               ],
             ],
             [
@@ -653,13 +655,11 @@ void main() {
                 'S147',
                 '· One stream of every chat',
                 'chat_list_row.dart',
-                '+3',
                 'S150',
                 '· The protocol regenerated',
                 'protocol.dart',
-                '+1',
               ],
-              [Stand.next, Stand.done, Stand.done],
+              [false, true, true],
             ],
           );
         },

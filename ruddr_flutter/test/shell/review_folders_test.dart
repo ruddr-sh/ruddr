@@ -244,7 +244,7 @@ void main() {
 
         testWidgets(
           'when its line in the chat is clicked, '
-          "then its list holds To review by folder: herdr's, where it started and not committed, before herdr-optimizer's, a worktree it made with 2 commits.",
+          "then its tree stands by folder: herdr's, where it started and not committed, before herdr-optimizer's, a worktree it made with 2 commits.",
           (tester) async {
             await startWithReview(tester, backend);
 
@@ -254,20 +254,30 @@ void main() {
               '4 changes to review',
               'Files',
               'Commits',
-              'TO REVIEW',
-              '4',
+              'In the review',
+              '4 files · +4 −0',
               'herdr · projects',
               '· where it started · not committed',
+              'docs',
+              '1',
               'SAVINGS.md',
-              '+1',
+              '1',
               'herdr-optimizer · measure-tokens',
               '· a worktree it made · 2 commits',
-              'measure_tokens.dart',
-              '+1',
-              'measure_tokens_test.dart',
-              '+1',
+              'ruddr_server',
+              '3',
+              'lib/src/team',
+              '1',
               'usage.dart',
-              '+1',
+              '1',
+              'test/tool',
+              '1',
+              'measure_tokens_test.dart',
+              '1',
+              'tool',
+              '1',
+              'measure_tokens.dart',
+              '1',
             ]);
           },
         );
@@ -386,16 +396,24 @@ void main() {
 
             await clickWorkLine(tester);
 
-            expect(reviewListed(tester).skip(9), [
+            expect(reviewListed(tester).skip(11), [
               'herdr-optimizer · measure-tokens',
               '· a worktree it made · 2 commits · not committed',
-              'measure_tokens.dart',
-              '+1',
-              'measure_tokens_test.dart',
-              '+1',
+              'ruddr_server',
+              '3',
+              'lib/src/team',
+              '1',
               'usage.dart',
               'not committed',
-              '+1',
+              '1',
+              'test/tool',
+              '1',
+              'measure_tokens_test.dart',
+              '1',
+              'tool',
+              '1',
+              'measure_tokens.dart',
+              '1',
             ]);
           },
         );

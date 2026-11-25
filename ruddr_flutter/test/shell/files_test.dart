@@ -214,6 +214,31 @@ void main() {
         );
       });
 
+      testWidgets('when ruddr_server and its lib are opened in the tree, '
+          "then ruddr_server's line closes on test, and lib/src's on units.", (
+        tester,
+      ) async {
+        await showHerdrFiles(tester, backend);
+
+        await openInTree(tester, ['ruddr_server', 'lib']);
+
+        expect(filesLines(tester), [
+          'design',
+          'docs',
+          'ruddr_client',
+          'ruddr_flutter',
+          'ruddr_server',
+          'hooks runs',
+          'lib/src runs',
+          'agents runs runs',
+          'chats runs runs',
+          'hc runs runs',
+          'machine runs runs',
+          'units runs closes',
+          'test closes',
+        ]);
+      });
+
       testWidgets(
         'when socket_path.dart is opened from the tree, '
         "then the code's head reads its path, its 17 lines and Dart's server, over its lines.",

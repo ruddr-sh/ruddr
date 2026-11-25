@@ -606,17 +606,6 @@ String linesLabel(int count) {
   return '${thousands.endsWith('.0') ? thousands.substring(0, thousands.length - 2) : thousands}k';
 }
 
-/// What [file]'s row in a review's list counts (round 3's `.ct-r .n`): the
-/// lines it adds and those it removes, as `+10 −1`, each only once it has
-/// any, as `+142`; empty for none.
-String fileLinesLabel(ReviewFile file) {
-  final (:added, :removed) = file.lines;
-  return [
-    if (added > 0) '+${linesLabel(added)}',
-    if (removed > 0) '−${linesLabel(removed)}',
-  ].join(' ');
-}
-
 /// [sha]'s first seven characters, as git shows a commit short.
 String shortSha(String sha) => sha.length > 7 ? sha.substring(0, 7) : sha;
 

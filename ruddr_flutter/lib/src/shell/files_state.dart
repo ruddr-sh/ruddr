@@ -187,6 +187,27 @@ class FilesTree {
     }
   }
 
+  /// The tree of the files at [paths], with each folder on their way, as
+  /// a review's list builds it from the flat list the server sends (A149).
+  /// A folder and a file can share a path there, as a review that replaces
+  /// a file with a folder of its name, and each stands.
+  factory FilesTree.ofPaths(Iterable<String> paths) {
+    final entries = <(String, bool), FilesEntry>{};
+    for (final path in paths) {
+      final parts = path.split('/');
+      for (var depth = 1; depth < parts.length; depth++) {
+        final folder = parts.take(depth).join('/');
+        entries[(folder, true)] ??= (
+          name: parts[depth - 1],
+          path: folder,
+          folder: true,
+        );
+      }
+      entries[(path, false)] = (name: parts.last, path: path, folder: false);
+    }
+    return FilesTree(entries.values);
+  }
+
   final _under = <String, List<FilesEntry>>{};
 
   /// What [folder] holds, its top for the empty path; none for one it

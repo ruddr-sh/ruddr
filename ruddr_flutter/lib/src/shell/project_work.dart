@@ -488,7 +488,16 @@ class WorkRowTile extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     spacing: 5,
                     children: [
-                      WorkChanges(row: row),
+                      ChangedLines(
+                        files: row.files,
+                        added: row.added,
+                        removed: row.removed,
+                        style: TextStyle(
+                          fontFamily: Fonts.mono,
+                          fontSize: 12,
+                          color: palette.ink3,
+                        ),
+                      ),
                       if (at != null) Text(whenLabel(at, now), style: detail),
                     ],
                   ),
@@ -505,43 +514,6 @@ class WorkRowTile extends ConsumerWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// How many files [row] changes, with their lines added, in green, and
-/// removed, in red (`.dl`): "4 files · +219 −1", or "no changes".
-class WorkChanges extends StatelessWidget {
-  const WorkChanges({super.key, required this.row});
-
-  final WorkRow row;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final style = TextStyle(
-      fontFamily: Fonts.mono,
-      fontSize: 12,
-      color: palette.ink3,
-    );
-    final files = row.files;
-    if (files == 0) return Text('no changes', style: style);
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(text: '$files ${files == 1 ? 'file' : 'files'} · '),
-          TextSpan(
-            text: '+${linesLabel(row.added)}',
-            style: TextStyle(color: palette.positive),
-          ),
-          const TextSpan(text: ' '),
-          TextSpan(
-            text: '−${linesLabel(row.removed)}',
-            style: TextStyle(color: palette.negative),
-          ),
-        ],
-      ),
-      style: style,
     );
   }
 }

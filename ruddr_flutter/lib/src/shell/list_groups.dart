@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../model/decision.dart';
+import '../model/review.dart' show linesLabel;
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -432,6 +433,51 @@ class FoldHead extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// How many [files] a change holds, when it's given, then the lines it
+/// adds, in green, and removes, in red, in [style], as Code's Work says a
+/// row's (round 3's `.dl`) and a review's list its tree's and a file's
+/// (round 4's `.inr` and `.hv-dl`): "4 files · +219 −1", "+4 −1", or "no
+/// changes" for no file.
+class ChangedLines extends StatelessWidget {
+  const ChangedLines({
+    super.key,
+    this.files,
+    required this.added,
+    required this.removed,
+    required this.style,
+  });
+
+  final int? files;
+  final int added;
+  final int removed;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final files = this.files;
+    if (files == 0) return Text('no changes', style: style);
+    return Text.rich(
+      TextSpan(
+        children: [
+          if (files != null)
+            TextSpan(text: '$files ${files == 1 ? 'file' : 'files'} · '),
+          TextSpan(
+            text: '+${linesLabel(added)}',
+            style: TextStyle(color: palette.positive),
+          ),
+          const TextSpan(text: ' '),
+          TextSpan(
+            text: '−${linesLabel(removed)}',
+            style: TextStyle(color: palette.negative),
+          ),
+        ],
+      ),
+      style: style,
     );
   }
 }

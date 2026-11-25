@@ -3,7 +3,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart' show chatsProvider;
-import '../model/page.dart' show PageId;
+import '../model/page.dart' show PageId, PageNote;
 import '../model/review.dart';
 import '../model/state.dart' show Stand, StateKind;
 import '../theme/form_factor.dart';
@@ -21,7 +21,10 @@ import 'chat_avatar.dart';
 import 'info_run.dart' show FileName, PathTip;
 import 'list_groups.dart';
 import '../widgets/share_bar.dart';
-import 'pages_state.dart' show agentPageProvider;
+import 'files_state.dart' show FilesTree;
+import 'pages_state.dart' show agentPageProvider, pageViewProvider;
+import 'path_tree.dart';
+import 'review_code.dart' show codeLinesOf, pathAt;
 import 'review_state.dart';
 import 'state_panel.dart' show StateMarker;
 import 'time.dart';
@@ -44,27 +47,45 @@ const _phoneFile = 13.5;
 /// changes are left to review over a bar of those reviewed (page 4's
 /// `.rsum`; A135), then Files and Commits as its keys, the Commits key's
 /// views under it, History and All changes with how many changes it holds
-/// (page 4's `.pmenu`), then Waiting on you, To review and Reviewed, each
-/// under its heading with how many it holds, while it holds any, Reviewed
-/// folded until a click opens it; then, at its foot, Generated, folded too
-/// (S160): generated files, and the commits and units of generated code
-/// alone not marked yet, its heading marking every change of them left
-/// ([onMark]), its rows saying Generated in their count's place, but a
-/// file's, which counts its own. Generated code is in no count of the
-/// progress or All changes. Each row leads with its marker as Today and
-/// Next's do (design page 8, *Markers*): dotted while a thread on it waits
-/// on you, empty to review, checked once reviewed; then its file's name and
-/// folder, with the lines it adds and removes (round 3's `.ct-r .n`); or
-/// its commit's subject over its sha, its type and its date (page 4's
-/// `.cmrow`), with how many of its changes are left; a dot in place of its
-/// count while a thread on it is for you. A chat's work's rows stand under
-/// each group by their folder, under its head ([ReviewFolderHead]), and a
-/// file not committed in a folder with commits says so. A team's (S131) has
-/// Units first, a row per unit on two lines: its id and title, then its
-/// member, where it stands and its files, with its member's face
-/// ([ReviewUnitRow]); its Files and Commits stand by folder, what landed
-/// on its coordinator's branch first, then each unit's. The row [shows]
-/// is selected, and a click on one shows it, as [onFile], [onCommit] and
+/// (page 4's `.pmenu`).
+///
+/// Its Files as the first design draws them (round 4, *Files, as the first design draws
+/// them*; A149): Waiting on you's first, each on its row; then In the
+/// review, how many files it holds and the lines they add and remove, over
+/// the tree of every file but generated code's, built from the review's
+/// flat list as every tree of paths is ([walkTree]): folders first, a
+/// folder holding one folder alone joined to it, each folder's line
+/// closing on its last row; every folder open as the review opens, a click
+/// folding it as long as the review stays open. Then, at its foot,
+/// Generated, folded until a click opens it (S160): generated files, its
+/// heading marking every change of them left ([onMark]). A file's row leads
+/// with its dot while it has changes to review, a green check once
+/// reviewed ([ReviewFileMark]); then its name, how many of your open
+/// threads stand on its lines ([ReviewThreads]), and how many of its
+/// changes are left, the lines it adds and removes in their place while the
+/// pointer rests on it ([ReviewFileCounts]); a folder's, how many changes
+/// are left in it.
+///
+/// Its Commits: Waiting on you, To review and Reviewed, each under its
+/// heading with how many it holds, while it holds any, Reviewed folded
+/// until a click opens it; then Generated, folded too, the commits and units
+/// of generated code alone not marked yet, its rows saying Generated in
+/// their count's place. Generated code is in no count of the progress or
+/// All changes. Each row leads with its marker as Today and Next's do
+/// (design page 8, *Markers*): dotted while a thread on it waits on you,
+/// empty to review, checked once reviewed; then its commit's subject over
+/// its sha, its type and its date (page 4's `.cmrow`), with how many of its
+/// changes are left; a dot in place of its count while a thread on it is
+/// for you.
+///
+/// A chat's work's rows, and its trees, stand by their folder, under its
+/// head ([ReviewFolderHead]), each folder's tree from its files' paths in
+/// it, and a file not committed in a folder with commits says so. A team's
+/// (S131) has Units first, a row per unit on two lines: its id and title,
+/// then its member, where it stands and its files, with its member's face
+/// ([ReviewUnitRow]); its Files and Commits stand by folder, what landed on
+/// its coordinator's branch first, then each unit's. The row [shows] is
+/// selected, and a click on one shows it, as [onFile], [onCommit] and
 /// [onUnit] say.
 class ReviewList extends HookConsumerWidget {
   const ReviewList({
@@ -111,8 +132,20 @@ class ReviewList extends HookConsumerWidget {
     );
     final reviewedOpen = useState(false);
     final generatedOpen = useState(false);
+    // The tree's folders you folded, by their folder's key and their path
+    // in it, as long as the review stays open: each is open as it opens.
+    final folded = useState(const <(String?, String)>{});
+    // Your open threads on each file's lines, by its path, which Files
+    // alone counts.
+    final threads = keyed == ReviewKey.files
+        ? _threadsOn(
+            review,
+            ref.watch(pageViewProvider(review.page)).value?.notes ?? const [],
+          )
+        : const <String, int>{};
     // On the phone, its rows a finger's height (round 2's `.phone .ct-r`).
     final phone = FormFactor.of(context) == FormFactor.phone;
+    final palette = Palette.of(context);
     final rows = switch (keyed) {
       ReviewKey.files => review.state.files,
       ReviewKey.commits => review.state.commits,
@@ -122,6 +155,8 @@ class ReviewList extends HookConsumerWidget {
     // first, the units' as they were added, rows of a group the server had
     // no row for standing to review; a unit's as its files' rows stand.
     final byKey = {for (final row in rows) row.key: row};
+    final fileOf = {for (final file in review.files) file.path: file};
+    final commitsIn = <String, int>{};
     final keys = switch (keyed) {
       ReviewKey.files => [for (final file in review.files) file.path],
       ReviewKey.commits => [for (final commit in review.commits) commit.key],
@@ -135,6 +170,8 @@ class ReviewList extends HookConsumerWidget {
     for (final key in keys) {
       (groups[groupOf(key)] ??= []).add(key);
     }
+
+    // A unit's row, or a commit's.
     Widget rowOf(String key) {
       if (keyed == ReviewKey.units) {
         final unit = review.unitOf(key)!;
@@ -156,7 +193,7 @@ class ReviewList extends HookConsumerWidget {
                     fontFamily: Fonts.mono,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w500,
-                    color: Palette.of(context).ink3,
+                    color: palette.ink3,
                   ),
                 ),
                 TextSpan(text: ' ${unit.title}'),
@@ -167,109 +204,183 @@ class ReviewList extends HookConsumerWidget {
       }
       final row = byKey[key];
       final group = row?.group ?? ReviewGroup.toReview;
-      final isFile = keyed == ReviewKey.files;
       final selected = switch (shows) {
-        ReviewFileShows(:final path) => path == key,
         ReviewCommitShows(:final commit) =>
           (review.commitOf(commit)?.key ?? commit) == key,
         _ => false,
       };
-      final Widget name;
-      final String label;
-      if (isFile) {
-        final file = review.fileAt(key);
-        final fileName = FileName(
-          name: file?.name ?? key,
-          folder: file?.folder,
-          ink: selected ? Palette.of(context).ink : null,
-          size: phone ? _phoneFile : null,
+      final commit = review.commitOf(key);
+      // What isn't committed has no sha, type or date of its own to say,
+      // and stands on one line.
+      if (commit != null && !commit.uncommitted) {
+        return _Row(
+          key: ValueKey(key),
+          label: commit.subject,
+          group: group,
+          count: _leftOf(row),
+          generatedCount: group == ReviewGroup.generated,
+          selected: selected,
+          onTap: () => onCommit(key),
+          centred: true,
+          sub: Text(
+            commitLineOf(commit, now),
+            style: const TextStyle(fontFamily: Fonts.mono, fontSize: 11),
+          ),
+          child: Text(
+            commit.kind.words,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+          ),
         );
-        // Where the folder's head says it holds commits, a file that isn't
-        // committed says so; where it holds nothing committed, the head
-        // says it of them all.
-        final notCommittedHere =
-            file != null &&
-            file.uncommitted &&
-            review.ofWork &&
-            _commitsIn(review, file.folderKey) > 0;
-        label = notCommittedHere ? '$key, $notCommitted' : key;
-        name = PathTip(
+      }
+      return _Row(
+        key: ValueKey(key),
+        label: commit?.subject ?? key,
+        group: group,
+        count: _leftOf(row),
+        // A commit's of generated code alone says so in its count's place.
+        generatedCount: group == ReviewGroup.generated,
+        selected: selected,
+        onTap: () => onCommit(key),
+        child: Text(
+          commit?.subject ?? shortSha(key),
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+        ),
+      );
+    }
+
+    // A file's row: in the tree, its folders' [lines] through it and its
+    // name alone; else its folder after its name, as Waiting on you's and
+    // Generated's.
+    Widget fileRowOf(String key, {required Key id, List<TreeLine>? lines}) {
+      final file = fileOf[key];
+      final row = byKey[key];
+      final selected = switch (shows) {
+        ReviewFileShows(:final path) => path == key,
+        _ => false,
+      };
+      // Reviewed once each of its changes is, as Reviewed held it, whatever
+      // group a thread or generated code puts it in.
+      final reviewed =
+          row != null &&
+          (row.group == ReviewGroup.reviewed ||
+              (row.changes > 0 && row.left == 0));
+      final ink = reviewed && !selected ? palette.ink4 : palette.ink;
+      final size = phone ? _phoneFile : null;
+      final Widget name = lines == null
+          ? FileName(
+              name: file?.name ?? key,
+              folder: file?.folder,
+              ink: ink,
+              size: size,
+            )
+          : Text(
+              file?.name ?? key,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: Fonts.code,
+                fontSize: size ?? 12,
+                fontWeight: reviewed ? null : FontWeight.w500,
+                color: ink,
+              ),
+            );
+      // Where the folder's head says it holds commits, a file that isn't
+      // committed says so; where it holds nothing committed, the head
+      // says it of them all.
+      final notCommittedHere =
+          file != null &&
+          file.uncommitted &&
+          review.ofWork &&
+          (commitsIn[file.folderKey] ??= _commitsIn(review, file.folderKey)) >
+              0;
+      final (:added, :removed) = file?.lines ?? (added: 0, removed: 0);
+      return ReviewFileRow(
+        key: id,
+        label: notCommittedHere ? '$key, $notCommitted' : key,
+        lines: lines ?? const [],
+        height: phone ? 40 : _treeRow,
+        reviewed: reviewed,
+        left: row?.left ?? 0,
+        added: added,
+        removed: removed,
+        threads: threads[key] ?? 0,
+        selected: selected,
+        onTap: () => onFile(key),
+        name: PathTip(
           path: key,
           copies: false,
           child: notCommittedHere
               ? Row(
                   children: [
-                    Flexible(child: fileName),
+                    Flexible(child: name),
                     Padding(
                       padding: const EdgeInsets.only(left: 8),
                       child: Text(
                         notCommitted,
                         style: TextStyle(
                           fontSize: FontSizes.xs,
-                          color: Palette.of(context).ink3,
+                          color: palette.ink3,
                         ),
                       ),
                     ),
                   ],
                 )
-              : fileName,
-        );
-      } else {
-        final commit = review.commitOf(key);
-        // What isn't committed has no sha, type or date of its own to say,
-        // and stands on one line.
-        if (commit != null && !commit.uncommitted) {
-          return _Row(
-            key: ValueKey(key),
-            label: commit.subject,
-            group: group,
-            count: _leftOf(row),
-            generatedCount: group == ReviewGroup.generated,
-            selected: selected,
-            onTap: () => onCommit(key),
-            centred: true,
-            sub: Text(
-              commitLineOf(commit, now),
-              style: const TextStyle(fontFamily: Fonts.mono, fontSize: 11),
-            ),
-            child: Text(
-              commit.kind.words,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-            ),
-          );
-        }
-        label = commit?.subject ?? key;
-        name = Text(
-          commit?.subject ?? shortSha(key),
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-        );
-      }
-      final file = isFile ? review.fileAt(key) : null;
-      return _Row(
-        key: ValueKey(key),
-        label: label,
-        group: group,
-        // A file's lines added and removed, a commit's changes left.
-        count: switch (file) {
-          final file? => switch (fileLinesLabel(file)) {
-            '' => null,
-            final lines => lines,
-          },
-          null => isFile ? null : _leftOf(row),
-        },
-        // A generated file's row, which stands apart whatever its marks,
-        // checked once each of its changes is.
-        done: isFile && row != null && row.changes > 0 && row.left == 0,
-        // A commit's of generated code alone says so in its count's place.
-        generatedCount: !isFile && group == ReviewGroup.generated,
-        selected: selected,
-        onTap: () => isFile ? onFile(key) : onCommit(key),
-        child: name,
+              : name,
+        ),
       );
+    }
+
+    // The tree of [keys]' files in the folder keyed [folder], each by its
+    // path in it, as Files' tree stands (A129).
+    List<Widget> treeOf(String? folder, List<String> keys) {
+      final byPath = {
+        for (final key in keys)
+          if (fileOf[key] case final file?) file.folderPath ?? file.path: key,
+      };
+      final tree = FilesTree.ofPaths(byPath.keys);
+      // How many changes are left in each folder, by its path.
+      final leftIn = <String, int>{};
+      for (final MapEntry(key: path, value: key) in byPath.entries) {
+        final left = byKey[key]?.left ?? 0;
+        final parts = path.split('/');
+        for (var depth = 1; depth < parts.length; depth++) {
+          final at = parts.take(depth).join('/');
+          leftIn[at] = (leftIn[at] ?? 0) + left;
+        }
+      }
+      bool open(String path) => !folded.value.contains((folder, path));
+      return [
+        for (final (:entry, :label, :lines) in walkTree(
+          under: tree.under,
+          open: open,
+        ))
+          if (entry.folder)
+            ReviewFolderRow(
+              key: ValueKey(('tree', folder, entry.path, true)),
+              label: label,
+              lines: lines,
+              height: phone ? 40 : _treeRow,
+              open: open(entry.path),
+              left: leftIn[entry.path] ?? 0,
+              onTap: () {
+                final at = (folder, entry.path);
+                folded.value = folded.value.contains(at)
+                    ? ({...folded.value}..remove(at))
+                    : {...folded.value, at};
+              },
+            )
+          else
+            fileRowOf(
+              byPath[entry.path]!,
+              id: ValueKey(('tree', folder, entry.path, false)),
+              lines: lines,
+            ),
+      ];
     }
 
     // The changes left of Generated's rows, which its heading marks.
@@ -278,8 +389,7 @@ class ReviewList extends HookConsumerWidget {
       for (final key in keys)
         for (final change in switch (keyed) {
           ReviewKey.files => [
-            for (final change
-                in review.fileAt(key)?.changes ?? const <ReviewChange>[])
+            for (final change in fileOf[key]?.changes ?? const <ReviewChange>[])
               change.id,
           ],
           ReviewKey.commits => review.commitOf(key)?.changes ?? const [],
@@ -292,7 +402,7 @@ class ReviewList extends HookConsumerWidget {
           if (!marked.contains(change)) change,
     ];
 
-    // A chat's work's rows of a group stand by their folder, in its order,
+    // A chat's work's rows of a part stand by their folder, in its order,
     // each folder's under its head (round 3's `.ct-f`), as a team's stand
     // by what landed and each unit's; one of a folder it doesn't name,
     // after them. A team's units stand alone.
@@ -301,11 +411,15 @@ class ReviewList extends HookConsumerWidget {
         : const <ReviewFolder>[];
     String folderOf(String key) =>
         (keyed == ReviewKey.files
-            ? review.fileAt(key)?.folderKey
+            ? fileOf[key]?.folderKey
             : review.commitOf(key)?.folderKey) ??
         '';
-    List<Widget> rowsIn(ReviewGroup group, List<String> keys) {
-      if (folders.isEmpty) return [for (final key in keys) rowOf(key)];
+    List<Widget> byFolder(
+      Object part,
+      List<String> keys,
+      List<Widget> Function(String? folder, List<String> keys) rowsOf,
+    ) {
+      if (folders.isEmpty) return rowsOf('', keys);
       final named = {for (final folder in folders) folder.key};
       return [
         for (final folder in folders)
@@ -315,16 +429,29 @@ class ReviewList extends HookConsumerWidget {
               ]
               case final inFolder when inFolder.isNotEmpty) ...[
             ReviewFolderHead(
-              key: ValueKey((group, folder.key)),
+              key: ValueKey((part, folder.key)),
               review: review,
               folder: folder,
             ),
-            for (final key in inFolder) rowOf(key),
+            ...rowsOf(folder.key, inFolder),
           ],
-        for (final key in keys)
-          if (!named.contains(folderOf(key))) rowOf(key),
+        ...rowsOf(null, [
+          for (final key in keys)
+            if (!named.contains(folderOf(key))) key,
+        ]),
       ];
     }
+
+    List<Widget> rowsIn(ReviewGroup group, List<String> keys) => byFolder(
+      group,
+      keys,
+      (_, keys) => [
+        for (final key in keys)
+          keyed == ReviewKey.files
+              ? fileRowOf(key, id: ValueKey((group, key)))
+              : rowOf(key),
+      ],
+    );
 
     final progress = progressOf(review);
     // Your marks move it within its head; a new head, as an agent's commit
@@ -334,7 +461,6 @@ class ReviewList extends HookConsumerWidget {
       yourMarks,
       ownable: (was, now) => was.head == now.head,
     );
-    final palette = Palette.of(context);
     // The Commits key's views, as page 4 lists them (`.pmenu`), each a row
     // as round 2's views are (`.ct-r` with its icon), then a rule.
     Widget viewRow(
@@ -354,10 +480,85 @@ class ReviewList extends HookConsumerWidget {
       child: Text(name),
     );
 
+    Widget generatedHead(List<String> keys) => _GeneratedHead(
+      key: const ValueKey(ReviewGroup.generated),
+      count: keys.length,
+      open: generatedOpen.value,
+      onTap: () => generatedOpen.value = !generatedOpen.value,
+      left: leftOf(keys),
+      onMark: onMark,
+    );
+
+    // Every file but generated code's, which its tree holds.
+    final inTree = [
+      for (final key in keys)
+        if (groupOf(key) != ReviewGroup.generated) key,
+    ];
+    final List<Widget> parts;
+    if (keyed == ReviewKey.files) {
+      final waiting = groups[ReviewGroup.waitingOnYou] ?? const [];
+      final generated = groups[ReviewGroup.generated] ?? const [];
+      var added = 0;
+      var removed = 0;
+      for (final key in inTree) {
+        final lines = fileOf[key]?.lines;
+        added += lines?.added ?? 0;
+        removed += lines?.removed ?? 0;
+      }
+      parts = [
+        if (waiting.isNotEmpty) ...[
+          ListSection(
+            ReviewGroup.waitingOnYou.label,
+            waiting.length,
+            key: const ValueKey(ReviewGroup.waitingOnYou),
+          ),
+          ...rowsIn(ReviewGroup.waitingOnYou, waiting),
+        ],
+        if (inTree.isNotEmpty) ...[
+          ReviewInReview(
+            key: const ValueKey(ReviewInReview),
+            files: inTree.length,
+            added: added,
+            removed: removed,
+          ),
+          ...byFolder('tree', inTree, treeOf),
+        ],
+        if (generated.isNotEmpty) ...[
+          generatedHead(generated),
+          if (generatedOpen.value) ...rowsIn(ReviewGroup.generated, generated),
+        ],
+      ];
+    } else {
+      parts = [
+        for (final group in ReviewGroup.values)
+          if (groups[group] case final keys? when keys.isNotEmpty) ...[
+            if (group == ReviewGroup.reviewed)
+              FoldingSection(
+                key: ValueKey(group),
+                name: group.label,
+                count: keys.length,
+                open: reviewedOpen.value,
+                onTap: () => reviewedOpen.value = !reviewedOpen.value,
+              )
+            else if (group == ReviewGroup.generated)
+              generatedHead(keys)
+            else
+              ListSection(group.label, keys.length, key: ValueKey(group)),
+            if (switch (group) {
+              ReviewGroup.reviewed => reviewedOpen.value,
+              ReviewGroup.generated => generatedOpen.value,
+              _ => true,
+            })
+              ...rowsIn(group, keys),
+          ],
+      ];
+    }
+
     // As the lists' rows do (motion.md, *Lists*): a row that comes to stand
     // in another group glides there, a group's heading opens in with its
     // first row and folds away with its last, and Reviewed's rows open
-    // downward from its heading and fold back into it.
+    // downward from its heading and fold back into it, as a folder's rows
+    // open in under it and fold back into it.
     return Semantics(
       container: true,
       label: "The review's list",
@@ -407,36 +608,333 @@ class ReviewList extends HookConsumerWidget {
                 color: palette.line,
               ),
             ],
-            for (final group in ReviewGroup.values)
-              if (groups[group] case final keys? when keys.isNotEmpty) ...[
-                if (group == ReviewGroup.reviewed)
-                  FoldingSection(
-                    key: ValueKey(group),
-                    name: group.label,
-                    count: keys.length,
-                    open: reviewedOpen.value,
-                    onTap: () => reviewedOpen.value = !reviewedOpen.value,
-                  )
-                else if (group == ReviewGroup.generated)
-                  _GeneratedHead(
-                    key: ValueKey(group),
-                    count: keys.length,
-                    open: generatedOpen.value,
-                    onTap: () => generatedOpen.value = !generatedOpen.value,
-                    left: leftOf(keys),
-                    onMark: onMark,
-                  )
-                else
-                  ListSection(group.label, keys.length, key: ValueKey(group)),
-                if (switch (group) {
-                  ReviewGroup.reviewed => reviewedOpen.value,
-                  ReviewGroup.generated => generatedOpen.value,
-                  _ => true,
-                })
-                  ...rowsIn(group, keys),
-              ],
+            ...parts,
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// How tall a row of the review's tree stands, as the first design's (n20).
+const _treeRow = 28.0;
+
+/// How many of your open threads stand on each of [review]'s files' lines,
+/// by its path, from [notes] (A149): a note on its base's lines by what it
+/// was called there.
+Map<String, int> _threadsOn(Review review, List<PageNote> notes) {
+  // Each file by what it's called at each end, the first that is.
+  final named = <(String, CodeSide), String>{};
+  for (final file in review.files) {
+    for (final side in CodeSide.values) {
+      named.putIfAbsent((pathAt(file, side), side), () => file.path);
+    }
+  }
+  final on = <String, int>{};
+  for (final note in notes) {
+    if (!note.open) continue;
+    final lines = codeLinesOf(note, review);
+    if (lines == null) continue;
+    if (named[(lines.file, lines.side)] case final path?) {
+      on[path] = (on[path] ?? 0) + 1;
+    }
+  }
+  return on;
+}
+
+/// In the review, over its tree (round 4's `.inr`): how many [files] the
+/// tree holds, and the lines they add and remove, each once they have any.
+class ReviewInReview extends StatelessWidget {
+  const ReviewInReview({
+    super.key,
+    required this.files,
+    required this.added,
+    required this.removed,
+  });
+
+  final int files;
+  final int added;
+  final int removed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Container(
+      height: 28,
+      margin: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
+      child: Row(
+        spacing: 6,
+        children: [
+          Expanded(
+            child: Text(
+              'In the review',
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: palette.ink3),
+            ),
+          ),
+          ChangedLines(
+            files: files,
+            added: added,
+            removed: removed,
+            style: TextStyle(
+              fontFamily: Fonts.mono,
+              fontSize: 10.5,
+              color: palette.ink3,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// How a row's counts read (round 4's `.lc`).
+TextStyle _countStyle(Palette palette, {required bool phone}) => TextStyle(
+  fontFamily: Fonts.mono,
+  fontSize: phone ? 12 : 10.5,
+  fontWeight: FontWeight.w500,
+  fontFeatures: const [FontFeature.tabularFigures()],
+  color: palette.ink3,
+);
+
+/// A folder's row in the review's tree (round 4's `.tr.fo`), as a tree's
+/// rows stand ([PathTreeRow]): its chevron, down while it's [open], its
+/// [label], and how many changes are [left] in it.
+class ReviewFolderRow extends StatelessWidget {
+  const ReviewFolderRow({
+    super.key,
+    required this.label,
+    required this.lines,
+    required this.height,
+    required this.open,
+    required this.left,
+    required this.onTap,
+  });
+
+  final String label;
+  final List<TreeLine> lines;
+  final double height;
+  final bool open;
+  final int left;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    return PathTreeRow(
+      lines: lines,
+      height: height,
+      label: label,
+      expanded: open,
+      onTap: onTap,
+      lead: Glyph(
+        open ? Glyphs.chevronDown : Glyphs.chevronRight,
+        size: 12,
+        color: palette.ink4,
+      ),
+      builder: (context, _) => Row(
+        spacing: 6,
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: phone ? _phoneRow : FontSizes.s,
+                color: palette.ink2,
+              ),
+            ),
+          ),
+          if (left > 0)
+            Text('$left', style: _countStyle(palette, phone: phone)),
+        ],
+      ),
+    );
+  }
+}
+
+/// A file's row in the review's list (round 4's `.tr.fl`), as a tree's
+/// rows stand ([PathTreeRow]): its mark ([ReviewFileMark]), its [name], how
+/// many of your open [threads] stand on its lines ([ReviewThreads]), and its
+/// counts ([ReviewFileCounts]); on the raised hover's ground once
+/// [selected].
+class ReviewFileRow extends StatelessWidget {
+  const ReviewFileRow({
+    super.key,
+    required this.label,
+    required this.lines,
+    required this.height,
+    required this.reviewed,
+    required this.left,
+    required this.added,
+    required this.removed,
+    required this.threads,
+    required this.selected,
+    required this.onTap,
+    required this.name,
+  });
+
+  final String label;
+  final List<TreeLine> lines;
+  final double height;
+  final bool reviewed;
+  final int left;
+  final int added;
+  final int removed;
+  final int threads;
+  final bool selected;
+  final VoidCallback onTap;
+  final Widget name;
+
+  @override
+  Widget build(BuildContext context) => PathTreeRow(
+    lines: lines,
+    height: height,
+    label: label,
+    selected: selected,
+    ground: selected ? Palette.of(context).hoverRaised : null,
+    onTap: onTap,
+    lead: ReviewFileMark(reviewed: reviewed),
+    builder: (context, hovered) => Row(
+      spacing: 6,
+      children: [
+        Expanded(
+          child: Row(
+            spacing: 6,
+            children: [
+              Flexible(child: name),
+              if (threads > 0) ReviewThreads(count: threads),
+            ],
+          ),
+        ),
+        ReviewFileCounts(
+          left: left,
+          added: added,
+          removed: removed,
+          hovered: hovered,
+        ),
+      ],
+    ),
+  );
+}
+
+/// A file's mark in the review's list (round 4's `.dt` and `.ck`, n31): a
+/// dot while it has changes to review, and a green check once it's
+/// [reviewed], in the same place, the one crossing into the other as a
+/// small change of state does (motion.md).
+class ReviewFileMark extends StatelessWidget {
+  const ReviewFileMark({super.key, required this.reviewed});
+
+  final bool reviewed;
+
+  /// How wide its dot is.
+  static const dot = 7.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return StateFade(
+      on: reviewed,
+      builder: (context, t, _) => Stack(
+        alignment: Alignment.center,
+        children: [
+          if (t < 1)
+            Opacity(
+              opacity: 1 - t,
+              child: Container(
+                width: dot,
+                height: dot,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: palette.accent,
+                ),
+              ),
+            ),
+          if (t > 0)
+            Opacity(
+              opacity: t,
+              child: Glyph(Glyphs.check, size: 11, color: palette.positive),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// How many of your open threads stand on a file's lines (round 4's `.tb`),
+/// beside its name: the thread's icon and their [count], in the third
+/// kind's colour.
+class ReviewThreads extends StatelessWidget {
+  const ReviewThreads({super.key, required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 3,
+      children: [
+        Glyph(Glyphs.thread, size: 11, color: palette.kind3),
+        Text(
+          '$count',
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+            color: palette.kind3,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A file's counts at its row's end (round 4's `.lc` and `.hv-dl`): how
+/// many of its changes are [left], while it has any; and, in their place
+/// while the pointer rests on its row ([hovered]), the lines it [added] and
+/// [removed], the one crossing into the other as a small change of state
+/// does (motion.md). The phone, with no pointer to rest, shows its changes
+/// left alone.
+class ReviewFileCounts extends StatelessWidget {
+  const ReviewFileCounts({
+    super.key,
+    required this.left,
+    required this.added,
+    required this.removed,
+    required this.hovered,
+  });
+
+  final int left;
+  final int added;
+  final int removed;
+  final bool hovered;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final style = _countStyle(
+      palette,
+      phone: FormFactor.of(context) == FormFactor.phone,
+    );
+    final count = left > 0 ? Text('$left', style: style) : null;
+    final lines = added > 0 || removed > 0
+        ? ChangedLines(added: added, removed: removed, style: style)
+        : null;
+    return StateFade(
+      on: hovered,
+      builder: (context, t, _) => Stack(
+        alignment: Alignment.centerRight,
+        children: [
+          if (count != null && t < 1) Opacity(opacity: 1 - t, child: count),
+          if (lines != null && t > 0) Opacity(opacity: t, child: lines),
+        ],
       ),
     );
   }
@@ -627,18 +1125,17 @@ class ReviewFolderHead extends StatelessWidget {
   }
 }
 
-/// A row of the list (`.ct-r`): its marker, what it is, and its [count],
-/// how many of its changes are left or the lines it adds and removes, or a
-/// dot while a thread on it waits on you; the raised hover's ground
+/// A row of the list (`.ct-r`) but a file's ([ReviewFileRow]): its marker,
+/// what it is, and its [count], how many of its changes are left, or a dot
+/// while a thread on it waits on you; the raised hover's ground
 /// selected, the hover's while the pointer is on it. A view's, as History,
 /// leads with its icon ([leading]) in its marker's place and stands in no
 /// [group]. A unit's (S131; round 3's `.ct-r.two`) is on two lines, its
 /// [child] wrapping over as many as it takes, then [sub], cut short, with
 /// [trailing], its member's face, in the count's place; a commit's (page
 /// 4's `.cmrow`), [centred], its subject cut short over [sub], its marker
-/// and its count level with both lines. In Generated (S160), its marker is
-/// checked once it's [done], and with [generatedCount] it says Generated in
-/// its count's place.
+/// and its count level with both lines. In Generated (S160), with
+/// [generatedCount] it says Generated in its count's place.
 class _Row extends HookWidget {
   const _Row({
     super.key,
@@ -648,7 +1145,6 @@ class _Row extends HookWidget {
     required this.onTap,
     required this.child,
     this.count,
-    this.done = false,
     this.generatedCount = false,
     this.centred = false,
     this.leading,
@@ -659,7 +1155,6 @@ class _Row extends HookWidget {
   final String label;
   final ReviewGroup? group;
   final String? count;
-  final bool done;
   final bool generatedCount;
   final bool centred;
   final bool selected;
@@ -720,7 +1215,7 @@ class _Row extends HookWidget {
                         ReviewGroup.waitingOnYou => Stand.on,
                         ReviewGroup.toReview || null => Stand.next,
                         ReviewGroup.reviewed => Stand.done,
-                        ReviewGroup.generated => done ? Stand.done : Stand.next,
+                        ReviewGroup.generated => Stand.next,
                       },
                     ),
               ),
