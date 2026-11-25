@@ -74,10 +74,12 @@ abstract class StateEvent
 
   _ib5jjhai.StateEventKind kind;
 
-  /// snapshot: the chat's blocks, in the order each was first written.
+  /// snapshot: the chat's blocks, in the order each was first written,
+  /// each as a ChatState's: state.block reads one whole (S193).
   List<_ikbrvii4.StateBlockView>? blocks;
 
-  /// changed: the block as it is now, a new one included.
+  /// changed: the block as it is now, a new one included, as a
+  /// ChatState's.
   _ikbrvii4.StateBlockView? block;
 
   /// gone: the id of the item that went, done and cleared (Clear all).

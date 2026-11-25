@@ -17,8 +17,9 @@ const roundThree = 'Review round 3 · server-reviewer';
 
 /// The app's half of the state (quiet.md, The state and Since you looked;
 /// state.md, Answer 6): `state.watch(chatId)` streams a chat's blocks, then
-/// each change, and `state.seen(chatId, at)` keeps the newest version time
-/// the app showed you, never moved back.
+/// each change, each block as its frame carries it (S193), and
+/// `state.seen(chatId, at)` keeps the newest version time the app showed
+/// you, never moved back.
 void main() {
   withServerpod(
     'Watching the state',
@@ -80,7 +81,7 @@ void main() {
             });
 
             test(
-              'then the snapshot holds s24, then the headline, each with its title, members, lines newest first without their details, and when it changed, neither dropped.',
+              'then the snapshot holds s24, then the headline, each with its title, members, its newest line without its details, and when it changed, neither dropped.',
               () {
                 expect(
                   [
@@ -110,14 +111,7 @@ void main() {
                         ('server-implementer', implementer.chatId),
                         ('server-reviewer', reviewer.chatId),
                       ],
-                      [
-                        (2, roundThree, DateTime(2026, 11, 9, 17, 2).toUtc()),
-                        (
-                          1,
-                          'Through the gate, in review',
-                          DateTime(2026, 11, 9, 15, 20).toUtc(),
-                        ),
-                      ],
+                      [(2, roundThree, DateTime(2026, 11, 9, 17, 2).toUtc())],
                       DateTime(2026, 11, 9, 17, 2).toUtc(),
                       null,
                     ],
@@ -187,7 +181,7 @@ void main() {
               });
 
               test(
-                'then the app is told s23 whole twice on the first chat: open at v1, then dropped at v2.',
+                'then the app is told s23 twice on the first chat, at its newest line: open at v1, then dropped at v2.',
                 () {
                   expect(
                     [
@@ -214,7 +208,7 @@ void main() {
                         StateEventKind.changed,
                         's23',
                         'S23 and A23',
-                        [2, 1],
+                        [2],
                         DateTime(2026, 11, 9, 15, 30).toUtc(),
                       ],
                     ],

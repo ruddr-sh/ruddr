@@ -88,7 +88,7 @@ void main() {
               await before.typedUpTo(caller, 'build', 1);
               typed = before.typedInto(caller.agent.id);
               stored = (await before.rowsOf(caller)).single;
-              shown = (await state.watch(caller.chatId).first).blocks!.single;
+              shown = (await state.blockOf(caller.chatId, 'build'))!;
             });
 
             test(
@@ -103,7 +103,7 @@ void main() {
             );
 
             test(
-              'then watching after delivery still shows the one original question.',
+              'then the State panel opening build after delivery still shows the one original question.',
               () {
                 expect(
                   [

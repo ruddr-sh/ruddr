@@ -85,8 +85,7 @@ void main() {
               await world.typedUpTo(caller, 'build', 2);
               typed = world.typedInto(caller.agent.id);
               stored = (await world.rowsOf(caller)).single;
-              shown =
-                  (await world.state.watch(caller.chatId).first).blocks!.single;
+              shown = await world.wholeOf(caller, 'build');
             });
 
             test(

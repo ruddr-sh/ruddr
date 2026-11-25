@@ -292,7 +292,7 @@ void main() {
                 'retry',
                 'Merged to main',
               );
-              view = await world.viewOf(coordinator, 'retry');
+              view = await world.wholeOf(coordinator, 'retry');
             });
 
             test('then it prints "retry · done".', () {
@@ -353,7 +353,7 @@ void main() {
                   'retry',
                   markdown: 'Reverted: the cap broke the sync',
                 );
-                view = await world.viewOf(coordinator, 'retry');
+                view = await world.wholeOf(coordinator, 'retry');
               });
 
               test('then it prints "retry · v3".', () {
@@ -415,7 +415,7 @@ void main() {
                   'schema',
                   markdown: "Designing the export's format",
                 );
-                view = await world.viewOf(coordinator, 'schema');
+                view = await world.wholeOf(coordinator, 'schema');
               });
 
               test('then it prints "schema · v2".', () {
@@ -484,7 +484,7 @@ void main() {
                   'conflict',
                   markdown: 'The reviewer is re-reviewing the two fixes',
                 );
-                view = await world.viewOf(coordinator, 'conflict');
+                view = await world.wholeOf(coordinator, 'conflict');
               });
 
               test('then it prints "conflict · v2".', () {
@@ -658,7 +658,7 @@ void main() {
                   'Windows CI is twice as slow',
                   "Slower again since today's image",
                 );
-                view = await world.viewOf(coordinator, 'ci');
+                view = await world.wholeOf(coordinator, 'ci');
               });
 
               test('then it prints "ci · flag".', () {

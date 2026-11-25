@@ -105,8 +105,9 @@ abstract class StateBlockView
 
   List<_iy3lt2t0.StateMember> members;
 
-  /// Its lines, the newest first, up to the version its row points at: its
-  /// history.
+  /// Its lines, the newest first, up to the version its row points at:
+  /// its history, as state.block reads it; a ChatState's newest alone, a
+  /// release fact's of the last 7 days.
   List<_ifxqry38.StateLine> lines;
 
   /// When its latest version was written, in UTC.

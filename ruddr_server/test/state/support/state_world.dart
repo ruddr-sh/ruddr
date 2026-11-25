@@ -202,11 +202,17 @@ final class StateWorld {
       projects.view(projectOf(caller));
 
   /// What the app gets of [caller]'s chat's item [block] now, as its
-  /// stream's snapshot has it.
+  /// stream's snapshot has it: the frame the strip and the panel draw
+  /// first (S154, S193).
   Future<StateBlockView> viewOf(Teammate caller, String block) async {
     final snapshot = await state.watch(caller.chatId).first;
     return snapshot.blocks!.singleWhere((view) => view.block == block);
   }
+
+  /// [caller]'s chat's item [block] whole, as the State panel opens it
+  /// (`state.block`): every line, the newest first, and its thread.
+  Future<StateBlockView> wholeOf(Teammate caller, String block) async =>
+      (await state.blockOf(caller.chatId, block))!;
 
   /// The folder of [caller]'s chat's block [block].
   String folderOf(Teammate caller, String block) =>

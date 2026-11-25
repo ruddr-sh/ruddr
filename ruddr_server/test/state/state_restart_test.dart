@@ -61,11 +61,13 @@ void main() {
           group('when the server restarts,', () {
             late List<StateBlock> rows;
             late StateEvent snapshot;
+            late StateBlockView whole;
 
             setUpAll(() async {
               await world.restart(at: DateTime(2026, 11, 9, 16, 40));
               rows = await world.rowsOf(coordinator);
               snapshot = await world.state.watch(coordinator.chatId).first;
+              whole = await world.wholeOf(coordinator, 's24');
             });
 
             test('then the interrupted write reported its failure.', () {
@@ -104,12 +106,22 @@ void main() {
                 [
                   for (final line in snapshot.blocks!.single.lines) line.text,
                 ],
-                [
-                  'Round 2: fix four, accept three',
-                  'Through the gate, in review',
-                ],
+                ['Round 2: fix four, accept three'],
               );
             });
+
+            test(
+              'then the State panel opens s24 with v2\'s line, then v1\'s.',
+              () {
+                expect(
+                  [for (final line in whole.lines) line.text],
+                  [
+                    'Round 2: fix four, accept three',
+                    'Through the gate, in review',
+                  ],
+                );
+              },
+            );
           });
         },
       );

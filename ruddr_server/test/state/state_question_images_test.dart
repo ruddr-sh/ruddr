@@ -62,6 +62,7 @@ void main() {
 
           group('when you ask "Like [image 1]?" on s24 at 17:30 with red.png,', () {
             late StateEntry asked;
+            late StateBlockView whole;
 
             setUp(() async {
               world.clock = DateTime.utc(2026, 11, 9, 17, 30);
@@ -74,6 +75,7 @@ void main() {
               await until(
                 () => world.typedInto(coordinator.agent.id).isNotEmpty,
               );
+              whole = await world.wholeOf(coordinator, 's24');
             });
 
             test(
@@ -89,10 +91,17 @@ void main() {
               },
             );
 
+            test('then the app is told s24 changed.', () {
+              expect(
+                [events.last.kind, events.last.block?.block],
+                [StateEventKind.changed, 's24'],
+              );
+            });
+
             test(
-              'then the app is told s24 with the question in its thread, naming red.png.',
+              'then the State panel opens s24 with the question in its thread, naming red.png.',
               () {
-                final [question] = events.last.block!.thread;
+                final [question] = whole.thread;
                 expect(question.text, 'Like [image 1]?');
                 expect(question.images, ['20261109T173000.000Z-red.png']);
               },
@@ -156,8 +165,8 @@ void main() {
                   ),
                 ),
               );
-              final told = await world.watching(coordinator.chatId);
-              expect(told.last.blocks?.single.thread, isEmpty);
+              final whole = await world.wholeOf(coordinator, 's24');
+              expect(whole.thread, isEmpty);
               expect(
                 Directory(
                   '${world.directory}/images/${coordinator.chatId}',

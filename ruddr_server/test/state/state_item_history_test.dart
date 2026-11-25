@@ -55,10 +55,10 @@ void main() {
           });
 
           test(
-            'when the app watches its chat, '
+            'when the State panel opens conflict, '
             'then conflict\'s lines are its history, the latest first, each with its time.',
             () async {
-              final view = await world.viewOf(coordinator, 'conflict');
+              final view = await world.wholeOf(coordinator, 'conflict');
 
               expect(
                 [
@@ -92,37 +92,40 @@ void main() {
             },
           );
 
-          group('when the server restarts and the app watches its chat,', () {
-            late StateBlockView view;
+          group(
+            'when the server restarts and the State panel opens conflict,',
+            () {
+              late StateBlockView view;
 
-            setUpAll(() async {
-              await world.restart(at: DateTime(2026, 11, 11, 18, 40));
-              view = await world.viewOf(coordinator, 'conflict');
-            });
+              setUpAll(() async {
+                await world.restart(at: DateTime(2026, 11, 11, 18, 40));
+                view = await world.wholeOf(coordinator, 'conflict');
+              });
 
-            test('then its folder gives the same history.', () {
-              expect(
-                [for (final line in view.lines) (line.version, line.text)],
-                [
-                  (4, 'Review asked for two fixes'),
-                  (3, 'Moved to review: the server half passed its checks'),
-                  (
-                    2,
-                    'Built: last-writer-wins per field, with the losing values '
-                        'kept',
-                  ),
-                  (1, 'Designed: per-field merges, as you chose'),
-                ],
-              );
-            });
+              test('then its folder gives the same history.', () {
+                expect(
+                  [for (final line in view.lines) (line.version, line.text)],
+                  [
+                    (4, 'Review asked for two fixes'),
+                    (3, 'Moved to review: the server half passed its checks'),
+                    (
+                      2,
+                      'Built: last-writer-wins per field, with the losing values '
+                          'kept',
+                    ),
+                    (1, 'Designed: per-field merges, as you chose'),
+                  ],
+                );
+              });
 
-            test('then the feature stands as it did: in progress.', () {
-              expect(
-                [view.kind, view.upNext, view.droppedAt],
-                [StateItemKind.feature, false, null],
-              );
-            });
-          });
+              test('then the feature stands as it did: in progress.', () {
+                expect(
+                  [view.kind, view.upNext, view.droppedAt],
+                  [StateItemKind.feature, false, null],
+                );
+              });
+            },
+          );
         },
       );
 

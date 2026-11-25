@@ -2979,7 +2979,8 @@ class EndpointState extends _isc.EndpointRef {
   /// Chat [chatId]'s state: a snapshot of its items, each with what
   /// changed on it since you read it, and of when you last read it whole,
   /// then each item changed or read, each one gone and each move of the
-  /// mark.
+  /// mark. Each item as a chat's model holds it, [block] reading one
+  /// whole (S193).
   _ida.Stream<_ieslcmdk.StateEvent> watch(int chatId) =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_ieslcmdk.StateEvent>,

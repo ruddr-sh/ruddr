@@ -104,13 +104,13 @@ void main() {
                   events.first.blocks!.single.lines
                       .map((line) => (line.version, line.text))
                       .toList(),
-                  [(2, 'Implemented'), (1, 'Planned')],
+                  [(2, 'Implemented')],
                 );
                 expect(
                   events.last.block!.lines
                       .map((line) => (line.version, line.text))
                       .toList(),
-                  [(3, 'Reviewed'), (2, 'Implemented'), (1, 'Planned')],
+                  [(3, 'Reviewed')],
                 );
               },
             );

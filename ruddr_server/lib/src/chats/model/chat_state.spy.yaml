@@ -1,7 +1,7 @@
 ### A chat's state as its model holds it (S154): what its strip and its
 ### State panel draw in their first frame, as state.watch's snapshot has
-### it but each block's older lines and its thread, which state.block
-### reads as a block opens.
+### it too (S193). state.block reads a block whole, its older lines and
+### its thread, as it opens.
 class: ChatState
 fields:
   ### Its blocks, facts and flags included, in the order each was first

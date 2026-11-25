@@ -151,7 +151,8 @@ class StateEndpoint extends Endpoint {
   /// Chat [chatId]'s state: a snapshot of its items, each with what
   /// changed on it since you read it, and of when you last read it whole,
   /// then each item changed or read, each one gone and each move of the
-  /// mark.
+  /// mark. Each item as a chat's model holds it, [block] reading one
+  /// whole (S193).
   Stream<StateEvent> watch(Session session, int chatId) =>
       RuddrServices.state.watch(chatId);
 

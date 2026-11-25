@@ -17,8 +17,8 @@ import '../../state/state_unit.dart' as _i1vql7ot;
 
 /// A chat's state as its model holds it (S154): what its strip and its
 /// State panel draw in their first frame, as state.watch's snapshot has
-/// it but each block's older lines and its thread, which state.block
-/// reads as a block opens.
+/// it too (S193). state.block reads a block whole, its older lines and
+/// its thread, as it opens.
 abstract class ChatState
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   ChatState._({

@@ -148,10 +148,6 @@ final class StateService {
   /// first write.
   final _rows = <int, StateBlock>{};
 
-  /// The lines of the rows read so far, by the row's id, the oldest first,
-  /// up to the version each row points at.
-  final _lines = <int, List<StateLine>>{};
-
   /// The threads, by their row's id, in the order the server took them.
   final _threads = <int, List<StateEntry>>{};
 
@@ -485,7 +481,6 @@ final class StateService {
         try {
           await File('${written.markdown}$_aside').rename(written.markdown);
           await _kept(
-            written.row,
             written.saved,
             item.line,
             version: written.version,
@@ -563,7 +558,6 @@ final class StateService {
             transaction: transaction,
           );
     return (
-      row: row,
       saved: saved,
       version: next.version,
       at: next.at,
@@ -1090,10 +1084,12 @@ final class StateService {
 
   /// Chat [chatId]'s state as the app shows it, as `state.watch` streams
   /// it: a snapshot of its blocks, in the order each was first written,
-  /// and of the seen mark; then each block changed, whole, a new one
-  /// included, each one gone, and the mark each time it moves. Taken
-  /// between two writes, so the snapshot and the changes after it miss
-  /// nothing and repeat nothing.
+  /// and of the seen mark; then each block changed, a new one included,
+  /// each one gone, and the mark each time it moves. Each block as its
+  /// frame carries it ([_viewOf]), as the chat's model does (S193): the
+  /// State panel reads one whole with [blockOf]. Taken between two writes,
+  /// so the snapshot and the changes after it miss nothing and repeat
+  /// nothing.
   Stream<StateEvent> watch(int chatId) {
     StreamSubscription<StateEvent>? changes;
     var cancelled = false;
@@ -1132,9 +1128,9 @@ final class StateService {
   }
 
   /// Chat [chatId]'s state as its model holds it (S154): [watch]'s
-  /// snapshot, its blocks as their first frame draws them
-  /// ([firstFrameOf]), the seen mark and its team's units whole, with
-  /// their steps; taken between two writes as that snapshot is.
+  /// snapshot, its blocks as their first frame draws them ([_viewOf]),
+  /// the seen mark and its team's units whole, with their steps; taken
+  /// between two writes as that snapshot is.
   ///
   /// With how many changes [changes] told before it: those numbered after
   /// are what it may not hold.
@@ -1144,7 +1140,7 @@ final class StateService {
     return (
       state: ChatState(
         blocks: [
-          for (final row in _rowsOf(chatId)) firstFrameOf(await _viewOf(row)),
+          for (final row in _rowsOf(chatId)) await _viewOf(row),
         ],
         seenAt: _seen[chatId]?.seenAt,
         units: await _unitsOf(chatId),
@@ -1158,7 +1154,7 @@ final class StateService {
 
   /// Each change of a chat's state as it happens, as [watch] tells it
   /// (S154): a block changed, a new one included, as its first frame
-  /// draws it ([firstFrameOf]); one gone; the seen mark; one of its team's
+  /// draws it ([_viewOf]); one gone; the seen mark; one of its team's
   /// units. Told in turn with the writes, as [watch]'s are, each with its
   /// number among them, from 1, as [stateOf] counts them.
   Stream<({int chatId, StateEvent event, int told})> get changes =>
@@ -1172,34 +1168,13 @@ final class StateService {
   /// (S154): Today marks each release on its day, its wheel a week back.
   static const releasesKept = Duration(days: 7);
 
-  /// [block] as a chat's model holds it (S154), what the strip and the
-  /// State panel draw in their first frame: its newest line alone, the
-  /// first of its lines, with no thread; a fact titled `Released…` its
-  /// lines of the last [releasesKept], for Today. [blockOf] reads the rest
-  /// as it opens.
-  StateBlockView firstFrameOf(StateBlockView block) {
-    final since = _now().toUtc().subtract(releasesKept);
-    final released =
-        block.kind == StateItemKind.fact &&
-        (block.title?.startsWith('Released') ?? false);
-    final lines = [
-      if (released)
-        for (final line in block.lines)
-          if (!line.at.isBefore(since)) line,
-    ];
-    return block.copyWith(
-      lines: lines.isEmpty ? [?block.lines.firstOrNull] : lines,
-      thread: const [],
-    );
-  }
-
-  /// Chat [chatId]'s block [block] whole, as [watch] tells it: every line
-  /// and its thread, read as the State panel opens it (S154). Null for no
-  /// such block.
+  /// Chat [chatId]'s block [block] whole: every line, the newest first,
+  /// read from its folder as the State panel opens it (S154, S193), and
+  /// its thread. Null for no such block.
   Future<StateBlockView?> blockOf(int chatId, String block) => _write(() async {
     await _read.future;
     for (final row in _rowsOf(chatId)) {
-      if (row.block == block) return _viewOf(row);
+      if (row.block == block) return _viewOf(row, whole: true);
     }
     return null;
   });
@@ -1605,7 +1580,6 @@ final class StateService {
       final chats = <String>{};
       for (final row in rows) {
         _rows.remove(row.id);
-        _lines.remove(row.id);
         _threads.remove(row.id);
         _toldWaits.remove(row.id);
         _neverGiven.removeWhere((question) => question.$1 == row.id);
@@ -1670,7 +1644,7 @@ final class StateService {
           ? StateBlock.db.insertRow(session, next.row)
           : StateBlock.db.updateRow(session, next.row),
     );
-    return _kept(row, saved, markdown, version: next.version, at: next.at);
+    return _kept(saved, markdown, version: next.version, at: next.at);
   }
 
   /// Block [block]'s next version's record, in [row]'s folder or a new one
@@ -1732,27 +1706,16 @@ final class StateService {
     );
   }
 
-  /// Keeps [saved], the row of [row]'s block, or a new one, written at
-  /// [version], [markdown], at [at], and tells the watchers.
+  /// Keeps [saved], the row of its block, written at [version],
+  /// [markdown], at [at], and tells the watchers.
   Future<StateBlock> _kept(
-    StateBlock? row,
     StateBlock saved,
     String markdown, {
     required int version,
     required DateTime at,
   }) async {
     final block = saved.block;
-    // The lines read so far, while they end at the version before: one a
-    // failed write left in the folder is read again.
-    final lines = row == null ? null : _lines.remove(row.id!);
     _rows[saved.id!] = saved;
-    if (lines != null && version == row!.latestVersion + 1) {
-      _lines[saved.id!] = [
-        ...lines,
-        if (_lineOf(markdown).isNotEmpty)
-          StateLine(version: version, text: _lineOf(markdown), at: at),
-      ];
-    }
     _threads[saved.id!] ??= const [];
     _tell(
       saved.chatId,
@@ -2205,7 +2168,6 @@ final class StateService {
     ];
     await withSession((session) => StateBlock.db.deleteRow(session, row));
     _rows.remove(row.id);
-    _lines.remove(row.id);
     _threads.remove(row.id);
     _toldWaits.remove(row.id);
     _tell(row.chatId, StateEvent(kind: StateEventKind.gone, gone: row.block));
@@ -2223,26 +2185,51 @@ final class StateService {
     await (await source.rename(aside.path)).delete(recursive: true);
   }
 
-  /// [row] as the app shows it, its lines the newest first, with the
-  /// decision it waits on while that decision waits, and what changed on
-  /// it since you read it; the wait shown is kept, so a decision's change
-  /// tells only what it changed.
-  Future<StateBlockView> _viewOf(StateBlock row) async {
+  /// [row] as the app shows it, with the decision it waits on while that
+  /// decision waits, and what changed on it since you read it. As a
+  /// chat's model holds it (S154), what the strip and the State panel draw
+  /// in their first frame: its newest line alone, with no thread; a fact
+  /// titled `Released…` its lines of the last [releasesKept], for Today,
+  /// else its newest. [whole], as the State panel opens it ([blockOf]):
+  /// every line, the newest first, and its thread. Only the versions it
+  /// shows are read, from its folder, each once (S193). The wait shown is
+  /// kept, so a decision's change tells only what it changed.
+  Future<StateBlockView> _viewOf(StateBlock row, {bool whole = false}) async {
     final wait = _toldWaits[row.id!] = _waitOf(row);
-    final lines = await _linesOf(row);
+    final versions = await _versionsOf(row);
+    final read = <int, Future<StateLine?>>{};
+    Future<StateLine?> lineOf(int version) =>
+        read[version] ??= _lineIn(row, version);
+    final kind = row.block == headline ? StateItemKind.headline : row.kind;
+    final released =
+        kind == StateItemKind.fact &&
+        (row.title?.startsWith('Released') ?? false);
+    final since = _now().toUtc().subtract(releasesKept);
+    final lines = <StateLine>[];
+    for (final version in versions.reversed) {
+      final line = await lineOf(version);
+      if (line == null) continue;
+      // The versions are written in turn, each at its time: one before the
+      // week ends the week's.
+      if (!whole && (!released || line.at.isBefore(since))) {
+        if (lines.isEmpty) lines.add(line);
+        break;
+      }
+      lines.add(line);
+    }
     return StateBlockView(
       block: row.block,
       title: row.title,
       members: row.members,
-      lines: lines.reversed.toList(),
+      lines: lines,
       changedAt: row.changedAt,
       droppedAt: row.droppedAt,
-      thread: _threads[row.id] ?? const [],
-      kind: row.block == headline ? StateItemKind.headline : row.kind,
+      thread: whole ? _threads[row.id] ?? const [] : const [],
+      kind: kind,
       upNext: row.upNext,
       waits: wait,
       version: row.latestVersion,
-      news: _carriesNews(row) ? _newsOf(row, lines) : null,
+      news: _carriesNews(row) ? await _newsOf(row, versions, lineOf) : null,
     );
   }
 
@@ -2255,63 +2242,68 @@ final class StateService {
       (_isWork(row.kind) ||
           (row.kind == StateItemKind.flag && row.droppedAt == null));
 
-  /// What changed on [row], with its [lines] the oldest first, since you
-  /// read it; null for nothing.
-  StateNews? _newsOf(StateBlock row, List<StateLine> lines) {
-    final read = _readIn(row, lines);
+  /// What changed on [row] since you read it, its [versions] the oldest
+  /// first, each version's line given by [lineOf]: the lines after the
+  /// one you read, the newest first; null for nothing.
+  Future<StateNews?> _newsOf(
+    StateBlock row,
+    List<int> versions,
+    Future<StateLine?> Function(int version) lineOf,
+  ) async {
+    final read = await _readIn(row, () async => versions, lineOf);
     if (read >= row.latestVersion) return null;
+    final lines = <StateLine>[];
+    for (final version in versions.reversed) {
+      if (version <= read) break;
+      if (await lineOf(version) case final line?) lines.add(line);
+    }
     return StateNews(
       readVersion: read,
       finished: row.droppedAt != null,
-      lines: [
-        for (final line in lines.reversed)
-          if (line.version > read) line,
-      ],
+      lines: lines,
     );
   }
 
   /// The newest of [row]'s versions you read: the one `state.read` kept,
   /// or the newest up to the chat's mark, whichever is later.
-  Future<int> _readOf(StateBlock row) async =>
-      _readIn(row, await _linesOf(row));
+  Future<int> _readOf(StateBlock row) =>
+      _readIn(row, () => _versionsOf(row), (version) => _lineIn(row, version));
 
-  /// [_readOf], with [row]'s [lines] the oldest first.
-  int _readIn(StateBlock row, List<StateLine> lines) {
+  /// [_readOf], with [row]'s [versions] the oldest first, listed only
+  /// when the mark needs them, each version's line given by [lineOf]: only
+  /// those after the one `state.read` kept are read, the newest first,
+  /// down to the newest at the mark.
+  Future<int> _readIn(
+    StateBlock row,
+    Future<List<int>> Function() versions,
+    Future<StateLine?> Function(int version) lineOf,
+  ) async {
     final mark = _seen[row.chatId]?.seenAt;
     if (mark == null) return row.readVersion;
     if (!row.changedAt.isAfter(mark)) return row.latestVersion;
-    final marked = _lineAt(lines, (line) => !line.at.isAfter(mark))?.version;
-    return marked != null && marked > row.readVersion
-        ? marked
-        : row.readVersion;
+    for (final version in (await versions()).reversed) {
+      if (version <= row.readVersion) break;
+      final line = await lineOf(version);
+      if (line != null && !line.at.isAfter(mark)) return version;
+    }
+    return row.readVersion;
   }
 
-  /// The newest of [lines], the oldest first, that [matches]; null for
-  /// none.
-  static StateLine? _lineAt(
-    List<StateLine> lines,
-    bool Function(StateLine line) matches,
-  ) {
-    for (final line in lines.reversed) {
-      if (matches(line)) return line;
-    }
-    return null;
-  }
+  /// The numbers of [row]'s versions, the oldest first, up to the one it
+  /// points at.
+  Future<List<int>> _versionsOf(StateBlock row) async => [
+    for (final version in await _versionsIn('$directory/${row.folder}'))
+      if (version <= row.latestVersion) version,
+  ];
 
-  /// [row]'s lines, the oldest first, up to the version it points at: its
-  /// versions whose first line isn't blank.
-  Future<List<StateLine>> _linesOf(StateBlock row) async {
-    final kept = _lines[row.id!];
-    if (kept != null) return kept;
-    final lines = <StateLine>[];
-    for (final version in await _versionsIn('$directory/${row.folder}')) {
-      if (version > row.latestVersion) continue;
-      final text = _lineOf(await _markdownOf(row, version));
-      if (text.isEmpty) continue;
-      final record = await _recordOf(row.folder, version);
-      lines.add(StateLine(version: version, text: text, at: record.at));
-    }
-    return _lines[row.id!] = lines;
+  /// [row]'s version [version] as a line, from its folder: its Markdown's
+  /// first line, at its record's time; null for a blank one, which no
+  /// frame or view shows.
+  Future<StateLine?> _lineIn(StateBlock row, int version) async {
+    final text = _lineOf(await _markdownOf(row, version));
+    if (text.isEmpty) return null;
+    final record = await _recordOf(row.folder, version);
+    return StateLine(version: version, text: text, at: record.at);
   }
 
   /// The decision [row] waits on, while that decision waits and [row]
@@ -2402,14 +2394,7 @@ final class StateService {
     if (!_changes.isClosed) _changes.add((chatId: chatId, event: event));
     final told = ++_told;
     if (!_numbered.isClosed) {
-      _numbered.add((
-        chatId: chatId,
-        event: switch (event.block) {
-          final block? => event.copyWith(block: firstFrameOf(block)),
-          null => event,
-        },
-        told: told,
-      ));
+      _numbered.add((chatId: chatId, event: event, told: told));
     }
   }
 
@@ -2544,11 +2529,10 @@ typedef UnitItem = ({
   ({String title, StateItemKind kind})? makes,
 });
 
-/// A unit's version of its item, written in the unit's transaction: [row]
-/// as it was, none for an item it makes, [saved] as its transaction writes
-/// it, and the version's number, time and Markdown's path.
+/// A unit's version of its item, written in the unit's transaction:
+/// [saved] as its transaction writes it, and the version's number, time and
+/// Markdown's path.
 typedef _UnitVersion = ({
-  StateBlock? row,
   StateBlock saved,
   int version,
   DateTime at,

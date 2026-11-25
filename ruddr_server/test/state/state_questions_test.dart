@@ -66,6 +66,7 @@ void main() {
 
         group('when you ask "How far is the review?" on s24 at 17:30,', () {
           late StateEntry asked;
+          late StateBlockView whole;
 
           setUpAll(() async {
             world.clock = DateTime(2026, 11, 9, 17, 30);
@@ -77,6 +78,7 @@ void main() {
             await until(
               () => world.typedInto(coordinator.agent.id).isNotEmpty,
             );
+            whole = await world.wholeOf(coordinator, 's24');
           });
 
           test(
@@ -96,7 +98,7 @@ void main() {
           );
 
           test(
-            'then the app is told s24 with the question in its thread, still at v2 and changed at 17:02.',
+            'then the app is told s24 changed, still at v2 and changed at 17:02.',
             () {
               final told = events.last;
               expect(
@@ -105,18 +107,26 @@ void main() {
                   told.block?.block,
                   told.block?.lines.first.version,
                   told.block?.changedAt,
-                  [
-                    for (final entry in told.block?.thread ?? <StateEntry>[])
-                      (entry.id, entry.kind, entry.text),
-                  ],
                 ],
                 [
                   StateEventKind.changed,
                   's24',
                   2,
                   DateTime(2026, 11, 9, 17, 2).toUtc(),
-                  [('q1', StateEntryKind.question, 'How far is the review?')],
                 ],
+              );
+            },
+          );
+
+          test(
+            'then the State panel opens s24 with the question in its thread.',
+            () {
+              expect(
+                [
+                  for (final entry in whole.thread)
+                    (entry.id, entry.kind, entry.text),
+                ],
+                [('q1', StateEntryKind.question, 'How far is the review?')],
               );
             },
           );
@@ -163,6 +173,7 @@ void main() {
           'when its agent answers q1 with "Round 3, with the pause tests." at 17:35,',
           () {
             late String printed;
+            late StateBlockView whole;
 
             setUpAll(() async {
               world.clock = DateTime(2026, 11, 9, 17, 35);
@@ -172,50 +183,50 @@ void main() {
                 'q1',
                 'Round 3, with the pause tests.\n',
               );
+              whole = await world.wholeOf(coordinator, 's24');
             });
 
             test('then it prints "s24 · q2".', () {
               expect(printed, 's24 · q2');
             });
 
+            test('then the app is told s24 changed.', () {
+              final told = events.last;
+              expect(
+                [told.kind, told.block?.block],
+                [StateEventKind.changed, 's24'],
+              );
+            });
+
             test(
-              'then the app is told s24\'s thread with your question, then the answer to it.',
+              'then the State panel opens s24 with your question in its thread, then the answer to it.',
               () {
-                final told = events.last;
                 expect(
                   [
-                    told.kind,
-                    told.block?.block,
-                    [
-                      for (final entry in told.block?.thread ?? <StateEntry>[])
-                        (
-                          entry.id,
-                          entry.kind,
-                          entry.question,
-                          entry.text,
-                          entry.at,
-                        ),
-                    ],
+                    for (final entry in whole.thread)
+                      (
+                        entry.id,
+                        entry.kind,
+                        entry.question,
+                        entry.text,
+                        entry.at,
+                      ),
                   ],
                   [
-                    StateEventKind.changed,
-                    's24',
-                    [
-                      (
-                        'q1',
-                        StateEntryKind.question,
-                        null,
-                        'How far is the review?',
-                        DateTime(2026, 11, 9, 17, 30).toUtc(),
-                      ),
-                      (
-                        'q2',
-                        StateEntryKind.answer,
-                        'q1',
-                        'Round 3, with the pause tests.',
-                        DateTime(2026, 11, 9, 17, 35).toUtc(),
-                      ),
-                    ],
+                    (
+                      'q1',
+                      StateEntryKind.question,
+                      null,
+                      'How far is the review?',
+                      DateTime(2026, 11, 9, 17, 30).toUtc(),
+                    ),
+                    (
+                      'q2',
+                      StateEntryKind.answer,
+                      'q1',
+                      'Round 3, with the pause tests.',
+                      DateTime(2026, 11, 9, 17, 35).toUtc(),
+                    ),
                   ],
                 );
               },
@@ -663,26 +674,18 @@ void main() {
         );
 
         test(
-          'when the server starts again, and the app watches its state, '
+          'when the server starts again, and the State panel opens s24, '
           'then s24 holds q1 in its thread.',
           () async {
             await world.restart();
-            final snapshot = (await world.watching(coordinator.chatId)).first;
+            final whole = await world.wholeOf(coordinator, 's24');
 
             expect(
               [
-                for (final block in snapshot.blocks!)
-                  for (final entry in block.thread)
-                    (block.block, entry.id, entry.kind, entry.text),
+                for (final entry in whole.thread)
+                  (entry.id, entry.kind, entry.text),
               ],
-              [
-                (
-                  's24',
-                  'q1',
-                  StateEntryKind.question,
-                  'How far is the review?',
-                ),
-              ],
+              [('q1', StateEntryKind.question, 'How far is the review?')],
             );
           },
         );

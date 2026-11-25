@@ -695,6 +695,7 @@ void main() {
           group('when it sets s24 again,', () {
             late String line;
             late List<StateBlock> rows;
+            late StateBlockView whole;
 
             setUpAll(() async {
               world.clock = DateTime(2026, 11, 9, 17, 2);
@@ -705,6 +706,7 @@ void main() {
               );
               rows = await world.rowsOf(coordinator);
               await until(() => events.length > 1);
+              whole = await world.wholeOf(coordinator, 's24');
             });
 
             test('then the interrupted write reported its failure.', () {
@@ -726,31 +728,41 @@ void main() {
               expect([for (final row in rows) row.latestVersion], [3]);
             });
 
+            test('then the app is told s24 at v3\'s line.', () {
+              expect(
+                [
+                  for (final event in events.skip(1))
+                    [
+                      for (final line in event.block!.lines)
+                        (line.version, line.text, line.at),
+                    ],
+                ],
+                [
+                  [(3, roundThree, DateTime(2026, 11, 9, 17, 2).toUtc())],
+                ],
+              );
+            });
+
             test(
-              'then the app is told s24 with v2\'s line between v3\'s and v1\'s, the newest first.',
+              'then the State panel opens s24 with v2\'s line between v3\'s and v1\'s, the newest first.',
               () {
                 expect(
                   [
-                    for (final event in events.skip(1))
-                      [
-                        for (final line in event.block!.lines)
-                          (line.version, line.text, line.at),
-                      ],
+                    for (final line in whole.lines)
+                      (line.version, line.text, line.at),
                   ],
                   [
-                    [
-                      (3, roundThree, DateTime(2026, 11, 9, 17, 2).toUtc()),
-                      (
-                        2,
-                        'Round 2: fix four, accept three',
-                        DateTime(2026, 11, 9, 16, 31).toUtc(),
-                      ),
-                      (
-                        1,
-                        'Through the gate, in review',
-                        DateTime(2026, 11, 9, 15, 20).toUtc(),
-                      ),
-                    ],
+                    (3, roundThree, DateTime(2026, 11, 9, 17, 2).toUtc()),
+                    (
+                      2,
+                      'Round 2: fix four, accept three',
+                      DateTime(2026, 11, 9, 16, 31).toUtc(),
+                    ),
+                    (
+                      1,
+                      'Through the gate, in review',
+                      DateTime(2026, 11, 9, 15, 20).toUtc(),
+                    ),
                   ],
                 );
               },

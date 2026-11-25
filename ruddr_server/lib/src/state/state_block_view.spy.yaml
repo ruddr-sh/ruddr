@@ -8,8 +8,9 @@ fields:
   ### Null for `now`. A fact's label.
   title: String?
   members: List<StateMember>
-  ### Its lines, the newest first, up to the version its row points at: its
-  ### history.
+  ### Its lines, the newest first, up to the version its row points at:
+  ### its history, as state.block reads it; a ChatState's newest alone, a
+  ### release fact's of the last 7 days.
   lines: List<StateLine>
   ### When its latest version was written, in UTC.
   changedAt: DateTime

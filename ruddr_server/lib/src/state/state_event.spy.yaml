@@ -3,9 +3,11 @@
 class: StateEvent
 fields:
   kind: StateEventKind
-  ### snapshot: the chat's blocks, in the order each was first written.
+  ### snapshot: the chat's blocks, in the order each was first written,
+  ### each as a ChatState's: state.block reads one whole (S193).
   blocks: List<StateBlockView>?
-  ### changed: the block as it is now, a new one included.
+  ### changed: the block as it is now, a new one included, as a
+  ### ChatState's.
   block: StateBlockView?
   ### gone: the id of the item that went, done and cleared (Clear all).
   gone: String?
