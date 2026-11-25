@@ -21,8 +21,9 @@ import '../support/system.dart';
 // A review on the phone (A103; review.md, *Round 2: Ruddr's own*, The
 // phone; round 2's pcontents and pthread): a page of its chat, its list in
 // its groups, a file's code wrapped under its indent in a 66-point gutter,
-// a change's box taking a finger's touch, a reviewed change folding into
-// its divider, a thread's sheet from its ringed lines, a note by a long
+// a change's box taking a finger's touch, an accepted change keeping its
+// final code on the band (A150), a thread's sheet from its ringed lines, a
+// note by a long
 // press, Threads and Send notes in the page's sheet, and the system's Back
 // stepping down.
 
@@ -32,6 +33,10 @@ const line10 = '  Widget build(BuildContext context, WidgetRef ref) {';
 const line11 = '    final models = ref.watch(modelsProvider);';
 const line13 = '    return ModelList(models, picked: picked);';
 const line42 = '    if (model == state) return;';
+
+/// The line the picker's first change takes out, its first changed line,
+/// where its box stands (round 4's *A check on each change*; A150).
+const removed12 = '    return ModelList(models);';
 
 /// The change's box on the phone's line reading [text], its change's first.
 Finder phoneBoxOn(String text) => find.descendant(
@@ -264,7 +269,7 @@ void main() {
           await openReviewOnPhone(tester, backend);
           await openOnPhone(tester, 'picker.dart');
 
-          await tester.tap(phoneBoxOn(line10.trimLeft()));
+          await tester.tap(phoneBoxOn(removed12.trimLeft()));
           await letPageSettle(tester);
 
           expect(marksOf(backend), ['c1']);
@@ -279,7 +284,7 @@ void main() {
           await openOnPhone(tester, 'picker.dart');
 
           await tester.tapAt(
-            tester.getCenter(phoneBoxOn(line10.trimLeft())) +
+            tester.getCenter(phoneBoxOn(removed12.trimLeft())) +
                 const Offset(0, 16),
           );
           await letPageSettle(tester);
@@ -290,22 +295,23 @@ void main() {
 
       testWidgets(
         "when Open review, the picker's row and its first change's box are tapped, "
-        'then the change folds into its divider, its 6 lines reviewed.',
+        'then its removed line folds away and its added lines stay, show diff at the first one\'s end.',
         (tester) async {
           await openReviewOnPhone(tester, backend);
           await openOnPhone(tester, 'picker.dart');
 
-          await tester.tap(phoneBoxOn(line10.trimLeft()));
+          await tester.tap(phoneBoxOn(removed12.trimLeft()));
           await letPageSettle(tester);
 
           expect(
             (
-              divider: inPhoneCode(
-                find.bySemanticsLabel('6 lines, reviewed'),
+              removed: phoneText(removed12.trimLeft()).evaluate().length,
+              added: phoneText(line13.trimLeft()).evaluate().length,
+              diff: inPhoneCode(
+                find.bySemanticsLabel('show diff'),
               ).evaluate().length,
-              lines: phoneText(line10.trimLeft()).evaluate().length,
             ),
-            (divider: 1, lines: 0),
+            (removed: 0, added: 1, diff: 1),
           );
         },
       );
@@ -540,7 +546,7 @@ void main() {
         await openOnPhone(tester, 'picker.dart');
         final from = topOf(tester, below);
 
-        await tester.tap(phoneBoxOn(line10.trimLeft()));
+        await tester.tap(phoneBoxOn(removed12.trimLeft()));
         await tester.pump();
         await tester.pump(midMotion);
         final midway = topOf(tester, below);
@@ -551,13 +557,13 @@ void main() {
       });
 
       testWidgets("when the first change's box is tapped, "
-          "then within motion.md's limit the change stands folded.", (
+          "then within motion.md's limit its removed line has folded away.", (
         tester,
       ) async {
         await openReviewOnPhone(tester, backend);
         await openOnPhone(tester, 'picker.dart');
 
-        await tester.tap(phoneBoxOn(line10.trimLeft()));
+        await tester.tap(phoneBoxOn(removed12.trimLeft()));
         await tester.pump();
         await tester.pump();
         await tester.pump(motionLimit);
@@ -662,24 +668,53 @@ void main() {
   testWidgets(
     'Given Design pages open on the phone, the review of its picker in its chat, nothing marked yet, its code open, and reduced motion, '
     "when the first change's box is tapped, "
-    'then the next frame shows it folded into its divider, and nothing moves.',
+    'then the next frame shows its removed line gone, and nothing moves.',
     (tester) async {
       setReducedMotion(tester);
       await openReviewOnPhone(tester, ReviewPage.backend());
       await openOnPhone(tester, 'picker.dart');
 
-      await tester.tap(phoneBoxOn(line10.trimLeft()));
+      await tester.tap(phoneBoxOn(removed12.trimLeft()));
       await tester.pump();
       await tester.pump();
 
       expect(
         (
-          divider: inPhoneCode(
-            find.bySemanticsLabel('6 lines, reviewed'),
-          ).evaluate().length,
+          removed: phoneText(removed12.trimLeft()).evaluate().length,
           moving: moving(tester),
         ),
-        (divider: 1, moving: false),
+        (removed: 0, moving: false),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages open on the phone, the review of its picker in its chat, its first change marked, its code open, '
+    'when show diff is tapped, '
+    'then its removed line shows again, hide diff at its end.',
+    (tester) async {
+      await openReviewOnPhone(
+        tester,
+        ReviewPage.backend(
+          review: ReviewPage.reviewOf(
+            state: ReviewPage.stateOf(marked: {'c1'}),
+          ),
+        ),
+      );
+      await openOnPhone(tester, 'picker.dart');
+
+      await tester.tap(inPhoneCode(find.bySemanticsLabel('show diff')));
+      await letPageSettle(tester);
+
+      expect(
+        find
+            .descendant(
+              of: phoneLine(removed12.trimLeft()),
+              matching: find.bySemanticsLabel('hide diff'),
+            )
+            .evaluate()
+            .length,
+        1,
       );
     },
   );

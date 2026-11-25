@@ -151,6 +151,41 @@ CodeRows lineRowsOf(String text, CodeWrap wrap) {
   return CodeRows(starts, width: width, hang: hang * wrap.advance);
 }
 
+/// [rows], [text]'s as [wrap] has them, with [ends] of room past its
+/// text on its last row, as show diff takes on its check's line (A150): a
+/// row more, holding none of its text, once its last row hasn't that room.
+/// Unwrapped, as they are: its pane scrolls sideways past its text to it.
+CodeRows withEndsRoom(CodeRows rows, String text, CodeWrap wrap, double ends) {
+  if (!wrap.wraps || ends <= 0 || !wrap.width.isFinite) return rows;
+  final last = rows.count - 1;
+  final (from, to) = rows.rangeOf(last, text);
+  final width =
+      (last > 0 ? rows.hang : 0) + _widthOf(text.substring(from, to), wrap);
+  if (width + ends <= wrap.width) return rows;
+  return CodeRows(
+    [...rows.starts, text.length],
+    width: rows.width,
+    hang: rows.hang,
+  );
+}
+
+/// How wide [text], a row of a line, stands in [wrap]'s type: in its
+/// columns, or measured as its type lays it out ([isOneColumn]).
+double _widthOf(String text, CodeWrap wrap) {
+  if (text.codeUnits.every(isOneColumn)) return text.length * wrap.advance;
+  final style = wrap.style;
+  if (style == null) return 0;
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: TextDirection.ltr,
+    textScaler: wrap.scaler,
+    maxLines: 1,
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
+}
+
 /// [text]'s rows as its type lays it out, for a line with a character
 /// outside the columns ([isOneColumn]): as Flutter's own paragraph breaks
 /// it at the row's room, whatever way its words run, as an Arabic line's

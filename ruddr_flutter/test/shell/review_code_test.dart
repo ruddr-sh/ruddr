@@ -21,10 +21,10 @@ import '../support/buttons.dart';
 // round 2's chain state, a file in place of a chain): its list at the
 // code's left, Files as its tree (A149) and Commits in their three
 // groups; the code of what
-// it picked, a box to mark each change, a reviewed change folding into its
-// divider and open again from it, faded, folds between
-// changes, Mark file reviewed, and the pill at its foot; a commit, or the
-// commits since your review, as a lens.
+// it picked, a box to mark each change, an accepted change keeping its
+// final code on the band (A150), folds between changes, Mark file
+// reviewed, and the pill at its foot; a commit, or the commits since your
+// review, as a lens.
 
 /// The picker's lines, as the code shows them: its first change, the 26
 /// lines folded before its second, and its second.
@@ -49,6 +49,25 @@ const pickFirst = '  Widget build(BuildContext context, WidgetRef ref) {';
 const keepFirst = '  void pick(Model model) {';
 const testFirst = 'void main() {';
 const firstWrote = '    final picked = ref.watch(pickedProvider);';
+
+/// The first changed line of each of the picker's changes, where its box
+/// stands (round 4's *A check on each change*; A150): the line the first
+/// commit took out, and the first the second commit put in. Once the
+/// first is accepted, its check stands on its first added line,
+/// [firstWrote].
+const pickBox = '    return ModelList(models);';
+const keepBox = '    if (model == state) return;';
+
+/// The picker's first change as the code shows it accepted (A150): its
+/// removed line folded away, its added lines with no sign, show diff at
+/// the first's end.
+const pickAccepted = [
+  '10   Widget build(BuildContext context, WidgetRef ref) {',
+  '11     final models = ref.watch(modelsProvider);',
+  '12     final picked = ref.watch(pickedProvider); show diff',
+  '13     return ModelList(models, picked: picked);',
+  '14   }',
+];
 const secondWrote = '    return ModelList(models, picked: picked);';
 
 /// What the server was asked to mark, in order: the changes each asked
@@ -177,7 +196,7 @@ void main() {
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
 
-      await tester.tap(boxOn(pickFirst));
+      await tester.tap(boxOn(pickBox));
       await letPageSettle(tester);
 
       expect(marksAsked(backend), ['c1']);
@@ -185,18 +204,15 @@ void main() {
 
     testWidgets(
       "when the first change's box is clicked, "
-      'then it folds into its divider, its 6 lines reviewed, the second change in front of you.',
+      'then its removed line folds away and its added lines stay with no sign, show diff at the first one\'s end, the second change in front of you.',
       (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
 
-        await tester.tap(boxOn(pickFirst));
+        await tester.tap(boxOn(pickBox));
         await letPageSettle(tester);
 
-        expect(codeShown(tester), [
-          '6 lines, reviewed',
-          ...pickerShown.skip(6),
-        ]);
+        expect(codeShown(tester), [...pickAccepted, ...pickerShown.skip(6)]);
         expect(
           (
             kept: lineOpacityOf(tester, keepFirst),
@@ -210,16 +226,16 @@ void main() {
 
     testWidgets(
       "when the first change's box is clicked, "
-      'then midway its lines are fading as it folds, the second change rising.',
+      'then midway its added lines are fading as its removed line folds away, the second change rising.',
       (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
         final from = tester.getTopLeft(codeLine(keepFirst)).dy;
 
-        await tester.tap(boxOn(pickFirst));
+        await tester.tap(boxOn(pickBox));
         await tester.pump();
         await tester.pump(midMotion);
-        final fading = lineOpacityOf(tester, pickFirst);
+        final fading = lineOpacityOf(tester, firstWrote);
         final rising = tester.getTopLeft(codeLine(keepFirst)).dy;
         await letPageSettle(tester);
         final to = tester.getTopLeft(codeLine(keepFirst)).dy;
@@ -239,14 +255,14 @@ void main() {
         await letPageSettle(tester);
         final between = inReviewCode(find.bySemanticsLabel('26 lines'));
 
-        await tester.tap(boxOn(pickFirst));
+        await tester.tap(boxOn(pickBox));
         await tester.pump();
         await tester.pump(midMotion);
         final midway = tester.getTopLeft(between).dy;
-        await tester.tap(boxOn(keepFirst));
+        await tester.tap(boxOn(keepBox));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 16));
-        final folding = codeLine(pickFirst).evaluate().length;
+        final folding = codeLine(pickBox).evaluate().length;
         final going = tester.getTopLeft(between).dy;
         await letPageSettle(tester);
         final folded = tester.getTopLeft(between).dy;
@@ -257,11 +273,13 @@ void main() {
     );
 
     testWidgets("when the first change's box is clicked, "
-        "then within motion.md's limit it stands folded.", (tester) async {
+        "then within motion.md's limit its removed line has folded away.", (
+      tester,
+    ) async {
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
 
-      await tester.tap(boxOn(pickFirst));
+      await tester.tap(boxOn(pickBox));
       await tester.pump();
       await tester.pump();
       await tester.pump(motionLimit);
@@ -477,50 +495,52 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        'then the first change stands folded into its divider, its 6 lines reviewed.',
+        'then the first change stands accepted, its removed line folded away, show diff at its first added line\'s end.',
         (tester) async {
           await startWithReview(tester, backend);
 
           await openReviewExpanded(tester);
 
-          expect(codeShown(tester).first, '6 lines, reviewed');
+          expect(codeShown(tester).take(5), pickAccepted);
         },
       );
 
-      testWidgets("when the first change's divider is clicked, "
-          'then its lines open again in its place, faded but for its box.', (
-        tester,
-      ) async {
-        await startWithReview(tester, backend);
-        await openReviewExpanded(tester);
+      testWidgets(
+        'when show diff is clicked, '
+        'then its diff shows again in its place, its signs back, hide diff at its removed line\'s end.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
 
-        await tester.tap(
-          inReviewCode(find.bySemanticsLabel('6 lines, reviewed')),
-        );
-        await letPageSettle(tester);
+          await tester.tap(inReviewCode(find.bySemanticsLabel('show diff')));
+          await letPageSettle(tester);
 
-        expect(codeShown(tester), pickerShown);
-        expect(lineOpacityOf(tester, pickFirst), ReviewLineRow.reviewedLight);
-      });
+          expect(codeShown(tester).take(6), [
+            ...pickerShown.take(2),
+            '12 −     return ModelList(models); hide diff',
+            ...pickerShown.skip(3).take(3),
+          ]);
+        },
+      );
     },
   );
 
   testWidgets(
     'Given the review given the window, nothing marked yet, and reduced motion, '
     "when the first change's box is clicked, "
-    'then the next frame shows it folded into its divider, and nothing moves.',
+    'then the next frame shows it accepted, its removed line gone, and nothing moves.',
     (tester) async {
       setReducedMotion(tester);
       await startWithReview(tester, ReviewPage.backend());
       await openReviewExpanded(tester);
 
-      await tester.tap(boxOn(pickFirst));
+      await tester.tap(boxOn(pickBox));
       await tester.pump();
       await tester.pump();
 
       expect(
-        (shown: codeShown(tester).first, moving: moving(tester)),
-        (shown: '6 lines, reviewed', moving: false),
+        (shown: codeShown(tester).take(5).join('\n'), moving: moving(tester)),
+        (shown: pickAccepted.join('\n'), moving: false),
       );
     },
   );

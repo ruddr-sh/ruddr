@@ -10,8 +10,7 @@ import '../support/review_fixtures.dart';
 import '../support/review_lists.dart';
 import '../support/reviews.dart';
 import '../support/system.dart';
-import 'review_code_test.dart'
-    show firstWrote, lensHeads, pickFirst, secondWrote;
+import 'review_code_test.dart' show firstWrote, lensHeads, pickBox, secondWrote;
 import 'review_generated_test.dart' show generatedHead;
 
 // The review's list as page 4 drew it (A135; review-speed/p1 (6)): its
@@ -46,7 +45,7 @@ void main() {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
 
-        await tester.tap(boxOn(pickFirst));
+        await tester.tap(boxOn(pickBox));
         await letPageSettle(tester);
 
         expect(progressShown(tester), (
@@ -63,7 +62,7 @@ void main() {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
 
-        await tester.tap(boxOn(pickFirst));
+        await tester.tap(boxOn(pickBox));
         await tester.pump();
         await tester.pump();
         await tester.pump(midMotion);
@@ -323,7 +322,7 @@ void main() {
       await startWithReview(tester, ReviewPage.backend());
       await openReviewExpanded(tester);
 
-      await tester.tap(boxOn(pickFirst));
+      await tester.tap(boxOn(pickBox));
       await tester.pump();
       await tester.pump();
 
@@ -360,7 +359,7 @@ void main() {
       );
       await openReviewExpanded(tester);
 
-      await tester.tap(boxOn(pickFirst));
+      await tester.tap(boxOn(pickBox));
       await letPageSettle(tester);
 
       expect(progressShown(tester), (

@@ -13,7 +13,7 @@ import '../support/system.dart' show setReducedMotion;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
-import 'review_code_test.dart' show pickFirst;
+import 'review_code_test.dart' show pickBox;
 import 'review_fold_test.dart' show theFold;
 import 'review_language_test.dart' show line42, openPicker;
 import 'review_notes_test.dart' show n1Card, noteBackend;
@@ -73,7 +73,7 @@ void main() {
     await startWithReview(tester, ReviewPage.backend());
     await openReviewExpanded(tester);
 
-    await tester.tap(boxOn(pickFirst));
+    await tester.tap(boxOn(pickBox));
     await tester.pump();
     final builds = await buildsOf<ReviewPane>(() => letPageSettle(tester));
 

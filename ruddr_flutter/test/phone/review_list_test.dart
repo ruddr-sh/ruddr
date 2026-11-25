@@ -7,7 +7,7 @@ import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart';
 import '../support/reviews.dart';
-import 'review_phone_test.dart' show line10, phoneBoxOn;
+import 'review_phone_test.dart' show line10, phoneBoxOn, removed12;
 
 // The review's list on the phone as page 4 drew it (A135): its progress,
 // a commit on two lines, History and All changes under Commits; and each
@@ -41,7 +41,7 @@ void main() {
         (tester) async {
           await openReviewOnPhone(tester, backend);
           await openOnPhone(tester, 'picker.dart');
-          await tester.tap(phoneBoxOn(line10.trimLeft()));
+          await tester.tap(phoneBoxOn(removed12.trimLeft()));
           await letPageSettle(tester);
 
           await tester.binding.handlePopRoute();

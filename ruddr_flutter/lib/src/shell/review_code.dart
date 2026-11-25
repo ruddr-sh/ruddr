@@ -40,6 +40,7 @@ import 'on_its_way.dart' show OnItsWayLine, ViewFailed, useOnItsWay;
 import 'review_state.dart';
 import 'window_keys.dart' show Keys;
 import '../widgets/primary_key.dart';
+import '../widgets/state_fade.dart';
 
 // A review's code, drawn natively (review.md, *Built in Ruddr*; round 2 of
 // design page 4's `.cd`): each line with its numbers and sign in the
@@ -239,18 +240,18 @@ double openedHeightIn(
   return reached.clamp(0, own);
 }
 
-/// A change you reviewed, folded into its divider (page 4's `.fold`, `4
-/// lines, reviewed`; rule 5): how many lines it holds, which a click opens.
+/// A change you reviewed that only removes lines, its removed lines folded
+/// into one row (round 4's *A check on each change*, as the first design's `.ln.gone`:
+/// `3 removed lines, reviewed`), its check in the boxes' column and show
+/// diff at its end, which opens them again; the lines around it stand.
 final class CodeReviewed extends CodeRow {
   const CodeReviewed(super.file, this.change);
 
   final ReviewChange change;
 
-  /// How many lines it folds.
-  int get lines => change.lines.length;
-
-  /// What names it among what the code opened.
-  String get key => reviewedKeyOf(change);
+  /// How many lines it removes, which it folds.
+  int get lines =>
+      change.lines.where((line) => line.kind == ReviewLineKind.removed).length;
 
   @override
   double get height => codeFoldHeight;
@@ -464,14 +465,24 @@ const peekRoom =
     _peekLinesFoot +
     _peekBottom;
 
-/// What names a reviewed [change] among what the code opened.
-String reviewedKeyOf(ReviewChange change) => 'reviewed:${change.id}';
-
-/// A line of a change, the change's first one carrying its box; a line a
-/// fold opened belongs to none. As its change, just reviewed, folds into
-/// its divider as [folding] goes (motion.md, *The review*), its first line
-/// grows to the divider's height as the divider fades in over it, and its
-/// others fold away under it, the code below gliding up. As its divider
+/// A line of a change, or one a fold opened, which belongs to none.
+///
+/// The line that carries its change's box, [first], is its first changed
+/// line (round 4's *A check on each change*); once its change is
+/// [accepted], marked with its diff folded away, its first added line,
+/// whose end says show diff. An accepted change keeps its added lines,
+/// faded on a band, and its removed lines fold away (A150). While its
+/// change is [marked], accepted or its diff shown again, the line of its
+/// check says show diff or hide diff at its end ([saysDiff]), taking the
+/// room it needs there as far as [endsRoom] stands: a row more where its
+/// text's last row hasn't that room ([CodeLayout.endsRowOf]), which comes
+/// and goes as its change's diff and mark move, never at once.
+///
+/// A removed line folds away in place as [folding] goes, from 0, open, to
+/// 1, gone, and opens back as it goes back (motion.md, *The review*), the
+/// code below gliding; one that only removes lines folds into its divider
+/// ([CodeReviewed]) over its first removed line, the [divider], which grows
+/// to the divider's height as the divider fades in over it. As a fold
 /// opens, it grows open with the lines around it, where [opens] places it.
 final class CodeLine extends CodeRow {
   const CodeLine(
@@ -479,15 +490,31 @@ final class CodeLine extends CodeRow {
     this.change,
     this.line, {
     required this.first,
+    this.marked = false,
+    this.accepted = false,
     this.folding,
+    this.divider = false,
     this.opens,
+    this.endsRoom,
   }) : assert(folding == null || opens == null);
 
   final ReviewChange? change;
   final ReviewLine line;
   final bool first;
+  final bool marked;
+  final bool accepted;
+
+  /// Whether its end says show diff or hide diff ([endsOf]): the line of a
+  /// marked change's check.
+  bool get saysDiff => first && marked;
   final Animation<double>? folding;
+  final bool divider;
   final CodeOpens? opens;
+
+  /// How far it takes show diff's or hide diff's room past its text, from
+  /// 0 to 1, on the lines of its change that can say them, its first added
+  /// line and its first changed line; none on any other.
+  final Animation<double>? endsRoom;
 
   /// How far it has folded.
   double get folded => folding?.value ?? 0;
@@ -501,17 +528,50 @@ final class CodeLine extends CodeRow {
       line: codeLineHeight,
       fold: codeFoldHeight,
     ),
-    null when first =>
+    null when divider =>
       codeLineHeight + (codeFoldHeight - codeLineHeight) * folded,
     null => codeLineHeight * (1 - folded),
   };
 
   @override
-  Iterable<Animation<double>> get motions => [?folding, ?opens?.growth];
+  Iterable<Animation<double>> get motions => [
+    ?folding,
+    ?opens?.growth,
+    if (endsRoom case final _EndsRoom room) room,
+  ];
 
   @override
   Object get id => ('line', file.path, change?.id, line.oldLine, line.newLine);
 }
+
+/// How far a change's line takes show diff's room, [shows], or hide diff's,
+/// [hides], or both on one line, as its change's diff folds away,
+/// [accepting], from 0, its diff shown, to 1, and its mark moves,
+/// [marking], from 0 to 1, marked: show diff's while it's accepted, hide
+/// diff's while it's marked with its diff shown again.
+class _EndsRoom extends CompoundAnimation<double> {
+  _EndsRoom(
+    Animation<double> accepting,
+    Animation<double> marking, {
+    required this.shows,
+    required this.hides,
+  }) : super(first: accepting, next: marking);
+
+  final bool shows;
+  final bool hides;
+
+  @override
+  double get value {
+    final accepted = first.value;
+    final shown = shows ? accepted : 0.0;
+    final hidden = hides ? next.value * (1 - accepted) : 0.0;
+    return (shown + hidden).clamp(0.0, 1.0);
+  }
+}
+
+/// A line's ends' room at rest: all of it, on the line of a marked change's
+/// check.
+const _endsRoomed = AlwaysStoppedAnimation<double>(1);
 
 /// The rows of [sections], each file's head first with [heads], as a lens
 /// over several files shows them, and a fold between two changes that have
@@ -522,8 +582,14 @@ final class CodeLine extends CodeRow {
 /// are read; its one change holds its hunks, with a fold where their
 /// numbers jump.
 ///
-/// A change of [marked] stands folded into its divider, unless [unfolded]
-/// names it; one [folding] holds folds into it, as its motion goes.
+/// A change of [marked] is accepted (round 4's *A check on each change*;
+/// A150): its added lines stay, its removed lines fold away, and one that
+/// only removes lines stands as one row ([CodeReviewed]), unless
+/// [unfolded] names it, by its id, which shows its diff again. While
+/// [folding] holds a change's motion, by its id, its removed lines stand,
+/// folding away or opening back as it goes; while [marking] holds how far
+/// its mark has gone, by its id ([markedOf]), the room show diff and hide
+/// diff take moves with it too ([CodeLine.endsRoom]).
 ///
 /// A fold whose lines [reading] names, by its key, says it reads them; one
 /// [failed] holds, why their reading failed.
@@ -533,6 +599,7 @@ List<CodeRow> codeRowsOf(
   Set<String> marked = const {},
   Set<String> unfolded = const {},
   Map<String, Animation<double>> folding = const {},
+  Map<String, Animation<double>> marking = const {},
   Map<String, List<String>> opened = const {},
   (String, Animation<double>)? growing,
   CodePeekDrawn? peek,
@@ -541,20 +608,19 @@ List<CodeRow> codeRowsOf(
 }) {
   final rows = <CodeRow>[];
   // [lines] of [file] growing open from their divider as [growth] goes,
-  // each a row, the first carrying [change]'s box.
+  // each a row.
   void opening(
     ReviewFile file,
     List<ReviewLine> lines,
-    Animation<double> growth, {
-    ReviewChange? change,
-  }) {
+    Animation<double> growth,
+  ) {
     for (final (at, line) in lines.indexed) {
       rows.add(
         CodeLine(
           file,
-          change,
+          null,
           line,
-          first: change != null && at == 0,
+          first: false,
           opens: (growth: growth, at: at, count: lines.length),
         ),
       );
@@ -581,12 +647,59 @@ List<CodeRow> codeRowsOf(
     }
   }
 
+  // [change]'s lines, [accepted] or not, its removed lines folding as
+  // [folding] goes, show diff's and hide diff's room as it and [marking]
+  // go.
   void linesOf(
     ReviewFile file,
     ReviewChange change, {
+    bool marked = false,
+    bool accepted = false,
     Animation<double>? folding,
+    Animation<double>? marking,
   }) {
     final lines = change.lines;
+    final adds = lines.any((line) => line.kind == ReviewLineKind.added);
+    // Show diff's line, its first added line, and hide diff's, its first
+    // changed line, each taking their room as far as the change stands.
+    final saysShow = lines.indexWhere(
+      (line) => line.kind == ReviewLineKind.added,
+    );
+    final saysHide = lines.indexWhere(
+      (line) => line.kind != ReviewLineKind.context,
+    );
+    Animation<double>? roomOf(int at) {
+      final shows = at == saysShow;
+      final hides = at == saysHide;
+      if (!shows && !hides) return null;
+      if (folding == null && marking == null) {
+        final roomed = (shows && accepted) || (hides && marked && !accepted);
+        return roomed ? _endsRoomed : null;
+      }
+      return _EndsRoom(
+        // At rest as their motion would, so that the room moves only as
+        // they do.
+        folding ??
+            (accepted ? kAlwaysCompleteAnimation : kAlwaysDismissedAnimation),
+        marking ??
+            (marked ? kAlwaysCompleteAnimation : kAlwaysDismissedAnimation),
+        shows: shows,
+        hides: hides,
+      );
+    }
+
+    // Its removed lines gone at rest once it's accepted; one that only
+    // removes lines in its divider, at its first.
+    final hides = accepted && folding == null;
+    var divided = false;
+    final box = switch (lines.indexWhere(
+      (line) => accepted && adds
+          ? line.kind == ReviewLineKind.added
+          : line.kind != ReviewLineKind.context,
+    )) {
+      -1 => 0,
+      final at => at,
+    };
     var run = 0;
     int? lastOld;
     int? lastNew;
@@ -611,9 +724,41 @@ List<CodeRow> codeRowsOf(
         }
         run = at;
       }
-      rows.add(CodeLine(file, change, line, first: at == 0, folding: folding));
       lastOld = line.oldLine ?? lastOld;
       lastNew = line.newLine ?? lastNew;
+      if (line.kind != ReviewLineKind.removed) {
+        rows.add(
+          CodeLine(
+            file,
+            change,
+            line,
+            first: at == box,
+            marked: marked,
+            accepted: accepted,
+            endsRoom: roomOf(at),
+          ),
+        );
+        continue;
+      }
+      if (hides) {
+        if (!adds && !divided) rows.add(CodeReviewed(file, change));
+        divided = true;
+        continue;
+      }
+      rows.add(
+        CodeLine(
+          file,
+          change,
+          line,
+          first: at == box,
+          marked: marked,
+          accepted: accepted,
+          folding: folding,
+          divider: !adds && folding != null && !divided,
+          endsRoom: roomOf(at),
+        ),
+      );
+      divided = true;
     }
   }
 
@@ -651,20 +796,14 @@ List<CodeRow> codeRowsOf(
           foldOf(fold);
         }
       }
-      final reviewed = marked.contains(change.id);
-      switch ((folding[change.id], growing)) {
-        // Opening from its divider, as a click on it does.
-        case (_, (final key, final growth))
-            when reviewed && key == reviewedKeyOf(change):
-          opening(file, change.lines, growth, change: change);
-        case _ when !reviewed || unfolded.contains(change.id):
-          linesOf(file, change);
-        // Just reviewed: its lines settle, then fold into its divider.
-        case (final folding?, _):
-          linesOf(file, change, folding: folding);
-        case _:
-          rows.add(CodeReviewed(file, change));
-      }
+      linesOf(
+        file,
+        change,
+        marked: marked.contains(change.id),
+        accepted: marked.contains(change.id) && !unfolded.contains(change.id),
+        folding: folding[change.id],
+        marking: marking[change.id],
+      );
       before = change;
     }
   }
@@ -983,8 +1122,9 @@ bool reachedIn(ReviewFile file, CodeLines lines) {
       lines.last <= high;
 }
 
-/// Whether [lines] fall in [row], a fold or a change folded into its
-/// divider, so that opening it shows them.
+/// Whether [lines] fall in [row], a fold, an accepted change whose removed
+/// lines folded away, on the line that carries its check, or one folded
+/// into its divider, so that opening it shows them.
 bool foldsIn(CodeRow row, CodeLines lines) {
   if (pathAt(row.file, lines.side) != lines.file) return false;
   switch (row) {
@@ -995,12 +1135,15 @@ bool foldsIn(CodeRow row, CodeLines lines) {
           ? (oldFrom, oldFrom + to - from)
           : (-1, -1);
       return lines.first <= high && lines.last >= low;
-    case CodeReviewed(:final change):
+    case CodeReviewed(:final change) ||
+        CodeLine(first: true, accepted: true, :final ReviewChange change):
       return change.lines.any(
-        (line) => switch (numberAt(line, lines.side)) {
-          final at? => at >= lines.first && at <= lines.last,
-          null => false,
-        },
+        (line) =>
+            line.kind == ReviewLineKind.removed &&
+            switch (numberAt(line, lines.side)) {
+              final at? => at >= lines.first && at <= lines.last,
+              null => false,
+            },
       );
     // Its lines unread, it folds every line of its file.
     case CodeFoldedFile(:final changes)
@@ -1024,8 +1167,12 @@ bool foldsIn(CodeRow row, CodeLines lines) {
 /// `.cd-b`): [layout]'s rows, each line's text in the code's font, its
 /// ground an added or a removed line's, and its gutter: its box on a
 /// change's first line, which [onMark] marks or takes back, its number and
-/// its sign. A change you marked fades, but for its box, as [lightOf] says;
-/// with [bright], a lens's, the lines of the other commits fade further.
+/// its sign. A change you marked is accepted (round 4's *A check on each
+/// change*; A150): its box a green check, its changed lines' text faded as
+/// [lightOf] says, its added lines on the band as [diffOf] says, and show
+/// diff at the end of its check's line, which [onDiff] tells, as hide diff
+/// once its diff shows again; with [bright], a lens's, the lines of the
+/// other commits fade further.
 /// The change in front of you, [front], has the accent's bar at its start.
 /// The lines of the thread whose card is focused or rested on are ringed,
 /// [ringed], and a click on them opens the card, [onRinged]; those a new
@@ -1061,7 +1208,9 @@ class ReviewCode extends StatefulWidget {
     required this.onNote,
     required this.onStand,
     required this.onOpen,
+    this.onDiff,
     this.lightOf,
+    this.diffOf,
     this.bright,
     this.front,
     this.ringed,
@@ -1092,6 +1241,15 @@ class ReviewCode extends StatefulWidget {
   /// How much of its light a change's lines keep, as its marks move; whole
   /// for none.
   final Animation<double>? Function(ReviewChange change)? lightOf;
+
+  /// How far a change's diff has folded away, as its mark or show diff
+  /// moves it ([codeRowsOf]'s `folding`): its added lines' look, from the
+  /// diff's, 0, to the band's, 1; none while it rests.
+  final Animation<double>? Function(ReviewChange change)? diffOf;
+
+  /// A click on show diff, at an accepted change's end, or hide diff: its
+  /// diff shown again, or folded away.
+  final void Function(ReviewChange change, bool shows)? onDiff;
 
   /// A click on a line of no change.
   final ValueChanged<CodeLine>? onLine;
@@ -1139,6 +1297,11 @@ class ReviewCode extends StatefulWidget {
     ReviewLineRow.reviewedLight,
   );
 
+  /// How an added line shows, at rest: as its diff's, or accepted, on the
+  /// band.
+  static const asDiff = AlwaysStoppedAnimation<double>(0);
+  static const asAccepted = AlwaysStoppedAnimation<double>(1);
+
   @override
   State<ReviewCode> createState() => _ReviewCodeState();
 }
@@ -1171,8 +1334,10 @@ class _ReviewCodeState extends State<ReviewCode> {
   final _list = ListController();
 
   /// The width of a column of the code's type, as last measured, at the
-  /// text's scale it was measured at.
+  /// text's scale it was measured at; and the room show diff takes, at the
+  /// scale and in the type it was measured in.
   (TextScaler, double)? _advanced;
+  (TextScaler, TextStyle, double)? _endsMeasured;
 
   @override
   void initState() {
@@ -1259,6 +1424,7 @@ class _ReviewCodeState extends State<ReviewCode> {
         style: codeMeasureStyle,
         scaler: scaler,
       ),
+      ends: _endsAt(scaler, DefaultTextStyle.of(context).style),
     );
   }
 
@@ -1269,6 +1435,21 @@ class _ReviewCodeState extends State<ReviewCode> {
     final advance = codeAdvanceOf(codeMeasureStyle, scaler);
     _advanced = (scaler, advance);
     return advance;
+  }
+
+  /// The room show diff takes past a line's text ([CodeDiffSwitch.roomIn]),
+  /// in a line's own pixels, measured once for each scale and type.
+  double _endsAt(TextScaler scaler, TextStyle around) {
+    if (_endsMeasured case (
+      final at,
+      final type,
+      final room,
+    ) when at == scaler && type == around) {
+      return room;
+    }
+    final room = CodeDiffSwitch.roomIn(around, scaler);
+    _endsMeasured = (scaler, around, room);
+    return room;
   }
 
   /// The rows changed: those built stay for what they draw, as many as
@@ -1356,7 +1537,7 @@ class _ReviewCodeState extends State<ReviewCode> {
     final layout = widget.layout;
     final index = layout.indexOf(row.id);
     if (index == null) return null;
-    final rows = layout.rowsOf(row.line);
+    final rows = layout.rowsAt(row);
     final within =
         ((at.dy + _scrolledDown - layout.offsetOf(index)) / codeLineHeight)
             .floor()
@@ -1386,7 +1567,7 @@ class _ReviewCodeState extends State<ReviewCode> {
   /// scrolled, on the row of its line it starts on.
   Rect _rectOf(int index, CodeToken name) {
     final row = widget.layout.rows[index] as CodeLine;
-    final rows = widget.layout.rowsOf(row.line);
+    final rows = widget.layout.rowsAt(row);
     final within = rows.rowOf(name.start);
     final (from, to) = rows.rangeOf(within, row.line.text);
     final painter = _painterOf(row.line.text.substring(from, to));
@@ -1578,20 +1759,27 @@ class _ReviewCodeState extends State<ReviewCode> {
   Widget _lineOf(CodeLine row, CodeLines? taken, Palette palette) {
     final change = row.change;
     final marked = change != null && widget.marked.contains(change.id);
+    final look = lookOf(
+      row,
+      marked: marked,
+      lightOf: widget.lightOf,
+      diffOf: widget.diffOf,
+    );
+    final ends = endsOf(row, onDiff: widget.onDiff);
     Widget drawn(TextSpan span) => CodeRealSize(
       child: ReviewLineRow(
         row: row,
         marked: marked,
-        light: change == null
-            ? ReviewCode.lit
-            : widget.lightOf?.call(change) ??
-                  (marked ? ReviewCode.dimmed : ReviewCode.lit),
+        light: look.light,
+        accepted: look.accepted,
+        check: look.check,
+        ends: ends,
         faded: fadedIn(widget.bright, row),
         front: change != null && widget.front == change.id,
         ringed: isIn(row, widget.ringed),
         taken: isIn(row, taken),
         span: span,
-        rows: widget.layout.rowsOf(row.line),
+        rows: widget.layout.rowsAt(row),
         sideways: widget.wraps ? null : _sideways,
         onMark: (marked) {
           if (change != null) widget.onMark(change, marked);
@@ -1622,8 +1810,12 @@ class _ReviewCodeState extends State<ReviewCode> {
           row.line,
           row.first,
           row.folding,
+          row.divider,
+          row.marked,
+          row.accepted,
           marked,
           change == null ? null : widget.lightOf?.call(change),
+          change == null ? null : widget.diffOf?.call(change),
           fadedIn(widget.bright, row),
           change != null && widget.front == change.id,
           isIn(row, widget.ringed),
@@ -1631,8 +1823,7 @@ class _ReviewCodeState extends State<ReviewCode> {
           _tokensOf(row),
           widget.popups.linksOn(row.id) ? Object() : null,
           palette,
-          change == null ? null : widget.language.symbolOf(row.file, change),
-          widget.layout.rowsOf(row.line),
+          widget.layout.rowsAt(row),
           widget.wraps,
           pulseOf(widget.pulse, row),
         );
@@ -1835,10 +2026,10 @@ class _ReviewCodeState extends State<ReviewCode> {
           ),
         ),
         final CodeReviewed reviewed => CodeRealSize(
-          child: ReviewFoldRow(
+          child: ReviewRemovedRow(
             reviewed,
-            symbol: widget.language.symbolOf(reviewed.file, reviewed.change),
-            onOpen: () => widget.onOpen(reviewed),
+            onMark: (marks) => widget.onMark(reviewed.change, marks),
+            onDiff: () => widget.onOpen(reviewed),
           ),
         ),
         final CodeFoldedFile folded => CodeRealSize(
@@ -1849,9 +2040,9 @@ class _ReviewCodeState extends State<ReviewCode> {
           ),
         ),
         // A line stands in one way, folding, opening or not, so that what
-        // it draws keeps its own fades as its change folds into its divider
-        // and stays built as its divider opens: cut to its height, the
-        // divider fading in over its first line.
+        // it draws keeps its own fades as it folds away or into its divider
+        // and stays built as a fold opens: cut to its height, the divider
+        // fading in over the line it folds into.
         final CodeLine row => Stack(
           clipBehavior: Clip.hardEdge,
           children: [
@@ -1871,19 +2062,23 @@ class _ReviewCodeState extends State<ReviewCode> {
                   child: _lineOf(row, taken, palette),
                 ),
               ),
-            if (row case CodeLine(first: true, :final folding?, :final change?))
+            if (row case CodeLine(
+              divider: true,
+              :final folding?,
+              :final change?,
+            ))
               Positioned(
                 left: 0,
                 right: 0,
                 top: 0,
                 height: codeFoldHeight,
-                child: FadeTransition(
-                  opacity: folding,
+                child: _DividerOver(
+                  folding: folding,
                   child: CodeRealSize(
-                    child: ReviewFoldRow(
+                    child: ReviewRemovedRow(
                       CodeReviewed(row.file, change),
-                      symbol: widget.language.symbolOf(row.file, change),
-                      onOpen: () {},
+                      onMark: (_) {},
+                      onDiff: () {},
                     ),
                   ),
                 ),
@@ -1971,11 +2166,10 @@ class CodeSymbol extends StatelessWidget {
 /// How many changes [count] is, as `3 changes`.
 String changesLabel(int count) => '$count ${count == 1 ? 'change' : 'changes'}';
 
-/// The lines between two changes, folded (`.fold`), a change you
-/// reviewed, folded into its divider (page 4's `4 lines, reviewed`), or a
-/// folded file's (S160, S202): its chevron and how many, on the surface; a
-/// click opens it, [onOpen]. A change too long to show whole says so, and
-/// with [box], has its box in the boxes' column, which marks it.
+/// The lines between two changes, folded (`.fold`), or a folded file's
+/// (S160, S202): its chevron and how many, on the surface; a click opens
+/// it, [onOpen]. A change too long to show whole says so, and with [box],
+/// has its box in the boxes' column, which marks it.
 class ReviewFoldRow extends StatelessWidget {
   const ReviewFoldRow(
     this.fold, {
@@ -1985,26 +2179,23 @@ class ReviewFoldRow extends StatelessWidget {
     this.box,
   });
 
-  /// A [CodeFold], a [CodeReviewed] or a [CodeFoldedFile].
+  /// A [CodeFold] or a [CodeFoldedFile].
   final CodeRow fold;
   final VoidCallback onOpen;
 
   /// Its change's box, marked or not, and what a click on it marks.
   final ({bool marked, ValueChanged<bool> onMark})? box;
 
-  /// The symbol of its change, a reviewed change's own, before its count,
-  /// as page 4 draws it, or the change after a fold's, after its count
-  /// (A102); none until its language read it.
+  /// The symbol of the change after a fold, after its count (A102); none
+  /// until its language read it.
   final String? symbol;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final (count, reviewed) = switch (fold) {
-      CodeFold(:final lines) => (lines, false),
-      CodeReviewed(:final lines) => (lines, true),
-      CodeFoldedFile(:final lines) => (lines, false),
-      _ => (0, false),
+    final count = switch (fold) {
+      CodeFold(:final lines) || CodeFoldedFile(:final lines) => lines,
+      _ => 0,
     };
     final words = switch (fold) {
       CodeFoldedFile(:final file, :final added, :final removed)
@@ -2019,7 +2210,6 @@ class ReviewFoldRow extends StatelessWidget {
         ].join(', '),
       _ => [
         '$count ${_linesWord(count)}',
-        if (reviewed) 'reviewed',
         if (fold is CodeFoldedFile) 'generated',
       ].join(', '),
     };
@@ -2040,7 +2230,6 @@ class ReviewFoldRow extends StatelessWidget {
       button: true,
       label: switch (symbol) {
         null => words,
-        _ when reviewed => '$symbol, $words',
         _ => '$words, $symbol',
       },
       excludeSemantics: true,
@@ -2063,8 +2252,6 @@ class ReviewFoldRow extends StatelessWidget {
               spacing: 8,
               children: [
                 Glyph(Glyphs.chevronRight, size: 12, color: palette.ink4),
-                if (reviewed && symbol != null)
-                  Flexible(child: CodeSymbol(symbol)),
                 // Cut where a narrow pane ends, as a change too long to
                 // show whole says so at length.
                 Flexible(
@@ -2079,8 +2266,7 @@ class ReviewFoldRow extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (!reviewed && symbol != null)
-                  Flexible(child: CodeSymbol(symbol)),
+                if (symbol != null) Flexible(child: CodeSymbol(symbol)),
               ],
             ),
           ),
@@ -2103,6 +2289,79 @@ class ReviewFoldRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A change you reviewed that only removes lines, as one row
+/// ([CodeReviewed]; the first design's `.ln.gone`, round 4's *A check on each
+/// change*): its green check in the boxes' column, which [onMark] takes
+/// back, then how many lines it removes, `3 removed lines, reviewed`, where
+/// a line's text starts, and show diff after them, which [onDiff] tells; on
+/// the band of an accepted change, in its device's [gutter].
+class ReviewRemovedRow extends StatelessWidget {
+  const ReviewRemovedRow(
+    this.reviewed, {
+    super.key,
+    required this.onMark,
+    required this.onDiff,
+    this.gutter = CodeGutter.desktop,
+  });
+
+  final CodeReviewed reviewed;
+  final ValueChanged<bool> onMark;
+  final VoidCallback onDiff;
+  final CodeGutter gutter;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final lines = reviewed.lines;
+    return ColoredBox(
+      color: acceptedBand(palette),
+      child: Row(
+        children: [
+          SizedBox(width: gutter.boxFrom),
+          SizedBox(
+            width: gutter.box,
+            child: Center(child: _MarkBox(marked: true, onMark: onMark)),
+          ),
+          SizedBox(width: gutter.number + gutter.sign),
+          Flexible(
+            child: Text.rich(
+              withEnds(
+                TextSpan(
+                  text:
+                      '${withThousands(lines)} removed '
+                      '${_linesWord(lines)}, reviewed',
+                ),
+                [CodeDiffSwitch(shows: true, onTap: onDiff)],
+              ),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.clip,
+              style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A [CodeReviewed]'s row fading in over the line a change folds into as
+/// it folds into it, and out as it opens from it, as [folding] goes: drawn
+/// alone, taking no click.
+class _DividerOver extends StatelessWidget {
+  const _DividerOver({required this.folding, required this.child});
+
+  final Animation<double> folding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: ExcludeSemantics(
+      child: FadeTransition(opacity: folding, child: child),
+    ),
+  );
 }
 
 /// How many [count] lines is, as a fold says them: `line` or `lines`.
@@ -2195,6 +2454,9 @@ class ReviewLineRow extends StatelessWidget {
     required this.span,
     required this.onMark,
     required this.onTap,
+    this.accepted = ReviewCode.asDiff,
+    this.check,
+    this.ends = const [],
     this.rows = const CodeRows([], width: 0),
     this.sideways,
   });
@@ -2209,6 +2471,18 @@ class ReviewLineRow extends StatelessWidget {
   final ValueChanged<bool> onMark;
   final VoidCallback onTap;
 
+  /// How far it shows as accepted, an added line's: on the band, with no
+  /// sign (A150).
+  final Animation<double> accepted;
+
+  /// How far its box, on its change's first line, stands checked as its
+  /// mark moves ([lookOf]); as [marked] says for none.
+  final Animation<double>? check;
+
+  /// What stands at its text's end, as show diff on its change's check's
+  /// line ([withEnds]).
+  final List<Widget> ends;
+
   /// Its text as drawn, its tokens in their colours (A102), and the names
   /// of it Ctrl+hover shows as links (A129).
   final InlineSpan span;
@@ -2218,8 +2492,11 @@ class ReviewLineRow extends StatelessWidget {
   final CodeRows rows;
   final ScrollController? sideways;
 
-  /// How much of their light a reviewed change's lines keep (`.cl.done`).
-  static const reviewedLight = .45;
+  /// How much of its light a reviewed change's changed lines keep in their
+  /// text, accepted or with their diff shown again (round 4's `.cl.acc` and
+  /// `.cl.rv`), and how much of its ground a shown diff keeps (`.cl.rv`).
+  static const reviewedLight = .5;
+  static const reviewedGround = .45;
 
   /// The sign of a line of [kind] in the gutter, as drawn.
   static String signOf(ReviewLineKind kind) => switch (kind) {
@@ -2237,12 +2514,10 @@ class ReviewLineRow extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: LinePaint(
-        ground: switch (line.kind) {
-          _ when taken => palette.accentSoft,
-          ReviewLineKind.added => addedGround(palette),
-          ReviewLineKind.removed => removedGround(palette),
-          ReviewLineKind.context => null,
-        },
+        ground: lineGroundOf(line, palette, taken: taken),
+        fadesGround: !taken,
+        band: bandOf(line, palette, taken: taken),
+        accepted: accepted,
         number: TextSpan(
           text: '${line.number ?? ''}',
           style: TextStyle(
@@ -2284,11 +2559,15 @@ class ReviewLineRow extends StatelessWidget {
             CodeAcross(
               controller: sideways,
               factor: 1 / codeScale,
-              child: Text.rich(span, maxLines: 1, softWrap: false),
+              child: Text.rich(
+                withEnds(span, ends),
+                maxLines: 1,
+                softWrap: false,
+              ),
             )
           else if (rows.count == 1)
             Text.rich(
-              span,
+              withEnds(span, ends),
               maxLines: 1,
               softWrap: false,
               overflow: TextOverflow.clip,
@@ -2296,13 +2575,98 @@ class ReviewLineRow extends StatelessWidget {
           else
             for (var at = 0; at < rows.count; at++)
               Text.rich(
-                codeSliceOf(span, rows.rangeOf(at, row.line.text)),
+                switch (codeSliceOf(span, rows.rangeOf(at, row.line.text))) {
+                  final slice when at == rows.count - 1 => withEnds(
+                    slice,
+                    ends,
+                  ),
+                  final slice => slice,
+                },
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.clip,
               ),
-          if (row.first) _MarkBox(marked: marked, onMark: onMark),
+          if (row.first) _MarkBox(marked: marked, fill: check, onMark: onMark),
         ],
+      ),
+    );
+  }
+}
+
+/// [span] with [ends] after it, each where its text ends, in the middle of
+/// its line (round 4's `.tx .sd`); [span] itself for none.
+InlineSpan withEnds(InlineSpan span, List<Widget> ends) => ends.isEmpty
+    ? span
+    : TextSpan(
+        children: [
+          span,
+          for (final end in ends)
+            WidgetSpan(alignment: PlaceholderAlignment.middle, child: end),
+        ],
+      );
+
+/// Show diff at the end of an accepted change's check's line (round 4's
+/// `.tx .sd`, the first design's `show diff`), or hide diff once its diff shows
+/// again: in the app's type, small, in the third ink, past the text; a
+/// click shows its diff, or folds it away again, [onTap].
+class CodeDiffSwitch extends StatelessWidget {
+  const CodeDiffSwitch({super.key, required this.shows, required this.onTap});
+
+  /// Whether a click shows its diff, as show diff; else hide diff.
+  final bool shows;
+  final VoidCallback onTap;
+
+  /// How far past the text it stands.
+  static const gap = 18.0;
+
+  /// What it says, and in what type.
+  static const _words = ['show diff', 'hide diff'];
+  static const _style = TextStyle(
+    fontFamily: Fonts.ui,
+    fontSize: FontSizes.xs,
+    height: 1,
+  );
+
+  /// How much room it takes past a line's text, saying the longer of its
+  /// words in [around], its line's type, at [scaler]: what its pane's
+  /// lines scroll sideways to take in, as the widest's text does.
+  static double roomIn(TextStyle around, TextScaler scaler) {
+    var widest = 0.0;
+    for (final words in _words) {
+      final painter = TextPainter(
+        text: TextSpan(text: words, style: around.merge(_style)),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      widest = math.max(widest, painter.width);
+      painter.dispose();
+    }
+    return gap + widest;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final words = shows ? _words.first : _words.last;
+    return Padding(
+      padding: const EdgeInsets.only(left: gap),
+      child: Semantics(
+        container: true,
+        button: true,
+        label: words,
+        excludeSemantics: true,
+        onTap: onTap,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: Text(
+              words,
+              style: _style.copyWith(color: Palette.of(context).ink3),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -2324,6 +2688,9 @@ class LinePaint extends MultiChildRenderObjectWidget {
     required this.light,
     required this.faded,
     required super.children,
+    this.fadesGround = false,
+    this.band,
+    this.accepted = ReviewCode.asDiff,
     this.texts = 1,
     this.hang = 0,
     this.lead = 0,
@@ -2340,6 +2707,16 @@ class LinePaint extends MultiChildRenderObjectWidget {
   final Color? front;
   final Animation<double> light;
   final bool faded;
+
+  /// Whether its [ground] is its diff's, which fades with its text as its
+  /// change is marked ([reviewedGroundOf]), a note's lines' never.
+  final bool fadesGround;
+
+  /// The band it takes as its change is accepted, as far as [accepted]
+  /// goes, its sign fading out as it does; none for a line that never
+  /// does (A150).
+  final Color? band;
+  final Animation<double> accepted;
 
   /// How many of its [children] are its text's rows, each a row of it as
   /// its pane wraps it, those after the first [hang] in.
@@ -2368,6 +2745,9 @@ class LinePaint extends MultiChildRenderObjectWidget {
     front: front,
     light: light,
     faded: faded,
+    fadesGround: fadesGround,
+    band: band,
+    accepted: accepted,
     texts: texts,
     hang: hang,
     lead: lead,
@@ -2391,7 +2771,10 @@ class LinePaint extends MultiChildRenderObjectWidget {
         ..edge = edge
         ..front = front
         ..light = light
-        ..faded = faded;
+        ..faded = faded
+        ..fadesGround = fadesGround
+        ..band = band
+        ..accepted = accepted;
 }
 
 class _LineSlot extends ContainerBoxParentData<RenderBox> {}
@@ -2452,7 +2835,9 @@ class CodeGutter {
 /// its sign, which it paints itself, on its first row, and its change's
 /// box, its last child; its text, its first children, one for each row it
 /// wraps into, those after the first under its indent, each cut at its
-/// end; and the bar of the change in front of you. Its number, sign and text take [light], followed as it
+/// end; and the bar of the change in front of you. Its text takes [light],
+/// its diff's ground fading with it, and its ground goes to its band as
+/// far as [accepted] goes, its sign fading out (A150), each followed as it
 /// moves with no layout; a lens's other lines fade whole ([faded]).
 class RenderCodeLine extends RenderBox
     with
@@ -2468,6 +2853,9 @@ class RenderCodeLine extends RenderBox
     required this._front,
     required this._light,
     required this._faded,
+    this._fadesGround = false,
+    this._band,
+    this._accepted = ReviewCode.asDiff,
     this._texts = 1,
     this._hang = 0,
     this._lead = 0,
@@ -2495,20 +2883,84 @@ class RenderCodeLine extends RenderBox
   TextSpan _numberSpan;
   TextSpan _signSpan;
 
-  /// Its number and its sign, as drawn.
+  /// Its number and its sign, as drawn: none once it shows accepted.
   String get numberShown => _numberSpan.toPlainText();
-  String get signShown => _signSpan.toPlainText();
+  String get signShown => _accepted.value >= 1 ? '' : _signSpan.toPlainText();
 
-  /// How much of its light its number, sign and text keep now, and whether
-  /// it fades whole.
+  /// How much of its light its text keeps now, and whether it fades whole.
   double get light => _light.value;
   bool get faded => _faded;
+
+  /// Its ground as drawn now; none for none.
+  Color? get groundShown => _groundAt(_light.value, _accepted.value);
 
   Color? _ground;
   set ground(Color? value) {
     if (value == _ground) return;
     _ground = value;
     markNeedsPaint();
+  }
+
+  bool _fadesGround;
+  set fadesGround(bool value) {
+    if (value == _fadesGround) return;
+    _fadesGround = value;
+    markNeedsPaint();
+  }
+
+  Color? _band;
+  set band(Color? value) {
+    if (value == _band) return;
+    _band = value;
+    markNeedsPaint();
+  }
+
+  Animation<double> _accepted;
+  set accepted(Animation<double> value) {
+    if (identical(value, _accepted)) return;
+    if (attached) {
+      _accepted.removeListener(_moved);
+      value.addListener(_moved);
+    }
+    _accepted = value;
+    _moved();
+  }
+
+  /// Whether it paints a layer of its own now: while it fades whole, while
+  /// its text keeps less than all its light, or while its sign fades out.
+  /// It asks for compositing then, as an opacity does, so that what draws
+  /// it at the code's real size ([CodeRealSize]) takes its layer in.
+  bool get _layered {
+    final accepted = _accepted.value;
+    return _faded || _light.value < 1 || (accepted > 0 && accepted < 1);
+  }
+
+  late bool _wasLayered = _layered;
+
+  @override
+  bool get alwaysNeedsCompositing => _layered;
+
+  /// Its fades moved: drawn again, and composited once it comes to paint a
+  /// layer, or no longer does.
+  void _moved() {
+    final layered = _layered;
+    if (layered != _wasLayered) {
+      _wasLayered = layered;
+      markNeedsCompositingBitsUpdate();
+    }
+    markNeedsPaint();
+  }
+
+  /// Its ground with its text's [light], its diff's fading with it, gone
+  /// to its band as far as [accepted].
+  Color? _groundAt(double light, double accepted) {
+    var ground = _ground;
+    if (ground != null && _fadesGround) {
+      ground = ground.withValues(alpha: ground.a * reviewedGroundOf(light));
+    }
+    final band = _band;
+    if (band == null || accepted <= 0) return ground;
+    return Color.lerp(ground ?? band.withValues(alpha: 0), band, accepted);
   }
 
   set number(TextSpan value) {
@@ -2559,18 +3011,18 @@ class RenderCodeLine extends RenderBox
   set light(Animation<double> value) {
     if (identical(value, _light)) return;
     if (attached) {
-      _light.removeListener(markNeedsPaint);
-      value.addListener(markNeedsPaint);
+      _light.removeListener(_moved);
+      value.addListener(_moved);
     }
     _light = value;
-    markNeedsPaint();
+    _moved();
   }
 
   bool _faded;
   set faded(bool value) {
     if (value == _faded) return;
     _faded = value;
-    markNeedsPaint();
+    _moved();
   }
 
   /// How many of its children are its text's rows; how far in those after
@@ -2636,12 +3088,14 @@ class RenderCodeLine extends RenderBox
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _light.addListener(markNeedsPaint);
+    _light.addListener(_moved);
+    _accepted.addListener(_moved);
   }
 
   @override
   void detach() {
-    _light.removeListener(markNeedsPaint);
+    _light.removeListener(_moved);
+    _accepted.removeListener(_moved);
     super.detach();
   }
 
@@ -2687,6 +3141,7 @@ class RenderCodeLine extends RenderBox
 
   final _fadedLayer = LayerHandle<OpacityLayer>();
   final _lightLayer = LayerHandle<OpacityLayer>();
+  final _signLayer = LayerHandle<OpacityLayer>();
 
   @override
   void paint(PaintingContext context, Offset offset) {
@@ -2705,18 +3160,34 @@ class RenderCodeLine extends RenderBox
   }
 
   void _paintLine(PaintingContext context, Offset offset) {
-    if (_ground case final ground?) {
+    final light = _light.value;
+    final accepted = _accepted.value;
+    if (_groundAt(light, accepted) case final ground?) {
       context.canvas.drawRect(offset & size, Paint()..color = ground);
     }
-    final light = _light.value;
+    _paintGutter(context, offset);
+    // Its sign, fading out as it shows accepted.
+    if (accepted <= 0) {
+      _signLayer.layer = null;
+      _paintSign(context, offset);
+    } else if (accepted < 1) {
+      _signLayer.layer = context.pushOpacity(
+        offset,
+        ((1 - accepted) * 255).round(),
+        _paintSign,
+        oldLayer: _signLayer.layer,
+      );
+    } else {
+      _signLayer.layer = null;
+    }
     if (light >= 1) {
       _lightLayer.layer = null;
-      _paintLit(context, offset);
+      _paintText(context, offset);
     } else if (light > 0) {
       _lightLayer.layer = context.pushOpacity(
         offset,
         (light * 255).round(),
-        _paintLit,
+        _paintText,
         oldLayer: _lightLayer.layer,
       );
     } else {
@@ -2746,8 +3217,8 @@ class RenderCodeLine extends RenderBox
     }
   }
 
-  /// Its number, its sign and its text, which its light fades.
-  void _paintLit(PaintingContext context, Offset offset) {
+  /// Its ring and its number.
+  void _paintGutter(PaintingContext context, Offset offset) {
     final canvas = context.canvas;
     final gutter = _gutter;
     final numbers = gutter.boxFrom + gutter.box;
@@ -2770,10 +3241,23 @@ class RenderCodeLine extends RenderBox
             (gutter.row - _number.height) / 2,
           ),
     );
+  }
+
+  /// Its sign, which showing accepted fades.
+  void _paintSign(PaintingContext context, Offset offset) {
+    final gutter = _gutter;
     _sign.paint(
-      canvas,
-      offset + Offset(numbers + gutter.number, (gutter.row - _sign.height) / 2),
+      context.canvas,
+      offset +
+          Offset(
+            gutter.boxFrom + gutter.box + gutter.number,
+            (gutter.row - _sign.height) / 2,
+          ),
     );
+  }
+
+  /// Its text, which its light fades.
+  void _paintText(PaintingContext context, Offset offset) {
     for (final text in _rows) {
       context.paintChild(text, offset + (text.parentData! as _LineSlot).offset);
     }
@@ -2791,6 +3275,7 @@ class RenderCodeLine extends RenderBox
   void dispose() {
     _fadedLayer.layer = null;
     _lightLayer.layer = null;
+    _signLayer.layer = null;
     _number.dispose();
     _sign.dispose();
     super.dispose();
@@ -3639,6 +4124,106 @@ Animation<double>? pulseOf(CodePulse? pulse, CodeLine row) =>
 Color addedGround(Palette palette) => palette.positive.withValues(alpha: .11);
 Color removedGround(Palette palette) => palette.negative.withValues(alpha: .08);
 
+/// [line]'s ground on either device: an added or a removed line's, the
+/// accent's soft ground on the lines a new note [taken] takes, none around
+/// a change.
+Color? lineGroundOf(ReviewLine line, Palette palette, {required bool taken}) =>
+    switch (line.kind) {
+      _ when taken => palette.accentSoft,
+      ReviewLineKind.added => addedGround(palette),
+      ReviewLineKind.removed => removedGround(palette),
+      ReviewLineKind.context => null,
+    };
+
+/// The band an accepted change's added [line] takes (round 4's `.cl.acc`,
+/// the owner's n53): a soft neutral ground where it changed, the ink's,
+/// faint; none for another line, or one a new note [taken] takes.
+Color? bandOf(ReviewLine line, Palette palette, {required bool taken}) =>
+    line.kind == ReviewLineKind.added && !taken ? acceptedBand(palette) : null;
+
+/// An accepted change's band (round 4's `.cl.acc`, n53).
+Color acceptedBand(Palette palette) => palette.ink.withValues(alpha: .045);
+
+/// How far a changed line stands marked as its text keeps [light]: none
+/// while lit, and whole once at [ReviewLineRow.reviewedLight].
+double markedAt(double light) =>
+    ((1 - light) / (1 - ReviewLineRow.reviewedLight)).clamp(0.0, 1.0);
+
+/// How much of its ground a changed line's diff keeps as its text keeps
+/// [light]: whole while lit, and [ReviewLineRow.reviewedGround] once its
+/// change is marked, its text at [ReviewLineRow.reviewedLight], moving
+/// with it (round 4's `.cl.rv`).
+double reviewedGroundOf(double light) {
+  final marked = markedAt(light);
+  return ReviewLineRow.reviewedGround * marked + (1 - marked);
+}
+
+/// A change's check as far as its lines' light has gone ([markedAt]).
+class _CheckFill extends Animatable<double> {
+  const _CheckFill();
+
+  @override
+  double transform(double t) => markedAt(t);
+}
+
+/// How far a change stands marked as its lines' [light] moves, from 0 to
+/// 1 ([markedAt]): its check's fill, and the room its show diff takes.
+Animation<double> markedOf(Animation<double> light) =>
+    light.drive(const _CheckFill());
+
+/// How [row]'s line is drawn as its change's mark stands, on either device
+/// (round 4's *A check on each change*; A150): how much light its text
+/// keeps, a changed line's alone fading once marked, as [lightOf] moves
+/// it; how far an added line shows as accepted, on the band with no sign,
+/// as [diffOf] moves it, else as its change rests; and how far its box
+/// stands checked, its check filling as the light goes (motion.md, *The
+/// review*: a reviewed change's check fills), on the code's one clock, so
+/// that a check that comes to another line as its mark moves it there
+/// fills there too.
+({Animation<double> light, Animation<double> accepted, Animation<double> check})
+lookOf(
+  CodeLine row, {
+  required bool marked,
+  Animation<double>? Function(ReviewChange change)? lightOf,
+  Animation<double>? Function(ReviewChange change)? diffOf,
+}) {
+  final change = row.change;
+  final kind = row.line.kind;
+  final moving = change == null ? null : lightOf?.call(change);
+  final check = switch (moving) {
+    final light? => markedOf(light),
+    null => marked ? kAlwaysCompleteAnimation : kAlwaysDismissedAnimation,
+  };
+  if (change == null || kind == ReviewLineKind.context) {
+    return (light: ReviewCode.lit, accepted: ReviewCode.asDiff, check: check);
+  }
+  return (
+    light: moving ?? (marked ? ReviewCode.dimmed : ReviewCode.lit),
+    accepted: kind != ReviewLineKind.added
+        ? ReviewCode.asDiff
+        : diffOf?.call(change) ??
+              (row.accepted ? ReviewCode.asAccepted : ReviewCode.asDiff),
+    check: check,
+  );
+}
+
+/// What stands at the end of [row]'s line as its change's mark stands: on
+/// the line of a marked change's check ([CodeLine.saysDiff]), show diff
+/// while it's accepted, else hide diff, which [onDiff] tells; none
+/// elsewhere.
+List<Widget> endsOf(
+  CodeLine row, {
+  void Function(ReviewChange change, bool shows)? onDiff,
+}) => switch ((row.change, onDiff)) {
+  (final change?, final onDiff?) when row.saysDiff => [
+    CodeDiffSwitch(
+      shows: row.accepted,
+      onTap: () => onDiff(change, row.accepted),
+    ),
+  ],
+  _ => const [],
+};
+
 /// The ground of the words an added line changes and a removed one's, over
 /// its own (page 4's `--add-hi` and `--del-hi`; A136): the same colours,
 /// stronger; none on a line around a change.
@@ -3649,20 +4234,72 @@ Color? wordsGroundOf(ReviewLine line, Palette palette) => switch (line.kind) {
 };
 
 /// The words [row]'s line changes ([changedWordsOf]); none for a line no
-/// change holds, or one around its change.
+/// change holds, one around its change, or one of an accepted change,
+/// whose diff folded away (A150).
 List<WordRange> wordsChangedOn(CodeLine row) => switch (row.change) {
+  _ when row.accepted => const [],
   final change? => changedWordsOf(change)[row.line] ?? const [],
   null => const [],
 };
 
-/// A change's box (`.cbox`): the decision's checkbox, filled with the
-/// positive's colour once marked; a click marks it or takes the mark back.
-/// On the phone, it takes a finger's touch around it (A103).
+/// The green check that takes [before]'s place once [checked] (round 4: a
+/// reviewed file's in the list, an accepted change's in the code, `.hk.on`),
+/// one fading out as the other fades in, and back as it's taken back; or,
+/// given [fill], as far as it goes, as a change's check fills with its
+/// mark on the code's clock ([lookOf]).
+class ReviewCheck extends StatelessWidget {
+  const ReviewCheck({
+    super.key,
+    required this.checked,
+    required this.before,
+    required this.size,
+    this.fill,
+  });
+
+  final bool checked;
+  final Widget before;
+  final Animation<double>? fill;
+
+  /// How big its check is.
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    Widget at(double t) => Stack(
+      alignment: Alignment.center,
+      children: [
+        if (t < 1) Opacity(opacity: 1 - t, child: before),
+        if (t > 0)
+          Opacity(
+            opacity: t,
+            child: Glyph(Glyphs.check, size: size, color: palette.positive),
+          ),
+      ],
+    );
+    return switch (fill) {
+      final fill? => AnimatedBuilder(
+        animation: fill,
+        builder: (context, _) => at(fill.value),
+      ),
+      null => StateFade(on: checked, builder: (context, t, _) => at(t)),
+    };
+  }
+}
+
+/// A change's box (`.cbox`, round 4's `.hk`): the decision's checkbox, its
+/// place taken by the green check once marked ([ReviewCheck]); a click
+/// marks it or takes the mark back. On the phone, it takes a finger's touch
+/// around it (A103).
 class _MarkBox extends StatelessWidget {
-  const _MarkBox({required this.marked, required this.onMark});
+  const _MarkBox({required this.marked, required this.onMark, this.fill});
 
   final bool marked;
   final ValueChanged<bool> onMark;
+
+  /// How far it stands checked as its change's mark moves ([lookOf]); as
+  /// [marked] says, fading as it turns, for none.
+  final Animation<double>? fill;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -3678,10 +4315,18 @@ class _MarkBox extends StatelessWidget {
           onTap: () => onMark(!marked),
           child: SizedBox.square(
             dimension: 13,
-            child: ChoiceMark(
-              several: true,
-              picked: marked,
-              color: Palette.of(context).positive,
+            child: ReviewCheck(
+              checked: marked,
+              fill: fill,
+              size: 12,
+              before: SizedBox.square(
+                dimension: 13,
+                child: ChoiceMark(
+                  several: true,
+                  picked: false,
+                  color: Palette.of(context).positive,
+                ),
+              ),
             ),
           ),
         ),
@@ -3718,11 +4363,13 @@ class ReviewPhoneCode extends StatefulWidget {
     required this.onNote,
     required this.onThread,
     required this.onOpen,
+    this.onDiff,
     this.bright,
     this.taken,
     this.list,
     this.onShown,
     this.lightOf,
+    this.diffOf,
     this.language = CodeLanguage.none,
     this.wraps = true,
     this.across,
@@ -3749,6 +4396,12 @@ class ReviewPhoneCode extends StatefulWidget {
   /// How much of its light a change's lines keep, as its marks move, as
   /// the desktop's ([ReviewCode.lightOf]); whole for none.
   final Animation<double>? Function(ReviewChange change)? lightOf;
+
+  /// How far a change's diff has folded away as it moves, and a tap on
+  /// show diff or hide diff, as the desktop's ([ReviewCode.diffOf],
+  /// [ReviewCode.onDiff]).
+  final Animation<double>? Function(ReviewChange change)? diffOf;
+  final void Function(ReviewChange change, bool shows)? onDiff;
 
   /// Each row's file's path as the row is built, shown (S161): a review
   /// asks its code then, as the server reads it only for files shown.
@@ -3802,7 +4455,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
 
   /// A column of its type and its file's head's height, as measured last,
   /// at the scale and in the type they were.
-  (TextScaler, TextStyle, double, double)? _measured;
+  (TextScaler, TextStyle, double, double, double)? _measured;
 
   @override
   void initState() {
@@ -3841,17 +4494,19 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
   }
 
   /// A column of the code's type at [scaler] (`1ch`), which its lines wrap
-  /// and stand past their spaces in, and how tall a file's head stands in
+  /// and stand past their spaces in, how tall a file's head stands in
   /// [around], the type around it, as [ReviewHeadRow] lays it out: its
-  /// room over and under its words, as tall as the tallest of them.
-  (double, double) _measuresAt(TextScaler scaler, TextStyle around) {
+  /// room over and under its words, as tall as the tallest of them; and the
+  /// room show diff takes past a line's text ([CodeDiffSwitch.roomIn]).
+  (double, double, double) _measuresAt(TextScaler scaler, TextStyle around) {
     if (_measured case (
       final at,
       final type,
       final column,
       final head,
+      final ends,
     ) when at == scaler && type == around) {
-      return (column, head);
+      return (column, head, ends);
     }
     double tall(TextStyle style) {
       final painter = TextPainter(
@@ -3872,8 +4527,9 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
           tall(ReviewHeadRow.pathStyle),
           tall(const TextStyle(fontSize: FontSizes.s)),
         );
-    _measured = (scaler, around, column, head);
-    return (column, head);
+    final ends = CodeDiffSwitch.roomIn(around, scaler);
+    _measured = (scaler, around, column, head, ends);
+    return (column, head, ends);
   }
 
   /// [row]'s text as the phone draws it, past its spaces under its own
@@ -3919,15 +4575,21 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
   Widget _phoneLineOf(CodeLine row, double column, Palette palette) {
     final change = row.change;
     final reviewed = change != null && widget.marked.contains(change.id);
+    final look = lookOf(
+      row,
+      marked: reviewed,
+      lightOf: widget.lightOf,
+      diffOf: widget.diffOf,
+    );
     return ReviewPhoneLine(
       row: row,
       span: _spanOf(row, palette),
-      rows: widget.layout.rowsOf(row.line),
+      rows: widget.layout.rowsAt(row),
       marked: reviewed,
-      light: change == null
-          ? ReviewCode.lit
-          : widget.lightOf?.call(change) ??
-                (reviewed ? ReviewCode.dimmed : ReviewCode.lit),
+      light: look.light,
+      accepted: look.accepted,
+      check: look.check,
+      ends: endsOf(row, onDiff: widget.onDiff),
       faded: fadedIn(widget.bright, row),
       thread: _threadOn(row),
       taken: isIn(row, widget.taken),
@@ -3945,7 +4607,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final scaler = MediaQuery.textScalerOf(context);
-    final (column, head) = _measuresAt(
+    final (column, head, ends) = _measuresAt(
       scaler,
       DefaultTextStyle.of(context).style,
     );
@@ -3972,6 +4634,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
                 scaler: scaler,
               ),
               metrics: CodeMetrics.phone(head: head),
+              ends: ends,
             );
             final rows = layout.rows;
             // Its lines unwrapped, it scrolls sideways as far as its
@@ -4048,10 +4711,11 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
         symbol: language.symbolOf(fold.file, fold.next),
         onOpen: () => widget.onOpen(fold),
       ),
-      final CodeReviewed reviewed => ReviewFoldRow(
+      final CodeReviewed reviewed => ReviewRemovedRow(
         reviewed,
-        symbol: language.symbolOf(reviewed.file, reviewed.change),
-        onOpen: () => widget.onOpen(reviewed),
+        gutter: CodeGutter.phone,
+        onMark: (marks) => widget.onMark(reviewed.change, marks),
+        onDiff: () => widget.onOpen(reviewed),
       ),
       final CodeFoldedFile folded => ReviewFoldRow(
         folded,
@@ -4059,8 +4723,8 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
         onOpen: () => widget.onOpen(folded),
       ),
       // A line stands in one way, folding, opening or not, as the
-      // desktop's: cut to its height, built once given room as its divider
-      // opens, and its divider fading in over its first line as its change
+      // desktop's: cut to its height, built once given room as a fold
+      // opens, and its change's divider fading in over it as its change
       // folds into it.
       final CodeLine row => Stack(
         clipBehavior: Clip.hardEdge,
@@ -4081,18 +4745,19 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
                 child: _lineOf(row, column, palette),
               ),
             ),
-          if (row case CodeLine(first: true, :final folding?, :final change?))
+          if (row case CodeLine(divider: true, :final folding?, :final change?))
             Positioned(
               left: 0,
               right: 0,
               top: 0,
               height: ReviewPhoneCode.foldHeight,
-              child: FadeTransition(
-                opacity: folding,
-                child: ReviewFoldRow(
+              child: _DividerOver(
+                folding: folding,
+                child: ReviewRemovedRow(
                   CodeReviewed(row.file, change),
-                  symbol: language.symbolOf(row.file, change),
-                  onOpen: () {},
+                  gutter: CodeGutter.phone,
+                  onMark: (_) {},
+                  onDiff: () {},
                 ),
               ),
             ),
@@ -4155,12 +4820,22 @@ class ReviewPhoneLine extends StatelessWidget {
     required this.onNote,
     required this.light,
     required this.span,
+    this.accepted = ReviewCode.asDiff,
+    this.check,
+    this.ends = const [],
     this.rows = const CodeRows([], width: 0),
     this.across,
   });
 
   final CodeLine row;
   final bool marked;
+
+  /// How far it shows as accepted, how far its box stands checked, and what
+  /// stands at its text's end, as the desktop's ([ReviewLineRow.accepted],
+  /// [ReviewLineRow.check], [ReviewLineRow.ends]).
+  final Animation<double> accepted;
+  final Animation<double>? check;
+  final List<Widget> ends;
 
   /// What scrolls its text sideways while its pane's lines don't wrap
   /// (review-speed/p4 n3); none while they do.
@@ -4211,12 +4886,10 @@ class ReviewPhoneLine extends StatelessWidget {
             )),
       child: LinePaint(
         gutter: CodeGutter.phone,
-        ground: switch (line.kind) {
-          _ when taken => palette.accentSoft,
-          ReviewLineKind.added => addedGround(palette),
-          ReviewLineKind.removed => removedGround(palette),
-          ReviewLineKind.context => null,
-        },
+        ground: lineGroundOf(line, palette, taken: taken),
+        fadesGround: !taken,
+        band: bandOf(line, palette, taken: taken),
+        accepted: accepted,
         number: TextSpan(
           text: '${line.number ?? ''}',
           style: TextStyle(
@@ -4256,12 +4929,16 @@ class ReviewPhoneLine extends StatelessWidget {
               controller: across,
               child: Padding(
                 padding: EdgeInsets.only(left: lead),
-                child: Text.rich(span, maxLines: 1, softWrap: false),
+                child: Text.rich(
+                  withEnds(span, ends),
+                  maxLines: 1,
+                  softWrap: false,
+                ),
               ),
             )
           else if (rows.count == 1)
             Text.rich(
-              span,
+              withEnds(span, ends),
               maxLines: 1,
               softWrap: false,
               overflow: TextOverflow.clip,
@@ -4269,17 +4946,23 @@ class ReviewPhoneLine extends StatelessWidget {
           else
             for (var at = 0; at < rows.count; at++)
               Text.rich(
-                codeSliceOf(span, switch (rows.rangeOf(at, line.text)) {
+                switch (codeSliceOf(span, switch (rows.rangeOf(at, line.text)) {
                   (final start, final end) => (
                     math.max(0, start - from),
                     end - from,
                   ),
-                }),
+                })) {
+                  final slice when at == rows.count - 1 => withEnds(
+                    slice,
+                    ends,
+                  ),
+                  final slice => slice,
+                },
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.clip,
               ),
-          if (row.first) _MarkBox(marked: marked, onMark: onMark),
+          if (row.first) _MarkBox(marked: marked, fill: check, onMark: onMark),
         ],
       ),
     );

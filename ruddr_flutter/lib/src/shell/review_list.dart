@@ -24,7 +24,7 @@ import '../widgets/share_bar.dart';
 import 'files_state.dart' show FilesTree;
 import 'pages_state.dart' show agentPageProvider, pageViewProvider;
 import 'path_tree.dart';
-import 'review_code.dart' show codeLinesOf, pathAt;
+import 'review_code.dart' show ReviewCheck, codeLinesOf, pathAt;
 import 'review_state.dart';
 import 'state_panel.dart' show StateMarker;
 import 'time.dart';
@@ -839,29 +839,16 @@ class ReviewFileMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return StateFade(
-      on: reviewed,
-      builder: (context, t, _) => Stack(
-        alignment: Alignment.center,
-        children: [
-          if (t < 1)
-            Opacity(
-              opacity: 1 - t,
-              child: Container(
-                width: dot,
-                height: dot,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: palette.accent,
-                ),
-              ),
-            ),
-          if (t > 0)
-            Opacity(
-              opacity: t,
-              child: Glyph(Glyphs.check, size: 11, color: palette.positive),
-            ),
-        ],
+    return ReviewCheck(
+      checked: reviewed,
+      size: 11,
+      before: Container(
+        width: dot,
+        height: dot,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: palette.accent,
+        ),
       ),
     );
   }

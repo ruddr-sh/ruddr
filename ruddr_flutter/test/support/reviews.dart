@@ -8,6 +8,9 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/shell/review_list.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
+import 'package:ruddr_flutter/src/shell/decision_view.dart' show ChoiceMark;
+import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/middle_cut.dart';
 
 import 'app.dart' show showChat;
@@ -74,18 +77,21 @@ String _textsOf(WidgetTester tester, Finder finder) => [
   for (final text in tester.widgetList<Text>(
     find.descendant(of: finder, matching: find.byType(Text)),
   ))
-    text.data ?? text.textSpan!.toPlainText(),
+    text.data ?? text.textSpan!.toPlainText(includePlaceholders: false),
 ].where((text) => text.trim().isNotEmpty).join(' ');
 
 /// Each row of the code, in its order: a line as its gutter's number, its
-/// sign and its text read, a fold as how many lines it folds, a file's head
-/// as its path and how many changes show.
+/// sign and its text read, then what stands at its end, as show diff; a
+/// fold as how many lines it folds, a reviewed change that only removes
+/// lines as how many it removes, a file's head as its path and how many
+/// changes show.
 List<String> codeShown(WidgetTester tester) {
   final rows = inReviewCode(
     find.byWidgetPredicate(
       (widget) =>
           widget is ReviewLineRow ||
           widget is ReviewFoldRow ||
+          widget is ReviewRemovedRow ||
           widget is ReviewHeadRow,
     ),
   );
@@ -123,7 +129,7 @@ Finder codeLine(String text) => inReviewCode(
 Finder lineTextReading(String text) => find.byElementPredicate((element) {
   final widget = element.widget;
   if (widget is! RichText) return false;
-  if (widget.text.toPlainText() == text) return true;
+  if (widget.text.toPlainText(includePlaceholders: false) == text) return true;
   Element? line;
   element.visitAncestorElements((ancestor) {
     if (ancestor.widget is! ReviewLineRow &&
@@ -184,17 +190,92 @@ String pillOf(WidgetTester tester) => tester
     .textSpan!
     .toPlainText();
 
-/// The change's box on the line reading [text], its change's first.
+/// The change's box on the line reading [text], its change's first
+/// changed line, or its first added line once it's accepted (A150).
 Finder boxOn(String text) => find.descendant(
   of: codeLine(text),
   matching: find.bySemanticsLabel(RegExp(r'^(Mark reviewed|Reviewed)$')),
 );
 
+/// What the change's box on the line reading [text] shows as it rests
+/// ([boxOn]), what it draws whole: `green check`, the check in the
+/// positive's colour, or `box`, the decision's empty checkbox; anything
+/// else as it is.
+String boxShown(WidgetTester tester, String text) =>
+    checkShownIn(tester, boxOn(text));
+
+/// What the box or mark [mark] finds shows as it rests ([ReviewCheck]):
+/// `green check`, `box` or `dot`, the accent's, from what it draws whole.
+String checkShownIn(WidgetTester tester, Finder mark) {
+  final palette = Palette.of(tester.element(mark));
+  return [
+    for (final fade in tester.widgetList<Opacity>(
+      find.descendant(of: mark, matching: find.byType(Opacity)),
+    ))
+      if (fade.opacity == 1)
+        switch (fade.child) {
+          final Glyph glyph
+              when glyph.data == Glyphs.check &&
+                  glyph.color == palette.positive =>
+            'green check',
+          SizedBox(child: ChoiceMark(picked: false)) => 'box',
+          Container(
+            decoration: BoxDecoration(shape: BoxShape.circle, :final color),
+          )
+              when color == palette.accent =>
+            'dot',
+          final other => '$other',
+        },
+  ].join(', ');
+}
+
+/// How far the one box or mark [mark] finds stands checked now
+/// ([ReviewCheck]): how opaque its green check is drawn, 0 while it draws
+/// none.
+double checkFillIn(WidgetTester tester, Finder mark) {
+  final palette = Palette.of(tester.element(mark));
+  for (final fade in tester.widgetList<Opacity>(
+    find.descendant(of: mark, matching: find.byType(Opacity)),
+  )) {
+    if (fade.child case final Glyph glyph
+        when glyph.data == Glyphs.check && glyph.color == palette.positive) {
+      return fade.opacity;
+    }
+  }
+  return 0;
+}
+
+/// The ground the line reading [text] is drawn on now, by its one piece
+/// ([RenderCodeLine]); none for none.
+Color? groundOn(WidgetTester tester, String text) => tester
+    .renderObject<RenderCodeLine>(
+      find.descendant(of: codeLine(text), matching: find.byType(LinePaint)),
+    )
+    .groundShown;
+
+/// Where the ink of the code's line reading [text] starts across [painted],
+/// as the window paints it ([paintWindow]): the first point along the
+/// middle of its text's first row, from where that row is laid out, that
+/// stands out from its ground there.
+double inkStartOn(WidgetTester tester, PaintedWindow painted, String text) {
+  final row = tester.getRect(
+    find.descendant(of: codeLine(text), matching: find.byType(RichText)).first,
+  );
+  final y = row.center.dy;
+  final ground = painted.at(Offset(row.left + .5, y));
+  double apart(Color a, Color b) =>
+      (a.r - b.r).abs() + (a.g - b.g).abs() + (a.b - b.b).abs();
+  for (var x = row.left; x < row.right; x += .5) {
+    if (apart(painted.at(Offset(x, y)), ground) > .25) return x;
+  }
+  return row.right;
+}
+
 /// How opaque the line reading [text] is drawn, through every fade between
 /// its text and the code.
 double lineOpacityOf(WidgetTester tester, String text) {
   var opacity = 1.0;
-  tester.element(inReviewCode(find.text(text))).visitAncestorElements((
+  tester.element(inReviewCode(lineTextReading(text))).visitAncestorElements((
     ancestor,
   ) {
     final widget = ancestor.widget;

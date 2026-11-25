@@ -48,8 +48,15 @@ class CodeLayout extends ChangeNotifier {
   CodeMetrics _metrics = CodeMetrics.desktop;
   CodeMetrics get metrics => _metrics;
 
-  /// Each line's rows, as worked out for the wrap they were ([rowsOf]).
+  /// How much room show diff or hide diff takes past the text of the line
+  /// that says it ([CodeLine.saysDiff]), in a line's own pixels ([wrapAt]).
+  double _ends = 0;
+
+  /// Each line's rows, as worked out for the wrap they were ([rowsOf]);
+  /// and those of each line with show diff's room, from its line's rows and
+  /// the room it took ([endsRowOf]).
   final _lineRows = Expando<(CodeWrap, CodeRows)>();
+  final _endsRows = Expando<(CodeRows, double, CodeRows)>();
 
   /// How a definition's card wraps its lines, as its pane's do; and the
   /// rows of each card's lines, by its lines, as worked out for the wrap
@@ -57,15 +64,18 @@ class CodeLayout extends ChangeNotifier {
   CodeWrap _peekWrap = CodeWrap.none;
   final _peekRows = Expando<(CodeWrap, List<CodeRows>)>();
 
-  /// Each of [rows]' own height at rest, a line's as its lines wrap; and,
-  /// for a line growing open with the lines around it, how tall those
-  /// before it stand, and all of them together.
+  /// Each of [rows]' own height at rest, a line's text's as its lines
+  /// wrap; how tall show diff's row of its own stands, for a line whose
+  /// room takes one ([endsRowOf]), which it takes as far as its room
+  /// stands; and, for a line growing open with the lines around it, how
+  /// tall those before it stand, and all of them together.
   Float64List _own = Float64List(0);
+  Float64List? _endsRow;
   Float64List? _above;
   Float64List? _whole;
 
-  /// How wide its widest line stands whole, in a line's own pixels: how
-  /// far the code scrolls sideways, unwrapped.
+  /// How wide its widest line stands whole, in a line's own pixels, with
+  /// what stands at its end: how far the code scrolls sideways, unwrapped.
   double _widest = 0;
   double get widest => _widest;
 
@@ -125,6 +135,31 @@ class CodeLayout extends ChangeNotifier {
     return rows;
   }
 
+  /// [row]'s rows as its pane draws it now: its line's ([rowsOf]), with
+  /// the row of its own show diff takes past its text on the line that says
+  /// it ([CodeLine.saysDiff]; [endsRowOf]).
+  CodeRows rowsAt(CodeLine row) =>
+      row.saysDiff && endsRowOf(row) ? _withEnds(row) : rowsOf(row.line);
+
+  /// Whether show diff's room past [row]'s text takes a row of its own, its
+  /// text's last row not holding it ([withEndsRoom]), on a line that has
+  /// that room ([CodeLine.endsRoom]); worked out once for each wrap.
+  bool endsRowOf(CodeLine row) =>
+      row.endsRoom != null &&
+      _ends > 0 &&
+      _withEnds(row).count > rowsOf(row.line).count;
+
+  CodeRows _withEnds(CodeLine row) {
+    final rows = rowsOf(row.line);
+    final kept = _endsRows[row.line];
+    if (kept != null && identical(kept.$1, rows) && kept.$2 == _ends) {
+      return kept.$3;
+    }
+    final room = withEndsRoom(rows, row.line.text, _wrap, _ends);
+    _endsRows[row.line] = (rows, _ends, room);
+    return room;
+  }
+
   /// The rows of [peek]'s lines as its card wraps them (L216; [peekWrapOf]),
   /// as the code's lines wrap, worked out once for each wrap; none while
   /// its definition is on its way.
@@ -165,19 +200,25 @@ class CodeLayout extends ChangeNotifier {
 
   /// How tall [row] stands at rest, a line as many rows as it wraps into.
   double restOf(CodeRow row) => switch (row) {
-    CodeLine(:final line) => rowsOf(line).count * _metrics.line,
+    final CodeLine line => rowsAt(line).count * _metrics.line,
     _ => _heightOf(row),
   };
 
   /// Its lines wrap as [wrap] has it, as its pane is laid out at a width or
   /// its wrap is turned on or off: the rows stand again, each line as many
   /// rows tall as it takes, and, once the frame is drawn, what follows
-  /// their places hears of it ([moved]). Whether any height changed.
-  bool wrapAt(CodeWrap wrap, {CodeMetrics metrics = CodeMetrics.desktop}) {
-    if (wrap == _wrap && metrics == _metrics) return false;
+  /// their places hears of it ([moved]). A line that says show diff takes
+  /// [ends] more room past its text. Whether any height changed.
+  bool wrapAt(
+    CodeWrap wrap, {
+    CodeMetrics metrics = CodeMetrics.desktop,
+    double ends = 0,
+  }) {
+    if (wrap == _wrap && metrics == _metrics && ends == _ends) return false;
     _wrap = wrap;
     _peekWrap = peekWrapOf(wrap);
     _metrics = metrics;
+    _ends = ends;
     _settledOffsets = null;
     _place(_rows);
     SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -224,7 +265,7 @@ class CodeLayout extends ChangeNotifier {
     _found.clear();
     _version++;
     final own = Float64List(rows.length);
-    Float64List? above, whole;
+    Float64List? endsRow, above, whole;
     var widest = 0.0;
     // The lines growing open together, from the first of them, and how
     // tall those so far stand.
@@ -237,7 +278,10 @@ class CodeLayout extends ChangeNotifier {
       }
       final lineRows = rowsOf(row.line);
       own[at] = lineRows.count * _metrics.line;
-      if (lineRows.width > widest) widest = lineRows.width;
+      if (endsRowOf(row)) (endsRow ??= Float64List(rows.length))[at] = 1;
+      // With show diff at its end, past its text, on its check's line.
+      final width = lineRows.width + (row.saysDiff ? _ends : 0);
+      if (width > widest) widest = width;
       if (row.opens case final opens?) {
         above ??= Float64List(rows.length);
         whole ??= Float64List(rows.length);
@@ -255,6 +299,7 @@ class CodeLayout extends ChangeNotifier {
       }
     }
     _own = own;
+    _endsRow = endsRow;
     _above = above;
     _whole = whole;
     _widest = widest;
@@ -276,10 +321,14 @@ class CodeLayout extends ChangeNotifier {
   }
 
   /// How tall row [index] of [rows] stands now: a line as many rows as it
-  /// wraps into, as far as it has folded or grown open.
+  /// wraps into, with show diff's row as far as its room stands, as far as
+  /// it has folded or grown open.
   double heightAt(int index) {
     final row = _rows[index];
-    final own = _own[index];
+    var own = _own[index];
+    if (_endsRow?[index] case final rooms? when rooms > 0 && row is CodeLine) {
+      own += rooms * _metrics.line * (row.endsRoom?.value ?? 0);
+    }
     return switch (row) {
       CodeLine(opens: final opens?) => openedHeightIn(
         opens,
@@ -289,7 +338,7 @@ class CodeLayout extends ChangeNotifier {
         fold: _metrics.fold,
       ),
       CodeLine(folding: null) => own,
-      CodeLine(first: true, :final folded) =>
+      CodeLine(divider: true, :final folded) =>
         own + (_metrics.fold - own) * folded,
       CodeLine(:final folded) => own * (1 - folded),
       _ => _heightOf(row),
@@ -621,12 +670,6 @@ class CodeClock {
   /// [key]'s motion while it moves; none once it has come to rest.
   CodeMotion? of(Object key) => _motions[key];
 
-  /// Stops [key]'s motion where it stands.
-  void stop(Object key) {
-    final motion = _motions.remove(key);
-    motion?._rest(motion.value);
-  }
-
   void _ticked(Duration elapsed) {
     _now = elapsed;
     for (final motion in [..._motions.values]) {
@@ -680,12 +723,9 @@ class CodeMotion extends Animation<double>
   }
 
   /// Comes to rest at its end, as told to its listeners.
-  void _end() => _rest(_to);
-
-  /// Comes to rest at [at], as told to its listeners.
-  void _rest(double at) {
+  void _end() {
     if (_status == AnimationStatus.completed) return;
-    _value = at;
+    _value = _to;
     _status = AnimationStatus.completed;
     notifyListeners();
     notifyStatusListeners(_status);

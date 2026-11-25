@@ -60,6 +60,16 @@ const watchAt = (
   start: 23,
 );
 
+/// Where ModelList stands on the line the first change takes out, line 12
+/// at the base, as the picker's language is asked of it.
+const modelListAt = (
+  page: ReviewPage.id,
+  path: ReviewPage.picker,
+  side: CodeSide.base,
+  line: 12,
+  start: 11,
+);
+
 /// The theme's colours, as the review's code is drawn in.
 Palette paletteOf(WidgetTester tester) =>
     Palette.of(tester.element(reviewCode));
@@ -260,29 +270,6 @@ void main() {
             paletteOf(tester).codeInks.keyword,
           );
         },
-      );
-    },
-  );
-
-  testWidgets(
-    'Given the review given the window, its first change reviewed, the picker’s code read by its language, '
-    'when the picker is picked, '
-    'then the change’s divider names its symbol, PickerView.build.',
-    (tester) async {
-      await openPicker(
-        tester,
-        ReviewPage.backend(
-          review: ReviewPage.reviewOf(
-            state: ReviewPage.stateOf(marked: {'c1'}),
-          ).withCode(ReviewPage.picker, ReviewPage.pickerCode),
-        ),
-      );
-
-      expect(
-        inReviewCode(
-          find.bySemanticsLabel('PickerView.build, 6 lines, reviewed'),
-        ),
-        findsOneWidget,
       );
     },
   );
@@ -941,15 +928,16 @@ void main() {
       );
 
       testWidgets(
-        'when the pointer rests on watch on line 12, its answer held past the hover delay, both changes are marked from another window, and its answer comes, '
+        'when the pointer rests on ModelList on the line the first change takes out, its answer asked and held past the hover delay, both changes are marked from another window, and its answer comes, '
         'then no hover shows, its line folded away.',
         (tester) async {
           final watch = Completer<void>();
-          backend.reviewLanguageHeld[watchAt] = watch.future;
+          backend.reviewLanguageHeld[modelListAt] = watch.future;
           await openPicker(tester, backend);
 
-          final mouse = await restOnWord(tester, line12, 'watch');
+          final mouse = await restOnWord(tester, removedLine, 'ModelList');
           await tester.pump(Motion.hoverDelay);
+          final asked = backend.reviewHoversAsked.contains(modelListAt);
           backend.tellReview(
             backend
                 .reviewOf(ReviewPage.id)!
@@ -961,7 +949,7 @@ void main() {
           final shown = theHover.evaluate().length;
           await mouse.removePointer();
 
-          expect(shown, 0);
+          expect((asked: asked, shown: shown), (asked: true, shown: 0));
         },
       );
 
@@ -1068,11 +1056,11 @@ void main() {
       );
 
       testWidgets(
-        'when the pointer rests on watch on line 12 until its hover shows, its change is marked from another window, and the hover starts folding away, '
-        'then it folds away under where watch last stood, not from the code’s corner.',
+        'when the pointer rests on ModelList on the line the first change takes out until its hover shows, its change is marked from another window, and the hover starts folding away, '
+        'then it folds away under where ModelList last stood, not from the code’s corner.',
         (tester) async {
           await openPicker(tester, backend);
-          final mouse = await restOnWord(tester, line12, 'watch');
+          final mouse = await restOnWord(tester, removedLine, 'ModelList');
           await tester.pump(Motion.hoverDelay);
           await letPageSettle(tester);
           final stood = tester.getTopLeft(theHover).dx;

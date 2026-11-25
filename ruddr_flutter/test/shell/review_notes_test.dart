@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 
 import '../support/calls.dart' show containerOf;
@@ -11,6 +12,8 @@ import '../support/motion.dart' show settle;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import 'review_code_test.dart' show pickerShown;
+import 'review_folded_test.dart' show benchReview;
 
 // A note on a review's lines is a thread of its page (A101; review.md,
 // *Round 2: Ruddr's own*; round 2's note state): Ctrl+click on a line, or a
@@ -363,6 +366,138 @@ void main() {
           tester.getTopLeft(codeLine(removedLine)).dy,
         );
       });
+    },
+  );
+
+  testWidgets(
+    "Given the review given the window, the picker's first change marked, and your note on lines 12 to 13 at the review’s base, the line the change takes out and the one under it, "
+    'when its card is clicked, '
+    'then the line it takes out shows again in its diff, hide diff at its end.',
+    (tester) async {
+      await startWithReview(
+        tester,
+        ReviewPage.backend(
+          review: ReviewPage.reviewOf(
+            state: ReviewPage.stateOf(marked: {'c1'}),
+          ),
+          view: ReviewPage.viewOf([
+            PageEntry(
+              kind: PageEntryKind.note,
+              at: DateTime(2026, 11, 6, 13, 57),
+              id: 'n4',
+              note: 'n4',
+              words: 'Why not keep the list as it was?',
+              path: '${ReviewPage.picker}:12-13',
+              text: removedLine,
+              address: ReviewPage.base,
+            ),
+          ]),
+        ),
+      );
+      await openReviewExpanded(tester);
+
+      await tester.tap(
+        inReview(find.bySemanticsLabel(RegExp('^Your note on picker.dart 12'))),
+      );
+      await letPageSettle(tester);
+
+      expect(codeShown(tester).take(6), [
+        ...pickerShown.take(2),
+        '12 −     return ModelList(models); hide diff',
+        ...pickerShown.skip(3).take(3),
+      ]);
+    },
+  );
+
+  testWidgets(
+    'Given the review given the window, both changes of lib/bench.dart marked, each turning a line into another, '
+    "and your note on its base's lines 1 to 8, from the first's removed line to the second's, "
+    'when its card is clicked, '
+    'then both removed lines show again.',
+    (tester) async {
+      await startWithReview(
+        tester,
+        ReviewPage.backend(
+          review: benchReview(
+            [
+              ReviewFile(
+                path: 'lib/bench.dart',
+                changes: [
+                  ReviewChange(
+                    id: 'c1',
+                    lines: const [
+                      ReviewLine(
+                        kind: ReviewLineKind.removed,
+                        oldLine: 1,
+                        text: '  first();',
+                      ),
+                      ReviewLine(
+                        kind: ReviewLineKind.added,
+                        newLine: 1,
+                        text: '  updatedFirst();',
+                      ),
+                      ReviewLine(
+                        kind: ReviewLineKind.context,
+                        oldLine: 2,
+                        newLine: 2,
+                        text: '  keepFirst();',
+                      ),
+                    ],
+                  ),
+                  ReviewChange(
+                    id: 'c2',
+                    lines: const [
+                      ReviewLine(
+                        kind: ReviewLineKind.context,
+                        oldLine: 7,
+                        newLine: 7,
+                        text: '  keepSecond();',
+                      ),
+                      ReviewLine(
+                        kind: ReviewLineKind.removed,
+                        oldLine: 8,
+                        text: '  second();',
+                      ),
+                      ReviewLine(
+                        kind: ReviewLineKind.added,
+                        newLine: 8,
+                        text: '  updatedSecond();',
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+            marked: {'c1', 'c2'},
+          ).reviewOf(ReviewPage.id),
+          view: ReviewPage.viewOf([
+            PageEntry(
+              kind: PageEntryKind.note,
+              at: DateTime(2026, 11, 6, 13, 57),
+              id: 'n4',
+              note: 'n4',
+              words: 'Can both calls stay?',
+              path: 'lib/bench.dart:1-8',
+              text: '  first();',
+              address: ReviewPage.base,
+            ),
+          ]),
+        ),
+      );
+      await openReviewExpanded(tester);
+
+      await tester.tap(
+        inReview(find.bySemanticsLabel(RegExp('^Your note on bench.dart 1'))),
+      );
+      await letPageSettle(tester);
+
+      expect(
+        [
+          codeLine('  first();').evaluate().length,
+          codeLine('  second();').evaluate().length,
+        ],
+        [1, 1],
+      );
     },
   );
 

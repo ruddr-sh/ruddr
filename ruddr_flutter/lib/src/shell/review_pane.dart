@@ -194,13 +194,17 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     ..addStatusListener(_grown);
   late final _foldInCurved = Motion.curved(_foldIn);
 
-  /// The reviewed changes you opened again from their dividers; those just
-  /// marked, folding into theirs as the code below glides up (motion.md,
-  /// *The review*; page 4, rule 5), each from when it was marked on the
-  /// code's one clock, so that one marked while another folds leaves that
-  /// one folding where it was, its lines fading as it folds (A133).
+  /// The accepted changes whose diff you showed again (show diff), and the
+  /// folded files you opened, by their keys; the changes whose diff folds
+  /// away or opens back now, as a mark or show diff moves it (motion.md,
+  /// *The review*; round 4's *A check on each change*), each from when it
+  /// was asked on the code's one clock, so that one asked while another
+  /// moves leaves that one moving where it was (A133).
   final _unfolded = <String>{};
   final _foldingNow = <String>{};
+
+  /// The changes whose mark moves now, their lines' light moving with it.
+  final _markingNow = <String>{};
   late final _clock = CodeClock(this);
 
   /// Bumped each time what the rows are made of changes beyond the review
@@ -320,8 +324,43 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // page.
     if (widget.goes != oldWidget.goes) {
       _listOpen = _phone && widget.shows is! PageList;
+    } else if (widget.shows != oldWidget.shows) {
+      _showNoteWhole();
     }
     _moveMargin();
+  }
+
+  /// The note focused where its card stands, its lines showing, shows all
+  /// of them ([_foldingAway]), its card following its lines. One the panel takes
+  /// the code to opens them as it goes ([_goToLines]).
+  void _showNoteWhole() {
+    final note = switch (widget.shows) {
+      PageNoteShows(:final note) => note,
+      _ => null,
+    };
+    if (note == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.shows != PageNoteShows(note)) return;
+      final found = _notes.where((each) => each.id == note).firstOrNull;
+      final review = ref.read(reviewProvider(widget.page)).value;
+      final lines = found == null ? null : codeLinesOf(found, review);
+      if (lines != null) _openAll(_foldingAway(lines));
+    });
+  }
+
+  /// Every row that folds any of [lines] away: a fold, an accepted change's
+  /// removed lines or a folded file, as a note's lines across two changes
+  /// meet two.
+  List<CodeRow> _foldingAway(CodeLines lines) => [
+    for (final row in _rows)
+      if (foldsIn(row, lines)) row,
+  ];
+
+  /// Opens each of [rows], so that all the lines they fold show.
+  void _openAll(List<CodeRow> rows) {
+    for (final row in rows) {
+      unawaited(_open(row));
+    }
   }
 
   // ---- On the phone (A103): the threads in the page's sheet.
@@ -1008,21 +1047,17 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// here: what moves its progress next is yours (A135's ruling).
   var _yourMarks = 0;
 
-  /// Opens [row], a fold or a reviewed change's divider, growing its lines
-  /// open from it (motion.md, *The review*): a fold's read at its end
-  /// first, a reviewed change's its own. One being read, or open at this
-  /// head, stays as it is.
+  /// Opens [row], a fold, growing its lines open from it (motion.md, *The
+  /// review*), read at its end first; or an accepted change, its divider
+  /// or the line of its check, showing its diff again. One being read, or
+  /// open at this head, stays as it is.
   Future<void> _open(CodeRow row) async {
     switch (row) {
       case CodeFold():
         return _openFold(row);
-      case CodeReviewed(:final change, :final key):
-        setState(() {
-          _unfolded.add(change.id);
-          _growing = key;
-          _rowsVersion++;
-        });
-        unawaited(_foldIn.forward(from: 0));
+      case CodeReviewed(:final change) ||
+          CodeLine(first: true, accepted: true, :final ReviewChange change):
+        _showDiff(change, true);
       case CodeFoldedFile(:final file):
         return _openFolded(file);
       default:
@@ -1242,13 +1277,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     });
   }
 
-  /// Folds the changes just marked, [after] has and [before] hadn't, into
-  /// their dividers as the code below glides up, each from now, their
-  /// lines fading as they fold, those already folding going on as they
-  /// were, all on the code's one clock (A133); those marked as the review
-  /// came stand folded, one marked again folds again, and one whose mark is
-  /// taken back stops folding, its lines that show coming back to their
-  /// light. Under reduced motion they fold at once.
+  /// Accepts the changes just marked, [after] has and [before] hadn't
+  /// (round 4's *A check on each change*): their changed lines' text fades,
+  /// their removed lines fold away as the code below glides up, and their
+  /// added lines go to the band, each from now, those already moving going
+  /// on from where they were, all on the code's one clock (A133); those
+  /// marked as the review came stand accepted. One whose mark is taken back
+  /// comes back to its light and its diff, its removed lines opening back
+  /// in place. Under reduced motion, at once.
   void _marksCame(Set<String>? before, Set<String>? after) {
     if (before == null || after == null) return;
     final added = after.difference(before);
@@ -1257,35 +1293,80 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final motion = Motion.of(context);
     setState(() {
       for (final change in taken) {
-        final shown = _foldingNow.remove(change) || _unfolded.contains(change);
-        _clock.stop(('fold', change));
-        if (shown) {
-          _clock.move(
-            ('light', change),
-            from: ReviewLineRow.reviewedLight,
-            to: 1,
-            duration: motion.short,
-          );
+        _clock.move(
+          ('light', change),
+          from: ReviewLineRow.reviewedLight,
+          to: 1,
+          duration: motion.short,
+        );
+        _markingNow.add(change);
+        final shown = _unfolded.remove(change);
+        if (!shown || _clock.of(('fold', change)) != null) {
+          _foldDiff(change, to: 0, duration: motion.medium);
         }
       }
-      _unfolded.removeAll(added);
       for (final change in added) {
+        _unfolded.remove(change);
         _clock.move(
           ('light', change),
           from: 1,
           to: ReviewLineRow.reviewedLight,
           duration: motion.short,
         );
-        if (motion.medium == Duration.zero) continue;
-        _clock.move(('fold', change), from: 0, to: 1, duration: motion.medium);
-        _foldingNow.add(change);
+        _markingNow.add(change);
+        _foldDiff(change, to: 1, duration: motion.medium);
       }
       _rowsVersion++;
     });
   }
 
-  /// Each change folding into its divider, as its motion goes; one done
-  /// stands folded.
+  /// Shows accepted [change]'s diff again, or folds it away, as [shows]
+  /// says: its removed lines opening in place, or folding away, as its
+  /// added lines leave the band or come back to it (motion.md, *The
+  /// review*). Under reduced motion, at once.
+  void _showDiff(ReviewChange change, bool shows) {
+    if (_unfolded.contains(change.id) == shows) return;
+    final motion = Motion.of(context);
+    setState(() {
+      if (shows) {
+        _unfolded.add(change.id);
+      } else {
+        _unfolded.remove(change.id);
+      }
+      _foldDiff(change.id, to: shows ? 0 : 1, duration: motion.medium);
+      _rowsVersion++;
+    });
+  }
+
+  /// Moves [change]'s diff on the code's clock, from where it stands, to
+  /// fold away, [to] 1, or open back, 0, over [duration]; its removed lines
+  /// stand while it moves. Once it rests, what waited for its lines goes on
+  /// ([_grown]).
+  void _foldDiff(
+    String change, {
+    required double to,
+    required Duration duration,
+  }) {
+    final moving = _clock.move(
+      ('fold', change),
+      from: 1 - to,
+      to: to,
+      duration: duration,
+    );
+    if (!moving.isAnimating) {
+      _grown(AnimationStatus.completed);
+      return;
+    }
+    _foldingNow.add(change);
+    moving.addStatusListener(_grown);
+  }
+
+  /// How far [change]'s diff has folded away while it moves; none at rest.
+  Animation<double>? _diffOf(ReviewChange change) =>
+      _clock.of(('fold', change.id));
+
+  /// Each change whose diff folds away or opens back, as its motion goes;
+  /// one done stands as it came to rest.
   Map<String, Animation<double>> get _folding {
     _foldingNow.removeWhere((change) => _clock.of(('fold', change)) == null);
     return {
@@ -1297,6 +1378,17 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// none once it rests.
   Animation<double>? _lightOf(ReviewChange change) =>
       _clock.of(('light', change.id));
+
+  /// How far each change whose mark moves stands marked ([markedOf]), by
+  /// its id, as the room its show diff takes moves with it; those whose
+  /// mark has come to rest, gone.
+  Map<String, Animation<double>> get _marking {
+    _markingNow.removeWhere((change) => _clock.of(('light', change)) == null);
+    return {
+      for (final change in _markingNow)
+        change: markedOf(_clock.of(('light', change))!),
+    };
+  }
 
   /// [review]'s sections as [shows] shows them, with the folded files
   /// read as they opened: made again only once the review's files, its
@@ -1332,6 +1424,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   ) {
     final growing = _foldIn.isAnimating ? _growing : null;
     final folding = _folding;
+    final marking = _marking;
     final peekMoves =
         peek != null &&
         (popups.growth.isAnimating || popups.settle.isAnimating);
@@ -1341,6 +1434,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       _rowsVersion,
       growing,
       folding.keys.join(' '),
+      marking.keys.join(' '),
       peek,
       peekMoves,
       popups.growth.status == AnimationStatus.reverse,
@@ -1358,7 +1452,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       reading: _reading,
       failed: _failed,
     );
-    if (growing == null && folding.isEmpty && !peekMoves) {
+    if (growing == null && folding.isEmpty && marking.isEmpty && !peekMoves) {
       return _layout.lay(settled);
     }
     _layout.lay(
@@ -1368,6 +1462,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         marked: marked,
         unfolded: _unfolded,
         folding: folding,
+        marking: marking,
         opened: opened,
         growing: growing == null ? null : (growing, _foldInCurved),
         peek: peekGrowing(peek),
@@ -1692,6 +1787,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             wraps: ref.watch(codeWrapsProvider),
             popups: popups,
             lightOf: _lightOf,
+            diffOf: _diffOf,
             language: _language,
             // The server reads a file's code as it's shown (S161).
             onShown: _shownFile,
@@ -1707,6 +1803,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             onMark: (change, marked) {
               _codeFocus.requestFocus();
               unawaited(_mark([change.id], marked));
+            },
+            onDiff: (change, shows) {
+              _codeFocus.requestFocus();
+              _showDiff(change, shows);
             },
             onNote: (lines) {
               _codeFocus.requestFocus();
@@ -2102,6 +2202,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                 scroll: _scroll,
                 list: _phoneList,
                 lightOf: _lightOf,
+                diffOf: _diffOf,
                 language: _language,
                 // The server reads a file's code as it's shown (S161).
                 onShown: _shownFile,
@@ -2113,6 +2214,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                 taken: _composing ? _new : null,
                 onMark: (change, marked) =>
                     unawaited(_mark([change.id], marked)),
+                onDiff: _showDiff,
                 onNote: _startNote,
                 onThread: _openThread,
                 onOpen: (fold) => unawaited(_open(fold)),
@@ -2239,12 +2341,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _goToLines(lines, again: _goToShownNote);
   }
 
-  /// Takes the code to [lines], a note's or a place's: where the code shows
-  /// them, at once; else what folds them in their file, a fold or a
-  /// reviewed change, opens, and [again] goes on once it has grown open;
-  /// else, the code not showing their file whole, as a commit's view shows
-  /// some of its changes, their file shows whole, and [again] goes on once
-  /// it does. Lines the file shown whole doesn't reach stay where they are
+  /// Takes the code to [lines], a note's or a place's, so that all of them
+  /// show: what folds any of them in their file, a fold or an accepted
+  /// change's removed lines, opens first ([_foldingAway]), and [again] goes on
+  /// once the first to grow has grown open; then, where the code shows
+  /// them, at once; else, the code
+  /// not showing their file whole, as a commit's view shows some of its
+  /// changes, their file shows whole, and [again] goes on once it does.
+  /// Lines the file shown whole doesn't reach stay where they are
   /// ([reachedIn]). As the code lands on them, they pulse when [pulses]
   /// says (motion.md, *The review*: going to a change pulses it): their
   /// change's lines, or theirs alone around the changes.
@@ -2257,6 +2361,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final review = ref.read(reviewProvider(widget.page)).value;
     if (review == null) return;
     final place = ref.read(reviewPlaceProvider(widget.page).notifier);
+    // A line of them the code shows never leaves another folded away, as
+    // a removed line of an accepted change beside a line around it.
+    final folded = _foldingAway(lines);
+    if (folded.isNotEmpty) {
+      _onceShown = (again: again, read: _reads.begin(#onceShown), file: false);
+      _openAll(folded);
+      return;
+    }
     bool shows(CodeRow row) => isIn(row, lines);
     if (_settled.where(shows).firstOrNull case final CodeLine row) {
       return _goToRow(
@@ -2268,12 +2380,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                   : _pulseOn(change: row.change!.id),
       );
     }
-    if (_rows.where((row) => foldsIn(row, lines)).firstOrNull
-        case final folded?) {
-      _onceShown = (again: again, read: _reads.begin(#onceShown), file: false);
-      unawaited(_open(folded));
-      return;
-    }
     final file = review.files
         .where((file) => pathAt(file, lines.side) == lines.file)
         .firstOrNull;
@@ -2283,7 +2389,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }
 
   /// Whether the code shows every change of [file], as its own view does:
-  /// each in its lines, folded into its divider, or in its folded file's.
+  /// each in its lines, in its divider, or in its folded file's.
   bool _showsWhole(ReviewFile file) => file.changes.every(
     (change) => _rows.any(
       (row) => switch (row) {

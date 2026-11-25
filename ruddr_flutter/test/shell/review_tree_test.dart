@@ -11,7 +11,7 @@ import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart';
 import '../support/reviews.dart';
-import 'review_code_test.dart' show keepFirst, pickFirst;
+import 'review_code_test.dart' show keepBox, pickBox;
 
 // The review's files as the first design draws them (review.md, round 4's *Files,
 // as the first design draws them*; A149): a tree built from the review's flat list,
@@ -205,7 +205,7 @@ void main() {
       await tester.tap(find.text('picker.dart'));
       await letPageSettle(tester);
 
-      await tester.tap(boxOn(keepFirst));
+      await tester.tap(boxOn(keepBox));
       await letPageSettle(tester);
 
       expect(markShown(tester, 'picker.dart'), 'green check');
@@ -222,7 +222,7 @@ void main() {
       await tester.tap(find.text('picker.dart'));
       await letPageSettle(tester);
 
-      await tester.tap(boxOn(pickFirst));
+      await tester.tap(boxOn(pickBox));
       await letPageSettle(tester);
 
       expect(

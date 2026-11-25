@@ -305,10 +305,17 @@ abstract final class ReviewPage {
     ],
   };
 
+  /// What the picker's language says of ModelList, as the first change
+  /// takes out the line that names it, at the review's base.
+  static const modelListSaid =
+      '```dart\nclass ModelList extends StatelessWidget\n```';
+
   /// What the picker's language says of each name, by its position.
   static final hovers = <ReviewPosition, String>{
     (page: id, path: picker, side: CodeSide.head, line: 12, start: 23):
         watchSaid,
+    (page: id, path: picker, side: CodeSide.base, line: 12, start: 11):
+        modelListSaid,
   };
 
   /// The picker's test, added whole by the second commit.

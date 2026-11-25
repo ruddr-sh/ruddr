@@ -3,8 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show ListButton;
 import 'package:ruddr_flutter/src/shell/path_tree.dart';
 import 'package:ruddr_flutter/src/shell/review_list.dart';
-import 'package:ruddr_flutter/src/theme/palette.dart';
-import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/middle_cut.dart';
 import 'package:ruddr_flutter/src/widgets/share_bar.dart';
 
@@ -113,31 +111,10 @@ Finder treeRowOf(String name) => find
 /// rests ([ReviewFileMark]), what it draws whole: `green check`, the check
 /// in the positive's colour, or `dot`, a dot in the accent's; anything
 /// else as it is.
-String markShown(WidgetTester tester, String name) {
-  final mark = find.descendant(
-    of: treeRowOf(name),
-    matching: find.byType(ReviewFileMark),
-  );
-  final palette = Palette.of(tester.element(mark));
-  return [
-    for (final fade in tester.widgetList<Opacity>(
-      find.descendant(of: mark, matching: find.byType(Opacity)),
-    ))
-      if (fade.opacity == 1)
-        switch (fade.child) {
-          final Glyph glyph
-              when glyph.data == Glyphs.check &&
-                  glyph.color == palette.positive =>
-            'green check',
-          Container(
-            decoration: BoxDecoration(shape: BoxShape.circle, :final color),
-          )
-              when color == palette.accent =>
-            'dot',
-          final other => '$other',
-        },
-  ].join(', ');
-}
+String markShown(WidgetTester tester, String name) => checkShownIn(
+  tester,
+  find.descendant(of: treeRowOf(name), matching: find.byType(ReviewFileMark)),
+);
 
 /// History in the code's place, and what [finder] finds in it.
 Finder get reviewHistory => inReview(find.byType(ReviewHistory));

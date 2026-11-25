@@ -14,7 +14,7 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/work_fixtures.dart';
 import 'project_code_test.dart' show openCode;
-import 'review_code_test.dart' show keepFirst, marksAsked, pickFirst;
+import 'review_code_test.dart' show keepBox, marksAsked, pickBox;
 import 'review_language_test.dart' show line42;
 
 // The code in the review and in Files at the first design's size, at real size in
@@ -268,7 +268,7 @@ void main() {
         await startWithPage(tester, backend, FakePageWeb(), frame: FakeFrame());
         await openReviewExpanded(tester);
 
-        await tester.tap(boxOn(pickFirst));
+        await tester.tap(boxOn(pickBox));
         await letPageSettle(tester);
 
         expect(marksAsked(backend), ['c1']);
@@ -279,7 +279,7 @@ void main() {
         await startWithPage(tester, backend, FakePageWeb(), frame: FakeFrame());
         await openReviewExpanded(tester);
 
-        await tester.tap(boxOn(keepFirst));
+        await tester.tap(boxOn(keepBox));
         await letPageSettle(tester);
 
         expect(marksAsked(backend), ['c2']);
