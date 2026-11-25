@@ -92,6 +92,23 @@ final class _NotedServer implements LanguageServer {
   }
 
   @override
+  Set<CodePart> get lacks => _server.lacks;
+
+  @override
+  Future<List<CodeHighlight>> placesAt(
+    String uri,
+    CodePosition position, {
+    LspCancel? cancel,
+  }) {
+    _noted('places', uri);
+    return _server.placesAt(uri, position, cancel: cancel);
+  }
+
+  @override
+  Future<List<CodeFound>> symbolsNamed(String words, {LspCancel? cancel}) =>
+      _server.symbolsNamed(words, cancel: cancel);
+
+  @override
   Future<List<CodePlace>> definitionAt(
     String uri,
     CodePosition position, {

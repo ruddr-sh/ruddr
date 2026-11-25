@@ -112,6 +112,15 @@ final class ReviewService {
   /// it (S185; [_askAhead]).
   final _aheads = KeyedReads<int, Null>((_) => null);
 
+  /// Each device's read-aheads of a symbol's places as its cursor moves,
+  /// and of Go to's symbols as you type (S198; [places], [symbolsNamed]),
+  /// by the review's page's id and the key the device gives them, apart
+  /// from Ctrl+hover's and from each other: a newer one drops only the one
+  /// before it of its own and of its device, as a device's request is its
+  /// own read (SPEC §12.5).
+  final _placeAheads = KeyedReads<(int, String), Null>((_) => null);
+  final _findAheads = KeyedReads<(int, String), Null>((_) => null);
+
   /// Each read of a review's folder's code ([code]), by the review's page's
   /// id and the folder's key, at its base and head and whether that base
   /// was exported as the read began, S161's one check of it (rule A): a
@@ -783,8 +792,8 @@ final class ReviewService {
     int start, {
     bool ahead = false,
   }) => _askAhead(
-    pageId,
-    ahead: ahead,
+    ahead ? pageId : null,
+    _aheads,
     none: const [],
     (cancel) => _placesAt(
       pageId,
@@ -800,24 +809,24 @@ final class ReviewService {
     ),
   );
 
-  /// What [ask] answers of review [pageId]; with [ahead], a read-ahead
-  /// (S172), as Ctrl+hover asks one, the review's newest ([_aheads]): its
-  /// order is its arrival's, set here, before any wait, and a newer one
-  /// drops it, which answers [none] at once, wherever it is then: reading
-  /// a text in git, waiting for its server's turn or answered there, or
-  /// reading its places' lines. What it still does after goes unanswered,
-  /// its [LspCancel] cancelled with it: one still waiting for its
-  /// server's turn is never asked, and one asked is told to the server to
-  /// cancel ([LspClient.request]). An ask not ahead has none, and drops
-  /// none.
-  Future<T> _askAhead<T>(
-    int pageId,
+  /// What [ask] answers; with [key], a read-ahead (S172), as Ctrl+hover
+  /// asks one, the newest of [among] by that key ([_aheads]): its order is
+  /// its arrival's, set here, before any wait, and a newer one drops it,
+  /// which answers [none] at once, wherever it is then: reading a text in
+  /// git, waiting for its server's turn or answered there, or reading its
+  /// places' lines. What it still does after goes unanswered, its
+  /// [LspCancel] cancelled with it: one still waiting for its server's
+  /// turn is never asked, and one asked is told to the server to cancel
+  /// ([LspClient.request]). An ask with no key isn't ahead: it has no
+  /// [LspCancel], and drops none.
+  Future<T> _askAhead<T, K>(
+    K? key,
+    KeyedReads<K, Null> among,
     Future<T> Function(LspCancel? cancel) ask, {
-    required bool ahead,
     required T none,
   }) {
-    if (!ahead) return ask(null);
-    final read = _aheads.begin(pageId, at: null, newest: true);
+    if (key == null) return ask(null);
+    final read = among.begin(key, at: null, newest: true);
     final cancel = LspCancel();
     final dropped = read.whenDropped.then((_) {
       cancel.cancel();
@@ -912,6 +921,175 @@ final class ReviewService {
     }
   }
 
+  /// The places of the symbol at [start] of line [line], from 1, of the
+  /// file at [path], at the review's [side] (S198; review.md, Round 4, A
+  /// cursor that reads): in that file, each with how it's used there, as
+  /// its language's server marks them, in their order. Asked as
+  /// [definition] asks; with [ahead], the key a device gives its
+  /// read-aheads, read ahead as its cursor moves, a newer one of that key
+  /// dropping the one before it, never another device's ([_placeAheads]).
+  /// None for a file of no language, one that end doesn't have or one
+  /// that's generated, or when its server can't answer, logged.
+  ///
+  /// Throws [AgentException] `notFound` for no such review.
+  Future<List<ReviewSymbolPlace>> places(
+    int pageId,
+    String path,
+    ReviewSide side,
+    int line,
+    int start, {
+    String? ahead,
+  }) => _askAhead(
+    ahead == null ? null : (pageId, ahead),
+    _placeAheads,
+    none: const [],
+    (cancel) async {
+      try {
+        return await _askingAt<List<CodeHighlight>, List<ReviewSymbolPlace>>(
+              pageId,
+              path,
+              side,
+              (server, uri) => server.placesAt(
+                uri,
+                (line: line - 1, character: start),
+                cancel: cancel,
+              ),
+              cancel: cancel,
+              then: (_, _, answer) async => reviewSymbolPlacesOf(answer),
+            ) ??
+            const [];
+      } on LspCancelled {
+        return const [];
+      } on LspException catch (error) {
+        _decisions._log(
+          'review $pageId: no places in $path: ${error.message}',
+        );
+        return const [];
+      }
+    },
+  );
+
+  /// The symbols of review [pageId]'s repositories whose names match
+  /// [words] (S198; review.md, Round 4, Go to), at the head, as the
+  /// language servers running for its folders find them, none started for
+  /// it, those of its folders alone, never the SDK's: the closest first,
+  /// its name the words, case aside, then starting with them, then
+  /// holding them, then the rest, each server's order kept among them; at
+  /// most [mostSymbols], each declared at its place, as a definition's
+  /// ([definition]), the lines of those alone read. With [ahead], the key
+  /// a device gives its read-aheads, read ahead as you type, a newer one
+  /// of that key dropping the one before it, never another device's
+  /// ([_findAheads]). None for no words, when no server running can
+  /// answer, logged, or when any of its folders moved to another base or
+  /// head as it searched, as only a read at the ends it began at lands
+  /// (SPEC §12.5): the next search finds them where they are.
+  ///
+  /// Throws [AgentException] `notFound` for no such review.
+  Future<List<ReviewFoundSymbol>> symbolsNamed(
+    int pageId,
+    String words, {
+    String? ahead,
+  }) => _askAhead(
+    ahead == null ? null : (pageId, ahead),
+    _findAheads,
+    none: const [],
+    (cancel) async {
+      await _reviewOf(pageId);
+      final asked = words.trim();
+      if (asked.isEmpty) return const [];
+      // The read as it stands, as [texts] takes it; read first when there's
+      // none yet.
+      final read =
+          _read[pageId] ??
+          await _inReview<_ReadReview>(pageId, () => _readOf(pageId));
+      // Every folder's ends as the search begins, held until it answers:
+      // a folder that moves meanwhile drops it, wherever it is then.
+      final ends = [
+        for (final source in read.sources)
+          (
+            source: source,
+            read: _endReads.begin(
+              (pageId, source.key),
+              at: (base: source.base, head: source.at),
+            ),
+          ),
+      ];
+      bool current() =>
+          cancel?.cancelled != true && ends.every((each) => each.read.lands);
+      if (cancel != null) {
+        for (final each in ends) {
+          unawaited(each.read.whenDropped.then((_) => cancel.cancel()));
+        }
+      }
+      try {
+        final found = <({CodeFound symbol, _Source source})>[];
+        for (final (:source, read: _) in ends) {
+          final List<CodeFound> symbols;
+          try {
+            symbols = await _servers.symbolsNamed(
+              source.root,
+              asked,
+              holder: _holderOf(_pages._rows[pageId]?.chatId ?? 0),
+              cancel: cancel,
+              failed: (error) => _decisions._log(
+                'review $pageId: no symbols named $asked: ${error.message}',
+              ),
+            );
+          } on LspCancelled {
+            return const [];
+          }
+          if (!current()) return const [];
+          found.addAll([
+            for (final symbol in symbols)
+              // The repository's at its head alone: neither the SDK's, nor a
+              // base's its workspace serves, which holds them as they were.
+              if (inFolder(symbol.place.uri, source.root))
+                (symbol: symbol, source: source),
+          ]);
+        }
+        // The closest first, and only as many lines read as it gives.
+        final files = <String, Future<_PlaceFile>>{};
+        final generated = <String, Future<List<ReviewLine>>>{};
+        final placed = <ReviewFoundSymbol>[];
+        for (final (:symbol, :source) in closestSymbols(
+          found,
+          asked,
+          (each) => each.symbol.name,
+        )) {
+          if (placed.length == mostSymbols || !current()) break;
+          final place = await _placeOf(
+            pageId,
+            source,
+            (
+              head: source.root,
+              base: '${_baseSlotOf(pageId, source.key)}/${source.base}',
+            ),
+            symbol.place,
+            files: files,
+            generated: generated,
+          );
+          if (place == null) continue;
+          placed.add(
+            ReviewFoundSymbol(
+              name: symbol.name,
+              kind: symbol.kind,
+              container: symbol.container,
+              place: place,
+            ),
+          );
+        }
+        return current() ? placed : const [];
+      } finally {
+        for (final each in ends) {
+          each.read.end();
+        }
+      }
+    },
+  );
+
+  /// The most symbols [symbolsNamed] gives.
+  static const mostSymbols = 50;
+
   /// What the language server of the file at [path] says of what's at
   /// [start] of its line [line], from 1, at the review's [side], as
   /// Markdown, as [definition] asks it, a read-ahead with [ahead] too;
@@ -925,7 +1103,7 @@ final class ReviewService {
     int line,
     int start, {
     bool ahead = false,
-  }) => _askAhead(pageId, ahead: ahead, none: null, (cancel) async {
+  }) => _askAhead(ahead ? pageId : null, _aheads, none: null, (cancel) async {
     try {
       return await _askingAt<String?, String?>(
         pageId,
@@ -2566,8 +2744,9 @@ final class ReviewService {
   /// The code of the file at [path] in review [pageId], a path carrying
   /// its folder ([ReviewFile.path]), at the ends its folder was read at
   /// (S161): the tokens of the lines its changes show, by their numbers
-  /// at each end, and each change's enclosing symbol, read by its
-  /// language's server only as a device shows it, and kept by each end's
+  /// at each end, each change's enclosing symbol, the symbols it declares
+  /// at each end, as a tree, and the parts its server lacks (S198), read by
+  /// its language's server only as a device shows it, and kept by each end's
   /// blob ([LanguageServers.codeOf]), so a file shown again in a folder
   /// that didn't move since is read from memory. A base is read once a
   /// definition or a hover there wrote its folder ([_baseFolder]); until
@@ -2576,7 +2755,9 @@ final class ReviewService {
   /// generated file, or one of no language; and for none yet, the app
   /// asking again as it shows the file next: its server can't read it, its
   /// head wasn't read, as while Pause all holds, or its folder's base or
-  /// head moved as it was read.
+  /// head moved as it was read. A server that can't start, or one this
+  /// machine lacks ([Languages.unservedAt]), gives the file no tokens and
+  /// no symbols, every part lacking, at the base's state as it was asked.
   ///
   /// Throws [AgentException]: `notFound` for no such review; `invalid` for
   /// a file it doesn't hold.
@@ -2590,14 +2771,30 @@ final class ReviewService {
     final source = read.sources
         .where((source) => source.key == file.folder)
         .firstOrNull;
-    if (source == null ||
-        file.binary ||
-        file.generated ||
-        _decisions.languages.of(file.path) == null) {
-      return null;
+    if (source == null || file.binary || file.generated) return null;
+    // A language with no server to read it lacks every part of its code
+    // (S198), so the app asks none of this file, its evidence the base's
+    // state as it was asked, as [_codeOf]'s, so the app keeps it.
+    final exported = _baseExported(pageId, source);
+    ReviewCode lackingAll() => ReviewCode(
+      base: source.base,
+      head: source.at,
+      path: file.path,
+      oldTokens: const [],
+      newTokens: const [],
+      symbols: const {},
+      lacks: reviewPartsOf(CodePart.values.toSet()),
+      baseResolved: exported,
+    );
+    final languages = _decisions.languages;
+    if (languages.of(file.path) == null) {
+      return languages.unservedAt(file.path) ? lackingAll() : null;
     }
     try {
       return await _codeOf(pageId, source, file);
+    } on LspUnstarted catch (error) {
+      _decisions._log('review $pageId: $path\'s code can\'t be read: $error');
+      return lackingAll();
     } on LspException catch (error) {
       _decisions._log('review $pageId: $path\'s code can\'t be read: $error');
       return null;
@@ -2662,7 +2859,11 @@ final class ReviewService {
     final basePath = _localIn(source, file.from ?? file.path);
     bool adds(ReviewChange change) =>
         change.lines.any((line) => line.kind == ReviewLineKind.added);
-    const none = (tokens: <CodeToken>[], symbols: <CodeSymbol>[]);
+    const none = (
+      tokens: <CodeToken>[],
+      symbols: <CodeSymbol>[],
+      lacks: <CodePart>{},
+    );
     // The base's state as the read begins, which the response carries as
     // its evidence (S161, rule A): the base is read only once exported.
     final read = _codeReads.begin(
@@ -2694,7 +2895,7 @@ final class ReviewService {
               source,
               ReviewSide.base,
               basePath,
-              symbols: !file.changes.every(adds),
+              symbols: true,
               current: current,
             )
           : null;
@@ -2732,6 +2933,17 @@ final class ReviewService {
             for (final line in change.lines) ?line.newLine,
         }),
         symbols: symbols,
+        newSymbols: file.status == ReviewFileStatus.removed
+            ? null
+            : reviewSymbolsOf(head.symbols),
+        oldSymbols: atOld == null || file.status == ReviewFileStatus.added
+            ? null
+            : reviewSymbolsOf(atOld.symbols),
+        lacks: reviewPartsOf(
+          file.status == ReviewFileStatus.removed
+              ? atOld?.lacks ?? const {}
+              : head.lacks,
+        ),
         baseResolved: resolved,
       );
     } finally {
@@ -2798,11 +3010,14 @@ final class ReviewService {
             (server) => server.reading(
               uri,
               read,
-              () async => (
-                tokens: await server.tokensOf(uri),
-                symbols: symbols
-                    ? await server.symbolsOf(uri)
-                    : const <CodeSymbol>[],
+              () => readCode(
+                server,
+                uri,
+                symbols: symbols,
+                failed: (error) => _decisions._log(
+                  'review $pageId: no symbols in $path at its $side: '
+                  '${error.message}',
+                ),
               ),
               leaving: () =>
                   _leftAt(pageId, source.key, side, path, commit, read),

@@ -92,6 +92,22 @@ final class HeldServer implements LanguageServer {
   Future<List<CodeSymbol>> symbolsOf(String uri) async => const [];
 
   @override
+  Set<CodePart> get lacks => const {};
+
+  @override
+  Future<List<CodeHighlight>> placesAt(
+    String uri,
+    CodePosition position, {
+    LspCancel? cancel,
+  }) async => const [];
+
+  @override
+  Future<List<CodeFound>> symbolsNamed(
+    String words, {
+    LspCancel? cancel,
+  }) async => const [];
+
+  @override
   Future<List<CodePlace>> definitionAt(
     String uri,
     CodePosition position, {

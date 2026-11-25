@@ -88,6 +88,9 @@ files:
   - tree:
   - file:
   - tokens:
+  - code:
+  - places:
+  - symbolsNamed:
   - hover:
   - definition:
   - usages:
@@ -155,6 +158,8 @@ reviews:
   - definition:
   - usages:
   - implementations:
+  - places:
+  - symbolsNamed:
   - hover:
   - generatedChange:
   - lines:

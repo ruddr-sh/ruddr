@@ -1,7 +1,8 @@
 ### A file's code in a review (S116; review.md, Built in Ruddr), as its
 ### language's server reads it: the tokens of the lines its changes show,
-### at both ends, and each change's enclosing symbol. `reviews.get` tells
-### one for each file of a language, once the review's head was read.
+### at both ends, each change's enclosing symbol, and the symbols it
+### declares at each end (S198). `reviews.get` tells one for each file of
+### a language, once the review's head was read.
 class: ReviewCode
 fields:
   ### The base and the head it was read at, as [ReviewView]'s: one of
@@ -21,6 +22,16 @@ fields:
   ### for one that adds lines, else at the base. A change in none has
   ### none.
   symbols: Map<String, String>
+  ### The symbols the file declares at the head, as a tree, each with
+  ### those it holds (S198): none for a file the head removes.
+  newSymbols: List<ReviewSymbol>?
+  ### The symbols it declares at the base, as [newSymbols]: none for a
+  ### file the head adds, or a base not read ([baseResolved]).
+  oldSymbols: List<ReviewSymbol>?
+  ### The parts its language's server lacks (S198), so the app asks them
+  ### no more of this file: as its server said at its start, or all of
+  ### them when it can't start. None for one that has them all.
+  lacks: List<ReviewCodePart>?
   ### Whether the base it was read against, [base], was exported as its
   ### read began (S161, rule A): its base tokens and symbols are the
   ### base's own only then. The app keeps it as current while the

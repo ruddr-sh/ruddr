@@ -5,9 +5,38 @@ import '../kept_by_size.dart';
 import 'language_server.dart';
 import 'languages.dart';
 
-/// A document's code as its language's server reads it: its tokens, and
-/// the symbols it declares.
-typedef CodeRead = ({List<CodeToken> tokens, List<CodeSymbol> symbols});
+/// A document's code as its language's server reads it: its tokens, the
+/// symbols it declares, and the parts of it the server lacks (S198).
+typedef CodeRead = ({
+  List<CodeToken> tokens,
+  List<CodeSymbol> symbols,
+  Set<CodePart> lacks,
+});
+
+/// The code of the document at [uri] as [server] reads it now, a code
+/// read's (S148, S161, S198): its tokens, the symbols it declares, unless
+/// [symbols] is false, and the parts it lacks. Symbols its server fails
+/// to give are none, [failed] told why, so the tokens it gave stay; it
+/// fails as [LanguageServer.tokensOf] does, and once cancelled.
+Future<CodeRead> readCode(
+  LanguageServer server,
+  String uri, {
+  bool symbols = true,
+  void Function(LspException error)? failed,
+}) async {
+  final tokens = await server.tokensOf(uri);
+  var declared = const <CodeSymbol>[];
+  if (symbols) {
+    try {
+      declared = await server.symbolsOf(uri);
+    } on LspCancelled {
+      rethrow;
+    } on LspException catch (error) {
+      failed?.call(error);
+    }
+  }
+  return (tokens: tokens, symbols: declared, lacks: server.lacks);
+}
 
 /// The language servers Files and the reviews ask, one pool of them
 /// (S161; review-speed/p1, 5; SPEC §27, D15): one for each language and
@@ -108,6 +137,45 @@ final class LanguageServers {
     } finally {
       _rest(held);
     }
+  }
+
+  /// The symbols whose names match [words] (S198; Go to) in the
+  /// workspaces of the servers serving [folder] whose process runs, held
+  /// from then on by [holder], each server's in its order, a server
+  /// asked after another: none is started for it, so a language none of
+  /// whose files was asked of finds none. A server that can't answer
+  /// gives none, and [failed] is told why. None while Pause all holds, or
+  /// once [close]d; given up once [cancel] is cancelled, failing with
+  /// [LspCancelled].
+  Future<List<CodeFound>> symbolsNamed(
+    String folder,
+    String words, {
+    required String holder,
+    LspCancel? cancel,
+    void Function(LspException error)? failed,
+  }) async {
+    final found = <CodeFound>[];
+    for (final MapEntry(:key, value: held) in [..._held.entries]) {
+      if (_closed || _pausedAll) return const [];
+      if (key.$2 != folder || held.server.pid == null) continue;
+      if (!identical(_held[key], held)) continue;
+      // The most recently used now.
+      _held
+        ..remove(key)
+        ..[key] = held;
+      held.take();
+      try {
+        held.holders.add(holder);
+        found.addAll(await held.server.symbolsNamed(words, cancel: cancel));
+      } on LspCancelled {
+        rethrow;
+      } on LspException catch (error) {
+        failed?.call(error);
+      } finally {
+        _rest(held);
+      }
+    }
+    return found;
   }
 
   /// The servers held whose process runs, by its pid: the folder each

@@ -1,0 +1,12 @@
+### A worktree's file's code in Files (S198), as its language's server
+### reads it, for the text whose hash it was read at ([FilesFile.hash]):
+### its tokens, as `files.tokens` gives them, and the symbols it declares,
+### as a review's file has them ([ReviewCode.newSymbols]).
+class: FilesCode
+fields:
+  ### Its tokens, by their lines' numbers from 1.
+  tokens: List<ReviewToken>
+  ### The symbols it declares, as a tree.
+  symbols: List<ReviewSymbol>
+  ### The parts its language's server lacks, as [ReviewCode.lacks].
+  lacks: List<ReviewCodePart>

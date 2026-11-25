@@ -34,6 +34,18 @@
 // answered only once the file <gate> is there: it writes
 // `held hover <pid> <uri>` to the log as it holds it (S172). With
 // `--log-cancels`, each call the client cancels, `cancel <pid> <id>`.
+// With `--highlights`, it marks a word's places in its document
+// (`textDocument/documentHighlight`, S198): each place of the word at the
+// position asked, a write where `let` names it, else a read; without, it
+// says it has none. With `--symbols`, it finds its workspace's symbols by
+// name (`workspace/symbol`, S198): each `fn` of the `.sled` files in its
+// workspace folders, as open or else as on disk, whose name holds the
+// query, case aside, by their paths, then their lines; with `--odd-kind`
+// too, the first it finds with its kind a word, not a number. With
+// `--fail-symbols`, a document's symbols are an error. With
+// `--held <method> <name>`, a call of <method> is held while a file
+// <name> stands in its root folder: it writes `held <pid> <method>` to the
+// log as it holds it.
 //
 // A definition is looked for in the workspace folder of the document
 // asked, as a real server resolves within its project: the document
@@ -52,6 +64,11 @@ late final String? _analysisGate;
 late final ({String text, String gate})? _tokensHeld;
 late final ({String word, String gate})? _hoversHeld;
 late final bool _logCancels;
+late final bool _highlights;
+late final bool _symbols;
+late final bool _oddKind;
+late final bool _failSymbols;
+late final ({String method, String name})? _held;
 final _documents = <String, String>{};
 
 /// The documents opened whose analysis hasn't ended yet.
@@ -80,6 +97,12 @@ Future<void> main(List<String> args) async {
       ? (word: args[hovers + 1], gate: args[hovers + 2])
       : null;
   _logCancels = args.contains('--log-cancels');
+  _highlights = args.contains('--highlights');
+  _symbols = args.contains('--symbols');
+  _oddKind = args.contains('--odd-kind');
+  _failSymbols = args.contains('--fail-symbols');
+  final holds = args.indexOf('--held');
+  _held = holds >= 0 ? (method: args[holds + 1], name: args[holds + 2]) : null;
   var bytes = Uint8List(0);
   await for (final chunk in stdin) {
     bytes =
@@ -143,6 +166,15 @@ Future<void> _handle(Map<String, Object?> message) async {
       when _logAsks && '$method'.startsWith('textDocument/')) {
     _logged('asked $pid $method ${document['uri']}');
   }
+  if (_held case (
+    method: final held,
+    :final name,
+  ) when held == method && File('$_root/$name').existsSync()) {
+    _logged('held $pid $method');
+    while (File('$_root/$name').existsSync()) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+  }
   switch (method) {
     case 'initialize':
       _root = Uri.parse(params!['rootUri'] as String).toFilePath();
@@ -189,6 +221,8 @@ Future<void> _handle(Map<String, Object?> message) async {
           'documentSymbolProvider': true,
           'definitionProvider': true,
           'hoverProvider': true,
+          if (_highlights) 'documentHighlightProvider': true,
+          if (_symbols) 'workspaceSymbolProvider': true,
         },
       });
     case 'shutdown':
@@ -232,7 +266,21 @@ Future<void> _handle(Map<String, Object?> message) async {
       }
       _answer(id, {'data': data});
     case 'textDocument/documentSymbol':
-      _answer(id, _symbolsOf(_textOf(params!)));
+      if (_failSymbols) {
+        stdout.add(
+          _framed({
+            'jsonrpc': '2.0',
+            'id': id,
+            'error': {'code': -32603, 'message': 'no symbols here'},
+          }),
+        );
+      } else {
+        _answer(id, _symbolsOf(_textOf(params!)));
+      }
+    case 'workspace/symbol':
+      _answer(id, _foundNamed('${params!['query']}'));
+    case 'textDocument/documentHighlight':
+      _answer(id, _highlightsOf(params!));
     case 'textDocument/definition':
       _answer(id, _analyzed(params!) ? _definitionOf(params) : const []);
     case r'$/cancelRequest':
@@ -403,6 +451,64 @@ Map<String, Object?> _range(int line, int start, int endLine, int end) => {
   'start': {'line': line, 'character': start},
   'end': {'line': endLine, 'character': end},
 };
+
+/// The functions of the `.sled` files in the workspace folders, as open
+/// or else as on disk, whose names hold [query], case aside, as
+/// `SymbolInformation`s, by their paths, then their lines: the first with
+/// its kind a word under `--odd-kind`.
+List<Map<String, Object?>> _foundNamed(String query) {
+  final texts = <String, String>{};
+  for (final folder in _folders) {
+    if (!Directory(folder).existsSync()) continue;
+    for (final entry in Directory(folder).listSync(recursive: true)) {
+      if (entry is File && entry.path.endsWith('.sled')) {
+        final uri = Uri.file(entry.path).toString();
+        texts[uri] = _documents[uri] ?? entry.readAsStringSync();
+      }
+    }
+  }
+  final found = <Map<String, Object?>>[];
+  for (final uri in texts.keys.toList()..sort()) {
+    for (final (number, line) in texts[uri]!.split('\n').indexed) {
+      final match = _opens.firstMatch(line);
+      final name = match?[2];
+      if (name == null || !name.toLowerCase().contains(query.toLowerCase())) {
+        continue;
+      }
+      final start = line.indexOf(name);
+      found.add({
+        'name': name,
+        'kind': _oddKind && found.isEmpty ? 'function' : 12,
+        'location': {
+          'uri': uri,
+          'range': _range(number, start, number, start + name.length),
+        },
+      });
+    }
+  }
+  return found;
+}
+
+/// The places of the word at the position [params] ask, in its document:
+/// a write (3) where `let` names it, else a read (2).
+List<Object?> _highlightsOf(Map<String, Object?> params) {
+  final word = _wordAt(params);
+  if (word == null) return const [];
+  final named = RegExp('\\b${RegExp.escape(word)}\\b');
+  return [
+    for (final (line, text) in _textOf(params).split('\n').indexed)
+      for (final match in named.allMatches(text))
+        {
+          'range': {
+            'start': {'line': line, 'character': match.start},
+            'end': {'line': line, 'character': match.end},
+          },
+          'kind': text.substring(0, match.start).trimRight().endsWith('let')
+              ? 3
+              : 2,
+        },
+  ];
+}
 
 String? _wordAt(Map<String, Object?> params) {
   final position = params['position'] as Map<String, Object?>;

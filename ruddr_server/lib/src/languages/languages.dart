@@ -128,9 +128,14 @@ final class Language {
 /// language is one entry more. A file of none gets no tokens, symbols,
 /// definitions or hovers, and its review goes on without them.
 final class Languages {
-  const Languages(this.all);
+  const Languages(this.all, {this.unserved = const []});
 
   final List<Language> all;
+
+  /// Languages a file may be in whose servers aren't here, beside
+  /// [usual]'s (S198), as a machine finds them ([unservedAt]): one its
+  /// settings file names with a program that isn't one here (ThisMachine).
+  final List<Language> unserved;
 
   /// None: no file of a review has a language.
   static const none = Languages([]);
@@ -313,6 +318,14 @@ final class Languages {
     swift,
     shell,
   ]);
+
+  /// Whether the file at [path] is in a language Ruddr reads whose server
+  /// these lack (S198): one of [usual] or of [unserved], by its extension,
+  /// as a machine's leave out a server it doesn't find (ThisMachine). Its
+  /// code lacks every part, where a file of no language has none.
+  bool unservedAt(String path) =>
+      of(path) == null &&
+      (usual.of(path) != null || Languages(unserved).of(path) != null);
 
   /// The language of the file at [path], by its extension; null for none.
   Language? of(String path) {

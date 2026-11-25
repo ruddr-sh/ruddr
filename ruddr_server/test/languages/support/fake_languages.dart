@@ -12,8 +12,13 @@ import 'package:ruddr_server/src/languages/languages.dart';
 /// with [logCloses], one that writes each document it closes to [log]; with
 /// [logAsks], one that writes each call on a document to it (S160); with
 /// [hoversHeld], one that answers a hover on that word once the gate file
-/// is there, and with [logCancels], one that writes each call cancelled to
-/// [log] (S172).
+/// is there, with [logCancels], one that writes each call cancelled to
+/// [log] (S172), and with [highlights], one that marks a word's places,
+/// read or written (S198); with [symbols], one that finds its workspace's
+/// symbols by name, and with [oddKind] too, the first it finds of a kind
+/// that's no number; with [failSymbols], one that fails to give a
+/// document's symbols; with [held], one that holds each call of that
+/// method while a file of that name stands in its root folder (S198).
 List<String> fakeServerCommand(
   String log, {
   bool logCloses = false,
@@ -24,6 +29,11 @@ List<String> fakeServerCommand(
   String? analysisGate,
   ({String text, String gate})? tokensHeld,
   ({String word, String gate})? hoversHeld,
+  bool highlights = false,
+  bool symbols = false,
+  bool oddKind = false,
+  bool failSymbols = false,
+  ({String method, String name})? held,
 }) => [
   Platform.resolvedExecutable,
   File('test/languages/support/fake_language_server.dart').absolute.path,
@@ -45,6 +55,11 @@ List<String> fakeServerCommand(
     hoversHeld.gate,
   ],
   if (logCancels) '--log-cancels',
+  if (highlights) '--highlights',
+  if (symbols) '--symbols',
+  if (oddKind) '--odd-kind',
+  if (failSymbols) '--fail-symbols',
+  if (held != null) ...['--held', held.method, held.name],
 ];
 
 /// Sled, the tests' language: its `.sled` files served by the fake server,
@@ -56,7 +71,8 @@ List<String> fakeServerCommand(
 /// the gate file is there; with [logCloses], one that writes each document
 /// it closes to [log]; with [logAsks], one that writes each call on a
 /// document to it (S160); with [hoversHeld] and [logCancels], as
-/// [fakeServerCommand] says (S172).
+/// [fakeServerCommand] says (S172), and [highlights], [symbols],
+/// [oddKind], [failSymbols] and [held] too (S198).
 Language sledLanguage(
   String log, {
   bool logCloses = false,
@@ -67,6 +83,11 @@ Language sledLanguage(
   String? analysisGate,
   ({String text, String gate})? tokensHeld,
   ({String word, String gate})? hoversHeld,
+  bool highlights = false,
+  bool symbols = false,
+  bool oddKind = false,
+  bool failSymbols = false,
+  ({String method, String name})? held,
 }) => Language(
   id: 'sled',
   extensions: const ['.sled'],
@@ -80,6 +101,11 @@ Language sledLanguage(
     analysisGate: analysisGate,
     tokensHeld: tokensHeld,
     hoversHeld: hoversHeld,
+    highlights: highlights,
+    symbols: symbols,
+    oddKind: oddKind,
+    failSymbols: failSymbols,
+    held: held,
   ),
 );
 

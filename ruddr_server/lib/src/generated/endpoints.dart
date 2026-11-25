@@ -2221,6 +2221,115 @@ class Endpoints extends _is.EndpointDispatch {
                 params['hash'],
               ),
         ),
+        'code': _is.MethodConnector(
+          name: 'code',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'hash': _is.ParameterDescription(
+              name: 'hash',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['files'] as _idx8vriz.FilesEndpoint).code(
+                session,
+                params['projectId'],
+                params['worktree'],
+                params['path'],
+                params['hash'],
+              ),
+        ),
+        'places': _is.MethodConnector(
+          name: 'places',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'line': _is.ParameterDescription(
+              name: 'line',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'start': _is.ParameterDescription(
+              name: 'start',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['files'] as _idx8vriz.FilesEndpoint).places(
+                session,
+                params['projectId'],
+                params['worktree'],
+                params['path'],
+                params['line'],
+                params['start'],
+              ),
+        ),
+        'symbolsNamed': _is.MethodConnector(
+          name: 'symbolsNamed',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['files'] as _idx8vriz.FilesEndpoint).symbolsNamed(
+                    session,
+                    params['projectId'],
+                    params['worktree'],
+                    params['words'],
+                  ),
+        ),
         'hover': _is.MethodConnector(
           name: 'hover',
           params: {
@@ -3888,6 +3997,86 @@ class Endpoints extends _is.EndpointDispatch {
                     params['side'],
                     params['line'],
                     params['start'],
+                  ),
+        ),
+        'places': _is.MethodConnector(
+          name: 'places',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'side': _is.ParameterDescription(
+              name: 'side',
+              type: _is.getType<_ikbun945.ReviewSide>(),
+              nullable: false,
+            ),
+            'line': _is.ParameterDescription(
+              name: 'line',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'start': _is.ParameterDescription(
+              name: 'start',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'ahead': _is.ParameterDescription(
+              name: 'ahead',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).places(
+                    session,
+                    params['pageId'],
+                    params['path'],
+                    params['side'],
+                    params['line'],
+                    params['start'],
+                    ahead: params['ahead'],
+                  ),
+        ),
+        'symbolsNamed': _is.MethodConnector(
+          name: 'symbolsNamed',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'ahead': _is.ParameterDescription(
+              name: 'ahead',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .symbolsNamed(
+                    session,
+                    params['pageId'],
+                    params['words'],
+                    ahead: params['ahead'],
                   ),
         ),
         'hover': _is.MethodConnector(

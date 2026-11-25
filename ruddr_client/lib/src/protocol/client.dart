@@ -64,6 +64,7 @@ import 'package:ruddr_client/src/protocol/decisions/decision_match.dart'
     as _i3skqhub;
 import 'package:ruddr_client/src/protocol/decisions/decision_view_event.dart'
     as _i7bwk0gq;
+import 'package:ruddr_client/src/protocol/files/files_code.dart' as _it675tw9;
 import 'package:ruddr_client/src/protocol/files/files_entry.dart' as _imsva0j7;
 import 'package:ruddr_client/src/protocol/files/files_file.dart' as _iakffwdm;
 import 'package:ruddr_client/src/protocol/files/files_matches.dart'
@@ -100,12 +101,16 @@ import 'package:ruddr_client/src/protocol/reviews/review_code.dart'
     as _itlfgrmt;
 import 'package:ruddr_client/src/protocol/reviews/review_event.dart'
     as _ishh68tx;
+import 'package:ruddr_client/src/protocol/reviews/review_found_symbol.dart'
+    as _i7xydf8l;
 import 'package:ruddr_client/src/protocol/reviews/review_lines.dart'
     as _iysc3k2w;
 import 'package:ruddr_client/src/protocol/reviews/review_place.dart'
     as _icxckvz5;
 import 'package:ruddr_client/src/protocol/reviews/review_side.dart'
     as _i959two0;
+import 'package:ruddr_client/src/protocol/reviews/review_symbol_place.dart'
+    as _i7wgx76o;
 import 'package:ruddr_client/src/protocol/reviews/review_text.dart'
     as _i0jico3z;
 import 'package:ruddr_client/src/protocol/reviews/review_token.dart'
@@ -1464,7 +1469,8 @@ class EndpointFiles extends _isc.EndpointRef {
   );
 
   /// The file at [path] of [worktree] as it stands, at once: its text, its
-  /// hash and its language; [tokens] gives its tokens (S148).
+  /// hash and its language; [tokens] gives its tokens (S148), and [code]
+  /// its tokens and symbols (S198).
   _ida.Future<_iakffwdm.FilesFile> file(
     int projectId,
     String worktree,
@@ -1495,6 +1501,64 @@ class EndpointFiles extends _isc.EndpointRef {
       'worktree': worktree,
       'path': path,
       'hash': hash,
+    },
+  );
+
+  /// The code of the file at [path] of [worktree] whose text has [hash]
+  /// ([FilesFile.hash]), from its language's server, once it has it
+  /// (S198): its tokens, its symbols, as a tree, and the parts its server
+  /// lacks; none for a hash that's no longer its text's.
+  _ida.Future<_it675tw9.FilesCode?> code(
+    int projectId,
+    String worktree,
+    String path,
+    String hash,
+  ) => caller.callServerEndpoint<_it675tw9.FilesCode?>(
+    'files',
+    'code',
+    {
+      'projectId': projectId,
+      'worktree': worktree,
+      'path': path,
+      'hash': hash,
+    },
+  );
+
+  /// The places of the symbol at [start] of line [line], from 1, of the
+  /// file at [path] of [worktree] (S198): in that file, each with how it's
+  /// used there, read or written, as its language's server marks them.
+  _ida.Future<List<_i7wgx76o.ReviewSymbolPlace>> places(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) => caller.callServerEndpoint<List<_i7wgx76o.ReviewSymbolPlace>>(
+    'files',
+    'places',
+    {
+      'projectId': projectId,
+      'worktree': worktree,
+      'path': path,
+      'line': line,
+      'start': start,
+    },
+  );
+
+  /// Go to: the symbols of [worktree] whose names match [words], the
+  /// closest first (S198), as the language servers running for it find
+  /// them: none started for it.
+  _ida.Future<List<_i7xydf8l.ReviewFoundSymbol>> symbolsNamed(
+    int projectId,
+    String worktree,
+    String words,
+  ) => caller.callServerEndpoint<List<_i7xydf8l.ReviewFoundSymbol>>(
+    'files',
+    'symbolsNamed',
+    {
+      'projectId': projectId,
+      'worktree': worktree,
+      'words': words,
     },
   );
 
@@ -2526,6 +2590,53 @@ class EndpointReviews extends _isc.EndpointRef {
     },
   );
 
+  /// The places of the symbol at [start] of line [line], from 1, of the
+  /// file at [path] in review [pageId], at its [side] (S198): in that
+  /// file, each with how it's used there, read or written, as its
+  /// language's server marks them; none for a file of no language, or a
+  /// generated one. With [ahead], the key your device gives its
+  /// read-aheads, any it keeps while it runs, it's read ahead as the
+  /// cursor moves: a newer one with that key gives up this one, which
+  /// answers none; another device's never does (SPEC §12.5).
+  _ida.Future<List<_i7wgx76o.ReviewSymbolPlace>> places(
+    int pageId,
+    String path,
+    _i959two0.ReviewSide side,
+    int line,
+    int start, {
+    String? ahead,
+  }) => caller.callServerEndpoint<List<_i7wgx76o.ReviewSymbolPlace>>(
+    'reviews',
+    'places',
+    {
+      'pageId': pageId,
+      'path': path,
+      'side': side,
+      'line': line,
+      'start': start,
+      'ahead': ahead,
+    },
+  );
+
+  /// The symbols of review [pageId]'s repositories whose names match
+  /// [words], at its head, the closest first (S198; Go to), as the
+  /// language servers running for its folders find them: none started for
+  /// it. With [ahead], your device's key, it's read ahead as you type, as
+  /// [places] says.
+  _ida.Future<List<_i7xydf8l.ReviewFoundSymbol>> symbolsNamed(
+    int pageId,
+    String words, {
+    String? ahead,
+  }) => caller.callServerEndpoint<List<_i7xydf8l.ReviewFoundSymbol>>(
+    'reviews',
+    'symbolsNamed',
+    {
+      'pageId': pageId,
+      'words': words,
+      'ahead': ahead,
+    },
+  );
+
   /// What the language server of the file at [path] says of what's at
   /// [start] of its line [line], from 1, at review [pageId]'s [side], as
   /// Markdown (S116); null for nothing. With [ahead], it's read ahead, as
@@ -2607,11 +2718,12 @@ class EndpointReviews extends _isc.EndpointRef {
   );
 
   /// The code of the file at [path] in review [pageId] (S161): the tokens
-  /// of the lines its changes show at each end, and each change's
-  /// enclosing symbol, read by its language's server as a device shows
+  /// of the lines its changes show at each end, each change's enclosing
+  /// symbol, and the symbols it declares at each end, with the parts its
+  /// server lacks (S198), read by its language's server as a device shows
   /// the file, and kept by its blobs, so one shown again is read from
   /// memory. Null for a binary or generated file, one of no language, or
-  /// one its server can't read.
+  /// one its server can't read now.
   _ida.Future<_itlfgrmt.ReviewCode?> code(
     int pageId,
     String path,

@@ -1,0 +1,14 @@
+### How a symbol is used at one of its places (S198), as its language's
+### server tells it.
+enum: ReviewSymbolUse
+serialized: byName
+default: unknown
+values:
+  - unknown
+  ### Read there, as a variable's value or a method called.
+  - read
+  ### Written there, as an assignment's target or a declaration with a
+  ### value.
+  - write
+  ### Neither said: its name there, as a server that tells no use marks it.
+  - text

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/this_machine.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
@@ -13,9 +14,10 @@ import 'support/files_world.dart';
 /// Any language whose server is installed (S149; review/p2 A): this machine
 /// finds the usual servers as it finds a tool, and Files reads a file of
 /// one through it, its server started with the PATH it was found on, and
-/// told the file's own id. Through Files' endpoint, the machine found in a
-/// scratch folder, its login shell a stand-in, the server the tests' fake
-/// one.
+/// told the file's own id; one its settings name with a program that
+/// isn't one here lacks every part of its code (S198). Through Files'
+/// endpoint, the machine found in a scratch folder, its login shell a
+/// stand-in, the server the tests' fake one.
 void main() {
   withServerpod('Files\' languages', (sessionBuilder, endpoints) {
     group(
@@ -120,6 +122,83 @@ void main() {
             },
           );
         });
+      },
+    );
+
+    group(
+      'Given app, its lib/brake.sled, and the machine\'s settings.yaml naming sled for .sled files, its server a program that isn\'t one here, the machine found,',
+      () {
+        late String app;
+        late int projectId;
+
+        setUpAll(() async {
+          final scratch = await Directory.systemTemp.createTemp('languages.');
+          addTearDown(() => scratch.delete(recursive: true));
+          final folder = scratch.path;
+          await File('$folder/${ThisMachine.settingsName}').writeAsString(
+            'languages:\n'
+            '  sled:\n'
+            '    extensions: [.sled]\n'
+            '    command: [$folder/no-sled-server]\n',
+          );
+          final machine = await ThisMachine.find(
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              ThisMachine.portVariable: '0',
+            },
+            installed: false,
+            serverFolder: folder,
+            os: MachineOs.linux,
+            ports: const [],
+            root: folder,
+            systemShell: () async => null,
+          );
+          final world = await FilesWorld.start(
+            sessionBuilder,
+            languages: machine.languages,
+          );
+          RuddrServices.files = world.files;
+          addTearDown(() => RuddrServices.files = null);
+          app = await gitRepository();
+          await commitChanges(
+            app,
+            'chore: Lay the brake out',
+            branch: 'main',
+            at: '2026-11-25T08:00:00Z',
+            files: {'lib/brake.sled': 'fn brake() {\n}\n'},
+          );
+          projectId = world.projectOf(await world.chatIn(app));
+        });
+
+        test(
+          'when the app asks for lib/brake.sled\'s code, '
+          'then it comes with no tokens and no symbols, lacking symbols and places.',
+          () async {
+            final file = await endpoints.files.file(
+              sessionBuilder,
+              projectId,
+              app,
+              'lib/brake.sled',
+            );
+            final code = await endpoints.files.code(
+              sessionBuilder,
+              projectId,
+              app,
+              'lib/brake.sled',
+              file.hash!,
+            );
+
+            expect(
+              [code?.tokens, code?.symbols, code?.lacks],
+              [
+                isEmpty,
+                isEmpty,
+                [ReviewCodePart.symbols, ReviewCodePart.places],
+              ],
+            );
+          },
+        );
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);

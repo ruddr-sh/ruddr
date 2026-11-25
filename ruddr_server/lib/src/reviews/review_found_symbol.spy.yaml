@@ -1,0 +1,15 @@
+### A symbol of the repository found by its name (S198; review.md, Round
+### 4, Go to), as its language's server finds it (`workspace/symbol`):
+### Ctrl K's.
+class: ReviewFoundSymbol
+fields:
+  name: String
+  ### Its kind, as [ReviewSymbol.kind].
+  kind: int
+  ### What holds it, as its server names it, as a method's class; none
+  ### for one at its file's top.
+  container: String?
+  ### Where it's declared, as a definition's place, from where its server
+  ### says its declaration starts: its doc comment's first line, for
+  ### Dart's server, when it has one.
+  place: ReviewPlace

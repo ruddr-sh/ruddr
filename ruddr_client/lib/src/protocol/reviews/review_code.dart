@@ -12,12 +12,15 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../reviews/review_code_part.dart' as _ic2qpdis;
+import '../reviews/review_symbol.dart' as _it52n749;
 import '../reviews/review_token.dart' as _i1rmwhk5;
 
 /// A file's code in a review (S116; review.md, Built in Ruddr), as its
 /// language's server reads it: the tokens of the lines its changes show,
-/// at both ends, and each change's enclosing symbol. `reviews.get` tells
-/// one for each file of a language, once the review's head was read.
+/// at both ends, each change's enclosing symbol, and the symbols it
+/// declares at each end (S198). `reviews.get` tells one for each file of
+/// a language, once the review's head was read.
 abstract class ReviewCode
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   ReviewCode._({
@@ -27,6 +30,9 @@ abstract class ReviewCode
     required this.oldTokens,
     required this.newTokens,
     required this.symbols,
+    this.newSymbols,
+    this.oldSymbols,
+    this.lacks,
     bool? baseResolved,
   }) : baseResolved = baseResolved ?? false;
 
@@ -37,6 +43,9 @@ abstract class ReviewCode
     required List<_i1rmwhk5.ReviewToken> oldTokens,
     required List<_i1rmwhk5.ReviewToken> newTokens,
     required Map<String, String> symbols,
+    List<_it52n749.ReviewSymbol>? newSymbols,
+    List<_it52n749.ReviewSymbol>? oldSymbols,
+    List<_ic2qpdis.ReviewCodePart>? lacks,
     bool? baseResolved,
   }) = _ReviewCodeImpl;
 
@@ -54,6 +63,21 @@ abstract class ReviewCode
       symbols: _iiuo4gst.Protocol().deserialize<Map<String, String>>(
         jsonSerialization['symbols'],
       ),
+      newSymbols: jsonSerialization['newSymbols'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_it52n749.ReviewSymbol>>(
+              jsonSerialization['newSymbols'],
+            ),
+      oldSymbols: jsonSerialization['oldSymbols'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_it52n749.ReviewSymbol>>(
+              jsonSerialization['oldSymbols'],
+            ),
+      lacks: jsonSerialization['lacks'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_ic2qpdis.ReviewCodePart>>(
+              jsonSerialization['lacks'],
+            ),
       baseResolved: jsonSerialization['baseResolved'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['baseResolved']),
@@ -83,6 +107,19 @@ abstract class ReviewCode
   /// none.
   Map<String, String> symbols;
 
+  /// The symbols the file declares at the head, as a tree, each with
+  /// those it holds (S198): none for a file the head removes.
+  List<_it52n749.ReviewSymbol>? newSymbols;
+
+  /// The symbols it declares at the base, as [newSymbols]: none for a
+  /// file the head adds, or a base not read ([baseResolved]).
+  List<_it52n749.ReviewSymbol>? oldSymbols;
+
+  /// The parts its language's server lacks (S198), so the app asks them
+  /// no more of this file: as its server said at its start, or all of
+  /// them when it can't start. None for one that has them all.
+  List<_ic2qpdis.ReviewCodePart>? lacks;
+
   /// Whether the base it was read against, [base], was exported as its
   /// read began (S161, rule A): its base tokens and symbols are the
   /// base's own only then. The app keeps it as current while the
@@ -99,6 +136,12 @@ abstract class ReviewCode
     List<_i1rmwhk5.ReviewToken>? oldTokens,
     List<_i1rmwhk5.ReviewToken>? newTokens,
     Map<String, String>? symbols,
+    List<_it52n749.ReviewSymbol>? newSymbols =
+        const _isc.$UndefinedList<_it52n749.ReviewSymbol>(),
+    List<_it52n749.ReviewSymbol>? oldSymbols =
+        const _isc.$UndefinedList<_it52n749.ReviewSymbol>(),
+    List<_ic2qpdis.ReviewCodePart>? lacks =
+        const _isc.$UndefinedList<_ic2qpdis.ReviewCodePart>(),
     bool? baseResolved,
   });
   @override
@@ -111,6 +154,11 @@ abstract class ReviewCode
       'oldTokens': oldTokens.toJson(valueToJson: (v) => v.toJson()),
       'newTokens': newTokens.toJson(valueToJson: (v) => v.toJson()),
       'symbols': symbols.toJson(),
+      if (newSymbols != null)
+        'newSymbols': newSymbols?.toJson(valueToJson: (v) => v.toJson()),
+      if (oldSymbols != null)
+        'oldSymbols': oldSymbols?.toJson(valueToJson: (v) => v.toJson()),
+      if (lacks != null) 'lacks': lacks?.toJson(valueToJson: (v) => v.toJson()),
       'baseResolved': baseResolved,
     };
   }
@@ -125,6 +173,15 @@ abstract class ReviewCode
       'oldTokens': oldTokens.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'newTokens': newTokens.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'symbols': symbols.toJson(),
+      if (newSymbols != null)
+        'newSymbols': newSymbols?.toJson(
+          valueToJson: (v) => v.toJsonForProtocol(),
+        ),
+      if (oldSymbols != null)
+        'oldSymbols': oldSymbols?.toJson(
+          valueToJson: (v) => v.toJsonForProtocol(),
+        ),
+      if (lacks != null) 'lacks': lacks?.toJson(valueToJson: (v) => v.toJson()),
       'baseResolved': baseResolved,
     };
   }
@@ -143,6 +200,9 @@ class _ReviewCodeImpl extends ReviewCode {
     required List<_i1rmwhk5.ReviewToken> oldTokens,
     required List<_i1rmwhk5.ReviewToken> newTokens,
     required Map<String, String> symbols,
+    List<_it52n749.ReviewSymbol>? newSymbols,
+    List<_it52n749.ReviewSymbol>? oldSymbols,
+    List<_ic2qpdis.ReviewCodePart>? lacks,
     bool? baseResolved,
   }) : super._(
          base: base,
@@ -151,6 +211,9 @@ class _ReviewCodeImpl extends ReviewCode {
          oldTokens: oldTokens,
          newTokens: newTokens,
          symbols: symbols,
+         newSymbols: newSymbols,
+         oldSymbols: oldSymbols,
+         lacks: lacks,
          baseResolved: baseResolved,
        );
 
@@ -165,6 +228,12 @@ class _ReviewCodeImpl extends ReviewCode {
     List<_i1rmwhk5.ReviewToken>? oldTokens,
     List<_i1rmwhk5.ReviewToken>? newTokens,
     Map<String, String>? symbols,
+    List<_it52n749.ReviewSymbol>? newSymbols =
+        const _isc.$UndefinedList<_it52n749.ReviewSymbol>(),
+    List<_it52n749.ReviewSymbol>? oldSymbols =
+        const _isc.$UndefinedList<_it52n749.ReviewSymbol>(),
+    List<_ic2qpdis.ReviewCodePart>? lacks =
+        const _isc.$UndefinedList<_ic2qpdis.ReviewCodePart>(),
     bool? baseResolved,
   }) {
     return ReviewCode(
@@ -186,6 +255,15 @@ class _ReviewCodeImpl extends ReviewCode {
               value0,
             ),
           ),
+      newSymbols: newSymbols is _isc.UndefinedSentinel
+          ? this.newSymbols?.map((e0) => e0.copyWith()).toList()
+          : newSymbols,
+      oldSymbols: oldSymbols is _isc.UndefinedSentinel
+          ? this.oldSymbols?.map((e0) => e0.copyWith()).toList()
+          : oldSymbols,
+      lacks: lacks is _isc.UndefinedSentinel
+          ? this.lacks?.map((e0) => e0).toList()
+          : lacks,
       baseResolved: baseResolved ?? this.baseResolved,
     );
   }

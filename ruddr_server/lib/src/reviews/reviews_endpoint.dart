@@ -123,6 +123,43 @@ class ReviewsEndpoint extends Endpoint {
     int start,
   ) => RuddrServices.reviews.implementations(pageId, path, side, line, start);
 
+  /// The places of the symbol at [start] of line [line], from 1, of the
+  /// file at [path] in review [pageId], at its [side] (S198): in that
+  /// file, each with how it's used there, read or written, as its
+  /// language's server marks them; none for a file of no language, or a
+  /// generated one. With [ahead], the key your device gives its
+  /// read-aheads, any it keeps while it runs, it's read ahead as the
+  /// cursor moves: a newer one with that key gives up this one, which
+  /// answers none; another device's never does (SPEC §12.5).
+  Future<List<ReviewSymbolPlace>> places(
+    Session session,
+    int pageId,
+    String path,
+    ReviewSide side,
+    int line,
+    int start, {
+    String? ahead,
+  }) => RuddrServices.reviews.places(
+    pageId,
+    path,
+    side,
+    line,
+    start,
+    ahead: ahead,
+  );
+
+  /// The symbols of review [pageId]'s repositories whose names match
+  /// [words], at its head, the closest first (S198; Go to), as the
+  /// language servers running for its folders find them: none started for
+  /// it. With [ahead], your device's key, it's read ahead as you type, as
+  /// [places] says.
+  Future<List<ReviewFoundSymbol>> symbolsNamed(
+    Session session,
+    int pageId,
+    String words, {
+    String? ahead,
+  }) => RuddrServices.reviews.symbolsNamed(pageId, words, ahead: ahead);
+
   /// What the language server of the file at [path] says of what's at
   /// [start] of its line [line], from 1, at review [pageId]'s [side], as
   /// Markdown (S116); null for nothing. With [ahead], it's read ahead, as
@@ -180,11 +217,12 @@ class ReviewsEndpoint extends Endpoint {
   ) => RuddrServices.reviews.texts(pageId, blobs);
 
   /// The code of the file at [path] in review [pageId] (S161): the tokens
-  /// of the lines its changes show at each end, and each change's
-  /// enclosing symbol, read by its language's server as a device shows
+  /// of the lines its changes show at each end, each change's enclosing
+  /// symbol, and the symbols it declares at each end, with the parts its
+  /// server lacks (S198), read by its language's server as a device shows
   /// the file, and kept by its blobs, so one shown again is read from
   /// memory. Null for a binary or generated file, one of no language, or
-  /// one its server can't read.
+  /// one its server can't read now.
   Future<ReviewCode?> code(Session session, int pageId, String path) =>
       RuddrServices.reviews.code(pageId, path);
 }

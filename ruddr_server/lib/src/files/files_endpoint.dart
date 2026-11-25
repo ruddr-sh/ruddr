@@ -37,7 +37,8 @@ class FilesEndpoint extends Endpoint {
   ) => RuddrServices.files.tree(projectId, worktree, folder);
 
   /// The file at [path] of [worktree] as it stands, at once: its text, its
-  /// hash and its language; [tokens] gives its tokens (S148).
+  /// hash and its language; [tokens] gives its tokens (S148), and [code]
+  /// its tokens and symbols (S198).
   Future<FilesFile> file(
     Session session,
     int projectId,
@@ -55,6 +56,40 @@ class FilesEndpoint extends Endpoint {
     String path,
     String hash,
   ) => RuddrServices.files.tokens(projectId, worktree, path, hash);
+
+  /// The code of the file at [path] of [worktree] whose text has [hash]
+  /// ([FilesFile.hash]), from its language's server, once it has it
+  /// (S198): its tokens, its symbols, as a tree, and the parts its server
+  /// lacks; none for a hash that's no longer its text's.
+  Future<FilesCode?> code(
+    Session session,
+    int projectId,
+    String worktree,
+    String path,
+    String hash,
+  ) => RuddrServices.files.code(projectId, worktree, path, hash);
+
+  /// The places of the symbol at [start] of line [line], from 1, of the
+  /// file at [path] of [worktree] (S198): in that file, each with how it's
+  /// used there, read or written, as its language's server marks them.
+  Future<List<ReviewSymbolPlace>> places(
+    Session session,
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) => RuddrServices.files.places(projectId, worktree, path, line, start);
+
+  /// Go to: the symbols of [worktree] whose names match [words], the
+  /// closest first (S198), as the language servers running for it find
+  /// them: none started for it.
+  Future<List<ReviewFoundSymbol>> symbolsNamed(
+    Session session,
+    int projectId,
+    String worktree,
+    String words,
+  ) => RuddrServices.files.symbolsNamed(projectId, worktree, words);
 
   /// What the language server says of what's at [start] of line [line],
   /// from 1, of the file at [path] of [worktree], as Markdown; null for

@@ -1,0 +1,11 @@
+### A place of the symbol at the cursor in its file (S198; review.md,
+### Round 4, A cursor that reads), as its language's server marks it
+### (`textDocument/documentHighlight`): each is boxed, its writes darker.
+class: ReviewSymbolPlace
+fields:
+  ### Its line, from 1, and where it starts in it and how long it is, as
+  ### a token's; 0 long for one that runs on to another line.
+  line: int
+  start: int
+  length: int
+  use: ReviewSymbolUse

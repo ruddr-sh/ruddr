@@ -1,0 +1,25 @@
+### A symbol a file's code declares (S198; review.md, Round 4, The code),
+### as its language's server reads it (`textDocument/documentSymbol`),
+### with those it holds: the tree the path bar names the symbols around
+### the cursor from, and the scopes kept over the code's top line.
+class: ReviewSymbol
+fields:
+  name: String
+  ### Its kind, as LSP numbers them: 5 a class, 6 a method, 10 an enum,
+  ### 11 an interface, 12 a function, 23 a struct…
+  kind: int
+  ### Its whole span, the lines opening and closing its scope included:
+  ### its first line and its last, from 1, as [ReviewToken.line] counts
+  ### them, and where it starts on its first and ends on its last, in
+  ### UTF-16 code units.
+  line: int
+  start: int
+  endLine: int
+  end: int
+  ### Its name's span, where a symbol goes to: its line, from 1, where it
+  ### starts and how long it is, as a token's.
+  nameLine: int
+  nameStart: int
+  nameLength: int
+  ### The symbols it holds, in the file's order.
+  children: List<ReviewSymbol>

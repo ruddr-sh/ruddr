@@ -20,6 +20,13 @@ final class LspException implements Exception {
   String toString() => message;
 }
 
+/// A server that couldn't start (S198): its command didn't run, or it
+/// ended or failed before it was initialized. Who reads a file's code
+/// takes it as a language lacking every part of it, for that read.
+final class LspUnstarted extends LspException {
+  const LspUnstarted(super.message);
+}
+
 /// A call given up because its [LspCancel] was cancelled (S172): never
 /// made when that came first, else told to the server to cancel, its
 /// answer dropped.
@@ -93,14 +100,22 @@ final class LspClient {
   final _ended = Completer<void>();
 
   /// What a review asks of a server, as `initialize` tells it: semantic
-  /// tokens of a whole document, its symbols nested, definitions as
-  /// links, and hovers in Markdown, positions in UTF-16 code units.
+  /// tokens of a whole document, its symbols nested, of every kind LSP
+  /// names, definitions as links, hovers in Markdown, a symbol's places in
+  /// a document and the workspace's symbols by name (S198), positions in
+  /// UTF-16 code units.
   static const _asked = {
     'general': {
       'positionEncodings': ['utf-16'],
     },
     'window': {'workDoneProgress': true},
-    'workspace': {'workspaceFolders': true},
+    'workspace': {
+      'workspaceFolders': true,
+      'symbol': {
+        'dynamicRegistration': false,
+        'symbolKind': {'valueSet': _symbolKinds},
+      },
+    },
     'textDocument': {
       'synchronization': {'dynamicRegistration': false},
       'semanticTokens': {
@@ -125,7 +140,9 @@ final class LspClient {
       'documentSymbol': {
         'dynamicRegistration': false,
         'hierarchicalDocumentSymbolSupport': true,
+        'symbolKind': {'valueSet': _symbolKinds},
       },
+      'documentHighlight': {'dynamicRegistration': false},
       'definition': {'dynamicRegistration': false, 'linkSupport': true},
       'references': {'dynamicRegistration': false},
       'implementation': {'dynamicRegistration': false, 'linkSupport': true},
@@ -135,6 +152,13 @@ final class LspClient {
       },
     },
   };
+
+  /// Every symbol kind LSP names, from a file (1) to a type parameter
+  /// (26): a server told none sends only the first 18.
+  static const _symbolKinds = [
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, //
+    14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
+  ];
 
   /// What the server may ask that Ruddr takes with an empty answer.
   static const _taken = {
@@ -153,7 +177,7 @@ final class LspClient {
   /// initializes it with [initializationOptions]; each call waits for
   /// [deadline] unless it says.
   ///
-  /// Throws [LspException] for a command that can't start, or a server
+  /// Throws [LspUnstarted] for a command that can't start, or a server
   /// that doesn't initialize.
   static Future<LspClient> start(
     List<String> command, {
@@ -172,7 +196,7 @@ final class LspClient {
         environment: environment.isEmpty ? null : environment,
       );
     } on ProcessException catch (error) {
-      throw LspException('${command.first} can\'t start: ${error.message}');
+      throw LspUnstarted('${command.first} can\'t start: ${error.message}');
     }
     final client = LspClient._(process, deadline).._listen();
     try {
@@ -194,6 +218,9 @@ final class LspClient {
         client.capabilities = can;
       }
       client.notify('initialized', const <String, Object?>{});
+    } on LspException catch (error) {
+      await client.stop();
+      throw LspUnstarted('${command.first} didn\'t start: ${error.message}');
     } on Object {
       await client.stop();
       rethrow;

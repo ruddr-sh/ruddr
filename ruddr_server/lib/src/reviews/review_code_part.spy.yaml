@@ -1,0 +1,13 @@
+### A part of a file's code its language's server may lack (S198;
+### other-agents.md, Ten parts: a part it lacks is said once): told with
+### the file's code ([ReviewCode.lacks], [FilesCode.lacks]), so the app
+### asks it no more of that file.
+enum: ReviewCodePart
+serialized: byName
+default: unknown
+values:
+  - unknown
+  ### Its symbols ([ReviewSymbol]): the path bar's and the kept scopes'.
+  - symbols
+  ### A symbol's places ([ReviewSymbolPlace]): the cursor's boxes.
+  - places

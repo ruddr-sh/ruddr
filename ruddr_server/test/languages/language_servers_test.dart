@@ -382,6 +382,7 @@ void main() {
                     ),
                 ],
                 symbols: const <CodeSymbol>[],
+                lacks: const <CodePart>{},
               );
             },
           );
@@ -447,7 +448,11 @@ void main() {
         mostRead: 2 * LanguageServers.readWorth,
       );
       addTearDown(pool.close);
-      const none = (tokens: <CodeToken>[], symbols: <CodeSymbol>[]);
+      const none = (
+        tokens: <CodeToken>[],
+        symbols: <CodeSymbol>[],
+        lacks: <CodePart>{},
+      );
       for (final version in ['v1', 'v2', 'v3']) {
         await pool.codeOf('one', 'a.sled', version, read: (_) async => none);
       }
@@ -477,6 +482,7 @@ void main() {
       const keyword = (
         tokens: [CodeToken(line: 0, start: 0, length: 1, type: 'keyword')],
         symbols: <CodeSymbol>[],
+        lacks: <CodePart>{},
       );
 
       setUp(() async {
@@ -537,6 +543,7 @@ void main() {
             () async => (
               tokens: await server.tokensOf('file://$folder/a.sled'),
               symbols: const <CodeSymbol>[],
+              lacks: const <CodePart>{},
             ),
           ),
           holder: 'chat:1',
@@ -649,6 +656,7 @@ void main() {
                 () async => (
                   tokens: await server.tokensOf('file://one/a.sled'),
                   symbols: const <CodeSymbol>[],
+                  lacks: const <CodePart>{},
                 ),
                 current: current,
               ),

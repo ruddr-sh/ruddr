@@ -484,8 +484,9 @@ final class ThisMachine {
   /// each in place of the one of its id, or before them all for an id of
   /// none. Every server starts with [folders] as its PATH. A command
   /// [named] that's no program here is [missing], and leaves its language
-  /// out; an entry that names too little is logged to [log], by the path
-  /// of the [settings] file.
+  /// out, kept as unserved by its extensions ([Languages.unserved]), so a
+  /// file of it lacks every part of its code (S198); an entry that names
+  /// too little is logged to [log], by the path of the [settings] file.
   static Languages _languagesOf({
     required String? dart,
     required Set<String> folders,
@@ -507,6 +508,9 @@ final class ThisMachine {
       );
     }
     final added = <Language>[];
+    // Those named whose programs aren't here, by their extensions, so a
+    // file of theirs lacks every part of its code (S198).
+    final unserved = <Language>[];
     for (final each in named) {
       final usual = [
         for (final language in Languages.usual.all)
@@ -519,6 +523,12 @@ final class ThisMachine {
             : programIn([program], folders);
         if (full == null) {
           found.remove(each.id);
+          if (each.extensions ?? usual.firstOrNull?.extensions
+              case final extensions?) {
+            unserved.add(
+              Language(id: each.id, extensions: extensions, command: [program]),
+            );
+          }
           missing.add(
             MachineGap(
               what: 'languages',
@@ -560,7 +570,7 @@ final class ThisMachine {
         found[each.id] = language;
       }
     }
-    return Languages([...added, ...found.values]);
+    return Languages([...added, ...found.values], unserved: unserved);
   }
 
   /// [tool] as a full path, as [programIn] finds one of its programs, its

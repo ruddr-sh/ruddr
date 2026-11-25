@@ -67,6 +67,7 @@ import 'package:ruddr_server/src/generated/decisions/decision_match.dart'
     as _i5ci4m4n;
 import 'package:ruddr_server/src/generated/decisions/decision_view_event.dart'
     as _iab9k7nl;
+import 'package:ruddr_server/src/generated/files/files_code.dart' as _ilb0mq6m;
 import 'package:ruddr_server/src/generated/files/files_entry.dart' as _i56rni1b;
 import 'package:ruddr_server/src/generated/files/files_file.dart' as _ilz0yt1h;
 import 'package:ruddr_server/src/generated/files/files_matches.dart'
@@ -105,12 +106,16 @@ import 'package:ruddr_server/src/generated/reviews/review_code.dart'
     as _i2y0rml6;
 import 'package:ruddr_server/src/generated/reviews/review_event.dart'
     as _ivwqees2;
+import 'package:ruddr_server/src/generated/reviews/review_found_symbol.dart'
+    as _i10q24wr;
 import 'package:ruddr_server/src/generated/reviews/review_lines.dart'
     as _inhllwl4;
 import 'package:ruddr_server/src/generated/reviews/review_place.dart'
     as _ii08vbso;
 import 'package:ruddr_server/src/generated/reviews/review_side.dart'
     as _ikbun945;
+import 'package:ruddr_server/src/generated/reviews/review_symbol_place.dart'
+    as _inetmwt8;
 import 'package:ruddr_server/src/generated/reviews/review_text.dart'
     as _ibmyhy2k;
 import 'package:ruddr_server/src/generated/reviews/review_token.dart'
@@ -3309,6 +3314,123 @@ class _FilesEndpoint {
     });
   }
 
+  _ida.Future<_ilb0mq6m.FilesCode?> code(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String worktree,
+    String path,
+    String hash,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'code',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'code',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'worktree': worktree,
+            'path': path,
+            'hash': hash,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ilb0mq6m.FilesCode?>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_inetmwt8.ReviewSymbolPlace>> places(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'places',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'places',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'worktree': worktree,
+            'path': path,
+            'line': line,
+            'start': start,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_inetmwt8.ReviewSymbolPlace>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_i10q24wr.ReviewFoundSymbol>> symbolsNamed(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String worktree,
+    String words,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'symbolsNamed',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'symbolsNamed',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'worktree': worktree,
+            'words': words,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_i10q24wr.ReviewFoundSymbol>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<String?> hover(
     _ist.TestSessionBuilder sessionBuilder,
     int projectId,
@@ -5526,6 +5648,86 @@ class _ReviewsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<List<_ii08vbso.ReviewPlace>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_inetmwt8.ReviewSymbolPlace>> places(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String path,
+    _ikbun945.ReviewSide side,
+    int line,
+    int start, {
+    String? ahead,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'places',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'places',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'path': path,
+            'side': side,
+            'line': line,
+            'start': start,
+            'ahead': ahead,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_inetmwt8.ReviewSymbolPlace>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_i10q24wr.ReviewFoundSymbol>> symbolsNamed(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String words, {
+    String? ahead,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'symbolsNamed',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'symbolsNamed',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'words': words,
+            'ahead': ahead,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_i10q24wr.ReviewFoundSymbol>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

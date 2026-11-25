@@ -3,7 +3,8 @@ import 'dart:async';
 import 'languages.dart';
 import 'lsp_client.dart';
 
-export 'lsp_client.dart' show LspCancel, LspCancelled, LspException;
+export 'lsp_client.dart'
+    show LspCancel, LspCancelled, LspException, LspUnstarted;
 
 /// A position in a document: its line and its character, both from 0, the
 /// character in UTF-16 code units, as LSP and Dart's strings count them.
@@ -53,9 +54,35 @@ final class CodeSymbol {
   final List<CodeSymbol> children;
 }
 
+/// How a symbol is used at one of its places in a document
+/// ([LanguageServer.placesAt]), as its server tells it: [text] where it
+/// tells none.
+enum CodeUse { text, read, write }
+
+/// One of the places of a document's symbol ([LanguageServer.placesAt]):
+/// its span, and how the symbol is used there.
+typedef CodeHighlight = ({CodeRange range, CodeUse use});
+
+/// A symbol of a server's workspace found by its name
+/// ([LanguageServer.symbolsNamed]): its name, its kind as [CodeSymbol]'s,
+/// what holds it, as its server names it, and where it's declared.
+typedef CodeFound = ({
+  String name,
+  int kind,
+  String? container,
+  CodePlace place,
+});
+
+/// A part of a document's code a server may lack (S198; other-agents.md,
+/// Ten parts), as its `initialize` says: its symbols
+/// ([LanguageServer.symbolsOf]) and a symbol's places ([LanguageServer
+/// .placesAt]).
+enum CodePart { symbols, places }
+
 /// What a review asks of a language (S116; SPEC §27, D15), whichever its
-/// server: a document's tokens, its symbols, and a position's definition
-/// and hover. A review asks this, never a language's own.
+/// server: a document's tokens, its symbols, a position's definition and
+/// hover, its symbol's places, and its workspace's symbols by name (S198).
+/// A review asks this, never a language's own.
 ///
 /// A document is opened with its text before it's asked of; a call fails
 /// with [LspException] when the server can't answer it. A document holds
@@ -138,6 +165,27 @@ abstract interface class LanguageServer {
 
   /// The symbols the document at [uri] declares, each with those it holds.
   Future<List<CodeSymbol>> symbolsOf(String uri);
+
+  /// The parts of a document's code its server lacks (S198), as its
+  /// `initialize` said: asked once a document's turn started it, in a
+  /// [reading]; none while no process runs.
+  Set<CodePart> get lacks;
+
+  /// The places of the symbol at [position] of the document at [uri]
+  /// (S198), in that document, each with how it's used there, in their
+  /// order in it; given up once [cancel] is cancelled, failing with
+  /// [LspCancelled].
+  Future<List<CodeHighlight>> placesAt(
+    String uri,
+    CodePosition position, {
+    LspCancel? cancel,
+  });
+
+  /// The symbols of its workspace whose names match [words] (S198), as
+  /// its server finds them, in its order, in its turn as an ask: none
+  /// while no process runs, which it starts none for. Given up once
+  /// [cancel] is cancelled, failing with [LspCancelled].
+  Future<List<CodeFound>> symbolsNamed(String words, {LspCancel? cancel});
 
   /// Where what's at [position] of the document at [uri] is defined;
   /// given up once [cancel] is cancelled, failing with [LspCancelled].
@@ -432,6 +480,68 @@ final class LspLanguageServer implements LanguageServer {
   }
 
   @override
+  Set<CodePart> get lacks {
+    final client = _client;
+    if (client == null || client.ended) return const {};
+    return {
+      if (!_provides(client, 'documentSymbolProvider')) CodePart.symbols,
+      if (!_provides(client, 'documentHighlightProvider')) CodePart.places,
+    };
+  }
+
+  @override
+  Future<List<CodeHighlight>> placesAt(
+    String uri,
+    CodePosition position, {
+    LspCancel? cancel,
+  }) async {
+    final client = await _readyFor(uri);
+    if (!_provides(client, 'documentHighlightProvider')) return const [];
+    final answer = await client.request(
+      'textDocument/documentHighlight',
+      _at(uri, position),
+      null,
+      cancel,
+    );
+    final places = <CodeHighlight>[
+      if (answer is List)
+        for (final item in answer)
+          if (item case {'range': final Object? range})
+            if (_rangeOf(range) case final range?)
+              (
+                range: range,
+                use: switch ((item as Map<String, Object?>)['kind']) {
+                  2 => CodeUse.read,
+                  3 => CodeUse.write,
+                  _ => CodeUse.text,
+                },
+              ),
+    ];
+    return places..sort(
+      (a, b) =>
+          _byPlace((uri: uri, range: a.range), (uri: uri, range: b.range)),
+    );
+  }
+
+  @override
+  Future<List<CodeFound>> symbolsNamed(String words, {LspCancel? cancel}) =>
+      _inTurn(() async {
+        final client = _client;
+        if (_stopped || client == null || client.ended) return const [];
+        if (!_provides(client, 'workspaceSymbolProvider')) return const [];
+        final answer = await client.request(
+          'workspace/symbol',
+          {'query': words},
+          null,
+          cancel,
+        );
+        return [
+          if (answer is List)
+            for (final item in answer) ?_foundOf(item),
+        ];
+      }, kind: _TurnKind.ask);
+
+  @override
   Future<List<CodePlace>> definitionAt(
     String uri,
     CodePosition position, {
@@ -646,11 +756,14 @@ final class LspLanguageServer implements LanguageServer {
     if (item is! Map<String, Object?>) return null;
     final range =
         _rangeOf(item['range']) ??
-        _rangeOf((item['location'] as Map<String, Object?>?)?['range']);
+        switch (item['location']) {
+          {'range': final Object? range} => _rangeOf(range),
+          _ => null,
+        };
     if (range == null) return null;
     return CodeSymbol(
       name: '${item['name'] ?? ''}',
-      kind: item['kind'] as int? ?? 0,
+      kind: _kindOf(item['kind']),
       range: range,
       selection: _rangeOf(item['selectionRange']) ?? range,
       children: [
@@ -659,6 +772,32 @@ final class LspLanguageServer implements LanguageServer {
       ],
     );
   }
+
+  /// A `SymbolInformation`, or a `WorkspaceSymbol` whose location has its
+  /// range; null for one that names none.
+  static CodeFound? _foundOf(Object? item) {
+    if (item case {
+      'name': final String name,
+      'location': final Object? location,
+    }) {
+      final place = _placeOf(location);
+      if (place == null) return null;
+      return (
+        name: name,
+        kind: _kindOf((item as Map<String, Object?>)['kind']),
+        container: switch (item['containerName']) {
+          final String container when container.isNotEmpty => container,
+          _ => null,
+        },
+        place: place,
+      );
+    }
+    return null;
+  }
+
+  /// A symbol's kind, as LSP numbers them; 0 for one that's no number, as
+  /// a server may send, so the symbol stays.
+  static int _kindOf(Object? kind) => kind is int ? kind : 0;
 
   /// The places of an answer of `Location`s or `LocationLink`s, one of
   /// them alone, or none.
@@ -714,7 +853,8 @@ enum _TurnKind {
   /// A code read: a file's tokens and symbols.
   code,
 
-  /// A reading that isn't a code read: a definition, a hover, usages.
+  /// A reading that isn't a code read: a definition, a hover, usages, a
+  /// symbol's places; the workspace's symbols by name (S198).
   ask,
 
   /// An open, a keep or a close of a document, or a folder served or
