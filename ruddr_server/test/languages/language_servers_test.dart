@@ -356,6 +356,167 @@ void main() {
   );
 
   group(
+    'Given the pool of sled keeping code worth three reads of one token each, with a.sled\'s and b.sled\'s code read in folder one, one keyword token each, '
+    'and a.sled\'s asked again since,',
+    () {
+      late LanguageServers pool;
+      late List<String> read;
+
+      /// [path]'s code in folder one at v1, as the pool keeps it, else read
+      /// now: [tokens] keyword tokens, one a line, as long as its name.
+      Future<CodeRead?> codeAt(String path, {required int tokens}) =>
+          pool.codeOf(
+            'one',
+            path,
+            'v1',
+            read: (_) async {
+              read.add(path);
+              return (
+                tokens: [
+                  for (var line = 0; line < tokens; line++)
+                    CodeToken(
+                      line: line,
+                      start: 0,
+                      length: path.length,
+                      type: 'keyword',
+                    ),
+                ],
+                symbols: const <CodeSymbol>[],
+              );
+            },
+          );
+
+      List<Object> tokensOf(CodeRead? code) => [
+        for (final token in code?.tokens ?? const <CodeToken>[])
+          [token.line, token.start, token.length, token.type],
+      ];
+
+      setUp(() async {
+        pool = LanguageServers(
+          languages: sled,
+          serve: HeldServers().serve,
+          mostRead:
+              3 * (LanguageServers.readWorth + LanguageServers.tokenWorth),
+        );
+        addTearDown(pool.close);
+        read = [];
+        await codeAt('a.sled', tokens: 1);
+        await codeAt('b.sled', tokens: 1);
+        await codeAt('a.sled', tokens: 1);
+      });
+
+      group(
+        'when c.sled\'s code of two keyword tokens is read, '
+        'and then a.sled\'s and b.sled\'s are asked again,',
+        () {
+          late CodeRead? b;
+
+          setUp(() async {
+            await codeAt('c.sled', tokens: 2);
+            read.clear();
+            await codeAt('a.sled', tokens: 1);
+            b = await codeAt('b.sled', tokens: 1);
+          });
+
+          test(
+            'then b.sled\'s, the least recently asked, is read again, and a.sled\'s is told from memory.',
+            () {
+              expect(read, ['b.sled']);
+            },
+          );
+
+          test('then b.sled\'s code read again is its one keyword token.', () {
+            expect(tokensOf(b), [
+              [0, 0, 6, 'keyword'],
+            ]);
+          });
+        },
+      );
+    },
+  );
+
+  test(
+    'Given the pool of sled keeping code worth two reads of no tokens, '
+    'and a.sled\'s code read in folder one at v1, v2 and v3, none of them holding a token or a symbol, '
+    'when v1 is asked again, '
+    'then it\'s read again.',
+    () async {
+      final pool = LanguageServers(
+        languages: sled,
+        serve: HeldServers().serve,
+        mostRead: 2 * LanguageServers.readWorth,
+      );
+      addTearDown(pool.close);
+      const none = (tokens: <CodeToken>[], symbols: <CodeSymbol>[]);
+      for (final version in ['v1', 'v2', 'v3']) {
+        await pool.codeOf('one', 'a.sled', version, read: (_) async => none);
+      }
+      var read = false;
+
+      await pool.codeOf(
+        'one',
+        'a.sled',
+        'v1',
+        read: (_) async {
+          read = true;
+          return none;
+        },
+      );
+
+      expect(read, isTrue);
+    },
+  );
+
+  group(
+    'Given the pool of sled keeping code worth one read of one token, with a.sled\'s code asked in folder one, its read held, '
+    'and then b.sled\'s read, one keyword token each,',
+    () {
+      late LanguageServers pool;
+      late Completer<CodeRead?> held;
+      late Future<CodeRead?> a;
+      const keyword = (
+        tokens: [CodeToken(line: 0, start: 0, length: 1, type: 'keyword')],
+        symbols: <CodeSymbol>[],
+      );
+
+      setUp(() async {
+        pool = LanguageServers(
+          languages: sled,
+          serve: HeldServers().serve,
+          mostRead: LanguageServers.readWorth + LanguageServers.tokenWorth,
+        );
+        addTearDown(pool.close);
+        held = Completer();
+        a = pool.codeOf('one', 'a.sled', 'v1', read: (_) => held.future);
+        await pool.codeOf('one', 'b.sled', 'v1', read: (_) async => keyword);
+      });
+
+      test(
+        'when a.sled\'s read ends, and then b.sled\'s and a.sled\'s are asked again, '
+        'then a.sled\'s, the least recently asked, is read again, and b.sled\'s is told from memory.',
+        () async {
+          held.complete(keyword);
+          await a;
+          final read = <String>[];
+          for (final path in ['b.sled', 'a.sled']) {
+            await pool.codeOf(
+              'one',
+              path,
+              'v1',
+              read: (_) async {
+                read.add(path);
+                return keyword;
+              },
+            );
+          }
+
+          expect(read, ['a.sled']);
+        },
+      );
+    },
+  );
+
+  group(
     'Given the pool of sled, and a.sled\'s code read in folder one at version v1, its package configuration sled.lock beside it,',
     () {
       late HeldServers servers;

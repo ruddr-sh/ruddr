@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../kept_by_size.dart';
 import 'language_server.dart';
 import 'languages.dart';
 
@@ -29,15 +30,17 @@ typedef CodeRead = ({List<CodeToken> tokens, List<CodeSymbol> symbols});
 /// is stopped by its own pid.
 ///
 /// **Code.** A document's tokens and symbols are kept per folder, its
-/// generation ([generationOf]), path and version ([codeOf]), the [mostRead]
-/// latest, so a file read again in a folder that didn't move since is
-/// read from memory.
+/// generation ([generationOf]), path and version ([codeOf]), so a file
+/// read again in a folder that didn't move since is read from memory: the
+/// least recently asked go once those read are worth more than [mostRead]
+/// characters ([worthOf]), as the review's texts are bounded (S195,
+/// [KeptBySize]).
 final class LanguageServers {
   LanguageServers({
     required this.languages,
     this.most = 4,
     this.quiet = const Duration(minutes: 10),
-    this.mostRead = 400,
+    this.mostRead = 32 << 20,
     LanguageServer Function(Language language, String root)? serve,
     Timer Function(Duration after, void Function() then)? timer,
   }) : _serve =
@@ -53,7 +56,7 @@ final class LanguageServers {
   /// How long a server runs with nothing asked of it.
   final Duration quiet;
 
-  /// The most documents' code kept.
+  /// The most documents' code kept, in characters' worth ([worthOf]).
   final int mostRead;
 
   final LanguageServer Function(Language language, String root) _serve;
@@ -72,8 +75,8 @@ final class LanguageServers {
   /// Each folder's moves told ([moved]), by its path.
   final _moves = <String, int>{};
 
-  /// The code kept, the least recently asked first.
-  final _codes = <_CodeKey, _SharedCode>{};
+  /// The code kept, read and being read, counted by its worth.
+  late final _codes = KeptBySize<_CodeKey, _SharedCode>(most: mostRead);
 
   var _pausedAll = false;
   var _closed = false;
@@ -195,36 +198,54 @@ final class LanguageServers {
       symbols: symbols,
     );
     final asker = current ?? () => true;
-    final kept = _codes.remove(key);
-    if (kept != null) {
+    if (_codes.asked(key) case final kept?) {
       kept.askers?.add(asker);
-      _codes[key] = kept;
       return kept.code;
     }
     final shared = _SharedCode([asker]);
     final reading = shared.code = read(shared.current);
-    _codes[key] = shared;
-    while (_codes.length > mostRead) {
-      _codes.remove(_codes.keys.first);
-    }
-    void drop() {
-      if (identical(_codes[key], shared)) _codes.remove(key);
-    }
-
-    unawaited(
-      reading.then(
-        (code) {
-          shared.askers = null;
-          if (code == null) drop();
-        },
-        onError: (Object _) {
-          shared.askers = null;
-          drop();
-        },
-      ),
+    // Its askers are let go once it's read, however it ends.
+    final ended = reading.whenComplete(() => shared.askers = null);
+    _codes.keep(
+      key,
+      shared,
+      ended.then((code) => code == null ? null : worthOf(code)),
     );
     return reading;
   }
+
+  /// What [code] holds in memory, in characters' worth, as the review's
+  /// texts are counted ([BlobTexts]): [readWorth] for its read, kept by
+  /// its key, [tokenWorth] for each token, and [symbolWorth] for each
+  /// symbol, its children's too, beside its name's characters. A read of
+  /// no tokens and no symbols weighs [readWorth].
+  static int worthOf(CodeRead code) {
+    var worth = readWorth + code.tokens.length * tokenWorth;
+    void add(List<CodeSymbol> symbols) {
+      for (final symbol in symbols) {
+        worth += symbolWorth + symbol.name.length;
+        add(symbol.children);
+      }
+    }
+
+    add(code.symbols);
+    return worth;
+  }
+
+  /// What a read holds beside its tokens and symbols: its key's four
+  /// strings (its folder, generation, path and blob), its record, its
+  /// read, its lists and its places in the pool, at about 512 bytes on the
+  /// 64-bit VM.
+  static const readWorth = 512;
+
+  /// What a token holds, with its modifiers and its place in its list, as
+  /// S188's heap snapshot weighed 367k of them: 102 bytes each, and 8 for
+  /// its place.
+  static const tokenWorth = 112;
+
+  /// What a symbol holds beside its name, its spans and its list of
+  /// children, as the same snapshot weighed 6.8k of them: 284 bytes each.
+  static const symbolWorth = 288;
 
   /// [holder] holds no server now (S161; review.md: pausing the chat gives
   /// back the memory), as a chat that paused: each it alone held stops at

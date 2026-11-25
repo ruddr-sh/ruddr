@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../kept_by_size.dart';
 import 'review_git.dart';
 
 /// The texts of the reviews' files (S172; review-speed/p1, 5), each read
@@ -10,8 +11,9 @@ import 'review_git.dart';
 /// blobs missing from one ask are read together, in one `git cat-file
 /// --batch` for each folder that holds some ([ReviewGit.blobTexts]). The
 /// least recently asked texts go once they hold more than [most]
-/// characters, and the least recently asked commits' blobs once [commits]
-/// are kept. A read that fails keeps nothing, and is read again next time.
+/// characters ([KeptBySize]), and the least recently asked commits' blobs
+/// once [commits] are kept. A read that fails keeps nothing, and is read
+/// again next time.
 final class BlobTexts {
   BlobTexts(this.git, {this.most = 32 << 20, this.commits = 8});
 
@@ -24,13 +26,9 @@ final class BlobTexts {
   /// The most commits whose blobs are kept.
   final int commits;
 
-  /// The texts read, and those still being read, by blob, the least
-  /// recently asked first.
-  final _texts = <String, Future<String?>>{};
-
-  /// The characters of the texts read, by blob.
-  final _sizes = <String, int>{};
-  var _size = 0;
+  /// The texts read, and those still being read, by blob, counted by
+  /// their characters.
+  late final _texts = KeptBySize<String, Future<String?>>(most: most);
 
   /// Each commit's blobs by path, the least recently asked first.
   final _blobs = <String, Future<Map<String, String>>>{};
@@ -43,19 +41,20 @@ final class BlobTexts {
   Future<Map<String, String>> textsOf(Map<String, String> folders) async {
     final missing = <String, List<String>>{};
     for (final MapEntry(key: blob, value: folder) in folders.entries) {
-      if (_texts.containsKey(blob)) continue;
+      if (_texts.holds(blob)) continue;
       (missing[folder] ??= []).add(blob);
     }
     for (final MapEntry(key: folder, value: blobs) in missing.entries) {
       final reading = git.blobTexts(folder, blobs);
       for (final blob in blobs) {
-        _keep(blob, reading.then((texts) => texts[blob]));
+        final text = reading.then((texts) => texts[blob]);
+        _texts.keep(blob, text, text.then((text) => text?.length));
       }
     }
     final reads = {
       for (final blob in folders.keys)
         // The most recently asked now.
-        blob: _texts[blob] = _texts.remove(blob)!,
+        blob: _texts.asked(blob)!,
     };
     return {
       for (final MapEntry(key: blob, value: reading) in reads.entries)
@@ -111,42 +110,5 @@ final class BlobTexts {
       ),
     );
     return reading;
-  }
-
-  /// Keeps [reading] as [blob]'s text, counted once it's read, the least
-  /// recently asked going past [most]; one that fails, or finds none, is
-  /// let go.
-  void _keep(String blob, Future<String?> reading) {
-    _texts[blob] = reading;
-    unawaited(
-      reading.then<void>(
-        (text) {
-          if (!identical(_texts[blob], reading)) return;
-          if (text == null) {
-            _texts.remove(blob);
-            return;
-          }
-          _sizes[blob] = text.length;
-          _size += text.length;
-          _trim(blob);
-        },
-        onError: (Object _) {
-          if (identical(_texts[blob], reading)) _texts.remove(blob);
-        },
-      ),
-    );
-  }
-
-  /// Lets the least recently asked texts read go while they hold more
-  /// than [most], [newest] kept.
-  void _trim(String newest) {
-    for (final blob in [..._texts.keys]) {
-      if (_size <= most) return;
-      if (blob == newest) continue;
-      final size = _sizes.remove(blob);
-      if (size == null) continue;
-      _texts.remove(blob);
-      _size -= size;
-    }
   }
 }
