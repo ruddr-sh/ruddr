@@ -210,7 +210,9 @@ void main() {
                 await until(
                   () => world.interruptionOf(agent.chatId)?.attempt == attempt,
                 );
+                // Its note's line, then its failure (S207).
                 await world.writes(agent.path, [
+                  claudePrompt('n$attempt', resumeNote, next),
                   claudeApiError(
                     'e$attempt',
                     'API Error: Connection refused',

@@ -732,10 +732,38 @@ final class ChatList {
         if (agents.chat(chatId) case final chat?) {
           unawaited(_summarize(chat, unlessUnchanged: true));
         }
+        // What its agent took or had pulled back before the tail started,
+        // as while the server was down: its record's open asks proved
+        // against those lines as the tail proves them (S207).
+        if (agents.proofSince(chatId) case final since?) {
+          unawaited(_proveBack(chatId, tail, since));
+        }
       } finally {
         _opening.remove(chatId);
       }
     }());
+  }
+
+  /// Proves chat [chatId]'s record's open asks against its transcript's
+  /// lines dated [since] or later that came before [tail] started (S207):
+  /// the messages its agent took or queued, and those pulled back, told as
+  /// the tail tells them ([_tellRecord]). Its newest turn's end, or the
+  /// failure that ends it, its summary tells ([_summarize]).
+  Future<void> _proveBack(int chatId, ChatTail tail, DateTime since) async {
+    try {
+      final events = await transcripts.replay(chatId, tail, since: since);
+      for (final event in events) {
+        switch (event) {
+          case TailItems(:final items):
+            agents.transcriptTakes(chatId, items);
+          case TailDequeued(pulled: true, :final message, :final line):
+            agents.transcriptPulls(chatId, message, line: line);
+          default:
+        }
+      }
+    } on Object catch (error) {
+      _log('could not read chat $chatId\'s transcript for its asks: $error');
+    }
   }
 
   void _onTail(int chatId, TailEvent event) {
@@ -876,12 +904,16 @@ final class ChatList {
   }
 
   /// Tells chat [chatId]'s record what [event], its transcript's, says of
-  /// its turn (S156, Resting means settled): its compaction's line, a turn
+  /// its turn (S156, Resting means settled): the messages its agent took,
+  /// queued or had pulled back (S207), its compaction's line, a turn
   /// nothing typed, as a background task's notice begins, its turn's end,
   /// or an interrupt's, which ends it as well (compaction.md, At rest), a
   /// failed one's AutoResume's, and its queue as Claude's transcript has
   /// it.
   void _tellRecord(int chatId, TailEvent event) {
+    if (event case TailItems(:final items)) {
+      agents.transcriptTakes(chatId, items);
+    }
     switch (event) {
       case TailItems(:final items):
         if (items
@@ -912,6 +944,9 @@ final class ChatList {
         agents.tellTurn(chatId, (terminal) => m.TurnEnded(terminal, at: at));
       case TailTurnInterrupted(:final at):
         agents.tellTurn(chatId, (terminal) => m.TurnEnded(terminal, at: at));
+      // Pulled back by Up, untaken: no turn of it will come (S207).
+      case TailDequeued(pulled: true, :final message, :final line):
+        agents.transcriptPulls(chatId, message, line: line);
       default:
     }
     if (transcripts.queueEmpty(chatId) case final empty?) {
@@ -1150,7 +1185,9 @@ final class ChatList {
       if (summary.contextRead) _contextRead(chat.id!);
       // Its turn's end, read here as the tail reads it later (S168): one
       // its tail began after, as at a restart, ends what was typed before.
-      if (summary.lastTurnEndedAt case final at?) {
+      // A failure's line ends its turn too, with no end of its own (S207).
+      if (_later(summary.lastTurnEndedAt, summary.lastTurnFailedAt)
+          case final at?) {
         agents.tellTurn(
           chat.id!,
           (terminal) => m.TurnEnded(terminal, at: at, read: true),

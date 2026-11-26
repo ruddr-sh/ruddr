@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:ruddr_server/src/transcripts/chat_tail.dart';
 import 'package:ruddr_server/src/transcripts/claude_adapter.dart';
 import 'package:ruddr_server/src/transcripts/entry.dart';
@@ -32,7 +34,7 @@ void main() {
   }
 
   group(
-    'Given a tail following a Claude transcript with your "Fix the typo." queued, followed by a background task\'s notice,',
+    'Given a tail started on a Claude transcript with your "Fix the typo." queued at 18:00, followed by a background task\'s notice,',
     () {
       late String path;
       late ChatTail tail;
@@ -64,6 +66,16 @@ void main() {
                 (left.message.text, left.pulled),
             ],
             [('Fix the typo.', true)],
+          );
+        });
+
+        test('then the tail dates yours by its enqueue, at 18:00.', () {
+          expect(
+            [
+              for (final left in events.whereType<TailDequeued>())
+                left.message.at,
+            ],
+            [at],
           );
         });
 
@@ -110,6 +122,59 @@ void main() {
                 (left.message.text, left.pulled),
             ],
             [('Fix the typo.', false)],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a tail following a Claude transcript with another agent\'s "Continue" queued at 18:00,',
+    () {
+      const theirs = '<hc from="t9 helper">Continue</hc>';
+      late String path;
+      late ChatTail tail;
+      late List<TailEvent> events;
+
+      setUpAll(() async {
+        path = '${(await scratchFolder()).path}/theirs.jsonl';
+        await writeLines(path, [claudeEnqueue(theirs, at)]);
+        tail = ChatTail(adapter: claude, key: 'theirs', path: path);
+        events = collect(tail);
+        await tail.ready;
+      });
+
+      group(
+        'when Up pulls it back, its popAll written at 18:00:02, and a start\'s proof reads the transcript back from 18:00,',
+        () {
+          late TailDequeued live;
+          late TailDequeued readBack;
+
+          setUpAll(() async {
+            await appendLines(path, [
+              claudePopAll(theirs, at.add(const Duration(seconds: 2))),
+            ]);
+            await until(() => events.whereType<TailDequeued>().isNotEmpty);
+            live = events.whereType<TailDequeued>().single;
+            final read = await ChatTail.replay(
+              adapter: claude,
+              key: 'theirs',
+              path: path,
+              since: at,
+              to: await File(path).length(),
+            );
+            readBack = read.whereType<TailDequeued>().single;
+          });
+
+          test('then the tail dates it by its enqueue, at 18:00.', () {
+            expect(live.message.at, at);
+          });
+
+          test(
+            'then the read back names the pull\'s line as the tail named it.',
+            () {
+              expect((readBack.line, readBack.pulled), (live.line, true));
+            },
           );
         },
       );

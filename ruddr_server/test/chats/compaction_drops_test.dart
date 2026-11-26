@@ -68,6 +68,7 @@ void main() {
               await world.compactor.compact(agent.chatId);
               turnEnd = DateTime.now().toUtc();
               await appendLines(path, [
+                claudePrompt('taken-prompt', 'Taken.', turnEnd),
                 claudeReply('taken', 'Took it.', turnEnd, tokens: 41000),
                 claudeTurnEnd('taken-end', turnEnd),
               ]);

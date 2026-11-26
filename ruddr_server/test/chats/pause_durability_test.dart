@@ -10,6 +10,7 @@ import '../support/agent_state.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart'
     show claudeReply, claudeTurnEnd, claudeCompaction;
+import 'support/pause_chats.dart' show stopsAtTheKey, typedTurn;
 import 'support/pause_world.dart';
 
 void main() {
@@ -158,10 +159,8 @@ void main() {
           await until(
             () => world.list.rowOf(agent.chatId)?.contextTokens == 160000,
           );
-          await world.agents.send(agent.id, 'Continue');
-          await world.status(agent.id, 'working');
-          world.terminals.onInterrupt = (address) =>
-              world.terminals.status(address, 'idle');
+          await typedTurn(world, agent, path, 'Continue');
+          stopsAtTheKey(world, path);
           final answer = world.core.onCall;
           world.core.onCall = (method, params) async {
             final result = answer(method, params);

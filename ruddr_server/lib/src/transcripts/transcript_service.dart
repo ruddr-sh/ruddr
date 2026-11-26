@@ -21,6 +21,7 @@ import 'launch_reads.dart';
 import '../keyed_reads.dart';
 import 'page_lead.dart';
 import 'pager.dart';
+import 'summary.dart' show summaryScan;
 import 'team_calls.dart';
 import 'thread_routing.dart';
 import 'whole_at.dart';
@@ -1828,6 +1829,33 @@ final class TranscriptService {
     }
     if (kept != null && kept.path == path) return kept;
     return _awaiting[chatId] = _TeamLinesAwaiting(path);
+  }
+
+  /// The events of the lines of [tail]'s transcript dated [since] or
+  /// later that came before [tail] started, in order, as a tail that read
+  /// them would have told them ([ChatTail.replay], S207): what a start's
+  /// proof of chat [chatId]'s asks reads, as of the lines written while the
+  /// server was down. None for a chat that's gone, or a tail on no
+  /// transcript yet.
+  Future<List<TailEvent>> replay(
+    int chatId,
+    ChatTail tail, {
+    required DateTime since,
+  }) async {
+    final chat = chatOf(chatId);
+    final path = tail.path;
+    if (chat == null || path == null || tail.startedAt == 0) return const [];
+    final reader = _readerOf(chat);
+    return ChatTail.replay(
+      adapter: reader.adapter,
+      queuedImages: reader.queuedImages,
+      threadIdOf: (number) => _threadIdOf(chatId, number),
+      key: tail.key,
+      path: path,
+      since: since,
+      to: tail.startedAt,
+      budget: ReadBudget(summaryScan),
+    );
   }
 
   /// The live tail of [chatId]'s current transcript, which moves with each

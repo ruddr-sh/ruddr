@@ -13,7 +13,8 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/agent_state.dart';
 import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart';
-import 'support/compaction_world.dart' show claudeReply, claudeTurnEnd;
+import 'support/compaction_world.dart'
+    show claudePrompt, claudeReply, claudeTurnEnd;
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
 
@@ -391,6 +392,16 @@ void main() {
           );
           await before.status(member.id, 'done');
           await until(() => before.agents.waitingCount(chat.id!) == 0);
+          // Its task went in and its turn ended: its line, then its end
+          // (S207).
+          final ended = DateTime.now().toUtc();
+          await appendLines(path, [
+            claudePrompt('task-member', 'Fix the parser', ended),
+            claudeTurnEnd('task-end-member', ended),
+          ]);
+          await until(
+            () => before.list.rowOf(chat.id!)?.lastTurnEndedAt == ended,
+          );
           await asLaunchedBefore(builder, before, coordinator);
           await asLaunchedBefore(builder, before, member);
           await before.close();
@@ -483,6 +494,16 @@ void main() {
           );
           await before.status(member.id, 'done');
           await until(() => before.agents.waitingCount(chat.id!) == 0);
+          // Its task went in and its turn ended: its line, then its end
+          // (S207).
+          final ended = DateTime.now().toUtc();
+          await appendLines(path, [
+            claudePrompt('task-away', 'Fix the parser', ended),
+            claudeTurnEnd('task-end-away', ended),
+          ]);
+          await until(
+            () => before.list.rowOf(chat.id!)?.lastTurnEndedAt == ended,
+          );
           await asLaunchedBefore(builder, before, coordinator);
           await asLaunchedBefore(builder, before, member);
           await before.close();

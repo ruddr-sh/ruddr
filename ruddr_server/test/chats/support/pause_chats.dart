@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/agents/agent_rows.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -7,7 +9,8 @@ import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../support/agent_state.dart';
 import '../../team/support/team_support.dart' show tokenOf;
 import '../../transcripts/support/fixtures.dart';
-import 'compaction_world.dart' show claudePrompt, claudeReply, claudeTurnEnd;
+import 'compaction_world.dart'
+    show claudeInterrupt, claudePrompt, claudeReply, claudeTurnEnd;
 import 'pause_world.dart';
 
 /// Whether [record] still owes a pause's or a resume's step: a pause
@@ -38,6 +41,38 @@ Future<(AgentView, String)> idleChat(PauseWorld world, String session) async {
   await until(() => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == at);
   await world.status(agent.id, 'idle');
   return (agent, path);
+}
+
+/// Types [text] into [agent] in [world], as the server does, and has
+/// Claude take it into a turn, as it does once idle: its line goes into
+/// its transcript at [path] first (S207), and hc says it works.
+Future<void> typedTurn(
+  PauseWorld world,
+  AgentView agent,
+  String path,
+  String text,
+) async {
+  await world.agents.send(agent.id, text);
+  final at = DateTime.now().toUtc();
+  await appendLines(path, [
+    claudePrompt('prompt-${at.microsecondsSinceEpoch}', text, at),
+  ]);
+  await world.status(agent.id, 'working');
+}
+
+/// Has Claude in [world] stop its turn at the key, as it does: its
+/// transcript at [path] records the interrupt, with no turn end after it,
+/// and hc says it is idle.
+void stopsAtTheKey(PauseWorld world, String path) {
+  world.terminals.onInterrupt = (address) {
+    final at = DateTime.now().toUtc();
+    unawaited(
+      appendLines(path, [
+        claudeInterrupt('interrupt-${at.microsecondsSinceEpoch}', at),
+      ]),
+    );
+    world.terminals.status(address, 'idle');
+  };
 }
 
 /// Gives [agent] in [world] a transcript at [session] that records [task]

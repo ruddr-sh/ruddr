@@ -194,6 +194,25 @@ abstract final class _Reports {
         _Handle.laneAnswered,
       ),
       LaneAnswered() => _Own.none,
+      Sending(:final ask, :final form) => _maybe(
+        _ask(record, t, ask),
+        (it, _) => it.copyWith(form: form),
+      ),
+      Took(:final form, :final at, :final queued, :final line) => _took(
+        record,
+        t,
+        form,
+        at,
+        queued: queued,
+        line: line,
+      ),
+      Pulled(:final form, :final at, :final line) => _pulled(
+        record,
+        t,
+        form,
+        at,
+        line: line,
+      ),
       NotTyped(:final ask, :final waits) => _notTyped(record, t, ask, waits),
       TurnsRead() => _Own.none,
       Handed(:final ask, :final at) => _maybe(
@@ -276,7 +295,8 @@ abstract final class _Reports {
 
   /// Its turns end, and with an end its transcript marked [at], each turn
   /// typing asked before it that hc hasn't answered yet: the turn it began
-  /// ended first.
+  /// ended first. Each ask taken before [at] closes, its turn over, and [t]
+  /// keeps [at] as its newest end ([_took]).
   static _Found _turnsEnded(
     AgentRecord record,
     TerminalRec t,
@@ -299,15 +319,19 @@ abstract final class _Reports {
               if (it.terminal == t.address &&
                   it.isTurn &&
                   it.phase == AskPhase.asked &&
+                  it.takenAt == null &&
                   !it.ended &&
                   (it.at?.isBefore(at) ?? false))
                 it,
           ];
+    final over = at == null ? const <AskRec>[] : _takenBefore(record, t, at);
     return _Own(
-      [...turns, ...asks],
+      [...turns, ...asks, ...over, if (at != null) t],
       (_) => [
         ..._Handle.turnsEnded(turns),
         for (final it in asks) it.copyWith(ended: true),
+        for (final it in over) _Handle.answered(it),
+        if (at != null) _Handle.turnOver(t, at),
       ],
     );
   }
@@ -315,7 +339,8 @@ abstract final class _Reports {
   /// Its turns fail, and each turn typing asked on it by the time its
   /// transcript marked the failure that hc hasn't answered yet: the turn
   /// it began failed, and its answer opens none, as for an end (S168,
-  /// auto_resume_limits_test: an error read before hc's answer).
+  /// auto_resume_limits_test: an error read before hc's answer). Each ask
+  /// taken before the failure closes, as for an end.
   static _Found _turnsFailed(
     AgentRecord record,
     TerminalRec t,
@@ -329,19 +354,211 @@ abstract final class _Reports {
             it.terminal == t.address &&
             it.isTurn &&
             it.phase == AskPhase.asked &&
+            it.takenAt == null &&
             !it.ended &&
             it.at != null &&
             !it.at!.isAfter(at))
           it,
     ];
+    final over = at == null ? const <AskRec>[] : _takenBefore(record, t, at);
     return _Own(
-      [...turns, ...asks],
+      [...turns, ...asks, ...over, if (at != null) t],
       (o) => [
         ..._Handle.turnsFailed(turns, interruption, o),
         for (final it in asks) it.copyWith(ended: true),
+        for (final it in over) _Handle.answered(it),
+        if (at != null) _Handle.turnOver(t, at),
       ],
     );
   }
+
+  // An ask's proof (S207): the rule, as the coordinator ruled it on
+  // server-reviewer's wording, applied here, at the take and at the
+  // turn's end, and nowhere else.
+  //
+  // An ask closes as answered when the transcript proves the agent took
+  // that ask into a particular turn, and that turn ended or failed. It can
+  // be taken at a prompt's start, or absorbed into the turn already under
+  // way. Start time can bound the match. A later start or an empty queue
+  // alone doesn't identify the ask. One still in Claude's queue isn't
+  // taken. The lane's outcome and each change to the ask's transcript
+  // evidence are stored with the record. A late or duplicate lane outcome
+  // never reopens an answered ask. On startup, the same proof is applied
+  // to the same session's transcript. A vanished lane, or hc at rest,
+  // supplies no proof. Uncertain asks stay open and are never resent.
+  //
+  // An earlier ask of the same lane closes, as superseded, once a later
+  // ask of that lane is proven taken: Ruddr's lane and Claude's own queue
+  // both keep their order. A take supersedes only the asks before it in
+  // its lane, by their order, and never one the transcript shows waiting
+  // in Claude's queue; the take and the supersession are one move, stored
+  // together, and neither depends on a lane's answer.
+  //
+  // An ask closes as pulled when the transcript proves its message was
+  // pulled back out of Claude's queue before the agent took it: no turn of
+  // it will come. That line is its proof. The message stays the service's:
+  // back in your composer, or typed again with a proof of its own.
+  //
+  // An ask from before S207 carries no form. Its own line can't be known,
+  // so it is taken by the first message line at or after its time that no
+  // ask with a form claims: the brief's "the transcript shows a turn
+  // started after it". It then closes on its turn's end, as any ask does,
+  // live and at a start's read back. Supersession still closes it too.
+  // (The coordinator's ruling, S207 round 1.) A pull proves nothing of it:
+  // only an ask with a form is known by what Up pulled back.
+
+  /// A message [t]'s transcript holds, whose line reads as [form], written
+  /// [at] ([Took]), its item [line]: the oldest open turn ask on [t] known
+  /// by [form], asked by then and not taken yet, is its own, else the
+  /// oldest such ask from before S207, which carries no form ([_lineOwn]).
+  /// Queued, it waits in Claude's queue. Taken, it closes at once when a
+  /// turn on [t] ended by [at]'s millisecond or after it ([_byEnd]): the
+  /// turn it was taken into is over. Each ask before it in its lane,
+  /// neither taken nor waiting, closes as superseded. A line that took or
+  /// queued one already, read again, takes nothing ([TerminalRec.proven]).
+  static _Found _took(
+    AgentRecord record,
+    TerminalRec t,
+    String form,
+    DateTime at, {
+    required bool queued,
+    String? line,
+  }) {
+    if (line != null && t.proven.containsKey(line)) return _Own.none;
+    final lane = _untaken(record, t, null, null);
+    final ask = _lineOwn(record, t, form, at);
+    if (ask == null) return _Own.none;
+    if (queued && ask.waiting) return _Own.none;
+    final ended = t.endedAt;
+    final over = !queued && ended != null && _byEnd(at, ended);
+    final before = [
+      if (!queued)
+        for (final it in lane)
+          if (it.id < ask.id && !it.waiting) it,
+    ];
+    // Still untaken once this line is told: a read back reaches lines as
+    // old as the oldest of them, and no older.
+    final left = [
+      for (final it in lane)
+        if (it.id != ask.id || queued)
+          if (!before.contains(it)) it,
+    ];
+    return _Own(
+      [ask, ...before, t],
+      (_) => [
+        if (queued)
+          ask.copyWith(waiting: true)
+        else
+          _Handle.taken(ask, at, over: over),
+        for (final it in before) _Handle.superseded(it),
+        if (line == null)
+          t
+        else
+          _Handle.proven(t, line, at, keepFrom: _oldestAt(left)),
+      ],
+    );
+  }
+
+  /// The open turn ask on [t] not taken yet that a message line reading as
+  /// [form], written [at], is: the oldest known by [form] and asked by
+  /// then, else the oldest from before S207, which carries no form, asked
+  /// by then (the coordinator's ruling, S207 round 1).
+  static AskRec? _lineOwn(
+    AgentRecord record,
+    TerminalRec t,
+    String form,
+    DateTime at,
+  ) =>
+      _untaken(record, t, form, at).firstOrNull ??
+      [
+        for (final it in _untaken(record, t, null, at))
+          if (it.form == null) it,
+      ].firstOrNull;
+
+  /// A message whose line reads as [form] pulled back out of [t]'s queue
+  /// ([Pulled]), queued [at] when dated, by its transcript's [line]: the
+  /// oldest open turn ask known by [form], asked by then and not taken
+  /// yet, closes as pulled. An ask from before S207, with no form, is never
+  /// its own. A line that pulled one already, read again, pulls nothing
+  /// ([TerminalRec.proven]).
+  static _Found _pulled(
+    AgentRecord record,
+    TerminalRec t,
+    String form,
+    DateTime? at, {
+    String? line,
+  }) {
+    if (line != null && t.proven.containsKey(line)) return _Own.none;
+    final ask = _untaken(record, t, form, at).firstOrNull;
+    if (ask == null) return _Own.none;
+    final left = [
+      for (final it in _untaken(record, t, null, null))
+        if (it.id != ask.id) it,
+    ];
+    return _Own(
+      [ask, t],
+      (_) => [
+        _Handle.pulled(ask),
+        if (line == null || at == null)
+          t
+        else
+          _Handle.proven(t, line, at, keepFrom: _oldestAt(left)),
+      ],
+    );
+  }
+
+  /// When the oldest of [asks] was asked; null for none, or one undated.
+  static DateTime? _oldestAt(List<AskRec> asks) {
+    DateTime? oldest;
+    for (final it in asks) {
+      final at = it.at;
+      if (at == null) return null;
+      if (oldest == null || at.isBefore(oldest)) oldest = at;
+    }
+    return oldest;
+  }
+
+  /// The open turn asks on [t] not taken yet, in their lane's order: those
+  /// known by [form] alone when given, asked by [at] when given.
+  static List<AskRec> _untaken(
+    AgentRecord record,
+    TerminalRec t,
+    String? form,
+    DateTime? at,
+  ) => [
+    for (final it in record.liveAsks)
+      if (it.terminal == t.address &&
+          it.isTurn &&
+          it.takenAt == null &&
+          (form == null || it.form == form) &&
+          (at == null || (it.at != null && !_msBefore(at, it.at!))))
+        it,
+  ]..sort((a, b) => a.id.compareTo(b.id));
+
+  /// The open turn asks on [t] taken by the end at [at] ([_byEnd]): that
+  /// end ends the turn each was taken into, or a later one.
+  static List<AskRec> _takenBefore(
+    AgentRecord record,
+    TerminalRec t,
+    DateTime at,
+  ) => [
+    for (final it in record.liveAsks)
+      if (it.terminal == t.address &&
+          it.isTurn &&
+          it.takenAt != null &&
+          _byEnd(it.takenAt!, at))
+        it,
+  ];
+
+  /// Whether [a] is before [b] to the millisecond, as transcripts date
+  /// their lines.
+  static bool _msBefore(DateTime a, DateTime b) =>
+      a.millisecondsSinceEpoch < b.millisecondsSinceEpoch;
+
+  /// Whether a message taken [took] was taken by a turn's end at [end]:
+  /// before it, or in its millisecond, as its line, written before that
+  /// end, shares the end's millisecond when the turn is that short.
+  static bool _byEnd(DateTime took, DateTime end) => !_msBefore(end, took);
 
   /// Whether a compaction line written [at] is older than [compaction]'s
   /// `/compact`'s handoff: an earlier compaction's.
@@ -351,14 +568,25 @@ abstract final class _Reports {
   }
 
   /// Its ask [id] on [t] didn't go in, and the compaction it typed, if
-  /// still asked, goes back to what waits ([_Handle.compactBack]).
+  /// still asked, goes back to what waits ([_Handle.compactBack]). One a
+  /// later take superseded before hc's refusal came is refused all the
+  /// same (S207): what it typed waits again.
   static _Found _notTyped(
     AgentRecord record,
     TerminalRec t,
     int id,
     bool waits,
   ) {
-    final ask = _ask(record, t, id);
+    final ask =
+        _ask(record, t, id) ??
+        record.asks
+            .where(
+              (it) =>
+                  it.id == id &&
+                  it.phase == AskPhase.superseded &&
+                  it.terminal == t.address,
+            )
+            .firstOrNull;
     if (ask == null) return _Own.none;
     final compaction = ask.phase != AskPhase.asked
         ? null
@@ -658,6 +886,7 @@ abstract final class _Handle {
   }
 
   /// The lane answered its ask: a pick's waits for the agent's own answer;
+  /// a turn ask's, once its own turn is proven over (S207, [_took]), and
   /// one answered before it was told typed began its turn.
   static AskRec laneAnswered(AskRec ask, _Opens opens) {
     if (ask.what == Typing.pick) {
@@ -665,15 +894,62 @@ abstract final class _Handle {
           ? ask.copyWith(phase: AskPhase.typed)
           : ask;
     }
-    if (ask.isTurn && ask.phase == AskPhase.asked && !ask.ended) {
+    if (!ask.isTurn) return ask.copyWith(phase: AskPhase.answered);
+    if (ask.phase != AskPhase.asked) return ask;
+    if (!ask.ended) {
       opens.open(TurnRec(opens.id(), terminal: ask.terminal, at: ask.at));
     }
-    return ask.copyWith(phase: AskPhase.answered);
+    return ask.copyWith(phase: AskPhase.typed);
   }
 
-  /// Its ask didn't go in, if still asked.
+  /// Its ask didn't go in, if still asked, or superseded before hc's
+  /// refusal came ([_Reports._notTyped]).
   static AskRec notTyped(AskRec ask) =>
-      ask.phase == AskPhase.asked ? ask.copyWith(phase: AskPhase.refused) : ask;
+      ask.phase == AskPhase.asked || ask.phase == AskPhase.superseded
+      ? ask.copyWith(phase: AskPhase.refused)
+      : ask;
+
+  /// Its transcript shows it taken [at] (S207): out of Claude's queue, and
+  /// closed when the turn it was taken into is [over] already.
+  static AskRec taken(AskRec ask, DateTime at, {required bool over}) =>
+      ask.copyWith(
+        takenAt: at,
+        waiting: false,
+        phase: over ? AskPhase.answered : null,
+      );
+
+  /// A later ask of its lane was proven taken (S207).
+  static AskRec superseded(AskRec ask) =>
+      ask.copyWith(phase: AskPhase.superseded);
+
+  /// Its message was pulled back out of Claude's queue untaken (S207).
+  static AskRec pulled(AskRec ask) => ask.copyWith(phase: AskPhase.pulled);
+
+  /// [line], written [at], took, queued or pulled an ask on [t] (S207),
+  /// dated by its enqueue for a pull: kept as
+  /// proven, with those a read back can still reach, from [keepFrom]'s
+  /// millisecond on; all of them for null, when an ask is undated.
+  static TerminalRec proven(
+    TerminalRec t,
+    String line,
+    DateTime at, {
+    required DateTime? keepFrom,
+  }) => t.copyWith(
+    proven: {
+      for (final MapEntry(:key, :value) in t.proven.entries)
+        if (keepFrom == null ||
+            value.millisecondsSinceEpoch >= keepFrom.millisecondsSinceEpoch)
+          key: value,
+      line: at,
+    },
+  );
+
+  /// Its transcript marked a turn's end or failure on [t] at [at]: its
+  /// newest, kept.
+  static TerminalRec turnOver(TerminalRec t, DateTime at) =>
+      t.endedAt != null && !at.isAfter(t.endedAt!)
+      ? t
+      : t.copyWith(endedAt: at);
 
   static TerminalRec queued(TerminalRec t, bool queued) =>
       t.copyWith(queued: queued);

@@ -236,8 +236,7 @@ void main() {
           setUpAll(() async {
             world = await PauseWorld.start(builder);
             (agent, path) = await idleChat(world, 'pa-ends');
-            await world.agents.send(agent.id, 'Go on');
-            await world.status(agent.id, 'working');
+            await typedTurn(world, agent, path, 'Go on');
             await world.pauses.pauseAll();
           });
 
@@ -275,14 +274,13 @@ void main() {
         () {
           late PauseWorld world;
           late AgentView agent;
+          late String path;
 
           setUpAll(() async {
             world = await PauseWorld.start(builder);
-            (agent, _) = await idleChat(world, 'pa-now');
-            await world.agents.send(agent.id, 'Go on');
-            await world.status(agent.id, 'working');
-            world.terminals.onInterrupt = (address) =>
-                world.terminals.status(address, 'idle');
+            (agent, path) = await idleChat(world, 'pa-now');
+            await typedTurn(world, agent, path, 'Go on');
+            stopsAtTheKey(world, path);
           });
 
           group('when you pull Pause all now,', () {
@@ -323,14 +321,13 @@ void main() {
         () {
           late PauseWorld world;
           late AgentView agent;
+          late String path;
 
           setUpAll(() async {
             world = await PauseWorld.start(builder);
-            (agent, _) = await idleChat(world, 'pa-join');
-            await world.agents.send(agent.id, 'Go on');
-            await world.status(agent.id, 'working');
-            world.terminals.onInterrupt = (address) =>
-                world.terminals.status(address, 'idle');
+            (agent, path) = await idleChat(world, 'pa-join');
+            await typedTurn(world, agent, path, 'Go on');
+            stopsAtTheKey(world, path);
             await world.pauses.pauseAll();
             await until(
               () => world.list.rowOf(agent.chatId)?.pausing ?? false,
@@ -415,8 +412,7 @@ void main() {
           setUpAll(() async {
             before = await PauseWorld.start(builder);
             (agent, path) = await idleChat(before, 'pa-restart');
-            await before.agents.send(agent.id, 'Go on');
-            await before.status(agent.id, 'working');
+            await typedTurn(before, agent, path, 'Go on');
             await before.pauses.pauseAll();
             await before.close();
           });

@@ -8,7 +8,8 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/agent_state.dart';
 import '../transcripts/support/fixtures.dart' show appendLines;
-import 'support/compaction_world.dart' show claudeReply, claudeTurnEnd;
+import 'support/compaction_world.dart'
+    show claudePrompt, claudeReply, claudeTurnEnd;
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
 
@@ -189,6 +190,7 @@ void main() {
               await world.agents.gateway.get(old.id);
               final at = DateTime.now().toUtc();
               await appendLines(path, [
+                claudePrompt('new-prompt', 'Review the parser', at),
                 claudeReply('new-reply', 'Reviewed.', at, tokens: 40000),
                 claudeTurnEnd('new-end', at),
               ]);

@@ -4,6 +4,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/compaction_world.dart' show claudePrompt;
 import 'support/fake_clock.dart';
 import 'support/resume_world.dart';
 
@@ -198,7 +199,10 @@ void main() {
             agent = await lostAt1700(world, 'resume-yours');
             world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1));
             await until(() => world.interruptionOf(agent.chatId)?.attempt == 1);
+            await until(() => world.typedInto(agent.agentId).isNotEmpty);
+            // Its note's line, then its failure (S207).
             await world.writes(agent.path, [
+              claudePrompt('n1', resumeNote, DateTime.utc(2026, 11, 20, 17, 1)),
               claudeApiError(
                 'e2',
                 'API Error: Connection refused',

@@ -47,6 +47,11 @@ final class TranscriptSummary {
   /// When the newest turn ended.
   DateTime? lastTurnEndedAt;
 
+  /// When the newest line read that ends its turn short says so: Claude's
+  /// API error line, its turn over with no end of its own (S146), read back
+  /// as far as the newest end (S207).
+  DateTime? lastTurnFailedAt;
+
   /// When the agent last answered you (S82; AnsweredReader): the end of
   /// the latest turn that holds a message of yours with its words after
   /// it, of those that ended after the turns read before.
@@ -149,8 +154,14 @@ Future<TranscriptSummary> summarize(
             summary._read(reading);
           case CallEnded(:final callId):
             ended.add(callId);
-          case ItemEntry(:final item, :final context, :final runsNoCommand):
+          case ItemEntry(
+            :final item,
+            :final context,
+            :final runsNoCommand,
+            :final failure,
+          ):
             summary.latestItemAt ??= item.at;
+            if (failure != null) summary.lastTurnFailedAt ??= failure.at;
             if (item.kind == ChatItemKind.compaction && !summary.contextRead) {
               summary.contextTokens = item.contextAfter;
               summary.contextAt = item.at;

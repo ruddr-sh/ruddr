@@ -211,6 +211,66 @@ final class LaneAnswered extends TerminalMove {
   String get name => 'laneAnswered';
 }
 
+/// The lane is about to type turn ask [ask] (S207), whose line its
+/// transcript will know by [form]: the text as that line reads, digested.
+final class Sending extends TerminalMove {
+  const Sending(super.terminal, {required this.ask, required this.form});
+
+  /// The ask it types, as its [TypeIn] named it.
+  final int ask;
+  final String form;
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'sending');
+
+  @override
+  String get name => 'sending';
+}
+
+/// Its transcript holds a message whose line reads as [form], written [at]
+/// (S207): one the agent took, at a prompt's start or into the turn under
+/// way, or, [queued], one still waiting in Claude's own queue.
+final class Took extends TerminalMove {
+  const Took(
+    super.terminal, {
+    required this.form,
+    required this.at,
+    this.queued = false,
+    this.line,
+  });
+
+  final String form;
+  final DateTime at;
+  final bool queued;
+
+  /// The id of its line's item, the same however often it's read: a line
+  /// proves once ([TerminalRec.proven]).
+  final String? line;
+
+  @override
+  Cause get cause => Cause(Asker.agent, queued ? 'queued a message' : 'took');
+
+  @override
+  String get name => 'took';
+}
+
+/// Its transcript shows a message whose line reads as [form] pulled back
+/// out of Claude's own queue before the agent took it (S207, S57's Up),
+/// one queued by [at] when its enqueue dated it, by the line [line].
+final class Pulled extends TerminalMove {
+  const Pulled(super.terminal, {required this.form, this.at, this.line});
+
+  final String form;
+  final DateTime? at;
+  final String? line;
+
+  @override
+  Cause get cause => const Cause(Asker.agent, 'pulled back');
+
+  @override
+  String get name => 'pulled';
+}
+
 /// Whether Claude's own queue holds something, as its transcript tells.
 final class Queued extends TerminalMove {
   const Queued(super.terminal, {required this.queued});

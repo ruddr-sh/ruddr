@@ -45,7 +45,8 @@ final class ResumeWorld {
   /// with the one [room] has room on (S204). A chat's switch's lines, and
   /// its limit question's answer (S182), are in its pages. A usage limit's
   /// question is looked for [questionWithin]. A chat's images are kept in
-  /// [images] when given.
+  /// [images] when given. The agents' own writes run through
+  /// [agentSessions] when given (S207).
   static Future<ResumeWorld> start(
     TestSessionBuilder sessionBuilder, {
     required FakeClock clock,
@@ -62,6 +63,7 @@ final class ResumeWorld {
     SubscriptionRoom? room,
     ChatImages? images,
     Duration questionWithin = const Duration(seconds: 10),
+    WithSession? agentSessions,
   }) async {
     final logLines = <String>[];
     final ChatWorld chats;
@@ -88,6 +90,7 @@ final class ResumeWorld {
         startsOn: startsOn,
         images: images,
         recordedLines: (chatId) => started.agents.switchLinesOf(chatId),
+        agentSessions: agentSessions,
       );
     }
     final resume = AutoResume(

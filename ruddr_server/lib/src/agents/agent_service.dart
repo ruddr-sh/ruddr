@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:hc_client/hc_client.dart';
 import 'package:meta/meta.dart';
 import 'package:serverpod/serverpod.dart';
@@ -18,6 +19,8 @@ import '../team/tokens.dart';
 import '../transcripts/adapter.dart'
     show
         leadingImagePlaceholders,
+        messageItem,
+        resumeLine,
         resumeNote,
         skillsNote,
         typedNote,
@@ -405,6 +408,11 @@ final class AgentService {
 
   /// What went to hc for each agent, by agent id, until hc answers it.
   final _sentUnanswered = <String, Set<Future<void>>>{};
+
+  /// Each agent's newest turn ask's form while its record stores it, by
+  /// agent id (S207): what the server types into the agent after it waits
+  /// for, the ask's own typing first.
+  final _storing = <String, Future<void>>{};
   final _liveLines = StreamController<LiveLine>.broadcast(sync: true);
   final _lanesAnswered = StreamController<String>.broadcast(sync: true);
   final _readyChats = StreamController<int>.broadcast(sync: true);
@@ -1372,6 +1380,7 @@ final class AgentService {
         () => gateway.send(terminal, text),
         ask: ask,
         startsTurn: startsTurn,
+        form: startsTurn ? _sentForm(chatId, text) : null,
       );
       return true;
     } on Object catch (error) {
@@ -1805,6 +1814,13 @@ final class AgentService {
   /// ([contextRead]).
   final _readings = <int, ({int tokens, DateTime at})>{};
 
+  /// The chat [agentId], an hc terminal, is the agent of, as its lane
+  /// reports to.
+  int? _chatOfAgent(String agentId) => switch (gateway.terminals[agentId]) {
+    final terminal? => chatIdOf(terminal),
+    null => _views[agentId]?.chatId,
+  };
+
   /// Types with [type], one hc call, into [agentId] at once, in the order
   /// the server asks (SPEC §22, One way in): it never waits for hc's answer
   /// to what went in before (§8.3), and counts it as unanswered until its
@@ -1817,7 +1833,8 @@ final class AgentService {
   /// ([pulling]): Claude's box is empty again then. So it does while a
   /// message of yours with images goes in (L103), until [going] says it's
   /// in; with [going], it is such a message, and what comes after it
-  /// waits for it so.
+  /// waits for it so. A turn [ask]'s record is told the [form] its line
+  /// will read as first (S207).
   Future<T> _inLane<T>(
     String agentId,
     Future<T> Function() type, {
@@ -1825,16 +1842,27 @@ final class AgentService {
     bool pulling = false,
     _GoingIn? going,
     int? ask,
+    String? form,
   }) {
+    // Its record keeps the turn ask's line by its form before hc types it
+    // (S207): what proves its own turn, once its transcript holds it. It is
+    // stored first, so no stop between hc's typing and the record's write
+    // leaves the ask without its form.
+    if (ask != null && form != null) _storeSending(agentId, ask, form);
     _unanswered[agentId] = (_unanswered[agentId] ?? 0) + 1;
     final typing = _Typing(_now());
     if (startsTurn) (_typings[agentId] ??= []).add(typing);
     // Up to its first wait now: the call is written to hc in this order,
-    // after a pull or a message going in that came first.
+    // after a pull, a message going in or a form being stored that came
+    // first.
+    final byPull = _pulls[agentId] != null || _pastes[agentId] != null;
     final before = pulling ? null : _laneHeld(agentId);
     final typed = before == null
         ? _sent(agentId, type)
         : before.then((_) => _sent(agentId, type));
+    // Held by a form's store alone, it went to the lane already: a pull
+    // that comes now waits for its answer, as for one sent.
+    if (before != null && !byPull) _owed(agentId, typed);
     if (going != null) {
       final end = _goIn(agentId, going, typed);
       _pastes[agentId] = end;
@@ -1848,10 +1876,7 @@ final class AgentService {
     // ask, or, with none, a turn that came another way, from its hand-off
     // on, as its typing dates it, so a transcript's end of it that comes
     // before hc's answer ends it.
-    final chatId = switch (gateway.terminals[agentId]) {
-      final terminal? => chatIdOf(terminal),
-      null => _views[agentId]?.chatId,
-    };
+    final chatId = _chatOfAgent(agentId);
     if (ask == null && startsTurn) _report(chatId, m.Typed(agentId));
     unawaited(
       typed
@@ -1868,6 +1893,12 @@ final class AgentService {
             onError: (Object error) {
               if (ask != null && _refused(error)) {
                 _report(chatId, m.NotTyped(agentId, ask: ask));
+              } else if (ask != null && form != null) {
+                // hc's answer lost, its message may have gone in: typed as
+                // far as the lane can tell, the turn ask stays open for its
+                // own line or a later take to prove (S207), and what's held
+                // goes in after it.
+                _report(chatId, m.LaneAnswered(agentId, ask: ask));
               } else if (startsTurn && _refused(error)) {
                 // Refused, it began no turn.
                 _report(chatId, m.TurnEnded(agentId));
@@ -1893,10 +1924,10 @@ final class AgentService {
   }
 
   /// What [agentId]'s lane waits for before the server types into it now:
-  /// a pull of its queue (S57) and a message of yours with images going in
-  /// (L103); null for nothing.
+  /// a pull of its queue (S57), a message of yours with images going in
+  /// (L103) and a turn ask's form being stored (S207); null for nothing.
   Future<void>? _laneHeld(String agentId) =>
-      switch ([?_pulls[agentId], ?_pastes[agentId]]) {
+      switch ([?_pulls[agentId], ?_pastes[agentId], ?_storing[agentId]]) {
         [] => null,
         [final one] => one,
         final both => Future.wait(both),
@@ -1985,10 +2016,40 @@ final class AgentService {
   static bool turnEnded(AgentState? state) =>
       state == AgentState.idle || state == AgentState.done;
 
+  /// Stores chat of [agentId]'s turn [ask]'s [form] in its record (S207,
+  /// [m.Sending]), what the lane waits for before it types into the agent
+  /// ([_laneHeld]): the ask's own typing first.
+  void _storeSending(String agentId, int ask, String form) {
+    final chatId = _chatOfAgent(agentId);
+    if (chatId == null || _moves.recordOf(chatId) == null) return;
+    final move = m.Sending(agentId, ask: ask, form: form);
+    final stored = _moves
+        .ask(chatId, move)
+        .then<void>(
+          (_) {},
+          onError: (Object error) {
+            _log('chat $chatId\'s ${move.name} wasn\'t kept: $error');
+          },
+        );
+    _storing[agentId] = stored;
+    unawaited(
+      stored.whenComplete(() {
+        if (identical(_storing[agentId], stored)) _storing.remove(agentId);
+      }),
+    );
+  }
+
   /// Makes [type]'s call to hc for [agentId] now, and keeps it among what
   /// went to hc unanswered until its answer comes, for a pull to wait for.
   Future<T> _sent<T>(String agentId, Future<T> Function() type) {
     final call = Future.sync(type);
+    _owed(agentId, call);
+    return call;
+  }
+
+  /// Keeps [call], to hc for [agentId], among what went to hc unanswered
+  /// until its answer comes, for a pull to wait for.
+  void _owed(String agentId, Future<Object?> call) {
     final answered = call.then<void>((_) {}, onError: (Object _) {});
     final unanswered = _sentUnanswered[agentId] ??= {};
     unanswered.add(answered);
@@ -2001,7 +2062,6 @@ final class AgentService {
         }
       }),
     );
-    return call;
   }
 
   /// Runs [pull], a pull of [agentId]'s queue back into Claude's input
@@ -4924,6 +4984,7 @@ final class AgentService {
       () => gateway.send(terminal, text, caller: caller),
       going: caller == null ? _goingInFor(terminal, chatId, text) : null,
       ask: ask,
+      form: _sentForm(chatId, text),
     );
     // Read as it was sent: readiness that overtakes the refusal changes
     // nothing.
@@ -7970,6 +8031,7 @@ final class AgentService {
                   ? _goingInFor(address, chatId, message.text)
                   : null,
               ask: its,
+              form: its == null ? null : _sentForm(chatId, message.text),
             );
           } on HcException catch (error) {
             if (error.kind == 'unavailable' && _now().isBefore(until)) {
@@ -8166,6 +8228,89 @@ final class AgentService {
     }
   }
 
+  /// Tells chat [chatId]'s record each message among [items], its
+  /// transcript's lines, that its agent took, at a prompt's start or into
+  /// the turn under way, or that waits in Claude's own queue (S207,
+  /// [m.Took]): yours, another agent's or the server's resume, as its line
+  /// reads, digested. Its record finds the turn ask each is, and proves
+  /// that ask's turn over by it; a line read again, as a start's read back
+  /// reads one, proves nothing twice, known by its item's id. Told while it
+  /// has a turn ask open.
+  void transcriptTakes(int chatId, List<ChatItem> items) {
+    final record = _moves.recordOf(chatId);
+    final live = record?.liveTerminal;
+    if (live == null || !record!.liveAsks.any((it) => it.isTurn)) return;
+    for (final item in items) {
+      if (_takenLine(item) case final line?) {
+        _report(
+          chatId,
+          m.Took(
+            live.address,
+            form: formDigest(line),
+            at: item.at.toUtc(),
+            queued: item.queued,
+            line: item.id,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Tells chat [chatId]'s record that [message] left Claude's queue
+  /// pulled back before its agent took it (S207, S57's Up, [m.Pulled]),
+  /// as its transcript's [line] tells: its ask closes on that line's proof,
+  /// which it spends once. Yours is known by its queued item, another
+  /// agent's, typed back at once, by its text; each is dated by its
+  /// enqueue, so no ask asked after it is its own.
+  void transcriptPulls(int chatId, QueuedMessage message, {String? line}) {
+    final live = _moves.recordOf(chatId)?.liveTerminal;
+    if (live == null) return;
+    final item =
+        message.item ??
+        messageItem(id: 'pulled', at: _now().toUtc(), text: message.text);
+    if (_takenLine(item) case final words?) {
+      _report(
+        chatId,
+        m.Pulled(
+          live.address,
+          form: formDigest(words),
+          at: message.at?.toUtc(),
+          line: line,
+        ),
+      );
+    }
+  }
+
+  /// [item]'s message as its line reads, for its record's proof (S207):
+  /// yours or another agent's, as [transcriptHolds] reads them, or the
+  /// server's resume as it was typed ([resumeNote]), whose line reads
+  /// [resumeLine]; null for any other line.
+  static String? _takenLine(ChatItem item) => switch (item) {
+    ChatItem(kind: ChatItemKind.notice, text: resumeLine) => resumeNote,
+    ChatItem(
+      kind: ChatItemKind.userText || ChatItemKind.fromAgent,
+      :final text?,
+    ) =>
+      withImageMarks(untagged(text), item.images?.length ?? 0).trim(),
+    _ => null,
+  };
+
+  /// When the oldest turn ask chat [chatId]'s record holds open, not taken
+  /// yet, was asked, one from before S207 with no form too: how far back a
+  /// start reads its transcript to prove them, as a tail that starts reads
+  /// none of it ([transcriptTakes], [transcriptPulls]), the same proof
+  /// applied to the same session's transcript (S207); null for none.
+  DateTime? proofSince(int chatId) {
+    DateTime? oldest;
+    for (final it in _moves.recordOf(chatId)?.liveAsks ?? const <m.AskRec>[]) {
+      if (!it.isTurn || it.takenAt != null) continue;
+      if (it.at case final at? when oldest == null || at.isBefore(oldest)) {
+        oldest = at;
+      }
+    }
+    return oldest;
+  }
+
   /// Lets go each message of yours with images going into chat [chatId]
   /// (L103) whose line or enqueue of yours, with its words and as many
   /// images, is among [items], each taking the oldest. Each line counts
@@ -8228,12 +8373,23 @@ final class AgentService {
   /// of the chat's images it names, as its line's are, whether the server
   /// shows them or not.
   String _heldForm(int chatId, HeldMessage message) =>
-      switch (images?.readBack(chatId, message.text)) {
-        (:final text, :final ids) => withImageMarks(
-          untagged(text),
+      _lineOf(chatId, message.text);
+
+  /// [text], typed into chat [chatId]'s agent as a turn ask, as its line
+  /// reads ([_lineOf]), digested ([formDigest], S207).
+  String _sentForm(int chatId, String text) =>
+      formDigest(_lineOf(chatId, text));
+
+  /// [text], typed into chat [chatId]'s agent, as its line reads (S72):
+  /// its words, then `[image]` for each of the chat's images it names, as
+  /// its line's are, whether the server shows them or not.
+  String _lineOf(int chatId, String text) =>
+      switch (images?.readBack(chatId, text)) {
+        (text: final words, :final ids) => withImageMarks(
+          untagged(words),
           ids.length,
         ).trim(),
-        null => untagged(message.text).trim(),
+        null => untagged(text).trim(),
       };
 
   /// Whether [line], of [text], is what Claude's queue gives back of a
@@ -8351,7 +8507,10 @@ final class AgentService {
         // server or its connection came back too.
         if (readTranscript case final read?) {
           try {
-            transcriptHolds(chatId, await _readBack(read, chatId));
+            transcriptHolds(
+              chatId,
+              await _readBack(read, chatId, oldest: _oldestGoing(chatId)),
+            );
           } on Object catch (error) {
             _log('could not read chat $chatId\'s transcript to settle: $error');
           }
@@ -8388,21 +8547,28 @@ final class AgentService {
     ChatItemKind.threadLine,
   };
 
-  /// [chatId]'s transcript, oldest first, as far back as its settle needs
-  /// (§21): its newest page, then each older one until a page's own lines
-  /// reach back past the oldest message typed or going, or the transcript's
-  /// start; an empty page, or one of the server's own records only, pause
-  /// lines, decisions' cards and lines and Allow?s' lines, reads on.
-  Future<List<ChatItem>> _readBack(
-    Future<ChatPage> Function(int chatId, {String? before}) read,
-    int chatId,
-  ) async {
+  /// When [chatId]'s oldest message typed or going was sent: as far back
+  /// as its settle reads ([_readBack]).
+  DateTime? _oldestGoing(int chatId) {
     DateTime? oldest;
     for (final message in _held[chatId] ?? const <HeldMessage>[]) {
       final sent = message.sentAt;
       if (message.state == HeldState.waiting || sent == null) continue;
       if (oldest == null || sent.isBefore(oldest)) oldest = sent;
     }
+    return oldest;
+  }
+
+  /// [chatId]'s transcript, oldest first, as far back as its settle or its
+  /// asks' proof needs (§21, S207): its newest page, then each older one
+  /// until a page's own lines reach back past [oldest], or the transcript's
+  /// start; an empty page, or one of the server's own records only, pause
+  /// lines, decisions' cards and lines and Allow?s' lines, reads on.
+  Future<List<ChatItem>> _readBack(
+    Future<ChatPage> Function(int chatId, {String? before}) read,
+    int chatId, {
+    required DateTime? oldest,
+  }) async {
     final pages = <List<ChatItem>>[];
     String? before;
     do {
@@ -9064,3 +9230,9 @@ final class _NotLoaded implements Exception {
   final String address;
   final AgentException why;
 }
+
+/// A turn ask's text as its line reads, digested (S207): what its record
+/// keeps of it, never the text itself, and what its transcript's line is
+/// known by ([m.Took]).
+String formDigest(String line) =>
+    sha256.convert(utf8.encode(line)).toString().substring(0, 16);

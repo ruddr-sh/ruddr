@@ -394,9 +394,10 @@ final class AutoResume {
     final cause = failure.cause;
     final at = failure.at.toUtc();
     // A failure Ruddr doesn't resume waits for you, as before: its turn
-    // ended, as its record hears.
+    // ended, as its record hears, dated by its line, which proves the
+    // turn of each ask taken before it over (S207).
     if (cause == null) {
-      agents.tellTurn(chatId, m.TurnEnded.new);
+      agents.tellTurn(chatId, (terminal) => m.TurnEnded(terminal, at: at));
       if (before != null) await _clear(chatId);
       return;
     }

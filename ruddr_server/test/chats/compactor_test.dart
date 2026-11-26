@@ -220,12 +220,13 @@ void main() {
 
         test(
           'when you compact it, '
-          'then nothing goes in after the send.',
+          'then /compact goes in after the send, its turn proved over by its transcript before hc answers (S207).',
           () async {
             await world.compactor.compact(agent.chatId);
+            await until(() => world.typedInto(agent.id).length > 1);
             await settle();
 
-            expect(world.typedInto(agent.id), ['Go on.']);
+            expect(world.typedInto(agent.id), ['Go on.', '/compact']);
           },
         );
 
@@ -282,10 +283,12 @@ void main() {
 
           setUp(() async {
             await world.compactor.compact(agent.chatId);
-            await appendLines(
-              path,
-              turnEnded(Duration.zero, tokens: 41000, id: '2'),
-            );
+            final end = DateTime.now().toUtc();
+            await appendLines(path, [
+              claudePrompt('p2', 'Go on.', end),
+              claudeReply('r2', 'Gone on.', end, tokens: 41000),
+              claudeTurnEnd('e2', end),
+            ]);
             await until(() => world.typedInto(agent.id).length > 1);
             await settle();
             typed = world.typedInto(agent.id);

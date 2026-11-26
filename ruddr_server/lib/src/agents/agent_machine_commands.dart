@@ -171,10 +171,13 @@ abstract final class _Commands {
       // A restart ends a process its limit's own question may hold, which
       // goes with it, and so does Claude's queue, which the question holds
       // too: what it held waits on the server with the rest, and all of it
-      // goes in once its note did (S204). Its turn's end alone decides.
+      // goes in once its note did (S204). Its turn's end alone decides: a
+      // turn ask hc took waits for its own turn no longer (S207).
       final ready = restart
           ? live.status != AgentState.working &&
-                !record.liveAsks.any((it) => it.isTurn) &&
+                !record.liveAsks.any(
+                  (it) => it.isTurn && it.phase == AskPhase.asked,
+                ) &&
                 !record.liveTurns.any((it) => it.typed)
           : record.settledWith(held: held, failed: true);
       if (!ready) {

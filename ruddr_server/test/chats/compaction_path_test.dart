@@ -244,8 +244,11 @@ void main() {
           ]);
           await world.agents.send(agent.id, 'Go on.');
           await world.status(agent.id, 'working');
+          final now = DateTime.now().toUtc();
+          // Its line, as Claude takes it, then the interrupt (S207).
           await appendLines(path, [
-            claudeInterrupt('i1', DateTime.now().toUtc()),
+            claudePrompt('p2', 'Go on.', now),
+            claudeInterrupt('i1', now),
           ]);
           await world.status(agent.id, 'idle');
           await world.agents.until(
@@ -288,7 +291,12 @@ void main() {
           ]);
           await world.agents.send(agent.id, 'Go on.');
           await world.status(agent.id, 'working');
-          await appendLines(path, [codexTurnAborted(DateTime.now().toUtc())]);
+          final now = DateTime.now().toUtc();
+          // Its line, as Codex takes it, then the interrupt (S207).
+          await appendLines(path, [
+            codexPrompt('p2', 'Go on.', now),
+            codexTurnAborted(now),
+          ]);
           await world.status(agent.id, 'idle');
           await world.agents.until(
             agent.chatId,

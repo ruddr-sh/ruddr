@@ -59,3 +59,20 @@ Chat withState(Chat row, AgentColumns state) {
   );
   return row.copyWith(agentRecord: jsonEncode(record.toJson()));
 }
+
+/// [row] with one more ask on its stored record, [ask] given the id it
+/// takes, as a test writes a record by hand between two servers (S207):
+/// one a server before S207 left open, as chats 9 and 30 held theirs.
+Chat withAskAdded(Chat row, AskRec Function(int id) ask) {
+  final stored = AgentRows.storedOf(row)!;
+  return row.copyWith(
+    agentRecord: jsonEncode(
+      stored
+          .copyWith(
+            nextId: stored.nextId + 1,
+            asks: [...stored.asks, ask(stored.nextId)],
+          )
+          .toJson(),
+    ),
+  );
+}

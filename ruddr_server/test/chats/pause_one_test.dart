@@ -9,7 +9,8 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/agent_state.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart'
-    show claudeCompaction, claudeReply, claudeTurnEnd;
+    show claudeCompaction, claudePrompt, claudeReply, claudeTurnEnd;
+import 'support/pause_chats.dart' show stopsAtTheKey, typedTurn;
 import 'support/pause_world.dart';
 
 void main() {
@@ -164,8 +165,7 @@ void main() {
           setUpAll(() async {
             world = await PauseWorld.start(builder);
             (agent, path) = await chatOf(world, session: 's-ends');
-            await world.agents.send(agent.id, 'Go on');
-            await world.status(agent.id, 'working');
+            await typedTurn(world, agent, path, 'Go on');
             pausing = outcomeOf(world.pauses.pause(agent.chatId));
           });
 
@@ -202,15 +202,14 @@ void main() {
       group('Given a Claude chat reporting session "s-now", in a turn,', () {
         late PauseWorld world;
         late AgentView agent;
+        late String path;
 
         setUpAll(() async {
           world = await PauseWorld.start(builder);
-          (agent, _) = await chatOf(world, session: 's-now');
-          await world.agents.send(agent.id, 'Go on');
-          await world.status(agent.id, 'working');
+          (agent, path) = await chatOf(world, session: 's-now');
+          await typedTurn(world, agent, path, 'Go on');
           // Claude stops its turn at the key.
-          world.terminals.onInterrupt = (address) =>
-              world.terminals.status(address, 'idle');
+          stopsAtTheKey(world, path);
         });
 
         group('when you pause it now,', () {
@@ -479,6 +478,7 @@ void main() {
             setUpAll(() async {
               final at = DateTime.now().toUtc();
               await appendLines(path, [
+                claudePrompt('not-yet-prompt', 'Not yet', at),
                 claudeReply('not-yet', 'Fine.', at, tokens: 41000),
                 claudeTurnEnd('not-yet-end', at),
               ]);

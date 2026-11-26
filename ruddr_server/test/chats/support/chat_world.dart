@@ -106,7 +106,8 @@ final class ChatWorld {
   /// [titles] (S197), as `run` reads Codex's index. With [subscriptions],
   /// a Claude chat on one launches with its token, written to a file in
   /// [credentials], and a new one starts on the one [startsOn] names
-  /// (S203).
+  /// (S203). The agents' own writes run through [agentSessions] when
+  /// given, as a test that holds them (S207).
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -140,6 +141,7 @@ final class ChatWorld {
     Subscriptions? subscriptions,
     String? credentials,
     Future<int?> Function()? startsOn,
+    WithSession? agentSessions,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -162,7 +164,7 @@ final class ChatWorld {
     final agents = AgentService(
       gateway: gateway,
       hooksDirectory: hooksDirectory,
-      withSession: withSession,
+      withSession: agentSessions ?? withSession,
       home: home,
       now: now,
       roles: roles,
@@ -200,9 +202,11 @@ final class ChatWorld {
       turnPages: turnPages,
       compactionLine: compactionLine,
     );
-    // A restart at a limit takes Claude's queue along (S204), as the
-    // server has it.
+    // A restart at a limit takes Claude's queue along (S204), and what was
+    // left going or typed settles, and a start proves its asks, against the
+    // transcript (§21, S207), as the server has it.
     agents.letQueueGo = transcripts.letQueueGo;
+    agents.readTranscript = transcripts.page;
     final world = ChatWorld._(
       hc,
       fakes,
@@ -301,14 +305,15 @@ final class ChatWorld {
   }
 
   /// Launches [kind] in [cwd], else a scratch folder, its avatar drawn from
-  /// [avatarSeed], on [model] and [effort] when given, and waits for it in
-  /// the fleet.
+  /// [avatarSeed], on [model] and [effort] when given, with [task] held for
+  /// its first ready when given, and waits for it in the fleet.
   Future<AgentView> launch({
     AgentKind kind = AgentKind.claude,
     String? avatarSeed,
     String? cwd,
     String? model,
     String? effort,
+    String? task,
   }) async {
     var folder = cwd;
     if (folder == null) {
@@ -323,6 +328,7 @@ final class ChatWorld {
         avatarSeed: avatarSeed,
         model: model,
         effort: effort,
+        task: task,
       ),
     );
     await until(() => agents.agents.containsKey(agent.id));
@@ -337,17 +343,35 @@ final class ChatWorld {
     final agent = agents.agentOf(chatId)!;
     // Each turn typed into it ends as soon as hc answered its typing, as
     // its transcript would tell: a task held for its first ready, or a
-    // line that comes for it as it pauses, as a unit's.
+    // line that comes for it as it pauses, as a unit's. Its transcript
+    // tells each message's line, then the turn's end after it (S207).
     bool answered(m.AgentRecord record) =>
         record.liveTurns.isNotEmpty &&
-        !record.liveAsks.any(
-          (it) => it.phase == m.AskPhase.asked || it.phase == m.AskPhase.typed,
-        );
+        !record.liveAsks.any((it) => it.phase == m.AskPhase.asked);
+    void end(m.AgentRecord record) {
+      DateTime? last;
+      for (final it in record.liveAsks.where((it) => it.isTurn)) {
+        final took = it.takenAt ?? it.at;
+        if (took == null) continue;
+        if (it.takenAt == null && it.form != null) {
+          agents.tellTurn(chatId, (t) => m.Took(t, form: it.form!, at: took));
+        }
+        if (last == null || took.isAfter(last)) last = took;
+      }
+      agents.tellTurn(
+        chatId,
+        (t) => m.TurnEnded(
+          t,
+          at: last?.add(const Duration(milliseconds: 1)),
+        ),
+      );
+    }
+
     final ends = agents.moved.where((event) => event.chatId == chatId).listen((
       event,
     ) {
       if (answered(event.moved.record)) {
-        scheduleMicrotask(() => agents.tellTurn(chatId, m.TurnEnded.new));
+        scheduleMicrotask(() => end(agents.recordOf(chatId)!));
       }
     });
     try {
@@ -357,9 +381,7 @@ final class ChatWorld {
         chatId,
         (record) => record.hasSession && record.held == 0,
       );
-      if (answered(agents.recordOf(chatId)!)) {
-        agents.tellTurn(chatId, m.TurnEnded.new);
-      }
+      if (answered(agents.recordOf(chatId)!)) end(agents.recordOf(chatId)!);
       await agents.ask(chatId, const m.Pause());
       await agents.until(chatId, (record) => record.stand is m.Paused);
     } finally {

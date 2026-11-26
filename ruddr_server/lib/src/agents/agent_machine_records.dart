@@ -178,9 +178,22 @@ final class TerminalRec extends AgentRec {
     this.asks = false,
     this.shells = false,
     this.named = false,
+    this.endedAt,
+    this.proven = const {},
   });
 
   final String address;
+
+  /// When its transcript marked the newest end or failure of a turn on it
+  /// (S207): an ask taken before it was taken into a turn that is over.
+  final DateTime? endedAt;
+
+  /// The lines of its transcript that took, queued or pulled an ask on it,
+  /// by their ids, each with its date, a pull's its enqueue's (S207): a
+  /// line proves once, so a start's read back, which reads them again,
+  /// takes or pulls nothing with them. Only those a read back can reach
+  /// are kept: none older than its oldest ask not taken yet.
+  final Map<String, DateTime> proven;
 
   /// Its label, `ruddr.attempt`.
   final int? label;
@@ -245,10 +258,14 @@ final class TerminalRec extends AgentRec {
     bool? asks,
     bool? shells,
     bool? named,
+    DateTime? endedAt,
+    Map<String, DateTime>? proven,
   }) => TerminalRec(
     id,
     address: address,
     label: label,
+    endedAt: endedAt ?? this.endedAt,
+    proven: proven ?? this.proven,
     phase: phase ?? this.phase,
     session: session ?? this.session,
     named: named ?? this.named,
@@ -285,6 +302,12 @@ final class TerminalRec extends AgentRec {
     'errorSeq': ?errorSeq,
     if (firstStatus) 'firstStatus': true,
     'closedSeq': ?closedSeq,
+    'endedAt': ?endedAt?.toUtc().toIso8601String(),
+    if (proven.isNotEmpty)
+      'proven': {
+        for (final MapEntry(:key, :value) in proven.entries)
+          key: value.toUtc().toIso8601String(),
+      },
   };
 
   /// With hc's word too.
@@ -312,6 +335,12 @@ final class TerminalRec extends AgentRec {
     errorSeq: json['errorSeq'] as int?,
     firstStatus: json['firstStatus'] == true,
     closedSeq: json['closedSeq'] as int?,
+    endedAt: _time(json['endedAt']),
+    proven: {
+      for (final MapEntry(:key, :value)
+          in ((json['proven'] as Map?) ?? const {}).entries)
+        key as String: _time(value)!,
+    },
   );
 }
 
@@ -375,10 +404,17 @@ final class TurnRec extends AgentRec {
 
 // Asks.
 
-enum AskPhase { asked, typed, answered, refused, lost }
+/// An ask's phases: open while asked or typed; closed once answered,
+/// refused, lost with its terminal, or, a turn ask, superseded by a later
+/// one of its lane proven taken, or pulled back out of Claude's queue
+/// before the agent took it (S207).
+enum AskPhase { asked, typed, answered, refused, lost, superseded, pulled }
 
 /// A typing asked of the lane (A1), by its id: asked, typed once the lane
-/// told it went in, closed by its final report or with its terminal.
+/// told it went in, closed by its final report or with its terminal. A turn
+/// ask closes once its own turn is proven over (S207, [AgentMachine]'s
+/// rule): its transcript's evidence, [form], [waiting] and [takenAt], is
+/// kept with it.
 final class AskRec extends AgentRec {
   const AskRec(
     super.id, {
@@ -391,10 +427,26 @@ final class AskRec extends AgentRec {
     this.phase = AskPhase.asked,
     this.at,
     this.ended = false,
+    this.form,
+    this.waiting = false,
+    this.takenAt,
   });
 
   final Typing what;
   final String terminal;
+
+  /// A turn ask's text as its transcript's line reads, digested, as the
+  /// lane was given it (S207): what its line is known by. None for one
+  /// asked before S207, which only a later ask's take closes.
+  final String? form;
+
+  /// Whether its transcript shows it waiting in Claude's own queue (S207):
+  /// not taken, and never superseded while it waits.
+  final bool waiting;
+
+  /// When its transcript shows the agent took it into a turn (S207), at a
+  /// prompt's start or into the turn under way.
+  final DateTime? takenAt;
 
   /// When it was asked, as the lane takes it.
   final DateTime? at;
@@ -426,7 +478,14 @@ final class AskRec extends AgentRec {
   @override
   bool get open => phase == AskPhase.asked || phase == AskPhase.typed;
 
-  AskRec copyWith({AskPhase? phase, bool? superseded, bool? ended}) => AskRec(
+  AskRec copyWith({
+    AskPhase? phase,
+    bool? superseded,
+    bool? ended,
+    String? form,
+    bool? waiting,
+    DateTime? takenAt,
+  }) => AskRec(
     id,
     what: what,
     terminal: terminal,
@@ -437,6 +496,9 @@ final class AskRec extends AgentRec {
     phase: phase ?? this.phase,
     at: at,
     ended: ended ?? this.ended,
+    form: form ?? this.form,
+    waiting: waiting ?? this.waiting,
+    takenAt: takenAt ?? this.takenAt,
   );
 
   @override
@@ -451,6 +513,9 @@ final class AskRec extends AgentRec {
     'phase': phase.name,
     'at': ?at?.toUtc().toIso8601String(),
     if (ended) 'ended': true,
+    'form': ?form,
+    if (waiting) 'waiting': true,
+    'takenAt': ?takenAt?.toUtc().toIso8601String(),
   };
 
   static AskRec fromJson(Map<String, Object?> json) => AskRec(
@@ -464,6 +529,9 @@ final class AskRec extends AgentRec {
     phase: AskPhase.values.byName(json['phase']! as String),
     at: _time(json['at']),
     ended: json['ended'] == true,
+    form: json['form'] as String?,
+    waiting: json['waiting'] == true,
+    takenAt: _time(json['takenAt']),
   );
 }
 

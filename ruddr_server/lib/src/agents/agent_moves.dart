@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'agent_machine.dart';
 
@@ -198,8 +199,8 @@ final class AgentMoves {
   }
 
   /// Whether [moved] is stored: what's stored of it changed, and it's no
-  /// turn's move that leaves its state, its last turn, its row and its
-  /// compactions as they were.
+  /// turn's move that leaves its state, its last turn, its row, its
+  /// compactions and the proof of its asks as they were.
   static bool _stores(AgentRecord before, AgentMove move, Moved moved) {
     if (!moved.stores) return false;
     if (!move.turn) return true;
@@ -207,11 +208,14 @@ final class AgentMoves {
     // interruption on one interrupted already, is stored too (S168); so is
     // one that moves a compaction, as its `/compact` typed, handed to hc or
     // ended: a restart reads it as it was, and its history is written with
-    // it (S190; compaction.md, One path).
+    // it (S190; compaction.md, One path); and so is each lane's outcome,
+    // each change to an ask's transcript evidence and each turn's end that
+    // proves one over, every time (S207).
     return before.phase != moved.record.phase ||
         before.lastTurn != moved.record.lastTurn ||
         AgentMachine.rowOf(before) != AgentMachine.rowOf(moved.record) ||
-        _compactionsMoved(before.compactions, moved.record.compactions);
+        _compactionsMoved(before.compactions, moved.record.compactions) ||
+        _proof(before) != _proof(moved.record);
   }
 
   /// Whether a compaction of [before] moved in [after]: one came or went,
@@ -234,6 +238,17 @@ final class AgentMoves {
     }
     return false;
   }
+
+  /// What proves [record]'s asks over or not (S207): each ask as stored,
+  /// and each terminal's newest turn's end and the lines that proved.
+  static String _proof(AgentRecord record) => jsonEncode([
+    for (final it in record.asks) it.toJson(),
+    for (final it in record.terminals)
+      [
+        it.endedAt?.toIso8601String(),
+        [...it.proven.keys],
+      ],
+  ]);
 
   void _told(
     int chatId,

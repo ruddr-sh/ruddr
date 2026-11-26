@@ -1026,6 +1026,7 @@ void main() {
                 );
                 taskEnded = DateTime.now().toUtc();
                 await appendLines(transcriptOf(world, agent), [
+                  claudePrompt('s85-task', 'Next task', taskEnded),
                   claudeTurnEnd('s85-task-ended', taskEnded),
                 ]);
                 await until(

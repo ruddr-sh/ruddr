@@ -210,15 +210,20 @@ void main() {
     });
 
     test(
-      'when you send a message, the lane reports it typed and answered and the turn ends, '
+      'when you send a message, the lane reports it typed and answered, its transcript shows it taken and the turn ends, '
       'then it is Resting again.',
       () {
         run.ask(const YourMessage());
         run.askAll([
+          Sending('t1', ask: run.lastAsk, form: 'your message'),
           Typed('t1', ask: run.lastAsk),
           LaneAnswered('t1', ask: run.lastAsk),
+          Took('t1', form: 'your message', at: run.now),
+        ]);
+        run.pass(const Duration(seconds: 1));
+        run.askAll([
           const Reported('t1', AgentState.idle),
-          const TurnEnded('t1'),
+          TurnEnded('t1', at: run.now),
         ]);
 
         expect(run.phase, AgentPhase.resting);
@@ -696,7 +701,7 @@ void main() {
   );
 
   group(
-    'Given a resting agent on "t1" whose message hc answered before the lane told it typed, its turn then ended,',
+    'Given a resting agent on "t1" whose message hc answered before the lane told it typed, its transcript showing it taken, its turn then ended,',
     () {
       late AgentRun run;
       late int yours;
@@ -706,11 +711,14 @@ void main() {
           ..askAll([const TurnEnded('t1'), const YourMessage()]);
         yours = run.lastAsk;
         run.askAll([
+          Sending('t1', ask: yours, form: 'your message'),
           LaneAnswered('t1', ask: yours),
+          Took('t1', form: 'your message', at: run.now),
           const Reported('t1', AgentState.working),
           const Reported('t1', AgentState.idle),
-          const TurnEnded('t1'),
         ]);
+        run.pass(const Duration(seconds: 1));
+        run.ask(TurnEnded('t1', at: run.now));
       });
 
       group(
@@ -1015,7 +1023,7 @@ void main() {
   );
 
   group(
-    'Given a pause compacting its agent on "t1", your message typed in meanwhile,',
+    'Given a pause compacting its agent on "t1", your message typed in meanwhile, its transcript showing it taken,',
     () {
       late AgentRun run;
       late int compact;
@@ -1025,7 +1033,11 @@ void main() {
         run.ask(PauseCompacts(run.attempt, compacts: true));
         compact = run.lastAsk;
         run.ask(const YourMessage());
-        run.ask(Typed('t1', ask: run.lastAsk));
+        run.askAll([
+          Sending('t1', ask: run.lastAsk, form: 'your message'),
+          Typed('t1', ask: run.lastAsk),
+          Took('t1', form: 'your message', at: run.now),
+        ]);
       });
 
       group(
@@ -1038,10 +1050,11 @@ void main() {
             final mark = run.effects.length;
             run.ask(NotTyped('t1', ask: compact));
             atRefusal = run.effects.sublist(mark);
+            run.pass(const Duration(seconds: 1));
             run.askAll([
               LaneAnswered('t1', ask: run.lastAsk),
               const Reported('t1', AgentState.idle),
-              const TurnEnded('t1'),
+              TurnEnded('t1', at: run.now),
             ]);
             atTurnEnd = run.effects.sublist(mark + atRefusal.length);
           });
@@ -1592,7 +1605,7 @@ void main() {
   );
 
   group(
-    'Given a resting agent on "t1" whose turn on your message ended, hc idle, hc\'s answer to its typing not yet come,',
+    'Given a resting agent on "t1" whose turn on your message ended, its transcript showing it taken, hc idle, hc\'s answer to its typing not yet come,',
     () {
       late AgentRun run;
       late int yours;
@@ -1602,9 +1615,14 @@ void main() {
           ..askAll([const TurnEnded('t1'), const YourMessage()]);
         yours = run.lastAsk;
         run.askAll([
+          Sending('t1', ask: yours, form: 'your message'),
           Typed('t1', ask: yours),
+          Took('t1', form: 'your message', at: run.now),
           const Reported('t1', AgentState.working),
-          const TurnEnded('t1'),
+        ]);
+        run.pass(const Duration(seconds: 1));
+        run.askAll([
+          TurnEnded('t1', at: run.now),
           const Reported('t1', AgentState.idle),
         ]);
       });

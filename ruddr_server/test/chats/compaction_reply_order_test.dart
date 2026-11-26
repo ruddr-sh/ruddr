@@ -83,6 +83,7 @@ void main() {
 
               final ended = DateTime.now().toUtc();
               await appendLines(path, [
+                claudePrompt('second-prompt', 'Second', ended),
                 claudeReply('second-reply', 'Done.', ended, tokens: 41000),
                 claudeTurnEnd('second-end', ended),
               ]);

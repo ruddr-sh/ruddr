@@ -31,13 +31,18 @@ void main() {
           beforeReady = run.effects.sublist(mark).whereType<TypeIn>().toList();
           run.ask(const Reported('t2', AgentState.idle));
           final held = run.lastAsk;
+          // Its line in the fresh session's transcript, then its turn's end
+          // there (S207).
           run.askAll([
+            Sending('t2', ask: held, form: 'the notification'),
             HeldGone(run.lastBatch),
             LaneAnswered('t2', ask: held),
+            Took('t2', form: 'the notification', at: run.now),
             const Reported('t2', AgentState.working),
             const Reported('t2', AgentState.idle),
-            const TurnEnded('t2'),
           ]);
+          run.pass(const Duration(seconds: 1));
+          run.ask(TurnEnded('t2', at: run.now));
           typed = run.effects.sublist(mark).whereType<TypeIn>().toList();
         });
 

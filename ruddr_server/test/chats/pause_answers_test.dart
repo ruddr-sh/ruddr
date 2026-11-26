@@ -93,8 +93,7 @@ void main() {
           world = await PauseWorld.start(builder);
           serve(world);
           (agent, path) = await idleChat(world, 'pa-ends');
-          await world.agents.send(agent.id, 'Go on');
-          await world.status(agent.id, 'working');
+          await typedTurn(world, agent, path, 'Go on');
           await endpoints.agents.pause(builder, agent.chatId);
         });
 
@@ -272,16 +271,15 @@ void main() {
       () {
         late PauseWorld world;
         late AgentView agent;
+        late String path;
         late Future<Object?> waiting;
 
         setUpAll(() async {
           world = await PauseWorld.start(builder);
-          (agent, _) = await idleChat(world, 'pa-join');
-          await world.agents.send(agent.id, 'Go on');
-          await world.status(agent.id, 'working');
+          (agent, path) = await idleChat(world, 'pa-join');
+          await typedTurn(world, agent, path, 'Go on');
           // Claude stops its turn at the key.
-          world.terminals.onInterrupt = (address) =>
-              world.terminals.status(address, 'idle');
+          stopsAtTheKey(world, path);
           waiting = outcomeOf(world.pauses.pause(agent.chatId));
           await world.agents.gateway.get(agent.id);
         });

@@ -804,7 +804,11 @@ abstract final class _Rules {
         live.readies == 0 ||
         !types ||
         record.holdingCompaction != null ||
-        record.liveAsks.any((it) => it.what == Typing.held)) {
+        // One held typing at a time: until hc answered the last (S207: a
+        // typed one stays open until its own turn is over).
+        record.liveAsks.any(
+          (it) => it.what == Typing.held && it.phase == AskPhase.asked,
+        )) {
       return;
     }
     for (final batch in record.batches) {

@@ -238,7 +238,7 @@ void main() {
   // A7, 12: a try's note's turn is newer than the interruption, which
   // stays open until that turn ends.
   group(
-    'Given an agent on "t1" whose turn ended short on capacity, its next try typed in and answered,',
+    'Given an agent on "t1" whose turn ended short on capacity, its next try typed in and answered, its transcript showing the note taken,',
     () {
       late AgentRun run;
 
@@ -248,8 +248,10 @@ void main() {
           interruptionOf(InterruptionCause.capacity, machineEpoch),
         )..ask(const NextTry());
         run.askAll([
+          Sending('t1', ask: run.lastAsk, form: 'the note'),
           Typed('t1', ask: run.lastAsk),
           LaneAnswered('t1', ask: run.lastAsk),
+          Took('t1', form: 'the note', at: run.now),
         ]);
       });
 
@@ -270,9 +272,10 @@ void main() {
         'when that turn ends with hc idle, '
         'then it is Resting, its interruption closed.',
         () {
+          run.pass(const Duration(seconds: 1));
           run.askAll([
             const Reported('t1', AgentState.idle),
-            const TurnEnded('t1'),
+            TurnEnded('t1', at: run.now),
           ]);
 
           expect(
@@ -388,15 +391,20 @@ void main() {
       );
 
       test(
-        'when your message is typed in and answered, and its turn ends with hc idle, '
+        'when your message is typed in and answered, its transcript shows it taken, and its turn ends with hc idle, '
         'then it is Resting, the interruption closed: a later turn got through.',
         () {
           run.ask(const YourMessage());
           run.askAll([
+            Sending('t1', ask: run.lastAsk, form: 'your message'),
             Typed('t1', ask: run.lastAsk),
             LaneAnswered('t1', ask: run.lastAsk),
+            Took('t1', form: 'your message', at: run.now),
+          ]);
+          run.pass(const Duration(seconds: 1));
+          run.askAll([
             const Reported('t1', AgentState.idle),
-            const TurnEnded('t1'),
+            TurnEnded('t1', at: run.now),
           ]);
 
           expect(

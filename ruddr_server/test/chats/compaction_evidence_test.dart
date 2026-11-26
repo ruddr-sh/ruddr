@@ -264,6 +264,7 @@ void main() {
             setUp(() async {
               final now = DateTime.now().toUtc();
               await appendLines(path, [
+                claudePrompt('p2', 'Go on.', now),
                 claudeReply('r2', 'Reading.', now, tokens: 40000),
               ]);
               await until(

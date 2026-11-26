@@ -40,16 +40,21 @@ final class TailItems extends TailEvent {
 /// A message left the agent's own queue: taken, or with [pulled], pulled
 /// back into Claude's input by Up (S57).
 final class TailDequeued extends TailEvent {
-  const TailDequeued(this.message, {required this.pulled});
+  const TailDequeued(this.message, {required this.pulled, this.line});
 
   final QueuedMessage message;
   final bool pulled;
+
+  /// The id of the line that told it, `<key>@<offset>` as for any line
+  /// with no id of its own: what a proof of it spends once (S207).
+  final String? line;
 }
 
 /// One message in the agent's own queue, as its `enqueue` recorded it.
 final class QueuedMessage {
   QueuedMessage({
     required this.text,
+    this.at,
     this.item,
     this.taskNotice = false,
     this.boxLines = 1,
@@ -58,6 +63,10 @@ final class QueuedMessage {
 
   /// Its text as it was sent (SPEC §9.4), another agent's wrapper and all.
   final String text;
+
+  /// When its enqueue was written, for any message: yours, another
+  /// agent's or a notice (S207).
+  final DateTime? at;
 
   /// For one of yours that Claude's box joined to another agent's message
   /// or the server's typed note (L103), that message or note as it was
@@ -280,6 +289,72 @@ final class ChatTail {
   /// Where it started in [path].
   var _startedAt = 0;
 
+  /// Where it started in [path]: what came before, it never told.
+  int get startedAt => _startedAt;
+
+  /// What its items' ids name its transcript by.
+  String get key => _key;
+
+  /// The events [path]'s lines dated [since] or later tell, up to [to],
+  /// in order, as a tail that read them would have told them, its queue
+  /// and its turn rebuilt as of the first of them (S207): what a start's
+  /// proof reads of the lines written before its live tail started at
+  /// [to], as while the server was down. They are read back from [to] as
+  /// far as [budget] allows, and none older is read.
+  static Future<List<TailEvent>> replay({
+    required TranscriptAdapter adapter,
+    required String key,
+    required String path,
+    required DateTime since,
+    required int to,
+    QueuedImages? queuedImages,
+    int? Function(int number)? threadIdOf,
+    ReadBudget? budget,
+  }) async {
+    final told = <TailEvent>[];
+    final tail = ChatTail(
+      adapter: adapter,
+      queuedImages: queuedImages,
+      threadIdOf: threadIdOf,
+      heard: told.add,
+    );
+    try {
+      final lines = <TailLine>[];
+      final raf = await File(path).open();
+      try {
+        await for (final line in linesBefore(raf, to, budget: budget)) {
+          final text = line.text;
+          final at = text == null ? null : _dateOf(adapter.parse(text));
+          if (at != null &&
+              at.millisecondsSinceEpoch < since.millisecondsSinceEpoch) {
+            break;
+          }
+          lines.add(TailLine(line.offset, text));
+        }
+      } finally {
+        await raf.close();
+      }
+      if (lines.isEmpty) return const [];
+      tail
+        .._key = key
+        .._path = path;
+      final from = lines.last.offset;
+      if (from > 0) await tail._readBack(path, from);
+      tail._onLines(lines.reversed.toList());
+    } finally {
+      await tail.close();
+    }
+    return told;
+  }
+
+  /// When [entry]'s line was written, when it says.
+  static DateTime? _dateOf(TranscriptEntry entry) => switch (entry) {
+    ItemEntry(:final item) => item.at,
+    TurnFinished(:final at) => at,
+    Enqueued(:final at) => at,
+    _ => null,
+  };
+
   /// Your messages queued now, oldest first.
   List<ChatItem> get queued =>
       List.unmodifiable([for (final queued in _queued) ?queued.item]);
@@ -467,6 +542,7 @@ final class ChatTail {
       if (message.item case final item?) {
         _queued[index] = QueuedMessage(
           text: message.text,
+          at: message.at,
           item: _marked(queuedImages?.queued(item) ?? item),
           taskNotice: message.taskNotice,
           boxLines: message.boxLines,
@@ -484,6 +560,7 @@ final class ChatTail {
         : null;
     final message = QueuedMessage(
       text: enqueued.text,
+      at: enqueued.at,
       item: item == null
           ? null
           : _marked(showing ? queuedImages?.queued(item) ?? item : item),
@@ -639,7 +716,13 @@ final class ChatTail {
             if (dequeued.pulled) pulled.add(item.id);
             queuedImages?.left(item, dequeued);
           }
-          _tell(TailDequeued(message, pulled: dequeued.pulled));
+          _tell(
+            TailDequeued(
+              message,
+              pulled: dequeued.pulled,
+              line: '$_key@${line.offset}',
+            ),
+          );
         case TurnFinished(:final at, :final duration, :final failure):
           flush();
           turnEnded(line);

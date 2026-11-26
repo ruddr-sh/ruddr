@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:hc_client/testing.dart' show FakeHcCore;
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
@@ -22,6 +23,7 @@ import 'package:ruddr_server/src/units/wakes.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
+import '../../agents/support/fake_terminals.dart';
 import '../../agents/support/fleet_shows.dart';
 import '../../chats/support/chat_world.dart';
 import '../../chats/support/compaction_world.dart'
@@ -53,6 +55,8 @@ final class UnitWorld {
     this.chats,
     this.directory,
     this.compactor,
+    this._chatsAgain,
+    this._compactionLog,
     this._sessionBuilder,
     this._gather,
     this._now,
@@ -87,9 +91,7 @@ final class UnitWorld {
     final roles = await Directory.systemTemp.createTemp('roles.');
     addTearDown(() => roles.delete(recursive: true));
     for (final role in ['implementer', 'reviewer']) {
-      await File(
-        '${roles.path}/$role.md',
-      ).writeAsString(
+      await File('${roles.path}/$role.md').writeAsString(
         '---\nagent: ${codex.contains(role) ? 'codex' : 'claude'}\n---\n'
         'You are the $role.\n',
       );
@@ -98,15 +100,21 @@ final class UnitWorld {
         action(sessionBuilder.build());
     final log = CompactionLog(withSession: withSession);
     await log.start();
-    final chats = await ChatWorld.start(
-      sessionBuilder,
-      roles: Roles(directory: roles.path),
-      projects: ProjectService(
-        withSession: withSession,
-        environment: scratchGit,
-      ),
-      compactionLine: log.lineAt,
-    );
+    // The chats' services, on a new core, or on the one a server before
+    // left with its terminals, as a restart's.
+    Future<ChatWorld> chatsOn({FakeHcCore? core, FakeTerminals? terminals}) =>
+        ChatWorld.start(
+          sessionBuilder,
+          roles: Roles(directory: roles.path),
+          projects: ProjectService(
+            withSession: withSession,
+            environment: scratchGit,
+          ),
+          compactionLine: log.lineAt,
+          core: core,
+          terminals: terminals,
+        );
+    final chats = await chatsOn();
     final directory = await Directory.systemTemp.createTemp('data.');
     addTearDown(() => directory.delete(recursive: true));
     if (team != null) {
@@ -135,6 +143,8 @@ final class UnitWorld {
       chats,
       directory.path,
       compactor,
+      (world) => chatsOn(core: world.core, terminals: world.terminals),
+      log,
       sessionBuilder,
       gather,
       now,
@@ -149,11 +159,20 @@ final class UnitWorld {
     return world;
   }
 
-  final ChatWorld chats;
+  /// The chats now: the latest [restartServer]'s.
+  ChatWorld chats;
 
   /// The server's data directory: the units' files and team.yaml.
   final String directory;
-  final Compactor compactor;
+
+  /// The compactor now: the latest [restartServer]'s.
+  Compactor compactor;
+
+  /// Starts the chats' services again on [ChatWorld]'s core and terminals.
+  final Future<ChatWorld> Function(ChatWorld) _chatsAgain;
+
+  /// The compactions' causes, across restarts.
+  final CompactionLog _compactionLog;
 
   /// The state now, whose items show the units: the latest [restart]'s.
   late StateService state;
@@ -179,6 +198,10 @@ final class UnitWorld {
   /// Each member's transcript, by its chat, and the turns ended in them.
   final _transcripts = <int, String>{};
   var _turns = 0;
+
+  /// How many of the messages typed into each member, by its chat, its
+  /// transcript holds the lines of, as Claude writes one at each it takes.
+  final _taken = <int, int>{};
 
   /// What a land's git and its commands run with.
   final Map<String, String> _landEnvironment;
@@ -267,6 +290,28 @@ final class UnitWorld {
     await beforeFollow?.call();
     await units.follow();
     await wakes.follow();
+  }
+
+  /// Stops the whole server, its chats with its units, runs [whileDown],
+  /// and starts it again on the same hc, its terminals and rows, as a
+  /// server that stops and starts (S207; mechanics only).
+  Future<void> restartServer({Future<void> Function()? whileDown}) async {
+    await decisions.close();
+    await wakes.close();
+    await units.close();
+    await state.close();
+    await compactor.close();
+    await chats.close();
+    await whileDown?.call();
+    chats = await _chatsAgain(chats);
+    compactor = Compactor(
+      agents: chats.agents,
+      transcripts: chats.transcripts,
+      list: chats.list,
+      log: _compactionLog,
+    )..start();
+    addTearDown(compactor.close);
+    await _startUnits();
   }
 
   /// Stops the state, the units and the decisions and starts them again on
@@ -558,30 +603,31 @@ final class UnitWorld {
     final folder = await Directory('/dev/shm').createTemp('session.');
     addTearDown(() => folder.delete(recursive: true));
     final path = '${folder.path}/session.jsonl';
-    final at = DateTime.now().toUtc();
+    final took = DateTime.now().toUtc();
+    // Its end comes after the line of what it took, as Claude writes them.
+    final at = took.add(const Duration(milliseconds: 1));
     final first = typedInto(teammate).firstOrNull;
     await writeLines(path, [
       if (_codex(teammate)) ...[
-        codexSessionMeta('session-${teammate.chatId}', at),
-        if (first != null) codexPrompt('prompt-0', first, at),
-        codexReply('reply-0', 'Ready.', at),
-        codexTokenCount(20000, at),
+        codexSessionMeta('session-${teammate.chatId}', took),
+        if (first != null) codexPrompt('prompt-0', first, took),
+        codexReply('reply-0', 'Ready.', took),
+        codexTokenCount(20000, took),
         codexTurnEnd(at),
       ] else ...[
-        if (first != null) claudePrompt('prompt-0', first, at),
-        claudeReply('reply-0', 'Ready.', at, tokens: 20000),
+        if (first != null) claudePrompt('prompt-0', first, took),
+        claudeReply('reply-0', 'Ready.', took, tokens: 20000),
         claudeTurnEnd('end-0', at),
       ],
     ]);
+    _taken[teammate.chatId] = first == null ? 0 : 1;
     _transcripts[teammate.chatId] = path;
     await chats.labelSession(
       teammate.agent.id,
       sessionId: 'session-${teammate.chatId}',
       path: path,
     );
-    await until(
-      () => chats.list.rowOf(teammate.chatId)?.lastTurnEndedAt == at,
-    );
+    await until(() => chats.list.rowOf(teammate.chatId)?.lastTurnEndedAt == at);
   }
 
   /// Whether [teammate]'s agent runs on Codex, as its role says.
@@ -589,18 +635,27 @@ final class UnitWorld {
       chats.agents.agentOf(teammate.chatId)?.kind == AgentKind.codex;
 
   /// Ends [teammate]'s turn as Claude or Codex does, its transcript marking
-  /// the turn's end after all it was typed, with a context of [tokens];
-  /// waits for its row to read it, and returns when it ended.
+  /// the turn's end after all it was typed, each message's line first, with
+  /// a context of [tokens]; waits for its row to read it, and returns when
+  /// it ended.
   Future<DateTime> endTurn(Teammate teammate, {int tokens = 20000}) async {
-    final at = DateTime.now().toUtc();
+    final took = DateTime.now().toUtc();
+    final at = took.add(const Duration(milliseconds: 1));
     final n = ++_turns;
+    final typed = typedInto(teammate);
+    final from = _taken[teammate.chatId] ?? 0;
+    _taken[teammate.chatId] = typed.length;
     await appendLines(_transcripts[teammate.chatId]!, [
       if (_codex(teammate)) ...[
-        codexReply('reply-$n', 'Done.', at),
-        codexTokenCount(tokens, at),
+        for (final (index, text) in typed.skip(from).indexed)
+          codexPrompt('prompt-$n-$index', text, took),
+        codexReply('reply-$n', 'Done.', took),
+        codexTokenCount(tokens, took),
         codexTurnEnd(at),
       ] else ...[
-        claudeReply('reply-$n', 'Done.', at, tokens: tokens),
+        for (final (index, text) in typed.skip(from).indexed)
+          claudePrompt('prompt-$n-$index', text, took),
+        claudeReply('reply-$n', 'Done.', took, tokens: tokens),
         claudeTurnEnd('end-$n', at),
       ],
     ]);

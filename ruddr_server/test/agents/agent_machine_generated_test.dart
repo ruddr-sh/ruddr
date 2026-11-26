@@ -260,9 +260,23 @@ final class _Generator {
       Typed(terminal, ask: id),
       NotTyped(terminal, ask: id),
       LaneAnswered(terminal, ask: id),
+      // Its transcript's evidence of any ask, or of a message none asked
+      // (S207).
+      Sending(terminal, ask: id, form: 'form $id'),
+      Took(
+        terminal,
+        form: 'form ${random.nextInt(agent.record.nextId + 1)}',
+        at: agent.now,
+        queued: chance(30),
+      ),
+      Pulled(
+        terminal,
+        form: 'form ${random.nextInt(agent.record.nextId + 1)}',
+        at: chance(50) ? agent.now : null,
+      ),
       Queued(terminal, queued: chance(30)),
       TurnEnded(terminal),
-      TurnEnded(terminal),
+      TurnEnded(terminal, at: agent.now),
       TurnFailed(terminal, interruption),
       Compacted(terminal),
       ContextDropped(terminal),
@@ -405,23 +419,35 @@ final class _Generator {
         ):
           switch (what) {
             case Typing.message || Typing.held || Typing.resumeNote:
-              // The lane tells each ask: typed, or now and then not.
+              // The lane tells each ask: typed, or now and then not; its
+              // transcript, its line, now and then queued first, and its
+              // turn's end after it (S207).
+              final form = 'form $ask';
+              final over = agent.now.add(const Duration(seconds: 1));
               owed.addAll([
+                Sending(terminal, ask: ask!, form: form),
                 if (chance(90))
                   Typed(terminal, ask: ask)
                 else
-                  NotTyped(terminal, ask: ask!),
+                  NotTyped(terminal, ask: ask),
                 LaneAnswered(terminal, ask: ask),
                 if (batch != null) HeldGone(batch),
+                if (chance(25))
+                  Took(terminal, form: form, at: agent.now, queued: true),
+                // Now and then pulled back by Up, untaken.
+                if (chance(5))
+                  Pulled(terminal, form: form, at: agent.now)
+                else
+                  Took(terminal, form: form, at: agent.now),
                 Reported(terminal, AgentState.working),
                 Reported(terminal, AgentState.idle),
                 if (chance(15))
                   TurnFailed(
                     terminal,
-                    interruptionOf(InterruptionCause.capacity, agent.now),
+                    interruptionOf(InterruptionCause.capacity, over),
                   )
                 else
-                  TurnEnded(terminal),
+                  TurnEnded(terminal, at: over),
               ]);
               if (attempt != null && chance(20)) {
                 owed.add(TypeFailed(attempt, 'gone'));
@@ -681,7 +707,11 @@ abstract final class _Rules {
                 .fold(0, (sum, it) => sum + it.messages)) {
       return 'its held batches are ${after.batches}';
     }
-    final heldAsks = after.liveAsks.where((it) => it.what == Typing.held);
+    // One held typing hc hasn't answered at a time; one it took stays open
+    // until its own turn is over (S207).
+    final heldAsks = after.liveAsks.where(
+      (it) => it.what == Typing.held && it.phase == AskPhase.asked,
+    );
     if (heldAsks.length > 1) return 'two held typings at once: $heldAsks';
     for (final batch in after.batches) {
       if (batch.phase == BatchPhase.asked &&
@@ -862,20 +892,41 @@ abstract final class _Rules {
           for (final it in before.turns)
             if (it.open && it.terminal == terminal) key(it),
         // The turn typings asked on it that hc hasn't answered: the turn
-        // each began ended or failed with it (S168).
-        if (move is TurnEnded || move is TurnFailed)
+        // each began ended or failed with it (S168); and each it took: its
+        // turn is over (S207), as the terminal's newest end says.
+        if (move is TurnEnded || move is TurnFailed) ...[
           for (final it in before.asks)
             if (it.open &&
                 it.terminal == terminal &&
                 it.isTurn &&
-                it.phase == AskPhase.asked)
+                (it.phase == AskPhase.asked || it.takenAt != null))
               key(it),
+          for (final it in before.terminals)
+            if (it.live && it.address == terminal) key(it),
+        ],
         if (move
             case Typed(:final ask?) ||
                 LaneAnswered(:final ask?) ||
-                NotTyped(:final ask))
+                NotTyped(:final ask) ||
+                Sending(:final ask))
           for (final it in before.asks)
             if (it.open && it.id == ask && it.terminal == terminal) key(it),
+        // One a later take superseded is refused all the same (S207).
+        if (move case NotTyped(:final ask))
+          for (final it in before.asks)
+            if (it.phase == AskPhase.superseded &&
+                it.id == ask &&
+                it.terminal == terminal)
+              key(it),
+        // Its message's line: the ask it is, and those it supersedes, in
+        // its lane before it; or the ask pulled back (S207).
+        if (move is Took || move is Pulled)
+          for (final it in before.asks)
+            if (it.open &&
+                it.terminal == terminal &&
+                it.isTurn &&
+                it.takenAt == null)
+              key(it),
         if (move is Compacted || move is ContextDropped)
           if (before.typedCompaction case final it?)
             if (it.terminal == terminal) key(it),
@@ -1057,6 +1108,12 @@ String _describe(AgentMove move) => switch (move) {
   NotTyped(:final terminal, :final ask) => 'notTyped($terminal, ask $ask)',
   LaneAnswered(:final terminal, :final ask) =>
     'laneAnswered($terminal, ask $ask)',
+  Sending(:final terminal, :final ask, :final form) =>
+    'sending($terminal, ask $ask, $form)',
+  Took(:final terminal, :final form, :final queued) =>
+    'took($terminal, $form${queued ? ', queued' : ''})',
+  Pulled(:final terminal, :final form) => 'pulled($terminal, $form)',
+  TurnEnded(:final terminal, at: _?) => 'turnEnded($terminal, dated)',
   Queued(:final terminal, :final queued) => 'queued($terminal, $queued)',
   TurnFailed(:final terminal, :final interruption) =>
     'turnFailed($terminal, ${interruption.cause?.name})',
