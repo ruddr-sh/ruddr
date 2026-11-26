@@ -5691,6 +5691,51 @@ class FakeBackend implements Backend {
     String words,
   ) async {
     filesFindsAsked.add((worktree, words));
+    return _foundIn(worktree, words);
+  }
+
+  @override
+  Future<FilesNamesFound> reviewFindNames(
+    PageId page,
+    String folder,
+    String words,
+  ) async {
+    final found = _foundIn(_reviewTopOf(page, folder), words);
+    return (names: found.names, more: found.moreNames);
+  }
+
+  @override
+  Future<FilesLinesFound> reviewFindLines(
+    PageId page,
+    String folder,
+    String words,
+  ) async {
+    final found = _foundIn(_reviewTopOf(page, folder), words);
+    return (lines: found.lines, more: found.moreLines);
+  }
+
+  /// Review [page]'s code at its head, as the server reads its folder by
+  /// its key (S209): a PR's worktree, its [Review.path]; else its folder's
+  /// path, the review's own where it has no folders.
+  String _reviewTopOf(PageId page, String folder) {
+    final review = _reviews[page] ?? (throw Refused('no review ${page.value}'));
+    final keyed = review.folders.isEmpty
+        ? (folder.isEmpty ? review.path : null)
+        : review.folders.where((each) => each.key == folder).firstOrNull?.path;
+    final top = keyed == null
+        ? null
+        : review.source == ReviewSource.pr
+        ? review.path
+        : keyed;
+    if (top == null) {
+      throw Refused('review ${page.value} has no folder "$folder"');
+    }
+    return top;
+  }
+
+  /// What Find finds in [worktree]'s files for [words], as the server
+  /// does.
+  FilesFound _foundIn(String worktree, String words) {
     final wanted = words.toLowerCase();
     final files = [
       for (final MapEntry(key: (top, path), value: file) in _files.entries)

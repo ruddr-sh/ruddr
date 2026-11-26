@@ -2413,16 +2413,48 @@ final class ServerBackend implements Backend {
       _api.filesFindByName(project.value, worktree, words),
       _api.filesFindWords(project.value, worktree, words),
     ).wait;
+    final (names: named, more: moreNames) = _namesOf(names);
+    final (lines: found, more: moreLines) = _linesOf(lines);
     return (
-      names: List<String>.unmodifiable(names.paths),
-      moreNames: names.more,
-      lines: List<FilesMatch>.unmodifiable([
-        for (final match in lines.matches)
-          (path: match.path, line: match.line, text: match.text),
-      ]),
-      moreLines: lines.more,
+      names: named,
+      moreNames: moreNames,
+      lines: found,
+      moreLines: moreLines,
     );
   });
+
+  @override
+  Future<FilesNamesFound> reviewFindNames(
+    PageId page,
+    String folder,
+    String words,
+  ) => _files(
+    () async =>
+        _namesOf(await _api.filesFindByNameInReview(page.value, folder, words)),
+  );
+
+  @override
+  Future<FilesLinesFound> reviewFindLines(
+    PageId page,
+    String folder,
+    String words,
+  ) => _files(
+    () async =>
+        _linesOf(await _api.filesFindWordsInReview(page.value, folder, words)),
+  );
+
+  /// The files Find found by name, as the app reads them.
+  static FilesNamesFound _namesOf(wire.FilesNames names) =>
+      (names: List<String>.unmodifiable(names.paths), more: names.more);
+
+  /// The lines Find found by words, as the app reads them.
+  static FilesLinesFound _linesOf(wire.FilesMatches lines) => (
+    lines: List<FilesMatch>.unmodifiable([
+      for (final match in lines.matches)
+        (path: match.path, line: match.line, text: match.text),
+    ]),
+    more: lines.more,
+  );
 
   @override
   Future<ChatThread> filesNote(

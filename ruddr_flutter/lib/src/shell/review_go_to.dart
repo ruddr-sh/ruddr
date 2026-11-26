@@ -6,7 +6,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/files.dart';
 import '../model/page.dart';
-import '../model/project.dart' show ProjectId;
 import '../model/review.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -18,7 +17,7 @@ import '../widgets/section_label.dart';
 import '../widgets/tip.dart' show keyName;
 import '../widgets/wheel_glide.dart' show GlideScrollView, KeptInSight;
 import 'code_path.dart' show SymbolMark;
-import 'files_state.dart' show filesFoundProvider;
+import 'files_state.dart' show reviewLinesProvider, reviewNamesProvider;
 import 'files_view.dart' show useSettled;
 import 'find_field.dart' show FindField;
 import 'list_groups.dart' show Standing;
@@ -26,6 +25,7 @@ import 'message_text.dart' show messageLineSpans;
 import 'pages_state.dart'
     show agentPageProvider, noteStandingOf, pageViewProvider;
 import 'review_code.dart' show CodeLines, codeLinesOf;
+import 'review_state.dart' show reviewProvider;
 import 'window_keys.dart' show Keys;
 
 // Go to (A155; review.md, *Round 4*: Go to; round 4's `goto`, pin 11):
@@ -47,11 +47,13 @@ final class GoToSymbol extends GoToPick {
   final CodeFound symbol;
 }
 
-/// A file of the review, which the code shows.
+/// A file of the review's folders, by its path as the review names it
+/// (S209): the code shows one the review changes; the peek one it
+/// doesn't, from its first line, as a definition there opens.
 final class GoToFile extends GoToPick {
-  const GoToFile(this.file);
+  const GoToFile(this.path);
 
-  final ReviewFile file;
+  final String path;
 }
 
 /// A thread on the review's lines, which opens inline at them.
@@ -119,16 +121,14 @@ class ReviewGoTo extends HookConsumerWidget {
   const ReviewGoTo({
     super.key,
     required this.review,
-    required this.project,
     required this.typed,
     required this.onPick,
   });
 
+  /// The review it opened on, which it reads as it stands from then on
+  /// ([reviewProvider]): a sheet over the window keeps the one its pane
+  /// gave it as it opened, and a new head finds in its new code (S209).
   final Review review;
-
-  /// The project of the review's chat, whose worktrees Files' find looks
-  /// in; null for none, where # finds nothing.
-  final ProjectId? project;
   final String typed;
   final ValueChanged<GoToPick> onPick;
 
@@ -144,6 +144,8 @@ class ReviewGoTo extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final review =
+        ref.watch(reviewProvider(this.review.page)).value ?? this.review;
     final typing = useState(typed);
     final focus = useFocusNode(debugLabel: 'Go to');
     final text = typing.value;
@@ -167,13 +169,16 @@ class ReviewGoTo extends HookConsumerWidget {
         : _Mode.names;
     final words = (mode == _Mode.names ? text : text.substring(1)).trim();
     // Each query's rows come as one set (A155's answer, round 4): the
-    // words' symbols, files and threads once their symbols are found; with
-    // #, every folder's lines once each folder's find is in. The last
-    // whole set stands while the next is on its way, never chosen.
-    final named = useRef<({String words, List<CodeFound> symbols})>((
-      words: '',
-      symbols: const [],
-    ));
+    // words' symbols, files and threads once their symbols and every
+    // folder's files by name are found; with #, every folder's lines once
+    // each folder's find is in. The last whole set stands while the next
+    // is on its way, never chosen.
+    final named =
+        useRef<({String words, List<CodeFound> symbols, List<String> files})>((
+          words: '',
+          symbols: const [],
+          files: const [],
+        ));
     final inFiles =
         useRef<({String words, List<({String file, FilesMatch match})> lines})>(
           (words: '', lines: const []),
@@ -195,17 +200,38 @@ class ReviewGoTo extends HookConsumerWidget {
         final read = words.isEmpty
             ? null
             : ref.watch(_symbolsProvider((review.page, words)));
-        final whole = read == null || read.hasValue || read.hasError;
+        var whole = read == null || read.hasValue || read.hasError;
+        // The files of the review's folders whose names hold your words,
+        // each folder's at its head, as you type (S209); one whose find
+        // failed names none.
+        final found = <String>[];
+        if (words.isNotEmpty) {
+          for (final (:key, :head) in _foldersOf(review)) {
+            final byName = ref.watch(
+              reviewNamesProvider((
+                page: review.page,
+                folder: key,
+                head: head,
+                words: words,
+              )),
+            );
+            if (byName.isLoading) whole = false;
+            for (final name in byName.value?.names ?? const <String>[]) {
+              found.add(key.isEmpty ? name : '$key/$name');
+            }
+          }
+        }
         if (whole) {
           named.value = (
             words: words,
             symbols: read == null || read.hasError
                 ? const <CodeFound>[]
                 : read.requireValue,
+            files: found,
           );
         }
         pending = !whole;
-        final (words: by, :symbols) = named.value;
+        final (words: by, :symbols, files: names) = named.value;
         final symbolEntries = [
           for (final symbol in symbols.take(mostSymbols))
             GoToEntry(
@@ -219,42 +245,58 @@ class ReviewGoTo extends HookConsumerWidget {
               pick: GoToSymbol(symbol),
             ),
         ];
+        // The review's files your words match, then those of its folders
+        // they name that it doesn't change, each once.
         final files = [
           for (final file in review.files)
             if (matchedIn(file.name, by) case final marks? when by.isNotEmpty)
-              (file: file, marks: marks),
-        ]..sort((a, b) => _closer(a.marks, b.marks, a.file.name, b.file.name));
+              (path: file.path, marks: marks),
+        ];
+        final listed = {for (final (:path, marks: _) in files) path};
+        for (final path in names) {
+          if (listed.add(path)) {
+            files.add((
+              path: path,
+              marks: matchedIn(_nameOf(path), by) ?? const <int>[],
+            ));
+          }
+        }
+        files.sort(
+          (a, b) => _closer(a.marks, b.marks, _nameOf(a.path), _nameOf(b.path)),
+        );
         final fileEntries = [
-          for (final (:file, :marks) in files.take(mostFiles))
+          for (final (:path, :marks) in files.take(mostFiles))
             GoToEntry(
               lead: Glyph(Glyphs.file, size: 14, color: palette.ink3),
-              name: file.name,
+              name: _nameOf(path),
               marks: marks,
               what: '',
-              where: _folderOf(file.path),
-              pick: GoToFile(file),
+              where: _folderOf(path),
+              pick: GoToFile(path),
             ),
         ];
         final threadEntries = by.isEmpty
             ? const <GoToEntry>[]
-            : _threadsFound(ref, by, palette);
+            : _threadsFound(ref, review, by, palette);
         groups.addAll([
           ('Symbols', symbolEntries, whole),
           ('Files', fileEntries, whole),
           ('Threads', threadEntries, whole),
         ]);
       case _Mode.words:
-        final project = this.project;
         // Your words' set is whole once you've stopped typing and every
         // folder's find is in; one that failed finds none.
-        var whole = project == null || settled == words;
+        var whole = settled == words;
         final found = <({String file, FilesMatch match})>[];
-        if (project != null && settled.isNotEmpty) {
-          for (final (:key, :path) in _foldersOf(review)) {
+        if (settled.isNotEmpty) {
+          // Each folder by its key, at its head, a PR's clone's code at its
+          // head too (S209).
+          for (final (:key, :head) in _foldersOf(review)) {
             final read = ref.watch(
-              filesFoundProvider((
-                project: project,
-                worktree: path,
+              reviewLinesProvider((
+                page: review.page,
+                folder: key,
+                head: head,
                 words: settled,
               )),
             );
@@ -459,7 +501,12 @@ class ReviewGoTo extends HookConsumerWidget {
   /// [words], open ones first, then resolved ones, each as Threads' row
   /// names it: its lines and its file, over its words as its bubble reads
   /// them, never their marks ([messageLineSpans]).
-  List<GoToEntry> _threadsFound(WidgetRef ref, String words, Palette palette) {
+  List<GoToEntry> _threadsFound(
+    WidgetRef ref,
+    Review review,
+    String words,
+    Palette palette,
+  ) {
     final notes =
         ref.watch(pageViewProvider(review.page)).value?.notes ??
         const <PageNote>[];
@@ -550,17 +597,19 @@ class ReviewGoTo extends HookConsumerWidget {
   }
 }
 
-/// The review's folders Files' find looks in, by their keys and their
-/// full paths: a chat's work's and a team's each; another's, its one.
-List<({String key, String path})> _foldersOf(Review review) {
-  if (review.folders.isEmpty) {
-    return [if (review.path case final path?) (key: '', path: path)];
-  }
-  return [
-    for (final folder in review.folders)
-      if (folder.path case final path?) (key: folder.key, path: path),
-  ];
-}
+/// The review's folders Find looks in (S209), by their keys, each with its
+/// head, or what isn't committed over it: a chat's work's and a team's
+/// each; another's, its one, whose key is empty, at the review's head.
+List<({String key, String head})> _foldersOf(Review review) =>
+    review.folders.isEmpty
+    ? [(key: '', head: review.head)]
+    : [
+        for (final folder in review.folders)
+          (key: folder.key, head: folder.uncommitted ?? folder.head),
+      ];
+
+/// [path]'s file's name, as a row leads with it.
+String _nameOf(String path) => path.split('/').last;
 
 /// [path]'s folder, as a row says where a file is.
 String _folderOf(String path) {
@@ -628,7 +677,7 @@ class GoToEntry {
     GoToSymbol(:final symbol) =>
       'symbol ${symbol.place.place.path}:${symbol.place.place.line} '
           '${symbol.name}',
-    GoToFile(:final file) => 'file ${file.path}',
+    GoToFile(:final path) => 'file $path',
     GoToThread(:final note) => 'thread ${note.id}',
     GoToLine(:final place) => 'line ${place.path}:${place.line}',
     null => 'key ${keys?.join(' ')} $what',

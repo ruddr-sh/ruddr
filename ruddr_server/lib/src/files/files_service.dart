@@ -66,6 +66,7 @@ final class FilesService {
     this.chatWork,
     this.wslDistro,
     this.teamUnits,
+    this.reviewFolder,
     ReviewGit? git,
     this.quiet = const Duration(minutes: 10),
     Timer Function(Duration after, void Function() then)? timer,
@@ -108,6 +109,12 @@ final class FilesService {
 
   /// How long a worktree's servers run with nothing asked of them.
   final Duration quiet;
+
+  /// Where review `pageId`'s folder by its key holds its code at its head
+  /// (S209; [ReviewService.codeFolderOf]), which Find reads as it reads a
+  /// worktree: a chat's, a team's or a PR's, its clone's worktree at its
+  /// head. Null where there are no reviews, whose folders are refused.
+  final Future<String> Function(int pageId, String folder)? reviewFolder;
 
   final ReviewGit _git;
 
@@ -691,8 +698,22 @@ final class FilesService {
     int projectId,
     String worktree,
     String words,
-  ) async {
-    final top = await _worktreeOf(projectId, worktree);
+  ) async => _namesIn(await _worktreeOf(projectId, worktree), words);
+
+  /// The files of review [pageId]'s folder whose key is [folder] whose
+  /// names hold [words] (S209), as [findByName] finds them in a worktree:
+  /// in that folder's code at its head ([reviewFolder]), a PR's too.
+  ///
+  /// Throws [AgentException]: as [reviewFolder] does, `invalid` where there
+  /// are no reviews, and as [findByName] does.
+  Future<FilesNames> findByNameInReview(
+    int pageId,
+    String folder,
+    String words,
+  ) async => _namesIn(await _reviewFolderOf(pageId, folder), words);
+
+  /// The files of [top] whose names hold [words], as [findByName] says.
+  Future<FilesNames> _namesIn(String top, String words) async {
     final asked = words.trim().toLowerCase();
     if (asked.isEmpty) throw _invalid('Find looks for some words');
     final found = <(int, String)>[];
@@ -733,8 +754,22 @@ final class FilesService {
     int projectId,
     String worktree,
     String words,
-  ) async {
-    final top = await _worktreeOf(projectId, worktree);
+  ) async => _wordsIn(await _worktreeOf(projectId, worktree), words);
+
+  /// The lines of review [pageId]'s folder whose key is [folder] holding
+  /// [words] (S209), as [findWords] finds them in a worktree: in that
+  /// folder's code at its head ([reviewFolder]), a PR's too.
+  ///
+  /// Throws [AgentException]: as [reviewFolder] does, `invalid` where there
+  /// are no reviews, and as [findWords] does.
+  Future<FilesMatches> findWordsInReview(
+    int pageId,
+    String folder,
+    String words,
+  ) async => _wordsIn(await _reviewFolderOf(pageId, folder), words);
+
+  /// The lines of [top]'s files holding [words], as [findWords] says.
+  Future<FilesMatches> _wordsIn(String top, String words) async {
     if (words.trim().isEmpty) throw _invalid('Find looks for some words');
     try {
       final (:lines, :more) = await _git.grep(
@@ -1245,6 +1280,20 @@ final class FilesService {
       () => _listedOf(projectId, worktree),
     );
     // Asked of now: its quiet starts again, unless a call has its servers.
+    if (!_busy.containsKey(top)) _quietFrom(top);
+    return top;
+  }
+
+  /// Where review [pageId]'s folder whose key is [folder] holds its code
+  /// at its head ([reviewFolder]), asked of now as a worktree is
+  /// ([_worktreeOf]): its quiet starts again, which lets its kept files go.
+  ///
+  /// Throws [AgentException]: as [reviewFolder] does, and `invalid` where
+  /// there are no reviews.
+  Future<String> _reviewFolderOf(int pageId, String folder) async {
+    final of = reviewFolder;
+    if (of == null) throw _invalid('there are no reviews to find in');
+    final top = await of(pageId, folder);
     if (!_busy.containsKey(top)) _quietFrom(top);
     return top;
   }

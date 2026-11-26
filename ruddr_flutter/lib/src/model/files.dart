@@ -145,6 +145,11 @@ List<String> fileLinesOf(String text) {
 /// and its text.
 typedef FilesMatch = ({String path, int line, String text});
 
+/// What Find finds of one kind (S209): the files by name, or the lines by
+/// words, at most as many as the server gives, and whether it found more.
+typedef FilesNamesFound = ({List<String> names, bool more});
+typedef FilesLinesFound = ({List<FilesMatch> lines, bool more});
+
 /// What Files' Find found in a worktree (S132's `findByName` and
 /// `findWords`): the files whose names hold the words, the closest first,
 /// then the lines that hold them, in the files' order; and whether more

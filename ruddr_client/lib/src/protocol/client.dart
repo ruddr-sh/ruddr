@@ -1698,6 +1698,40 @@ class EndpointFiles extends _isc.EndpointRef {
     },
   );
 
+  /// Find in a review (S209): the files of review [pageId]'s folder whose
+  /// key is [folder] whose names hold [words], in its code at its head, a
+  /// PR's too.
+  _ida.Future<_ij728cla.FilesNames> findByNameInReview(
+    int pageId,
+    String folder,
+    String words,
+  ) => caller.callServerEndpoint<_ij728cla.FilesNames>(
+    'files',
+    'findByNameInReview',
+    {
+      'pageId': pageId,
+      'folder': folder,
+      'words': words,
+    },
+  );
+
+  /// Find in a review (S209): the lines of review [pageId]'s folder whose
+  /// key is [folder] that hold [words], in its code at its head, a PR's
+  /// too.
+  _ida.Future<_iidd6hwu.FilesMatches> findWordsInReview(
+    int pageId,
+    String folder,
+    String words,
+  ) => caller.callServerEndpoint<_iidd6hwu.FilesMatches>(
+    'files',
+    'findWordsInReview',
+    {
+      'pageId': pageId,
+      'folder': folder,
+      'words': words,
+    },
+  );
+
   /// Your note [text] on lines [first] to [last], from 1, of the file at
   /// [path] of [worktree], with its [images] as a message takes them: a
   /// thread of chat [chatId], else of the chat whose agent last wrote

@@ -8,6 +8,7 @@ import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/decisions/ref_follow.dart' show FolderWatch;
+import 'package:ruddr_server/src/files/files_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/github/github_client.dart';
 import 'package:ruddr_server/src/languages/language_server.dart';
@@ -16,7 +17,9 @@ import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:ruddr_server/src/machine/this_machine.dart' show Tool;
 import 'package:ruddr_server/src/pages/page_pictures.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
+import 'package:ruddr_server/src/reviews/review_git.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
+import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
 import 'package:ruddr_server/src/transcripts/chat_links.dart';
 import 'package:ruddr_server/src/transcripts/chat_map.dart';
@@ -467,6 +470,34 @@ final class DecisionWorld {
 
   /// The reviews now (S115), which go with the pages.
   ReviewService get reviews => decisions.reviews;
+
+  /// Files beside the reviews, as the server wires them (S209): its Find
+  /// reads a review's folder by its key ([ReviewService.codeFolderOf]),
+  /// with the reviews' git; closed after the test or group that made it.
+  Future<FilesService> files() async {
+    final threads = ThreadService(
+      directory: directory,
+      withSession: chats.withSession,
+      agents: chats.agents,
+      transcripts: chats.transcripts,
+      team: chats.team,
+      list: chats.list,
+    );
+    await threads.start();
+    addTearDown(threads.close);
+    final files = FilesService(
+      projects: projects,
+      agents: chats.agents,
+      threads: threads,
+      reviewFolder: reviews.codeFolderOf,
+      git: ReviewGit(
+        git: _git,
+        environment: {...scratchGit, ..._gitEnvironment},
+      ),
+    );
+    addTearDown(files.close);
+    return files;
+  }
 
   /// What the app gets of review [pageId] as it comes: the stream's
   /// snapshot first, waited for, then each event. Followed until the test

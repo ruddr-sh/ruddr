@@ -576,6 +576,20 @@ abstract interface class ServerApi {
     String words,
   );
 
+  /// `files.findByNameInReview(pageId, folder, words)` (S209).
+  Future<wire.FilesNames> filesFindByNameInReview(
+    int pageId,
+    String folder,
+    String words,
+  );
+
+  /// `files.findWordsInReview(pageId, folder, words)` (S209).
+  Future<wire.FilesMatches> filesFindWordsInReview(
+    int pageId,
+    String folder,
+    String words,
+  );
+
   /// `files.note(projectId, worktree, path, first, last, text, topic:,
   /// chatId:, images:)`.
   Future<wire.ChatThread> filesNote(
@@ -1442,6 +1456,20 @@ class ClientApi implements ServerApi {
     String worktree,
     String words,
   ) => client.files.findWords(projectId, worktree, words);
+
+  @override
+  Future<wire.FilesNames> filesFindByNameInReview(
+    int pageId,
+    String folder,
+    String words,
+  ) => client.files.findByNameInReview(pageId, folder, words);
+
+  @override
+  Future<wire.FilesMatches> filesFindWordsInReview(
+    int pageId,
+    String folder,
+    String words,
+  ) => client.files.findWordsInReview(pageId, folder, words);
 
   @override
   Future<wire.ChatThread> filesNote(

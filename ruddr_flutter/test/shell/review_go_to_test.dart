@@ -662,6 +662,141 @@ void main() {
     },
   );
 
+  group("Given the PR's review of the picker given the window, its one folder Ruddr's clone at ~/.local/share/ruddr/reviews/github.com/example/picker, "
+      "and its code at its head in the clone's worktree review-pr-picker-12, where model_picker.dart, which the review doesn't change, holds ConsumerWidget on its line 3, and the picker's line 12 clicked,", () {
+    const clone =
+        '/home/you/.local/share/ruddr/reviews/github.com/example/picker';
+    const worktree = '$clone/.ruddr/review-pr-picker-12';
+    late FakeBackend backend;
+
+    /// The PR's review at [head], its folder's too.
+    Review pullAt(String head) => Review(
+      page: ReviewPage.id,
+      source: ReviewSource.pr,
+      url: 'https://github.com/example/picker/pull/12',
+      title: 'Pick a model by its name',
+      branch: 'picker',
+      baseBranch: 'main',
+      base: ReviewPage.base,
+      head: head,
+      folders: [
+        ReviewFolder(
+          key: '',
+          name: 'picker',
+          branch: 'picker',
+          base: ReviewPage.base,
+          head: head,
+          started: true,
+          path: clone,
+        ),
+      ],
+      files: const [
+        ReviewFile(
+          path: ReviewPage.picker,
+          changes: [ReviewPage.pickChange, ReviewPage.keepChange],
+        ),
+      ],
+      commits: [ReviewPage.firstCommit, ReviewPage.secondCommit],
+      state: ReviewPage.stateOf(),
+      path: worktree,
+    );
+
+    setUp(
+      () => backend = ReviewPage.backend(
+        review: pullAt(ReviewPage.second),
+        files: {
+          (ReviewPage.id, ReviewPage.modelPicker, CodeSide.head):
+              ReviewPage.modelPickerAtHead,
+        },
+        worktreeFiles: [
+          CodeFiles.dart(
+            ReviewPage.modelPicker,
+            ReviewPage.modelPickerAtHead.join('\n'),
+            worktree: worktree,
+          ),
+        ],
+      ),
+    );
+
+    testWidgets(
+      'when Ctrl K is pressed and #ConsumerWidget typed, '
+      "then Go to lists, under In files, model_picker.dart's line 3, as its head in the clone's worktree reads it.",
+      (tester) async {
+        await openInCode(tester, backend);
+
+        await pressCtrlK(tester);
+        await typeInGoTo(tester, '#ConsumerWidget');
+
+        expect(goToShown(tester), [
+          'IN FILES',
+          '> class ModelPicker extends [ConsumerWidget] { | model_picker.dart · 3',
+        ]);
+      },
+    );
+
+    testWidgets(
+      'when Ctrl K is pressed and model_picker typed, '
+      "then Go to lists, under Files, model_picker.dart, which its head holds and the review doesn't change.",
+      (tester) async {
+        await openInCode(tester, backend);
+
+        await pressCtrlK(tester);
+        await typeInGoTo(tester, 'model_picker');
+
+        expect(goToShown(tester), [
+          'FILES',
+          '> [model_picker].dart | ruddr_flutter/lib/src/shell',
+        ]);
+      },
+    );
+
+    testWidgets('when Ctrl K is pressed, model_picker typed and Enter pressed, '
+        'then the peek opens model_picker.dart at its first line.', (
+      tester,
+    ) async {
+      await openInCode(tester, backend);
+
+      await pressCtrlK(tester);
+      await typeInGoTo(tester, 'model_picker');
+      await pressKey(tester, LogicalKeyboardKey.enter);
+      await letPageSettle(tester);
+
+      expect(
+        peekHeadOf(tester),
+        'Definition ${ReviewPage.modelPicker}:1 this repo',
+      );
+    });
+
+    testWidgets(
+      'when Ctrl K is pressed, #ConsumerWidget typed and listed at line 3, and a new head puts a line above it, '
+      "then Go to lists model_picker.dart's line 4, as the new head reads it.",
+      (tester) async {
+        await openInCode(tester, backend);
+        await pressCtrlK(tester);
+        await typeInGoTo(tester, '#ConsumerWidget');
+
+        backend
+          ..tellFile(
+            CodeFiles.dart(
+              ReviewPage.modelPicker,
+              [
+                '// The picker of models.',
+                ...ReviewPage.modelPickerAtHead,
+              ].join('\n'),
+              worktree: worktree,
+            ),
+          )
+          ..tellReview(pullAt(ReviewPage.third));
+        await letPageSettle(tester);
+
+        expect(goToShown(tester), [
+          'IN FILES',
+          '> class ModelPicker extends [ConsumerWidget] { | model_picker.dart · 4',
+        ]);
+      },
+    );
+  });
+
   group(
     "Given the picker's review given the window, the picker's two changes left, and its line 12 clicked,",
     () {

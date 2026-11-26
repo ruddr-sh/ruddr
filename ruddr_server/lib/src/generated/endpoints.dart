@@ -2598,6 +2598,68 @@ class Endpoints extends _is.EndpointDispatch {
                     params['words'],
                   ),
         ),
+        'findByNameInReview': _is.MethodConnector(
+          name: 'findByNameInReview',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'folder': _is.ParameterDescription(
+              name: 'folder',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['files'] as _idx8vriz.FilesEndpoint)
+                  .findByNameInReview(
+                    session,
+                    params['pageId'],
+                    params['folder'],
+                    params['words'],
+                  ),
+        ),
+        'findWordsInReview': _is.MethodConnector(
+          name: 'findWordsInReview',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'folder': _is.ParameterDescription(
+              name: 'folder',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['files'] as _idx8vriz.FilesEndpoint)
+                  .findWordsInReview(
+                    session,
+                    params['pageId'],
+                    params['folder'],
+                    params['words'],
+                  ),
+        ),
         'note': _is.MethodConnector(
           name: 'note',
           params: {

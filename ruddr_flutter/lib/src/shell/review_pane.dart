@@ -623,9 +623,22 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           place,
           place.text.substring(place.start, place.start + place.length),
         );
-      case GoToFile(:final file):
-        _codeFocus.requestFocus();
-        places.showFile(file.path);
+      case GoToFile(:final path):
+        final review = ref.read(reviewProvider(widget.page)).value;
+        if (review?.files.any((file) => file.path == path) ?? false) {
+          _codeFocus.requestFocus();
+          places.showFile(path);
+        } else {
+          // A file the review doesn't change, from its first line (S209).
+          _peekPlace((
+            path: path,
+            side: CodeSide.head,
+            line: 1,
+            start: 0,
+            length: 0,
+            text: '',
+          ), path.split('/').last);
+        }
       case GoToThread(:final note):
         ref.read(sidePanelProvider.notifier).showOnPage(PageNoteShows(note.id));
     }
@@ -2786,7 +2799,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                         panel: (context, close) => ReviewGoTo(
                           key: ValueKey(_goToOpenings),
                           review: review,
-                          project: ofChat?.projectId,
                           typed: _goToTyped,
                           onPick: (pick) {
                             if (!_goToShown) return;

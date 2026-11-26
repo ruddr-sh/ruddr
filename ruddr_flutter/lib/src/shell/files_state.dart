@@ -9,6 +9,7 @@ import '../model/chat_thread.dart';
 import '../model/code_grammar.dart';
 import '../model/files.dart';
 import '../model/project.dart';
+import '../model/page.dart' show PageId;
 import '../model/review.dart'
     show CodePart, CodeSymbol, CodeTokens, FilesCodeRead;
 import 'find_field.dart';
@@ -567,6 +568,31 @@ final filesFoundProvider = FutureProvider.autoDispose
       (ref, at) => ref
           .watch(backendProvider)
           .filesFind(at.project, at.worktree, at.words),
+      retry: (_, _) => null,
+    );
+
+/// Review [page]'s folder whose key is [folder] ([ReviewFolder.key]) at
+/// [head], its commit, or what isn't committed over it, and what Find
+/// looks for in its code there (S209): a new head is another find.
+typedef ReviewWords = ({PageId page, String folder, String head, String words});
+
+/// The files whose names hold [ReviewWords]' words in a review's code, a
+/// chat's, a team's or a PR's alike.
+final reviewNamesProvider = FutureProvider.autoDispose
+    .family<FilesNamesFound, ReviewWords>(
+      (ref, at) => ref
+          .watch(backendProvider)
+          .reviewFindNames(at.page, at.folder, at.words),
+      retry: (_, _) => null,
+    );
+
+/// The lines that hold [ReviewWords]' words in a review's code, as
+/// [reviewNamesProvider] finds its files.
+final reviewLinesProvider = FutureProvider.autoDispose
+    .family<FilesLinesFound, ReviewWords>(
+      (ref, at) => ref
+          .watch(backendProvider)
+          .reviewFindLines(at.page, at.folder, at.words),
       retry: (_, _) => null,
     );
 

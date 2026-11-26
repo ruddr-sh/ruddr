@@ -171,6 +171,26 @@ class FilesEndpoint extends Endpoint {
     String words,
   ) => RuddrServices.files.findWords(projectId, worktree, words);
 
+  /// Find in a review (S209): the files of review [pageId]'s folder whose
+  /// key is [folder] whose names hold [words], in its code at its head, a
+  /// PR's too.
+  Future<FilesNames> findByNameInReview(
+    Session session,
+    int pageId,
+    String folder,
+    String words,
+  ) => RuddrServices.files.findByNameInReview(pageId, folder, words);
+
+  /// Find in a review (S209): the lines of review [pageId]'s folder whose
+  /// key is [folder] that hold [words], in its code at its head, a PR's
+  /// too.
+  Future<FilesMatches> findWordsInReview(
+    Session session,
+    int pageId,
+    String folder,
+    String words,
+  ) => RuddrServices.files.findWordsInReview(pageId, folder, words);
+
   /// Your note [text] on lines [first] to [last], from 1, of the file at
   /// [path] of [worktree], with its [images] as a message takes them: a
   /// thread of chat [chatId], else of the chat whose agent last wrote

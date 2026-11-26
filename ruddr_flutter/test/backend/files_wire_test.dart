@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/files.dart';
 import 'package:ruddr_flutter/src/model/highlight.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/files_state.dart';
@@ -324,6 +325,56 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  group(
+    "Given the server finding, in review 7's folder app-sled, sled_path.dart by its name and its line 3 by its words,",
+    () {
+      late FakeApi api;
+
+      setUp(() {
+        api = FakeApi()
+          ..reviewNames[(7, 'app-sled', 'sled')] = wire.FilesNames(
+            paths: ['lib/sled_path.dart'],
+            more: false,
+          )
+          ..reviewMatches[(7, 'app-sled', 'sled')] = wire.FilesMatches(
+            matches: [
+              wire.FilesMatch(
+                path: 'lib/sled_path.dart',
+                line: 3,
+                text: "  final sled = Sled('red');",
+              ),
+            ],
+            more: false,
+          );
+      });
+
+      test('when Find looks for sled by name in that folder of the review, '
+          'then it has the file by its name.', () async {
+        final found = await backendOver(
+          api,
+        ).reviewFindNames(const PageId(7), 'app-sled', 'sled');
+
+        expect(
+          '${found.names.join()} ${found.more}',
+          'lib/sled_path.dart false',
+        );
+      });
+
+      test('when Find looks for sled by words in that folder of the review, '
+          'then it has the line by its words.', () async {
+        final found = await backendOver(
+          api,
+        ).reviewFindLines(const PageId(7), 'app-sled', 'sled');
+
+        expect(
+          '${[for (final line in found.lines) '${line.path}:${line.line} ${line.text.trim()}'].join()} '
+              '${found.more}',
+          "lib/sled_path.dart:3 final sled = Sled('red'); false",
+        );
+      });
     },
   );
 

@@ -4702,6 +4702,24 @@ final class ReviewService {
     started: folder.folder == row.folder,
   );
 
+  /// Where review [pageId]'s folder whose key is [key]
+  /// ([ReviewFolderView.key]) holds its code at its head, as its language
+  /// servers serve it ([_Source.root]): a chat's folder, a team's unit's
+  /// worktree, or a PR's worktree at its head, never its clone (S209:
+  /// Files' find in a review's code). A key names only the review's own
+  /// folders.
+  ///
+  /// Throws [AgentException]: `notFound` for no such review; `invalid` for
+  /// a key of none of its folders.
+  Future<String> codeFolderOf(int pageId, String key) async {
+    await _reviewOf(pageId);
+    final source = _sourceNow(pageId, key);
+    if (source == null) {
+      throw DecisionService._invalid('review $pageId has no folder "$key"');
+    }
+    return source.root;
+  }
+
   /// Review [pageId]'s folder now whose key is [key]; null for none.
   _Source? _sourceNow(int pageId, String key) {
     if (_rows[pageId] == null) return null;

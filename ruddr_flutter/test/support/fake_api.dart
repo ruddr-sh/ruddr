@@ -1783,6 +1783,11 @@ class FakeApi implements ServerApi {
       <(int, String, String, int, int), List<wire.ReviewSymbolPlace>>{};
   final filesNames = <(int, String, String), wire.FilesNames>{};
   final filesMatches = <(int, String, String), wire.FilesMatches>{};
+
+  /// What Find finds in a review's folder (S209), by its page, its
+  /// folder's key and the words.
+  final reviewNames = <(int, String, String), wire.FilesNames>{};
+  final reviewMatches = <(int, String, String), wire.FilesMatches>{};
   final filesNoteStreams =
       <(int, String), List<StreamController<wire.ThreadEvent>>>{};
 
@@ -1948,6 +1953,28 @@ class FakeApi implements ServerApi {
   ) async {
     calls.add(['filesFindWords', projectId, worktree, words]);
     return filesMatches[(projectId, worktree, words)] ??
+        wire.FilesMatches(matches: [], more: false);
+  }
+
+  @override
+  Future<wire.FilesNames> filesFindByNameInReview(
+    int pageId,
+    String folder,
+    String words,
+  ) async {
+    calls.add(['filesFindByNameInReview', pageId, folder, words]);
+    return reviewNames[(pageId, folder, words)] ??
+        wire.FilesNames(paths: [], more: false);
+  }
+
+  @override
+  Future<wire.FilesMatches> filesFindWordsInReview(
+    int pageId,
+    String folder,
+    String words,
+  ) async {
+    calls.add(['filesFindWordsInReview', pageId, folder, words]);
+    return reviewMatches[(pageId, folder, words)] ??
         wire.FilesMatches(matches: [], more: false);
   }
 

@@ -3712,6 +3712,80 @@ class _FilesEndpoint {
     });
   }
 
+  _ida.Future<_iiyy9j30.FilesNames> findByNameInReview(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String folder,
+    String words,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'findByNameInReview',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'findByNameInReview',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'folder': folder,
+            'words': words,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iiyy9j30.FilesNames>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_iuu1zl65.FilesMatches> findWordsInReview(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String folder,
+    String words,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'findWordsInReview',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'findWordsInReview',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'folder': folder,
+            'words': words,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iuu1zl65.FilesMatches>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<_ism7id8u.ChatThread> note(
     _ist.TestSessionBuilder sessionBuilder,
     int projectId,

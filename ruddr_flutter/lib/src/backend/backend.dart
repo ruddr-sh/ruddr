@@ -899,6 +899,22 @@ abstract interface class Backend {
     String words,
   );
 
+  /// Find in review [page]'s code (S209), as [filesFind] finds in a
+  /// worktree, in its folder whose key is [folder] ([ReviewFolder.key]) at
+  /// its head, a chat's, a team's or a PR's alike, the review's one
+  /// folder's key empty: its files whose names hold [words]; and
+  /// [reviewFindLines], the lines of its files that hold them.
+  Future<FilesNamesFound> reviewFindNames(
+    PageId page,
+    String folder,
+    String words,
+  );
+  Future<FilesLinesFound> reviewFindLines(
+    PageId page,
+    String folder,
+    String words,
+  );
+
   /// Your note [text] on lines [first] to [last] of the file at [path] of
   /// [worktree]: a thread of chat [chat], else of the chat whose agent last
   /// wrote there, titled [topic], else by your first words.

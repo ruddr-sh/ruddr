@@ -98,6 +98,8 @@ files:
   - implementations:
   - findByName:
   - findWords:
+  - findByNameInReview:
+  - findWordsInReview:
   - note:
   - notes:
 machine:

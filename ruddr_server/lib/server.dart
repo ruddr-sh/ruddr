@@ -574,6 +574,8 @@ Future<Serverpod> run(List<String> args) async {
     wslDistro: wslDistro,
     // A file's blame names the units that landed its lines (S199).
     teamUnits: units,
+    // Find in a review's code, by its folder's key (S209).
+    reviewFolder: decisions.reviews.codeFolderOf,
     git: reviewGit,
     log: (message) => stderr.writeln('files: $message'),
   );
