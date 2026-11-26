@@ -574,6 +574,21 @@ void main() {
         ['${ReviewPage.id} n1'],
       );
     });
+
+    testWidgets('when Resolve is clicked on its open card, '
+        'then the open card folds away as the server takes it.', (
+      tester,
+    ) async {
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+      await tester.tap(n1Card);
+      await letPageSettle(tester);
+
+      await tester.tap(inReview(find.bySemanticsLabel('Resolve')));
+      await letPageSettle(tester);
+
+      expect(inReview(find.byType(NoteCard)), findsNothing);
+    });
   });
 
   group(
@@ -599,7 +614,9 @@ void main() {
 
           expect(
             (
-              shows: containerOf(tester).read(sidePanelProvider).pageShows,
+              shows: containerOf(
+                tester,
+              ).read(sidePanelProvider).code.reviewShows,
               front: lineRowOf(tester, line43).front,
             ),
             (shows: const PageNoteShows('n1'), front: false),

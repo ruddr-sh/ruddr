@@ -17,7 +17,6 @@ import '../support/review_lists.dart' show reviewCommitOf;
 import '../support/reviews.dart';
 import '../support/system.dart';
 import 'review_code_test.dart' show keepFirst, pickFirst;
-import 'review_docked_test.dart' show backToList;
 import 'team_review_test.dart' show added, openTeamReview;
 
 // The review's details as page 4 drew them (A136; review-speed/p1 (6)): a
@@ -945,7 +944,7 @@ void main() {
 
   testWidgets(
     "Given the picker's review docked beside the chat, the picker's code open, its language knowing model's and Model's usages, the lines between the picker's changes slow to come, "
-    "when Model's usage on line 25 is clicked from its usages in the peek, Back to the list is clicked, and the lines then come, "
+    "when Model's usage on line 25 is clicked from its usages in the peek, the list's button is clicked, and the lines then come, "
     'then the list stands alone, with no code.',
     (tester) async {
       final backend = detailsBackend();
@@ -956,15 +955,13 @@ void main() {
       backend.reviewLinesHeldAt[foldRead] = held.future;
       await startWithReview(tester, backend);
       await openReviewDocked(tester);
-      await tester.tap(inReviewList(find.text('picker.dart')));
-      await letPageSettle(tester);
       await ctrlClickWord(tester, line42, 'model');
       await clickPeekWord(tester, 41, 'Model');
       await clickPeekWord(tester, 3, 'Model');
       await tester.tap(inPeek(find.text('picker.dart:25')));
       await letPageSettle(tester);
 
-      await tester.tap(backToList);
+      await tester.tap(listButton);
       await letPageSettle(tester);
       held.complete();
       await letPageSettle(tester);

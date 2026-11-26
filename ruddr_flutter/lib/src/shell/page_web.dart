@@ -458,7 +458,8 @@ enum SiteKey {
   rename('f2'),
   pages('1'),
   decisions('2'),
-  threads('3');
+  threads('3'),
+  codeDoor('4');
 
   const SiteKey(this.code);
 
@@ -1495,7 +1496,7 @@ String get siteKeys => handedKeys(head: true);
 
 /// What a page's view runs to hand the window its keys (navigation.md,
 /// *Doors, menus and keys*, rule 5), each as its [SiteKey.code], to
-/// [siteKeysHandler]: Ctrl+T, Ctrl+N, Ctrl+1 to 3, Ctrl+Shift+N and F2,
+/// [siteKeysHandler]: Ctrl+T, Ctrl+N, Ctrl+1 to 4, Ctrl+Shift+N and F2,
 /// which WebView2 leaves to the page, and with the live page's [head] its
 /// Ctrl+L and Ctrl+W, go to the app instead, and the page never sees them;
 /// each with ⌘ for Ctrl where ⌘ is the primary key, on macOS (A123).
@@ -1520,6 +1521,7 @@ String handedKeys({required bool head}) {
     '1',
     '2',
     '3',
+    '4',
     if (head) ...['l', 'w'],
   ])};
   const keyOf = (e) => {

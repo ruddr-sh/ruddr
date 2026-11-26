@@ -4,7 +4,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/state.dart';
-import 'package:ruddr_flutter/src/phone/page_screen.dart';
+import 'package:ruddr_flutter/src/phone/code_screen.dart' show ReviewScreen;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/review_state.dart';
 import 'package:ruddr_flutter/src/shell/state_today.dart';
@@ -105,7 +105,7 @@ void main() {
 
           expect(
             (
-              screen: find.byType(PageScreen).evaluate().length,
+              screen: find.byType(ReviewScreen).evaluate().length,
               shows: containerOf(
                 tester,
               ).read(reviewPlaceProvider(TeamReview.id)).shows,
@@ -128,7 +128,7 @@ void main() {
 
           expect(
             (
-              screen: find.byType(PageScreen).evaluate().length,
+              screen: find.byType(ReviewScreen).evaluate().length,
               listed: reviewListed(tester).join(' / '),
             ),
             (

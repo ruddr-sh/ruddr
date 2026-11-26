@@ -10,23 +10,27 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/system.dart';
 
-// Docked beside the chat, at a panel's width, a review shows its list
-// alone, a pick opening its code there, ‹ or Escape going back to the list
-// (A101; round 2's docked state); each change of layout moves as motion.md
-// says: the list and the code cross-fade, and a new note's box opens
-// under its line inline, as given the window (A151), the code below gliding
-// down.
+// Docked beside the chat, at a panel's width, a review shows its code, its
+// list folded into the list's button at the head's left, which shows it in
+// the code's place and folds it again, as a pick or Escape does (A156;
+// review.md, *Round 4*, rule 18: "Beside a chat, the list folds and its
+// button stays"); each change of layout moves as motion.md says: the list
+// and the code cross-fade, and a new note's box opens under its line
+// inline, as given the window (A151), the code below gliding down.
 
-/// The picker's row in the list, its first line, and its lines 42 and 43.
-Finder get pickerRow => inReviewList(find.text('picker.dart'));
+/// The picker's test's row in the list, the picker's first line, its lines
+/// 42 and 43, and its test's line.
+Finder get testRow => inReviewList(find.text('picker_test.dart'));
 const pickFirst = '  Widget build(BuildContext context, WidgetRef ref) {';
 const line42 = '    if (model == state) return;';
 const line43 = '    state = model;';
+const testLine = "  test('Given a model picked, …', () {});";
 
-/// The code's ‹, back to the list.
-Finder get backToList => inReview(
+/// The review's ‹, back to the chat's work.
+Finder get backToWork => inReview(
   find.byWidgetPredicate(
-    (widget) => widget is BackButtonGhost && widget.label == 'Back to the list',
+    (widget) =>
+        widget is BackButtonGhost && widget.label == "Back to the chat's work",
   ),
 );
 
@@ -43,16 +47,57 @@ Future<void> startNoteOn42(WidgetTester tester) async {
 }
 
 void main() {
-  group('Given the review docked beside the chat, nothing picked,', () {
+  group('Given the review docked beside the chat,', () {
     late FakeBackend backend;
 
     setUp(() => backend = ReviewPage.backend());
 
     testWidgets('when it opens, '
-        'then its list stands alone, with no code.', (tester) async {
+        'then its code shows the picker, its first file, its list folded.', (
+      tester,
+    ) async {
       await startWithReview(tester, backend);
 
       await openReviewDocked(tester);
+
+      expect(
+        (
+          list: reviewList.evaluate().length,
+          code: codeLine(pickFirst).evaluate().length,
+        ),
+        (list: 0, code: 1),
+      );
+    });
+
+    testWidgets('when it opens, '
+        "then the list's button stands at its head's left, after its ‹.", (
+      tester,
+    ) async {
+      await startWithReview(tester, backend);
+
+      await openReviewDocked(tester);
+
+      final back = tester.getRect(backToWork);
+      final button = tester.getRect(listButton);
+      expect(
+        (
+          after: back.right <= button.left,
+          level: (button.center.dy - back.center.dy).abs() < 1,
+          beforeName:
+              button.right <=
+              tester.getRect(inReview(find.text('picker'))).left,
+        ),
+        (after: true, level: true, beforeName: true),
+      );
+    });
+
+    testWidgets("when the list's button is clicked, "
+        "then the list takes the code's place.", (tester) async {
+      await startWithReview(tester, backend);
+      await openReviewDocked(tester);
+
+      await tester.tap(listButton);
+      await letPageSettle(tester);
 
       expect(
         (
@@ -63,34 +108,14 @@ void main() {
       );
     });
 
-    testWidgets('when the picker is clicked, '
-        'then its code takes the list’s place, with ‹ back to it.', (
+    testWidgets("when the list's button is clicked, "
+        'then midway the list is fading in over the code fading out.', (
       tester,
     ) async {
       await startWithReview(tester, backend);
       await openReviewDocked(tester);
 
-      await tester.tap(pickerRow);
-      await letPageSettle(tester);
-
-      expect(
-        (
-          list: reviewList.evaluate().length,
-          code: codeLine(pickFirst).evaluate().length,
-          back: backToList.evaluate().length,
-        ),
-        (list: 0, code: 1, back: 1),
-      );
-    });
-
-    testWidgets('when the picker is clicked, '
-        'then midway its code is fading in over the list fading out.', (
-      tester,
-    ) async {
-      await startWithReview(tester, backend);
-      await openReviewDocked(tester);
-
-      await tester.tap(pickerRow);
+      await tester.tap(listButton);
       await tester.pump();
       await tester.pump(midMotion);
 
@@ -98,46 +123,111 @@ void main() {
       expect(opacityOf(tester, reviewCode), inExclusiveRange(0, 1));
     });
 
-    testWidgets('when the picker is clicked, '
-        "then within motion.md's limit the code stands alone.", (tester) async {
+    testWidgets("when the list's button is clicked, "
+        "then within motion.md's limit the list stands alone.", (tester) async {
       await startWithReview(tester, backend);
       await openReviewDocked(tester);
 
-      await tester.tap(pickerRow);
+      await tester.tap(listButton);
       await tester.pump();
       await tester.pump(motionLimit);
 
       expect(
         (
-          list: reviewList.evaluate().length,
-          code: opacityOf(tester, reviewCode),
+          list: opacityOf(tester, reviewList),
+          code: reviewCode.evaluate().length,
         ),
-        (list: 0, code: 1.0),
+        (list: 1.0, code: 0),
       );
     });
   });
 
-  testWidgets(
-    'Given the review docked beside the chat, nothing picked, and reduced motion, '
-    'when the picker is clicked, '
-    'then the next frame shows its code alone, and nothing moves.',
-    (tester) async {
-      setReducedMotion(tester);
-      await startWithReview(tester, ReviewPage.backend());
-      await openReviewDocked(tester);
+  testWidgets('Given the review docked beside the chat, and reduced motion, '
+      "when the list's button is clicked, "
+      'then the next frame shows the list alone, and nothing moves.', (
+    tester,
+  ) async {
+    setReducedMotion(tester);
+    await startWithReview(tester, ReviewPage.backend());
+    await openReviewDocked(tester);
 
-      await tester.tap(pickerRow);
-      await tester.pump();
-      await tester.pump();
+    await tester.tap(listButton);
+    await tester.pump();
+    await tester.pump();
 
-      expect(
-        (
-          list: reviewList.evaluate().length,
-          code: opacityOf(tester, reviewCode),
-          moving: moving(tester),
-        ),
-        (list: 0, code: 1.0, moving: false),
-      );
+    expect(
+      (
+        list: opacityOf(tester, reviewList),
+        code: reviewCode.evaluate().length,
+        moving: moving(tester),
+      ),
+      (list: 1.0, code: 0, moving: false),
+    );
+  });
+
+  group(
+    "Given the review docked beside the chat, its list shown with the list's button,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = ReviewPage.backend());
+
+      Future<void> showList(WidgetTester tester) async {
+        await startWithReview(tester, backend);
+        await openReviewDocked(tester);
+        await tester.tap(listButton);
+        await letPageSettle(tester);
+      }
+
+      testWidgets("when the picker's test is clicked, "
+          "then the code shows the picker's test, the list folded.", (
+        tester,
+      ) async {
+        await showList(tester);
+
+        await tester.tap(testRow);
+        await letPageSettle(tester);
+
+        expect(
+          (
+            list: reviewList.evaluate().length,
+            test: codeLine(testLine).evaluate().length,
+          ),
+          (list: 0, test: 1),
+        );
+      });
+
+      testWidgets('when Escape is pressed, '
+          "then the list folds, the picker's code back.", (tester) async {
+        await showList(tester);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await letPageSettle(tester);
+
+        expect(
+          (
+            list: reviewList.evaluate().length,
+            code: codeLine(pickFirst).evaluate().length,
+          ),
+          (list: 0, code: 1),
+        );
+      });
+
+      testWidgets("when the list's button is clicked again, "
+          "then the list folds, the picker's code back.", (tester) async {
+        await showList(tester);
+
+        await tester.tap(listButton);
+        await letPageSettle(tester);
+
+        expect(
+          (
+            list: reviewList.evaluate().length,
+            code: codeLine(pickFirst).evaluate().length,
+          ),
+          (list: 0, code: 1),
+        );
+      });
     },
   );
 
@@ -149,41 +239,7 @@ void main() {
     Future<void> show(WidgetTester tester) async {
       await startWithReview(tester, backend);
       await openReviewDocked(tester);
-      await tester.tap(pickerRow);
-      await letPageSettle(tester);
     }
-
-    testWidgets('when ‹ is clicked, '
-        'then the list comes back, the code gone.', (tester) async {
-      await show(tester);
-
-      await tester.tap(backToList);
-      await letPageSettle(tester);
-
-      expect(
-        (
-          list: reviewList.evaluate().length,
-          code: reviewCode.evaluate().length,
-        ),
-        (list: 1, code: 0),
-      );
-    });
-
-    testWidgets('when Escape is pressed, '
-        'then the list comes back, the code gone.', (tester) async {
-      await show(tester);
-
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await letPageSettle(tester);
-
-      expect(
-        (
-          list: reviewList.evaluate().length,
-          code: reviewCode.evaluate().length,
-        ),
-        (list: 1, code: 0),
-      );
-    });
 
     testWidgets(
       'when line 42 is clicked with Ctrl held, '
@@ -236,8 +292,6 @@ void main() {
       setReducedMotion(tester);
       await startWithReview(tester, ReviewPage.backend());
       await openReviewDocked(tester);
-      await tester.tap(pickerRow);
-      await letPageSettle(tester);
 
       await startNoteOn42(tester);
       await tester.pump();

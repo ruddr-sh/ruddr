@@ -14,6 +14,7 @@ import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 
 import '../support/app.dart';
+import '../support/captures.dart' show desktopWithCodeRoom;
 import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -510,7 +511,12 @@ void main() {
         'when P8 opens in the panel beside it, '
         'then its doors keep their icons and counts, their names folded away.',
         (tester) async {
-          await startWithPage(tester, backend, FakePageWeb());
+          await startWithPage(
+            tester,
+            backend,
+            FakePageWeb(),
+            size: desktopWithCodeRoom,
+          );
 
           openDecision(tester, DecisionsPage.p8.id);
           await letPageSettle(tester);

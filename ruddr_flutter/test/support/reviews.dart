@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/review_list.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart' show ChoiceMark;
 import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/middle_cut.dart';
 
@@ -47,6 +48,23 @@ Future<void> openReviewExpanded(WidgetTester tester) =>
 
 /// The review's pane.
 Finder get theReview => find.byType(ReviewPane);
+
+/// Clicks the list's button of a review docked beside its chat, whose list
+/// stands folded, and waits out what that moves.
+Future<void> showReviewList(WidgetTester tester) async {
+  await tester.tap(listButton);
+  await letPageSettle(tester);
+}
+
+/// The list's button at the review's head's left, which shows the list or
+/// folds it (A156; round 4's rule 18).
+Finder get listButton => inReview(
+  find.byWidgetPredicate(
+    (widget) =>
+        widget is IconButtonGhost &&
+        widget.label == 'The list: Files, Threads and Commits',
+  ),
+);
 
 /// What [finder] finds in the review's pane.
 Finder inReview(Finder finder) =>

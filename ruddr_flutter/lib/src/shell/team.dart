@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/chat.dart';
 import '../model/state.dart';
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -566,7 +567,11 @@ class TeamStrip extends HookConsumerWidget {
                   onOpen: open,
                   onReview: (unit) => ref
                       .read(chatActionsProvider)
-                      .reviewUnit(coordinator.id, unit.name),
+                      .reviewUnit(
+                        coordinator.id,
+                        unit.name,
+                        phone: FormFactor.of(context) == FormFactor.phone,
+                      ),
                 ),
               ),
             ),

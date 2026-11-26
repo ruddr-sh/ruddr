@@ -217,7 +217,9 @@ class TodayAndNext extends HookConsumerWidget {
               null => null,
             },
       onReview: reviewsUnit(unit)
-          ? () => ref.read(chatActionsProvider).reviewUnit(chat.id, unit.name)
+          ? () => ref
+                .read(chatActionsProvider)
+                .reviewUnit(chat.id, unit.name, phone: phone)
           : null,
     );
     // The selector takes a row of its own over the axis: with Next among

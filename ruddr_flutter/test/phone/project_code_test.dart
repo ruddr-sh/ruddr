@@ -6,7 +6,9 @@ import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/work.dart';
-import 'package:ruddr_flutter/src/phone/page_screen.dart';
+import 'package:ruddr_flutter/src/phone/code_screen.dart' show ReviewScreen;
+import 'package:ruddr_flutter/src/phone/page_screen.dart'
+    show ReviewOnItsWayScreen;
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show ChatAvatar;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
     show sidePanelProvider;
@@ -98,11 +100,11 @@ void main() {
         expect(
           (
             stack: phoneStack(tester).join(' / '),
-            page: tester.widget<PageScreen>(find.byType(PageScreen)).page,
+            page: tester.widget<ReviewScreen>(find.byType(ReviewScreen)).review,
             review: theReview.evaluate().length,
           ),
           (
-            stack: 'Home / ProjectScreen / PageScreen',
+            stack: 'Home / ProjectScreen / ReviewScreen',
             page: CodeWork.teamWork.page,
             review: 1,
           ),
@@ -287,8 +289,8 @@ void main() {
 
           expect(
             (
-              page: containerOf(tester).read(sidePanelProvider).agentPage,
-              screens: find.byType(PageScreen).evaluate().length,
+              page: containerOf(tester).read(sidePanelProvider).code.review,
+              screens: find.byType(ReviewScreen).evaluate().length,
             ),
             (page: null, screens: 0),
           );

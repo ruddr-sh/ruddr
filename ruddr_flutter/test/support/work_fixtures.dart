@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/files.dart'
+    show FilesFile, FilesWorktree;
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/work.dart';
@@ -244,8 +246,13 @@ abstract final class CodeWork {
   ];
 
   /// The backend with herdr's [work] and the chats it names, Design pages'
-  /// review listed, and Brief's opening.
-  static FakeBackend backend({List<WorkRow>? work}) {
+  /// review listed, and Brief's opening; herdr's [worktrees] and their
+  /// [files] for Files.
+  static FakeBackend backend({
+    List<WorkRow>? work,
+    List<FilesWorktree> worktrees = const [],
+    List<FilesFile> files = const [],
+  }) {
     final review = ReviewPage.reviewOf();
     return FakeBackend(
       chats: chats,
@@ -267,6 +274,8 @@ abstract final class CodeWork {
       },
       reviewOpens: {brief.id: briefRow},
       work: {Projects.herdr.id: work ?? rows},
+      worktrees: {Projects.herdr.id: worktrees},
+      files: files,
       clock: drawingClock(now),
     );
   }

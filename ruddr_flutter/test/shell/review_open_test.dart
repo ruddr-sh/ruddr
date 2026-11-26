@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/menu_toast.dart';
-import 'package:ruddr_flutter/src/shell/page_pane.dart' show PagePane;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/toast.dart';
@@ -17,13 +16,12 @@ import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 
-// A review stands in its chat's Pages as a page does (A101; review.md,
-// *Round 2: Ruddr's own*): opened by Review its work in the chat's ⋮,
-// beside the chat (A116), once its branch has a commit beyond its base, the
-// server's words in a toast before that; opened by its agent, its card in
-// the chat; and
-// the chat's lines of a commit landing and of your notes sent, each
-// opening the review there.
+// A review stands behind its chat's Code door, never in its Pages (A156;
+// review.md, *Round 4*, Where a review opens): opened by Review its work in
+// the chat's ⋮, beside the chat (A116), once its branch has a commit beyond
+// its base, the server's words in a toast before that; opened by its agent,
+// its card in the chat; and the chat's lines of a commit landing and of
+// your notes sent, each opening the review there.
 
 /// The toast of a Review the server refused, and what [finder] finds in it.
 Finder get reviewToast => find.descendant(
@@ -53,7 +51,7 @@ void main() {
 
       testWidgets(
         'when Review its work is chosen in its ⋮, '
-        'then the review stands beside the chat, docked under Pages, its list alone.',
+        'then the review stands beside the chat, docked under Code, its code showing, its list folded.',
         (tester) async {
           await startWithReview(tester, backend);
 
@@ -63,26 +61,27 @@ void main() {
           expect(
             (
               expanded: containerOf(tester).read(sidePanelProvider).expanded,
-              pages: panelNamed('Pages').evaluate().length,
+              door: panelNamed('Code').evaluate().length,
               list: reviewList.evaluate().length,
               code: reviewCode.evaluate().length,
             ),
-            (expanded: false, pages: 1, list: 1, code: 0),
+            (expanded: false, door: 1, list: 0, code: 1),
           );
         },
       );
 
-      testWidgets('when Review its work is chosen in its ⋮, '
-          "then the chat's Pages lists the review.", (tester) async {
-        await startWithReview(tester, backend);
+      testWidgets(
+        'when Review its work is chosen in its ⋮, '
+        'then the chat has no Pages door, its one page a review, which is never a page.',
+        (tester) async {
+          await startWithReview(tester, backend);
 
-        await chooseInChatMenu(tester, 'Review its work');
-        await letPageSettle(tester);
-        containerOf(tester).read(sidePanelProvider.notifier).leave();
-        await letPageSettle(tester);
+          await chooseInChatMenu(tester, 'Review its work');
+          await letPageSettle(tester);
 
-        expect(pagesListed(tester), contains('Review picker · Review'));
-      });
+          expect(pagesButton, findsNothing);
+        },
+      );
     },
   );
 
@@ -115,38 +114,33 @@ void main() {
     });
   });
 
-  group(
-    "Given the review its agent opened, and its card in Design pages' chat,",
-    () {
-      late FakeBackend backend;
+  group("Given the review its agent opened, and its card in Design pages' chat,", () {
+    late FakeBackend backend;
 
-      setUp(() => backend = ReviewPage.backend());
+    setUp(() => backend = ReviewPage.backend());
 
-      testWidgets(
-        'when Design pages shows, '
-        "then the card says it's a review of picker against main, at its head with its two commits.",
-        (tester) async {
-          await startWithReview(tester, backend);
+    testWidgets(
+      'when Design pages shows, '
+      "then the card says it's a review of picker against main, at its head with its two commits.",
+      (tester) async {
+        await startWithReview(tester, backend);
 
-          expect(
-            (
-              tag: find.text('REVIEW').evaluate().length,
-              what: find.text('picker against main').evaluate().length,
-              head: find.text('c2c2c2c · 2 commits').evaluate().length,
-              open: find
-                  .widgetWithText(Button, 'Open review')
-                  .evaluate()
-                  .length,
-            ),
-            (tag: 1, what: 1, head: 1, open: 1),
-          );
-        },
-      );
+        expect(
+          (
+            tag: find.text('REVIEW').evaluate().length,
+            what: find.text('picker against main').evaluate().length,
+            head: find.text('c2c2c2c · 2 commits').evaluate().length,
+            open: find.widgetWithText(Button, 'Open review').evaluate().length,
+          ),
+          (tag: 1, what: 1, head: 1, open: 1),
+        );
+      },
+    );
 
-      testWidgets('when Open review is clicked, '
-          'then the review stands docked under Pages, its list alone.', (
-        tester,
-      ) async {
+    testWidgets(
+      'when Open review is clicked, '
+      'then the review stands docked under Code, its code showing, its list folded.',
+      (tester) async {
         await startWithReview(tester, backend);
 
         await tester.tap(find.widgetWithText(Button, 'Open review'));
@@ -154,26 +148,25 @@ void main() {
 
         expect(
           (
-            pages: panelNamed('Pages').evaluate().length,
+            door: panelNamed('Code').evaluate().length,
             list: reviewList.evaluate().length,
             code: reviewCode.evaluate().length,
           ),
-          (pages: 1, list: 1, code: 0),
+          (door: 1, list: 0, code: 1),
         );
-      });
+      },
+    );
 
-      testWidgets("when the chat's Pages is opened, "
-          'then the review is listed as a review, with no version.', (
-        tester,
-      ) async {
+    testWidgets(
+      'when Design pages shows, '
+      'then it has no Pages door, its one page a review, which is never a page.',
+      (tester) async {
         await startWithReview(tester, backend);
 
-        await openPages(tester);
-
-        expect(pagesListed(tester), contains('Review picker · Review'));
-      });
-    },
-  );
+        expect(pagesButton, findsNothing);
+      },
+    );
+  });
 
   group(
     "Given the review its agent opened, its card in Design pages' chat, and a server slow to list the pages' rows,",
@@ -187,27 +180,12 @@ void main() {
       });
 
       testWidgets(
-        "when the chat's Pages is opened and the review's row is clicked, "
-        'then the review opens as a review, its list showing, and no page in its place.',
+        'when Design pages shows, '
+        'then it has no Pages door, its chat saying its one page is a review before the server lists the rows.',
         (tester) async {
           await startWithReview(tester, backend);
-          await openPages(tester);
 
-          await tester.tap(
-            find.descendant(
-              of: pagesList,
-              matching: find.text('Review picker · Review'),
-            ),
-          );
-          await letPageSettle(tester);
-
-          expect(
-            (
-              list: reviewList.evaluate().length,
-              page: find.byType(PagePane).evaluate().length,
-            ),
-            (list: 1, page: 0),
-          );
+          expect(pagesButton, findsNothing);
         },
       );
     },
@@ -215,8 +193,8 @@ void main() {
 
   testWidgets(
     "Given Design pages' Pages open, the server's list of the pages' rows read once, then dropped and held from listing them again, "
-    'when its agent opens the review, and its row is clicked in Pages before the list comes again, '
-    'then the review opens as a review, its list showing, and no page in its place.',
+    'when its agent opens the review before the list comes again, '
+    'then Pages lists no review, a review never being a page.',
     (tester) async {
       final drop = Completer<void>();
       final recovered = Completer<void>();
@@ -236,22 +214,8 @@ void main() {
 
       await backend.openReview(ReviewPage.chat.id);
       await letPageSettle(tester);
-      await tester.tap(
-        find.descendant(
-          of: pagesList,
-          matching: find.text('Review picker · Review'),
-        ),
-      );
-      await letPageSettle(tester);
 
-      expect(
-        (
-          watches: backend.rowWatches,
-          list: reviewList.evaluate().length,
-          page: find.byType(PagePane).evaluate().length,
-        ),
-        (watches: 2, list: 1, page: 0),
-      );
+      expect(pagesListed(tester), isNot(contains('Review picker · Review')));
     },
   );
 
@@ -410,7 +374,7 @@ void main() {
 
       testWidgets(
         'when it opens, the server reads it again, and "Couldn\'t read the review" is clicked, '
-        'then its list shows.',
+        'then its code shows.',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewDocked(tester);
@@ -419,7 +383,7 @@ void main() {
           await tester.tap(inReview(find.text("Couldn't read the review")));
           await letPageSettle(tester);
 
-          expect(reviewList, findsOneWidget);
+          expect(reviewCode, findsOneWidget);
         },
       );
     },
@@ -467,7 +431,7 @@ void main() {
           await showChat(tester, ReviewPage.chat.id);
           await letPageSettle(tester);
 
-          expect(reviewList, findsOneWidget);
+          expect(theReview, findsOneWidget);
         },
       );
     },

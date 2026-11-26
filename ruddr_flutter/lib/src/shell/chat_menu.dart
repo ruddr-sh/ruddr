@@ -29,6 +29,7 @@ import 'chat_list.dart';
 import 'chat_threads.dart' show newThreadAskProvider;
 import 'live_terminal.dart' show hasLiveTerminal;
 import 'decisions_state.dart' show sidePanelProvider;
+import 'rail_state.dart' show ProjectPage, railProvider;
 import 'open_chat.dart';
 import 'pause.dart';
 import 'menu_toast.dart';
@@ -139,11 +140,12 @@ class ChatActions {
     _ref.read(liveNewPageProvider.notifier).ask(chat);
   }
 
-  /// Review its work (A101, A116; review.md, *Round 3*): opens the review
-  /// of [chat]'s work in its Pages, beside the chat, the chat shown first;
-  /// on the phone over it. One the server refuses, as a chat whose folders
-  /// hold no change of its own yet, says why in the menu's toast, in the
-  /// server's words.
+  /// Review its work (A101, A116; review.md, *Round 4*, Where a review
+  /// opens): opens the review of [chat]'s work behind its Code door, beside
+  /// the chat, the chat shown first, its ‹ back to the chat's work; on the
+  /// phone over it. A review is never a page (A156). One the server
+  /// refuses, as a chat whose folders hold no change of its own yet, says
+  /// why in the menu's toast, in the server's words.
   void review(ChatId chat) => _openReview(chat);
 
   /// Terminal (A124; shell.md, *The agent's live terminal*): shows
@@ -155,20 +157,37 @@ class ChatActions {
   }
 
   /// Review on a unit's card in the state strip (A117; review.md, *Round
-  /// 3*, a team's work): opens coordinator [chat]'s team's review, given
-  /// the window on the desktop, over the chat on the phone, on unit
-  /// [unit]'s row, its files in the code, as Review its work opens the
-  /// chat's.
-  void reviewUnit(ChatId chat, String unit) => _openReview(chat, unit: unit);
+  /// 4*: "A unit's card in the state strip opens its row"): opens
+  /// coordinator [chat]'s team's review given the window in its project's
+  /// Code (A156), as Expand gives a review the window, on unit [unit]'s
+  /// row, its files in the code; a chat of no project's, behind its Code
+  /// door. On the [phone], over the chat, as Review its work opens it.
+  void reviewUnit(ChatId chat, String unit, {bool phone = false}) {
+    final project = _chatIn(_ref.read(chatsProvider).value, chat)?.projectId;
+    if (!phone &&
+        project != null &&
+        _ref
+            .read(railProvider.notifier)
+            .openProjectPage(project, ProjectPage.code)) {
+      return _reviewIn(
+        chat,
+        expand: true,
+        unit: unit,
+        open: (backend) => backend.openReview(chat),
+        doing: "while opening a team's review",
+      );
+    }
+    _openReview(chat, unit: unit);
+  }
 
-  /// Opens the review of [chat]'s work, the chat shown first: beside it,
-  /// or given the window on [unit]'s row; one the server refuses says why
-  /// in the menu's toast.
+  /// Opens the review of [chat]'s work behind its Code door, the chat
+  /// shown first, on [unit]'s row when given; one the server refuses says
+  /// why in the menu's toast.
   void _openReview(ChatId chat, {String? unit}) {
     _ref.read(openChatIdProvider.notifier).open(chat);
     _reviewIn(
       chat,
-      expand: unit != null,
+      expand: false,
       unit: unit,
       open: (backend) => backend.openReview(chat),
       doing: "while opening a chat's review",
@@ -225,13 +244,14 @@ class ChatActions {
   /// review given the window, in Code's own panel, whose ‹ comes back to
   /// Code ([pagesBackToView]): [page], once one is open, else the review of
   /// [chat]'s work, which the server opens; one it refuses says why in the
-  /// menu's toast, as Review's does. Its answer lands in Code's panel,
-  /// Code shown or not, unless that panel closed, or a later row's opening
-  /// or a page took its place ([_reviewIn]): the last one asked for stays,
-  /// whichever the server answers first.
-  void reviewWork(ChatId chat, {PageId? page}) => _reviewIn(
+  /// menu's toast, as Review's does. A row of a chat's Code door opens it
+  /// in the door, beside the chat, with no [expand] (A156). Its answer
+  /// lands in the panel it was asked in, shown or not, unless that panel
+  /// closed, or a later row's opening took its place ([_reviewIn]): the
+  /// last one asked for stays, whichever the server answers first.
+  void reviewWork(ChatId chat, {PageId? page, bool expand = true}) => _reviewIn(
     chat,
-    expand: true,
+    expand: expand,
     open: (backend) async => page ?? await backend.openReview(chat),
     doing: "while opening a work's review",
   );

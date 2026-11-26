@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/shell/state_strip.dart';
 
 import '../support/app.dart';
+import '../support/captures.dart' show desktopWithCodeRoom;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
@@ -18,8 +19,10 @@ import 'window_bar_test.dart' show headerRowOf, panelHeadOf;
 // header and its state beside them (the owner, 2026-11-13: "align these top
 // bars").
 
-/// Starts the app in a desktop window as wide as a drawing, with Design
-/// pages open, each chat's state as [states] has it.
+/// Starts the app in a desktop window the Code door's room wider than a
+/// drawing, where Design pages' head keeps one line beside the side panel
+/// ([desktopWithCodeRoom]), with Design pages open, each chat's state as
+/// [states] has it.
 Future<void> openDesignPagesWith(
   WidgetTester tester, {
   required Map<ChatId, StateView> states,
@@ -28,6 +31,7 @@ Future<void> openDesignPagesWith(
   HerdrPages.backend(states: states),
   FakePageWeb(),
   frame: FakeFrame(),
+  size: desktopWithCodeRoom,
 );
 
 /// The chat's state under its header.

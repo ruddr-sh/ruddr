@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/chat.dart' show ChatId;
 import '../model/chat_thread.dart';
 import '../model/code_grammar.dart';
 import '../model/files.dart';
@@ -18,8 +19,17 @@ import 'find_field.dart';
 // the tree's open folders, what the server tells of each, read while Files
 // shows, and the files read, kept.
 
-/// Where project [ProjectId]'s Files stands (A118's answer 10): the
-/// worktree picked, by its full path, none for the main one; the file
+/// Whose Files: project [project]'s Code's, with no [chat], or chat
+/// [chat]'s Code door's, in [project] (A156): each stands where it was
+/// left, the worktree it reads, its file and its folders, so that opening
+/// one never moves the other.
+typedef FilesOf = ({ProjectId project, ChatId? chat});
+
+/// Where a Files stands ([FilesOf]; A118's answer 10): the worktree
+/// picked, by its full path, none for its own; while none is picked, the
+/// chat it reads the worktree of, [worksIn], as Expand carries a chat's
+/// Code door's Files (A156), whether the worktrees are read yet or not; the
+/// file
 /// open, by its path from the worktree's top; the tree's folders open, by
 /// their paths; the line in front of you in the file, the last you clicked,
 /// noted or found, which Open in VS Code opens; how many times something
@@ -29,6 +39,7 @@ import 'find_field.dart';
 class FilesPlace {
   const FilesPlace({
     this.worktree,
+    this.worksIn,
     this.file,
     this.open = const {},
     this.line,
@@ -37,6 +48,7 @@ class FilesPlace {
   });
 
   final String? worktree;
+  final ChatId? worksIn;
   final String? file;
   final Set<String> open;
   final int? line;
@@ -54,6 +66,7 @@ class FilesPlace {
     bool noFocus = false,
   }) => FilesPlace(
     worktree: worktree,
+    worksIn: worksIn,
     file: noFile ? null : file ?? this.file,
     open: open ?? this.open,
     line: noLine ? null : line ?? this.line,
@@ -65,6 +78,7 @@ class FilesPlace {
   bool operator ==(Object other) =>
       other is FilesPlace &&
       other.worktree == worktree &&
+      other.worksIn == worksIn &&
       other.file == file &&
       setEquals(other.open, open) &&
       other.line == line &&
@@ -74,6 +88,7 @@ class FilesPlace {
   @override
   int get hashCode => Object.hash(
     worktree,
+    worksIn,
     file,
     Object.hashAllUnordered(open),
     line,
@@ -82,7 +97,7 @@ class FilesPlace {
   );
 }
 
-/// Moves project [ProjectId]'s Files.
+/// Moves a Files ([FilesOf]).
 class FilesPlaces extends Notifier<FilesPlace> {
   @override
   FilesPlace build() => const FilesPlace();
@@ -110,6 +125,20 @@ class FilesPlaces extends Notifier<FilesPlace> {
     );
   }
 
+  /// Takes [place] as it stands, on the worktree chat [worksIn] works in,
+  /// unless [place] picked one: its file, its folders, its line and its
+  /// card focused, as Expand gives a chat's Code door's Files the window in
+  /// the project's Code (A156), read once the worktrees are.
+  void take(FilesPlace place, {required ChatId worksIn}) => state = FilesPlace(
+    worktree: place.worktree,
+    worksIn: worksIn,
+    file: place.file,
+    open: place.open,
+    line: place.line,
+    goes: place.goes,
+    focused: place.focused,
+  );
+
   /// Closes the file open, as Back does on the phone.
   void closeFile() =>
       state = state._with(noFile: true, noLine: true, noFocus: true);
@@ -130,9 +159,10 @@ class FilesPlaces extends Notifier<FilesPlace> {
       : state._with(focused: thread);
 }
 
-/// Where each project's Files stands, for the window's life.
+/// Where each Files stands, each project's and each chat's Code door's
+/// ([FilesOf]), for the window's life.
 final filesPlaceProvider =
-    NotifierProvider.family<FilesPlaces, FilesPlace, ProjectId>(
+    NotifierProvider.family<FilesPlaces, FilesPlace, FilesOf>(
       (_) => FilesPlaces(),
     );
 
@@ -145,22 +175,32 @@ final filesWorktreesProvider = FutureProvider.autoDispose
     );
 
 /// The worktree [place] reads of [worktrees]: the one picked while it's
-/// still there, else the main one, else the first.
+/// still there, else the one [chat] works in, for a chat's Code door
+/// (A156), else the main one, else the first.
 FilesWorktree? shownWorktreeOf(
   List<FilesWorktree> worktrees,
-  FilesPlace place,
-) =>
+  FilesPlace place, {
+  ChatId? chat,
+}) =>
     worktrees.where((each) => each.path == place.worktree).firstOrNull ??
+    (chat == null
+        ? null
+        : worktrees.where((each) => each.chats.contains(chat)).firstOrNull) ??
     worktrees.where((each) => each.main).firstOrNull ??
     worktrees.firstOrNull;
 
-/// The worktree project [ProjectId]'s Files reads, once its worktrees are
-/// read.
+/// The worktree a Files reads ([FilesOf]), once its project's worktrees
+/// are read: a chat's door's, the one the chat works in, as they come.
 final filesWorktreeProvider = Provider.autoDispose
-    .family<FilesWorktree?, ProjectId>((ref, project) {
-      final worktrees = ref.watch(filesWorktreesProvider(project)).value;
+    .family<FilesWorktree?, FilesOf>((ref, files) {
+      final worktrees = ref.watch(filesWorktreesProvider(files.project)).value;
       if (worktrees == null) return null;
-      return shownWorktreeOf(worktrees, ref.watch(filesPlaceProvider(project)));
+      final place = ref.watch(filesPlaceProvider(files));
+      return shownWorktreeOf(
+        worktrees,
+        place,
+        chat: place.worksIn ?? files.chat,
+      );
     });
 
 /// A project's worktree, whose tree Files holds whole.
@@ -530,9 +570,9 @@ final filesFoundProvider = FutureProvider.autoDispose
       retry: (_, _) => null,
     );
 
-/// What the Find of project [ProjectId]'s Files looks for, while it shows.
+/// What the Find of a Files ([FilesOf]) looks for, while it shows.
 final filesFindProvider = NotifierProvider.autoDispose
-    .family<FindText, String, ProjectId>((_) => FindText());
+    .family<FindText, String, FilesOf>((_) => FindText());
 
 /// A project's worktree, whose files' notes Files' margin holds.
 typedef FilesNotesAt = ({ProjectId project, String worktree});

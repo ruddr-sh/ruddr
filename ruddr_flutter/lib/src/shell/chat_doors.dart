@@ -11,6 +11,8 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
+import '../model/review.dart' show ReviewGroup;
+import '../model/work.dart' show WorkRow;
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -27,13 +29,14 @@ import 'list_groups.dart';
 import 'live_pages.dart';
 import 'pages_state.dart';
 import 'project_decisions.dart';
+import 'project_work.dart' show projectWorkProvider;
 import 'window_keys.dart' show Keys;
 
 // A chat's doors in its header (navigation.md, *One door per kind*; design
-// page 14, state 1): Pages, Decisions and Threads, each once the chat has
-// one, each counting what waits on you, each opening what it holds in the
-// side panel, and on the phone its list on a screen of its own. A first
-// thread starts from the chat's menu, New thread (L162).
+// page 14, state 1): Pages, Decisions, Threads and Code (A156), each once
+// the chat has one, each counting what waits on you, each opening what it
+// holds in the side panel, and on the phone its list on a screen of its
+// own. A first thread starts from the chat's menu, New thread (L162).
 
 /// Chat [ChatId]'s door to [PanelKind] (navigation.md, *One door per
 /// kind*): how many of what it holds wait on you, as its count says, or
@@ -47,7 +50,8 @@ import 'window_keys.dart' show Keys;
 /// on you, once it has one, as Pages and Decisions: a thread from nothing
 /// starts from the chat's menu's New thread instead (threads.md, *Threads
 /// is the chat's third door*; L162, which took back L159's door in every
-/// chat).
+/// chat). Code, its rows of its project's work waiting on you, as Code's
+/// Work lists them, once it has a row there (A156).
 final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
   (ref, of) {
     final (chat, kind) = of;
@@ -85,6 +89,28 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
         return threads
             .where((thread) => threadStanding(thread) == Standing.waiting)
             .length;
+      case PanelKind.code:
+        final project = ref.watch(
+          chatsProvider.select(
+            (chats) => chats.value
+                ?.where((each) => each.id == chat)
+                .firstOrNull
+                ?.projectId,
+          ),
+        );
+        if (project == null) return null;
+        return ref.watch(
+          projectWorkProvider(project).select((work) {
+            int? waiting;
+            for (final row in work.value?.rows ?? const <WorkRow>[]) {
+              if (row.chat != chat) continue;
+              waiting =
+                  (waiting ?? 0) +
+                  (row.group == ReviewGroup.waitingOnYou ? 1 : 0);
+            }
+            return waiting;
+          }),
+        );
     }
   },
 );
@@ -99,9 +125,9 @@ final projectPagesWaitingProvider = Provider.autoDispose.family<int, ProjectId>(
 );
 
 /// Chat [chat]'s doors, as its header ends in them, and with [phone] the
-/// phone's doors row: one for each kind the chat has, Pages, Decisions
-/// and Threads, on both devices (navigation.md, *Doors, menus and keys*,
-/// rule 6).
+/// phone's doors row: one for each kind the chat has, Pages, Decisions,
+/// Threads and Code, on both devices (navigation.md, *Doors, menus and
+/// keys*, rule 6).
 List<Widget> chatDoorsOf(WidgetRef ref, ChatId chat, {bool phone = false}) => [
   for (final kind in PanelKind.values)
     if (ref.watch(chatDoorProvider((chat, kind))) case final waiting?)
@@ -149,6 +175,7 @@ class ChatDoor extends HookConsumerWidget {
         PanelKind.pages => Keys.pages,
         PanelKind.decisions => Keys.decisions,
         PanelKind.threads => Keys.threads,
+        PanelKind.code => Keys.code,
       },
       excludeFromSemantics: true,
       child: TouchTarget(
@@ -235,6 +262,7 @@ class DoorFace extends StatelessWidget {
       PanelKind.pages => Glyphs.pages,
       PanelKind.decisions => Glyphs.decide,
       PanelKind.threads => Glyphs.thread,
+      PanelKind.code => Glyphs.code,
     };
     if (phone) {
       return WholeOrElse(
@@ -445,7 +473,7 @@ class DoorsRow extends StatelessWidget {
   /// Whether its doors are the phone's.
   final bool phone;
 
-  /// Hears what all three doors take at their narrowest ([NameAndDoors]).
+  /// Hears what every door takes at its narrowest ([NameAndDoors]).
   final ValueChanged<double>? onWidest;
 
   @override
@@ -466,12 +494,14 @@ class DoorsRow extends StatelessWidget {
 /// A header row's [name], and what follows it, then [doors] at its end,
 /// [gap] before the first and [doorsGap] between them (navigation.md, *One
 /// door per kind*): the doors with their names while [name] stands whole
-/// before all three doors, each named with a count of two digits, else
+/// before the doors it keeps room for, each named with a count of two
+/// digits (on the desktop every kind, on the phone those the chat has;
+/// A156), else
 /// with their icons and counts alone, [name] taking the room the doors
 /// leave, cut short if it must be. So a count or a door that comes later
 /// takes its place in the form the width chose, and the doors themselves
 /// stand at their own widths (A131). The [phone]'s doors or the
-/// desktop's; [onWidest] hears what all three take at their narrowest, as
+/// desktop's; [onWidest] hears what they take at their narrowest, as
 /// it lays out. In the chat's header and the phone's app bar. One that [glides]
 /// takes its doors from their names to their icons and back as a glide,
 /// each door's width with them, as the phone's doors row does when its team
@@ -505,21 +535,35 @@ class NameAndDoors extends StatefulWidget {
 class _NameAndDoorsState extends State<NameAndDoors>
     with SingleTickerProviderStateMixin {
   @override
-  Widget build(BuildContext context) => _NameAndDoorsRow(
-    gap: widget.gap,
-    vsync: widget.glides ? this : null,
-    duration: Motion.of(context).medium,
-    onWidest: widget.onWidest,
-    children: [
-      widget.name,
-      ...widget.doors,
-      // Each door at its widest, measured, never drawn.
-      for (final kind in PanelKind.values)
-        Offstage(
-          child: DoorFace.widest(kind: kind, phone: widget.phone),
-        ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    // The doors whose room it keeps: on the desktop every kind, so that no
+    // head moves as a door's first item comes (A131); on the phone the
+    // doors the chat has, so that its words stand where its team leaves
+    // them room, a door that comes gliding them to icons as its team's
+    // faces do (A156's answer).
+    final kept = widget.phone
+        ? [
+            for (final door in widget.doors)
+              if (door case ChatDoor(:final kind)) kind,
+          ]
+        : PanelKind.values;
+    return _NameAndDoorsRow(
+      gap: widget.gap,
+      vsync: widget.glides ? this : null,
+      duration: Motion.of(context).medium,
+      onWidest: widget.onWidest,
+      kept: kept.length,
+      children: [
+        widget.name,
+        ...widget.doors,
+        // Each door it keeps room for at its widest, measured, never drawn.
+        for (final kind in kept)
+          Offstage(
+            child: DoorFace.widest(kind: kind, phone: widget.phone),
+          ),
+      ],
+    );
+  }
 }
 
 class _NameAndDoorsRow extends MultiChildRenderObjectWidget {
@@ -528,6 +572,7 @@ class _NameAndDoorsRow extends MultiChildRenderObjectWidget {
     required this.vsync,
     required this.duration,
     required this.onWidest,
+    required this.kept,
     super.children,
   });
 
@@ -536,12 +581,16 @@ class _NameAndDoorsRow extends MultiChildRenderObjectWidget {
   final Duration duration;
   final ValueChanged<double>? onWidest;
 
+  /// How many doors it keeps room for, its last children.
+  final int kept;
+
   @override
   RenderObject createRenderObject(BuildContext context) => RenderNameAndDoors(
     gap,
     vsync: vsync,
     duration: duration,
     onWidest: onWidest,
+    kept: kept,
   );
 
   @override
@@ -552,14 +601,16 @@ class _NameAndDoorsRow extends MultiChildRenderObjectWidget {
     ..gap = gap
     ..vsync = vsync
     ..duration = duration
-    ..onWidest = onWidest;
+    ..onWidest = onWidest
+    ..kept = kept;
 }
 
 class _DoorSlot extends ContainerBoxParentData<RenderBox> {}
 
 /// How [NameAndDoors] lays its name and doors out: the doors at the end,
-/// with their names while the name stands whole before all three at their
-/// widest, measured by its last three children, which it never draws. Given a
+/// with their names while the name stands whole before the doors it keeps
+/// room for at their widest, measured by its last children, which it never
+/// draws. Given a
 /// [vsync], it takes them from their names to their icons and back as a
 /// glide, [duration] long on the one curve, as an AnimatedSize does its
 /// size, and at once without one or with no time.
@@ -572,11 +623,22 @@ class RenderNameAndDoors extends RenderBox
     TickerProvider? vsync,
     required this.duration,
     this.onWidest,
+    this._kept = 4,
   }) {
     this.vsync = vsync;
   }
 
-  /// Hears what all three doors take at their narrowest, their icons and
+  /// How many doors it keeps room for, measured by its last children.
+  int _kept;
+
+  set kept(int kept) {
+    if (kept == _kept) return;
+    _kept = kept;
+    markNeedsLayout();
+  }
+
+  /// Hears what the doors it keeps room for take at their narrowest, their
+  /// icons and
   /// widest counts, with the gaps before them, as it lays out.
   ValueChanged<double>? onWidest;
 
@@ -669,7 +731,7 @@ class RenderNameAndDoors extends RenderBox
       for (var door = childAfter(name); door != null; door = childAfter(door))
         door,
     ];
-    final widest = children.sublist(children.length - PanelKind.values.length);
+    final widest = children.sublist(children.length - _kept);
     final doors = children.sublist(0, children.length - widest.length);
     final room = constraints.maxWidth;
     final tall = BoxConstraints(maxHeight: constraints.maxHeight);
@@ -690,7 +752,7 @@ class RenderNameAndDoors extends RenderBox
       door.layout(tall.copyWith(maxWidth: widthOf(faceOf(door), true)));
     }
     onWidest?.call(across(widest, (door) => widthOf(faceOf(door), false)));
-    // Named while the name stands whole in the room all three doors leave,
+    // Named while the name stands whole in the room the doors it keeps leave,
     // each named with its widest count: laid out there, it is cut short
     // only when it takes all of it. One that glides reads it at its widest,
     // as it will stand once it has moved.

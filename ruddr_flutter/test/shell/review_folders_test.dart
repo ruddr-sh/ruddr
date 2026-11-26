@@ -200,7 +200,7 @@ void main() {
 
         testWidgets(
           'when its line in the chat is clicked, '
-          'then the review stands beside the chat, docked under Pages, its list alone.',
+          'then the review stands beside the chat, docked under Code, its code showing, its list folded.',
           (tester) async {
             await startWithReview(tester, backend);
 
@@ -208,18 +208,18 @@ void main() {
 
             expect(
               (
-                page: containerOf(tester).read(sidePanelProvider).agentPage,
+                review: containerOf(tester).read(sidePanelProvider).code.review,
                 expanded: containerOf(tester).read(sidePanelProvider).expanded,
-                pages: panelNamed('Pages').evaluate().length,
+                code: panelNamed('Code').evaluate().length,
                 list: reviewList.evaluate().length,
-                code: reviewCode.evaluate().length,
+                shown: reviewCode.evaluate().length,
               ),
               (
-                page: FoldersReview.id,
+                review: FoldersReview.id,
                 expanded: false,
-                pages: 1,
-                list: 1,
-                code: 0,
+                code: 1,
+                list: 0,
+                shown: 1,
               ),
             );
           },
@@ -245,12 +245,13 @@ void main() {
         });
 
         testWidgets(
-          'when its line in the chat is clicked, '
+          "when its line in the chat and then the list's button are clicked, "
           "then its tree stands by folder: herdr's, where it started and not committed, before herdr-optimizer's, a worktree it made with 2 commits.",
           (tester) async {
             await startWithReview(tester, backend);
 
             await clickWorkLine(tester);
+            await showReviewList(tester);
 
             expect(reviewListed(tester), [
               '4 changes to review',
@@ -286,11 +287,12 @@ void main() {
         );
 
         testWidgets(
-          'when its line in the chat and then Commits are clicked, '
+          "when its line in the chat, the list's button and then Commits are clicked, "
           "then its commits stand by folder, herdr's not committed before herdr-optimizer's two.",
           (tester) async {
             await startWithReview(tester, backend);
             await clickWorkLine(tester);
+            await showReviewList(tester);
 
             await tester.tap(inReviewList(find.text('Commits')));
             await letPageSettle(tester);
@@ -398,12 +400,13 @@ void main() {
         );
 
         testWidgets(
-          'when its line in the chat is clicked, '
+          "when its line in the chat and then the list's button are clicked, "
           "then usage.dart's row says it isn't committed, and herdr-optimizer's head that it holds what isn't.",
           (tester) async {
             await startWithReview(tester, backend);
 
             await clickWorkLine(tester);
+            await showReviewList(tester);
 
             expect(reviewListed(tester).skip(12), [
               'herdr-optimizer · measure-tokens',
@@ -428,11 +431,12 @@ void main() {
         );
 
         testWidgets(
-          "when its line in the chat and then usage.dart's row are clicked, "
+          "when its line in the chat, the list's button and then usage.dart's row are clicked, "
           "then the code's head says usage.dart isn't committed.",
           (tester) async {
             await startWithReview(tester, backend);
             await clickWorkLine(tester);
+            await showReviewList(tester);
 
             await tester.tap(inReviewList(find.text('usage.dart')));
             await letPageSettle(tester);
@@ -484,11 +488,12 @@ void main() {
         );
 
         testWidgets(
-          'when its line in the chat and then Commits are clicked, '
+          "when its line in the chat, the list's button and then Commits are clicked, "
           "then the test's commit stands checked on herdr-optimizer's line, over the measure with its 2 changes left.",
           (tester) async {
             await startWithReview(tester, backend);
             await clickWorkLine(tester);
+            await showReviewList(tester);
 
             await tester.tap(inReviewList(find.text('Commits')));
             await letPageSettle(tester);
@@ -528,11 +533,12 @@ void main() {
           );
 
           testWidgets(
-            'when its line in the chat, the measure and then Since your review are clicked, '
+            "when its line in the chat, the list's button, the measure and then Since your review are clicked, "
             "then the code shows the test's change alone.",
             (tester) async {
               await startWithReview(tester, backend);
               await clickWorkLine(tester);
+              await showReviewList(tester);
               await tester.tap(inReviewList(find.text('measure_tokens.dart')));
               await letPageSettle(tester);
 

@@ -446,7 +446,8 @@ Future<void> _resolveIn(
   String note,
 ) => _reported(
   container.read(backendProvider).resolvePageNote(page, note).then((_) {
-    if (container.read(sidePanelProvider).pageShows == PageNoteShows(note)) {
+    if (container.read(sidePanelProvider).shownBesidePage ==
+        PageNoteShows(note)) {
       container.read(sidePanelProvider.notifier).focusOnPage(const PageList());
     }
   }),

@@ -37,7 +37,19 @@ class PageBar extends StatelessWidget {
     this.title,
     this.detail,
     this.lens,
+    this.backTip = 'Back to Pages',
+    this.listShown = false,
+    this.onShownList,
   });
+
+  /// Where its ‹ goes, as its tip says it.
+  final String backTip;
+
+  /// A review's list button at its start, after ‹, over the list it shows
+  /// or hides (n54; round 4's rule 18), on while [listShown]; null for a
+  /// page's bar, which has none.
+  final VoidCallback? onShownList;
+  final bool listShown;
 
   final AgentPage? page;
 
@@ -135,9 +147,19 @@ class PageBar extends StatelessWidget {
                     // Its tip says where it goes (navigation.md, *‹ goes up
                     // one level*; A79, L115).
                     if (onBack != null)
-                      BackButtonGhost(label: 'Back to Pages', onPressed: onBack)
-                    else
+                      BackButtonGhost(label: backTip, onPressed: onBack)
+                    else if (onShownList == null)
                       Glyph(Glyphs.web, size: 14, color: palette.ink3),
+                    if (onShownList case final onShownList?)
+                      Tip(
+                        tip: 'The list: Files, Threads and Commits',
+                        child: IconButtonGhost(
+                          glyph: Glyphs.panel,
+                          label: 'The list: Files, Threads and Commits',
+                          color: listShown ? palette.ink : null,
+                          onPressed: onShownList,
+                        ),
+                      ),
                     if (page != null) ...[
                       _TitleLink(
                         onPressed: onTitle,

@@ -835,7 +835,12 @@ Future<void> main() async {
       await _span(() async {
         clock.start();
         container
-            .read(filesPlaceProvider(Projects.herdr.id).notifier)
+            .read(
+              filesPlaceProvider((
+                project: Projects.herdr.id,
+                chat: null,
+              )).notifier,
+            )
             .openFile(path);
         for (var frame = 0; frame < 600; frame++) {
           await _frame();

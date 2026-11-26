@@ -268,7 +268,7 @@ AgentPage? _projectRowOf(Ref ref, ProjectId project, PageId id) =>
 /// after a reconnect, whatever the list last told; and those the kept list
 /// holds that none does, an archived chat's. Each one's row as its holder
 /// has it ([_projectRowOf]): the ids of those [lists] takes, none its agent
-/// dropped.
+/// dropped, nor a review, which is never a page (A156).
 List<PageId> _projectPagesOf(
   Ref ref,
   ProjectId? project,
@@ -278,16 +278,17 @@ List<PageId> _projectPagesOf(
   return [
     for (final id in ref.watch(_projectPageIdsProvider(project)).ids)
       if (_projectRowOf(ref, project, id) case final row?
-          when lists(row) && !row.dropped)
+          when lists(row) && !row.dropped && !row.review)
         id,
   ];
 }
 
-/// The pages chat [id] holds, which its agent hasn't dropped (S83), in no
-/// order: those its model holds (S166, A138), with or without the pages'
-/// rows, each as whoever holds it has it; none while that model is on its
-/// way. An archived chat's, whose model the stream doesn't keep, those its
-/// project's pages the window holds ([_projectPagesOf], S173).
+/// The pages chat [id] holds, which its agent hasn't dropped (S83), none a
+/// review, which is never a page (A156), in no order: those its model
+/// holds (S166, A138), with or without the pages' rows, each as whoever
+/// holds it has it; none while that model is on its way. An archived
+/// chat's, whose model the stream doesn't keep, those its project's pages
+/// the window holds ([_projectPagesOf], S173).
 final chatOwnPagesProvider = Provider.autoDispose
     .family<List<ListedPage>, ChatId>(
       (ref, id) => ref.watch(_ownPagesProvider(id)) ?? const [],
@@ -326,7 +327,7 @@ final _ownPagesProvider = Provider.autoDispose
       return [
         for (final page in pages.keys)
           if (_rowOf(ref, page) case final row?
-              when row.chat == id && !row.dropped)
+              when row.chat == id && !row.dropped && !row.review)
             ?ref.watch(_heldListedPageProvider(page)),
       ];
     });

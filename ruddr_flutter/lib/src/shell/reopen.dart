@@ -14,6 +14,7 @@ import '../widgets/buttons.dart';
 import '../widgets/popover.dart';
 import 'changes_state.dart';
 import 'decisions_state.dart';
+import 'project_work.dart' show CodeShows;
 import 'live_pages.dart';
 import 'open_chat.dart';
 import 'pages_state.dart';
@@ -212,6 +213,19 @@ List<String> _panelArgs(SidePanel panel, {ChatId? of}) {
       flag('web', url),
       if (panel.webFrom case final chat?) flag('web-from', chat.value),
     ],
+    // What Code holds (A156): the chat's code, its files, and its review,
+    // with what shows beside it; not one on its way, which the window
+    // that asked for it answers.
+    if (panel.code.of case final chat?) flag('code-of', chat.value),
+    if (panel.code.shows == CodeShows.files) flag('code-files'),
+    if (panel.code.review case final review?) ...[
+      flag('review', review.value),
+      ...switch (panel.code.reviewShows) {
+        PageNoteShows(:final note) => [flag('review-note', note)],
+        _ => const <String>[],
+      },
+      if (panel.code.reviewThreads) flag('review-threads'),
+    ],
   ];
 }
 
@@ -286,6 +300,9 @@ SidePanel? _panelOf(
   final thread = number('threads-thread');
   final web = webAddressOf(named['web']);
   final webFrom = number('web-from');
+  final codeOf = number('code-of');
+  final review = number('review');
+  final reviewNote = named['review-note'];
   final y = double.tryParse(named['page-y'] ?? '');
   final panel = SidePanel(
     decision: decision == null ? null : DecisionId(decision),
@@ -326,6 +343,15 @@ SidePanel? _panelOf(
             panel: named.containsKey('threads-panel'),
           )
         : const ThreadList(),
+    code: CodeHeld(
+      of: codeOf == null ? null : ChatId(codeOf),
+      shows: named.containsKey('code-files') ? CodeShows.files : CodeShows.work,
+      review: review == null ? null : PageId(review),
+      reviewShows: review != null && reviewNote != null && reviewNote.isNotEmpty
+          ? PageNoteShows(reviewNote)
+          : const PageList(),
+      reviewThreads: review != null && named.containsKey('review-threads'),
+    ),
   );
   return panel.open ? panel : null;
 }

@@ -116,15 +116,23 @@ class RailViews extends Notifier<RailState> {
 
   /// Shows the open project's [page] in the chat area. A new chat you sent
   /// nothing to goes away, as when you open another chat.
-  void openPage(ProjectPage page) {
+  void openPage(ProjectPage page) => _show(state.project, page);
+
+  /// Shows [project]'s [page] in the chat area, the rail in Projects on
+  /// it, as a chat's Code gives what it shows the window in the project's
+  /// Code (A156); whether the window lists [project].
+  bool openProjectPage(ProjectId project, ProjectPage page) {
+    final projects = ref.read(projectsProvider).value ?? const <Project>[];
+    if (!projects.any((each) => each.id == project)) return false;
+    _show(project, page);
+    return true;
+  }
+
+  void _show(ProjectId? project, ProjectPage page) {
     ref.read(newChatProvider.notifier).leave();
     ref.read(bringInProvider.notifier).leave();
     ref.read(rolesViewProvider.notifier).leave();
-    state = RailState(
-      view: RailView.projects,
-      project: state.project,
-      page: page,
-    );
+    state = RailState(view: RailView.projects, project: project, page: page);
   }
 
   /// Leaves the project's view the chat area shows, for a chat or a new

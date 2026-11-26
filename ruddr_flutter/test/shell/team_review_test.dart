@@ -7,6 +7,10 @@ import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/state.dart';
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+import 'package:ruddr_flutter/src/shell/project_work.dart'
+    show CodeShows, codeShowsProvider;
+import 'package:ruddr_flutter/src/shell/rail_state.dart'
+    show ProjectPage, openPageProvider;
 import 'package:ruddr_flutter/src/shell/review_state.dart';
 import 'package:ruddr_flutter/src/shell/state_today.dart';
 
@@ -591,7 +595,7 @@ void main() {
 
       testWidgets(
         "when the mouse rests on its re-review's bar and its card's Review is clicked, "
-        "then the team's review opens given the window, on A1's row, its file in the code.",
+        "then the team's review opens given the window in its project's Code, on A1's row, its file in the code.",
         (tester) async {
           await openToday(tester, backend);
           await restMouseOn(
@@ -605,7 +609,8 @@ void main() {
           final panel = containerOf(tester).read(sidePanelProvider);
           expect(
             (
-              page: panel.agentPage,
+              view: containerOf(tester).read(openPageProvider)?.$2,
+              review: panel.code.review,
               expanded: panel.expanded,
               shows: containerOf(
                 tester,
@@ -613,13 +618,47 @@ void main() {
               code: codeShown(tester).join(' / '),
             ),
             (
-              page: TeamReview.id,
+              view: ProjectPage.code,
+              review: TeamReview.id,
               expanded: true,
               shows: const ReviewUnitShows('A1'),
               code:
                   "lib/sync/merge.dart 1 change · round 3's patch / "
                   '1 + mergeFields(local, remote);',
             ),
+          );
+        },
+      );
+
+      testWidgets(
+        "when its project's Code is left on its Files, its re-review's card's Review is clicked, and the review's ‹ twice, "
+        "then its project's Code shows its Work, as the ‹ says, the review gone.",
+        (tester) async {
+          await openToday(tester, backend);
+          final project = TeamReview.chat.projectId!;
+
+          containerOf(
+            tester,
+          ).read(codeShowsProvider(project).notifier).show(CodeShows.files);
+          await restMouseOn(
+            tester,
+            barOf('Conflict resolution', TodayWork.review).last,
+          );
+          await tester.tap(onCard(find.text('Review')));
+          await letPageSettle(tester);
+          await tester.tap(find.bySemanticsLabel("Back to Code's Work"));
+          await letPageSettle(tester);
+          await tester.tap(find.bySemanticsLabel("Back to Code's Work"));
+          await letPageSettle(tester);
+
+          final container = containerOf(tester);
+          expect(
+            (
+              view: container.read(openPageProvider)?.$2,
+              shows: container.read(codeShowsProvider(project)),
+              review: container.read(sidePanelProvider).code.review,
+            ),
+            (view: ProjectPage.code, shows: CodeShows.work, review: null),
           );
         },
       );

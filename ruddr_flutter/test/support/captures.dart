@@ -13,6 +13,13 @@ const capturesDir = String.fromEnvironment('CAPTURES_DIR');
 /// The size of the design pages' desktop drawings.
 const desktopDrawing = Size(1280, 800);
 
+/// A desktop window wider than the drawing by the room a chat's head keeps
+/// for the Code door, its icon and widest count with its gap, 65 as the
+/// head measures it (A131's room for every kind of door; A156's answer A):
+/// where a head that kept one line beside the side panel before the Code
+/// door keeps it still.
+const desktopWithCodeRoom = Size(1280 + 65, 800);
+
 /// Sizes the test's window as a desktop drawing, at one pixel per point, until
 /// the test ends.
 void setDesktopDrawingSize(WidgetTester tester) {

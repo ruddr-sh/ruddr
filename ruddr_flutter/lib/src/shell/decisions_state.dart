@@ -11,12 +11,15 @@ import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/project.dart';
+import 'chat_models.dart' show liveChatModelsProvider;
 import 'composer_images.dart' show composerImagesProvider;
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'pages_state.dart';
 import 'phone_decision.dart';
 import 'project_decisions.dart' show chatDecisionsProvider;
+import 'files_state.dart' show filesPlaceProvider, FilesOf;
+import 'project_work.dart' show CodeShows, codeShowsProvider;
 import 'rail_state.dart';
 
 // What the window keeps of the decisions (decisions.md): each one's view,
@@ -112,12 +115,15 @@ enum PanelPage { decision, history, version }
 /// What the side panel holds, each kind behind its door in the chat's
 /// header (navigation.md, *One door per kind*): Pages, a chat's pages, a
 /// page its agent draws or a web page by its address; Decisions, a
-/// chat's decisions or one of them; and Threads, a chat's own threads
-/// (design page 11; threads.md).
+/// chat's decisions or one of them; Threads, a chat's own threads
+/// (design page 11; threads.md); and Code, a chat's work and its
+/// worktree's files, and a review of it, which is never a page (A156;
+/// review.md, *Round 4*, Where a review opens).
 enum PanelKind {
   pages('Pages'),
   decisions('Decisions'),
-  threads('Threads');
+  threads('Threads'),
+  code('Code');
 
   const PanelKind(this.label);
 
@@ -231,6 +237,117 @@ final class ReviewAsked {
   final ChatId chat;
 }
 
+/// What Code holds in a side panel (A156; review.md, *Round 4*, Where a
+/// review opens): the chat whose code its door opens, [of], which it
+/// shows as its Work or its Files say, [shows]; a review, [review], with
+/// what shows beside it, [reviewShows], how many times you picked where it
+/// goes, [reviewGoes], and whether its threads stand open, [reviewThreads],
+/// as a page's do; and the opening of a review the server is answering,
+/// [reviewing] (A132), over what it held. A review of a project's Code's
+/// own panel has no [of]: its ‹ goes back to Code's Work under it.
+@immutable
+class CodeHeld {
+  const CodeHeld({
+    this.of,
+    this.shows = CodeShows.work,
+    this.review,
+    this.reviewShows = const PageList(),
+    this.reviewGoes = 0,
+    this.reviewThreads = false,
+    this.reviewing,
+    this.from,
+  });
+
+  final ChatId? of;
+
+  /// The chat whose Code door gave [review] the window in the project's
+  /// Code, which Collapse docks it back beside, in that door (round 4's
+  /// rule 2); null for one opened anywhere else.
+  final ChatId? from;
+  final CodeShows shows;
+  final PageId? review;
+  final PageShows reviewShows;
+  final int reviewGoes;
+  final bool reviewThreads;
+  final ReviewAsked? reviewing;
+
+  /// Whether it holds something: a chat's code, a review, or one on its
+  /// way.
+  bool get holds => of != null || review != null || reviewing != null;
+
+  /// It, with what's given in its place.
+  CodeHeld _with({
+    CodeShows? shows,
+    PageShows? reviewShows,
+    bool? reviewThreads,
+    Object? reviewing = _kept,
+  }) => CodeHeld(
+    of: of,
+    shows: shows ?? this.shows,
+    review: review,
+    reviewShows: reviewShows ?? this.reviewShows,
+    reviewGoes: reviewGoes,
+    reviewThreads: reviewThreads ?? this.reviewThreads,
+    reviewing: identical(reviewing, _kept)
+        ? this.reviewing
+        : reviewing as ReviewAsked?,
+    from: from,
+  );
+
+  /// It holding [review], going back to [of]'s work, what [shows] names
+  /// beside it, the review on its way it held gone; given the window [from]
+  /// a chat's door, or still the one it was.
+  CodeHeld _reviewing(
+    PageId review, {
+    required ChatId? of,
+    required PageShows shows,
+    ChatId? from,
+  }) => CodeHeld(
+    of: of,
+    shows: this.shows,
+    review: review,
+    reviewShows: shows,
+    reviewGoes: reviewGoes + 1,
+    reviewThreads: shows is! PageList,
+    from: from ?? (of == null && review == this.review ? this.from : null),
+  );
+
+  /// It holding [of]'s code, its work or its files, in place of the review
+  /// it held.
+  CodeHeld _listing(ChatId of) =>
+      CodeHeld(of: of, shows: of == this.of ? shows : CodeShows.work);
+
+  /// It holding [of]'s work, as a review's ‹ goes back to it.
+  CodeHeld _working(ChatId of) => CodeHeld(of: of);
+
+  /// What [_with] keeps as it was.
+  static const _kept = Object();
+
+  @override
+  bool operator ==(Object other) =>
+      other is CodeHeld &&
+      other.of == of &&
+      other.shows == shows &&
+      other.review == review &&
+      other.from == from &&
+      other.reviewShows == reviewShows &&
+      other.reviewGoes == reviewGoes &&
+      other.reviewThreads == reviewThreads &&
+      other.reviewing == reviewing;
+
+  @override
+  int get hashCode => Object.hash(
+    of,
+    shows,
+    review,
+    reviewShows,
+    reviewGoes,
+    reviewThreads,
+    reviewing,
+    from,
+  );
+}
+
 /// Where a page in the panel stands (A54): its state, by its address, as
 /// `#d-card`, or empty at its start; how far down it is; and whether its
 /// list shows over it.
@@ -287,7 +404,7 @@ class SidePanel {
     this.decisionsOf,
     this.threadsOf,
     this.threadShows = const ThreadList(),
-    this.reviewing,
+    this.code = const CodeHeld(),
   });
 
   /// The decision it holds, or null while it holds none.
@@ -364,14 +481,37 @@ class SidePanel {
   final ChatId? threadsOf;
   final ThreadShows threadShows;
 
-  /// The opening of a chat's review the server is answering under Pages
-  /// (A132; loading.md): over what Pages held, which shows again should
-  /// the server refuse it, its chat's agent's face in its place once it
-  /// has been on its way a while, until the review opens. Null for none.
-  final ReviewAsked? reviewing;
+  /// What Code holds (A156): a chat's code, a review, and the opening of
+  /// one the server is answering (A132; loading.md), over what Code held,
+  /// which shows again should the server refuse it, its chat's agent's
+  /// face in its place once it has been on its way a while, until the
+  /// review opens.
+  final CodeHeld code;
 
-  /// The chat whose review is on its way, while Pages shows.
-  ChatId? get reviewShown => shows == PanelKind.pages ? reviewing?.chat : null;
+  /// The chat whose review is on its way, while Code shows.
+  ChatId? get reviewShown =>
+      shows == PanelKind.code ? code.reviewing?.chat : null;
+
+  /// The review that shows, while Code does, with none on its way over it.
+  PageId? get reviewPageShown =>
+      shows == PanelKind.code && code.reviewing == null ? code.review : null;
+
+  /// The chat whose code shows, its work or its files, while Code does
+  /// and holds no review, nor one on its way.
+  ChatId? get codeShown =>
+      shows == PanelKind.code && code.review == null && code.reviewing == null
+      ? code.of
+      : null;
+
+  /// The chat whose code's Files show, while Code shows its code ([codeShown])
+  /// on Files.
+  ChatId? get codeFilesShown =>
+      code.shows == CodeShows.files ? codeShown : null;
+
+  /// What shows beside the page or the review that shows: a page's
+  /// [pageShows], a review's under Code ([CodeHeld.reviewShows]; A156).
+  PageShows get shownBesidePage =>
+      reviewPageShown != null ? code.reviewShows : pageShows;
 
   /// The chat a new page is asked for in alone under Pages, with none of
   /// the chat's live pages under it, as Ctrl+T asks for one where the panel
@@ -386,8 +526,7 @@ class SidePanel {
       agentPage != null ||
       webPage != null ||
       newPageOf != null ||
-      pagesOf != null ||
-      reviewing != null;
+      pagesOf != null;
 
   /// Whether Decisions has something: a decision, or a chat's list.
   bool get hasDecisions => decision != null || decisionsOf != null;
@@ -395,41 +534,40 @@ class SidePanel {
   /// Whether Threads has something: a chat's threads.
   bool get hasThreads => threadsOf != null;
 
+  /// Whether Code has something: a chat's code, a review, or one on its
+  /// way.
+  bool get hasCode => code.holds;
+
   /// Whether it is open: it holds a decision, a chat's decisions, a page, a
-  /// web page, a chat's pages or a chat's threads.
-  bool get open => hasDecisions || hasPages || hasThreads;
+  /// web page, a chat's pages, a chat's threads, or what Code holds.
+  bool get open => hasDecisions || hasPages || hasThreads || hasCode;
 
   /// The kind that shows: the one gone to, while it has something, else
-  /// another that has: Pages, Decisions, then Threads.
+  /// another that has: Pages, Decisions, Threads, then Code.
   PanelKind get shows => switch (kind) {
     PanelKind.pages when hasPages => PanelKind.pages,
     PanelKind.decisions when hasDecisions => PanelKind.decisions,
     PanelKind.threads when hasThreads => PanelKind.threads,
+    PanelKind.code when hasCode => PanelKind.code,
     _ when hasPages => PanelKind.pages,
     _ when hasThreads && !hasDecisions => PanelKind.threads,
+    _ when hasCode && !hasDecisions => PanelKind.code,
     _ => PanelKind.decisions,
   };
 
   /// The chat whose threads show, while Threads does.
   ChatId? get threadsShown => shows == PanelKind.threads ? threadsOf : null;
 
-  /// The page that shows, while Pages does, with no review on its way over
-  /// it.
-  PageId? get pageShown =>
-      shows == PanelKind.pages && reviewing == null ? agentPage : null;
+  /// The page that shows, while Pages does.
+  PageId? get pageShown => shows == PanelKind.pages ? agentPage : null;
 
-  /// The web page that shows, while Pages does, with no review on its way
-  /// over it.
-  Uri? get webShown =>
-      shows == PanelKind.pages && reviewing == null ? webPage : null;
+  /// The web page that shows, while Pages does.
+  Uri? get webShown => shows == PanelKind.pages ? webPage : null;
 
   /// The chat whose list of pages shows, while Pages does and it holds no
-  /// page, web page or review on its way.
+  /// page or web page.
   ChatId? get pagesShown =>
-      shows == PanelKind.pages &&
-          agentPage == null &&
-          webPage == null &&
-          reviewing == null
+      shows == PanelKind.pages && agentPage == null && webPage == null
       ? pagesOf
       : null;
 
@@ -464,7 +602,7 @@ class SidePanel {
     decisionsOf: decisionsOf,
     threadsOf: threadsOf,
     threadShows: threadShows,
-    reviewing: reviewing,
+    code: code,
   );
 
   @override
@@ -488,7 +626,7 @@ class SidePanel {
       other.decisionsOf == decisionsOf &&
       other.threadsOf == threadsOf &&
       other.threadShows == threadShows &&
-      other.reviewing == reviewing;
+      other.code == code;
 
   @override
   int get hashCode => Object.hash(
@@ -509,7 +647,7 @@ class SidePanel {
     webFrom,
     decisionsOf,
     threadsOf,
-    Object.hash(threadShows, reviewing),
+    Object.hash(threadShows, code),
   );
 }
 
@@ -601,11 +739,24 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
   /// The reviews on their way, by the panel each was asked in, the chat's
   /// or Code's (A132; SPEC §12.5): one lands only while that panel still
   /// holds it, the newest asked there.
-  late final _reviews = KeyedReads<Object?>((owner) => state[owner]?.reviewing);
+  late final _reviews = KeyedReads<Object?>(
+    (owner) => state[owner]?.code.reviewing,
+  );
 
   @override
   Map<Object?, SidePanel> build() {
     ref.listen(panelOwnerProvider, (left, _) => _leave(left));
+    // A review is never a page (A156): one a panel holds as a page, as
+    // Reopen handed it over or before its row said it's a review, moves to
+    // Code once its row comes, from the server's list or its chat's model.
+    void reviewsToCode() {
+      for (final MapEntry(key: owner, value: panel) in state.entries) {
+        _put(owner, panel);
+      }
+    }
+
+    ref.listen(agentPagesProvider, (_, _) => reviewsToCode());
+    ref.listen(liveChatModelsProvider, (_, _) => reviewsToCode());
     final start = ref.read(startPanelsProvider);
     if (start.isEmpty) return const {};
     // What the window it replaced showed that has gone since goes, as near
@@ -637,7 +788,10 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
         _put(owner, panel);
       }
     });
-    return {...start};
+    return {
+      for (final MapEntry(key: owner, value: panel) in start.entries)
+        owner: _asCode(owner, panel),
+    };
   }
 
   /// Calls [then] with [list]'s first list, once it comes.
@@ -655,14 +809,26 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
     });
   }
 
-  /// Keeps [panel] as [owner]'s; one that holds nothing goes.
-  void _put(Object? owner, SidePanel panel) {
+  /// Keeps [panel] as [owner]'s, a review it holds as a page under Code
+  /// ([_asCode]); one that holds nothing goes.
+  void _put(Object? owner, SidePanel given) {
+    final panel = _asCode(owner, given);
     if (state[owner] == panel) return;
     state = {
       for (final MapEntry(:key, :value) in state.entries)
         if (key != owner) key: value,
       if (panel.open) owner: panel,
     };
+  }
+
+  /// [panel], [owner]'s, with the page it holds under Code once its row
+  /// says it's a review, which is never a page (A156); else as it is.
+  SidePanel _asCode(Object? owner, SidePanel panel) {
+    final page = panel.agentPage;
+    if (page == null) return panel;
+    final row = ref.read(agentPageProvider(page));
+    if (row == null || !row.review) return panel;
+    return panel._reviewToCode(owner, row.chat);
   }
 
   /// Keeps where the page in [owner]'s panel stands as the chat area leaves
@@ -772,7 +938,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       decisionsOf: keepList ? state.decisionsOf : null,
       threadsOf: state.threadsOf,
       threadShows: state.threadShows,
-      reviewing: state.reviewing,
+      code: state.code,
     );
   }
 
@@ -894,6 +1060,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     decisionsOf: state.decisionsOf,
     threadsOf: state.threadsOf,
     threadShows: state.threadShows,
+    code: state.code,
   );
 
   /// Keeps [url] as where the web page it holds is, as its own links took
@@ -944,6 +1111,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
             null => shown.decisionsOf != null,
           },
           PanelKind.threads => shown.threadsOf == chat,
+          PanelKind.code => shown.code.of == chat,
         };
     if (kept) return choose(kind);
     switch (kind) {
@@ -953,7 +1121,127 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         listDecisions(chat);
       case PanelKind.threads:
         listThreads(chat);
+      case PanelKind.code:
+        listCode(chat);
     }
+  }
+
+  /// Shows [chat]'s code under Code, its work or its files as you left
+  /// them, docked beside the chat, in place of the review it held (A156).
+  void listCode(ChatId chat) => _panel = state._showing(
+    kind: PanelKind.code,
+    expanded: false,
+    code: state.code._listing(chat),
+  );
+
+  /// Shows [shows] of the chat's code Code holds: its work or its files.
+  void showCode(CodeShows shows) {
+    if (state.code.of == null) return;
+    _panel = state._showing(code: state.code._with(shows: shows));
+  }
+
+  /// Opens review [review] under Code, what [shows] names beside it, as a
+  /// page's shows beside it, docked beside the chat unless the panel has
+  /// the window already (A156): a review is never a page. In a chat's
+  /// panel, its ‹ goes back to the chat's work; in a project's Code's, to
+  /// Code's Work under it; in another view's, to its own chat's work.
+  void openReview(PageId review, {PageShows shows = const PageList()}) =>
+      _panel = state._showing(
+        kind: PanelKind.code,
+        code: state.code._reviewing(
+          review,
+          of: _codeOf(state, ref.read(agentPageProvider(review))?.chat),
+          shows: shows,
+        ),
+      );
+
+  /// The chat whose work a review in the panel goes back to, as [owner]'s
+  /// panel is, the review's own chat [chat]'s in a view's: none in a
+  /// project's Code's, whose Work stands under it ([pagesBackToView]).
+  ChatId? _codeOf(SidePanel panel, ChatId? chat) {
+    final owner = ref.read(panelOwnerProvider);
+    if (owner is ChatId) return owner;
+    if (pagesBackToView(owner)) return null;
+    return panel.code.of ?? chat;
+  }
+
+  /// Whether page [page] is a review, as the pages' list holds its row.
+  bool _isReview(PageId page) =>
+      ref.read(agentPageProvider(page))?.review ?? false;
+
+  /// Goes back from the review to the chat's work Code holds, its Work
+  /// whichever of its code it last showed, docked or with the window as the
+  /// panel is (review.md, *Round 4*: "‹ goes back to the chat's work");
+  /// whether it had one to go back to. A project's Code's review has none:
+  /// its Code shows its Work under it, as its ‹ says, for the panel to
+  /// close on.
+  bool backToCode() {
+    final chat = state.code.of;
+    if (chat == null) {
+      if (ref.read(panelOwnerProvider) case (
+        final ProjectId project,
+        ProjectPage.code,
+      )) {
+        ref.read(codeShowsProvider(project).notifier).show(CodeShows.work);
+      }
+      return false;
+    }
+    _panel = state._showing(code: state.code._working(chat));
+    return true;
+  }
+
+  /// Gives what Code shows the window in the project's Code (A156; review.md,
+  /// *Round 4*: "Expand gives the review the window in the project's
+  /// Code"): the review, as a row of its work opens it there, its ‹ back
+  /// to Code's Work; else Code's Work or its Files, as the door showed the
+  /// chat's, its Files on the chat's worktree. The chat's door keeps its
+  /// place for when you come back. Whether its chat had a project to go
+  /// to.
+  bool _codeGivenWindow() {
+    final held = state.code;
+    final chat = held.of;
+    final project = chat == null
+        ? null
+        : ref
+              .read(chatsProvider)
+              .value
+              ?.where((each) => each.id == chat)
+              .firstOrNull
+              ?.projectId;
+    if (project == null) return false;
+    final opened = ref
+        .read(railProvider.notifier)
+        .openProjectPage(project, ProjectPage.code);
+    if (!opened) return false;
+    final review = held.review;
+    if (review == null) {
+      if (held.shows == CodeShows.files) _filesGivenWindow(project, chat!);
+      ref.read(codeShowsProvider(project).notifier).show(held.shows);
+      return true;
+    }
+    _panel = SidePanel(
+      expanded: true,
+      kind: PanelKind.code,
+      code: const CodeHeld()._reviewing(
+        review,
+        of: null,
+        shows: held.reviewShows,
+        from: chat,
+      ),
+    );
+    return true;
+  }
+
+  /// The project's Files take what chat [chat]'s Code door's show, as Expand
+  /// gives them the window (A156; shell.md, *Expand the panel*: the same
+  /// content, given the window): the worktree the chat works in, read as
+  /// the door reads it once the worktrees are, its file, its folders and
+  /// its line.
+  void _filesGivenWindow(ProjectId project, ChatId chat) {
+    final FilesOf door = (project: project, chat: chat);
+    ref
+        .read(filesPlaceProvider((project: project, chat: null)).notifier)
+        .take(ref.read(filesPlaceProvider(door)), worksIn: chat);
   }
 
   /// Shows chat [chat]'s threads, as a page's margin (threads.md).
@@ -1060,8 +1348,10 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     final shown = state;
     if (!shown.open) return;
     switch (shown.shows) {
-      case PanelKind.pages when shown.reviewing != null:
+      case PanelKind.code when shown.code.reviewing != null:
         _leaveReview();
+      case PanelKind.code when shown.code.review != null:
+        if (!backToCode()) close();
       case PanelKind.decisions when shown.decision != null:
         if (!backToDecisions()) close();
       case PanelKind.pages
@@ -1093,8 +1383,23 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     if (!shown.open) return;
     switch (shown.shows) {
       // A review on its way docks first, then is left (A132).
-      case PanelKind.pages when shown.reviewing != null:
+      case PanelKind.code when shown.code.reviewing != null:
         collapseOr(_leaveReview);
+      // A review steps up as a page does, then back to the chat's work.
+      case PanelKind.code when shown.code.review != null:
+        switch (pageUpOf(
+          shown.code.reviewShows,
+          threads: shown.code.reviewThreads,
+        )) {
+          case PageUp.toThreads:
+            focusOnPage(const PageList());
+          case PageUp.toPage:
+            closePageThreads();
+          case PageUp.toPages:
+            collapseOr(() {
+              if (!backToCode()) close();
+            });
+        }
       case PanelKind.decisions when shown.decision != null:
         if (shown.page != PanelPage.decision) return back();
         collapseOr(() {
@@ -1135,7 +1440,15 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// Shows what [shows] names beside the page: the page's list, or a note
   /// or a question, which takes the page to its element, docked or with the
   /// window as the panel is, docked in the margin it stands the threads in.
+  /// Beside a review Code shows, the same.
   void showOnPage(PageShows shows) {
+    if (state.reviewPageShown case final review?) {
+      if (shows is PageList) {
+        _panel = state._showing(code: state.code._with(reviewShows: shows));
+        return;
+      }
+      return openReview(review, shows: shows);
+    }
     final page = state.agentPage;
     if (page == null) return;
     if (shows is PageList) {
@@ -1149,6 +1462,10 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// taking it anywhere (L47): a note's card in the margin, focused level
   /// with its element, or none focused.
   void focusOnPage(PageShows shows) {
+    if (state.reviewPageShown != null) {
+      _panel = state._showing(code: state.code._with(reviewShows: shows));
+      return;
+    }
     if (state.agentPage == null) return;
     _panel = state._showing(pageShows: shows);
   }
@@ -1157,6 +1474,11 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// the window, the margin taking its width from the page (L57, A78,
   /// L95), as Threads or a new note does.
   void openPageThreads() {
+    if (state.reviewPageShown != null) {
+      if (state.code.reviewThreads) return;
+      _panel = state._showing(code: state.code._with(reviewThreads: true));
+      return;
+    }
     if (state.agentPage == null || state.pageThreads) return;
     _panel = state._showing(pageThreads: true);
   }
@@ -1164,15 +1486,29 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// Puts the page's threads away, giving the page its width back, as
   /// Threads again or Escape does: nothing on the page stays focused.
   void closePageThreads() {
+    if (state.reviewPageShown != null) {
+      if (!state.code.reviewThreads) return;
+      _panel = state._showing(
+        code: state.code._with(
+          reviewThreads: false,
+          reviewShows: const PageList(),
+        ),
+      );
+      return;
+    }
     if (!state.pageThreads) return;
     _panel = state._showing(pageThreads: false, pageShows: const PageList());
   }
 
+  /// A review opens under Code, never as a page (A156).
   void _openPage(
     PageId page, {
     required PageShows shows,
     required ChatId? pagesOf,
-  }) => _panel = state._opening(page, shows: shows, pagesOf: pagesOf);
+  }) {
+    if (_isReview(page)) return openReview(page, shows: shows);
+    _panel = state._opening(page, shows: shows, pagesOf: pagesOf);
+  }
 
   /// Shows what [kind] holds, while it has something.
   void choose(PanelKind kind) => _panel = state._showing(kind: kind);
@@ -1180,17 +1516,28 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// Closes the panel, docked again for the next one it shows.
   void close() => _panel = const SidePanel();
 
-  /// Holds [chat]'s review under Pages while the server opens it (A132):
-  /// its agent's face where it will stand, given the window when [expand]
-  /// as it will open, over what Pages held ([SidePanel.reviewing]). Gives
-  /// back the opening's read, keyed by the panel it was asked in, which a
-  /// new one supersedes and closing ends: only the latest of a panel's
-  /// lands ([reviewLands]).
+  /// Holds [chat]'s review under Code while the server opens it (A132,
+  /// A156): its agent's face where it will stand, given the window when
+  /// [expand] as it will open, over what Code held ([CodeHeld.reviewing]).
+  /// In a chat's panel, its ‹ will go back to the chat's work. Gives back
+  /// the opening's read, keyed by the panel it was asked in, which a new
+  /// one supersedes and closing ends: only the latest of a panel's lands
+  /// ([reviewLands]).
   KeyedRead<Object?> reviewOnItsWay(ChatId chat, {bool expand = false}) {
+    final held = state.code;
+    final of = _codeOf(state, chat);
     _panel = state._showing(
-      kind: PanelKind.pages,
+      kind: PanelKind.code,
       expanded: expand || state.expanded,
-      reviewing: ReviewAsked(chat),
+      code: CodeHeld(
+        of: of,
+        shows: of == held.of ? held.shows : CodeShows.work,
+        review: of == held.of ? held.review : null,
+        reviewShows: held.reviewShows,
+        reviewGoes: held.reviewGoes,
+        reviewThreads: held.reviewThreads,
+        reviewing: ReviewAsked(chat),
+      ),
     );
     return ref
         .read(sidePanelsProvider.notifier)
@@ -1200,22 +1547,24 @@ class SidePanelNotifier extends Notifier<SidePanel> {
 
   /// Lands [asked], the opening of a review, as the server answers it, in
   /// the panel it was asked in, shown or not, never the one showing: [page],
-  /// the review it opened, in its place, the panel as wide as it is now;
-  /// or, with none, as the server refused it or failed, what Pages held
-  /// showing again, or the panel closing on nothing. False, touching
-  /// nothing, once the opening ended: its panel closed, a page, a web page
-  /// or another review in its place, or a Back that left it.
+  /// the review it opened, under Code in its place, the panel as wide as it
+  /// is now; or, with none, as the server refused it or failed, what Code
+  /// held showing again, or the panel closing on nothing. False, touching
+  /// nothing, once the opening ended: its panel closed, another review in
+  /// its place, or a Back that left it.
   bool reviewLands(KeyedRead<Object?> asked, {PageId? page}) {
     if (!asked.lands) return false;
     asked.end();
     final shown = ref.read(sidePanelsProvider)[asked.key] ?? const SidePanel();
     final landed = switch (page) {
-      final page? => shown._opening(
-        page,
-        shows: const PageList(),
-        pagesOf: null,
+      final page? => shown._showing(
+        code: shown.code._reviewing(
+          page,
+          of: shown.code.of,
+          shows: const PageList(),
+        ),
       ),
-      null => shown._showing(reviewing: null),
+      null => shown._showing(code: shown.code._with(reviewing: null)),
     };
     ref
         .read(sidePanelsProvider.notifier)
@@ -1223,21 +1572,55 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     return true;
   }
 
-  /// Leaves the review on its way, ending its request: what Pages held
+  /// Leaves the review on its way, ending its request: what Code held
   /// under it shows again, or the panel closes on nothing.
   void _leaveReview() {
-    final without = state._showing(reviewing: null);
+    final without = state._showing(code: state.code._with(reviewing: null));
     _panel = without.open ? without : const SidePanel();
   }
 
-  /// Gives the panel the whole window.
+  /// Gives the panel the whole window; a chat's Code gives what it shows
+  /// the window in the project's Code instead ([_codeGivenWindow]).
   void expand() {
     if (!state.open) return;
+    if (state.shows == PanelKind.code &&
+        ref.read(panelOwnerProvider) is ChatId &&
+        _codeGivenWindow()) {
+      return;
+    }
     _panel = state._showing(expanded: true);
   }
 
-  /// Docks the panel beside the chat again.
-  void collapse() => _panel = state._showing(expanded: false);
+  /// Docks the panel beside the chat again. A review a chat's Code door
+  /// gave the window in the project's Code ([CodeHeld.from]) goes back into
+  /// that door, docked beside the chat, as it stands, the project's Code's
+  /// panel closing (A156; review.md, *Round 4*, rule 2: "collapse brings it
+  /// back beside the chat").
+  void collapse() {
+    final held = state.code;
+    if (held.from case final chat? when state.shows == PanelKind.code) {
+      final review = held.review;
+      _panel = const SidePanel();
+      ref.read(openChatIdProvider.notifier).open(chat);
+      if (review == null) return;
+      final Object? owner = chat;
+      final door = ref.read(sidePanelsProvider)[owner] ?? const SidePanel();
+      _panel = door._showing(
+        kind: PanelKind.code,
+        expanded: false,
+        code: CodeHeld(
+          of: chat,
+          shows: door.code.shows,
+          review: review,
+          reviewShows: held.reviewShows,
+          reviewGoes: held.reviewGoes,
+          reviewThreads: held.reviewThreads,
+        ),
+      );
+      return;
+    }
+    _panel = state._showing(expanded: false);
+  }
 
   /// What a ‹ or Escape that would take away what the panel shows does:
   /// expanded, it first brings the panel back to its width, keeping what it
@@ -1287,6 +1670,37 @@ class SidePanelNotifier extends Notifier<SidePanel> {
 /// How a side panel changes, as each panel's own: what it shows next,
 /// what goes from it, and where its page opens.
 extension _Changes on SidePanel {
+  /// It, [owner]'s, its page, a review of [chat]'s, moved to Code with
+  /// what showed beside it: a review is never a page (A156). Its ‹ goes
+  /// back to [owner]'s work in a chat's panel, to Code's Work in a
+  /// project's Code's, else to [chat]'s work.
+  SidePanel _reviewToCode(Object? owner, ChatId chat) => SidePanel(
+    decision: decision,
+    expanded: expanded,
+    thread: thread,
+    seenAtOpen: seenAtOpen,
+    page: page,
+    version: version,
+    kind: kind == PanelKind.pages ? PanelKind.code : kind,
+    pageGoes: pageGoes,
+    pagesOf: pagesOf,
+    decisionsOf: decisionsOf,
+    threadsOf: threadsOf,
+    threadShows: threadShows,
+    code: CodeHeld(
+      of: owner is ChatId
+          ? owner
+          : pagesBackToView(owner)
+          ? null
+          : chat,
+      shows: code.shows,
+      review: agentPage,
+      reviewShows: pageShows,
+      reviewGoes: pageGoes,
+      reviewThreads: pageThreads,
+    ),
+  );
+
   /// It showing [page] under Pages, at what [shows] names, going back to
   /// [pagesOf]'s list, in place of what Pages held, a review on its way
   /// among it.
@@ -1310,6 +1724,7 @@ extension _Changes on SidePanel {
     decisionsOf: decisionsOf,
     threadsOf: threadsOf,
     threadShows: threadShows,
+    code: code,
   );
 
   /// It showing chat [chat]'s threads as [shows] says, the rest as it was.
@@ -1331,7 +1746,7 @@ extension _Changes on SidePanel {
     decisionsOf: decisionsOf,
     threadsOf: chat,
     threadShows: shows,
-    reviewing: reviewing,
+    code: code,
   );
 
   /// It as it shows now, with what's given in its place: a page other than
@@ -1346,7 +1761,7 @@ extension _Changes on SidePanel {
     PageShows? pageShows,
     bool? pageThreads,
     Uri? webPage,
-    Object? reviewing = _kept,
+    CodeHeld? code,
   }) {
     final shown = page ?? this.page;
     return SidePanel(
@@ -1367,14 +1782,9 @@ extension _Changes on SidePanel {
       decisionsOf: decisionsOf,
       threadsOf: threadsOf,
       threadShows: threadShows,
-      reviewing: identical(reviewing, _kept)
-          ? this.reviewing
-          : reviewing as ReviewAsked?,
+      code: code ?? this.code,
     );
   }
-
-  /// What [_showing] keeps as it was.
-  static const _kept = Object();
 
   /// It listing [chat]'s pages under Pages, in place of the page it held,
   /// given the window when [expanded].
@@ -1391,6 +1801,7 @@ extension _Changes on SidePanel {
     decisionsOf: decisionsOf,
     threadsOf: threadsOf,
     threadShows: threadShows,
+    code: code,
   );
 
   /// It listing [chat]'s decisions under Decisions, in place of the
@@ -1407,7 +1818,7 @@ extension _Changes on SidePanel {
     decisionsOf: chat,
     threadsOf: threadsOf,
     threadShows: threadShows,
-    reviewing: reviewing,
+    code: code,
   );
 
   /// It without its page, which has gone, as [owner]'s: the chat's list it
@@ -1418,7 +1829,7 @@ extension _Changes on SidePanel {
     if (pagesBackOf(this, owner) case final chat?) {
       return _listing(chat, expanded: expanded);
     }
-    if (!hasDecisions && !hasThreads) return const SidePanel();
+    if (!hasDecisions && !hasThreads && !hasCode) return const SidePanel();
     return SidePanel(
       decision: decision,
       expanded: expanded,
@@ -1426,10 +1837,16 @@ extension _Changes on SidePanel {
       seenAtOpen: seenAtOpen,
       page: page,
       version: version,
+      kind: hasDecisions
+          ? PanelKind.decisions
+          : hasThreads
+          ? PanelKind.threads
+          : PanelKind.code,
       pageGoes: pageGoes,
       decisionsOf: decisionsOf,
       threadsOf: threadsOf,
       threadShows: threadShows,
+      code: code,
     );
   }
 
@@ -1437,7 +1854,7 @@ extension _Changes on SidePanel {
   /// picked from, in its place, else its page, a web page or the chat's
   /// pages, else nothing.
   SidePanel _withoutDecision() {
-    if (!hasPages && decisionsOf == null && !hasThreads) {
+    if (!hasPages && decisionsOf == null && !hasThreads && !hasCode) {
       return const SidePanel();
     }
     return SidePanel(
@@ -1447,7 +1864,9 @@ extension _Changes on SidePanel {
           ? kind
           : hasPages
           ? PanelKind.pages
-          : PanelKind.threads,
+          : hasThreads
+          ? PanelKind.threads
+          : PanelKind.code,
       pageShows: pageShows,
       pageGoes: pageGoes,
       pageThreads: pageThreads,
@@ -1457,7 +1876,7 @@ extension _Changes on SidePanel {
       decisionsOf: decisionsOf,
       threadsOf: threadsOf,
       threadShows: threadShows,
-      reviewing: reviewing,
+      code: code,
     );
   }
 }

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
-import 'package:ruddr_flutter/src/phone/page_screen.dart';
+import 'package:ruddr_flutter/src/phone/code_screen.dart' show ReviewScreen;
 
 import '../shell/review_folders_test.dart' show inWorkLine;
 import '../support/app.dart' show showChat;
@@ -145,7 +145,7 @@ void main() {
 
           expect(
             (
-              screen: find.byType(PageScreen).evaluate().length,
+              screen: find.byType(ReviewScreen).evaluate().length,
               listed: reviewListed(tester).join(' / '),
             ),
             (
@@ -179,7 +179,7 @@ void main() {
 
           expect(
             (
-              screen: find.byType(PageScreen).evaluate().length,
+              screen: find.byType(ReviewScreen).evaluate().length,
               list: reviewList.evaluate().length,
             ),
             (screen: 1, list: 1),

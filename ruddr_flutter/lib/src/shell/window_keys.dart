@@ -41,10 +41,11 @@ abstract final class Keys {
   /// project whose Overview shows, else the chat.
   static const rename = SingleActivator(LogicalKeyboardKey.f2);
 
-  /// The chat's three doors, in their order.
+  /// The chat's four doors, in their order (A156).
   static SingleActivator get pages => primaryKey(LogicalKeyboardKey.digit1);
   static SingleActivator get decisions => primaryKey(LogicalKeyboardKey.digit2);
   static SingleActivator get threads => primaryKey(LogicalKeyboardKey.digit3);
+  static SingleActivator get code => primaryKey(LogicalKeyboardKey.digit4);
 
   /// A new page, from anywhere in the chat (A109).
   static SingleActivator get newPage => primaryKey(LogicalKeyboardKey.keyT);
@@ -136,6 +137,8 @@ void windowKey(WidgetRef ref, SiteKey key) {
       openDoor(ref, PanelKind.decisions);
     case SiteKey.threads:
       openDoor(ref, PanelKind.threads);
+    case SiteKey.codeDoor:
+      openDoor(ref, PanelKind.code);
     case SiteKey.newPage:
       askNewPageHere(ref);
     case SiteKey.address || SiteKey.close:
@@ -227,6 +230,7 @@ class WindowKeys extends ConsumerWidget {
         Keys.pages: () => windowKey(ref, SiteKey.pages),
         Keys.decisions: () => windowKey(ref, SiteKey.decisions),
         Keys.threads: () => windowKey(ref, SiteKey.threads),
+        Keys.code: () => windowKey(ref, SiteKey.codeDoor),
         Keys.newPage: () => windowKey(ref, SiteKey.newPage),
         Keys.terminal: () => openTerminalHere(ref),
         if (live != null) ...liveBindings(ref, live),

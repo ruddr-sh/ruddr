@@ -18,8 +18,9 @@ import '../support/phone_head_fixtures.dart';
 // then its team's faces and doors in a row under it (phone.md, *A chat's
 // head, in two rows*; L188). It goes back to one line once the name fits
 // there with a little room to spare. Conflict resolution v2 has a team of
-// eight and its three doors; on one line, its name needs the room all three
-// doors leave at their widest counts (A131), which a window 1100 wide gives
+// eight and its three doors; on one line, its name needs the room every
+// kind of door leaves at its widest count, the Code door's too, which it
+// hasn't (A131; A156's answer A: 65 more), which a window 1167 wide gives
 // it.
 
 /// Starts the desktop app in a window [width] wide on [backend], and opens
@@ -147,13 +148,13 @@ void main() {
   );
 
   testWidgets(
-    "Given Conflict resolution v2's head in two rows in a window 1088 wide, just short of one line's room, "
-    'when the window widens to 1104, past the room by less than its margin, '
+    "Given Conflict resolution v2's head in two rows in a window 1153 wide, just short of one line's room, "
+    'when the window widens to 1169, past the room by less than its margin, '
     'then the head keeps its two rows.',
     (tester) async {
-      await openInWindow(tester, teamOfEight(), width: 1088);
+      await openInWindow(tester, teamOfEight(), width: 1153);
 
-      resizeWindow(tester, 1104);
+      resizeWindow(tester, 1169);
       await tester.pump();
       await tester.pump();
 
@@ -162,11 +163,11 @@ void main() {
   );
 
   testWidgets(
-    'Given Conflict resolution v2 with a team of eight and three doors, in a window 1104 wide, '
+    'Given Conflict resolution v2 with a team of eight and three doors, in a window 1169 wide, '
     'when it opens, '
     'then its head keeps one line, and its whole name reads.',
     (tester) async {
-      await openInWindow(tester, teamOfEight(), width: 1104);
+      await openInWindow(tester, teamOfEight(), width: 1169);
 
       expect(
         (
@@ -223,9 +224,9 @@ void main() {
   );
 
   group(
-    'Given the chat renamed Conflict resolutions for offline uploads, 40 characters, with a team of eight and three doors,',
+    'Given the chat renamed Conflict resolutions for offline photo uploads, 46 characters, with a team of eight and three doors,',
     () {
-      const name = 'Conflict resolutions for offline uploads';
+      const name = 'Conflict resolutions for offline photo uploads';
 
       FakeBackend renamed() => teamOfEight()
         ..chats = [
@@ -234,10 +235,10 @@ void main() {
         ];
 
       testWidgets(
-        'when it opens in a window 1150 wide, where one line leaves it more than its first 26 characters but not all 40, '
+        'when it opens in a window 1215 wide, where one line leaves it more than its first 26 characters but not all 46, '
         'then its head keeps one line, its name cut short.',
         (tester) async {
-          await openInWindow(tester, renamed(), width: 1150);
+          await openInWindow(tester, renamed(), width: 1215);
 
           expect(
             (two: twoRows(), cut: headName(tester, name).didExceedMaxLines),

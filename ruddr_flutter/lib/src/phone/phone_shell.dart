@@ -9,7 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
-import '../model/project.dart';
 import '../shell/agent_card.dart';
 import '../shell/bring_in.dart';
 import '../shell/chat_models.dart';
@@ -46,6 +45,7 @@ import 'home.dart';
 import '../shell/web_page_pane.dart' show NewPageAsked, liveNewPageProvider;
 import 'decision_history_screen.dart';
 import 'live_page_screen.dart';
+import 'code_screen.dart';
 import 'page_screen.dart';
 import 'threads_screen.dart';
 import 'phone_page.dart';
@@ -108,6 +108,12 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// the pages from the chat's app bar's Pages.
   static const _pages = ValueKey(PagesScreen);
   static const _page = ValueKey(PageScreen);
+
+  /// A chat's code, a file of its Files over it, and a review over it
+  /// (A156).
+  static const _code = ValueKey(ChatCodeScreen);
+  static const _codeFile = ValueKey((ChatCodeScreen, FilesFileScreen));
+  static const _review = ValueKey(ReviewScreen);
 
   /// A chat's live page on its own screen, over the chat's pages (A93).
   static const _web = ValueKey(LivePageScreen);
@@ -296,16 +302,17 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     };
     final view = ref.watch(openPageProvider);
     // The project whose Code's Files has a file open over its tree.
-    final filed = switch (view) {
+    final FilesOf? filed = switch (view) {
       (final project, ProjectPage.code)
           when ref.watch(codeShowsProvider(project.id)) == CodeShows.files &&
               ref.watch(
-                    filesPlaceProvider(
-                      project.id,
-                    ).select((place) => place.file),
+                    filesPlaceProvider((
+                      project: project.id,
+                      chat: null,
+                    )).select((place) => place.file),
                   ) !=
                   null =>
-        project.id,
+        (project: project.id, chat: null),
       _ => null,
     };
     final bringing = ref.watch(
@@ -314,8 +321,25 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     final panel = ref.watch(sidePanelProvider);
     final page = panel.pageShown;
     final web = panel.webShown;
-    // A review the server is opening stands where it will (A132).
+    // A review, or one the server is opening, where it will stand (A132),
+    // over its chat's code, as Code holds them (A156).
+    final review = panel.reviewPageShown;
     final reviewing = panel.reviewShown;
+    final coded = panel.shows == PanelKind.code ? panel.code.of : null;
+    // The chat's own Files, whose file stands over its Code door's tree as
+    // the project's stands over Code's (A156).
+    final codeFiles = coded == null
+        ? null
+        : ref.watch(_codeFilesProvider(coded));
+    final codeFiled =
+        codeFiles != null &&
+            panel.codeFilesShown == coded &&
+            ref.watch(
+                  filesPlaceProvider(codeFiles).select((place) => place.file),
+                ) !=
+                null
+        ? codeFiles
+        : null;
     final newPage = newPageOn(panel);
     // Over the chat's pages from + in their head, else over the chat.
     final newOverPages = ref.watch(
@@ -354,6 +378,8 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
           panel.pageShown == null &&
           panel.webShown == null &&
           panel.reviewShown == null &&
+          panel.reviewPageShown == null &&
+          panel.codeShown == null &&
           newPageOn(panel) == null;
     }
 
@@ -383,7 +409,9 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
         pages != null ||
         listed != null ||
         page != null ||
+        review != null ||
         reviewing != null ||
+        coded != null ||
         web != null ||
         newPage != null ||
         decision != null;
@@ -542,7 +570,10 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                             child: InputWhileShown(
                               shows: (ref) =>
                                   uncovered(ref) &&
-                                  !_fileOver(ref, project.id) &&
+                                  !_fileOver(ref, (
+                                    project: project.id,
+                                    chat: null,
+                                  )) &&
                                   switch (ref.read(openPageProvider)) {
                                     (final open, final page) =>
                                       open.id == project.id && page == shown,
@@ -566,7 +597,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                             child: InputWhileShown(
                               shows: (ref) =>
                                   uncovered(ref) && _fileOver(ref, filed),
-                              child: FilesFileScreen(project: filed),
+                              child: FilesFileScreen(files: filed),
                             ),
                           ),
                         ),
@@ -623,9 +654,56 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                             ),
                           ),
                         ),
-                      if (page != null || reviewing != null)
+                      if (page != null)
                         PhonePage(
                           key: _page,
+                          duration: Motion.of(context).long,
+                          child: BetweenBars(
+                            // Nothing reaches it once it leaves, with Back,
+                            // or while a question is over it.
+                            child: InputWhileShown(
+                              shows: (ref) =>
+                                  undecided(ref) &&
+                                  ref.read(sidePanelProvider).pageShown == page,
+                              child: PageScreen(page: page),
+                            ),
+                          ),
+                        ),
+                      if (coded != null)
+                        PhonePage(
+                          key: _code,
+                          duration: Motion.of(context).long,
+                          child: BetweenBars(
+                            // Nothing reaches it once it leaves, with Back,
+                            // or while a file or a review is over it.
+                            child: InputWhileShown(
+                              shows: (ref) =>
+                                  undecided(ref) &&
+                                  ref.read(sidePanelProvider).codeShown ==
+                                      coded &&
+                                  (codeFiles == null ||
+                                      !_fileOver(ref, codeFiles)),
+                              child: ChatCodeScreen(chat: coded),
+                            ),
+                          ),
+                        ),
+                      if (codeFiled != null)
+                        PhonePage(
+                          key: _codeFile,
+                          duration: Motion.of(context).long,
+                          child: BetweenBars(
+                            // Nothing reaches it once it leaves, with Back,
+                            // or while a decision is over it.
+                            child: InputWhileShown(
+                              shows: (ref) =>
+                                  undecided(ref) && _fileOver(ref, codeFiled),
+                              child: FilesFileScreen(files: codeFiled),
+                            ),
+                          ),
+                        ),
+                      if (review != null || reviewing != null)
+                        PhonePage(
+                          key: _review,
                           duration: Motion.of(context).long,
                           child: BetweenBars(
                             // Nothing reaches it once it leaves, with Back,
@@ -634,13 +712,15 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                               shows: (ref) {
                                 final shown = ref.read(sidePanelProvider);
                                 return undecided(ref) &&
-                                    shown.pageShown == page &&
+                                    shown.reviewPageShown == review &&
                                     shown.reviewShown == reviewing;
                               },
-                              // A review on its way, until its page takes
-                              // its place, on the same screen.
-                              child: switch ((page, reviewing)) {
-                                (final page?, _) => PageScreen(page: page),
+                              // A review on its way, until it takes its
+                              // place, on the same screen.
+                              child: switch ((review, reviewing)) {
+                                (final review?, _) => ReviewScreen(
+                                  review: review,
+                                ),
                                 (null, final chat?) => ReviewOnItsWayScreen(
                                   chat: chat,
                                 ),
@@ -787,8 +867,13 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
       ref.read(liveNewPageProvider.notifier).close();
       return;
     }
-    if (page.key == _decisions || page.key == _threads) {
+    if (page.key == _decisions || page.key == _threads || page.key == _code) {
       ref.read(sidePanelProvider.notifier).close();
+      return;
+    }
+    // A review goes back to its chat's code, or to what opened it.
+    if (page.key == _review) {
+      ref.read(sidePanelProvider.notifier).leave();
       return;
     }
     if (page.key == _project) {
@@ -797,7 +882,19 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     }
     if (page.key == _file) {
       if (ref.read(openPageProvider) case (final project, _)) {
-        ref.read(filesPlaceProvider(project.id).notifier).closeFile();
+        ref
+            .read(
+              filesPlaceProvider((project: project.id, chat: null)).notifier,
+            )
+            .closeFile();
+      }
+      return;
+    }
+    if (page.key == _codeFile) {
+      if (ref.read(sidePanelProvider).code.of case final chat?) {
+        if (ref.read(_codeFilesProvider(chat)) case final files?) {
+          ref.read(filesPlaceProvider(files).notifier).closeFile();
+        }
       }
       return;
     }
@@ -833,11 +930,31 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   }
 }
 
-/// Whether project [project]'s Code shows a file of its Files over its
-/// tree (A118), as read when asked.
-bool _fileOver(WidgetRef ref, ProjectId project) =>
-    ref.read(codeShowsProvider(project)) == CodeShows.files &&
-    ref.read(filesPlaceProvider(project)).file != null;
+/// Whether [files] show a file over their tree (A118), as read when
+/// asked: the project's Code's while it shows its Files, or a chat's Code
+/// door's while it does (A156).
+bool _fileOver(WidgetRef ref, FilesOf files) =>
+    switch (files) {
+      (:final project, chat: null) =>
+        ref.read(codeShowsProvider(project)) == CodeShows.files,
+      (project: _, :final chat?) =>
+        ref.read(sidePanelProvider).codeFilesShown == chat,
+    } &&
+    ref.read(filesPlaceProvider(files)).file != null;
+
+/// Chat [ChatId]'s own Files, in its project, for its Code door (A156);
+/// null for a chat of no project's.
+final _codeFilesProvider = Provider.autoDispose.family<FilesOf?, ChatId>(
+  (ref, chat) => switch (ref.watch(
+    chatsProvider.select(
+      (chats) =>
+          chats.value?.where((each) => each.id == chat).firstOrNull?.projectId,
+    ),
+  )) {
+    final project? => (project: project, chat: chat),
+    null => null,
+  },
+);
 
 /// Whether the page or live page in [panel] stands over a project's Pages,
 /// [owner], as picked from them, or over its Code, as a row of its work

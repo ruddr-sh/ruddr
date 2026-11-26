@@ -53,6 +53,7 @@ import 'vs_code.dart';
 import 'page_pane.dart' show marginHead;
 import 'path_tree.dart';
 import 'project_work.dart';
+import 'decisions_state.dart' show sidePanelProvider;
 import 'rail_state.dart';
 import 'read_selection.dart';
 import 'review_code.dart';
@@ -77,21 +78,80 @@ class ProjectCode extends ConsumerWidget {
   final Project project;
 
   @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      _codeView(project, ref.watch(codeShowsProvider(project.id)));
+}
+
+/// [project]'s Code as [shows] says, narrowed to [chat]'s work when
+/// given: its Work, or its Files, fading in as another view does
+/// (motion.md, *Another view fades in*): Files, forward, from below, and
+/// Work, back, from above; the one it leaves only fades.
+Widget _codeView(Project project, CodeShows shows, {ChatId? chat}) => ViewSwap(
+  rise: shows == CodeShows.files ? viewRise : -viewRise,
+  child: switch (shows) {
+    CodeShows.work => ProjectWork(
+      key: const ValueKey(CodeShows.work),
+      project: project,
+      chat: chat,
+    ),
+    CodeShows.files => ProjectFiles(
+      key: const ValueKey(CodeShows.files),
+      project: project,
+      chat: chat,
+    ),
+  },
+);
+
+/// A chat's code in its Code door (A156; review.md, *Round 4*, Where a
+/// review opens): Code's switch over what it shows, [shows], as the
+/// door keeps it: the chat's work, as Code's Work lists it for the chat,
+/// a row opening its review in the door; or its worktree's files, as
+/// Code's Files reads them, its own ([FilesOf]): the worktree the chat
+/// works in, its file and folders where the door left them, the
+/// project's Files untouched.
+class ChatCode extends ConsumerWidget {
+  const ChatCode({super.key, required this.chat, required this.shows});
+
+  final ChatId chat;
+  final CodeShows shows;
+
+  @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final shows = ref.watch(codeShowsProvider(project.id));
-    final view = switch (shows) {
-      CodeShows.work => ProjectWork(
-        key: const ValueKey(CodeShows.work),
-        project: project,
+    final id = ref.watch(
+      chatsProvider.select(
+        (chats) => chats.value
+            ?.where((each) => each.id == chat)
+            .firstOrNull
+            ?.projectId,
       ),
-      CodeShows.files => ProjectFiles(
-        key: const ValueKey(CodeShows.files),
-        project: project,
-      ),
-    };
-    return ViewSwap(
-      rise: shows == CodeShows.files ? viewRise : -viewRise,
-      child: view,
+    );
+    final project = id == null
+        ? null
+        : ref.watch(
+            projectsProvider.select(
+              (projects) =>
+                  projects.value?.where((each) => each.id == id).firstOrNull,
+            ),
+          );
+    if (project == null) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Tabs<CodeShows>(
+              values: CodeShows.values,
+              chosen: shows,
+              labelOf: (shows) => shows.label,
+              onChosen: ref.read(sidePanelProvider.notifier).showCode,
+              compact: true,
+            ),
+          ),
+        ),
+        Expanded(child: _codeView(project, shows, chat: chat)),
+      ],
     );
   }
 }
@@ -106,6 +166,7 @@ class FilesHeadActions extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final FilesOf files = (project: project, chat: null);
     // They fade with Files' view.
     return AnimatedSwitcher(
       duration: Motion.of(context).medium,
@@ -118,10 +179,10 @@ class FilesHeadActions extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               spacing: 8,
               children: [
-                WorktreePicker(project: project),
-                if (ref.watch(filesPlaceProvider(project)).file != null)
+                WorktreePicker(files: files),
+                if (ref.watch(filesPlaceProvider(files)).file != null)
                   const CodeWrapButton(),
-                OpenInVsCode(project: project),
+                OpenInVsCode(files: files),
               ],
             ),
     );
@@ -140,16 +201,17 @@ String worktreeLabel(FilesWorktree worktree) =>
 /// more, until a click opens them. A pick reads that worktree, its tree
 /// closed and no file open.
 class WorktreePicker extends HookConsumerWidget {
-  const WorktreePicker({super.key, required this.project});
+  const WorktreePicker({super.key, required this.files});
 
-  final ProjectId project;
+  /// Whose Files it picks for.
+  final FilesOf files;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final worktrees =
-        ref.watch(filesWorktreesProvider(project)).value ??
+        ref.watch(filesWorktreesProvider(files.project)).value ??
         const <FilesWorktree>[];
-    final shown = ref.watch(filesWorktreeProvider(project));
+    final shown = ref.watch(filesWorktreeProvider(files));
     if (shown == null) return const SizedBox.shrink();
     final large = FormFactor.of(context) == FormFactor.phone;
     return Semantics(
@@ -161,12 +223,12 @@ class WorktreePicker extends HookConsumerWidget {
           large: large,
         ),
         panel: (context, close) => _WorktreeMenu(
-          project: project,
+          project: files.project,
           worktrees: worktrees,
           shown: shown,
           onPick: (worktree) {
             close();
-            ref.read(filesPlaceProvider(project).notifier).pick(worktree.path);
+            ref.read(filesPlaceProvider(files).notifier).pick(worktree.path);
           },
         ),
       ),
@@ -325,21 +387,22 @@ Uri vsCodeLinkOf(FilesFile file, int line) =>
 /// Open in VS Code (`.ib2`), with its tip: the file open, at the line in
 /// front of you, the first while none is; nothing while no file is open.
 class OpenInVsCode extends ConsumerWidget {
-  const OpenInVsCode({super.key, required this.project});
+  const OpenInVsCode({super.key, required this.files});
 
-  final ProjectId project;
+  /// Whose Files' file it opens.
+  final FilesOf files;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final worktree = ref.watch(filesWorktreeProvider(project));
-    final place = ref.watch(filesPlaceProvider(project));
+    final worktree = ref.watch(filesWorktreeProvider(files));
+    final place = ref.watch(filesPlaceProvider(files));
     final path = place.file;
     final file = worktree == null || path == null
         ? null
         : ref
               .watch(
                 filesShownProvider((
-                  project: project,
+                  project: files.project,
                   worktree: worktree.path,
                   path: path,
                 )),
@@ -355,17 +418,23 @@ class OpenInVsCode extends ConsumerWidget {
 /// Code's Files (`.rv3`): given the window, the tree's column with Find
 /// first at the left, then the file open, its margin of threads beside it;
 /// on the phone, Code's switch, the picker and Find over the tree, a file
-/// opening on its own screen ([FilesFileScreen]).
+/// opening on its own screen ([FilesFileScreen]). In [chat]'s Code door,
+/// the chat's own Files ([FilesOf]), on the worktree it works in, with
+/// neither the switch, the door's above it, nor the picker (A156).
 class ProjectFiles extends ConsumerWidget {
-  const ProjectFiles({super.key, required this.project});
+  const ProjectFiles({super.key, required this.project, this.chat});
 
   final Project project;
+  final ChatId? chat;
+
+  /// Whose Files it shows.
+  FilesOf get files => (project: project.id, chat: chat);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final phone = FormFactor.of(context) == FormFactor.phone;
     final worktrees = ref.watch(filesWorktreesProvider(project.id));
-    final worktree = ref.watch(filesWorktreeProvider(project.id));
+    final worktree = ref.watch(filesWorktreeProvider(files));
     // Until its worktrees are in, Ruddr's face in its middle once they've
     // been on their way a while, Code's switch over it on the phone; what
     // they open fades in as it goes (loading.md).
@@ -377,23 +446,25 @@ class ProjectFiles extends ConsumerWidget {
             again: () => ref.invalidate(filesWorktreesProvider(project.id)),
           )
         : null;
-    final switchRow = Padding(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-      child: Row(
-        spacing: 10,
-        children: [
-          CodeSwitch(project: project.id),
-          Flexible(child: WorktreePicker(project: project.id)),
-        ],
-      ),
-    );
+    final switchRow = chat != null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+            child: Row(
+              spacing: 10,
+              children: [
+                CodeSwitch(project: project.id),
+                Flexible(child: WorktreePicker(files: files)),
+              ],
+            ),
+          );
     return WaitsFor(
       wait: wait,
       frame: phone
           ? (face) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                switchRow,
+                ?switchRow,
                 Expanded(child: face),
               ],
             )
@@ -406,13 +477,13 @@ class ProjectFiles extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     FilesWorktree? worktree,
-    Widget switchRow,
+    Widget? switchRow,
   ) {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final column = worktree == null
         ? const SizedBox.shrink()
-        : _FilesColumn(project: project.id, worktree: worktree);
+        : _FilesColumn(files: files, worktree: worktree);
     if (phone) {
       return Semantics(
         container: true,
@@ -420,14 +491,14 @@ class ProjectFiles extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            switchRow,
+            ?switchRow,
             Expanded(child: column),
           ],
         ),
       );
     }
     final path = ref.watch(
-      filesPlaceProvider(project.id).select((place) => place.file),
+      filesPlaceProvider(files).select((place) => place.file),
     );
     return Semantics(
       container: true,
@@ -453,7 +524,7 @@ class ProjectFiles extends ConsumerWidget {
             child: switch ((worktree, path)) {
               (final worktree?, final path?) => FilesCode(
                 key: ValueKey((worktree.path, path)),
-                project: project.id,
+                files: files,
                 worktree: worktree,
                 path: path,
               ),
@@ -493,14 +564,14 @@ const filesFindPause = Duration(milliseconds: 250);
 /// The tree's column (`.rv3 .ct`): Find, "Find a file, or words in all",
 /// then the tree of [worktree], or what Find found while it looks.
 class _FilesColumn extends HookConsumerWidget {
-  const _FilesColumn({required this.project, required this.worktree});
+  const _FilesColumn({required this.files, required this.worktree});
 
-  final ProjectId project;
+  final FilesOf files;
   final FilesWorktree worktree;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final find = ref.watch(filesFindProvider(project));
+    final find = ref.watch(filesFindProvider(files));
     final words = useSettled(find).trim();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -511,13 +582,13 @@ class _FilesColumn extends HookConsumerWidget {
             hint: 'Find a file, or words in all',
             text: find,
             maxWidth: double.infinity,
-            onChanged: ref.read(filesFindProvider(project).notifier).look,
+            onChanged: ref.read(filesFindProvider(files).notifier).look,
           ),
         ),
         Expanded(
           child: words.isEmpty
-              ? FilesTreeList(project: project, worktree: worktree)
-              : _FoundList(project: project, worktree: worktree, words: words),
+              ? FilesTreeList(files: files, worktree: worktree)
+              : _FoundList(files: files, worktree: worktree, words: words),
         ),
       ],
     );
@@ -622,19 +693,18 @@ class FilesRow extends StatelessWidget {
 /// n41); a click on a file opens it, its row chosen; a file with an open
 /// thread on its lines has a dot.
 class FilesTreeList extends ConsumerWidget {
-  const FilesTreeList({
-    super.key,
-    required this.project,
-    required this.worktree,
-  });
+  const FilesTreeList({super.key, required this.files, required this.worktree});
 
-  final ProjectId project;
+  /// Whose Files it lists.
+  final FilesOf files;
   final FilesWorktree worktree;
+
+  ProjectId get project => files.project;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final place = ref.watch(filesPlaceProvider(project));
-    final places = ref.read(filesPlaceProvider(project).notifier);
+    final place = ref.watch(filesPlaceProvider(files));
+    final places = ref.read(filesPlaceProvider(files).notifier);
     final noted = {
       for (final thread
           in ref
@@ -712,14 +782,16 @@ class FilesTreeList extends ConsumerWidget {
 /// line opens its file there.
 class _FoundList extends ConsumerWidget {
   const _FoundList({
-    required this.project,
+    required this.files,
     required this.worktree,
     required this.words,
   });
 
-  final ProjectId project;
+  final FilesOf files;
   final FilesWorktree worktree;
   final String words;
+
+  ProjectId get project => files.project;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -740,9 +812,9 @@ class _FoundList extends ConsumerWidget {
         builder: (_) => const SizedBox(),
       );
     }
-    final places = ref.read(filesPlaceProvider(project).notifier);
+    final places = ref.read(filesPlaceProvider(files).notifier);
     final file = ref.watch(
-      filesPlaceProvider(project).select((place) => place.file),
+      filesPlaceProvider(files).select((place) => place.file),
     );
     final more = Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
@@ -933,14 +1005,17 @@ String languageLabel(String language) => switch (language) {
 class FilesCode extends ConsumerStatefulWidget {
   const FilesCode({
     super.key,
-    required this.project,
+    required this.files,
     required this.worktree,
     required this.path,
   });
 
-  final ProjectId project;
+  /// Whose Files it reads the file of.
+  final FilesOf files;
   final FilesWorktree worktree;
   final String path;
+
+  ProjectId get project => files.project;
 
   @override
   ConsumerState<FilesCode> createState() => _FilesCodeState();
@@ -1049,7 +1124,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   void initState() {
     super.initState();
     _leaveEscapes;
-    _wentFor = ref.read(filesPlaceProvider(widget.project)).goes - 1;
+    _wentFor = ref.read(filesPlaceProvider(widget.files)).goes - 1;
     _scroll.addListener(_colourInView);
     _cursor.addListener(_cursorMoved);
   }
@@ -1177,7 +1252,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   void _goToWhere(CodeWhere where) {
     _codeFocus.requestFocus();
     ref
-        .read(filesPlaceProvider(widget.project).notifier)
+        .read(filesPlaceProvider(widget.files).notifier)
         .openFile(widget.path, line: where.line);
     final row = _layout.rows
         .whereType<CodeLine>()
@@ -1265,21 +1340,26 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       _closeComposer();
       return true;
     }
-    final places = ref.read(filesPlaceProvider(widget.project).notifier);
-    if (ref.read(filesPlaceProvider(widget.project)).focused != null) {
+    final places = ref.read(filesPlaceProvider(widget.files).notifier);
+    if (ref.read(filesPlaceProvider(widget.files)).focused != null) {
       places.focus(null);
       return true;
     }
     return false;
   }
 
-  /// Whether the window shows this project's Files.
-  bool _shows() =>
+  /// Whether the window shows these Files: the project's Code's, or the
+  /// chat's Code door's.
+  bool _shows() => switch (widget.files) {
+    (:final project, chat: null) =>
       switch (ref.read(openPageProvider)) {
-        (final project, ProjectPage.code) => project.id == widget.project,
-        _ => false,
-      } &&
-      ref.read(codeShowsProvider(widget.project)) == CodeShows.files;
+            (final open, ProjectPage.code) => open.id == project,
+            _ => false,
+          } &&
+          ref.read(codeShowsProvider(project)) == CodeShows.files,
+    (project: _, :final chat?) =>
+      ref.read(sidePanelProvider).codeFilesShown == chat,
+  };
 
   /// Opens the definition of [name], on [row]'s line, in a peek under it
   /// (A102): at once when Ctrl+hover read it ahead (A129).
@@ -1439,7 +1519,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   void _openFileAt(ReviewDefinition place) {
     closePeek();
     ref
-        .read(filesPlaceProvider(widget.project).notifier)
+        .read(filesPlaceProvider(widget.files).notifier)
         .openFile(place.path, line: place.line);
   }
 
@@ -1465,7 +1545,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       _new = lines;
       _composing = true;
     });
-    ref.read(filesPlaceProvider(widget.project).notifier).at(lines.first);
+    ref.read(filesPlaceProvider(widget.files).notifier).at(lines.first);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _composing) _noteFocus.requestFocus();
     });
@@ -1482,7 +1562,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   void _sent(ChatThread thread) {
     if (!mounted) return;
     setState(() => _composing = false);
-    ref.read(filesPlaceProvider(widget.project).notifier).focus(thread.id);
+    ref.read(filesPlaceProvider(widget.files).notifier).focus(thread.id);
   }
 
   /// Takes the code to [line], in sight with some room above it.
@@ -1521,10 +1601,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     // to a line, not a folder of the tree or the line in front of you.
     final (focused: placeFocused, goes: goes) = ref.watch(
       filesPlaceProvider(
-        widget.project,
+        widget.files,
       ).select((place) => (focused: place.focused, goes: place.goes)),
     );
-    final places = ref.read(filesPlaceProvider(widget.project).notifier);
+    final places = ref.read(filesPlaceProvider(widget.files).notifier);
     final shows = _marginShowsWith(notes);
     _moveMargin(shows);
     final read = file.value;
@@ -1542,7 +1622,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     // A found line's go takes the code there, once its lines are here.
     if (read != null && goes != _wentFor) {
       _wentFor = goes;
-      if (ref.read(filesPlaceProvider(widget.project)).line case final line?) {
+      if (ref.read(filesPlaceProvider(widget.files)).line case final line?) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _goToLine(line);
         });
@@ -1779,7 +1859,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
                   bottom: 0,
                   width: marginAtRest,
                   child: _FilesMargin(
-                    project: widget.project,
+                    files: widget.files,
                     worktree: widget.worktree,
                     path: widget.path,
                     notes: notes,
@@ -1843,7 +1923,7 @@ typedef FilesComposer = ({
 /// note's card level with its lines while it's written ([FileNoteCard]).
 class _FilesMargin extends ConsumerWidget {
   const _FilesMargin({
-    required this.project,
+    required this.files,
     required this.worktree,
     required this.path,
     required this.notes,
@@ -1857,10 +1937,12 @@ class _FilesMargin extends ConsumerWidget {
     required this.onClose,
   });
 
-  final ProjectId project;
+  final FilesOf files;
   final FilesWorktree worktree;
   final String path;
   final List<ChatThread> notes;
+
+  ProjectId get project => files.project;
   final ChatThreadId? focused;
   final ValueNotifier<Map<String, Rect>> rects;
   final ValueNotifier<String?> rested;
@@ -1875,7 +1957,7 @@ class _FilesMargin extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final places = ref.read(filesPlaceProvider(project).notifier);
+    final places = ref.read(filesPlaceProvider(files).notifier);
     double scrolled() => scroll.hasClients ? scroll.offset : 0;
     Rect? elementOf(String key) {
       final thread = notes

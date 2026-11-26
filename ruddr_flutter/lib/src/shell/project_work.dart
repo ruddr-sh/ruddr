@@ -209,10 +209,14 @@ Chat? _chatOf(AsyncValue<List<Chat>> chats, ChatId id) =>
 /// reading not ended (S159), Ruddr's face stands in its middle once it has
 /// been on its way a while, Find coming with the rows, which fade in as it
 /// goes; one that failed says why, and reads again on a click (loading.md).
+/// Narrowed to [chat], it is that chat's work in its Code door (A156): its
+/// rows alone, with no Find over so few, nor the switch, which the door
+/// has, a row opening its review in the door.
 class ProjectWork extends HookConsumerWidget {
-  const ProjectWork({super.key, required this.project});
+  const ProjectWork({super.key, required this.project, this.chat});
 
   final Project project;
+  final ChatId? chat;
 
   /// How wide its rows keep, given the window (`.wl > *`).
   static const reading = 900.0;
@@ -222,7 +226,11 @@ class ProjectWork extends HookConsumerWidget {
     final phone = FormFactor.of(context) == FormFactor.phone;
     final read = ref.watch(projectWorkProvider(project.id));
     final work = read.value;
-    final rows = work?.rows ?? const <WorkRow>[];
+    final chat = this.chat;
+    final rows = [
+      for (final row in work?.rows ?? const <WorkRow>[])
+        if (chat == null || row.chat == chat) row,
+    ];
     // Nothing yet, and its reading not ended (S159): no empty list before
     // the server knows, but page 26's face in its place.
     final wait = rows.isNotEmpty || work?.read == true
@@ -233,7 +241,7 @@ class ProjectWork extends HookConsumerWidget {
             failed: "Couldn't read ${project.name}'s work",
             again: () => ref.invalidate(projectWorkProvider(project.id)),
           );
-    final find = ref.watch(workFindProvider(project.id));
+    final find = chat == null ? ref.watch(workFindProvider(project.id)) : '';
     final finding = find.trim().isNotEmpty;
     final groups = workByGroup(rows, workNames(ref, rows), find: find);
     final reviewedOpen = useState(false);
@@ -288,11 +296,12 @@ class ProjectWork extends HookConsumerWidget {
               constraints: const BoxConstraints(maxWidth: reading),
               child: GlideColumn(
                 children: [
-                  if (phone) codeSwitch,
-                  KeyedSubtree(
-                    key: const ValueKey('find'),
-                    child: WorkFind(project: project.id),
-                  ),
+                  if (phone && chat == null) codeSwitch,
+                  if (chat == null)
+                    KeyedSubtree(
+                      key: const ValueKey('find'),
+                      child: WorkFind(project: project.id),
+                    ),
                   for (final group in ReviewGroup.values)
                     if (groups[group] case final shown?
                         when shown.isNotEmpty) ...[
@@ -322,7 +331,11 @@ class ProjectWork extends HookConsumerWidget {
                             now: now,
                             onTap: () => ref
                                 .read(chatActionsProvider)
-                                .reviewWork(row.chat, page: row.page),
+                                .reviewWork(
+                                  row.chat,
+                                  page: row.page,
+                                  expand: chat == null,
+                                ),
                           ),
                     ],
                 ],

@@ -31,16 +31,20 @@ import '../shell/review_code.dart';
 /// definitions and an edit stay on the desk. Back steps down the sheet
 /// first, then leaves for the tree.
 class FilesFileScreen extends HookConsumerWidget {
-  const FilesFileScreen({super.key, required this.project});
+  const FilesFileScreen({super.key, required this.files});
 
-  final ProjectId project;
+  /// Whose Files' file it reads: the project's Code's, or a chat's Code
+  /// door's (A156).
+  final FilesOf files;
+
+  ProjectId get project => files.project;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final worktree = ref.watch(filesWorktreeProvider(project));
-    final place = ref.watch(filesPlaceProvider(project));
-    final places = ref.read(filesPlaceProvider(project).notifier);
+    final worktree = ref.watch(filesWorktreeProvider(files));
+    final place = ref.watch(filesPlaceProvider(files));
+    final places = ref.read(filesPlaceProvider(files).notifier);
     final scroll = useScrollController();
     // What scrolls its lines sideways while they don't wrap.
     final across = useScrollController();

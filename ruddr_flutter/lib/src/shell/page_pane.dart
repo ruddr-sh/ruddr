@@ -90,6 +90,7 @@ import 'window_frame.dart';
 import '../widgets/unselected.dart';
 import 'read_selection.dart';
 import '../widgets/primary_key.dart';
+import '../widgets/tip.dart' show Tip;
 
 part 'page_bar.dart';
 part 'page_threads.dart';

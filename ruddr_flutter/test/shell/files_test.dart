@@ -385,9 +385,11 @@ void main() {
 
         expect(
           (
-            open: containerOf(
-              tester,
-            ).read(filesPlaceProvider(Projects.herdr.id)).file,
+            open: containerOf(tester)
+                .read(
+                  filesPlaceProvider((project: Projects.herdr.id, chat: null)),
+                )
+                .file,
             tip: find
                 .byTooltip('Open in VS Code, at line 10')
                 .evaluate()
@@ -1003,7 +1005,12 @@ void main() {
         (tester) async {
           await showHerdrFiles(tester, backend);
           containerOf(tester)
-              .read(filesPlaceProvider(Projects.herdr.id).notifier)
+              .read(
+                filesPlaceProvider((
+                  project: Projects.herdr.id,
+                  chat: null,
+                )).notifier,
+              )
               .pick(CodeFiles.review);
           await letPageSettle(tester);
           await openFileInFiles(tester, CodeFiles.socketPath);

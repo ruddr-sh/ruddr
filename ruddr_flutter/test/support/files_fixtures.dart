@@ -330,9 +330,11 @@ List<String> filesDefinitionLines(WidgetTester tester) => [
 /// Opens the file at [path] in herdr's Files, as its row in the tree does,
 /// and waits out what that moves.
 Future<void> openFileInFiles(WidgetTester tester, String path) async {
-  containerOf(
-    tester,
-  ).read(filesPlaceProvider(Projects.herdr.id).notifier).openFile(path);
+  containerOf(tester)
+      .read(
+        filesPlaceProvider((project: Projects.herdr.id, chat: null)).notifier,
+      )
+      .openFile(path);
   await letPageSettle(tester);
 }
 

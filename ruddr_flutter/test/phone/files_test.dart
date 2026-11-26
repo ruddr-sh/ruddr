@@ -295,7 +295,12 @@ void main() {
           final line = inFileScreen(lineTextReading(longLine(1)));
 
           containerOf(tester)
-              .read(filesPlaceProvider(Projects.herdr.id).notifier)
+              .read(
+                filesPlaceProvider((
+                  project: Projects.herdr.id,
+                  chat: null,
+                )).notifier,
+              )
               .openFile(longPath);
           for (var frame = 0; frame < 60; frame++) {
             if (line.evaluate().isNotEmpty) break;

@@ -38,6 +38,7 @@ import 'news.dart';
 import 'page_pane.dart';
 import 'page_views.dart';
 import 'pages_state.dart';
+import 'files_view.dart' show ChatCode;
 import 'review_pane.dart';
 import 'project_decisions.dart';
 import 'rail.dart';
@@ -1464,7 +1465,10 @@ class SidePanelView extends HookConsumerWidget {
                     _KindShows(
                       key: const ValueKey(PanelKind.pages),
                       on: kind == PanelKind.pages,
-                      fadesIn: shown.hasDecisions || shown.hasThreads,
+                      fadesIn:
+                          shown.hasDecisions ||
+                          shown.hasThreads ||
+                          shown.hasCode,
                       child: _PagesShows(
                         shown: shown,
                         active: !leaving && kind == PanelKind.pages,
@@ -1476,7 +1480,8 @@ class SidePanelView extends HookConsumerWidget {
                     _KindShows(
                       key: const ValueKey(PanelKind.decisions),
                       on: kind == PanelKind.decisions,
-                      fadesIn: shown.hasPages || shown.hasThreads,
+                      fadesIn:
+                          shown.hasPages || shown.hasThreads || shown.hasCode,
                       child: _DecisionsShows(
                         shown: shown,
                         showing: !leaving && kind == PanelKind.decisions,
@@ -1486,8 +1491,23 @@ class SidePanelView extends HookConsumerWidget {
                     _KindShows(
                       key: const ValueKey(PanelKind.threads),
                       on: kind == PanelKind.threads,
-                      fadesIn: shown.hasPages || shown.hasDecisions,
+                      fadesIn:
+                          shown.hasPages || shown.hasDecisions || shown.hasCode,
                       child: ChatThreads(chat: chat),
+                    ),
+                  if (shown.hasCode)
+                    _KindShows(
+                      key: const ValueKey(PanelKind.code),
+                      on: kind == PanelKind.code,
+                      fadesIn:
+                          shown.hasPages ||
+                          shown.hasDecisions ||
+                          shown.hasThreads,
+                      child: _CodeShows(
+                        shown: shown,
+                        active: !leaving && kind == PanelKind.code,
+                        owner: owner,
+                      ),
                     ),
                 ],
               ),
@@ -1597,22 +1617,6 @@ class _PagesShows extends ConsumerWidget {
       layoutBuilder: (current, previous) =>
           Stack(fit: StackFit.expand, children: [...previous, ?current]),
       child: switch ((agentPage, pagesOf)) {
-        // A review the server is opening: its agent's face where it will
-        // stand, once it has been on its way a while (A132; loading.md).
-        _ when shown.reviewShown != null => KeyedSubtree(
-          key: const ValueKey(#reviewing),
-          child: WaitsFor(
-            wait: const ViewReading('Reading the review'),
-            chat: ref.watch(
-              chatsProvider.select(
-                (chats) => chats.value
-                    ?.where((each) => each.id == shown.reviewShown)
-                    .firstOrNull,
-              ),
-            ),
-            builder: (_) => const SizedBox(),
-          ),
-        ),
         // A new page asked for alone stands where its page will, which
         // takes its place under its options as it opens (live.md, *A new
         // page*).
@@ -1624,25 +1628,6 @@ class _PagesShows extends ConsumerWidget {
             alone: webPage == null,
           ),
         ),
-        // A review is a page of its own kind, its code drawn natively
-        // (A101).
-        (final page?, _)
-            when ref.watch(
-              agentPageProvider(page).select((row) => row?.review ?? false),
-            ) =>
-          KeyedSubtree(
-            key: const ValueKey(ReviewPane),
-            child: ReviewPane(
-              key: ValueKey(page),
-              page: page,
-              expanded: shown.expanded,
-              threads: shown.pageThreads,
-              shows: shown.pageShows,
-              goes: shown.pageGoes,
-              active: active,
-              onBack: pagesBack ? () => panel.collapseOr(panel.leave) : null,
-            ),
-          ),
         (final page?, _) => KeyedSubtree(
           key: const ValueKey(PagePane),
           child: PagePane(
@@ -1666,6 +1651,83 @@ class _PagesShows extends ConsumerWidget {
           wide: shown.expanded,
         ),
         (null, null) => const SizedBox.shrink(),
+      },
+    );
+  }
+}
+
+/// What Code shows (A156; review.md, *Round 4*, Where a review opens): a
+/// review the server is opening, its agent's face where it will stand,
+/// once it has been on its way a while (A132; loading.md); a review, its
+/// code drawn natively (A101), never a page, its ‹ back to the chat's
+/// work, or to Code's Work under a project's Code's panel; or the chat's
+/// code, its work or its files ([ChatCode]); each cross-fading in as the
+/// other goes (motion.md, *Side panel*), as Pages' list and its page do.
+class _CodeShows extends ConsumerWidget {
+  const _CodeShows({
+    required this.shown,
+    required this.active,
+    required this.owner,
+  });
+
+  final SidePanel shown;
+
+  /// Whether it shows, in a panel that isn't on its way out.
+  final bool active;
+
+  /// What its panel belongs to, a project's Code's review going back to
+  /// Code's Work under it.
+  final Object? owner;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final motion = Motion.of(context);
+    final code = shown.code;
+    final panel = ref.read(sidePanelProvider.notifier);
+    final reviewing = code.reviewing?.chat;
+    final back = code.of != null || pagesBackToView(owner);
+    return AnimatedSwitcher(
+      duration: motion.medium,
+      switchInCurve: Motion.curve,
+      switchOutCurve: Motion.reverseCurve,
+      layoutBuilder: (current, previous) =>
+          Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      child: switch ((reviewing, code.review, code.of)) {
+        (final chat?, _, _) => KeyedSubtree(
+          key: const ValueKey(#reviewing),
+          child: WaitsFor(
+            wait: const ViewReading('Reading the review'),
+            chat: ref.watch(
+              chatsProvider.select(
+                (chats) =>
+                    chats.value?.where((each) => each.id == chat).firstOrNull,
+              ),
+            ),
+            builder: (_) => const SizedBox(),
+          ),
+        ),
+        (null, final review?, _) => KeyedSubtree(
+          key: const ValueKey(ReviewPane),
+          child: ReviewPane(
+            key: ValueKey(review),
+            page: review,
+            expanded: shown.expanded,
+            threads: code.reviewThreads,
+            shows: code.reviewShows,
+            goes: code.reviewGoes,
+            active: active,
+            onBack: back ? () => panel.collapseOr(panel.leave) : null,
+            backTip: code.of != null || code.from != null
+                ? "Back to the chat's work"
+                : "Back to Code's Work",
+          ),
+        ),
+        (null, null, final chat?) => ChatCode(
+          key: ValueKey((ChatCode, chat)),
+          chat: chat,
+          shows: code.shows,
+        ),
+        (null, null, null) => const SizedBox.shrink(),
       },
     );
   }
@@ -1826,7 +1888,14 @@ class _PanelHead extends ConsumerWidget {
       (_, _, final decision?, _, _) => ref.watch(_fromProvider(decision)),
       (_, _, _, final chat?, _) => ref.watch(_chatFromProvider(chat)),
       (_, _, _, _, final chat?) => ref.watch(_chatFromProvider(chat)),
-      _ => '',
+      _ => switch ((
+        shown.reviewPageShown,
+        shown.codeShown ?? shown.reviewShown,
+      )) {
+        (final review?, _) => ref.watch(_pageFromProvider(review)),
+        (_, final chat?) => ref.watch(_chatFromProvider(chat)),
+        _ => '',
+      },
     };
     final ends = [
       if (shown.expanded)

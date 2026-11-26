@@ -372,7 +372,10 @@ void main() {
         'when P8 opens in the side panel beside it, '
         "then the chat's Decisions keeps before its header row's end the room it kept before the window's buttons.",
         (tester) async {
-          setDesktopDrawingSize(tester);
+          tester.view
+            ..physicalSize = desktopWithCodeRoom
+            ..devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
           await pumpApp(
             tester,
             backend: DecisionsPage.backend()..agentPages = [PagesPage.page],
@@ -385,7 +388,10 @@ void main() {
 
           await showP8(tester);
 
-          expect(headerRowOf(tester).right - decisions().right, beforeButtons);
+          expect(
+            headerRowOf(tester).right - decisions().right,
+            moreOrLessEquals(beforeButtons),
+          );
         },
       );
     },

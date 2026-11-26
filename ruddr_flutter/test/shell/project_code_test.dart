@@ -488,7 +488,7 @@ void main() {
         expect(
           (
             view: container.read(openPageProvider)?.$2,
-            page: container.read(sidePanelProvider).agentPage,
+            page: container.read(sidePanelProvider).code.review,
             expanded: container.read(sidePanelProvider).expanded,
             review: theReview.evaluate().length,
           ),
@@ -516,7 +516,7 @@ void main() {
           final panel = containerOf(tester).read(sidePanelProvider);
           expect(
             (
-              page: panel.agentPage,
+              page: panel.code.review,
               expanded: panel.expanded,
               work: codeWork.evaluate().length,
             ),
@@ -564,7 +564,7 @@ void main() {
           expect(
             (
               opened: backend.reviewsOpened.join(', '),
-              page: panel.agentPage,
+              page: panel.code.review,
               expanded: panel.expanded,
               review: theReview.evaluate().length,
             ),
@@ -773,7 +773,7 @@ void main() {
       expect(
         (
           opened: backend.reviewsOpened.join(', '),
-          page: containerOf(tester).read(sidePanelProvider).agentPage,
+          page: containerOf(tester).read(sidePanelProvider).code.review,
         ),
         (opened: '${CodeWork.brief.id}', page: CodeWork.teamWork.page),
       );
@@ -895,7 +895,7 @@ void main() {
           await letPageSettle(tester);
 
           expect(
-            containerOf(tester).read(sidePanelProvider).pageShown,
+            containerOf(tester).read(sidePanelProvider).reviewPageShown,
             CodeWork.briefReview,
           );
         },
@@ -923,7 +923,7 @@ void main() {
           await letPageSettle(tester);
 
           expect(
-            containerOf(tester).read(sidePanelProvider).pageShown,
+            containerOf(tester).read(sidePanelProvider).reviewPageShown,
             CodeWork.briefReview,
           );
         },
@@ -954,7 +954,7 @@ void main() {
           expect(
             (
               toast: find.text('No review of Brief yet').evaluate().length,
-              page: containerOf(tester).read(sidePanelProvider).pageShown,
+              page: containerOf(tester).read(sidePanelProvider).reviewPageShown,
             ),
             (toast: 0, page: CodeWork.briefReview),
           );
@@ -991,7 +991,7 @@ void main() {
                   .text('No review of app-implementer-2 yet')
                   .evaluate()
                   .length,
-              page: containerOf(tester).read(sidePanelProvider).pageShown,
+              page: containerOf(tester).read(sidePanelProvider).reviewPageShown,
             ),
             (toast: 0, page: CodeWork.briefReview),
           );
@@ -1021,7 +1021,7 @@ void main() {
 
           final panel = containerOf(tester).read(sidePanelProvider);
           expect(
-            (page: panel.pageShown, expanded: panel.expanded),
+            (page: panel.reviewPageShown, expanded: panel.expanded),
             (page: CodeWork.briefReview, expanded: false),
           );
         },
@@ -1043,7 +1043,7 @@ void main() {
           await letPageSettle(tester);
 
           expect(
-            containerOf(tester).read(sidePanelProvider).pageShown,
+            containerOf(tester).read(sidePanelProvider).reviewPageShown,
             ReviewPage.id,
           );
         },
@@ -1073,7 +1073,7 @@ void main() {
 
           expect(
             (
-              page: containerOf(tester).read(sidePanelProvider).pageShown,
+              page: containerOf(tester).read(sidePanelProvider).reviewPageShown,
               pane: find.byType(ReviewPane).evaluate().length,
             ),
             (page: CodeWork.briefReview, pane: 1),

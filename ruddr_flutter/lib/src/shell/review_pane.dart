@@ -21,6 +21,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
+import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart' show Popover, PopoverAsks;
 import '../widgets/wheel_glide.dart';
@@ -78,6 +79,7 @@ class ReviewPane extends ConsumerStatefulWidget {
     required this.goes,
     this.active = true,
     this.onBack,
+    this.backTip = "Back to the chat's work",
   });
 
   final PageId page;
@@ -94,8 +96,11 @@ class ReviewPane extends ConsumerStatefulWidget {
   final int goes;
   final bool active;
 
-  /// Back to Pages, in its bar's first place; null for none.
+  /// Back to where it was opened from, in its bar's first place: the
+  /// chat's work behind its Code door, or Code's Work under a project's
+  /// Code (A156); null for none. Its tip says where, [backTip].
   final VoidCallback? onBack;
+  final String backTip;
 
   @override
   ConsumerState<ReviewPane> createState() => _ReviewPaneState();
@@ -679,6 +684,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   void didUpdateWidget(ReviewPane oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.expanded && !oldWidget.expanded) _takeKeys();
+    // Given the window or docked again, the list stands as each has it.
+    if (widget.expanded != oldWidget.expanded) _listChosen = null;
     // What's picked for it to show opens in the phone's sheet, as on a
     // page.
     if (widget.goes != oldWidget.goes) {
@@ -853,6 +860,25 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
   }
 
+  /// Whether the list shows (n54; round 4's rule 18), as its button at
+  /// the head's left last said: null for as the review stands, beside the
+  /// code given the window, folded into its button beside a chat.
+  bool? _listChosen;
+
+  /// Whether the list shows: beside the code given the window, in the
+  /// code's place beside a chat.
+  bool get _listShown => _listChosen ?? widget.expanded;
+
+  /// The head's list button: shows the list, or folds it.
+  void _toggleShownList() => setState(() => _listChosen = !_listShown);
+
+  /// A pick in the list beside a chat folds it, the code showing what was
+  /// picked.
+  void _foldBesideChat() {
+    if (widget.expanded || !_listShown) return;
+    setState(() => _listChosen = false);
+  }
+
   // ---- On the phone (A103): the threads in the page's sheet.
 
   /// Whether it shows on the phone, its threads in the sheet.
@@ -941,7 +967,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// Escape, a level of the review's own (A79): a lens on the bar, Since
   /// your review or Landed since main, back to what it lensed over, then,
-  /// docked, the code back to the list; a thread open inline folds back
+  /// beside a chat, the list shown in the code's place folded back into its
+  /// button, and on the phone the code back to the list; a thread open
+  /// inline folds back
   /// first, as the panel's levels and the page's are the panel's. The
   /// sheet's threads stand on the phone alone.
   bool _escape() {
@@ -956,8 +984,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       return false;
     }
     final place = ref.read(reviewPlaceProvider(widget.page));
-    if (onTheBar(place.shows) || (!widget.expanded && place.shows != null)) {
+    if (onTheBar(place.shows) || (_phone && place.shows != null)) {
       ref.read(reviewPlaceProvider(widget.page).notifier).back();
+      return true;
+    }
+    // Beside a chat, the list shown in the code's place folds back into its
+    // button (A156).
+    if (!widget.expanded && _listShown) {
+      setState(() => _listChosen = false);
       return true;
     }
     return false;
@@ -1991,9 +2025,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         ),
       );
     }
+    // On the desktop, the code shows whole, docked too, its list folded
+    // into its button (A156); the phone's list comes first.
     final shows = review == null
         ? null
-        : shownOf(review, place, whole: expanded);
+        : shownOf(review, place, whole: !_phone);
     _shown = shows;
     _scrollFor(shows);
     final sections = _sectionsOf(review, shows);
@@ -2178,6 +2214,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       onNoting: null,
       onList: null,
       onBack: widget.onBack,
+      backTip: widget.backTip,
+      listShown: _listShown,
+      onShownList: review == null ? null : _toggleShownList,
       onTitle: null,
       toSend: ref.watch(pageNotesToSendProvider(widget.page)),
       title: review == null ? null : reviewTitleOf(review),
@@ -2226,7 +2265,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               ?.file,
           standing.at,
         ),
-        onBack: expanded ? null : places.back,
+        // The head's list button goes to the list (A156).
+        onBack: null,
         onMarkFile: (path) => unawaited(
           _yoursQuietly(
             ref.read(backendProvider).markReviewFile(widget.page, path, true),
@@ -2449,22 +2489,43 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             keyed: place.keyedIn(review),
             shows: shows,
             onKey: places.pick,
-            onFile: places.showFile,
+            // What a row opens shows, its list folding beside a chat.
+            onFile: (path) {
+              places.showFile(path);
+              _foldBesideChat();
+            },
             // A commit's row opens it in History (A154).
-            onCommit: (commit) => places.showHistory(commit: commit),
-            onUnit: places.showUnit,
-            onHistory: places.showHistory,
-            onAll: places.showAll,
-            onSince: places.showSince,
+            onCommit: (commit) {
+              places.showHistory(commit: commit);
+              _foldBesideChat();
+            },
+            onUnit: (unit) {
+              places.showUnit(unit);
+              _foldBesideChat();
+            },
+            onHistory: () {
+              places.showHistory();
+              _foldBesideChat();
+            },
+            onAll: () {
+              places.showAll();
+              _foldBesideChat();
+            },
+            onSince: () {
+              places.showSince();
+              _foldBesideChat();
+            },
             onMark: (changes) => unawaited(_mark(changes, true)),
             // A thread's row opens it inline at its lines, the code going
             // there; on the phone in the page's sheet, as a tap on its lines.
             openNote: _threadOpen,
-            onThread: (note) => _phone
-                ? _openThread(note)
-                : ref
-                      .read(sidePanelProvider.notifier)
-                      .showOnPage(PageNoteShows(note)),
+            onThread: (note) {
+              if (_phone) return _openThread(note);
+              ref
+                  .read(sidePanelProvider.notifier)
+                  .showOnPage(PageNoteShows(note));
+              _foldBesideChat();
+            },
             yourMarks: _yourMarks,
           );
     final Widget body = LayoutBuilder(
@@ -2473,16 +2534,25 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           return Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                width: reviewListWidth,
-                decoration: BoxDecoration(
-                  color: palette.page,
-                  border: PixelBorder.of(
-                    context,
-                    right: BorderSide(color: palette.line),
-                  ),
-                ),
-                child: list,
+              // It opens across the row and folds back, keeping its start,
+              // laid out once at its own width, the code gliding beside it
+              // (motion.md, *The rule*; [Fold]).
+              Fold(
+                axis: Axis.horizontal,
+                child: !_listShown
+                    ? null
+                    : Container(
+                        width: reviewListWidth,
+                        height: double.infinity,
+                        decoration: BoxDecoration(
+                          color: palette.page,
+                          border: PixelBorder.of(
+                            context,
+                            right: BorderSide(color: palette.line),
+                          ),
+                        ),
+                        child: list,
+                      ),
               ),
               Expanded(
                 child: LayoutBuilder(
@@ -2492,15 +2562,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             ],
           );
         }
-        // Docked, the list alone until a pick opens its code there, the one
-        // cross-fading into the other (motion.md, *Side panel*).
+        // Docked, the code, its list folded into its button until it
+        // shows it in the code's place, the one cross-fading into the other
+        // (motion.md, *Side panel*).
         return AnimatedSwitcher(
           duration: Motion.of(context).medium,
           switchInCurve: Motion.curve,
           switchOutCurve: Motion.reverseCurve,
           layoutBuilder: (current, previous) =>
               Stack(fit: StackFit.expand, children: [...previous, ?current]),
-          child: shows == null
+          child: _listShown || shows == null
               ? KeyedSubtree(key: const ValueKey('list'), child: list)
               : KeyedSubtree(
                   key: const ValueKey('code'),
