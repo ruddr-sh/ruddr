@@ -56,7 +56,7 @@ Usage: ruddr <group> <command> …, a line each below.
   state next        Puts an item up next.
   state done        Moves an item to done.
   state fact        Sets a fact of your routine.
-  state flag        Flags a case the owner would rarely meet.
+  state flag        Flags an edge the owner could meet, left as it is.
   state show        Prints your chat's state back.
   state reply       Answers the owner's question on a block.
   savings           How often the owner opened where things stand.

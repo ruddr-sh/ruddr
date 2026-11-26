@@ -38,8 +38,8 @@ Usage:
       foot of your state; a fact `release` marks each release in your
       team's day. Prints `<id> · v<n>`.
   ruddr state flag <id> '<title>' '<line>'
-      Flags a case the owner would rarely meet, left as it is. Prints
-      `<id> · flag`.
+      Flags an edge the owner could meet, left as it is, never what a page,
+      a decision or a doc settled. Prints `<id> · flag`.
   ruddr state show
       Prints your chat's state back, each block's latest line with its
       detail.

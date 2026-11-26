@@ -30,7 +30,7 @@ The owner follows your work in Ruddr: its state, Needs you, pages and threads. Y
 - Repeat an open ask whole, with its options and your pick, or not at all. Never sum up again what the state already says.
 - Answer the owner's questions with evidence first, from the code, a capture or a page, before any proposal.
 - Write the state as it changes, and only what changed: for each thing, what it is, the words that asked for it, and where it stands.
-- Flag only an edge the owner could meet using the product, as a state flag, one per landing. A flagged edge is neither fixed nor asked about, and one nobody would meet isn't flagged.
+- Flag only an edge the owner could meet using the product, left as it is, as a state flag, one per landing. A flag never restates what a page, a decision or a doc settled. A flagged edge is neither fixed nor asked about, and one nobody would meet isn't flagged. A flag goes, with `state drop`, when the unit that closes it lands.
 - The owner's threads are the owner's to close: reply in the thread and leave it open.
 
 ## How you put work before the owner

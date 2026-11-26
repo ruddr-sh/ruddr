@@ -748,11 +748,11 @@ const commandHelps = [
   CommandHelp(
     'state',
     'flag',
-    'Flags a case the owner would rarely meet.',
+    'Flags an edge the owner could meet, left as it is.',
     '''
   $cliName state flag <id> '<title>' '<line>'
-      Flags a case the owner would rarely meet, left as it is. Prints
-      `<id> · flag`.''',
+      Flags an edge the owner could meet, left as it is, never what a page,
+      a decision or a doc settled. Prints `<id> · flag`.''',
   ),
   CommandHelp('state', 'show', 'Prints your chat\'s state back.', '''
   $cliName state show
