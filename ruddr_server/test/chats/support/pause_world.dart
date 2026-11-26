@@ -329,7 +329,10 @@ final class PauseWorld {
   }
 
   /// Sets [agentId]'s status to [state], as hc tells it, and waits for the
-  /// fleet to show it.
+  /// fleet to show it. The fleet is read every few milliseconds, so a state
+  /// it may show only for a moment, as a rest that relaunches the agent and
+  /// so ends its terminal, is set with [FakeTerminals.status] instead, and
+  /// waited for by what it causes (L229).
   Future<void> status(String agentId, String state) async {
     terminals.status(agentId, state);
     await until(

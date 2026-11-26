@@ -80,7 +80,9 @@ void main() {
                 () => world.list.rowOf(old.chatId)?.takesRole != null,
               );
               listedMeanwhile = world.list.rowOf(old.chatId);
-              await world.status(old.id, 'done');
+              // Its rest relaunches it, which may end its terminal before
+              // the fleet is read: what's waited on is the relaunch (L229).
+              world.terminals.status(old.id, 'done');
               await until(
                 () =>
                     world.resumedAgentOf(old) != null &&
@@ -881,7 +883,10 @@ void main() {
                 release.complete();
                 await taking;
                 await world.status(reviewer.id, 'working');
-                await world.status(reviewer.id, 'idle');
+                // Its rest proves its compaction, and the writer's relaunch
+                // may end its terminal before the fleet is read: what's
+                // waited on is the relaunch (L229).
+                world.terminals.status(reviewer.id, 'idle');
                 await until(
                   () =>
                       world.resumedAgentOf(reviewer) != null &&
