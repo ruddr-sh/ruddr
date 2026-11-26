@@ -172,7 +172,6 @@ void main() {
       final starting = TeamState.member(
         id: 9,
         name: 'reviewer',
-        title: 'New chat',
         of: ChatState.search,
         kind: AgentKind.claude,
         seed: 'as56',
@@ -265,7 +264,6 @@ void main() {
       final paused = TeamState.member(
         id: 23,
         name: 'reviewer',
-        title: 'Second opinion on both layouts',
         of: ChatState.search,
         kind: AgentKind.codex,
         seed: 'aakn',

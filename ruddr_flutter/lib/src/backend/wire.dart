@@ -67,8 +67,10 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
   };
   return Chat(
     id: ChatId(row.chatId),
-    name: row.name ?? 'New chat',
-    titled: row.name != null,
+    // A member by its name in its team, never by its first prompt or its
+    // transcript's title, which name nothing in the app (L232).
+    name: row.memberName ?? row.name ?? 'New chat',
+    titled: row.memberName != null || row.name != null,
     project: project?.name ?? projectOf(row.cwd),
     projectId: switch (row.projectId) {
       final id? => ProjectId(id),

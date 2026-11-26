@@ -41,7 +41,6 @@ abstract final class StatePage {
   static final reviewer = TeamState.member(
     id: 91,
     name: 'reviewer',
-    title: 'Re-review conflict resolution',
     of: _syncV2,
     kind: AgentKind.codex,
     seed: 'aqx7',
@@ -55,7 +54,6 @@ abstract final class StatePage {
   static final implementer = TeamState.member(
     id: 92,
     name: 'implementer',
-    title: 'Batch uploads',
     of: _syncV2,
     kind: AgentKind.claude,
     seed: 'ajuy',

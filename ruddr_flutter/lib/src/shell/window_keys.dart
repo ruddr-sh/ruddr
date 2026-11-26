@@ -151,7 +151,8 @@ void windowKey(WidgetRef ref, SiteKey key) {
 /// Opens the rename field of what's open, as F2 does: the thread the panel
 /// shows open, whole in its card or given the panel, else a new chat's
 /// name (L178), else the project whose Overview the window shows (A111),
-/// else the chat it shows; with none, nothing.
+/// else the chat it shows, but a member, whose name is its team's (L232);
+/// with none, nothing.
 void renameWhatsOpen(WidgetRef ref) {
   final panel = ref.read(sidePanelProvider);
   if (panel.threadsShown != null) {
@@ -169,6 +170,11 @@ void renameWhatsOpen(WidgetRef ref) {
     return;
   }
   if (ref.read(panelOwnerProvider) case final ChatId chat) {
+    final member = ref
+        .read(chatsProvider)
+        .value
+        ?.any((each) => each.id == chat && each.memberName != null);
+    if (member ?? false) return;
     ref.read(renameAskProvider.notifier).ask(chat);
   }
 }

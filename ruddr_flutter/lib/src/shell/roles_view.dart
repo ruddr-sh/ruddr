@@ -1442,7 +1442,7 @@ class _InUse extends ConsumerWidget {
                   ring: palette.surface,
                 ),
                 Text(
-                  chat.shownName,
+                  chat.name,
                   style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
                 ),
               ],

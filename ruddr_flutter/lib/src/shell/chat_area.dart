@@ -518,7 +518,6 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
       (null, final coordinator?) => _MemberName(
         name: teamNameOf(chat, coordinator),
         member: chat,
-        over: over,
       ),
       (null, null) => _Name(chat: chat, over: over),
     };
@@ -1223,11 +1222,11 @@ class _Name extends StatelessWidget {
   }
 }
 
-/// A head's [name] and what names it further, [under]: its project, or a
-/// member's chat's title. On one line, the name takes the room it needs and
-/// [under] the rest, so a long project is cut short before the name is, and
-/// what follows them comes right after; in the head's two rows ([over];
-/// L188), [under] stands under it, as on the phone.
+/// A head's [name] and what names it further, [under]: its project. On one
+/// line, the name takes the room it needs and [under] the rest, so a long
+/// project is cut short before the name is, and what follows them comes
+/// right after; in the head's two rows ([over]; L188), [under] stands under
+/// it, as on the phone.
 class _NameAndUnder extends StatelessWidget {
   const _NameAndUnder({
     required this.over,
@@ -1316,41 +1315,27 @@ class ProjectLink extends HookConsumerWidget {
   }
 }
 
-/// A member's name in its team, and its chat's title muted after it, or
-/// under it in the head's two rows ([over]; L188), which renames its chat:
-/// the team's name for it stays.
+/// A member's name in its team, alone, as its row has it: its first prompt
+/// or its transcript's title names nothing, and the team's name isn't the
+/// app's to change, so no field renames it (L232). While its project
+/// renames, Renaming… after it, as after a chat's project.
 class _MemberName extends StatelessWidget {
-  const _MemberName({
-    required this.name,
-    required this.member,
-    this.over = false,
-  });
+  const _MemberName({required this.name, required this.member});
 
   final String name;
   final Chat member;
-  final bool over;
 
   @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final under = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
-    return _NameAndUnder(
-      over: over,
-      name: Text(
-        name,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: _ChatHead._nameStyle,
-      ),
-      // While its project renames, Renaming… after it, as after a chat's
-      // project.
-      under: RenamingAfter(
-        chat: member,
-        style: under,
-        child: ChatName(chat: member, style: under),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => RenamingAfter(
+    chat: member,
+    style: TextStyle(fontSize: FontSizes.s, color: Palette.of(context).ink3),
+    child: Text(
+      name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: _ChatHead._nameStyle,
+    ),
+  );
 }
 
 /// A new chat's header after its avatar (the shell page, new): its name,

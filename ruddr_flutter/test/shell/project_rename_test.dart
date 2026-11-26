@@ -604,10 +604,13 @@ void main() {
     },
   );
 
+  // A member's head shows its name alone, never its first prompt or its
+  // transcript's title (L232). The owner, 2026-11-26: "Seems a bad
+  // reference that also appears when I open their chats".
   testWidgets(
     "Given pebble_sync renaming to sync_engine, with Retry fix's tester at work in it, "
     "when the tester's chat opens, "
-    'then its head reads its title, Run the integration tests, followed by Renaming….',
+    'then its head reads its name, tester, followed by Renaming… (L232).',
     (tester) async {
       final backend = FakeBackend(
         chats: TeamState.atRest,
@@ -634,10 +637,7 @@ void main() {
                 .left >
             tester
                 .getRect(
-                  find.descendant(
-                    of: head,
-                    matching: find.text('Run the integration tests'),
-                  ),
+                  find.descendant(of: head, matching: find.text('tester')),
                 )
                 .right,
         isTrue,
@@ -729,10 +729,13 @@ void main() {
     },
   );
 
+  // A member's head shows its name alone, never its first prompt or its
+  // transcript's title (L232). The owner, 2026-11-26: "Seems a bad
+  // reference that also appears when I open their chats".
   testWidgets(
     "Given pebble_sync renaming to sync_engine once S148's review ends, with Retry fix's tester at work in it, "
     "when the tester's chat opens, "
-    "then its head reads its title, Run the integration tests, followed by Renaming once S148's review ends.",
+    "then its head reads its name, tester, followed by Renaming once S148's review ends (L232).",
     (tester) async {
       final backend = FakeBackend(
         chats: TeamState.atRest,
@@ -766,10 +769,7 @@ void main() {
                 .left >
             tester
                 .getRect(
-                  find.descendant(
-                    of: head,
-                    matching: find.text('Run the integration tests'),
-                  ),
+                  find.descendant(of: head, matching: find.text('tester')),
                 )
                 .right,
         isTrue,

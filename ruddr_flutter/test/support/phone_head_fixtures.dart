@@ -54,7 +54,6 @@ abstract final class PhoneHead {
       TeamState.member(
         id: 42 + index,
         name: name,
-        title: 'Conflict resolution, $name',
         of: alone,
         kind: AgentKind.claude,
         seed: seed,

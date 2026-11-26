@@ -508,7 +508,9 @@ class Chat {
 
   final ChatId id;
 
-  /// Claude's title for the session, until you rename it.
+  /// Its name as people read it: a member's [memberName], never its first
+  /// prompt or its transcript's title (L200, L232); else Claude's title for
+  /// the session, until you rename it.
   final String name;
 
   /// Whether its agent titled it yet. Until then its [name] says New chat,
@@ -604,10 +606,6 @@ class Chat {
   /// Its name in its team, when it is a member: `--name`, else its role,
   /// numbered when taken (SPEC §20).
   final String? memberName;
-
-  /// Its name as people read it: a member's [memberName], else its [name]
-  /// (L200), never a member's first prompt, which titles its chat.
-  String get shownName => memberName ?? name;
 
   /// Its members, when it is a coordinator, the oldest first, ended ones
   /// too.

@@ -292,7 +292,6 @@ void main() {
       final gone = TeamState.member(
         id: 64,
         name: 'implementer',
-        title: 'Reorder by drag',
         of: ChatState.cadernos,
         kind: AgentKind.codex,
         seed: 'aauk',
@@ -391,7 +390,8 @@ void main() {
         expect(
           find.descendant(
             of: find.byType(ChatArea),
-            matching: find.text("Apply round 3's decisions"),
+            // Its box, by its name (L232).
+            matching: find.text('Message implementer…'),
           ),
           findsOneWidget,
         );

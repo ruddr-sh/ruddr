@@ -333,7 +333,6 @@ abstract final class AgentsPage {
   static final briefImplementer = TeamState.member(
     id: 33,
     name: 'implementer',
-    title: 'Round 3 notes',
     of: brief,
     kind: AgentKind.claude,
     seed: 'a9pe',
@@ -341,7 +340,6 @@ abstract final class AgentsPage {
   static final briefReviewer = TeamState.member(
     id: 34,
     name: 'reviewer',
-    title: 'Round 3 review',
     of: brief,
     kind: AgentKind.codex,
     seed: 'a3kd',

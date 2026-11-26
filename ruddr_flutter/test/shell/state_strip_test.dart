@@ -668,7 +668,8 @@ void main() {
         ),
       );
 
-      expect(find.text('Message Review S24…'), findsOneWidget);
+      // A member's box names it by its name (L232).
+      expect(find.text('Message server-reviewer…'), findsOneWidget);
     });
 
     testWidgets('when you click Done, '

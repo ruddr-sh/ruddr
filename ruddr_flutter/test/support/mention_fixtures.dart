@@ -31,7 +31,6 @@ abstract final class MentionsPage {
   static final appImplementer = TeamState.member(
     id: 91,
     name: 'app-implementer',
-    title: 'A77 · Threads',
     of: _designPages,
     kind: AgentKind.claude,
     seed: 'a9pe',
@@ -42,7 +41,6 @@ abstract final class MentionsPage {
   static final appReviewer = TeamState.member(
     id: 92,
     name: 'app-reviewer',
-    title: 'Review A77',
     of: _designPages,
     kind: AgentKind.codex,
     seed: 'a3kd',
@@ -53,7 +51,6 @@ abstract final class MentionsPage {
   static final lightImplementer = TeamState.member(
     id: 93,
     name: 'light-implementer',
-    title: 'L94 · The sheet',
     of: _designPages,
     kind: AgentKind.claude,
     seed: 'a7k1',

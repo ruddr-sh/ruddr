@@ -576,7 +576,7 @@ class _Detail extends HookConsumerWidget {
             [agent],
             id: agent.chat,
             mark: _Face(chat),
-            name: chat.shownName,
+            name: chat.name,
             fact: processes([agent]),
             group: MachineGroup.work,
             under: partsOf(agent, chat: chat),

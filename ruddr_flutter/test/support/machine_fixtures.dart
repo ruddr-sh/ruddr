@@ -515,7 +515,6 @@ abstract final class MachineDetail {
   }) => TeamState.member(
     id: id,
     name: name,
-    title: name,
     of: coordinator,
     kind: kind,
     seed: seed,

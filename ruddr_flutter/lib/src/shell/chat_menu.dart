@@ -308,7 +308,8 @@ Chat? _chatIn(List<Chat>? chats, ChatId chat) =>
 /// menu*; design page 23, Menus), from its row, its header and the phone's
 /// ⋮ alike, the same items in the same groups on both devices
 /// ([menuGroups]; navigation.md, *Doors, menus and keys*, rule 2): New
-/// thread (threads.md, L162), New page, Rename, Save as a template… for a
+/// thread (threads.md, L162), New page, Rename but for a member, whose name
+/// is its team's (L232), Save as a template… for a
 /// coordinator with
 /// members, which asks in its sheet ([onSaveAsTemplate]), Start fresh,
 /// Review its work (A116), Terminal while its agent has one (A124), Pause
@@ -418,18 +419,21 @@ class ChatMenuPanel extends ConsumerWidget {
         keys: Keys.newPage,
         onTap: then(() => actions.newPage(chat.id)),
       ),
-      MenuItem(
-        glyph: Glyphs.rename,
-        label: 'Rename',
-        keys: Keys.rename,
-        onTap: then(() {
-          // It shows the chat first, whose header's name takes the ask:
-          // from its row, opening it, and from behind a project's view or
-          // its agent's screen, which leave it, as opening it does.
-          opening.open(chat.id);
-          rename.ask(chat.id);
-        }),
-      ),
+      // A member's name is its team's, its coordinator's address for it,
+      // not the app's to change (L232).
+      if (chat.memberName == null)
+        MenuItem(
+          glyph: Glyphs.rename,
+          label: 'Rename',
+          keys: Keys.rename,
+          onTap: then(() {
+            // It shows the chat first, whose header's name takes the ask:
+            // from its row, opening it, and from behind a project's view or
+            // its agent's screen, which leave it, as opening it does.
+            opening.open(chat.id);
+            rename.ask(chat.id);
+          }),
+        ),
       if (saves)
         MenuItem(
           glyph: Glyphs.role,

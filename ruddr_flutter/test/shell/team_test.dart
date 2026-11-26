@@ -105,7 +105,6 @@ final askingImplementer =
     TeamState.member(
       id: 22,
       name: 'implementer',
-      title: 'Implement the empty state',
       of: ChatState.search,
       kind: AgentKind.codex,
       seed: 'aamy',
@@ -127,7 +126,6 @@ final askingImplementer =
 final stoppedReviewer = TeamState.member(
   id: 23,
   name: 'reviewer',
-  title: 'Second opinion on both layouts',
   of: ChatState.search,
   kind: AgentKind.codex,
   seed: 'aakn',
@@ -139,7 +137,6 @@ final stoppedReviewer = TeamState.member(
 final endedReviewer = TeamState.member(
   id: 23,
   name: 'reviewer',
-  title: 'Second opinion on both layouts',
   of: ChatState.search,
   kind: AgentKind.codex,
   seed: 'aakn',
@@ -152,7 +149,6 @@ final endedReviewer = TeamState.member(
 final bareReviewer = TeamState.member(
   id: 23,
   name: 'reviewer',
-  title: 'Second opinion on both layouts',
   of: ChatState.search,
   kind: AgentKind.codex,
   seed: 'aakn',
@@ -167,7 +163,6 @@ final goneReviewer = bareReviewer.copyWith(hadTerminal: true);
 final silentReviewer = TeamState.member(
   id: 23,
   name: 'reviewer',
-  title: 'Second opinion on both layouts',
   of: ChatState.search,
   kind: AgentKind.codex,
   seed: 'aakn',
@@ -878,10 +873,13 @@ void main() {
     );
   });
 
+  // A member's head shows its name alone, never its first prompt or its
+  // transcript's title (L232). The owner, 2026-11-26: "Seems a bad
+  // reference that also appears when I open their chats".
   testWidgets(
     "Given Search's strip open, "
     "when the reviewer's row is tapped, "
-    "then the reviewer's chat opens with Back to Search, its name in the team and its title.",
+    "then the reviewer's chat opens with Back to Search, and its name in the team alone (L232).",
     (tester) async {
       await openStrip(
         tester,
@@ -894,10 +892,6 @@ void main() {
 
       expect(find.widgetWithText(Button, 'Search'), findsOneWidget);
       expect(fresh.inChatArea('reviewer'), findsOneWidget);
-      expect(
-        fresh.inChatArea('Second opinion on both layouts'),
-        findsOneWidget,
-      );
     },
   );
 

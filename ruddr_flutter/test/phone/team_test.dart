@@ -97,9 +97,12 @@ void main() {
     expect(find.byType(MenuPanel), findsNothing);
   });
 
+  // A member's head shows its name alone, never its first prompt or its
+  // transcript's title (L232). The owner, 2026-11-26: "Seems a bad
+  // reference that also appears when I open their chats".
   testWidgets("Given Search's team sheet open on the phone, "
       "when the reviewer's row is tapped, "
-      "then the reviewer's app bar reads reviewer over its title.", (
+      "then the reviewer's app bar reads reviewer alone (L232).", (
     tester,
   ) async {
     setPhoneDrawingSize(tester);
@@ -113,19 +116,20 @@ void main() {
     );
 
     expect(
-      tester
-          .getRect(find.descendant(of: bar, matching: find.text('reviewer')))
-          .bottom,
-      lessThanOrEqualTo(
-        tester
-            .getRect(
-              find.descendant(
-                of: bar,
-                matching: find.text('Second opinion on both layouts'),
-              ),
+      (
+        name: find
+            .descendant(of: bar, matching: find.text('reviewer'))
+            .evaluate()
+            .length,
+        title: find
+            .descendant(
+              of: bar,
+              matching: find.text('Second opinion on both layouts'),
             )
-            .top,
+            .evaluate()
+            .length,
       ),
+      (name: 1, title: 0),
     );
   });
 

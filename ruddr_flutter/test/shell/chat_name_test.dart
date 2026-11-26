@@ -815,22 +815,25 @@ void main() {
     );
   });
 
+  // A member's name is its team's, its coordinator's address for it, so
+  // its head has no field to rename it (L232; the coordinator's call, A).
+  // The owner, 2026-11-26: "Seems a bad reference that also appears
+  // when I open their chats".
   testWidgets("Given the reviewer's chat open, "
-      'when its title after its team name is clicked, '
-      'then a field takes the title\'s place, and its team name stays.', (
-    tester,
-  ) async {
-    await openNameField(
-      tester,
-      TeamState.reviewer.id,
-      name: 'Second opinion on both layouts',
-      backend: FakeBackend(chats: TeamState.atRest),
-    );
+      'when its team name in the head is clicked, '
+      'then no field opens, and its team name stays (L232).', (tester) async {
+    await pumpApp(tester, backend: FakeBackend(chats: TeamState.atRest));
+    await queue.showChat(tester, TeamState.reviewer.id);
+
+    await tester.tap(fresh.inChatArea('reviewer'));
+    await tester.pump();
 
     expect(
-      tester.widget<EditableText>(nameField).controller.text,
-      'Second opinion on both layouts',
+      (
+        field: nameField.evaluate().length,
+        name: fresh.inChatArea('reviewer').evaluate().length,
+      ),
+      (field: 0, name: 1),
     );
-    expect(fresh.inChatArea('reviewer'), findsOneWidget);
   });
 }

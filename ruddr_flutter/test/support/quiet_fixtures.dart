@@ -90,7 +90,6 @@ abstract final class QuietPage {
   static final serverImplementer = TeamState.member(
     id: 81,
     name: 'server-implementer',
-    title: 'S25 · Projects and notes',
     of: _round2,
     kind: AgentKind.claude,
     seed: 'ac1d',
@@ -100,7 +99,6 @@ abstract final class QuietPage {
   static final appImplementer = TeamState.member(
     id: 82,
     name: 'app-implementer',
-    title: 'A25 · Projects view',
     of: _round2,
     kind: AgentKind.claude,
     seed: 'a7f2',
@@ -113,7 +111,6 @@ abstract final class QuietPage {
   static final serverReviewer = TeamState.member(
     id: 83,
     name: 'server-reviewer',
-    title: 'Review S24',
     of: _round2,
     kind: AgentKind.codex,
     seed: 'a3k9',
@@ -125,7 +122,6 @@ abstract final class QuietPage {
   static final appReviewer = TeamState.member(
     id: 84,
     name: 'app-reviewer',
-    title: 'Review A24',
     of: _round2,
     kind: AgentKind.codex,
     seed: 'a5q2',
@@ -135,7 +131,6 @@ abstract final class QuietPage {
   static final navigator = TeamState.member(
     id: 85,
     name: 'navigator',
-    title: 'Navigate round 2',
     of: _round2,
     kind: AgentKind.codex,
     seed: 'a8m4',

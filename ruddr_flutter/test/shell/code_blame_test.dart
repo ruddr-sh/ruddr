@@ -357,7 +357,6 @@ void main() {
       final briefs = TeamState.member(
         id: 34,
         name: 'app-implementer',
-        title: 'app-implementer',
         of: CodeWork.brief,
         kind: AgentKind.claude,
         seed: 'b7q1',

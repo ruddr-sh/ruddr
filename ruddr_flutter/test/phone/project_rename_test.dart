@@ -143,10 +143,13 @@ void main() {
     );
   });
 
+  // A member's head shows its name alone, never its first prompt or its
+  // transcript's title (L232). The owner, 2026-11-26: "Seems a bad
+  // reference that also appears when I open their chats".
   testWidgets(
     "Given pebble_sync renaming to sync_engine, with Retry fix's tester at work in it, "
     "when the tester's chat opens on the phone, "
-    'then its title under its name, Run the integration tests, is followed by Renaming….',
+    'then its name, tester, is followed by Renaming… (L232).',
     (tester) async {
       final backend = FakeBackend(
         chats: TeamState.atRest,
@@ -173,10 +176,7 @@ void main() {
                 .left >
             tester
                 .getRect(
-                  find.descendant(
-                    of: screen,
-                    matching: find.text('Run the integration tests'),
-                  ),
+                  find.descendant(of: screen, matching: find.text('tester')),
                 )
                 .right,
         isTrue,

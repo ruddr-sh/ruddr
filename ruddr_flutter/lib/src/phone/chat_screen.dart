@@ -161,8 +161,8 @@ class ChatScreen extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // The chat's name renames it; a member's name in its
-                  // team stays, and its title under it renames its
-                  // chat.
+                  // team stays, alone: its first prompt or its
+                  // transcript's title names nothing (L232).
                   if (draft == null && coordinator == null)
                     ChatName(
                       chat: chat,
@@ -178,28 +178,25 @@ class ChatScreen extends ConsumerWidget {
                       untitled: palette.ink3,
                     )
                   else if (coordinator != null)
-                    Text(
-                      teamNameOf(chat, coordinator),
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: title.copyWith(color: palette.ink),
+                    // While its project renames, Renaming… after it, as
+                    // after a chat's project.
+                    RenamingAfter(
+                      chat: chat,
+                      style: under,
+                      child: Text(
+                        teamNameOf(chat, coordinator),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: title.copyWith(color: palette.ink),
+                      ),
                     ),
                   // A new chat's chips take a row of their own
                   // under it (design page 21, New chat).
-                  if (draft == null)
-                    if (coordinator != null)
-                      // While its project renames, Renaming… after it,
-                      // as after a chat's project.
-                      RenamingAfter(
-                        chat: chat,
-                        style: under,
-                        child: ChatName(chat: chat, style: under),
-                      )
-                    else
-                      // While its project renames, the name it takes,
-                      // then Renaming….
-                      ChatProjectName(chat: chat, style: under),
+                  if (draft == null && coordinator == null)
+                    // While its project renames, the name it takes, then
+                    // Renaming….
+                    ChatProjectName(chat: chat, style: under),
                 ],
               ),
             ),

@@ -773,7 +773,6 @@ abstract final class TeamState {
   static final prototyper = member(
     id: 21,
     name: 'prototyper',
-    title: 'Capture both layouts',
     of: ChatState.search,
     kind: AgentKind.claude,
     seed: 'ac8y',
@@ -787,7 +786,6 @@ abstract final class TeamState {
   static final implementer = member(
     id: 22,
     name: 'implementer',
-    title: 'Implement the empty state',
     of: ChatState.search,
     kind: AgentKind.codex,
     seed: 'aamy',
@@ -800,7 +798,6 @@ abstract final class TeamState {
   static final reviewer = member(
     id: 23,
     name: 'reviewer',
-    title: 'Second opinion on both layouts',
     of: ChatState.search,
     kind: AgentKind.codex,
     seed: 'aakn',
@@ -836,7 +833,6 @@ abstract final class TeamState {
   static final tester = member(
     id: 31,
     name: 'tester',
-    title: 'Run the integration tests',
     of: ChatState.retryFix,
     kind: AgentKind.codex,
     seed: 'ajuy',
@@ -850,7 +846,6 @@ abstract final class TeamState {
   static final retryImplementer = member(
     id: 32,
     name: 'implementer',
-    title: 'Fix the sync retry',
     of: ChatState.retryFix,
     kind: AgentKind.claude,
     seed: '252m',
@@ -862,7 +857,6 @@ abstract final class TeamState {
   static final contagensImplementer = member(
     id: 41,
     name: 'implementer',
-    title: 'Apply round 3',
     of: ChatState.contagens,
     kind: AgentKind.claude,
     seed: 'ac5v',
@@ -873,7 +867,6 @@ abstract final class TeamState {
   static final contagensReviewer = member(
     id: 42,
     name: 'reviewer',
-    title: 'Review round 3',
     of: ChatState.contagens,
     kind: AgentKind.codex,
     seed: 'asgb',
@@ -884,7 +877,6 @@ abstract final class TeamState {
   static final triager = member(
     id: 51,
     name: 'triager',
-    title: 'Card batch 4',
     of: ChatState.triage,
     kind: AgentKind.claude,
     seed: 'aamt',
@@ -926,11 +918,11 @@ abstract final class TeamState {
   ];
 
   /// A member of [of]'s team, in [of]'s folder, last heard from a minute
-  /// before the page's rows were drawn.
+  /// before the page's rows were drawn, named [name] as the app names a
+  /// member, by its name in its team (L232).
   static Chat member({
     required int id,
     required String name,
-    required String title,
     required Chat of,
     required AgentKind kind,
     required String seed,
@@ -940,7 +932,7 @@ abstract final class TeamState {
     String? status,
   }) => Chat(
     id: ChatId(id),
-    name: title,
+    name: name,
     project: of.project,
     projectId: of.projectId,
     palette: of.palette,
@@ -1246,7 +1238,6 @@ abstract final class PauseOneState {
   static final reviewer = TeamState.member(
     id: 23,
     name: 'reviewer',
-    title: 'Second opinion on both layouts',
     of: ChatState.search,
     kind: AgentKind.codex,
     seed: 'aakn',
@@ -1315,7 +1306,6 @@ abstract final class ProjectState {
   static final implementer = TeamState.member(
     id: 61,
     name: 'implementer',
-    title: "Apply round 3's decisions",
     of: ChatState.contagens,
     kind: AgentKind.codex,
     seed: 'ac5v',
@@ -1330,7 +1320,6 @@ abstract final class ProjectState {
       TeamState.member(
         id: 62,
         name: 'reviewer',
-        title: 'Second opinion on round 3',
         of: ChatState.contagens,
         kind: AgentKind.claude,
         seed: 'asgb',
@@ -1364,7 +1353,6 @@ abstract final class ProjectState {
       TeamState.member(
         id: 63,
         name: 'prototyper',
-        title: 'Capture the list at both widths',
         of: ChatState.observacoes,
         kind: AgentKind.claude,
         seed: 'a2rr',
@@ -1398,7 +1386,6 @@ abstract final class ProjectState {
   static final cadernosImplementer = TeamState.member(
     id: 64,
     name: 'implementer',
-    title: 'Reorder by drag',
     of: ChatState.cadernos,
     kind: AgentKind.codex,
     seed: 'aauk',

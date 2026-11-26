@@ -32,7 +32,6 @@ import 'notes_test.dart' show noteCard, reportedWhile, textField, titles;
 final implementer = TeamState.member(
   id: 40,
   name: 'app-implementer',
-  title: 'Notes view',
   of: ChatState.designPages,
   kind: AgentKind.claude,
   seed: 'a3k1',

@@ -166,7 +166,6 @@ void main() {
     final secondReviewer = TeamState.member(
       id: 24,
       name: 'reviewer-2',
-      title: 'Third opinion on both layouts',
       of: ChatState.search,
       kind: AgentKind.codex,
       seed: 'aakp',
