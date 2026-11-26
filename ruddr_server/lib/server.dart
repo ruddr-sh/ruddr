@@ -847,6 +847,9 @@ Future<Serverpod> run(List<String> args) async {
   // After the chats' rows, whose tails tell each turn that ended short.
   unawaited(autoResume.start());
   unawaited(relaunches.start());
+  // A subscription added before its add read its week reads it once now,
+  // the start waiting on none of it (L226).
+  unawaited(subscriptions.readUnread());
   unawaited(units.follow());
   unawaited(wakes.follow());
   await history.start();

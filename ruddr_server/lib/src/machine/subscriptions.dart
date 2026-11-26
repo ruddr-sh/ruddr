@@ -72,7 +72,7 @@ final class Subscriptions {
     _ => null,
   };
 
-  /// A change: one added or removed.
+  /// A change: one added, removed, or given its read ([readUnread]).
   Stream<void> get changes => _changes.stream;
 
   /// Reads the subscriptions the database keeps.
@@ -86,6 +86,64 @@ final class Subscriptions {
     _rows
       ..clear()
       ..addAll({for (final row in rows) row.id!: row});
+  }
+
+  /// Gives each subscription kept that never had its add's read, as one
+  /// added before L222, that read once (L226): [check]'s turn under its
+  /// token, its windows kept as [add] keeps them, and [ClaudeSubscription.
+  /// readAt] set even when the turn reported none, or refused the token,
+  /// logged with its status alone, so no later start reads it again. A
+  /// chat on it reads newer ones through its status line, as for any.
+  /// Runs after the server is up, its start never waiting on it, so a
+  /// failure is logged, by its type alone, never thrown; none without
+  /// [check].
+  Future<void> readUnread() async {
+    final check = this.check;
+    if (check == null) return;
+    for (final id in [
+      for (final row in all)
+        if (row.readAt == null) row.id!,
+    ]) {
+      await _serial.run(() async {
+        // Removed, or read, meanwhile.
+        final row = _rows[id];
+        if (row == null || row.readAt != null) return;
+        try {
+          await _readOnce(row, check);
+        } on Object catch (error) {
+          // Its type alone: an error's words can hold the token.
+          _log(
+            'subscription ${row.name} couldn\'t be read '
+            '(${error.runtimeType})',
+          );
+        }
+      });
+    }
+  }
+
+  /// [readUnread]'s read of [row], under [_serial].
+  Future<void> _readOnce(
+    ClaudeSubscription row,
+    Future<TokenCheck> Function(String token) check,
+  ) async {
+    final checked = await check(row.token);
+    if (checked.refused case final refused?) {
+      _log('subscription ${row.name}\'s token was refused ($refused)');
+    }
+    final reading = checked.refused == null ? checked.reading : null;
+    final read = row.copyWith(
+      windows: reading?.windows,
+      readAt: reading?.at ?? _now().toUtc(),
+    );
+    await withSession(
+      (session) => ClaudeSubscription.db.updateRow(
+        session,
+        read,
+        columns: (t) => [t.windows, t.readAt],
+      ),
+    );
+    _rows[row.id!] = read;
+    _changed();
   }
 
   Future<void> close() => _changes.close();

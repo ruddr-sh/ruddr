@@ -1,6 +1,7 @@
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart'
-    show TokenCheck;
+    show ProviderAccounts, TokenCheck;
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
@@ -38,18 +39,65 @@ Future<Subscriptions> keptSubscriptions(
 
 /// The store as a server starting again reads it from [builder]'s
 /// database, nothing cleared first, each token added from now checked by
-/// [check], none when not given. Closed after the test or group that
-/// started it.
+/// [check], none when not given; its log in [log]. Closed after the test
+/// or group that started it.
 Future<Subscriptions> keptAgain(
   TestSessionBuilder builder, {
   Future<TokenCheck> Function(String token)? check,
+  List<String>? log,
+  DateTime Function()? now,
 }) async {
   final again = Subscriptions(
     withSession: <T>(Future<T> Function(Session session) action) =>
         action(builder.build()),
     check: check,
+    now: now,
+    log: log?.add,
   );
   await again.start();
   addTearDown(again.close);
   return again;
+}
+
+/// Accounts whose token check runs a Claude that takes every token, its
+/// turn reporting the account's week [usedPercent] used until [weekEnds],
+/// read at [now]'s. Closed after the test or group that made them.
+ProviderAccounts checkReportingWeek({
+  required double usedPercent,
+  required DateTime weekEnds,
+  DateTime Function()? now,
+}) {
+  final accounts = ProviderAccounts(
+    claudeCheck: [
+      '/bin/sh',
+      '-c',
+      'read -r line; printf \'%s\\n\' '
+          '\'{"type":"rate_limit_event","rate_limit_info":{"status":"allowed",'
+          '"unifiedWindows":{"seven_day":{"utilization":${usedPercent / 100},'
+          '"resetsAt":${weekEnds.millisecondsSinceEpoch ~/ 1000}}}}}\' '
+          '\'{"type":"result","subtype":"success","is_error":false,"result":"OK"}\'',
+    ],
+    now: now,
+  );
+  addTearDown(accounts.close);
+  return accounts;
+}
+
+/// Accounts whose token check runs a Claude that refuses every token with
+/// [status], its words echoing the token it was given; their log in
+/// [log]. Closed after the test or group that made them.
+ProviderAccounts checkRefusing(int status, {List<String>? log}) {
+  final accounts = ProviderAccounts(
+    claudeCheck: [
+      '/bin/sh',
+      '-c',
+      'read -r line; '
+          'printf \'{"type":"result","is_error":true,'
+          '"api_error_status":$status,"result":"Refused %s"}\\n\' '
+          '"\$${LaunchRecipe.credentialVariable}"',
+    ],
+    log: log?.add,
+  );
+  addTearDown(accounts.close);
+  return accounts;
 }
