@@ -1074,6 +1074,12 @@ final class ServerBackend implements Backend {
     for (final chat in await _api.resumeAllInterrupted()) ChatId(chat),
   ];
 
+  /// Answered once each moves: the rows say the rest (S147).
+  @override
+  Future<List<ChatId>> updateAll() async => [
+    for (final chat in await _api.updateAll()) ChatId(chat),
+  ];
+
   @override
   Future<void> cancel(ChatId chat, String message) =>
       _api.cancel(chat.value, message);

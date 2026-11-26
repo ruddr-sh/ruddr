@@ -266,9 +266,22 @@ typedef PauseAllPulls = ({
 });
 
 /// The parts of Pause all's panel ([PausingSheet]): its steps as it
-/// pauses, and the agents interrupted, which Ruddr resumes on its own
-/// (S146; agents.md, *One place for all of them*).
-enum PauseAllPart { pausing, interrupted }
+/// pauses, the agents interrupted, which Ruddr resumes on its own (S146;
+/// agents.md, *One place for all of them*), and those on an older Claude
+/// Code or Codex, which move onto the one installed as they rest (S147,
+/// A128; agents.md, *Onto a new Claude Code or Codex*).
+enum PauseAllPart { pausing, interrupted, olderVersion }
+
+/// The chats whose agents run an older Claude Code or Codex than the one
+/// installed, members too, as the Pause all panel lists them (S147, A128;
+/// [Chat.onOlderVersion]).
+final olderVersionProvider = Provider<List<Chat>>((ref) {
+  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+  return [
+    for (final chat in chats)
+      if (chat.onOlderVersion) chat,
+  ];
+});
 
 /// Where Pause all and Resume all are pulled, the status bar's end or the
 /// phone's foot, as [builder] builds it with what pulls them, and what
@@ -427,9 +440,17 @@ class PauseWaits extends HookConsumerWidget {
 ///   its cause ([answeredLimitNote]), each row with its next try, as the
 ///   chat's working line says it ([nextTryWords]); then Resume all now,
 ///   which tries them all at once.
+/// - **On an older version** (A128; agents.md, *Onto a new Claude Code or
+///   Codex*), while any agent is, after the part it opened at: how many,
+///   then the agents by program, Claude Code first, each program with the
+///   version installed beside it, a line between programs, each row with
+///   the version its agent runs, and that it updates when it rests; then
+///   Update all now, which moves them all at once. An older version is
+///   nothing to watch, so it never opens the panel, nor keeps it open.
 ///
-/// It folds back into its control once neither part has anything to show:
-/// every agent stopped, as the bar says Paused, and none interrupted.
+/// It folds back into its control once neither of its first two parts has
+/// anything to show: every agent stopped, as the bar says Paused, and none
+/// interrupted.
 /// Escape, or a click beside it, puts it away while the pause goes on, and
 /// the bar's Pausing, or its count of the interrupted, brings it back.
 class PausingSheet extends HookConsumerWidget {
@@ -456,6 +477,7 @@ class PausingSheet extends HookConsumerWidget {
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     final projects = ref.watch(projectsProvider).value ?? const <Project>[];
     final interrupted = ref.watch(interruptedProvider);
+    final older = ref.watch(olderVersionProvider);
     // What it pauses: what it holds, or until the rows say so, what it
     // takes, the live agents.
     final rows = all.held.isNotEmpty
@@ -484,6 +506,33 @@ class PausingSheet extends HookConsumerWidget {
     PixelLine line() => PixelLine(
       margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
       color: palette.line,
+    );
+    // A group's head: what its rows share, and a note on it at its end.
+    Widget head(String words, {String? note}) => Padding(
+      padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Expanded(
+            child: Text(
+              words,
+              style: TextStyle(
+                fontSize: FontSizes.s,
+                fontWeight: FontWeight.w500,
+                color: palette.ink2,
+              ),
+            ),
+          ),
+          if (note != null) ...[
+            const SizedBox(width: 8),
+            Text(
+              note,
+              style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+            ),
+          ],
+        ],
+      ),
     );
 
     _Part pausingPart() {
@@ -568,40 +617,12 @@ class PausingSheet extends HookConsumerWidget {
             interrupted,
           ).indexed) ...[
             if (index > 0) line(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Expanded(
-                    child: Text(
-                      cause,
-                      style: TextStyle(
-                        fontSize: FontSizes.s,
-                        fontWeight: FontWeight.w500,
-                        color: palette.ink2,
-                      ),
-                    ),
-                  ),
-                  // Its limit's question, answered for you (S182).
-                  if (answered) ...[
-                    const SizedBox(width: 8),
-                    Text(
-                      answeredLimitNote,
-                      style: TextStyle(
-                        fontSize: FontSizes.xs,
-                        color: palette.ink3,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
+            // Its limit's question, answered for you (S182).
+            head(cause, note: answered ? answeredLimitNote : null),
             for (final (at, chat) in chats.indexed)
               Padding(
                 padding: EdgeInsets.only(top: at > 0 ? 6 : 0),
-                child: PausingRow(chat: chat, nextTry: true),
+                child: PausingRow(chat: chat, says: PausingRowSays.nextTry),
               ),
           ],
         ],
@@ -609,10 +630,53 @@ class PausingSheet extends HookConsumerWidget {
       );
     }
 
-    final parts = [
+    _Part olderVersionPart() {
+      final update = Button(
+        label: 'Update all now',
+        look: ButtonLook.ink,
+        tall: phone,
+        onPressed: () => unawaited(
+          ref.read(backendProvider).updateAll().catchError((
+            Object error,
+            StackTrace stack,
+          ) {
+            _report(error, stack, 'while updating the agents');
+            return const <ChatId>[];
+          }),
+        ),
+      );
+      final count = agentsInChats(older.length, listedChats(older).length);
+      return (
+        title: 'On an older version',
+        intro: '$count. Each moves to the version installed once it rests.',
+        body: [
+          for (final (index, (kind, newer, chats)) in _byVersion(
+            older,
+          ).indexed) ...[
+            if (index > 0) line(),
+            head(kind.program, note: '$newer installed'),
+            for (final (at, chat) in chats.indexed)
+              Padding(
+                padding: EdgeInsets.only(top: at > 0 ? 6 : 0),
+                child: PausingRow(chat: chat, says: PausingRowSays.version),
+              ),
+          ],
+        ],
+        foot: Row(children: [const Spacer(), update]),
+      );
+    }
+
+    final shown = [
       if (pausing) PauseAllPart.pausing,
       if (interrupted.isNotEmpty) PauseAllPart.interrupted,
-    ]..sort((a, b) => a == at ? -1 : (b == at ? 1 : 0));
+    ];
+    // The part it opened at first; the agents on an older version last,
+    // while it shows another.
+    final parts = [
+      ...shown.where((part) => part == at),
+      ...shown.where((part) => part != at),
+      if (shown.isNotEmpty && older.isNotEmpty) PauseAllPart.olderVersion,
+    ];
     return SheetPanel(
       width: width,
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
@@ -624,6 +688,7 @@ class PausingSheet extends HookConsumerWidget {
             ...switch (part) {
               PauseAllPart.pausing => pausingPart(),
               PauseAllPart.interrupted => interruptedPart(),
+              PauseAllPart.olderVersion => olderVersionPart(),
             }.drawn(
               first: index == 0,
               titleStyle: title(),
@@ -671,6 +736,25 @@ List<(String, bool, List<Chat>)> _byCause(List<Chat> chats) {
   return [
     for (final MapEntry(:key, :value) in ordered)
       (key.$2, key.$3, value..sort((a, b) => a.id.value.compareTo(b.id.value))),
+  ];
+}
+
+/// [chats], those on an older version, by the program their agents run and
+/// the version installed that they move to: Claude Code first, then Codex,
+/// and in each the oldest chat first.
+List<(AgentKind, String, List<Chat>)> _byVersion(List<Chat> chats) {
+  final groups = <(AgentKind, String), List<Chat>>{};
+  for (final chat in chats) {
+    (groups[(chat.kind, chat.agentVersion!.newer!)] ??= []).add(chat);
+  }
+  final ordered = groups.entries.toList()
+    ..sort((a, b) {
+      final ranked = a.key.$1.index.compareTo(b.key.$1.index);
+      return ranked != 0 ? ranked : a.key.$2.compareTo(b.key.$2);
+    });
+  return [
+    for (final MapEntry(:key, :value) in ordered)
+      (key.$1, key.$2, value..sort((a, b) => a.id.value.compareTo(b.id.value))),
   ];
 }
 
@@ -738,15 +822,29 @@ List<(String, List<Chat>)> _byProject(
   ];
 }
 
+/// What a [PausingRow] says after its agent's name.
+enum PausingRowSays {
+  /// The step its pause is at, then how long its session has run.
+  pause,
+
+  /// Its interruption's next try ([nextTryWords]), as the panel's
+  /// Interrupted part says it (S146).
+  nextTry,
+
+  /// The version its agent runs, and that it updates when it rests, as the
+  /// panel's part on an older version says it (A128).
+  version,
+}
+
 /// An agent's row on Pause all's sheet (app.css's `.ptree .pt-r`): its
 /// avatar and its name, a chat's in bold with its project, or a member's
-/// in its team; the step its pause is at; and how long its session has run.
+/// in its team; then what it [says].
 class PausingRow extends HookConsumerWidget {
   const PausingRow({
     super.key,
     required this.chat,
     this.coordinator,
-    this.nextTry = false,
+    this.says = PausingRowSays.pause,
   });
 
   final Chat chat;
@@ -754,9 +852,8 @@ class PausingRow extends HookConsumerWidget {
   /// Its chat's coordinator, when it is a member.
   final Chat? coordinator;
 
-  /// Whether its step is its interruption's next try ([nextTryWords]), as
-  /// the panel's Interrupted part says it (S146).
-  final bool nextTry;
+  /// What it says after its name.
+  final PausingRowSays says;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -768,13 +865,25 @@ class PausingRow extends HookConsumerWidget {
       (now) => since == null ? null : ranLabelChanges(since, now),
     );
     final muted = TextStyle(color: palette.ink3);
+    // A next try or a version takes its own words, with no session's time.
+    final own = says != PausingRowSays.pause;
     final Widget step = switch (chat) {
-      Chat(interrupted: final interruption?) when nextTry => Text(
-        nextTryWords(interruption, now) ?? '',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: muted,
-      ),
+      Chat(interrupted: final interruption?)
+          when says == PausingRowSays.nextTry =>
+        Text(
+          nextTryWords(interruption, now) ?? '',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: muted,
+        ),
+      Chat(agentVersion: AgentVersion(:final runs?))
+          when says == PausingRowSays.version =>
+        Text(
+          '$runs · updates when it rests',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: muted,
+        ),
       Chat(paused: true) => Text.rich(
         TextSpan(
           children: [
@@ -827,7 +936,8 @@ class PausingRow extends HookConsumerWidget {
         // that a member's name stays whole beside a long step on the
         // phone's sheet, at its sides' 20 px (L128), the step's words ending
         // short first. A next try takes the room it needs, its time whole,
-        // and the name ends short first, with no session's time after it.
+        // and the name ends short first, with no session's time after it;
+        // so does a version (A128).
         Expanded(
           child: LayoutBuilder(
             builder: (context, room) => Row(
@@ -836,9 +946,7 @@ class PausingRow extends HookConsumerWidget {
                 const SizedBox(width: 10),
                 ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxWidth: nextTry
-                        ? room.maxWidth * 3 / 4
-                        : room.maxWidth / 2,
+                    maxWidth: own ? room.maxWidth * 3 / 4 : room.maxWidth / 2,
                   ),
                   child: step,
                 ),
@@ -846,7 +954,7 @@ class PausingRow extends HookConsumerWidget {
             ),
           ),
         ),
-        if (!nextTry) ...[
+        if (!own) ...[
           const SizedBox(width: 10),
           SizedBox(
             width: 56,

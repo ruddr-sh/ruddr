@@ -184,6 +184,16 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
     comingIn: comingInOf(row.comingIn),
     // Its turn that ended short, which Ruddr resumes (S146).
     interruption: interruption,
+    // Which Claude Code or Codex its agent runs, and the newer one it
+    // moves onto at its next rest (S147).
+    agentVersion: switch ((row.agentVersion, row.newVersion)) {
+      (null, null) => null,
+      (final runs, final newer) => AgentVersion(
+        runs: runs,
+        newer: newer,
+        moveFailure: row.moveFailure,
+      ),
+    },
     // The thread its line names while its agent's message there is one
     // you haven't read (S94; threads.md, *The list's dot*).
     newsThread: switch (row.newsThread) {

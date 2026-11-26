@@ -317,6 +317,12 @@ abstract interface class Backend {
   /// Answers their chats, in the order they're tried.
   Future<List<ChatId>> resumeAllInterrupted();
 
+  /// Update all now (S147; agents.md, *Onto a new Claude Code or Codex*):
+  /// every agent on an older Claude Code or Codex than the one installed
+  /// moves onto it, those at rest now a minute apart, the others at their
+  /// rest. Answers the chats at rest that move, in the order they go.
+  Future<List<ChatId>> updateAll();
+
   /// Takes back [message], a message of [chat]'s the server keeps until an
   /// agent is up (SPEC §21), before it goes in.
   Future<void> cancel(ChatId chat, String message);

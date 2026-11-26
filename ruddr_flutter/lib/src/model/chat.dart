@@ -37,13 +37,17 @@ enum Underway {
 
 /// The program a chat's agent runs (SPEC §8).
 enum AgentKind {
-  claude('Claude'),
-  codex('Codex');
+  claude('Claude', 'Claude Code'),
+  codex('Codex', 'Codex');
 
-  const AgentKind(this.label);
+  const AgentKind(this.label, this.program);
 
   /// Its name as the window writes it.
   final String label;
+
+  /// The program its agent runs, as its version goes with it: `Claude
+  /// Code 2.1.330` (S147; agents.md, *Onto a new Claude Code or Codex*).
+  final String program;
 }
 
 /// How a session brought in is coming (S100; agents.md, *No form*): where it
@@ -345,6 +349,40 @@ class Interruption {
   );
 }
 
+/// Which Claude Code or Codex a chat's live agent runs, and the newer one
+/// installed that it moves onto at its next rest (S147; agents.md, *Onto a
+/// new Claude Code or Codex*), as its row tells them.
+@immutable
+class AgentVersion {
+  const AgentVersion({this.runs, this.newer, this.moveFailure});
+
+  /// The version its agent runs, as `2.1.300`; null when none is known.
+  final String? runs;
+
+  /// The newer version installed that it moves to, or that it couldn't
+  /// move to ([moveFailure]); null while it runs the installed one.
+  final String? newer;
+
+  /// Why its agent couldn't come back on [newer], which its chat's line
+  /// says; null otherwise.
+  final String? moveFailure;
+
+  /// Whether its agent runs an older version than the one installed, and
+  /// moves onto it once it rests: one whose move failed doesn't, paused on
+  /// its session since.
+  bool get older => runs != null && newer != null && moveFailure == null;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AgentVersion &&
+      other.runs == runs &&
+      other.newer == newer &&
+      other.moveFailure == moveFailure;
+
+  @override
+  int get hashCode => Object.hash(runs, newer, moveFailure);
+}
+
 /// What you're writing in a chat, as the server keeps it for every device
 /// (SPEC §6): the last one written wins. With it, the messages you staged
 /// in the chat (S118).
@@ -497,6 +535,7 @@ class Chat {
     this.comingIn,
     this.hasArtifacts = false,
     this.interruption,
+    this.agentVersion,
   });
 
   /// What [copyWith] takes for a field it leaves as it is.
@@ -741,6 +780,15 @@ class Chat {
   /// row tells it; null for none.
   final Interruption? interruption;
 
+  /// Which Claude Code or Codex its live agent runs, and the newer one it
+  /// moves onto (S147); null with no live agent, or none known.
+  final AgentVersion? agentVersion;
+
+  /// Whether its agent runs an older Claude Code or Codex than the one
+  /// installed, which it moves onto once it rests (S147), as the Pause all
+  /// panel lists it: none of an archived chat.
+  bool get onOlderVersion => !archived && (agentVersion?.older ?? false);
+
   /// Its [interruption] as the chat shows it, while it waits for its next
   /// try: none while its agent is paused, pausing or held by Pause all, or
   /// its chat archived, which calls every resume off; nor while its turn
@@ -882,6 +930,7 @@ class Chat {
     List<Member>? members,
     bool? hasArtifacts,
     Object? interruption = _same,
+    Object? agentVersion = _same,
   }) => Chat(
     id: id,
     name: name ?? this.name,
@@ -953,6 +1002,9 @@ class Chat {
     interruption: identical(interruption, _same)
         ? this.interruption
         : interruption as Interruption?,
+    agentVersion: identical(agentVersion, _same)
+        ? this.agentVersion
+        : agentVersion as AgentVersion?,
   );
 
   /// This chat with its agent at work again, as after you answered what
@@ -999,6 +1051,7 @@ class Chat {
     archivedAt: archivedAt,
     comingIn: comingIn,
     hasArtifacts: hasArtifacts,
+    agentVersion: agentVersion,
   );
 }
 

@@ -3033,6 +3033,31 @@ class FakeBackend implements Backend {
     return tried;
   }
 
+  /// How many times Update all now was asked (S147).
+  var updateAlls = 0;
+
+  /// Update all now (S147): each agent at rest on an older version moves
+  /// onto the one installed here, at once, in the list's order; one at
+  /// work stays on its own until its rest.
+  @override
+  Future<List<ChatId>> updateAll() async {
+    updateAlls++;
+    final moved = [
+      for (final chat in _chats)
+        if (chat.onOlderVersion && chat.state != AgentState.working) chat.id,
+    ];
+    chats = [
+      for (final each in _chats)
+        if (moved.contains(each.id))
+          each.copyWith(
+            agentVersion: AgentVersion(runs: each.agentVersion!.newer),
+          )
+        else
+          each,
+    ];
+    return moved;
+  }
+
   void _tryAgain(ChatId chat) {
     final now = _clock.now();
     chats = [
