@@ -392,25 +392,25 @@ void main() {
     });
 
     testWidgets("when the pointer rests on the pill's ‹, "
-        'then its tip says The change before.', (tester) async {
+        'then its tip says The change before, naming K.', (tester) async {
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
       final before = inReview(iconNamed('The change before'));
 
       await restOn(tester, before);
 
-      expect(tipSays(before, 'The change before'), findsOneWidget);
+      expect(tipSays(before, 'The change before', keys: 'K'), findsOneWidget);
     });
 
     testWidgets("when the pointer rests on the pill's ›, "
-        'then its tip says The change after.', (tester) async {
+        'then its tip says The change after, naming J.', (tester) async {
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
       final after = inReview(iconNamed('The change after'));
 
       await restOn(tester, after);
 
-      expect(tipSays(after, 'The change after'), findsOneWidget);
+      expect(tipSays(after, 'The change after', keys: 'J'), findsOneWidget);
     });
 
     testWidgets('when Mark and go to the next is clicked, '

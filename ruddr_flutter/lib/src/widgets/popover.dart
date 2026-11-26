@@ -294,7 +294,9 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// change meanwhile.
   void _float() {
     if (!_overWindow) return _portal.show();
-    if (_windowSheet != null) return;
+    // Opened again as it folds away, it builds its panel again, as one that
+    // floats from its control does: a panel keyed by its opening opens anew.
+    if (_windowSheet case final sheet?) return sheet.markNeedsBuild();
     if (SchedulerBinding.instance.schedulerPhase ==
         SchedulerPhase.persistentCallbacks) {
       if (_sheetDue) return;

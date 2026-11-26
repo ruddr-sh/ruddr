@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/reconnecting.dart';
+import 'package:ruddr_flutter/src/model/files.dart' show FilesFile;
 import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
@@ -416,12 +417,13 @@ abstract final class ReviewPage {
   /// The review, standing at [state], as [stateOf] makes it when null;
   /// with [files], those in place of the picker and its test, and with
   /// [commits], those in place of its two; its branch force-pushed as
-  /// [pushes] say.
+  /// [pushes] say; its code on disk at [path], none unless given.
   static Review reviewOf({
     ReviewState? state,
     List<ReviewFile>? files,
     List<ReviewCommit>? commits,
     List<ReviewPush> pushes = const [],
+    String? path,
   }) => Review(
     page: id,
     branch: 'picker',
@@ -441,6 +443,63 @@ abstract final class ReviewPage {
     commits: commits ?? [firstCommit, secondCommit],
     pushes: pushes,
     state: state ?? stateOf(),
+    path: path,
+  );
+
+  // Go to (A155; review.md, *Round 4*, Go to): the repository's symbols
+  // its language servers find, a file of it the review doesn't change, and
+  // the folder its code is in on disk, every word made up.
+
+  /// Where the review's code is on disk, the worktree Files' find looks in.
+  static const folder = '/home/you/code/herdr';
+
+  /// A file of the repository the review doesn't change, and its text at
+  /// the head.
+  static const modelPicker = 'ruddr_flutter/lib/src/shell/model_picker.dart';
+  static const modelPickerAtHead = [
+    "import 'package:flutter_riverpod/flutter_riverpod.dart';",
+    '',
+    'class ModelPicker extends ConsumerWidget {',
+    '  const ModelPicker({super.key});',
+    '}',
+  ];
+
+  /// The picker's pick, a method of PickedModel at its line 41, and the
+  /// class ModelPicker at line 3 of [modelPicker], as Dart's server finds
+  /// them by their names.
+  static const pickSymbol = (
+    name: 'pick',
+    kind: 6,
+    container: 'PickedModel',
+    place: (
+      place: (
+        path: picker,
+        side: CodeSide.head,
+        line: 41,
+        start: 7,
+        length: 4,
+        text: '  void pick(Model model) {',
+      ),
+      changed: true,
+      generated: false,
+    ),
+  );
+  static const modelPickerSymbol = (
+    name: 'ModelPicker',
+    kind: 5,
+    container: null,
+    place: (
+      place: (
+        path: modelPicker,
+        side: CodeSide.head,
+        line: 3,
+        start: 6,
+        length: 11,
+        text: 'class ModelPicker extends ConsumerWidget {',
+      ),
+      changed: false,
+      generated: false,
+    ),
   );
 
   // History (A154; review.md, *Round 4*, Commits, as the first design's History):
@@ -701,7 +760,8 @@ abstract final class ReviewPage {
   /// unless given, where names are used or implemented, [uses], and the
   /// places of its symbols, [places]; git blames its files as [blames]
   /// say, by their paths; History reads each commit's own diff as
-  /// [commitDiffs] say, by their keys (A154).
+  /// [commitDiffs] say, by their keys (A154); Go to finds [symbols], and
+  /// Files' find looks in [worktreeFiles] (A155).
   static FakeBackend backend({
     AgentPage? row,
     AgentPageView? view,
@@ -716,6 +776,8 @@ abstract final class ReviewPage {
     Map<ReviewPosition, List<CodePlace>> places = const {},
     Map<String, CodeBlame> blames = const {},
     List<ReviewCommitDiff> commitDiffs = const [],
+    List<CodeFound> symbols = const [],
+    List<FilesFile> worktreeFiles = const [],
   }) => FakeBackend(
     chats: DecisionsPage.chats,
     projects: Projects.all,
@@ -739,7 +801,8 @@ abstract final class ReviewPage {
         (id, path): blame,
     },
     reviewCommitDiffs: {for (final diff in commitDiffs) (id, diff.key): diff},
-  );
+    files: worktreeFiles,
+  )..reviewFoundSymbols[id] = symbols;
 }
 
 /// The review with two files made up for the code's speed beside the

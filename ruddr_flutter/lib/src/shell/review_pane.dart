@@ -22,6 +22,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/glyph.dart';
+import '../widgets/popover.dart' show Popover, PopoverAsks;
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'decision_view.dart' show BackButtonGhost;
@@ -40,10 +41,12 @@ import 'code_texts.dart';
 import 'code_wrap.dart';
 import 'code_peek.dart';
 import 'review_code.dart';
+import 'review_go_to.dart';
 import 'review_history.dart';
 import 'review_list.dart';
 import 'review_state.dart';
 import 'vs_code.dart';
+import 'window_keys.dart' show Keys;
 import 'time.dart' show clockProvider, dayLabel;
 import 'on_its_way.dart';
 
@@ -281,6 +284,26 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// The code's, which hears Space once you clicked in it.
   final _codeFocus = FocusNode();
 
+  /// What the review holds: Ctrl K opens Go to from anywhere in it.
+  final _paneFocus = FocusNode(
+    debugLabel: 'The review',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
+  /// What opens Go to over the window, and what its box opens with: none
+  /// for Ctrl K, ? for every key (A155).
+  final _goToAsks = PopoverAsks();
+
+  /// Whether Go to is open: what it picks once it's closing, as a read that
+  /// Enter waited for lands, opens nothing.
+  var _goToShown = false;
+  var _goToTyped = '';
+
+  /// How many times Go to opened: each opening is a sheet of its own, with
+  /// none of what the one before it held, a reopening as it closes too.
+  var _goToOpenings = 0;
+
   late final VoidCallback _leaveEscapes = EscapeOrder.join(_escape);
 
   /// Whether the first look said Seen.
@@ -314,7 +337,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _leaveEscapes;
     _cursor.addListener(_cursorMoved);
     _texts.addListener(_textsCame);
+    if (widget.expanded) _takeKeys();
   }
+
+  /// Given the window, the review takes the keys, in its code, unless what
+  /// stands in it has them already: Ctrl K, j and k work at once, with no
+  /// click on the code first (A155's round 1).
+  void _takeKeys() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted || _paneFocus.hasFocus) return;
+    _codeFocus.requestFocus();
+  });
 
   /// A file's text came: its brackets and kept scopes draw.
   void _textsCame() {
@@ -492,6 +524,33 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// under the line the code reads from ([CodeCursor.where]), its lines
   /// around it from its file's text, as a definition's.
   void _peekWhere(CodeWhere where) {
+    final start = where.offset ?? 0;
+    final name =
+        symbolNamedAt(
+          _symbolsOf(where.file, where.side),
+          where.line,
+          start,
+        )?.name ??
+        '';
+    final text = _textOf(where.file, where.side)?.lines;
+    _peekPlace((
+      path: pathAt(where.file, where.side),
+      side: where.side,
+      line: where.line,
+      start: start,
+      length: name.length,
+      text: text != null && where.line <= text.length
+          ? text[where.line - 1]
+          : '',
+    ), name);
+  }
+
+  /// Opens [place], [name]'s, in the peek under the line the code reads
+  /// from ([CodeCursor.where]), the cursor's or the top's, its lines read as
+  /// a definition's are: one of a review's file the code doesn't show, or
+  /// of a file of the repository the review doesn't change, as Go to finds
+  /// them (A155). None while the code shows no line.
+  void _peekPlace(ReviewDefinition place, String name) {
     final review = ref.read(reviewProvider(widget.page)).value;
     final from = _cursor.where.value;
     if (review == null || from == null) return;
@@ -506,25 +565,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         .where((row) => isIn(row, fromLines))
         .firstOrNull;
     if (under == null) return;
-    final start = where.offset ?? 0;
-    final name =
-        symbolNamedAt(
-          _symbolsOf(where.file, where.side),
-          where.line,
-          start,
-        )?.name ??
-        '';
-    final text = _textOf(where.file, where.side)?.lines;
-    final ReviewDefinition place = (
-      path: pathAt(where.file, where.side),
-      side: where.side,
-      line: where.line,
-      start: start,
-      length: name.length,
-      text: text != null && where.line <= text.length
-          ? text[where.line - 1]
-          : '',
-    );
     unawaited(
       askPeek(
         under,
@@ -538,6 +578,88 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         onShown: () => revealPeek(_layout, _scroll),
       ),
     );
+  }
+
+  /// Opens what Go to found, [pick] (A155): a symbol of a review's file, or
+  /// a line of one holding your words, the code going to it, the cursor on
+  /// its name or the words; one of a file the review doesn't change in the
+  /// peek, as a definition there opens; a file shown in the code; a thread
+  /// inline at its lines, as Threads' row opens it.
+  void _goTo(GoToPick pick) {
+    final places = ref.read(reviewPlaceProvider(widget.page).notifier);
+    void goToPlace(ReviewDefinition place, String name) {
+      if (_fileOf(place) case final file?) {
+        return _goToWhere((
+          file: file,
+          side: place.side,
+          line: place.line,
+          offset: place.start,
+        ));
+      }
+      _peekPlace(place, name);
+    }
+
+    switch (pick) {
+      case GoToSymbol(:final symbol):
+        goToPlace(symbol.place.place, symbol.name);
+      case GoToLine(:final place):
+        goToPlace(
+          place,
+          place.text.substring(place.start, place.start + place.length),
+        );
+      case GoToFile(:final file):
+        _codeFocus.requestFocus();
+        places.showFile(file.path);
+      case GoToThread(:final note):
+        ref.read(sidePanelProvider.notifier).showOnPage(PageNoteShows(note.id));
+    }
+  }
+
+  /// Opens Go to over the window, [typed] in its box: none for Ctrl K, ? for
+  /// every key (A155).
+  void _openGoTo(String typed) {
+    if (ref.read(reviewProvider(widget.page)).value == null) return;
+    if (_goToShown) return;
+    _goToTyped = typed;
+    _goToOpenings++;
+    _goToAsks.ask();
+  }
+
+  /// Ctrl K, ⌘K on macOS, wherever the keys are in the review, its typing
+  /// boxes included, as the window's keys are (A155's answer 1).
+  KeyEventResult _goToKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        !Keys.goTo.accepts(event, HardwareKeyboard.instance)) {
+      return KeyEventResult.ignored;
+    }
+    _openGoTo('');
+    return KeyEventResult.handled;
+  }
+
+  /// c, from the code: a note on the cursor's lines, the selection's while
+  /// it has one, else the cursor's line; with no cursor, on the first line
+  /// of [front], the change in front of you (A155's answer 8).
+  void _noteAtCursor(String? front) {
+    final rows = _layout.rows;
+    final range = _cursor.rangeIn(_layout);
+    final at = _cursor.at;
+    final (int, int)? span = switch ((range, at)) {
+      ((:final first, :final last, from: _, to: _), _) => (first, last),
+      (null, final at?) => switch (_layout.indexOf(at.row)) {
+        final index? => (index, index),
+        null => null,
+      },
+      _ => switch (rows.indexWhere(
+        (row) => row is CodeLine && row.change?.id == front,
+      )) {
+        final index when front != null && index >= 0 => (index, index),
+        _ => null,
+      },
+    };
+    if (span == null) return;
+    if (linesOfRows(rows, span.$1, span.$2) case final lines?) {
+      _startNote(lines);
+    }
   }
 
   @override
@@ -556,6 +678,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   @override
   void didUpdateWidget(ReviewPane oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.expanded && !oldWidget.expanded) _takeKeys();
     // What's picked for it to show opens in the phone's sheet, as on a
     // page.
     if (widget.goes != oldWidget.goes) {
@@ -802,6 +925,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _layout.dispose();
     _focus.dispose();
     _codeFocus.dispose();
+    _paneFocus.dispose();
+    _goToAsks.dispose();
     _cursor.removeListener(_cursorMoved);
     _cursor.dispose();
     _texts.removeListener(_textsCame);
@@ -1955,6 +2080,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     );
     final rows = _rows;
     final standing = standingIn(counted, marked, place.at);
+    // To the change left [by] after the one in front of you, or before it,
+    // as the pill's › and ‹ and j and k go (A155).
+    void stepBy(int by) {
+      final to = stepIn(counted, marked, standing.at?.id, by);
+      if (to != null) {
+        ref.read(reviewPlaceProvider(widget.page).notifier).go(to.id);
+      }
+    }
+
     // A pick of the place takes the code to the change in front of you,
     // and the panel's to the note it shows, once laid out, and once the
     // review and its notes are here to go to.
@@ -2131,6 +2265,28 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             _markAndGo(review, counted);
             return KeyEventResult.handled;
           }
+          // j and k go to the change left after the one you're on and the
+          // one before, as the pill's › and ‹ do; c notes the cursor's
+          // lines; ? lists every key in Go to (A155).
+          if (event is KeyDownEvent && review != null) {
+            final keyboard = HardwareKeyboard.instance;
+            if (Keys.nextChange.accepts(event, keyboard)) {
+              stepBy(1);
+              return KeyEventResult.handled;
+            }
+            if (Keys.previousChange.accepts(event, keyboard)) {
+              stepBy(-1);
+              return KeyEventResult.handled;
+            }
+            if (Keys.note.accepts(event, keyboard)) {
+              _noteAtCursor(standing.at?.id);
+              return KeyEventResult.handled;
+            }
+            if (Keys.everyKey.accepts(event, keyboard)) {
+              _openGoTo('?');
+              return KeyEventResult.handled;
+            }
+          }
           // F12 opens the definition of the name the pointer rests on, as
           // Ctrl+click on it does (A102).
           if (peekKey(event, (row, name) => unawaited(_openPeek(row, name)))) {
@@ -2266,15 +2422,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                           compact: width < ReviewPill.wordsFrom,
                           place: standing.place,
                           left: standing.left,
-                          onStep: (by) {
-                            final to = stepIn(
-                              counted,
-                              marked,
-                              standing.at?.id,
-                              by,
-                            );
-                            if (to != null) places.go(to.id);
-                          },
+                          onStep: stepBy,
                           onMarkAndGo: () => _markAndGo(review, counted),
                         ),
                       ),
@@ -2402,14 +2550,53 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         child: Semantics(
           container: true,
           label: 'The review',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              bar,
-              Expanded(
-                child: WaitsFor(wait: wait, chat: ofChat, builder: (_) => body),
-              ),
-            ],
+          child: Focus(
+            focusNode: _paneFocus,
+            onKeyEvent: _goToKey,
+            child: Stack(
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    bar,
+                    Expanded(
+                      child: WaitsFor(
+                        wait: wait,
+                        chat: ofChat,
+                        builder: (_) => body,
+                      ),
+                    ),
+                  ],
+                ),
+                // Go to grows from the review's head, over the window
+                // (A155's answer 1).
+                if (review != null)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: Popover(
+                        sheetWidth: ReviewGoTo.width,
+                        asks: _goToAsks,
+                        onOpen: (open) => _goToShown = open,
+                        anchor: (context, toggle) => const SizedBox.shrink(),
+                        panel: (context, close) => ReviewGoTo(
+                          key: ValueKey(_goToOpenings),
+                          review: review,
+                          project: ofChat?.projectId,
+                          typed: _goToTyped,
+                          onPick: (pick) {
+                            if (!_goToShown) return;
+                            close();
+                            _goTo(pick);
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

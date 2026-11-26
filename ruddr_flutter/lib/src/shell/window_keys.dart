@@ -78,6 +78,21 @@ abstract final class Keys {
   static const markAndGo = SingleActivator(LogicalKeyboardKey.space);
   static const definition = SingleActivator(LogicalKeyboardKey.f12);
 
+  /// The review's from its code (A155; review.md, *Round 4*: the pill's
+  /// keys): the change left after the one you're on and the one before, as
+  /// the pill's › and ‹ go, and a note on the cursor's lines.
+  static const nextChange = SingleActivator(LogicalKeyboardKey.keyJ);
+  static const previousChange = SingleActivator(LogicalKeyboardKey.keyK);
+  static const note = SingleActivator(LogicalKeyboardKey.keyC);
+
+  /// The review's Go to, wherever the keys are in it (A155): a symbol of
+  /// its repository, a file or a thread by its name.
+  static SingleActivator get goTo => primaryKey(LogicalKeyboardKey.keyK);
+
+  /// Every key of the review's, from its code, as Go to lists them with ?
+  /// first (A155): the character, whatever keys type it.
+  static const everyKey = CharacterActivator('?');
+
   /// The code's Wrap, in the review and in Files, from the code, as VS
   /// Code's word wrap is (review-speed/p4 n3).
   static const wrap = SingleActivator(LogicalKeyboardKey.keyZ, alt: true);

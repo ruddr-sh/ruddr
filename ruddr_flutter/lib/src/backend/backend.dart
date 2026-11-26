@@ -778,6 +778,13 @@ abstract interface class Backend {
     int start,
   );
 
+  /// Go to's symbols (S198's reviews.symbolsNamed; A155): those of review
+  /// [page]'s repositories whose names match [words], the closest first,
+  /// as the language servers running for its folders find them, read
+  /// ahead as you type, so that a newer one gives up the one before it.
+  /// None for no words, or no server running that can answer.
+  Future<List<CodeFound>> reviewSymbolsNamed(PageId page, String words);
+
   /// The blame of review [page]'s file at [path] at its folder's head
   /// (S199's reviews.blame): each line's commit, who wrote it, when and its
   /// subject, a line the team landed naming its units; null when its

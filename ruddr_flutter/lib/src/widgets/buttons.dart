@@ -12,6 +12,96 @@ import 'unselected.dart';
 /// A button that is its icon alone, on no ground until hovered (app.css's
 /// `.btn.icon.ghost`, small as `.btn.sm.icon.ghost`). With nothing to do it
 /// is drawn faded (`.btn.off`).
+/// An icon alone in ink with round ends, a circle, its [glyph] in the
+/// page's colour (the chat page's `.btn.primary.send`): what you do on your
+/// own time, as Send is and the review's compact Mark and go to the next
+/// (p4 A; A155), gold staying for what waits on you. On hover the page
+/// mixes in 14% of the page's ground. [size] is its width and height: 28
+/// px with the small icon, or larger with the regular one, or smaller with
+/// a smaller icon. Its touch on the phone takes [least] across and down at
+/// the least, reaching [reach] past it; a click on the desktop takes it
+/// [near] past its circle.
+class InkIconButton extends StatefulWidget {
+  const InkIconButton({
+    super.key,
+    required this.glyph,
+    required this.label,
+    required this.onPressed,
+    this.onSecondaryTap,
+    this.onLongPress,
+    this.size = 28,
+    this.least = minTouch,
+    this.reach = EdgeInsets.zero,
+    this.near,
+  });
+
+  final GlyphData glyph;
+
+  /// What it does, for screen readers.
+  final String label;
+  final VoidCallback onPressed;
+  final VoidCallback? onSecondaryTap;
+  final VoidCallback? onLongPress;
+  final double size;
+  final double least;
+  final EdgeInsets reach;
+  final double? near;
+
+  @override
+  State<InkIconButton> createState() => _InkIconButtonState();
+}
+
+class _InkIconButtonState extends State<InkIconButton> {
+  var _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final size = widget.size;
+    return TouchTarget(
+      least: widget.least,
+      reach: widget.reach,
+      near: widget.near,
+      child: Semantics(
+        button: true,
+        label: widget.label,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            onTap: widget.onPressed,
+            onSecondaryTap: widget.onSecondaryTap,
+            onLongPress: widget.onLongPress,
+            child: StateFade(
+              on: _hovered,
+              builder: (context, t, glyph) => Container(
+                width: size,
+                height: size,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: Color.lerp(palette.ink, palette.page, .14 * t),
+                  shape: BoxShape.circle,
+                ),
+                child: glyph,
+              ),
+              child: Glyph(
+                widget.glyph,
+                size: size > 28
+                    ? 16
+                    : size < 28
+                    ? 12
+                    : 14,
+                color: palette.page,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class IconButtonGhost extends StatefulWidget {
   const IconButtonGhost({
     super.key,

@@ -84,6 +84,12 @@ typedef ReviewDefinition = ({
 /// (S160). Never changed in Files.
 typedef CodeUse = ({ReviewDefinition place, bool changed, bool generated});
 
+/// A symbol of a review's repository found by its name (S198's
+/// `ReviewFoundSymbol`; Go to): its name, its kind as LSP numbers them
+/// ([CodeSymbol.kind]), what holds it, as a method's class, none at its
+/// file's top, and where it's declared, as a definition's place.
+typedef CodeFound = ({String name, int kind, String? container, CodeUse place});
+
 /// What a peek lists of a name: where it's used, or where it's implemented
 /// (A136).
 enum CodeUses { usages, implementations }

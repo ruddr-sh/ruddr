@@ -5372,6 +5372,47 @@ class FakeBackend implements Backend {
   /// reads it at the review's head (S199); a file with none has no lines.
   final Map<(PageId, String), CodeBlame> _reviewBlames;
 
+  /// The symbols of each review's repositories Go to finds (A155), by
+  /// the review, as its language servers would.
+  final reviewFoundSymbols = <PageId, List<CodeFound>>{};
+
+  /// The words each of Go to's asks for symbols looked for, in turn.
+  final reviewSymbolsAsked = <String>[];
+
+  /// What the asks for symbols wait for, while it's set, as a slow
+  /// server's.
+  Future<void>? reviewSymbolsHeld;
+
+  /// Those of [reviewFoundSymbols] whose names hold [words]' letters in
+  /// their order, case aside, as a language server's fuzzy match takes
+  /// them, the closest first: a name holding them whole before one holding
+  /// them apart, then the shorter. None for no words.
+  @override
+  Future<List<CodeFound>> reviewSymbolsNamed(PageId page, String words) async {
+    reviewSymbolsAsked.add(words);
+    await reviewSymbolsHeld;
+    final wanted = words.trim().toLowerCase();
+    if (wanted.isEmpty) return const [];
+    bool inOrder(String name) {
+      var at = 0;
+      for (final letter in name.toLowerCase().split('')) {
+        if (at < wanted.length && letter == wanted[at]) at++;
+      }
+      return at == wanted.length;
+    }
+
+    final found = [
+      for (final symbol in reviewFoundSymbols[page] ?? const <CodeFound>[])
+        if (inOrder(symbol.name)) symbol,
+    ];
+    int closeness(CodeFound symbol) =>
+        symbol.name.toLowerCase().contains(wanted) ? 0 : 1;
+    return [...found]..sort((a, b) {
+      final by = closeness(a).compareTo(closeness(b));
+      return by != 0 ? by : a.name.length.compareTo(b.name.length);
+    });
+  }
+
   @override
   Future<CodeBlame?> reviewBlame(PageId page, String path) async {
     return _reviewBlames[(page, path)] ?? CodeBlame(path: path);

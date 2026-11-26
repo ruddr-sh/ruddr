@@ -467,6 +467,14 @@ abstract interface class ServerApi {
     String? ahead,
   });
 
+  /// `reviews.symbolsNamed(pageId, words, ahead)` (S198), read ahead under
+  /// [ahead], this device's key.
+  Future<List<wire.ReviewFoundSymbol>> reviewSymbolsNamed(
+    int pageId,
+    String words, {
+    String? ahead,
+  });
+
   /// `reviews.blame(pageId, path)` (S199).
   Future<wire.ReviewBlame?> reviewBlame(int pageId, String path);
 
@@ -1301,6 +1309,13 @@ class ClientApi implements ServerApi {
     int start, {
     String? ahead,
   }) => client.reviews.places(pageId, path, side, line, start, ahead: ahead);
+
+  @override
+  Future<List<wire.ReviewFoundSymbol>> reviewSymbolsNamed(
+    int pageId,
+    String words, {
+    String? ahead,
+  }) => client.reviews.symbolsNamed(pageId, words, ahead: ahead);
 
   @override
   Future<wire.ReviewBlame?> reviewBlame(int pageId, String path) =>

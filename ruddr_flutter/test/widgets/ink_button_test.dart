@@ -2,10 +2,12 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
+import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewPill;
 import 'package:ruddr_flutter/src/shell/screen_view.dart' show AskCtrlC;
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/theme/theme.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart' show Glyph;
 
 import '../support/buttons.dart';
 import '../support/templates.dart' show buttonSaying;
@@ -86,6 +88,53 @@ void main() {
 
     expect(faceOf(tester, buttonSaying('Save')).round, isTrue);
   });
+
+  testWidgets(
+    "Given the code's pill, compact, in the light theme, "
+    'when it is drawn, '
+    "then Mark and go to the next is an ink circle, its check in the page's colour.",
+    (tester) async {
+      await tester.pumpWidget(
+        onPage(AppTheme.light, [
+          ReviewPill(
+            place: 1,
+            left: 2,
+            onStep: (_) {},
+            onMarkAndGo: () {},
+            compact: true,
+          ),
+        ]),
+      );
+
+      final mark = find.descendant(
+        of: find.byType(ReviewPill),
+        matching: find.bySemanticsLabel('Mark and go to the next'),
+      );
+      final face =
+          tester
+                  .widget<DecoratedBox>(
+                    find
+                        .descendant(
+                          of: mark,
+                          matching: find.byType(DecoratedBox),
+                        )
+                        .first,
+                  )
+                  .decoration
+              as BoxDecoration;
+      final check = tester.widget<Glyph>(
+        find.descendant(of: mark, matching: find.byType(Glyph)),
+      );
+      expect(
+        (ground: face.color, circle: face.shape, check: check.color),
+        (
+          ground: Palette.light.ink,
+          circle: BoxShape.circle,
+          check: Palette.light.page,
+        ),
+      );
+    },
+  );
 
   testWidgets(
     "Given Save, an ink button, beside the composer's Send, in the light theme, "

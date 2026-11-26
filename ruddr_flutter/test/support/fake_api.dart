@@ -1585,6 +1585,20 @@ class FakeApi implements ServerApi {
         List<wire.ReviewSymbolPlace>
       >{};
 
+  /// What `reviews.symbolsNamed` answers, by the review's page and the
+  /// words.
+  final reviewFoundSymbols = <(int, String), List<wire.ReviewFoundSymbol>>{};
+
+  @override
+  Future<List<wire.ReviewFoundSymbol>> reviewSymbolsNamed(
+    int pageId,
+    String words, {
+    String? ahead,
+  }) async {
+    calls.add(['reviewSymbolsNamed', pageId, words, ahead]);
+    return reviewFoundSymbols[(pageId, words)] ?? const [];
+  }
+
   @override
   Future<List<wire.ReviewSymbolPlace>> reviewPlaces(
     int pageId,

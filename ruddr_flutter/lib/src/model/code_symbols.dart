@@ -6,6 +6,14 @@ import 'package:flutter/foundation.dart';
 // symbols around the cursor from and the code keeps the scopes over its top
 // line from, and where the cursor's symbol stands in its file.
 
+/// Whether a symbol of [kind], as LSP numbers them, is a type's: a module,
+/// a namespace, a class, an enum, an interface or a struct, whose mark is a
+/// box with a bar across its top ([CodeSymbol.isType]; Go to's).
+bool symbolKindIsType(int kind) => switch (kind) {
+  2 || 3 || 5 || 10 || 11 || 23 => true,
+  _ => false,
+};
+
 /// A symbol a file declares (`textDocument/documentSymbol`), with those it
 /// holds: its whole span, from its first line to its last, from 1, and
 /// where it starts and ends on them, and its name's place, where a symbol
@@ -50,10 +58,7 @@ class CodeSymbol {
 
   /// Whether it's a type, as a class, an interface, an enum or a struct,
   /// whose mark is a type's; else a function's, a method's or the rest's.
-  bool get isType => switch (kind) {
-    2 || 3 || 5 || 10 || 11 || 23 => true,
-    _ => false,
-  };
+  bool get isType => symbolKindIsType(kind);
 
   @override
   bool operator ==(Object other) =>

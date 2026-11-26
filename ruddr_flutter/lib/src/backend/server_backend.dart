@@ -2074,6 +2074,22 @@ final class ServerBackend implements Backend {
   ];
 
   @override
+  Future<List<CodeFound>> reviewSymbolsNamed(PageId page, String words) async =>
+      [
+        for (final found in await _api.reviewSymbolsNamed(
+          page.value,
+          words,
+          ahead: _aheadKey,
+        ))
+          (
+            name: found.name,
+            kind: found.kind,
+            container: found.container,
+            place: codeUseOf(found.place),
+          ),
+      ];
+
+  @override
   Future<CodeBlame?> reviewBlame(PageId page, String path) async =>
       switch (await _api.reviewBlame(page.value, path)) {
         final blame? => codeBlameOf(blame),

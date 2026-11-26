@@ -11,6 +11,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
+import '../widgets/key_cap.dart';
 import '../widgets/tip.dart';
 import 'side_panel.dart' show PanelWidths;
 import 'warm_chat.dart' show WarmScope;
@@ -60,7 +61,7 @@ abstract final class FindKeys {
 /// its count gives way first, then its glass, then its ×, so that nothing
 /// runs past its end and your words keep what room there is. In the phone's
 /// app bar it takes what room its [FindHolder] gives it, and tells it
-/// whether it holds words.
+/// whether it holds words. As a sheet's box ([sheet]), it is Go to's.
 class FindField extends HookWidget {
   const FindField({
     super.key,
@@ -69,6 +70,9 @@ class FindField extends HookWidget {
     required this.onChanged,
     this.found,
     this.maxWidth = width,
+    this.focusNode,
+    this.sheet = false,
+    this.label,
   });
 
   /// What it says while empty, as "Find a decision".
@@ -86,6 +90,20 @@ class FindField extends HookWidget {
   /// How wide it is at the most: [width], or as wide as its place, as
   /// the first row of the side panel's Pages.
   final double maxWidth;
+
+  /// The node your words take the keys on, as a sheet hears its own on it;
+  /// its own unless given.
+  final FocusNode? focusNode;
+
+  /// Whether it is a sheet's box (Go to's, A155; round 4's `.pk-in`): as
+  /// wide as the sheet, 48 tall on its ground over a line, the glass, your
+  /// words in the code's type, the cursor in them as the sheet opens, and
+  /// Esc at its end, which clears your words, then closes the sheet. It
+  /// counts nothing and has no ×, and Ctrl+F leaves it be.
+  final bool sheet;
+
+  /// What screen readers name your words; none but its hint unless given.
+  final String? label;
 
   /// Its width, at most (`.dv-find`).
   static const width = 280.0;
@@ -110,15 +128,17 @@ class FindField extends HookWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final controller = useTextEditingController(text: text);
-    final focus = useFocusNode(debugLabel: 'Find');
+    final own = useFocusNode(debugLabel: 'Find');
+    final focus = focusNode ?? own;
     // Ctrl+F reaches it while it shows, the side panel's first; a warm
-    // chat's, out of sight, never.
+    // chat's, out of sight, never, nor a sheet's box.
     final warm = WarmScope.of(context) != null;
     final panel = PanelWidths.of(context) != null;
-    useEffect(() => warm ? null : FindKeys.join(focus, panel: panel), [
+    useEffect(() => warm || sheet ? null : FindKeys.join(focus, panel: panel), [
       focus,
       warm,
       panel,
+      sheet,
     ]);
     // What its place clears or sets elsewhere comes into the field.
     useEffect(() {
@@ -161,32 +181,48 @@ class FindField extends HookWidget {
         return KeyEventResult.handled;
       },
       // Its tip names Ctrl+F, which puts the cursor in it (navigation.md,
-      // *Keys for what's used most*).
-      child: Tip(
-        tip: 'Find',
-        keys: Keys.find,
-        excludeFromSemantics: true,
-        child: Container(
-          height: 30,
-          constraints: BoxConstraints(
-            maxWidth: holder == null ? maxWidth : double.infinity,
-          ),
-          decoration: BoxDecoration(
-            color: palette.well,
-            borderRadius: BorderRadius.circular(Radii.control),
-          ),
-          child: LayoutBuilder(
-            builder: (context, room) => _parts(
-              room.maxWidth,
-              palette: palette,
-              controller: controller,
-              focus: focus,
-              written: written,
-              clear: desktop ? Tooltip(message: clearLabel, child: x) : x,
+      // *Keys for what's used most*); a sheet's box has none.
+      child: sheet
+          ? Container(
+              height: 48,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: palette.line)),
+              ),
+              child: Row(
+                spacing: 10,
+                children: [
+                  Glyph(Glyphs.search, size: 14, color: palette.ink3),
+                  Expanded(child: _words(palette, controller, focus)),
+                  const KeyCap('Esc'),
+                ],
+              ),
+            )
+          : Tip(
+              tip: 'Find',
+              keys: Keys.find,
+              excludeFromSemantics: true,
+              child: Container(
+                height: 30,
+                constraints: BoxConstraints(
+                  maxWidth: holder == null ? maxWidth : double.infinity,
+                ),
+                decoration: BoxDecoration(
+                  color: palette.well,
+                  borderRadius: BorderRadius.circular(Radii.control),
+                ),
+                child: LayoutBuilder(
+                  builder: (context, room) => _parts(
+                    room.maxWidth,
+                    palette: palette,
+                    controller: controller,
+                    focus: focus,
+                    written: written,
+                    clear: desktop ? Tooltip(message: clearLabel, child: x) : x,
+                  ),
+                ),
+              ),
             ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -214,37 +250,7 @@ class FindField extends HookWidget {
             // Keyed, so that the field keeps its state, and with it the
             // keys, as its glass comes or goes before it.
             key: const ValueKey('words'),
-            // Material's field asks for a Material over it; the well is
-            // the field's ground.
-            child: Material(
-              type: MaterialType.transparency,
-              child: TextField(
-                controller: controller,
-                focusNode: focus,
-                onChanged: onChanged,
-                maxLines: 1,
-                cursorColor: palette.ink,
-                cursorWidth: 1.5,
-                // Material's field starts from its own type, so the
-                // window's is set again in full.
-                style: TextStyle(
-                  fontSize: FontSizes.s,
-                  fontWeight: FontWeight.w400,
-                  letterSpacing: 0,
-                  height: Fonts.height,
-                  leadingDistribution: TextLeadingDistribution.even,
-                  color: palette.ink,
-                ),
-                decoration: InputDecoration(
-                  isCollapsed: true,
-                  border: InputBorder.none,
-                  floatingLabelBehavior: FloatingLabelBehavior.never,
-                  hintText: hint,
-                  hintStyle: TextStyle(color: palette.ink3),
-                  hintFadeDuration: Duration.zero,
-                ),
-              ),
-            ),
+            child: _words(palette, controller, focus),
           ),
           if (found case final found? when counts) ...[
             const SizedBox(width: 8),
@@ -261,6 +267,53 @@ class FindField extends HookWidget {
         ],
       ),
     );
+  }
+
+  /// Where your words are written, on whatever ground it stands on: in the
+  /// window's type, or a sheet's box's in the code's, the cursor in the
+  /// accent there and in them as it opens.
+  Widget _words(
+    Palette palette,
+    TextEditingController controller,
+    FocusNode focus,
+  ) {
+    // Material's field asks for a Material over it; what it stands on is
+    // the field's ground.
+    final field = Material(
+      type: MaterialType.transparency,
+      child: TextField(
+        controller: controller,
+        focusNode: focus,
+        onChanged: onChanged,
+        autofocus: sheet,
+        maxLines: 1,
+        cursorColor: sheet ? palette.accent : palette.ink,
+        cursorWidth: 1.5,
+        // Material's field starts from its own type, so the window's is
+        // set again in full.
+        style: TextStyle(
+          fontFamily: sheet ? Fonts.code : null,
+          fontSize: sheet ? 14 : FontSizes.s,
+          fontWeight: FontWeight.w400,
+          letterSpacing: 0,
+          height: Fonts.height,
+          leadingDistribution: TextLeadingDistribution.even,
+          color: palette.ink,
+        ),
+        decoration: InputDecoration(
+          isCollapsed: true,
+          border: InputBorder.none,
+          floatingLabelBehavior: FloatingLabelBehavior.never,
+          hintText: hint,
+          hintStyle: TextStyle(color: palette.ink3),
+          hintFadeDuration: Duration.zero,
+        ),
+      ),
+    );
+    final label = this.label;
+    return label == null
+        ? field
+        : Semantics(label: label, textField: true, child: field);
   }
 }
 

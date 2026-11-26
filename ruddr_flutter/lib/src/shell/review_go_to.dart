@@ -1,0 +1,835 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/files.dart';
+import '../model/page.dart';
+import '../model/project.dart' show ProjectId;
+import '../model/review.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/glyph.dart';
+import '../widgets/key_cap.dart';
+import '../widgets/popover.dart' show SheetPanel;
+import '../widgets/primary_key.dart';
+import '../widgets/section_label.dart';
+import '../widgets/tip.dart' show keyName;
+import '../widgets/wheel_glide.dart' show GlideScrollView, KeptInSight;
+import 'code_path.dart' show SymbolMark;
+import 'files_state.dart' show filesFoundProvider;
+import 'files_view.dart' show useSettled;
+import 'find_field.dart' show FindField;
+import 'list_groups.dart' show Standing;
+import 'message_text.dart' show messageLineSpans;
+import 'pages_state.dart'
+    show agentPageProvider, noteStandingOf, pageViewProvider;
+import 'review_code.dart' show CodeLines, codeLinesOf;
+import 'window_keys.dart' show Keys;
+
+// Go to (A155; review.md, *Round 4*: Go to; round 4's `goto`, pin 11):
+// Ctrl K finds a symbol of the review's repository, a file of the review
+// or a thread on its lines by its name, the letters that match in the
+// app's gold (n38); with # first, the lines of every file that hold your
+// words, through Files' own find; with ? first, every key of the review's.
+
+/// What Go to opens, as it was picked.
+sealed class GoToPick {
+  const GoToPick();
+}
+
+/// A symbol of the repository, which the code goes to where the review
+/// holds its file, else the peek shows.
+final class GoToSymbol extends GoToPick {
+  const GoToSymbol(this.symbol);
+
+  final CodeFound symbol;
+}
+
+/// A file of the review, which the code shows.
+final class GoToFile extends GoToPick {
+  const GoToFile(this.file);
+
+  final ReviewFile file;
+}
+
+/// A thread on the review's lines, which opens inline at them.
+final class GoToThread extends GoToPick {
+  const GoToThread(this.note);
+
+  final PageNote note;
+}
+
+/// A line of a file holding your words, # first: where it is, as a
+/// definition's place is ([ReviewDefinition]), the words its name.
+final class GoToLine extends GoToPick {
+  const GoToLine(this.place);
+
+  final ReviewDefinition place;
+}
+
+/// Where the letters of [name] that match [words] stand, case aside: the
+/// run of them where [name] holds [words] whole, else each of [words]'
+/// letters in its order, as a fuzzy match takes them; null where [name]
+/// holds them in neither way. None for no words.
+List<int>? matchedIn(String name, String words) {
+  final wanted = words.toLowerCase();
+  if (wanted.isEmpty) return const [];
+  final lower = name.toLowerCase();
+  final whole = lower.indexOf(wanted);
+  if (whole >= 0) {
+    return [for (var at = 0; at < wanted.length; at++) whole + at];
+  }
+  final found = <int>[];
+  var next = 0;
+  for (var at = 0; at < lower.length && next < wanted.length; at++) {
+    if (lower[at] == wanted[next]) {
+      found.add(at);
+      next++;
+    }
+  }
+  return next == wanted.length ? found : null;
+}
+
+/// Go to's sheet (round 4's `.pk`): its box, the app's Find as a sheet's
+/// ([FindField.sheet]), what you look for in the code's type, with Esc at
+/// its end; what it finds under Symbols, Files and Threads, one row
+/// chosen, ↑ and ↓ moving the choice, Enter or a click opening it
+/// ([onPick]); with # first, In files, the lines of every file of the
+/// review's folders that hold your words, through Files' own find, once
+/// you've stopped typing a moment; with ? first, every key of the review's
+/// and what it does; then its foot naming its keys. What it lists scrolls
+/// where the window is too short for it, the chosen row kept in sight. It
+/// opens with [typed] in its box.
+///
+/// Enter opens what you saw chosen (A155's ruling and answer, round 4).
+/// What your words find comes as one set: their symbols, files and
+/// threads once the symbols are found, or with # every folder's lines once
+/// each folder's find is in. While yours is on its way, the set your words
+/// before found stands, never chosen, ↑ and ↓ passing it by. The row
+/// chosen is what it opens, never a place in the list: the one ↑ or ↓
+/// moved to, else the first of your words' set as it shows, the first
+/// symbol first. Enter on it opens it at once; Enter while your words' set
+/// is on its way waits, and opens its first row once it comes. A wait is
+/// your words' and this sheet's alone: typing drops it, the same words
+/// typed again too, and so does a close; each opening of Go to is a sheet
+/// of its own ([ReviewPane]).
+class ReviewGoTo extends HookConsumerWidget {
+  const ReviewGoTo({
+    super.key,
+    required this.review,
+    required this.project,
+    required this.typed,
+    required this.onPick,
+  });
+
+  final Review review;
+
+  /// The project of the review's chat, whose worktrees Files' find looks
+  /// in; null for none, where # finds nothing.
+  final ProjectId? project;
+  final String typed;
+  final ValueChanged<GoToPick> onPick;
+
+  /// Its width (`.pk`).
+  static const width = 640.0;
+
+  /// How many of each it lists at the most.
+  static const mostSymbols = 6, mostFiles = 4, mostThreads = 3, mostLines = 10;
+
+  /// What screen readers name its box.
+  static const boxLabel = 'Go to';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final typing = useState(typed);
+    final focus = useFocusNode(debugLabel: 'Go to');
+    final text = typing.value;
+    // Each typing in the box makes its words another query, the same words
+    // typed again too; this frame lists the latest's.
+    final queries = useRef(0);
+    final query = queries.value;
+    // The row ↑ or ↓ chose, by what it opens, and the query it was chosen
+    // in.
+    final moved = useState<(int, String)?>(null);
+    // The row chosen for the query as its first own row showed, by what it
+    // opens, where neither key moved the choice.
+    final first = useRef<(int, String)?>(null);
+    // The query Enter was pressed in while none of its own rows showed.
+    final waits = useRef<int?>(null);
+    if (waits.value != query) waits.value = null;
+    final mode = text.startsWith('#')
+        ? _Mode.words
+        : text.startsWith('?')
+        ? _Mode.keys
+        : _Mode.names;
+    final words = (mode == _Mode.names ? text : text.substring(1)).trim();
+    // Each query's rows come as one set (A155's answer, round 4): the
+    // words' symbols, files and threads once their symbols are found; with
+    // #, every folder's lines once each folder's find is in. The last
+    // whole set stands while the next is on its way, never chosen.
+    final named = useRef<({String words, List<CodeFound> symbols})>((
+      words: '',
+      symbols: const [],
+    ));
+    final inFiles =
+        useRef<({String words, List<({String file, FilesMatch match})> lines})>(
+          (words: '', lines: const []),
+        );
+    // # asks Files' find once you've stopped typing a moment, as Files'
+    // Find does.
+    final settled = useSettled(mode == _Mode.words ? words : '').trim();
+
+    final entries = <GoToEntry>[];
+    // Each heading's rows, and whether they are your words' own set, not
+    // the last whole one, standing while yours is on its way.
+    final groups = <(String, List<GoToEntry>, bool)>[];
+    // Whether what your words find is still on its way.
+    var pending = false;
+    switch (mode) {
+      case _Mode.names:
+        // The symbols as you type. A read that failed, or was refused,
+        // finds none: your words' set is whole without them.
+        final read = words.isEmpty
+            ? null
+            : ref.watch(_symbolsProvider((review.page, words)));
+        final whole = read == null || read.hasValue || read.hasError;
+        if (whole) {
+          named.value = (
+            words: words,
+            symbols: read == null || read.hasError
+                ? const <CodeFound>[]
+                : read.requireValue,
+          );
+        }
+        pending = !whole;
+        final (words: by, :symbols) = named.value;
+        final symbolEntries = [
+          for (final symbol in symbols.take(mostSymbols))
+            GoToEntry(
+              lead: SymbolMark(type: symbolKindIsType(symbol.kind)),
+              name: symbol.name,
+              marks: matchedIn(symbol.name, by) ?? const [],
+              what: symbol.container ?? _kindWords(symbol.kind),
+              where:
+                  '${symbol.place.place.path.split('/').last} · '
+                  '${symbol.place.place.line}',
+              pick: GoToSymbol(symbol),
+            ),
+        ];
+        final files = [
+          for (final file in review.files)
+            if (matchedIn(file.name, by) case final marks? when by.isNotEmpty)
+              (file: file, marks: marks),
+        ]..sort((a, b) => _closer(a.marks, b.marks, a.file.name, b.file.name));
+        final fileEntries = [
+          for (final (:file, :marks) in files.take(mostFiles))
+            GoToEntry(
+              lead: Glyph(Glyphs.file, size: 14, color: palette.ink3),
+              name: file.name,
+              marks: marks,
+              what: '',
+              where: _folderOf(file.path),
+              pick: GoToFile(file),
+            ),
+        ];
+        final threadEntries = by.isEmpty
+            ? const <GoToEntry>[]
+            : _threadsFound(ref, by, palette);
+        groups.addAll([
+          ('Symbols', symbolEntries, whole),
+          ('Files', fileEntries, whole),
+          ('Threads', threadEntries, whole),
+        ]);
+      case _Mode.words:
+        final project = this.project;
+        // Your words' set is whole once you've stopped typing and every
+        // folder's find is in; one that failed finds none.
+        var whole = project == null || settled == words;
+        final found = <({String file, FilesMatch match})>[];
+        if (project != null && settled.isNotEmpty) {
+          for (final (:key, :path) in _foldersOf(review)) {
+            final read = ref.watch(
+              filesFoundProvider((
+                project: project,
+                worktree: path,
+                words: settled,
+              )),
+            );
+            if (read.isLoading) whole = false;
+            for (final match in read.value?.lines ?? const <FilesMatch>[]) {
+              found.add((
+                file: key.isEmpty ? match.path : '$key/${match.path}',
+                match: match,
+              ));
+            }
+          }
+        }
+        if (whole) inFiles.value = (words: settled, lines: found);
+        pending = !whole;
+        final (words: by, :lines) = inFiles.value;
+        final lineEntries = <GoToEntry>[];
+        for (final (:file, :match) in lines.take(mostLines)) {
+          final start = match.text.toLowerCase().indexOf(by.toLowerCase());
+          final text = match.text.trim();
+          final cut = match.text.length - match.text.trimLeft().length;
+          lineEntries.add(
+            GoToEntry(
+              lead: Glyph(Glyphs.file, size: 14, color: palette.ink3),
+              name: text,
+              marks: start < cut
+                  ? const []
+                  : [for (var at = 0; at < by.length; at++) start - cut + at],
+              what: '',
+              where: '${file.split('/').last} · ${match.line}',
+              pick: GoToLine((
+                path: file,
+                side: CodeSide.head,
+                line: match.line,
+                start: start < 0 ? 0 : start,
+                length: start < 0 ? 0 : by.length,
+                text: match.text,
+              )),
+            ),
+          );
+        }
+        groups.add(('In files', lineEntries, whole));
+      case _Mode.keys:
+        groups.add((
+          'Every key',
+          [for (final key in _keys(palette)) key],
+          true,
+        ));
+    }
+    // The rows a choice can stand on: your words' own that open something.
+    final own = <GoToEntry>[];
+    for (final (_, group, ours) in groups) {
+      final opening = group.where((entry) => entry.pick != null);
+      entries.addAll(opening);
+      if (ours) own.addAll(opening);
+    }
+    GoToEntry? ownBy((int, String)? chosen) => switch (chosen) {
+      (final at, final key) when at == query =>
+        own.where((entry) => entry.key == key).firstOrNull,
+      _ => null,
+    };
+    // The row chosen among this frame's: the one ↑ or ↓ moved to, else the
+    // first own row as it first showed, kept as it then stood. Keys read it
+    // as it stands when they come, after a ↑ or ↓ this frame hasn't drawn
+    // too.
+    GoToEntry? chosenNow() => ownBy(moved.value) ?? ownBy(first.value);
+    var chosen = chosenNow();
+    if (chosen == null && own.isNotEmpty) {
+      chosen = own.first;
+      first.value = (query, chosen.key);
+    }
+
+    // Enter, pressed while none of your words' own rows showed, opens the
+    // first of them once they come; once your words are found with none,
+    // it opens nothing.
+    useEffect(() {
+      if (waits.value != query) return null;
+      final pick = chosen?.pick;
+      if (pick == null && pending) return null;
+      waits.value = null;
+      if (pick != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) onPick(pick);
+        });
+      }
+      return null;
+    });
+
+    // ↑ and ↓ move the choice among your words' own rows, Enter opens it;
+    // Esc is the box's, then the sheet's. Keys that come before the next
+    // frame find this frame's rows another query's, as the words typed
+    // since are: ↑ and ↓ move nothing, and Enter waits.
+    void step(int by) {
+      final at = switch (chosenNow()) {
+        final chosen? => own.indexOf(chosen),
+        null => 0,
+      };
+      moved.value = (query, own[(at + by) % own.length].key);
+    }
+
+    focus.onKeyEvent = (node, event) {
+      if (event is KeyUpEvent) return KeyEventResult.ignored;
+      final shown = queries.value == query;
+      switch (event.logicalKey) {
+        case LogicalKeyboardKey.arrowDown when entries.isNotEmpty:
+          if (shown && own.isNotEmpty) step(1);
+          return KeyEventResult.handled;
+        case LogicalKeyboardKey.arrowUp when entries.isNotEmpty:
+          if (shown && own.isNotEmpty) step(-1);
+          return KeyEventResult.handled;
+        case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter
+            when event is KeyDownEvent:
+          final pick = shown ? chosenNow()?.pick : null;
+          if (pick != null) {
+            onPick(pick);
+          } else if (!shown || pending) {
+            waits.value = queries.value;
+          }
+          return KeyEventResult.handled;
+        default:
+          return KeyEventResult.ignored;
+      }
+    };
+
+    final box = FindField(
+      sheet: true,
+      label: boxLabel,
+      hint: 'A symbol, a file or a thread',
+      text: text,
+      onChanged: (words) {
+        queries.value++;
+        typing.value = words;
+      },
+      focusNode: focus,
+    );
+    final rows = <Widget>[];
+    for (final (name, group, _) in groups) {
+      if (group.isEmpty) continue;
+      rows.add(
+        SectionLabel(name, padding: const EdgeInsets.fromLTRB(16, 10, 16, 4)),
+      );
+      for (final entry in group) {
+        rows.add(
+          GoToRow(
+            entry: entry,
+            chosen: identical(entry, chosen),
+            onTap: switch (entry.pick) {
+              final pick? => () => onPick(pick),
+              null => null,
+            },
+          ),
+        );
+      }
+    }
+    final foot = Container(
+      height: 38,
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: palette.line)),
+      ),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(fontSize: 11.5, color: palette.ink3),
+        child: const Row(
+          spacing: 16,
+          children: [
+            _Hint(keys: ['↑', '↓'], words: 'move'),
+            _Hint(keys: ['Enter'], words: 'open'),
+            _Hint(keys: ['#'], words: 'words in every file'),
+            Spacer(),
+            _Hint(keys: ['?'], words: 'every key'),
+          ],
+        ),
+      ),
+    );
+    return SheetPanel(
+      width: width,
+      padding: EdgeInsets.zero,
+      child: Semantics(
+        container: true,
+        label: 'Go to',
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            box,
+            Flexible(
+              child: GlideScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: rows,
+                ),
+              ),
+            ),
+            foot,
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The review's threads on lines whose file's name or words hold
+  /// [words], open ones first, then resolved ones, each as Threads' row
+  /// names it: its lines and its file, over its words as its bubble reads
+  /// them, never their marks ([messageLineSpans]).
+  List<GoToEntry> _threadsFound(WidgetRef ref, String words, Palette palette) {
+    final notes =
+        ref.watch(pageViewProvider(review.page)).value?.notes ??
+        const <PageNote>[];
+    final page = ref.watch(agentPageProvider(review.page));
+    final found =
+        <(PageNote, CodeLines, List<TextSpan>, List<int>, List<int>)>[];
+    for (final note in notes) {
+      final lines = codeLinesOf(note, review);
+      if (lines == null) continue;
+      final file = lines.file.split('/').last;
+      final said = messageLineSpans(
+        note.words,
+        palette: palette,
+        fontSize: FontSizes.s,
+      );
+      final inName = matchedIn(file, words);
+      final inWords = inName == null
+          ? _wordsIn([for (final run in said) run.text ?? ''].join(), words)
+          : null;
+      if (inName == null && inWords == null) continue;
+      found.add((note, lines, said, inName ?? const [], inWords ?? const []));
+    }
+    // Open ones first, in their own order.
+    found.sort(
+      (a, b) => (noteStandingOf(a.$1, page) == Standing.settled ? 1 : 0)
+          .compareTo(noteStandingOf(b.$1, page) == Standing.settled ? 1 : 0),
+    );
+    final entries = <GoToEntry>[];
+    for (final (note, lines, said, inName, inWords) in found.take(
+      mostThreads,
+    )) {
+      final at = lines.first == lines.last
+          ? 'Line ${lines.first}'
+          : 'Lines ${lines.first}–${lines.last}';
+      final file = lines.file.split('/').last;
+      entries.add(
+        GoToEntry(
+          lead: Glyph(Glyphs.thread, size: 14, color: palette.ink3),
+          name: '$at · $file',
+          marks: [for (final each in inName) '$at · '.length + each],
+          nameMono: false,
+          what: '',
+          said: said,
+          whatMarks: inWords,
+          where: note.open ? '' : 'Resolved',
+          pick: GoToThread(note),
+        ),
+      );
+    }
+    return entries;
+  }
+
+  /// Where [words] stand whole in [text], case aside; null where they
+  /// don't.
+  static List<int>? _wordsIn(String text, String words) {
+    final at = text.toLowerCase().indexOf(words.toLowerCase());
+    if (at < 0) return null;
+    return [for (var each = 0; each < words.length; each++) at + each];
+  }
+
+  /// Every key of the review's, and what it does (answer 7).
+  static List<GoToEntry> _keys(Palette palette) {
+    // Each key of a chord in a cap of its own, as Ctrl and K.
+    GoToEntry key(String keys, String words) => GoToEntry(
+      lead: const SizedBox(),
+      name: '',
+      marks: const [],
+      keys: keys.split(RegExp('[+ ]')),
+      what: words,
+      where: '',
+    );
+    return [
+      key(keyName(Keys.nextChange), 'The change after'),
+      key(keyName(Keys.previousChange), 'The change before'),
+      key(keyName(Keys.markAndGo), 'Mark and go to the next'),
+      key(keyName(Keys.note), "A note on the cursor's lines"),
+      key(keyName(Keys.goTo), 'Go to a symbol, a file or a thread'),
+      key(Keys.everyKey.character, 'Every key'),
+      key(keyName(Keys.definition), 'Its definition'),
+      key(keyName(Keys.wrap), 'Wrap long lines'),
+      key('↑ ↓ ← →', 'Move the cursor, Shift selecting'),
+      key(
+        keyName(primaryKey(LogicalKeyboardKey.keyC)),
+        'Copy what the cursor selects',
+      ),
+      key('Esc', 'Close what opened last'),
+    ];
+  }
+}
+
+/// The review's folders Files' find looks in, by their keys and their
+/// full paths: a chat's work's and a team's each; another's, its one.
+List<({String key, String path})> _foldersOf(Review review) {
+  if (review.folders.isEmpty) {
+    return [if (review.path case final path?) (key: '', path: path)];
+  }
+  return [
+    for (final folder in review.folders)
+      if (folder.path case final path?) (key: folder.key, path: path),
+  ];
+}
+
+/// [path]'s folder, as a row says where a file is.
+String _folderOf(String path) {
+  final at = path.lastIndexOf('/');
+  return at < 0 ? '' : path.substring(0, at);
+}
+
+/// Which of two matches stands first: the one found whole, then the
+/// earlier, then the shorter name.
+int _closer(List<int> a, List<int> b, String aName, String bName) {
+  bool whole(List<int> marks) =>
+      marks.isEmpty || marks.last - marks.first == marks.length - 1;
+  if (whole(a) != whole(b)) return whole(a) ? -1 : 1;
+  final first = (a.firstOrNull ?? 0).compareTo(b.firstOrNull ?? 0);
+  return first != 0 ? first : aName.length.compareTo(bName.length);
+}
+
+/// What a symbol of [kind] is, as a row says it where nothing holds it.
+String _kindWords(int kind) => switch (kind) {
+  5 => 'class',
+  6 => 'method',
+  10 => 'enum',
+  11 => 'interface',
+  12 => 'function',
+  13 => 'variable',
+  14 => 'constant',
+  23 => 'struct',
+  _ => '',
+};
+
+enum _Mode { names, words, keys }
+
+/// A row Go to lists: its [lead], its [name] with its [marks] in the app's
+/// gold, what it is, or what a thread [said] as its bubble reads it, and
+/// where; [pick] what it opens, none for a key's, whose [keys] stand in
+/// caps in place of its lead and name.
+class GoToEntry {
+  const GoToEntry({
+    required this.lead,
+    required this.name,
+    required this.marks,
+    required this.what,
+    required this.where,
+    this.said,
+    this.whatMarks = const [],
+    this.nameMono = true,
+    this.pick,
+    this.keys,
+  });
+
+  final Widget lead;
+  final String name;
+  final List<int> marks;
+  final String what;
+  final List<TextSpan>? said;
+  final List<int> whatMarks;
+  final String where;
+  final bool nameMono;
+  final GoToPick? pick;
+  final List<String>? keys;
+
+  /// What it opens, as the choice keeps it while what Go to lists changes
+  /// around it.
+  String get key => switch (pick) {
+    GoToSymbol(:final symbol) =>
+      'symbol ${symbol.place.place.path}:${symbol.place.place.line} '
+          '${symbol.name}',
+    GoToFile(:final file) => 'file ${file.path}',
+    GoToThread(:final note) => 'thread ${note.id}',
+    GoToLine(:final place) => 'line ${place.path}:${place.line}',
+    null => 'key ${keys?.join(' ')} $what',
+  };
+}
+
+/// A row of Go to (`.pk-r`): its mark, its name, what it is, muted and cut
+/// short, then where it is; on the accent's soft ground while [chosen],
+/// and kept in sight as it comes to be, where what Go to lists scrolls
+/// ([KeptInSight]).
+class GoToRow extends StatelessWidget {
+  const GoToRow({
+    super.key,
+    required this.entry,
+    required this.chosen,
+    this.onTap,
+  });
+
+  final GoToEntry entry;
+  final bool chosen;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final row = Container(
+      height: 34,
+      margin: const EdgeInsets.symmetric(horizontal: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: chosen ? palette.accentSoft : null,
+        borderRadius: BorderRadius.circular(Radii.control),
+      ),
+      child: Row(
+        spacing: 10,
+        children: [
+          if (entry.keys case final keys?)
+            SizedBox(
+              width: 96,
+              child: Row(
+                spacing: 3,
+                children: [for (final key in keys) KeyCap(key)],
+              ),
+            )
+          else
+            SizedBox(width: 16, child: Center(child: entry.lead)),
+          // Its name, then what it is, each cut short when the row is too
+          // narrow, the name last; where it is at the row's end.
+          Expanded(
+            child: Row(
+              spacing: 10,
+              children: [
+                Flexible(
+                  flex: 3,
+                  child: MatchedText(
+                    entry.name,
+                    marks: entry.marks,
+                    style: entry.nameMono
+                        ? TextStyle(
+                            fontFamily: Fonts.code,
+                            fontSize: 12.5,
+                            color: palette.ink,
+                          )
+                        : TextStyle(fontSize: FontSizes.s, color: palette.ink),
+                  ),
+                ),
+                Flexible(
+                  flex: 2,
+                  child: MatchedText.runs(
+                    entry.said ?? [TextSpan(text: entry.what)],
+                    marks: entry.whatMarks,
+                    style: TextStyle(
+                      fontSize: FontSizes.s,
+                      color: palette.ink3,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (entry.where.isNotEmpty)
+            Text(
+              entry.where,
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                fontFamily: Fonts.mono,
+                fontSize: 11,
+                color: palette.ink4,
+              ),
+            ),
+        ],
+      ),
+    );
+    final onTap = this.onTap;
+    if (onTap == null) return row;
+    return KeptInSight(
+      kept: chosen,
+      child: Semantics(
+        button: true,
+        selected: chosen,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(onTap: onTap, child: row),
+        ),
+      ),
+    );
+  }
+}
+
+/// [runs], or [text], on one line, cut short, the letters at [marks] of
+/// what they read together in the app's gold and strong (round 4's n38:
+/// `--hl`, the accent mixed with a third of the ink on light, the accent
+/// on dark), over each run's own style.
+class MatchedText extends StatelessWidget {
+  const MatchedText(
+    String this.text, {
+    super.key,
+    required this.marks,
+    required this.style,
+  }) : runs = null;
+
+  const MatchedText.runs(
+    List<TextSpan> this.runs, {
+    super.key,
+    required this.marks,
+    required this.style,
+  }) : text = null;
+
+  final String? text;
+  final List<TextSpan>? runs;
+  final List<int> marks;
+  final TextStyle style;
+
+  /// The gold the matching letters take.
+  static Color goldOf(BuildContext context) {
+    final palette = Palette.of(context);
+    return Theme.of(context).brightness == Brightness.dark
+        ? palette.accent
+        : Color.lerp(palette.ink, palette.accent, .66)!;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final marked = marks.toSet();
+    final gold = TextStyle(fontWeight: FontWeight.w600, color: goldOf(context));
+    final spans = <TextSpan>[];
+    // Where each run starts in what they read together.
+    var start = 0;
+    for (final run in runs ?? [TextSpan(text: text)]) {
+      final words = run.text ?? '';
+      var from = 0;
+      for (var at = 0; at <= words.length; at++) {
+        final ends =
+            at == words.length ||
+            marked.contains(start + at) != marked.contains(start + from);
+        if (!ends) continue;
+        if (at > from) {
+          spans.add(
+            TextSpan(
+              text: words.substring(from, at),
+              style: marked.contains(start + from)
+                  ? run.style?.merge(gold) ?? gold
+                  : run.style,
+            ),
+          );
+        }
+        from = at;
+      }
+      start += words.length;
+    }
+    return Text.rich(
+      TextSpan(children: spans),
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+  }
+}
+
+/// A key of the foot and what it does (`.pk-f span`).
+class _Hint extends StatelessWidget {
+  const _Hint({required this.keys, required this.words});
+
+  final List<String> keys;
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 5,
+    children: [for (final key in keys) KeyCap(key), Text(words)],
+  );
+}
+
+/// Go to's symbols for [key].$2 in review [key].$1 (S198), read as you
+/// type.
+final _symbolsProvider = FutureProvider.autoDispose
+    .family<List<CodeFound>, (PageId, String)>(
+      (ref, key) =>
+          ref.watch(backendProvider).reviewSymbolsNamed(key.$1, key.$2),
+      retry: (_, _) => null,
+    );

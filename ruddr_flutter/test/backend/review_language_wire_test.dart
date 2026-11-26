@@ -863,6 +863,74 @@ void main() {
       },
     );
 
+    test(
+      'when the symbols named pick are asked (A155), '
+      'then the app has pick, a method of PickedModel, at the picker\'s line 41, among the changes.',
+      () async {
+        api.reviewFoundSymbols[(reviewPage, 'pick')] = [
+          wire.ReviewFoundSymbol(
+            name: 'pick',
+            kind: 6,
+            container: 'PickedModel',
+            place: wire.ReviewPlace(
+              path: picker,
+              side: wire.ReviewSide.head,
+              line: 41,
+              start: 7,
+              length: 4,
+              text: '  void pick(Model model) {',
+              changed: true,
+              generated: false,
+            ),
+          ),
+        ];
+
+        final found = await backendOver(
+          api,
+        ).reviewSymbolsNamed(const PageId(reviewPage), 'pick');
+
+        expect(found, [
+          (
+            name: 'pick',
+            kind: 6,
+            container: 'PickedModel',
+            place: (
+              place: (
+                path: picker,
+                side: CodeSide.head,
+                line: 41,
+                start: 7,
+                length: 4,
+                text: '  void pick(Model model) {',
+              ),
+              changed: true,
+              generated: false,
+            ),
+          ),
+        ]);
+      },
+    );
+
+    test(
+      'when the symbols named pick are asked twice (A155), '
+      'then the server reads ahead for them by one key, this device\'s.',
+      () async {
+        final backend = backendOver(api);
+
+        await backend.reviewSymbolsNamed(const PageId(reviewPage), 'pick');
+        await backend.reviewSymbolsNamed(const PageId(reviewPage), 'pick');
+
+        final keys = {
+          for (final call in api.calls)
+            if (call.first == 'reviewSymbolsNamed') call.last,
+        };
+        expect(
+          (keys: keys.length, given: keys.every((key) => key != null)),
+          (keys: 1, given: true),
+        );
+      },
+    );
+
     test("when what line 11's ModelList is is asked, "
         'then the app has what its language says, as written.', () async {
       api.reviewHovers[(reviewPage, picker, wire.ReviewSide.head, 11, 11)] =

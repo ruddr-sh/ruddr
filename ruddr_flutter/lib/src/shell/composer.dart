@@ -1481,8 +1481,8 @@ class ComposerColumn extends StatelessWidget {
 
 /// Send: the icon alone, drawn in ink, the page's ground under it (the chat
 /// page's `.btn.primary.send`), as every action on your own time is
-/// ([ButtonLook.ink]), and gold stays for what waits on you.
-class SendButton extends HookWidget {
+/// ([InkIconButton]), and gold stays for what waits on you.
+class SendButton extends StatelessWidget {
   const SendButton({
     super.key,
     required this.onPressed,
@@ -1516,52 +1516,17 @@ class SendButton extends HookWidget {
   static const touch = 56.0, near = 6.0;
 
   @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final hovered = useState(false);
-    return TouchTarget(
-      least: touch,
-      reach: reach,
-      near: near,
-      child: Semantics(
-        button: true,
-        label: 'Send',
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => hovered.value = true,
-          onExit: (_) => hovered.value = false,
-          child: GestureDetector(
-            onTap: onPressed,
-            onSecondaryTap: onSecondaryTap,
-            onLongPress: onLongPress,
-            child: StateFade(
-              on: hovered.value,
-              builder: (context, t, glyph) => Container(
-                width: size,
-                height: size,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  // The page mixes in 14% of the page's ground on hover.
-                  color: Color.lerp(palette.ink, palette.page, .14 * t),
-                  shape: BoxShape.circle,
-                ),
-                child: glyph,
-              ),
-              child: Glyph(
-                Glyphs.send,
-                size: size > 28
-                    ? 16
-                    : size < 28
-                    ? 12
-                    : 14,
-                color: palette.page,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => InkIconButton(
+    glyph: Glyphs.send,
+    label: 'Send',
+    onPressed: onPressed,
+    onSecondaryTap: onSecondaryTap,
+    onLongPress: onLongPress,
+    size: size,
+    least: touch,
+    reach: reach,
+    near: near,
+  );
 }
 
 /// Brings what [pull] pulls back of a chat's queue into the composer whose

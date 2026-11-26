@@ -1991,28 +1991,8 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
   int? _rowAt(double y) => widget.layout.rowAt(y + _scrolledDown);
 
   /// The lines of a file from row [a] to row [b], as a drag over them takes
-  /// them: the file the first line is in, at the end that line is noted at,
-  /// those of its lines that are there; null for none.
-  CodeLines? _linesOf(int a, int b) {
-    final rows = widget.layout.rows;
-    final from = a < b ? a : b, to = a < b ? b : a;
-    final first = [
-      for (var at = from; at <= to && at < rows.length; at++) rows[at],
-    ].whereType<CodeLine>().firstOrNull;
-    if (first == null) return null;
-    final side = sideOf(first.line);
-    int? low, high;
-    for (var at = from; at <= to && at < rows.length; at++) {
-      final row = rows[at];
-      if (row is! CodeLine || row.file.path != first.file.path) continue;
-      final number = numberAt(row.line, side);
-      if (number == null) continue;
-      low = low == null || number < low ? number : low;
-      high = high == null || number > high ? number : high;
-    }
-    if (low == null || high == null) return null;
-    return (file: pathAt(first.file, side), first: low, last: high, side: side);
-  }
+  /// them ([linesOfRows]).
+  CodeLines? _linesOf(int a, int b) => linesOfRows(widget.layout.rows, a, b);
 
   /// Whether the last press went down the gutter, whose click is the drag's
   /// and no line's.
@@ -5961,11 +5941,37 @@ class ReviewPhoneLine extends StatelessWidget {
   }
 }
 
+/// The lines of [rows] [a] to [b] stand on, in either order: those of the
+/// first line's file among them, at its end, from the lowest number to the
+/// highest, as a drag down the gutter and c from the code note them
+/// (A155); none for rows of no line.
+CodeLines? linesOfRows(List<CodeRow> rows, int a, int b) {
+  final from = a < b ? a : b, to = a < b ? b : a;
+  final first = [
+    for (var at = from; at <= to && at < rows.length; at++) rows[at],
+  ].whereType<CodeLine>().firstOrNull;
+  if (first == null) return null;
+  final side = sideOf(first.line);
+  int? low, high;
+  for (var at = from; at <= to && at < rows.length; at++) {
+    final row = rows[at];
+    if (row is! CodeLine || row.file.path != first.file.path) continue;
+    final number = numberAt(row.line, side);
+    if (number == null) continue;
+    low = low == null || number < low ? number : low;
+    high = high == null || number > high ? number : high;
+  }
+  if (low == null || high == null) return null;
+  return (file: pathAt(first.file, side), first: low, last: high, side: side);
+}
+
 /// The pill at the code's foot (page 4's, round 2's `.pill`): ‹ and › to
 /// the change left before and after the one in front of you, where it is
-/// among them, as `2 of 3`, and Mark and go to the next: its icon alone,
-/// with its words as its tip, where the code is too narrow for them
-/// ([compact]), as docked beside its threads.
+/// among them, as `2 of 3`, and Mark and go to the next, in ink with round
+/// ends (p4 A): its icon alone, a check in the page's colour on its ink
+/// circle, with its words as its tip, where the code is too narrow for
+/// them ([compact]), as docked beside its threads. Each tip names its key,
+/// k, j and Space, never the pill (round 4's n17).
 class ReviewPill extends StatelessWidget {
   const ReviewPill({
     super.key,
@@ -6006,6 +6012,7 @@ class ReviewPill extends StatelessWidget {
           children: [
             Tip(
               tip: 'The change before',
+              keys: Keys.previousChange,
               child: IconButtonGhost(
                 glyph: Glyphs.back,
                 label: 'The change before',
@@ -6036,6 +6043,7 @@ class ReviewPill extends StatelessWidget {
             ),
             Tip(
               tip: 'The change after',
+              keys: Keys.nextChange,
               child: IconButtonGhost(
                 glyph: Glyphs.forward,
                 label: 'The change after',
@@ -6053,10 +6061,9 @@ class ReviewPill extends StatelessWidget {
               tip: 'Mark and go to the next',
               keys: Keys.markAndGo,
               child: compact
-                  ? IconButtonGhost(
+                  ? InkIconButton(
                       glyph: Glyphs.check,
                       label: 'Mark and go to the next',
-                      color: palette.accent,
                       onPressed: onMarkAndGo,
                     )
                   : Button(
