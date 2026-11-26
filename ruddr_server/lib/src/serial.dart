@@ -24,3 +24,26 @@ final class Serial {
   /// Done once every piece given so far ended.
   Future<void> get idle => _last;
 }
+
+/// Work one after another for each key (S194), as [Serial] is for all of
+/// it: each piece [run] is given for a key starts once every piece given
+/// before it for that key ended, and pieces for other keys run beside it.
+/// A key with none given or under way holds nothing.
+final class KeyedSerial<K> {
+  final _last = <K, Future<void>>{};
+
+  /// [work] once all given before it for [key] ended; its result, or its
+  /// error. An error doesn't stop what comes after it.
+  Future<T> run<T>(K key, Future<T> Function() work) {
+    final before = _last[key] ?? Future<void>.value();
+    // Run in the zone it was given in: the waiting call's own.
+    final done = before.then((_) => work());
+    final last = _last[key] = done.then<void>((_) {}, onError: (Object _) {});
+    unawaited(
+      last.whenComplete(() {
+        if (identical(_last[key], last)) _last.remove(key);
+      }),
+    );
+    return done;
+  }
+}

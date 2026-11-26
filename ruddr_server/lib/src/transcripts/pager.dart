@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import '../generated/protocol.dart';
 import 'adapter.dart';
 import 'entry.dart';
+import 'file_tail.dart';
 import 'thread_routing.dart';
 import 'whole_at.dart';
 
@@ -244,7 +245,8 @@ final class TranscriptPager {
         try {
           final end =
               (index == position.index ? position.offset : null) ??
-              await lastLineEnd(raf, await raf.length(), budget: budget);
+              await FileTail.wholeToOf(files[index].path, budget: budget) ??
+              0;
           await for (final (offset: _, :text) in linesBefore(
             raf,
             end,
@@ -320,13 +322,17 @@ final class TranscriptPager {
   }) async {
     final source = File(file.path);
     if (!await source.exists()) return 0;
+    // Where its whole lines end, asked before its length is read, which is
+    // then at least that long (S194).
+    final wholeTo = end == null && file.to == null
+        ? await FileTail.wholeToOf(file.path) ?? 0
+        : null;
     final raf = await source.open();
     try {
       final length = await raf.length();
       // A span's lines alone, when the file is one (S94).
       final last = _min(file.to ?? length, length);
-      var stop =
-          end ?? (file.to != null ? last : await lastLineEnd(raf, length));
+      var stop = end ?? wholeTo ?? last;
       if (stop > last) stop = last;
       // Calls whose results lie after the page: in the look-ahead, then in
       // each newer chunk as the reading goes back.
@@ -334,7 +340,7 @@ final class TranscriptPager {
       final ahead = await _read(raf, stop, _min(last, stop + lookAhead));
       final aheadEnd = ahead.lastIndexOf(0x0a);
       if (aheadEnd >= 0) {
-        for (final line in _lines(ahead, 0, aheadEnd + 1)) {
+        for (final line in linesIn(ahead, 0, aheadEnd + 1)) {
           _collectEnds(adapter.parse(line), ended);
         }
         // What it read there is newer than the page, and draws nothing.
@@ -602,30 +608,6 @@ Stream<({int offset, String? text})> linesFrom(
   }
 }
 
-/// The offset just past the last newline in the first [length] bytes, so
-/// a line still being written is left out; 0 when there is none, or when
-/// [budget] runs out before it is found.
-Future<int> lastLineEnd(
-  RandomAccessFile raf,
-  int length, {
-  ReadBudget? budget,
-}) async {
-  var stop = length;
-  while (stop > 0) {
-    var start = _max(0, stop - 64 * 1024);
-    if (budget != null) {
-      if (budget.spent) return 0;
-      start = _max(start, stop - budget.left);
-    }
-    final bytes = await _read(raf, start, stop);
-    budget?.take(bytes.length);
-    final newline = bytes.lastIndexOf(0x0a);
-    if (newline >= 0) return start + newline + 1;
-    stop = start;
-  }
-  return 0;
-}
-
 Future<Uint8List> _read(RandomAccessFile raf, int start, int end) async {
   if (end <= start) return Uint8List(0);
   await raf.setPosition(start);
@@ -633,7 +615,7 @@ Future<Uint8List> _read(RandomAccessFile raf, int start, int end) async {
 }
 
 /// The whole lines in `bytes[from, to)`, which ends just past a newline.
-Iterable<String> _lines(Uint8List bytes, int from, int to) sync* {
+Iterable<String> linesIn(Uint8List bytes, int from, int to) sync* {
   var start = from;
   for (var i = from; i < to; i++) {
     if (bytes[i] != 0x0a) continue;
@@ -647,7 +629,7 @@ Iterable<String> _lines(Uint8List bytes, int from, int to) sync* {
   }
 }
 
-/// [_lines], each with where it starts in [bytes].
+/// [linesIn], each with where it starts in [bytes].
 Iterable<({int offset, String text})> _linesAt(
   Uint8List bytes,
   int from,

@@ -1,12 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:ruddr_server/src/transcripts/claude_adapter.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:ruddr_server/src/transcripts/summary.dart';
 import 'package:test/test.dart';
 
+import 'support/counted_reads.dart';
 import 'support/fixtures.dart';
 
 void main() {
@@ -26,12 +26,11 @@ void main() {
       late int read;
 
       setUpAll(() async {
-        final counted = _CountedFiles();
-        summary = await IOOverrides.runZoned(
+        final counted = CountedReads();
+        summary = await counted.run(
           () => summarize([
             TranscriptFile(key: 'long', path: path),
           ], const ClaudeAdapter()),
-          createFile: counted.file,
         );
         read = counted.bytes;
       });
@@ -53,6 +52,25 @@ void main() {
       );
     });
   });
+
+  test(
+    'Given a transcript of a whole line, then a line still being written one byte short of 4 MiB, '
+    'when the rail reads its summary, '
+    'then it reads at most 4 MiB of the file.',
+    () async {
+      final path = '${(await scratchFolder()).path}/writing.jsonl';
+      await File(path).writeAsString('{}\n${'x' * (4 * 1024 * 1024 - 1)}');
+      final counted = CountedReads();
+
+      await counted.run(
+        () => summarize([
+          TranscriptFile(key: 'writing', path: path),
+        ], const ClaudeAdapter()),
+      );
+
+      expect(counted.bytes, lessThanOrEqualTo(4 * 1024 * 1024));
+    },
+  );
 
   test(
     'Given a message followed by a 1 MiB line, '
@@ -80,67 +98,3 @@ String prompt(String id, String text) => jsonEncode({
   'timestamp': '2026-11-07T08:00:00Z',
   'message': {'content': text},
 });
-
-/// Files whose reads are counted, in bytes.
-final class _CountedFiles {
-  var bytes = 0;
-
-  File file(String path) => _CountedFile(this, path);
-}
-
-final class _CountedFile implements File {
-  _CountedFile(this._files, String path) : _file = _real(path);
-
-  final _CountedFiles _files;
-  final File _file;
-
-  static File _real(String path) =>
-      IOOverrides.runWithIOOverrides(() => File(path), _Plain());
-
-  @override
-  String get path => _file.path;
-
-  @override
-  Future<bool> exists() => _file.exists();
-
-  @override
-  Future<DateTime> lastModified() => _file.lastModified();
-
-  @override
-  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) async =>
-      _CountedHandle(_files, await _file.open(mode: mode));
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-final class _Plain extends IOOverrides {}
-
-final class _CountedHandle implements RandomAccessFile {
-  _CountedHandle(this._files, this._handle);
-
-  final _CountedFiles _files;
-  final RandomAccessFile _handle;
-
-  @override
-  Future<int> length() => _handle.length();
-
-  @override
-  Future<RandomAccessFile> setPosition(int position) async {
-    await _handle.setPosition(position);
-    return this;
-  }
-
-  @override
-  Future<Uint8List> read(int count) async {
-    final bytes = await _handle.read(count);
-    _files.bytes += bytes.length;
-    return bytes;
-  }
-
-  @override
-  Future<void> close() => _handle.close();
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}

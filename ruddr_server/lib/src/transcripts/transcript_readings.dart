@@ -3,8 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../generated/protocol.dart';
+import '../serial.dart';
+import 'file_tail.dart';
 import 'launch_reads.dart' show inlineBytes, readApart;
-import 'pager.dart' show lastLineEnd;
 
 /// What a reading of one transcript holds (S103, S130): what its lines
 /// told so far, up to [readTo], the end of the last whole line it read.
@@ -24,12 +25,12 @@ typedef LineTaker = void Function(String line);
 /// links and artifacts (S103, ChatLinkReader) or its work (S130,
 /// ChatWorkReader). Each transcript is read once, what was added to it
 /// read on the next time, so what reads it reads only what went by since;
-/// all of it again when it was written anew, shorter than what was read.
-/// What each chat's transcripts told is kept in [directory],
-/// `<chat>.json`, so a server started again reads on from there too: a
-/// restart is everyday, and a first read of a long record reads it whole
-/// (10 s for 1.4 GB). A chat's reads run one at a time, and a chat
-/// forgotten ([forget]) leaves nothing kept.
+/// all of it again once it was written anew ([FileTail.linesOf]). What
+/// each chat's transcripts told is kept in [directory], `<chat>.json`, so
+/// a server started again reads on from there too: a restart is
+/// everyday, and a first read of a long record reads it whole (10 s for
+/// 1.4 GB). A chat's reads run one at a time, and a chat forgotten
+/// ([forget]) leaves nothing kept.
 final class TranscriptReadings<T extends TranscriptReading> {
   TranscriptReadings({
     required this.what,
@@ -68,14 +69,18 @@ final class TranscriptReadings<T extends TranscriptReading> {
   /// Each transcript's reading, by its path.
   final _readings = <String, T>{};
 
+  /// In which writing of its transcript each reading read to, by the
+  /// transcript's path ([FileTail.linesOf]): one read in this server's.
+  final _writings = <String, int>{};
+
   /// Each chat's transcripts read, by its id.
   final _pathsOf = <int, Set<String>>{};
 
   /// The chats whose kept readings were loaded.
   final _loaded = <int>{};
 
-  /// Each chat's work under way, one at a time.
-  final _runs = <int, Future<void>>{};
+  /// Each chat's work, one at a time.
+  final _turns = KeyedSerial<int>();
 
   /// What [sum] makes of chat [chatId]'s readings of its transcripts at
   /// [paths], each once, in their order, once each was read on: its agent
@@ -85,7 +90,7 @@ final class TranscriptReadings<T extends TranscriptReading> {
     AgentKind kind,
     List<String> paths,
     R Function(List<T> readings) sum,
-  ) => _inTurn(chatId, () async {
+  ) => _turns.run(chatId, () async {
     if (_loaded.add(chatId)) await _load(chatId);
     final each = paths.toSet();
     (_pathsOf[chatId] ??= {}).addAll(each);
@@ -101,30 +106,15 @@ final class TranscriptReadings<T extends TranscriptReading> {
 
   /// Forgets chat [chatId]'s readings, its file too (S101; Delete), once
   /// its reads under way ended.
-  Future<void> forget(int chatId) => _inTurn(chatId, () async {
+  Future<void> forget(int chatId) => _turns.run(chatId, () async {
     _loaded.remove(chatId);
     for (final path in _pathsOf.remove(chatId) ?? const <String>{}) {
       _readings.remove(path);
+      _writings.remove(path);
     }
     final file = _fileOf(chatId);
     if (file != null && await file.exists()) await file.delete();
   });
-
-  /// [run], once chat [chatId]'s work before it ended.
-  Future<R> _inTurn<R>(int chatId, Future<R> Function() run) {
-    final before = _runs[chatId] ?? Future<void>.value();
-    final running = before.then((_) => run());
-    final tracked = _runs[chatId] = running.then<void>(
-      (_) {},
-      onError: (Object _) {},
-    );
-    unawaited(
-      tracked.whenComplete(() {
-        if (identical(_runs[chatId], tracked)) _runs.remove(chatId);
-      }),
-    );
-    return running;
-  }
 
   /// The file chat [chatId]'s readings are kept in, or null for none.
   File? _fileOf(int chatId) =>
@@ -175,28 +165,41 @@ final class TranscriptReadings<T extends TranscriptReading> {
   }
 
   /// Reads what was added to the transcript at [path], of a [kind] agent,
-  /// since it was last read, its whole lines alone; all of it again when it
-  /// was written anew, shorter than what was read. One that went keeps what
-  /// it told. A stretch longer than [inlineBytes] is read apart, as a
-  /// record read back whole is (S91, S113), so the server's loop answers
-  /// meanwhile. Whether it read any line.
+  /// since it was last read, its whole lines alone, once its reading
+  /// ([FileTail.linesOf]) tells they end past it (S194): nothing while
+  /// none was added. All of it again once it was written anew
+  /// ([_goesOn]). One that went keeps what it told. A stretch longer than
+  /// [inlineBytes] is read apart, as a record read back whole is (S91,
+  /// S113), so the server's loop answers meanwhile. Whether it read any
+  /// line.
   Future<bool> _readNew(String path, AgentKind kind) async {
-    final file = File(path);
-    if (!await file.exists()) return false;
-    final int end;
-    final raf = await file.open();
-    try {
-      end = await lastLineEnd(raf, await raf.length());
-    } finally {
-      await raf.close();
-    }
+    final lines = await FileTail.linesOf(path);
+    if (lines == null) return false;
     var reading = _readings[path] ??= fresh();
-    if (end < reading.readTo) reading = _readings[path] = fresh();
-    if (end == reading.readTo) return false;
-    _readings[path] = end - reading.readTo > inlineBytes
-        ? await _readApart(path, kind, reading, end, takerOf)
-        : await _readOn(path, kind, reading, end, takerOf);
-    return true;
+    if (!_goesOn(path, reading, lines)) {
+      reading = _readings[path] = fresh();
+    }
+    final end = lines.to;
+    final read = end > reading.readTo;
+    if (read) {
+      _readings[path] = end - reading.readTo > inlineBytes
+          ? await _readApart(path, kind, reading, end, takerOf)
+          : await _readOn(path, kind, reading, end, takerOf);
+    }
+    _writings[path] = lines.writing;
+    return read;
+  }
+
+  /// Whether [reading] of the transcript at [path] reads on from where it
+  /// read to, the file's whole lines now as [lines] tell (S194): one that
+  /// read nothing yet does, and one past where they end doesn't. Else one
+  /// read in this server does while the file is in the same writing, and
+  /// one kept from before it started does, as before S194.
+  bool _goesOn(String path, T reading, WholeLines lines) {
+    if (reading.readTo == 0) return true;
+    if (lines.to < reading.readTo) return false;
+    final writing = _writings[path];
+    return writing == null || writing == lines.writing;
   }
 
   /// [reading] once it has read on through [path] up to [end], apart: a

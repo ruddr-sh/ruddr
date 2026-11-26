@@ -1,9 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
+import '../serial.dart';
 import 'pager.dart';
+
+/// Where a file's whole lines end, as [FileTail.linesOf] tells it
+/// (S194): [to], just past its last newline, and [writing], which writing
+/// of the file that is, another once it was written anew.
+typedef WholeLines = ({int to, int writing});
 
 /// One whole line a [FileTail] read, at [offset] in its file. [text] is
 /// null for a line longer than the tail keeps.
@@ -17,6 +24,10 @@ final class TailLine {
 /// Follows a transcript as its agent appends to it (SPEC §9.3): waits for
 /// the file to appear, then reads what each modify event adds and hands on
 /// whole lines, keeping a partial line until its newline arrives.
+///
+/// Where a file's whole lines end is one reading of it for every reader
+/// (S194, [linesOf]): what reads a transcript back from its end, or on
+/// from where it read, asks it, as a tail starts there.
 final class FileTail {
   /// Starts following [path] from [from], or from its last whole line when
   /// [from] is null. A file that does not exist yet is read from its start
@@ -98,12 +109,7 @@ final class FileTail {
     } else if (appeared) {
       _offset = 0;
     } else {
-      final raf = await file.open();
-      try {
-        _offset = await lastLineEnd(raf, await raf.length());
-      } finally {
-        await raf.close();
-      }
+      _offset = await wholeToOf(path) ?? 0;
     }
     _partialStart = _offset;
     if (_closed) return;
@@ -133,6 +139,145 @@ final class FileTail {
     } finally {
       _draining = false;
     }
+  }
+
+  /// What [linesOf] read of each file, by its path: how long it was and
+  /// when it was written as it read it, what it told of its lines, and the
+  /// mark of the [checked] bytes before where they end.
+  static final _read =
+      <String, ({int length, DateTime written, WholeLines lines, int mark})>{};
+
+  /// The asks of each file, one at a time.
+  static final _asks = KeyedSerial<String>();
+
+  /// How many writings of files [linesOf] told apart: each takes the next.
+  static var _writings = 0;
+
+  /// How far back [linesOf] reads at a time.
+  static const _back = 64 * 1024;
+
+  /// How many bytes before where a file's whole lines end [linesOf] holds
+  /// to, as its mark: what tells a file that grew from one written anew.
+  static const checked = 1024;
+
+  /// Where the whole lines of the file at [path] end, as [linesOf] tells
+  /// it: 0 when it has none, null when it isn't there, or [budget] runs
+  /// out first.
+  static Future<int?> wholeToOf(String path, {ReadBudget? budget}) async =>
+      (await linesOf(path, budget: budget))?.to;
+
+  /// Where the whole lines of the file at [path] end now, just past its
+  /// last newline, so a line still being written is left out, and which
+  /// writing of it that is (S194); null when it isn't there or isn't a
+  /// file.
+  ///
+  /// One reading of each file, whoever asks, one ask at a time: it keeps
+  /// how long the file was and when it was written, and reads it again
+  /// only once that changed. A file that grew, the [checked] bytes before
+  /// where its whole lines ended standing as they were, was written on: it
+  /// is read only through what it gained, back from its end to where it
+  /// was, the same writing. One shorter, as long and written since, or
+  /// grown with those bytes changed, was written anew: it is read back
+  /// from its end as at first, another writing. What it reads counts
+  /// against [budget]: when that runs out before its lines' end is found,
+  /// null, and nothing is kept; when it runs out before its mark is read,
+  /// its end is told, another writing, and nothing is kept.
+  static Future<WholeLines?> linesOf(String path, {ReadBudget? budget}) =>
+      _asks.run(path, () => _linesOf(path, budget));
+
+  /// Lets go of what [linesOf] read of the files at [paths], as a chat's
+  /// once it's deleted: an ask reads each anew.
+  static Future<void> forget(Iterable<String> paths) => Future.wait([
+    for (final path in paths) _asks.run(path, () async => _read.remove(path)),
+  ]);
+
+  static Future<WholeLines?> _linesOf(String path, ReadBudget? budget) async {
+    final stat = await FileStat.stat(path);
+    if (stat.type != FileSystemEntityType.file) {
+      _read.remove(path);
+      return null;
+    }
+    final was = _read[path];
+    if (was != null &&
+        stat.size == was.length &&
+        stat.modified == was.written) {
+      return was.lines;
+    }
+    final raf = await File(path).open();
+    try {
+      final grew =
+          was != null &&
+          stat.size > was.length &&
+          await _markOf(raf, was.lines.to, budget) == was.mark;
+      final after = grew ? was.length : 0;
+      int? found;
+      // The bytes the newline was found in, and where they start.
+      Uint8List? last;
+      var lastAt = 0;
+      var stop = stat.size;
+      while (stop > after && found == null) {
+        var start = max(after, stop - _back);
+        if (budget != null) {
+          if (budget.spent) return null;
+          start = max(start, stop - budget.left);
+        }
+        await raf.setPosition(start);
+        final bytes = await raf.read(stop - start);
+        budget?.take(bytes.length);
+        final newline = bytes.lastIndexOf(0x0a);
+        if (newline >= 0) {
+          found = start + newline + 1;
+          last = bytes;
+          lastAt = start;
+        }
+        stop = start;
+      }
+      final to = found ?? (grew ? was.lines.to : 0);
+      final mark = grew && to == was.lines.to
+          ? was.mark
+          : await _markOf(raf, to, budget, last, lastAt);
+      final lines = (to: to, writing: grew ? was.lines.writing : ++_writings);
+      // With no room left in [budget] for its mark, it's told, not kept.
+      if (mark == null) return lines;
+      _read[path] = (
+        length: stat.size,
+        written: stat.modified,
+        lines: lines,
+        mark: mark,
+      );
+      return lines;
+    } finally {
+      await raf.close();
+    }
+  }
+
+  /// The mark of the [checked] bytes before [to] that [raf] reads, or as
+  /// many as there are: from [held], bytes read from [heldAt], where they
+  /// hold them, else read now, counted against [budget]; null when what
+  /// [budget] has left can't cover them.
+  static Future<int?> _markOf(
+    RandomAccessFile raf,
+    int to,
+    ReadBudget? budget, [
+    Uint8List? held,
+    int heldAt = 0,
+  ]) async {
+    final from = max(0, to - checked);
+    final Uint8List bytes;
+    if (held != null && from >= heldAt && to <= heldAt + held.length) {
+      bytes = Uint8List.sublistView(held, from - heldAt, to - heldAt);
+    } else {
+      if (budget != null && budget.left < to - from) return null;
+      await raf.setPosition(from);
+      bytes = await raf.read(to - from);
+      budget?.take(bytes.length);
+    }
+    // FNV-1a's, of 32 bits.
+    var mark = 0x811c9dc5;
+    for (final byte in bytes) {
+      mark = ((mark ^ byte) * 0x01000193) & 0xffffffff;
+    }
+    return mark;
   }
 
   Future<void> _readNew() async {

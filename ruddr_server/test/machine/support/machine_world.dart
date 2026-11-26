@@ -229,6 +229,36 @@ final class MachineWorld {
     );
     await file.setLastModified(modified);
   }
+
+  /// Writes [text] on at the end of the rollout at `sessions/[day]/[name]`,
+  /// as Codex goes on with it, last written at [modified].
+  Future<void> rolloutGoesOn(
+    String day,
+    String name,
+    String text, {
+    required DateTime modified,
+  }) async {
+    final file = File('$codexSessions/$day/$name');
+    await file.writeAsString(text, mode: FileMode.append);
+    await file.setLastModified(modified);
+  }
+
+  /// Puts another rollout holding [lines] in the place of the one at
+  /// `sessions/[day]/[name]`, written beside it and moved there, last
+  /// written at [modified].
+  Future<void> rolloutReplaced(
+    String day,
+    String name,
+    List<Map<String, Object?>> lines, {
+    required DateTime modified,
+  }) async {
+    final file = File('$codexSessions/$day/$name.new');
+    await file.writeAsString(
+      [for (final line in lines) '${jsonEncode(line)}\n'].join(),
+    );
+    await file.setLastModified(modified);
+    await file.rename('$codexSessions/$day/$name');
+  }
 }
 
 /// WSL's /proc/meminfo with [total] and [available] GiB, and [free].

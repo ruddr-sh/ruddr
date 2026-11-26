@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -5,6 +6,7 @@ import 'package:ruddr_server/src/machine/machine_service.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
+import '../transcripts/support/counted_reads.dart';
 import 'support/machine_world.dart';
 
 /// The machine (S47; SPEC §23; machine.md, S47's answers): Windows' figures
@@ -679,6 +681,168 @@ void main() {
               ],
             );
           });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Codex\'s rollout of Nov 10, its session\'s instructions first, then a reading of its week 20% used at 08:30, '
+    'and the app watching the machine, the rollout\'s reads counted,',
+    () {
+      const day = '2026/11/10';
+      const name = 'rollout-2026-11-10T08-00-00-a.jsonl';
+      late MachineWorld world;
+      late List<MachineEvent> events;
+      late CountedReads reads;
+      late int readTo;
+
+      setUpAll(() async {
+        reads = CountedReads(only: (path) => path.endsWith('/$name'));
+        world = await reads.run(() => MachineWorld.start(now: () => now));
+        await world.rollout(day, name, [
+          {
+            'timestamp': '2026-11-10T08:00:00Z',
+            'type': 'session_meta',
+            'payload': {'instructions': 'Keep each answer short.\n' * 1000},
+          },
+          tokenCount(
+            DateTime.utc(2026, 11, 10, 8, 30),
+            used: 20,
+            resetsAt: DateTime.utc(2026, 11, 15, 2),
+          ),
+        ], modified: DateTime.utc(2026, 11, 10, 8, 30));
+        readTo = await File('${world.codexSessions}/$day/$name').length();
+        events = world.watching();
+        await until(
+          () => events.lastOrNull?.machine?.remaining?.isNotEmpty ?? false,
+        );
+      });
+
+      group(
+        'when the rollout goes on with a token_count reading 25% at 08:50,',
+        () {
+          setUpAll(() async {
+            reads.ranges.clear();
+            await world.rolloutGoesOn(
+              day,
+              name,
+              '${jsonEncode(tokenCount(DateTime.utc(2026, 11, 10, 8, 50), used: 25, resetsAt: DateTime.utc(2026, 11, 15, 2)))}\n',
+              modified: DateTime.utc(2026, 11, 10, 8, 50),
+            );
+            await until(
+              () => events.last.machine!.remaining!.single.usedPercent == 25,
+            );
+          });
+
+          test('then the app is told Codex\'s week at 25%, read at 08:50.', () {
+            expect(
+              events.last.machine!.remaining!.map(
+                (window) => [window.usedPercent, window.readAt],
+              ),
+              [
+                [25.0, DateTime.utc(2026, 11, 10, 8, 50)],
+              ],
+            );
+          });
+
+          test(
+            'then the rollout is read on from where it was read, some of it read, but less than it held before.',
+            () {
+              expect(reads.bytes, allOf(greaterThan(0), lessThan(readTo)));
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Codex\'s rollout of Nov 10 reading its week 20% used at 08:30, '
+    'and the app watching a Linux machine of 8 GiB at 09:00,',
+    () {
+      const day = '2026/11/10';
+      const name = 'rollout-2026-11-10T08-00-00-a.jsonl';
+      late DateTime clock;
+      late MachineWorld world;
+      late List<MachineEvent> events;
+
+      setUp(() async {
+        clock = DateTime.utc(2026, 11, 10, 9);
+        world = await MachineWorld.start(
+          now: () => clock,
+          vm: null,
+          meminfo: meminfoOf(total: 8, available: 4),
+        );
+        await world.rollout(day, name, [
+          tokenCount(
+            DateTime.utc(2026, 11, 10, 8, 30),
+            used: 20,
+            resetsAt: DateTime.utc(2026, 11, 15, 2),
+          ),
+        ], modified: DateTime.utc(2026, 11, 10, 8, 30));
+        events = world.watching();
+        await until(
+          () => events.lastOrNull?.machine?.remaining?.isNotEmpty ?? false,
+        );
+      });
+
+      test(
+        'when another rollout as long, reading 25% at 08:50, is put in its place, and the machine is read at 09:01, '
+        'then the app is told Codex\'s week at 25%.',
+        () async {
+          await world.rolloutReplaced(day, name, [
+            tokenCount(
+              DateTime.utc(2026, 11, 10, 8, 50),
+              used: 25,
+              resetsAt: DateTime.utc(2026, 11, 15, 2),
+            ),
+          ], modified: DateTime.utc(2026, 11, 10, 8, 50));
+          clock = DateTime.utc(2026, 11, 10, 9, 1);
+          await until(() => events.last.machine?.at == clock);
+
+          expect(events.last.machine!.remaining!.single.usedPercent, 25);
+        },
+      );
+
+      test(
+        'when the rollout goes on with a tool\'s 300 KiB result, then a reading of 25% at 08:50, '
+        'and the machine is read at 09:01, '
+        'then the app is told Codex\'s week at 25%.',
+        () async {
+          await world.rolloutGoesOn(
+            day,
+            name,
+            '${jsonEncode({
+              'type': 'response_item',
+              'payload': {'type': 'function_call_output', 'call_id': 'read', 'output': 'x' * (300 * 1024)},
+            })}\n'
+            '${jsonEncode(tokenCount(DateTime.utc(2026, 11, 10, 8, 50), used: 25, resetsAt: DateTime.utc(2026, 11, 15, 2)))}\n',
+            modified: DateTime.utc(2026, 11, 10, 8, 50),
+          );
+          clock = DateTime.utc(2026, 11, 10, 9, 1);
+          await until(() => events.last.machine?.at == clock);
+
+          expect(events.last.machine!.remaining!.single.usedPercent, 25);
+        },
+      );
+
+      test(
+        'when the rollout goes on with a reading of 25% at 08:50, then more than 4 MiB of a line still being written, '
+        'and the machine is read at 09:01, '
+        'then the app is told Codex\'s week at 20% still.',
+        () async {
+          await world.rolloutGoesOn(
+            day,
+            name,
+            '${jsonEncode(tokenCount(DateTime.utc(2026, 11, 10, 8, 50), used: 25, resetsAt: DateTime.utc(2026, 11, 15, 2)))}\n'
+            '{"type":"event_msg","text":"${'x' * (4 * mib + 1)}',
+            modified: DateTime.utc(2026, 11, 10, 8, 50),
+          );
+          clock = DateTime.utc(2026, 11, 10, 9, 1);
+          await until(() => events.last.machine?.at == clock);
+
+          expect(events.last.machine!.remaining!.single.usedPercent, 20);
         },
       );
     },

@@ -379,16 +379,8 @@ final class ChatTail {
 
   /// Where to start in [path]: past its last whole line, or 0 when it does
   /// not exist yet.
-  static Future<int> _startOffset(String path) async {
-    final file = File(path);
-    if (!await file.exists()) return 0;
-    final raf = await file.open();
-    try {
-      return await lastLineEnd(raf, await raf.length());
-    } finally {
-      await raf.close();
-    }
-  }
+  static Future<int> _startOffset(String path) async =>
+      await FileTail.wholeToOf(path) ?? 0;
 
   /// Rebuilds the queue and the turn under way as they stand at [start]:
   /// reads back from it to the turn's start, the newest point where the

@@ -8,7 +8,8 @@ import 'package:hc_client/hc_client.dart';
 import '../agents/launch_recipe.dart';
 import '../generated/protocol.dart';
 import '../transcripts/adapter.dart' show jsonObject;
-import '../transcripts/pager.dart' show ReadBudget, lastLineEnd, linesBefore;
+import '../transcripts/file_tail.dart';
+import '../transcripts/pager.dart' show ReadBudget, linesBefore, linesIn;
 import 'machine_holders.dart';
 import 'provider_accounts.dart';
 import 'subscription_room.dart';
@@ -387,9 +388,17 @@ $out.Flush()
   /// the subscription they run on: Main's under null (S203).
   final _claude = <int?, UsageReading>{};
 
-  /// The newest of Codex's readings, and the rollout last read for it.
+  /// The newest of Codex's readings, and the rollout last read for it, up
+  /// to where its whole lines ended then, in which of its writings; and
+  /// the newest rollout last looked at, as long and as written as it was.
   UsageReading? _codex;
-  String? _codexRead;
+  ({String path, int to, int writing})? _codexRead;
+  ({String path, int size, DateTime written})? _codexSeen;
+
+  /// The most of a rollout read for a reading, each time it changed: where
+  /// its whole lines end, and back from there, or on from where it was
+  /// read.
+  static const _codexScan = 4 * 1024 * 1024;
 
   /// Each vendor's account as last read, and the read under way, by vendor.
   final _accounts = <AgentKind, UsageReading>{};
@@ -953,8 +962,13 @@ $out.Flush()
     return true;
   }
 
-  /// Reads the newest `token_count` of the newest rollout when it changed
-  /// since it was last read, and keeps it when it is newer.
+  /// Reads the newest `token_count` of the newest rollout once its whole
+  /// lines end past where it was read ([FileTail.linesOf]), and keeps it
+  /// when it is newer: on from there, only what was added (S194); back
+  /// from its end for another rollout, one written anew, or one that
+  /// gained more than the read has left. At most [_codexScan] of it each
+  /// time it changed, where its lines end found too: none read when they
+  /// end further back.
   Future<void> _readCodex() async {
     final folder = codexSessions;
     if (folder == null) return;
@@ -966,11 +980,24 @@ $out.Flush()
             ?terminal.labels['ruddr.transcript'],
       ]);
       if (newest == null) return;
-      final (file, stat) = newest;
-      final mark = '${file.path} ${stat.size} ${stat.modified}';
-      if (mark == _codexRead) return;
-      _codexRead = mark;
-      final reading = await _lastCodexReading(file);
+      final (path, stat) = newest;
+      // Looked at already, as it is: nothing to read again, though what
+      // its lines told was more than its read could hold.
+      final seen = (path: path, size: stat.size, written: stat.modified);
+      if (seen == _codexSeen) return;
+      _codexSeen = seen;
+      final budget = ReadBudget(_codexScan);
+      final lines = await FileTail.linesOf(path, budget: budget);
+      if (lines == null) return;
+      final was = _codexRead;
+      final goesOn =
+          was != null && was.path == path && was.writing == lines.writing;
+      if (goesOn && was.to == lines.to) return;
+      final file = File(path);
+      final reading = goesOn && lines.to - was.to <= budget.left
+          ? await _newestCodexReading(file, was.to, lines.to)
+          : await _lastCodexReading(file, lines.to, budget);
+      _codexRead = (path: path, to: lines.to, writing: lines.writing);
       final kept = _codex;
       if (reading != null && (kept == null || reading.at.isAfter(kept.at))) {
         _codex = reading;
@@ -980,24 +1007,24 @@ $out.Flush()
     }
   }
 
-  /// The most recently written rollout, with its stat, of the newest week
+  /// The most recently written rollout's path, with its stat, of the newest week
   /// of day folders (`sessions/YYYY/MM/DD/`) and the app's Codex agents'
   /// [transcripts]: a session keeps writing to the folder of the day it
   /// started.
-  static Future<(File, FileStat)?> _newestRollout(
+  static Future<(String, FileStat)?> _newestRollout(
     Directory root,
     List<String> transcripts,
   ) async {
-    (File, FileStat)? newest;
-    void take(File file, FileStat stat) {
+    (String, FileStat)? newest;
+    void take(String path, FileStat stat) {
       if (stat.type != FileSystemEntityType.file) return;
       if (newest == null || stat.modified.isAfter(newest!.$2.modified)) {
-        newest = (file, stat);
+        newest = (path, stat);
       }
     }
 
     for (final path in transcripts) {
-      take(File(path), await File(path).stat());
+      take(path, await File(path).stat());
     }
     if (!await root.exists()) return newest;
     Future<List<Directory>> folders(Directory parent) async =>
@@ -1017,19 +1044,45 @@ $out.Flush()
     for (final day in days) {
       await for (final entry in day.list()) {
         if (entry is! File || !entry.path.endsWith('.jsonl')) continue;
-        take(entry, await entry.stat());
+        take(entry.path, await entry.stat());
       }
     }
     return newest;
   }
 
-  /// The windows of [file]'s last `token_count` that carries them, read
-  /// from its end, at most 4 MB of it.
-  static Future<UsageReading?> _lastCodexReading(File file) async {
+  /// The windows of [file]'s newest `token_count` that carries them among
+  /// its whole lines from [from] to [to], each byte read once, as the
+  /// caller's bound holds them; null for none.
+  static Future<UsageReading?> _newestCodexReading(
+    File file,
+    int from,
+    int to,
+  ) async {
     final raf = await file.open();
     try {
-      final budget = ReadBudget(4 * 1024 * 1024);
-      final end = await lastLineEnd(raf, await raf.length(), budget: budget);
+      await raf.setPosition(from);
+      final bytes = await raf.read(to - from);
+      UsageReading? newest;
+      for (final text in linesIn(bytes, 0, bytes.length)) {
+        if (!text.contains('"rate_limits"')) continue;
+        newest = UsageReading.ofCodexRollout(jsonObject(text)) ?? newest;
+      }
+      return newest;
+    } finally {
+      await raf.close();
+    }
+  }
+
+  /// The windows of [file]'s last `token_count` that carries them, read
+  /// back from [end], where its whole lines end, as much of it as [budget]
+  /// leaves.
+  static Future<UsageReading?> _lastCodexReading(
+    File file,
+    int end,
+    ReadBudget budget,
+  ) async {
+    final raf = await file.open();
+    try {
       await for (final (offset: _, :text) in linesBefore(
         raf,
         end,

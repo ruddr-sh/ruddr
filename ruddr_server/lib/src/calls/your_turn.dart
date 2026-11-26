@@ -3,6 +3,7 @@ import 'dart:io';
 import '../generated/protocol.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/entry.dart';
+import '../transcripts/file_tail.dart';
 import '../transcripts/pager.dart';
 
 /// Whether the turn that ended at [end] in [files], newest last, was yours
@@ -28,7 +29,7 @@ Future<bool> yourTurnEndingAt(
     if (!await source.exists()) continue;
     final raf = await source.open();
     try {
-      final last = await lastLineEnd(raf, await raf.length(), budget: budget);
+      final last = await FileTail.wholeToOf(file.path, budget: budget) ?? 0;
       await for (final line in linesBefore(raf, last, budget: budget)) {
         final text = line.text;
         if (text == null) continue;

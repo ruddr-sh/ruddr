@@ -4,6 +4,7 @@ import '../generated/protocol.dart';
 import 'adapter.dart';
 import 'answered.dart';
 import 'entry.dart';
+import 'file_tail.dart';
 import 'pager.dart';
 
 /// What the rail shows of a chat, read from its transcripts' end (SPEC
@@ -129,7 +130,7 @@ Future<TranscriptSummary> summarize(
     summary.latestLineAt ??= (await source.lastModified()).toUtc();
     final raf = await source.open();
     try {
-      final end = await lastLineEnd(raf, await raf.length(), budget: budget);
+      final end = await FileTail.wholeToOf(file.path, budget: budget) ?? 0;
       var start = end;
       await for (final line in linesBefore(raf, end, budget: budget)) {
         start = line.offset;
@@ -205,7 +206,7 @@ Future<String?> titleOf(
   }
   var start = 0;
   try {
-    final end = await lastLineEnd(raf, await raf.length(), budget: budget);
+    final end = await FileTail.wholeToOf(file.path, budget: budget) ?? 0;
     start = end;
     await for (final line in linesBefore(raf, end, budget: budget)) {
       start = line.offset;

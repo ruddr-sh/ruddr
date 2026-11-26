@@ -14,6 +14,7 @@ import 'chat_links.dart';
 import 'chat_map.dart';
 import 'chat_work.dart';
 import 'chat_tail.dart';
+import 'file_tail.dart';
 import 'claude_adapter.dart';
 import 'entry.dart';
 import 'launch_reads.dart';
@@ -220,11 +221,12 @@ final class TranscriptService {
 
   /// Forgets what this service keeps of [chatIds], whose rows went with
   /// their chats' (S101; Delete): its rows, what their records told of
-  /// links and work, kept or not (S103, S130), and its tails, ended.
+  /// links and work, kept or not (S103, S130), its tails, ended, and the
+  /// reading of each record it holds a row of ([FileTail.forget]).
   Future<void> forgetChats(Iterable<int> chatIds) async {
     for (final chatId in chatIds) {
       await _pending[chatId];
-      _rows.remove(chatId);
+      final rows = _rows.remove(chatId)?.values ?? const <ChatTranscript>[];
       _awaiting.remove(chatId);
       _resends.remove(chatId);
       _background.remove(chatId);
@@ -238,6 +240,8 @@ final class TranscriptService {
       for (final tail in _tails.remove(chatId)?.toList() ?? <ChatTail>[]) {
         await tail.close();
       }
+      // What was read of its transcripts goes too (S194).
+      await FileTail.forget([for (final row in rows) row.path]);
     }
   }
 
@@ -1356,16 +1360,8 @@ final class TranscriptService {
 
   /// Where the last whole line of the transcript at [path] ends now; 0
   /// for one that isn't there.
-  static Future<int> _lineEndOf(String path) async {
-    final file = File(path);
-    if (!await file.exists()) return 0;
-    final raf = await file.open();
-    try {
-      return await lastLineEnd(raf, await raf.length());
-    } finally {
-      await raf.close();
-    }
-  }
+  static Future<int> _lineEndOf(String path) async =>
+      await FileTail.wholeToOf(path) ?? 0;
 
   static DateTime _oldest(List<ChatItem> items) =>
       items.map((item) => item.at).reduce((a, b) => b.isBefore(a) ? b : a);
@@ -1527,7 +1523,7 @@ final class TranscriptService {
       if (!await source.exists()) continue;
       final raf = await source.open();
       try {
-        final end = await lastLineEnd(raf, await raf.length(), budget: budget);
+        final end = await FileTail.wholeToOf(row.path, budget: budget) ?? 0;
         await for (final (:offset, :text) in linesBefore(
           raf,
           end,
