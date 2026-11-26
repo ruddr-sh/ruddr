@@ -12,6 +12,7 @@ import '../decisions/ref_follow.dart';
 import '../generated/protocol.dart';
 import '../languages/language_server.dart';
 import '../languages/languages.dart';
+import '../projects/project_service.dart';
 import '../projects/repositories.dart';
 import '../reviews/review_blame.dart';
 import '../reviews/review_generated.dart';
@@ -31,6 +32,12 @@ import '../units/team_units.dart';
 /// them; a file found by its name, or words in every file by `git grep`;
 /// and a note on any lines, a thread of the chat working in that worktree,
 /// or of one you name.
+///
+/// A project's folder in no repository is read the same, as its one
+/// worktree, of no branch (S212): every file in it but those under a
+/// dot-folder, words found in them by `git grep --no-index`. Each read
+/// takes the project's repository from [projects], so a folder that has
+/// become one's top is read as a repository from then on (S106).
 ///
 /// A worktree's language servers are the pool's the reviews ask too
 /// ([LanguageServers], S161), started at its first need, held by Files
@@ -52,7 +59,7 @@ import '../units/team_units.dart';
 /// hold.
 final class FilesService {
   FilesService({
-    required this.withSession,
+    required this.projects,
     required this.agents,
     required this.threads,
     this.languages = Languages.none,
@@ -80,7 +87,9 @@ final class FilesService {
                  : (language, root) => serve(language, [root]),
            );
 
-  final WithSession withSession;
+  /// The projects, which answer each one's repository, a folder that
+  /// became one's top adopted as it's read (S106, S212).
+  final ProjectService projects;
   final AgentService agents;
 
   /// Where a note on lines is a thread.
@@ -121,6 +130,11 @@ final class FilesService {
 
   /// Each worktree's files as kept (S148), by its full path.
   final _kept = <String, _KeptTree>{};
+
+  /// The projects' folders in no repository Files reads (S212), each by
+  /// its full path, as last asked of: each read as it stands, not by git,
+  /// until it's a repository's top.
+  final _plain = <String>{};
 
   /// Each project's repository's worktrees as last listed, by its id: by
   /// the newest listing begun ([_listing]), let go as a rename moves the
@@ -175,8 +189,8 @@ final class FilesService {
   static const indexEvery = Duration(seconds: 10);
 
   /// Project [projectId]'s repository's worktrees, its main one first,
-  /// each with its branch and who works there; none for a project in no
-  /// repository.
+  /// each with its branch and who works there; for a project in no
+  /// repository, its folder alone (S212), as its main one, of no branch.
   ///
   /// Throws [AgentException]: `notFound` for no such project; `invalid`
   /// when git can't list them.
@@ -186,7 +200,19 @@ final class FilesService {
   /// Project [projectId]'s worktrees, as [worktrees] reads them.
   Future<List<FilesWorktree>> _worktreesNow(int projectId) async {
     final project = await _projectOf(projectId);
-    if (project.gitDir == null) return const [];
+    if (project.gitDir == null) {
+      final work = (await _workIn(projectId, [project.folder]))[project.folder];
+      return [
+        FilesWorktree(
+          path: project.folder,
+          name: _nameOf(project.folder),
+          main: true,
+          kind: FilesWorktreeKind.worktree,
+          chats: work?.chats ?? const [],
+          answers: work?.answers,
+        ),
+      ];
+    }
     final listed = await _listing(projectId, project);
     final paths = [for (final each in listed) each.path];
     final work = await _workIn(projectId, paths);
@@ -711,7 +737,13 @@ final class FilesService {
     final top = await _worktreeOf(projectId, worktree);
     if (words.trim().isEmpty) throw _invalid('Find looks for some words');
     try {
-      final (:lines, :more) = await _git.grep(top, words, most: mostMatches);
+      final (:lines, :more) = await _git.grep(
+        top,
+        words,
+        most: mostMatches,
+        // A folder in no repository is searched as it stands (S212).
+        folder: _plain.contains(top),
+      );
       return FilesMatches(
         matches: [
           for (final (:path, :line, :text) in lines)
@@ -1092,7 +1124,15 @@ final class FilesService {
       throw _invalid('$path is no file of $top');
     }
     final kept = _keepTree(top);
-    if (!kept.holds(path) && await _git.ignores(top, path)) {
+    if (kept.plain) {
+      // A folder in no repository leaves out its dot-folders alone (S212).
+      if (_underDotFolder(path)) {
+        throw _invalid(
+          '$path is under a dot-folder of $top, which is in no repository: '
+          'Files reads the files outside those',
+        );
+      }
+    } else if (!kept.holds(path) && await _git.ignores(top, path)) {
       throw _invalid(
         '$path is a file git ignores in $top: Files reads those it doesn\'t',
       );
@@ -1114,16 +1154,12 @@ final class FilesService {
     );
   }
 
-  /// Project [projectId]'s row.
+  /// Project [projectId], its repository as its folder holds it now: a
+  /// folder that became one's top is adopted as it's read
+  /// ([ProjectService.project]; S106, S212).
   ///
   /// Throws [AgentException] `notFound` for none.
-  Future<Project> _projectOf(int projectId) async {
-    final project = await withSession<Project?>(
-      (session) => Project.db.findById(session, projectId),
-    );
-    if (project == null) throw _notFound('no project $projectId');
-    return project;
-  }
+  Future<Project> _projectOf(int projectId) => projects.project(projectId);
 
   /// Project [projectId]'s worktrees, listed now ([_listed]): kept as its
   /// last listing ([_listedBy]) only while it's the newest begun, so an
@@ -1218,8 +1254,32 @@ final class FilesService {
   Future<String> _listedOf(int projectId, String worktree) async {
     final project = await _projectOf(projectId);
     if (project.gitDir == null) {
-      throw _invalid('project $projectId\'s folder is in no repository');
+      // Its folder alone (S212), read as it stands.
+      final folder = project.folder;
+      if (worktree != folder &&
+          await Repositories.realPath(worktree) !=
+              await Repositories.realPath(folder)) {
+        throw _invalid(
+          '$worktree isn\'t $folder, which is in no repository: '
+          'Files reads that folder alone',
+        );
+      }
+      _plain.add(folder);
+      return folder;
     }
+    final top = await _inRepository(projectId, project, worktree);
+    // A folder Files read in no repository is one's top now (S106).
+    _plain.remove(top);
+    return top;
+  }
+
+  /// [worktree] as [project]'s repository lists it, as [_worktreeOf]
+  /// says.
+  Future<String> _inRepository(
+    int projectId,
+    Project project,
+    String worktree,
+  ) async {
     // As last listed (S148), else listed again.
     for (final each in _listedBy[projectId] ?? const []) {
       if (each.path == worktree) return each.path;
@@ -1246,6 +1306,60 @@ final class FilesService {
     } on ReviewGitException catch (error) {
       throw _invalid('$top\'s files can\'t be listed: $error');
     }
+  }
+
+  /// The files of [top], a project's folder in no repository (S212), each
+  /// by its path from it, and its folders that hold none, as it stands:
+  /// every one but those under a dot-folder, a link listed as a file, as
+  /// git lists one, and never followed.
+  ///
+  /// Throws [AgentException] `invalid` when [top] can't be listed.
+  static Future<({List<String> files, List<String> folders})> _folderFilesOf(
+    String top,
+  ) async {
+    final files = <String>[];
+    final empty = <String>[];
+    // Whether [folder] holds a file, in it or deeper.
+    Future<bool> walk(String folder) async {
+      final List<FileSystemEntity> entries;
+      try {
+        entries = await Directory(
+          folder.isEmpty ? top : '$top/$folder',
+        ).list(followLinks: false).toList();
+      } on FileSystemException catch (error) {
+        if (folder.isEmpty) {
+          throw _invalid('$top\'s files can\'t be listed: ${error.message}');
+        }
+        // It went meanwhile, or can't be read.
+        return false;
+      }
+      var holds = false;
+      for (final entry in entries) {
+        final name = _nameOf(entry.path);
+        final path = folder.isEmpty ? name : '$folder/$name';
+        if (entry is! Directory) {
+          files.add(path);
+          holds = true;
+        } else if (!name.startsWith('.')) {
+          if (await walk(path)) {
+            holds = true;
+          } else {
+            empty.add(path);
+          }
+        }
+      }
+      return holds;
+    }
+
+    await walk('');
+    return (files: files, folders: empty);
+  }
+
+  /// Whether [path], by its path from a folder's top, is under one of its
+  /// dot-folders, which a folder in no repository leaves out (S212).
+  static bool _underDotFolder(String path) {
+    final parts = path.split('/');
+    return parts.take(parts.length - 1).any((part) => part.startsWith('.'));
   }
 
   /// Whether worktree [top] is in a folder the working tree around it
@@ -1276,25 +1390,52 @@ final class FilesService {
   /// for [settling], and sent to who watches its tree when they changed;
   /// its index followed too, so do a file git starts or stops tracking. A
   /// change to a file open in its servers gives them its text.
+  ///
+  /// A project's folder in no repository ([_plain]; S212) is kept as it
+  /// stands, every file in it but those under a dot-folder, with no index
+  /// to follow; once it's a repository's top, it's kept by git from its
+  /// next need, the one kept before let go.
   _KeptTree _keepTree(String top) {
-    if (_kept[top] case final kept?) return kept;
+    final plain = _plain.contains(top);
+    if (_kept[top] case final kept? when kept.plain == plain) return kept;
+    if (_kept.remove(top) case final before?) unawaited(before.close());
     late final _KeptTree kept;
-    kept = _kept[top] = _KeptTree(
-      top,
-      list: () => _filesOf(top),
-      ignored: (folders) async {
-        try {
-          return await _git.ignoredOf(top, folders);
-        } on ReviewGitException catch (error) {
-          _log('$top: not asked what git ignores: $error');
-          return folders.toSet();
-        }
-      },
-      untracked: () => _git.untrackedFoldersOf(top),
-      index: () => _git.indexOf(top),
-      changed: (path) => _fileChanged(top, path),
-      log: _log,
-    );
+    // A folder's own: its folders holding no file, as last listed.
+    var empty = const <String>[];
+    kept = _kept[top] = plain
+        ? _KeptTree(
+            top,
+            plain: true,
+            list: () async {
+              final (:files, :folders) = await _folderFilesOf(top);
+              empty = folders;
+              return files;
+            },
+            ignored: (folders) async => {
+              for (final folder in folders)
+                if (_underDotFolder('$folder/')) folder,
+            },
+            untracked: () async => empty,
+            index: null,
+            changed: (path) => _fileChanged(top, path),
+            log: _log,
+          )
+        : _KeptTree(
+            top,
+            list: () => _filesOf(top),
+            ignored: (folders) async {
+              try {
+                return await _git.ignoredOf(top, folders);
+              } on ReviewGitException catch (error) {
+                _log('$top: not asked what git ignores: $error');
+                return folders.toSet();
+              }
+            },
+            untracked: () => _git.untrackedFoldersOf(top),
+            index: () => _git.indexOf(top),
+            changed: (path) => _fileChanged(top, path),
+            log: _log,
+          );
     // One whose listing failed is listed again at the next need.
     kept.ready.catchError((Object _) {
       if (identical(_kept[top], kept)) _kept.remove(top);
@@ -1428,9 +1569,6 @@ final class FilesService {
 
   static AgentException _invalid(String message) =>
       AgentException(kind: AgentErrorKind.invalid, message: message);
-
-  static AgentException _notFound(String message) =>
-      AgentException(kind: AgentErrorKind.notFound, message: message);
 }
 
 /// A worktree's files as Files keeps them (S148): those git tracks and
@@ -1446,6 +1584,7 @@ final class FilesService {
 final class _KeptTree {
   _KeptTree(
     this.top, {
+    this.plain = false,
     required this.list,
     required this.ignored,
     required this.untracked,
@@ -1471,6 +1610,10 @@ final class _KeptTree {
   }
 
   final String top;
+
+  /// Whether it's a project's folder in no repository (S212), listed as it
+  /// stands, with no index.
+  final bool plain;
   final Future<List<String>> Function() list;
 
   /// Which of the folders given, each by its path from [top], git ignores.
@@ -1480,8 +1623,8 @@ final class _KeptTree {
   /// doesn't ignore, each by its path from [top].
   final Future<List<String>> Function() untracked;
 
-  /// Its index's full path.
-  final Future<String> Function() index;
+  /// Its index's full path; none for a folder in no repository.
+  final Future<String> Function()? index;
   final void Function(String path) changed;
   final void Function(String message) log;
 
@@ -1699,6 +1842,8 @@ final class _KeptTree {
   /// `git add -f` or `git rm --cached`, has its files listed again, and
   /// once as the follow starts, for one since its first listing.
   Future<void> _followIndex() async {
+    final index = this.index;
+    if (index == null) return;
     final String at;
     try {
       at = await index();

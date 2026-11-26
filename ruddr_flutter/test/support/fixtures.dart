@@ -44,6 +44,24 @@ abstract final class Projects {
 
   /// Every project, in the order they were made.
   static const all = [larch, fieldNotebook, herdr, serverpod, pebbleSync];
+
+  /// herdr, its folder in no git repository (S212).
+  static const herdrInNoRepository = Project(
+    id: ProjectId(3),
+    name: 'herdr',
+    folder: '~/code/herdr',
+    palette: ProjectPalette.teal,
+    repository: false,
+  );
+
+  /// [all], herdr's folder in no git repository (S212).
+  static const allHerdrInNoRepository = [
+    larch,
+    fieldNotebook,
+    herdrInNoRepository,
+    serverpod,
+    pebbleSync,
+  ];
 }
 
 /// The shell page's chat state (`design/shell/index.html#d-chat`) in its own

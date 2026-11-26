@@ -209,7 +209,8 @@ Chat? _chatOf(AsyncValue<List<Chat>> chats, ChatId id) =>
 /// reading not ended (S159), Ruddr's face stands in its middle once it has
 /// been on its way a while, Find coming with the rows, which fade in as it
 /// goes; one that failed says why, and reads again on a click (loading.md).
-/// Narrowed to [chat], it is that chat's work in its Code door (A156): its
+/// A project's folder in no repository says, under the still face, that
+/// Work has no changes to show (S212). Narrowed to [chat], it is that chat's work in its Code door (A156): its
 /// rows alone, with no Find over so few, nor the switch, which the door
 /// has, a row opening its review in the door.
 class ProjectWork extends HookConsumerWidget {
@@ -232,8 +233,15 @@ class ProjectWork extends HookConsumerWidget {
         if (chat == null || row.chat == chat) row,
     ];
     // Nothing yet, and its reading not ended (S159): no empty list before
-    // the server knows, but page 26's face in its place.
-    final wait = rows.isNotEmpty || work?.read == true
+    // the server knows, but page 26's face in its place. A folder in no
+    // repository has no changes to show, which its still face says, with
+    // nothing to try again (S212; loading.md, Out of reach).
+    final wait = !project.repository
+        ? ViewFailed(
+            "${project.name} isn't a git repository, "
+            'so Work has no changes to show',
+          )
+        : rows.isNotEmpty || work?.read == true
         ? null
         : waitOf(
             work == null ? read : const AsyncLoading<WorkRows>(),

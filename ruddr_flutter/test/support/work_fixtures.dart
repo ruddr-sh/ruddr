@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/files.dart'
     show FilesFile, FilesWorktree;
 import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/work.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
@@ -247,16 +248,17 @@ abstract final class CodeWork {
 
   /// The backend with herdr's [work] and the chats it names, Design pages'
   /// review listed, and Brief's opening; herdr's [worktrees] and their
-  /// [files] for Files.
+  /// [files] for Files; the [projects], as the server tells them.
   static FakeBackend backend({
     List<WorkRow>? work,
     List<FilesWorktree> worktrees = const [],
     List<FilesFile> files = const [],
+    List<Project> projects = Projects.all,
   }) {
     final review = ReviewPage.reviewOf();
     return FakeBackend(
       chats: chats,
-      projects: Projects.all,
+      projects: projects,
       pages: [ReviewPage.row],
       pageViews: {ReviewPage.id: ReviewPage.viewOf()},
       reviews: {

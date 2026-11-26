@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/files.dart';
 import 'package:ruddr_flutter/src/model/highlight.dart';
+import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart';
@@ -200,9 +201,11 @@ abstract final class CodeFiles {
   /// Dart's server reads of them, [tokens], [notes] on their lines and each
   /// note's messages, [said], what Dart's server says of names, [hovers],
   /// where they're defined, [definitions], the files' [symbols] and the
-  /// places of their symbols, [places].
+  /// places of their symbols, [places]; the [projects], as the server
+  /// tells them.
   static FakeBackend backend({
     required List<Chat> chats,
+    List<Project> projects = Projects.all,
     required List<FilesWorktree> worktrees,
     required List<FilesFile> files,
     Map<(String, String), CodeTokens> tokens = tokens,
@@ -217,7 +220,7 @@ abstract final class CodeFiles {
   }) {
     return FakeBackend(
       chats: chats,
-      projects: Projects.all,
+      projects: projects,
       worktrees: {Projects.herdr.id: worktrees},
       files: files,
       filesTokens: tokens,

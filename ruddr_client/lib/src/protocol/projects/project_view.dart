@@ -28,8 +28,9 @@ abstract class ProjectView
     required this.notes,
     this.renaming,
     this.gitHub,
+    bool? repository,
     this.flagsSeenAt,
-  });
+  }) : repository = repository ?? true;
 
   factory ProjectView({
     required int id,
@@ -40,6 +41,7 @@ abstract class ProjectView
     required int notes,
     _i51mxicm.ProjectRenaming? renaming,
     String? gitHub,
+    bool? repository,
     DateTime? flagsSeenAt,
   }) = _ProjectViewImpl;
 
@@ -59,6 +61,9 @@ abstract class ProjectView
               jsonSerialization['renaming'],
             ),
       gitHub: jsonSerialization['gitHub'] as String?,
+      repository: jsonSerialization['repository'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['repository']),
       flagsSeenAt: jsonSerialization['flagsSeenAt'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(
@@ -90,6 +95,12 @@ abstract class ProjectView
   /// refused.
   String? gitHub;
 
+  /// Whether its folder is a git repository's (S212): false for a folder
+  /// in none, whose Files lists the folder as it stands and whose Work
+  /// has no changes to show, until it's a repository's top (S106), as
+  /// the project is told again then; true from a server before S212.
+  bool repository;
+
   /// When you last opened its flags' fold (S150; notes.openFlags), on any
   /// device; null until you do. The flags filed after it are new.
   DateTime? flagsSeenAt;
@@ -107,6 +118,7 @@ abstract class ProjectView
     _i51mxicm.ProjectRenaming? renaming =
         const _UndefinedProjectView$renaming(),
     String? gitHub,
+    bool? repository,
     DateTime? flagsSeenAt = const _isc.$UndefinedDateTime(),
   });
   @override
@@ -121,6 +133,7 @@ abstract class ProjectView
       'notes': notes,
       if (renaming != null) 'renaming': renaming?.toJson(),
       if (gitHub != null) 'gitHub': gitHub,
+      'repository': repository,
       if (flagsSeenAt != null) 'flagsSeenAt': flagsSeenAt?.toJson(),
     };
   }
@@ -137,6 +150,7 @@ abstract class ProjectView
       'notes': notes,
       if (renaming != null) 'renaming': renaming?.toJsonForProtocol(),
       if (gitHub != null) 'gitHub': gitHub,
+      'repository': repository,
       if (flagsSeenAt != null) 'flagsSeenAt': flagsSeenAt?.toJson(),
     };
   }
@@ -164,6 +178,7 @@ class _ProjectViewImpl extends ProjectView {
     required int notes,
     _i51mxicm.ProjectRenaming? renaming,
     String? gitHub,
+    bool? repository,
     DateTime? flagsSeenAt,
   }) : super._(
          id: id,
@@ -174,6 +189,7 @@ class _ProjectViewImpl extends ProjectView {
          notes: notes,
          renaming: renaming,
          gitHub: gitHub,
+         repository: repository,
          flagsSeenAt: flagsSeenAt,
        );
 
@@ -191,6 +207,7 @@ class _ProjectViewImpl extends ProjectView {
     _i51mxicm.ProjectRenaming? renaming =
         const _UndefinedProjectView$renaming(),
     Object? gitHub = _Undefined,
+    bool? repository,
     DateTime? flagsSeenAt = const _isc.$UndefinedDateTime(),
   }) {
     return ProjectView(
@@ -204,6 +221,7 @@ class _ProjectViewImpl extends ProjectView {
           ? this.renaming?.copyWith()
           : renaming,
       gitHub: gitHub is String? ? gitHub : this.gitHub,
+      repository: repository ?? this.repository,
       flagsSeenAt: flagsSeenAt is _isc.UndefinedSentinel
           ? this.flagsSeenAt
           : flagsSeenAt,

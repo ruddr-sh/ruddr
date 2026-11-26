@@ -451,7 +451,7 @@ final class UnitWorld {
     await threads.start();
     addTearDown(threads.close);
     final files = FilesService(
-      withSession: chats.withSession,
+      projects: chats.projects!,
       agents: chats.agents,
       threads: threads,
       teamUnits: units,

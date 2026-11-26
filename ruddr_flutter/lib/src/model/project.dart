@@ -140,8 +140,9 @@ class ProjectRenaming {
 }
 
 /// A project (SPEC §19): a folder its chats run in, named after it, with its
-/// palette, how many notes it has, its rename while one runs, its
-/// repository on GitHub, and when you last opened its flags (A130).
+/// palette, how many notes it has, its rename while one runs, whether its
+/// folder is a git repository's, its repository on GitHub, and when you
+/// last opened its flags (A130).
 @immutable
 class Project {
   const Project({
@@ -152,6 +153,7 @@ class Project {
     this.notes = 0,
     this.renaming,
     this.gitHub,
+    this.repository = true,
     this.flagsSeenAt,
   });
 
@@ -174,6 +176,11 @@ class Project {
   /// Its repository on GitHub, as `owner/name`, where Post as an issue
   /// sends a note (flags.md); null for none.
   final String? gitHub;
+
+  /// Whether its folder is a git repository's (S212): false for a folder
+  /// in none, whose Files lists the folder as it stands, with no
+  /// worktree to pick, and whose Work has no changes to show.
+  final bool repository;
 
   /// When you last opened its Notes' Flags (flags.md): the flags filed
   /// after it are new. Null while you never have, when every one is.
@@ -204,6 +211,7 @@ class Project {
         notes: notes ?? this.notes,
         renaming: renaming,
         gitHub: gitHub,
+        repository: repository,
         flagsSeenAt: flagsSeenAt ?? this.flagsSeenAt,
       );
 
@@ -221,6 +229,7 @@ class Project {
     notes: notes,
     renaming: renaming,
     gitHub: gitHub,
+    repository: repository,
     flagsSeenAt: flagsSeenAt,
   );
 
@@ -234,6 +243,7 @@ class Project {
       other.notes == notes &&
       other.renaming == renaming &&
       other.gitHub == gitHub &&
+      other.repository == repository &&
       other.flagsSeenAt == flagsSeenAt;
 
   @override
@@ -245,6 +255,7 @@ class Project {
     notes,
     renaming,
     gitHub,
+    repository,
     flagsSeenAt,
   );
 

@@ -313,6 +313,31 @@ void main() {
     },
   );
 
+  testWidgets(
+    "Given Projects open on herdr's Overview on the desktop, herdr a folder in no git repository, with no work, "
+    'when Code is clicked, '
+    'then its Work says herdr has no changes to show, being no repository, with no Try again (S212).',
+    (tester) async {
+      final backend = CodeWork.backend(
+        work: const [],
+        projects: Projects.allHerdrInNoRepository,
+      );
+      await startOnHerdr(tester, backend);
+
+      await clickCode(tester, motionLimit);
+
+      expect(
+        (
+          why: faceSays(
+            "herdr isn't a git repository, so Work has no changes to show",
+          ).evaluate().length,
+          again: find.byTooltip('Try again').evaluate().length,
+        ),
+        (why: 1, again: 0),
+      );
+    },
+  );
+
   group(
     'Given the window on the desktop, the server lost at 15:42, its next try in 3 s,',
     () {

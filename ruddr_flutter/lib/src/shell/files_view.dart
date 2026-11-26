@@ -199,7 +199,8 @@ String worktreeLabel(FilesWorktree worktree) =>
 /// one first, each with the faces of the chats working there; Ruddr's own
 /// and the members' checks folded under the worktree they sit in, as N
 /// more, until a click opens them. A pick reads that worktree, its tree
-/// closed and no file open.
+/// closed and no file open. A project's folder in no repository has none
+/// (S212): Files reads the folder alone.
 class WorktreePicker extends HookConsumerWidget {
   const WorktreePicker({super.key, required this.files});
 
@@ -212,7 +213,18 @@ class WorktreePicker extends HookConsumerWidget {
         ref.watch(filesWorktreesProvider(files.project)).value ??
         const <FilesWorktree>[];
     final shown = ref.watch(filesWorktreeProvider(files));
-    if (shown == null) return const SizedBox.shrink();
+    // A folder in no repository has no worktree to pick (S212).
+    final repository = ref.watch(
+      projectsProvider.select(
+        (projects) =>
+            projects.value
+                ?.where((each) => each.id == files.project)
+                .firstOrNull
+                ?.repository ??
+            true,
+      ),
+    );
+    if (shown == null || !repository) return const SizedBox.shrink();
     final large = FormFactor.of(context) == FormFactor.phone;
     return Semantics(
       label: 'Worktree',

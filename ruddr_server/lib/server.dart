@@ -376,6 +376,8 @@ Future<Serverpod> run(List<String> args) async {
     languages: thisMachine.languages,
     // Each review names it beside its folder (S184).
     wslDistro: wslDistro,
+    // Work's read adopts a folder that became a repository (S212).
+    projects: projects,
     // Each page version's pictures (S93), by this machine's Chromium, its
     // profile under the home folder; none without either.
     pictures: PagePictures(
@@ -562,7 +564,7 @@ Future<Serverpod> run(List<String> args) async {
   // The git Files and the disk's walk list a project's worktrees with.
   final reviewGit = ReviewGit(git: git);
   RuddrServices.files = FilesService(
-    withSession: withSession,
+    projects: projects,
     agents: agents,
     threads: threads,
     languages: decisions.languages,

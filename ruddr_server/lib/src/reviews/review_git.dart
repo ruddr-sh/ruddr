@@ -951,11 +951,17 @@ final class ReviewGit {
   /// it doesn't track or ignore, binary ones left out; each line's file,
   /// from [top], its number from 1, and its text. At most [most], and
   /// whether more were there, the search stopped by its pid once they
-  /// were.
+  /// were. With [folder], [top] is a folder in no repository (S212),
+  /// searched as it stands, every file but those under a dot-folder.
   ///
   /// Throws [ReviewGitException] with what git said.
   Future<({List<({String path, int line, String text})> lines, bool more})>
-  grep(String top, String words, {required int most}) async {
+  grep(
+    String top,
+    String words, {
+    required int most,
+    bool folder = false,
+  }) async {
     final process = await Process.start(
       git,
       [
@@ -964,7 +970,7 @@ final class ReviewGit {
         '-c',
         'core.quotePath=false',
         'grep',
-        '--untracked',
+        if (folder) '--no-index' else '--untracked',
         '-I',
         '-n',
         '-i',
@@ -973,6 +979,7 @@ final class ReviewGit {
         '-e',
         words,
         '--',
+        if (folder) ':(exclude,glob)**/.*/**',
       ],
       environment: {
         ...?environment,

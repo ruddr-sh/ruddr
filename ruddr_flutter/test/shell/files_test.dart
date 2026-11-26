@@ -1130,4 +1130,33 @@ void main() {
       });
     },
   );
+
+  testWidgets(
+    "Given herdr's Files on the desktop, herdr a folder in no git repository, listed as its folder alone, of no branch, "
+    'when Files shows, '
+    "then Code's head has no worktree picker, and its tree lists herdr's top folders (S212).",
+    (tester) async {
+      final backend = CodeFiles.backend(
+        chats: CodeWork.chats,
+        projects: Projects.allHerdrInNoRepository,
+        worktrees: const [
+          FilesWorktree(path: CodeFiles.herdr, name: 'herdr', main: true),
+        ],
+        files: CodeFiles.files,
+      );
+
+      await showHerdrFiles(tester, backend);
+
+      expect(
+        (
+          pickers: worktreeChip.evaluate().length,
+          rows: filesRows(tester).join(' / '),
+        ),
+        (
+          pickers: 0,
+          rows: 'design / docs / ruddr_client / ruddr_flutter / ruddr_server',
+        ),
+      );
+    },
+  );
 }

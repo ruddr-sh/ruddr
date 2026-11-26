@@ -103,7 +103,7 @@ final class FilesWorld {
     addTearDown(servers.close);
     late final FilesWorld world;
     final files = FilesService(
-      withSession: chats.withSession,
+      projects: projects,
       agents: chats.agents,
       threads: threads!,
       languages: languages,

@@ -238,6 +238,8 @@ final class DecisionWorld {
       },
       folderWatch: _watch,
       wslDistro: _wslDistro,
+      // Work's read adopts a folder that became a repository (S212).
+      projects: projects,
       now: _now,
       log: logLines.add,
     );

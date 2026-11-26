@@ -47,6 +47,7 @@ final class ChatWorld {
     this.transcripts,
     this.team,
     this._withSession, {
+    this.projects,
     PagePictures? pictures,
     String? artifactPictures,
     Future<void> Function()? warmingPace,
@@ -209,6 +210,7 @@ final class ChatWorld {
       transcripts,
       team,
       withSession,
+      projects: projects,
       pictures: pictures,
       artifactPictures: artifactPictures,
       warmingPace: warmingPace,
@@ -233,6 +235,9 @@ final class ChatWorld {
 
   /// The agents' team, as the agents' CLI drives it (SPEC §20).
   final TeamService team;
+
+  /// The projects its chats join, when it was started with them.
+  final ProjectService? projects;
   final ChatStreams streams;
   late final ChatList list;
 

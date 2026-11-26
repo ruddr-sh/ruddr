@@ -325,12 +325,14 @@ final class ProjectService {
     return found;
   }
 
-  /// Project [projectId] as it's kept now (S129).
+  /// Project [projectId] as it's kept now (S129), its repository as its
+  /// folder holds it now ([_repositoryOf]; S212): Files' and Work's reads
+  /// take it so.
   ///
   /// Throws [AgentException] `notFound` for no such project.
   Future<Project> project(int projectId) async {
     await _read.future;
-    return _project(projectId);
+    return _repositoryOf(_project(projectId));
   }
 
   /// Project [projectId] as the app shows it now (S129).
@@ -458,15 +460,23 @@ final class ProjectService {
   /// (S106), which it then keeps as its own.
   Future<Project?> _cloneOf(Set<String> remotes) async {
     if (remotes.isEmpty) return null;
-    for (var project in [..._projects]) {
-      if (project.gitDir == null) {
-        project = await _nowARepository(project) ?? project;
-        if (project.gitDir == null) continue;
-      }
+    for (final each in [..._projects]) {
+      final project = await _repositoryOf(each);
+      if (project.gitDir == null) continue;
       if ((await _keysOf(project)).any(remotes.contains)) return project;
     }
     return null;
   }
+
+  /// [project] with its repository as its folder holds it now: the one
+  /// place that answers it (S106, S212), so no read misses an adoption.
+  /// One made of a folder in no repository takes the git directory of the
+  /// repository whose top its folder has become, kept as its own
+  /// ([_adopt]), and is told as changed; else it's as given. Two reads at
+  /// once both adopt it, the same git directory, as S106's reads did.
+  Future<Project> _repositoryOf(Project project) async => project.gitDir != null
+      ? project
+      : await _nowARepository(project) ?? project;
 
   /// [project], made of a folder in no repository, with the git directory
   /// of the repository whose top its folder is now, kept ([_adopt]); null
@@ -481,7 +491,8 @@ final class ProjectService {
 
   /// Keeps [gitDir] as [project]'s, made of its folder before git was
   /// (S106): its worktrees and its clones find it by it, after a restart
-  /// too. Returns it as kept.
+  /// too, and the app is told it as changed, a repository now (S212).
+  /// Returns it as kept.
   Future<Project> _adopt(Project project, String gitDir) async {
     final kept = await _change(
       project.id!,
@@ -489,6 +500,12 @@ final class ProjectService {
       (t) => [t.gitDir],
     );
     _log('project ${kept.id} is the repository at ${kept.folder} now');
+    _changes.add(
+      ProjectEvent(
+        kind: ProjectEventKind.changed,
+        project: await _counted(kept),
+      ),
+    );
     return kept;
   }
 
@@ -640,29 +657,32 @@ final class ProjectService {
   }
 
   /// [project] as the app shows it, with [notes] notes, its rename while
-  /// it runs, and its repository on GitHub.
-  Future<ProjectView> _view(Project project, int notes) async => ProjectView(
-    id: project.id!,
-    name: project.name,
-    folder: project.folder,
-    palette: project.palette,
-    color: project.color,
-    notes: notes,
-    renaming: _renaming[project.id],
-    gitHub: await _gitHubOf(project),
-    flagsSeenAt: project.flagsSeenAt,
-  );
+  /// it runs, whether it's a repository, as its folder holds one now
+  /// ([_repositoryOf]), and its repository on GitHub.
+  Future<ProjectView> _view(Project project, int notes) async {
+    final now = await _repositoryOf(project);
+    return ProjectView(
+      id: now.id!,
+      name: now.name,
+      folder: now.folder,
+      palette: now.palette,
+      color: now.color,
+      notes: notes,
+      renaming: _renaming[now.id],
+      gitHub: await _gitHubOf(now),
+      repository: now.gitDir != null,
+      flagsSeenAt: now.flagsSeenAt,
+    );
+  }
 
   /// [project]'s repository on GitHub, as `owner/name` (S150), as
   /// [Repositories.gitHubOf] reads it: kept until its git config changes;
   /// none for a project outside git. One made of a folder in no
-  /// repository counts once its folder is a repository's top, which it
-  /// then keeps as its own, as [_cloneOf] has it (S106).
-  Future<String?> _gitHubOf(Project project) async {
-    if (project.gitDir == null) {
-      project = await _nowARepository(project) ?? project;
-      if (project.gitDir == null) return null;
-    }
+  /// repository counts once its folder is a repository's top
+  /// ([_repositoryOf]), as [_cloneOf] has it (S106).
+  Future<String?> _gitHubOf(Project given) async {
+    final project = await _repositoryOf(given);
+    if (project.gitDir == null) return null;
     final stamp = await _stampOf(File('${project.gitDir}/config'));
     if (_gitHubs[project.id!] case (
       stamp: final kept,

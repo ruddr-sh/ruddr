@@ -94,7 +94,7 @@ void main() {
           );
           git = await HeldGit.make();
           files = FilesService(
-            withSession: <T>(action) => action(sessionBuilder.build()),
+            projects: world.projects,
             agents: world.chats.agents,
             threads: world.threads,
             git: ReviewGit(git: git.git, environment: git.environment),
@@ -148,7 +148,7 @@ void main() {
           world = await RenameWorld.start(sessionBuilder, name: 'app');
           git = await HeldGit.make();
           files = FilesService(
-            withSession: <T>(action) => action(sessionBuilder.build()),
+            projects: world.projects,
             agents: world.chats.agents,
             threads: world.threads,
             git: ReviewGit(git: git.git, environment: git.environment),
@@ -199,7 +199,7 @@ void main() {
           reading = Completer<void>();
           read = Completer<void>();
           files = FilesService(
-            withSession: <T>(action) => action(sessionBuilder.build()),
+            projects: world.projects,
             agents: world.chats.agents,
             threads: world.threads,
             chatWork: (chatId) async {
@@ -250,7 +250,7 @@ void main() {
           world = await RenameWorld.start(sessionBuilder, name: 'app');
           git = await HeldGit.make();
           files = FilesService(
-            withSession: <T>(action) => action(sessionBuilder.build()),
+            projects: world.projects,
             agents: world.chats.agents,
             threads: world.threads,
             git: ReviewGit(git: git.git, environment: git.environment),
@@ -307,7 +307,7 @@ void main() {
             files: {'note.txt': 'hello\n'},
           );
           files = FilesService(
-            withSession: <T>(action) => action(sessionBuilder.build()),
+            projects: world.projects,
             agents: world.chats.agents,
             threads: world.threads,
           );

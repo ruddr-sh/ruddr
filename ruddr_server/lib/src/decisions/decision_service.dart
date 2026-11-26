@@ -17,6 +17,7 @@ import '../languages/language_server.dart';
 import '../languages/languages.dart';
 import '../projects/project_feed.dart';
 import '../projects/project_pages.dart';
+import '../projects/project_service.dart';
 import '../pages/markdown_page.dart';
 import '../pages/page_pictures.dart';
 import '../reviews/blob_texts.dart';
@@ -104,6 +105,7 @@ final class DecisionService {
     this.languages = Languages.none,
     LanguageServers? servers,
     this.wslDistro,
+    this.projects,
     this.folderWatch,
     Duration? mainEvery,
     Duration? pullEvery,
@@ -201,6 +203,11 @@ final class DecisionService {
   /// The WSL distro the server runs in (S141), which a review names beside
   /// its folder (S184; [ReviewView.wslDistro]); null outside WSL.
   final String? wslDistro;
+
+  /// The projects, which answer each one's repository (S212): Work's read
+  /// of a project takes it from them, so a folder that became one's top
+  /// is adopted as Work reads it (S106), and the app told so.
+  final ProjectService? projects;
 
   /// The language servers the reviews ask, and Files with them (S161):
   /// one pool, stopped as the reviews close; [languages]' own unless given,

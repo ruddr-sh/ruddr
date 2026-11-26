@@ -106,6 +106,13 @@ final class _WorkRows {
       projectId,
       before: () async {
         await _decisions._read.future;
+        // Its project's repository as its folder holds it now (S212): one
+        // that became a repository's top is adopted as Work reads it.
+        try {
+          await _decisions.projects?.project(projectId);
+        } on AgentException {
+          // No such project: its work has no rows.
+        }
         _listen();
         watching = true;
         if ((_watchers[projectId] = (_watchers[projectId] ?? 0) + 1) == 1) {

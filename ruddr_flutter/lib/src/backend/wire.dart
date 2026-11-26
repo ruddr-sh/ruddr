@@ -300,6 +300,8 @@ Project projectOfView(wire.ProjectView view) => Project(
   // Its repository on GitHub, for Post as an issue, and when you last
   // opened its flags (S150).
   gitHub: view.gitHub,
+  // Whether it's a repository, Files and Work reading it so (S212).
+  repository: view.repository,
   flagsSeenAt: view.flagsSeenAt,
   renaming: switch (view.renaming) {
     final renaming? => ProjectRenaming(

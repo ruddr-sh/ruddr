@@ -17,6 +17,11 @@ fields:
   ### would take, on github.com; null for none, and Post as an issue is
   ### refused.
   gitHub: String?
+  ### Whether its folder is a git repository's (S212): false for a folder
+  ### in none, whose Files lists the folder as it stands and whose Work
+  ### has no changes to show, until it's a repository's top (S106), as
+  ### the project is told again then; true from a server before S212.
+  repository: bool, default=true
   ### When you last opened its flags' fold (S150; notes.openFlags), on any
   ### device; null until you do. The flags filed after it are new.
   flagsSeenAt: DateTime?
