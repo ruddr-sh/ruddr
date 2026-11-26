@@ -12,12 +12,14 @@ import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/project.dart';
 import '../model/thread.dart';
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../theme/form_factor.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
+import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/section_label.dart';
@@ -1047,6 +1049,9 @@ class NewNoteButton extends ConsumerWidget {
 /// ([flagsFoldProvider]). Open as Notes shows, or as you open it, it tells
 /// the server you looked ([Backend.openFlags]); what was new as Notes
 /// showed stays so while it does.
+///
+/// It builds only the cards on screen and a little past it, however many
+/// notes and flags it holds ([GlideList]; A161).
 class ProjectNotes extends HookConsumerWidget {
   const ProjectNotes({super.key, required this.project});
 
@@ -1109,93 +1114,129 @@ class ProjectNotes extends HookConsumerWidget {
       ),
       _ => null,
     };
+    final scroll = useWheelGlideController();
+    // A new note opens in at the top as you click +: from further down, the
+    // list goes there as it does, from the click itself, as a landing does
+    // ([jumpThenGlide]), and its title takes the focus once the list is
+    // there, so that its field's own reveal never takes the list elsewhere.
+    final landedFor = useState<String?>(null);
+    ref.listen(notesProvider(project.id).select((notes) => notes.added), (
+      was,
+      added,
+    ) {
+      if (added == null || added == was) return;
+      if (!scroll.hasClients) {
+        landedFor.value = added;
+        return;
+      }
+      final position = scroll.position;
+      final top = position.minScrollExtent;
+      if (position.pixels <= top) {
+        landedFor.value = added;
+        return;
+      }
+      jumpThenGlide(position, top, Motion.of(context).medium).then((_) {
+        if (context.mounted) landedFor.value = added;
+      });
+    });
     return WaitsFor(
       wait: wait,
-      builder: (_) => GlideScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-        child: Align(
-          alignment: Alignment.topLeft,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  // Its margin, and the gap between the notes.
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 4 + 2),
-                  child: Text(
-                    'Recently updated',
-                    style: TextStyle(
-                      fontSize: FontSizes.s,
-                      color: palette.ink3,
+      // Its column 720 wide at the most, at the left, its padding measured
+      // outside the scroll view, as the thread's is: positioned_sliver_list's
+      // list under a SliverConstrainedCrossAxis loses its height once it
+      // jumps far. Its wheel glides, as every list's does (L132).
+      builder: (_) => LayoutBuilder(
+        builder: (context, constraints) => CustomScrollView(
+          controller: scroll,
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                24,
+                14,
+                math.max(24, constraints.maxWidth - 24 - 720),
+                14,
+              ),
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      // Its margin; the first note's gap follows it.
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                      child: Text(
+                        'Recently updated',
+                        style: TextStyle(
+                          fontSize: FontSizes.s,
+                          color: palette.ink3,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-                // The notes read show at once; only what changes after
-                // them moves.
-                if (notes.read || notes.notes.isNotEmpty)
-                  GlideColumn(
-                    gap: 2,
-                    selected: switch (notes.open) {
-                      final open? => ValueKey(open),
-                      null => null,
-                    },
-                    selection: DecoratedBox(
-                      decoration: BoxDecoration(
+                  // The notes read show at once; only what changes after
+                  // them moves.
+                  if (notes.read || notes.notes.isNotEmpty)
+                    GlideList(
+                      gap: 2,
+                      selected: switch (notes.open) {
+                        final open? => ValueKey(open),
+                        null => null,
+                      },
+                      selection: BoxDecoration(
                         color: palette.surface,
                         borderRadius: BorderRadius.circular(Radii.card),
                       ),
-                    ),
-                    children: [
-                      for (final note in yours)
-                        NoteCard(
-                          key: ValueKey(note.id),
-                          note: note,
-                          open: note.id == notes.open,
-                          focused: note.id == notes.added,
-                        ),
-                      if (flags.isNotEmpty)
-                        Container(
-                          key: const ValueKey('Flags'),
-                          margin: EdgeInsets.only(top: desktop ? 10 : 6),
-                          decoration: BoxDecoration(
-                            border: PixelBorder.of(
-                              context,
-                              top: BorderSide(color: palette.line),
+                      children: [
+                        for (final note in yours)
+                          NoteCard(
+                            key: ValueKey(note.id),
+                            note: note,
+                            open: note.id == notes.open,
+                            focused:
+                                note.id == notes.added &&
+                                landedFor.value == notes.added,
+                          ),
+                        if (flags.isNotEmpty)
+                          Container(
+                            key: const ValueKey('Flags'),
+                            margin: EdgeInsets.only(top: desktop ? 10 : 6),
+                            decoration: BoxDecoration(
+                              border: PixelBorder.of(
+                                context,
+                                top: BorderSide(color: palette.line),
+                              ),
+                            ),
+                            child: FoldHead(
+                              title: 'Flags',
+                              count: flags.length,
+                              news: flags.where(fresh).length,
+                              open: open,
+                              onTap: () => ref
+                                  .read(flagsFoldProvider.notifier)
+                                  .toggle(project.id),
+                              action: desktop
+                                  ? Text(
+                                      'from your agents, newest first',
+                                      style: TextStyle(
+                                        fontSize: FontSizes.xs,
+                                        color: palette.ink3,
+                                      ),
+                                    )
+                                  : null,
                             ),
                           ),
-                          child: FoldHead(
-                            title: 'Flags',
-                            count: flags.length,
-                            news: flags.where(fresh).length,
-                            open: open,
-                            onTap: () => ref
-                                .read(flagsFoldProvider.notifier)
-                                .toggle(project.id),
-                            action: desktop
-                                ? Text(
-                                    'from your agents, newest first',
-                                    style: TextStyle(
-                                      fontSize: FontSizes.xs,
-                                      color: palette.ink3,
-                                    ),
-                                  )
-                                : null,
-                          ),
-                        ),
-                      if (open)
-                        for (final flag in flags)
-                          NoteCard(
-                            key: ValueKey(flag.id),
-                            note: flag,
-                            open: flag.id == notes.open,
-                            fresh: fresh(flag),
-                          ),
-                    ],
-                  ),
-              ],
+                        if (open)
+                          for (final flag in flags)
+                            NoteCard(
+                              key: ValueKey(flag.id),
+                              note: flag,
+                              open: flag.id == notes.open,
+                              fresh: fresh(flag),
+                            ),
+                      ],
+                    ),
+                ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -1260,6 +1301,9 @@ class NoteCard extends HookConsumerWidget {
             null,
       ),
     );
+    // Open, it stays built as the list scrolls it away, its focus and its
+    // caret kept ([GlideList]).
+    useAutomaticKeepAlive(wantKeepAlive: open);
     final title = useTextEditingController(text: note.title);
     final titleFocus = useFocusNode(debugLabel: 'Note title');
     final textFocus = useFocusNode(debugLabel: 'Note text');

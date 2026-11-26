@@ -1,16 +1,18 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
 import 'fold.dart';
+import 'glide_items.dart';
 
 /// A column whose children move from where they were to where they go
 /// (motion.md): one that changes place glides there, a new one opens in at its
 /// place while the rest glide aside, and one that leaves folds away in place
-/// while what's below glides up. The first children show at once.
+/// while what's below glides up ([GlideItems], as [GlideList]'s do). The
+/// first children show at once. It lays every child out: a long list is a
+/// [GlideList], which builds only what shows.
 ///
 /// Each child needs a key of its own. [selection] is drawn under the child
 /// [selected] names and glides from child to child as that changes.
@@ -77,46 +79,18 @@ class GlideTile extends StatelessWidget {
 /// sides, top and foot.
 typedef _Line = ({int columns, double across, double down, EdgeInsets inset});
 
-/// A child of the column, kept while it folds away.
-class _Item {
-  _Item(this.child, this.fold) : size = Motion.curved(fold);
-
-  Widget child;
-  final AnimationController fold;
-  final CurvedAnimation size;
-  bool leaving = false;
-
-  Key get key => child.key!;
-
-  void dispose() {
-    size.dispose();
-    fold.dispose();
-  }
-}
-
 class _GlideColumnState extends State<GlideColumn>
     with TickerProviderStateMixin {
-  late final _glide = AnimationController(vsync: this);
-  late final _gliding = Motion.curved(_glide);
-  late final _select = AnimationController(vsync: this, value: 1);
-  late final _selecting = Motion.curved(_select);
-  late final _shown = AnimationController(
+  /// Its children as they come and go, their glide and its selection's
+  /// ([GlideMotion], as [GlideList]'s).
+  late final _motion = GlideMotion(
     vsync: this,
-    value: widget.selected == null ? 0 : 1,
+    children: widget.children,
+    selected: widget.selected,
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
   );
-  late final _showing = Motion.curved(_shown);
-
-  late var _items = [for (final child in widget.children) _item(child, 1)];
-
-  /// How many times the children changed order or number, which the column
-  /// measures its moves against.
-  var _changes = 0;
-
-  /// The child the selection is drawn under, kept while it fades out.
-  late Key? _selected = widget.selected;
-
-  /// Where the selection was drawn when it last moved on.
-  Rect? _selectedFrom;
 
   @override
   void initState() {
@@ -126,150 +100,62 @@ class _GlideColumnState extends State<GlideColumn>
           widget.children.length,
       'Each child of a GlideColumn needs a key of its own.',
     );
-    _shown.addStatusListener((status) {
-      if (status.isDismissed && mounted) setState(() => _selected = null);
-    });
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _timeMotions();
-  }
-
-  /// Gives each of its motions the time it takes now: none in a frame that
-  /// moves nothing, so one that starts in it ends at once (L191).
-  void _timeMotions() {
-    final duration = Motion.of(context).medium;
-    for (final controller in [_glide, _select, _shown]) {
-      controller.duration = duration;
-    }
-    for (final item in _items) {
-      item.fold.duration = duration;
-    }
-  }
-
-  _Item _item(Widget child, double open) {
-    final item = _Item(
-      child,
-      AnimationController(
-        vsync: this,
-        value: open,
-        duration: Motion.of(context).medium,
-      ),
-    );
-    item.fold.addStatusListener((status) {
-      if (status.isDismissed && item.leaving && _items.contains(item)) {
-        setState(() => _drop(item));
-      }
-    });
-    return item;
-  }
-
-  /// Takes [item] out once it has folded away. Its animations go after the
-  /// frame, as the transition drawing it may still hear from them until then.
-  void _drop(_Item item) {
-    _items.remove(item);
-    WidgetsBinding.instance.addPostFrameCallback((_) => item.dispose());
+    _motion.retime(Motion.of(context).medium);
   }
 
   @override
   void didUpdateWidget(GlideColumn oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _timeMotions();
-    final old = _items;
-    final byKey = {for (final item in old) item.key: item};
-    final next = <_Item>[];
-    // Whether one that folded away comes back, which moves tiles in their
-    // lines as much as a change of order does.
-    var back = false;
-    for (final child in widget.children) {
-      switch (byKey[child.key]) {
-        case final item?:
-          item.child = child;
-          if (item.leaving) {
-            item.leaving = false;
-            item.fold.forward();
-            back = true;
-          }
-          next.add(item);
-        case null:
-          next.add(_item(child, 0)..fold.forward());
-      }
-    }
-    // What left folds away where it was, after the child it followed.
-    final leaving = <_Item>[];
-    for (final (index, item) in old.indexed) {
-      if (next.contains(item)) continue;
-      final before = old.take(index).where(next.contains).lastOrNull;
-      next.insert(before == null ? 0 : next.indexOf(before) + 1, item);
-      if (!item.leaving) leaving.add(item);
-    }
+    _motion.retime(Motion.of(context).medium);
     // One that starts folding away stands under the line it was in, which
-    // takes the tiles it came between together ([_RenderGlideColumn._place]).
-    if (!listEquals(old, next) || leaving.isNotEmpty || back) _changes++;
-    _items = next;
-    for (final item in leaving) {
-      item.leaving = true;
-      item.fold.reverse();
-      // Under reduced motion it folds at once, and a fold that started open
-      // never reported it, so its listener heard nothing.
-      if (item.fold.isDismissed && _items.contains(item)) _drop(item);
-    }
-
+    // takes the tiles it came between together ([_RenderGlideColumn._place]);
+    // one that comes back moves tiles in their lines as a change of order
+    // does.
+    _motion.items.update(widget.children);
     if (widget.selected != oldWidget.selected) {
       final column = context.findRenderObject() as _RenderGlideColumn?;
-      _selectedFrom = _shown.value > 0 ? column?.selectionRect : null;
-      if (widget.selected case final selected?) {
-        _selected = selected;
-        _select.forward(from: 0);
-        _shown.forward();
-      } else {
-        _shown.reverse();
-        if (_shown.isDismissed) _selected = null;
-      }
+      _motion.select(widget.selected, from: column?.selectionRect);
     }
   }
 
   @override
   void dispose() {
-    for (final item in _items) {
-      item.dispose();
-    }
-    _gliding.dispose();
-    _glide.dispose();
-    _selecting.dispose();
-    _select.dispose();
-    _showing.dispose();
-    _shown.dispose();
+    _motion.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     // The selection shows while its child is in the column.
-    final selection = switch ((widget.selection, _selected)) {
+    final items = _motion.items.items;
+    final selected = _motion.selected;
+    final selection = switch ((widget.selection, selected)) {
       (final selection?, final key?)
-          when _items.any((item) => item.key == key) =>
+          when items.any((item) => item.key == key) =>
         selection,
       _ => null,
     };
     return _Glide(
       gap: widget.gap,
-      glide: _gliding,
-      changes: _changes,
-      onMoved: () => _glide.forward(from: 0),
-      select: _selecting,
-      selected: _selected,
-      selectedFrom: _selectedFrom,
+      glide: _motion.gliding,
+      changes: _motion.items.changes,
+      onMoved: _motion.glideFromHere,
+      select: _motion.selecting,
+      selected: selected,
+      selectedFrom: _motion.selectedFrom,
       children: [
         if (selection != null)
           _Slot(
             key: const ValueKey(_Slot),
             selection: true,
-            child: FadeTransition(opacity: _showing, child: selection),
+            child: FadeTransition(opacity: _motion.showing, child: selection),
           ),
-        for (final item in _items)
+        for (final item in items)
           _Slot(
             key: item.key,
             id: item.key,
