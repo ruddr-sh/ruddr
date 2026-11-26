@@ -97,6 +97,12 @@ import 'src/units/wakes.dart';
 Future<Serverpod> run(List<String> args) async {
   final environment = Platform.environment;
   final installed = _runModeOf(args, environment) == 'production';
+  // First, so every buffer after it follows it: the installed server's
+  // glibc gives back the large buffers it frees (S196).
+  setAllocator(
+    installed: installed,
+    log: (line) => stderr.writeln('memory: $line'),
+  );
   final ThisMachine thisMachine;
   try {
     thisMachine = await ThisMachine.find(

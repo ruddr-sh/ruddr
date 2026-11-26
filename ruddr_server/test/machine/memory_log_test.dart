@@ -6,14 +6,34 @@ import 'package:fake_async/fake_async.dart';
 import 'package:ruddr_server/src/machine/memory_log.dart';
 import 'package:test/test.dart';
 
-import '../support/server_process.dart' show compiledServer;
+import '../support/server_process.dart'
+    show ShellStart, compiledServer, startToShell;
 import 'support/machine_world.dart' show mib;
 
 /// The server's memory in its log (S158): a line every hour of its resident
-/// memory, its Dart heap's used and capacity, and the heap's external size.
+/// memory, its Dart heap's used and capacity, and the heap's external size;
+/// and where glibc is its allocator, what glibc holds, which the installed
+/// server's start sets to give back the large buffers it frees (S196).
 void main() {
+  // The AOT programs the tests run, built once before any test: a build
+  // under a land's load outlasts a test's own limit, which then covers its
+  // run alone. A build that fails fails every test with its error.
+  late String memoryLine;
+  late String mallocLoad;
+  late String server;
+
+  setUpAll(() async {
+    memoryLine = await compiledServer(
+      target: 'test/machine/support/memory_line.dart',
+    );
+    mallocLoad = await compiledServer(
+      target: 'test/machine/support/malloc_load.dart',
+    );
+    server = await compiledServer();
+  });
+
   group(
-    'Given the server\'s memory log, its server holding 1012 MB resident and a Dart heap of 640 MB used of 702 MB with 38 MB external an hour after it starts, and 1100 MB resident, 700 MB used of 760 MB and 40 MB external an hour later,',
+    'Given the server\'s memory log, its server holding 1012 MB resident, a Dart heap of 640 MB used of 702 MB with 38 MB external, and glibc 30 MB in use and 520 MB held free in arenas of 548 MB an hour after it starts, and 1100 MB resident, 700 MB used of 760 MB, 40 MB external, and glibc 32 MB in use and 530 MB held free in arenas of 560 MB an hour later,',
     () {
       late List<String> lines;
       late MemoryLog memory;
@@ -24,10 +44,12 @@ void main() {
           (
             resident: 1012 * mib,
             heap: (used: 640 * mib, capacity: 702 * mib, external: 38 * mib),
+            malloc: (inUse: 30 * mib, heldFree: 520 * mib, arenas: 548 * mib),
           ),
           (
             resident: 1100 * mib,
             heap: (used: 700 * mib, capacity: 760 * mib, external: 40 * mib),
+            malloc: (inUse: 32 * mib, heldFree: 530 * mib, arenas: 560 * mib),
           ),
         ];
         var reads = 0;
@@ -46,7 +68,7 @@ void main() {
 
       test(
         'when it starts and two hours pass, '
-        'then it has logged a line each hour, "resident 1012 MB, Dart heap 640 MB used of 702 MB, external 38 MB", then "resident 1100 MB, Dart heap 700 MB used of 760 MB, external 40 MB".',
+        'then it has logged a line each hour, "resident 1012 MB, Dart heap 640 MB used of 702 MB, external 38 MB, glibc 30 MB in use, 520 MB held free, arenas 548 MB", then "resident 1100 MB, Dart heap 700 MB used of 760 MB, external 40 MB, glibc 32 MB in use, 530 MB held free, arenas 560 MB".',
         () {
           fakeAsync((time) {
             memory.start();
@@ -54,8 +76,8 @@ void main() {
           });
 
           expect(lines, [
-            'resident 1012 MB, Dart heap 640 MB used of 702 MB, external 38 MB',
-            'resident 1100 MB, Dart heap 700 MB used of 760 MB, external 40 MB',
+            'resident 1012 MB, Dart heap 640 MB used of 702 MB, external 38 MB, glibc 30 MB in use, 520 MB held free, arenas 548 MB',
+            'resident 1100 MB, Dart heap 700 MB used of 760 MB, external 40 MB, glibc 32 MB in use, 530 MB held free, arenas 560 MB',
           ]);
         },
       );
@@ -63,13 +85,35 @@ void main() {
   );
 
   test(
-    'Given a server holding 1012 MB resident on a VM that gives no Dart heap, '
+    'Given a server holding 1012 MB resident on a VM that gives no Dart heap and an allocator that isn\'t glibc, '
     'when its memory\'s line is said, '
     'then it reads "resident 1012 MB, Dart heap unknown".',
     () {
-      final line = MemoryLog.lineOf((resident: 1012 * mib, heap: null));
+      final line = MemoryLog.lineOf((
+        resident: 1012 * mib,
+        heap: null,
+        malloc: null,
+      ));
 
       expect(line, 'resident 1012 MB, Dart heap unknown');
+    },
+  );
+
+  test(
+    'Given a server on an allocator that isn\'t glibc, as on a Mac, holding 1012 MB resident and a Dart heap of 640 MB used of 702 MB with 38 MB external, '
+    'when its memory\'s line is said, '
+    'then it names no glibc figures: "resident 1012 MB, Dart heap 640 MB used of 702 MB, external 38 MB".',
+    () {
+      final line = MemoryLog.lineOf((
+        resident: 1012 * mib,
+        heap: (used: 640 * mib, capacity: 702 * mib, external: 38 * mib),
+        malloc: null,
+      ));
+
+      expect(
+        line,
+        'resident 1012 MB, Dart heap 640 MB used of 702 MB, external 38 MB',
+      );
     },
   );
 
@@ -123,6 +167,30 @@ void main() {
   );
 
   test(
+    'Given this test\'s own process, on glibc, '
+    'when what glibc holds is read through the dynamic loader, which holds no glibc, as a Mac\'s libc holds none, '
+    'then there is no reader.',
+    () {
+      final reader = glibcMallocOf(_noGlibc());
+
+      expect(reader, isNull);
+    },
+  );
+
+  test(
+    'Given the installed server\'s start on a machine with no glibc, as a Mac, '
+    'when it sets its allocator, '
+    'then it logs nothing.',
+    () {
+      final lines = <String>[];
+
+      setAllocator(installed: true, log: lines.add, library: _noGlibc());
+
+      expect(lines, isEmpty);
+    },
+  );
+
+  test(
     'Given a program built AOT, as the installed server is, holding 256 MiB in its Dart heap and 64 MiB it read from a file outside it, '
     'when it says its memory\'s line, '
     'then the line names its resident holding both, its heap\'s used the first, within its capacity, and its external the second.',
@@ -133,17 +201,14 @@ void main() {
       addTearDown(() => folder.delete(recursive: true));
       final held = File('${folder.path}/held.bin');
       await held.writeAsBytes(Uint8List(outsideMib * mib));
-      final program = await compiledServer(
-        target: 'test/machine/support/memory_line.dart',
-      );
 
-      final run = await Process.run(program, ['$inHeapMib', held.path]);
-      final line = RegExp(
-        r'^resident (\d+) MB, Dart heap (\d+) MB used of (\d+) MB, external (\d+) MB$',
-      ).firstMatch((run.stdout as String).trim());
-      final [resident, used, capacity, external] = [
-        for (var group = 1; group <= 4; group++) int.parse(line!.group(group)!),
-      ];
+      final run = await Process.run(memoryLine, ['$inHeapMib', held.path]);
+      final [resident, used, capacity, external] = _figuresOf(
+        run,
+        RegExp(
+          r'^resident (\d+) MB, Dart heap (\d+) MB used of (\d+) MB, external (\d+) MB(?:, |$)',
+        ),
+      );
 
       expect(
         [
@@ -157,4 +222,166 @@ void main() {
       );
     },
   );
+
+  group(
+    'Given a program built AOT, as the installed server is, with no GLIBC_TUNABLES, that sets glibc\'s allocator as the server\'s start does, frees a block of 8 MiB, takes forty blocks of 4 MiB and frees every other one, as large buffers left the installed server\'s memory behind,',
+    () {
+      const blocks = 40;
+      const blockMib = 4;
+      const freedMib = blocks ~/ 2 * blockMib;
+      const keptMib = blocks ~/ 2 * blockMib;
+
+      group('when it runs as the installed server,', () {
+        late ProcessResult run;
+
+        setUpAll(() async {
+          run = await _runLoad(mallocLoad, 'installed', blocks, blockMib);
+        });
+
+        test(
+          'then glibc gives back the 80 MiB it freed: it holds under a tenth of it free.',
+          () {
+            final glibc = _glibcOf(run);
+
+            expect(glibc.heldFree * 10 < freedMib, isTrue);
+          },
+        );
+
+        test('then its line counts the 80 MiB it kept in use.', () {
+          final glibc = _glibcOf(run);
+
+          expect(glibc.inUse >= keptMib, isTrue);
+        });
+
+        test(
+          'then its start logs "glibc\'s mmap threshold held at 128 KB".',
+          () {
+            expect(
+              (run.stderr as String).trim(),
+              'glibc\'s mmap threshold held at 128 KB',
+            );
+          },
+        );
+      });
+
+      group('when it runs as a development server,', () {
+        late ProcessResult run;
+
+        setUpAll(() async {
+          run = await _runLoad(mallocLoad, 'development', blocks, blockMib);
+        });
+
+        test('then glibc holds the 80 MiB it freed.', () {
+          final glibc = _glibcOf(run);
+
+          expect(glibc.heldFree >= freedMib, isTrue);
+        });
+
+        test('then its start logs nothing.', () {
+          expect(run.stderr, isEmpty);
+        });
+      });
+    },
+  );
+
+  group(
+    'Given the server built from the sources, started in a scratch environment with no GLIBC_TUNABLES, whose login shell writes down the environment it is given and holds the start there,',
+    () {
+      group('when it starts as the installed server, in production mode,', () {
+        late ShellStart start;
+
+        setUpAll(() async {
+          final directory = await Directory.systemTemp.createTemp(
+            'ruddr-s196-installed-',
+          );
+          addTearDown(() => directory.delete(recursive: true));
+          start = await startToShell(
+            directory.path,
+            server: server,
+            mode: 'production',
+          );
+        });
+
+        test(
+          'then its start logs "memory: glibc\'s mmap threshold held at 128 KB".',
+          () {
+            expect(_thresholdLines(start.output), [
+              'memory: glibc\'s mmap threshold held at 128 KB',
+            ]);
+          },
+        );
+
+        test('then the login shell it starts has no GLIBC_TUNABLES.', () {
+          expect(start.shellVariables, isNot(contains('GLIBC_TUNABLES')));
+        });
+      });
+
+      test(
+        'when it starts as a development server, '
+        'then its start logs no mmap threshold.',
+        () async {
+          final directory = await Directory.systemTemp.createTemp(
+            'ruddr-s196-development-',
+          );
+          addTearDown(() => directory.delete(recursive: true));
+
+          final start = await startToShell(
+            directory.path,
+            server: server,
+            mode: 'development',
+          );
+
+          expect(_thresholdLines(start.output), isEmpty);
+        },
+      );
+    },
+  );
+}
+
+/// The lines of [output] that speak of glibc's mmap threshold.
+List<String> _thresholdLines(String output) => [
+  for (final line in output.split('\n'))
+    if (line.contains('mmap threshold')) line.trim(),
+];
+
+/// The dynamic loader, a library with no glibc in it, as a Mac's libc.
+DynamicLibrary _noGlibc() => DynamicLibrary.open('ld-linux-x86-64.so.2');
+
+/// [program] run as `malloc_load <mode> <blocks> <blockMib>`, with no
+/// GLIBC_TUNABLES of this test's, so only its start sets glibc.
+Future<ProcessResult> _runLoad(
+  String program,
+  String mode,
+  int blocks,
+  int blockMib,
+) => Process.run(
+  program,
+  [mode, '$blocks', '$blockMib'],
+  environment: {...Platform.environment}..remove('GLIBC_TUNABLES'),
+  includeParentEnvironment: false,
+);
+
+/// glibc's figures, in whole MB, on the memory line [run] printed.
+({int inUse, int heldFree, int arenas}) _glibcOf(ProcessResult run) {
+  final [inUse, heldFree, arenas] = _figuresOf(
+    run,
+    RegExp(r', glibc (\d+) MB in use, (\d+) MB held free, arenas (\d+) MB$'),
+  );
+  return (inUse: inUse, heldFree: heldFree, arenas: arenas);
+}
+
+/// The figures [line] reads on the memory line [run] printed, in order; a
+/// failure that tells what it printed when it printed no such line.
+List<int> _figuresOf(ProcessResult run, RegExp line) {
+  final match = line.firstMatch((run.stdout as String).trim());
+  if (match == null) {
+    fail(
+      'No memory line read "${line.pattern}": it exited ${run.exitCode}, '
+      'printing "${run.stdout}" and "${run.stderr}".',
+    );
+  }
+  return [
+    for (var group = 1; group <= match.groupCount; group++)
+      int.parse(match.group(group)!),
+  ];
 }

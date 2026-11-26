@@ -212,3 +212,89 @@ Future<(int, String)> startAndStop(
   }
   return (readyz, '$output');
 }
+
+/// What a start of the server printed until it ran the login shell it asks
+/// for your tools' path, and the names of the variables that shell was
+/// given (S196).
+typedef ShellStart = ({String output, Set<String> shellVariables});
+
+/// Starts [server], the server compiled from the sources
+/// ([compiledServer]), in [mode], `production` as the installed server or
+/// `development`, until it runs its login shell, then stops it and that
+/// shell. The shell is a script that writes down its
+/// environment and holds the start there, so the server never reaches its
+/// database, its port or its backups. The server runs in a scratch
+/// environment under [directory]: its own HOME and XDG folders, so even the
+/// installed server's data folder is a scratch one, no hc core, a port of
+/// its own, and this test's PATH alone of this test's variables.
+Future<ShellStart> startToShell(
+  String directory, {
+  required String server,
+  required String mode,
+}) async {
+  final shell = File('$directory/login-shell');
+  final written = File('$directory/login-shell.env');
+  final pid = File('$directory/login-shell.pid');
+  await shell.writeAsString(
+    '#!/bin/sh\n'
+    'echo \$\$ > "${pid.path}"\n'
+    'env > "${written.path}.part"\n'
+    'mv "${written.path}.part" "${written.path}"\n'
+    'exec sleep 60\n',
+  );
+  await Process.run('chmod', ['+x', shell.path]);
+  final started = await Process.start(
+    server,
+    ['--mode', mode],
+    workingDirectory: directory,
+    environment: {
+      'PATH': Platform.environment['PATH'] ?? '/usr/bin:/bin',
+      'HOME': '$directory/home',
+      'XDG_DATA_HOME': '$directory/data',
+      'XDG_CONFIG_HOME': '$directory/config-home',
+      'XDG_STATE_HOME': '$directory/state',
+      'XDG_CACHE_HOME': '$directory/cache',
+      'XDG_RUNTIME_DIR': '$directory/run',
+      'HC_SOCKET': '$directory/no-core.sock',
+      'SERVERPOD_API_SERVER_PORT': '0',
+      'RUDDR_SHELL': shell.path,
+    },
+    includeParentEnvironment: false,
+  );
+  final output = StringBuffer();
+  final done = Future.wait([
+    started.stdout.transform(systemEncoding.decoder).forEach(output.write),
+    started.stderr.transform(systemEncoding.decoder).forEach(output.write),
+  ]);
+  var exited = false;
+  unawaited(started.exitCode.then((_) => exited = true));
+  try {
+    final deadline = DateTime.now().add(const Duration(seconds: 60));
+    while (!await written.exists()) {
+      if (exited || DateTime.now().isAfter(deadline)) {
+        throw StateError('The server never ran its login shell:\n$output');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+  } finally {
+    // The shell holds the start for the 10 s the server waits on it: both
+    // stop well before.
+    started.kill(ProcessSignal.sigkill);
+    if (await pid.exists()) {
+      Process.killPid(
+        int.parse((await pid.readAsString()).trim()),
+        ProcessSignal.sigkill,
+      );
+    }
+    await started.exitCode;
+    // All it printed before it was stopped, read to the end.
+    await done;
+  }
+  return (
+    output: '$output',
+    shellVariables: {
+      for (final line in await written.readAsLines())
+        if (line.indexOf('=') case final at when at > 0) line.substring(0, at),
+    },
+  );
+}
