@@ -137,4 +137,28 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    "Given Design pages stopped by Claude's usage limit, on the phone, its reset at 14:40, Ruddr having answered its question at 14:30, its own try at 14:45, "
+    'when Home shows at 14:31, and the clock passes the reset with nothing new from the fleet, '
+    "then its foot's next try is Ruddr's own, at 14:45.",
+    (tester) async {
+      final backend = FakeBackend(chats: chats, projects: Projects.all)
+        ..endsShort(
+          ChatState.designPages.id,
+          Interruption(
+            cause: InterruptionCause.usageLimit,
+            since: at(14, 30),
+            resetsAt: at(14, 40),
+            nextTryAt: at(14, 45),
+            answeredAt: at(14, 30),
+          ),
+        );
+      await showPhone(tester, backend);
+
+      await tester.pump(const Duration(minutes: 10));
+
+      expect(footSays('1 interrupted · next try 14:45'), findsOneWidget);
+    },
+  );
 }

@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import '../agents/agent_machine.dart' as m;
 import '../agents/agent_service.dart';
 import '../agents/launch_recipe.dart';
+import '../agents/limit_questions.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
 import '../machine/subscription_room.dart';
@@ -21,6 +22,11 @@ typedef TimerOf = Timer Function(Duration after, void Function() callback);
 /// A chat with its interruption as it was read, which what's done with it
 /// reads after its own writes change it (S170).
 typedef _Interrupted = ({Chat chat, Interruption interruption});
+
+/// What came of a limit question's answer in its turn (S182): its key
+/// pressed; the screen changed since it was chosen, so it's looked at
+/// again; or not pressed, its limit gone or hc refusing the key.
+enum _Pressed { pressed, changed, not }
 
 /// Resumes the agents whose turn ended short (S146; agents.md, Auto
 /// resume), as their transcripts tell why (TurnFailure): a lost
@@ -49,6 +55,17 @@ typedef _Interrupted = ({Chat chat, Interruption interruption});
 ///   which (Interruption.switchingTo), and its try restarts its process on
 ///   it, its session as it ran, then types [resumeNote]. With none, it's
 ///   tried at its reset, as above.
+/// - **The limit's question** (S182; agents.md, Auto resume; asks/p1 A):
+///   with none that has room, an agent whose limit asks what to do
+///   (limitQuestionOf) is answered for you, the moment its screen shows
+///   the question within [questionWithin]: its option that waits here and
+///   goes on at the reset, by that option's own key, once. Once its
+///   screen moved past the question, the answer is kept on its
+///   interruption (Interruption.answeredAt) and its line goes in the
+///   agent's run; the agent holds its turn and goes on by itself at the
+///   reset, so Ruddr's own try waits [goesOnWithin] past it, and runs only
+///   when no turn of the agent's came by then. A screen with no such
+///   question stays yours, as before.
 /// - **The login:** the first chat it stops opens the server's check, "Log
 ///   Claude in" or "Log Codex in", in its own chat or, for a member, in
 ///   its coordinator's. Every chat it stopped is tried once a later turn
@@ -77,6 +94,9 @@ final class AutoResume {
     this.apart = const Duration(minutes: 1),
     this.giveUpAfter = const Duration(hours: 6),
     this.afterReset = const Duration(minutes: 1),
+    this.goesOnWithin = const Duration(minutes: 5),
+    this.questionWithin = const Duration(seconds: 10),
+    this.screenEvery = const Duration(milliseconds: 500),
     this.loginEvery = const Duration(seconds: 30),
     DateTime Function()? now,
     TimerOf? timer,
@@ -122,6 +142,18 @@ final class AutoResume {
   /// How long after a usage limit's reset its chats are tried.
   final Duration afterReset;
 
+  /// How long after a usage limit's reset a chat whose limit question
+  /// Ruddr answered has to go on by itself before Ruddr's own try (S182).
+  final Duration goesOnWithin;
+
+  /// How long after a usage limit stopped a turn Ruddr looks on its
+  /// agent's screen for the limit's question, and then for its answer to
+  /// take (S182).
+  final Duration questionWithin;
+
+  /// How often the agent's screen is read while Ruddr looks.
+  final Duration screenEvery;
+
   /// How often a login file is looked at while a login stops a chat.
   final Duration loginEvery;
 
@@ -145,6 +177,9 @@ final class AutoResume {
 
   /// The chats a resume is going into now.
   final _typing = <int>{};
+
+  /// The chats whose limit's question Ruddr looks for, or answers, now.
+  final _answering = <int>{};
 
   /// The tries under way, which [close] waits for.
   final _trying = <Future<void>>{};
@@ -399,10 +434,12 @@ final class AutoResume {
             failure.resetsAt ??
             (room != null ? room.resetOf(from) : resetOf?.call(chat.agentKind));
         final ahead = reset != null && reset.isAfter(at) ? reset : null;
-        // The same failure told again switches nothing more.
+        // The same failure told again switches nothing more, and keeps
+        // the answer its question took (S182).
+        final again = before?.lastAt == at;
         final to = room == null
             ? null
-            : before?.lastAt == at
+            : again
             ? before?.switchingTo
             : await _switchOf(
                 chat,
@@ -412,16 +449,18 @@ final class AutoResume {
                 reset: reset,
                 until: ahead ?? at.add(tries.last),
               );
+        final answered = again ? before?.answeredAt : null;
         next = next.copyWith(
           resetsAt: reset,
           switchingTo: to,
+          answeredAt: answered,
           // Its switch goes at once: its pause is its restart (S204).
           nextTryAt: to != null
               ? _now().toUtc()
               : _slot(
                   cause,
                   chatId,
-                  ahead?.add(afterReset) ?? at.add(tries.last),
+                  _limitTry(ahead, at, answered: answered != null),
                 ),
         );
       default:
@@ -431,6 +470,13 @@ final class AutoResume {
     }
     await agents.turnFailed(chatId, next);
     _arm(chatId);
+    // With none that has room, its question is answered for you (S182).
+    if (cause == InterruptionCause.usageLimit &&
+        next.switchingTo == null &&
+        next.answeredAt == null &&
+        before?.lastAt != at) {
+      _answerQuestion(chat, at);
+    }
     // Stopped on another cause now: its login's check goes to a chat that
     // still waits on it.
     if (before?.checkId case final checkId? when next.checkId == null) {
@@ -473,6 +519,171 @@ final class AutoResume {
     if (to == null) return null;
     await agents.switchSubscription(chatId, to.id);
     return to.name;
+  }
+
+  /// When a usage limit that stopped a turn at [at] is tried, its [reset]
+  /// ahead: [afterReset] past it, or [goesOnWithin] once its question was
+  /// [answered] (S182), as the agent goes on by itself at the reset; with
+  /// no reset known, as capacity is.
+  DateTime _limitTry(
+    DateTime? reset,
+    DateTime at, {
+    required bool answered,
+  }) => reset?.add(answered ? goesOnWithin : afterReset) ?? at.add(tries.last);
+
+  /// Looks for the limit's question on [chat]'s agent's screen, its turn
+  /// stopped at [failedAt] on its usage limit, and answers it for you
+  /// (S182): one look at a time for a chat.
+  void _answerQuestion(Chat chat, DateTime failedAt) {
+    final question = limitQuestionOf(chat.agentKind);
+    final chatId = chat.id!;
+    if (question == null || _closed || !_answering.add(chatId)) return;
+    _track(
+      _answer(
+        chatId,
+        failedAt,
+        question,
+      ).whenComplete(() => _answering.remove(chatId)),
+    );
+  }
+
+  /// Answers the limit's question of chat [chatId], whose turn stopped at
+  /// [failedAt], once its agent's screen shows it within [questionWithin]:
+  /// its option that waits and goes on, by its own key, pressed once in
+  /// its turn, while that limit still stops it and nothing dropped it, and
+  /// only while a read of its screen just before the key shows that same
+  /// option on that same key: a menu that changed since the read that
+  /// chose it takes no key, and is looked at again within the same time.
+  /// Once the screen moved past the question, the answer is kept, its try
+  /// timed [goesOnWithin] past the reset, and its line goes in the run.
+  Future<void> _answer(
+    int chatId,
+    DateTime failedAt,
+    LimitQuestion question,
+  ) async {
+    final looking = Stopwatch()..start();
+    ({String agentId, LimitAnswer answer})? asked;
+    var pressed = _Pressed.changed;
+    while (pressed == _Pressed.changed) {
+      asked = await _questionOn(chatId, failedAt, question, looking);
+      if (asked == null) {
+        if (!_closed) {
+          _log('chat $chatId\'s usage limit asks nothing Ruddr answers');
+        }
+        return;
+      }
+      final (:agentId, :answer) = asked;
+      pressed = await _inTurn(() async {
+        if (_closed || !_stillAsks(chatId, failedAt)) return _Pressed.not;
+        // The screen as it is now, read after the one that chose the
+        // answer replied: its key presses that option, or nothing.
+        final screen = await _screenOf(agentId);
+        if (screen == null || question.waitOn(screen) != answer) {
+          _log('chat $chatId\'s limit question changed before its answer');
+          return _Pressed.changed;
+        }
+        try {
+          await agents.keys(agentId, answer.key);
+          return _Pressed.pressed;
+        } on Object catch (error) {
+          _log('chat $chatId\'s limit question took no answer: $error');
+          return _Pressed.not;
+        }
+      });
+    }
+    if (pressed != _Pressed.pressed || asked == null) return;
+    final (:agentId, :answer) = asked;
+    if (!await _movedPast(chatId, agentId, question)) {
+      _log('chat $chatId\'s limit question still shows after its answer');
+      return;
+    }
+    await _inTurn(() async {
+      final current = _interruptionOf(chatId);
+      if (current == null || !_stillAsks(chatId, failedAt)) return;
+      final now = _now().toUtc();
+      final reset = current.resetsAt;
+      final ahead = reset != null && reset.isAfter(failedAt) ? reset : null;
+      await _keep(
+        chatId,
+        current.copyWith(
+          answeredAt: now,
+          nextTryAt: ahead == null
+              ? current.nextTryAt
+              : _slot(current.cause, chatId, ahead.add(goesOnWithin)),
+        ),
+      );
+      await agents.limitAnswered(chatId, at: now, answer: answer.option);
+    });
+  }
+
+  /// Chat [chatId]'s agent and the answer its screen shows, once its
+  /// limit's [question] shows there within [questionWithin] of [looking]'s
+  /// start, read every [screenEvery]; null once that passes, or that limit
+  /// no longer stops it.
+  Future<({String agentId, LimitAnswer answer})?> _questionOn(
+    int chatId,
+    DateTime failedAt,
+    LimitQuestion question,
+    Stopwatch looking,
+  ) async {
+    while (!_closed && _stillAsks(chatId, failedAt)) {
+      final agent = agents.agentOf(chatId);
+      if (agent != null && agent.live) {
+        if (await _screenOf(agent.id) case final screen?) {
+          if (question.waitOn(screen) case final answer?) {
+            return (agentId: agent.id, answer: answer);
+          }
+        }
+      }
+      if (looking.elapsed >= questionWithin) return null;
+      await Future<void>.delayed(screenEvery);
+    }
+    return null;
+  }
+
+  /// Whether [agentId]'s screen, chat [chatId]'s, moved past its limit's
+  /// [question] within [questionWithin] of its answer.
+  Future<bool> _movedPast(
+    int chatId,
+    String agentId,
+    LimitQuestion question,
+  ) async {
+    final looking = Stopwatch()..start();
+    while (!_closed) {
+      if (await _screenOf(agentId) case final screen?
+          when question.waitOn(screen) == null) {
+        return true;
+      }
+      if (looking.elapsed >= questionWithin) return false;
+      await Future<void>.delayed(screenEvery);
+    }
+    return false;
+  }
+
+  /// [agentId]'s screen as hc reads it now; null when it can't be read.
+  Future<String?> _screenOf(String agentId) async {
+    try {
+      return (await agents.screen(agentId)).text;
+    } on Object catch (error) {
+      _log('could not read $agentId\'s screen for its limit: $error');
+      return null;
+    }
+  }
+
+  /// Whether chat [chatId]'s limit, read at [failedAt], still stops it as
+  /// it did, its question unanswered: none later, no switch, and nothing
+  /// that drops it.
+  bool _stillAsks(int chatId, DateTime failedAt) {
+    final chat = agents.chat(chatId);
+    final current = _interruptionOf(chatId);
+    return chat != null &&
+        current != null &&
+        current.cause == InterruptionCause.usageLimit &&
+        current.lastAt == failedAt &&
+        current.switchingTo == null &&
+        current.answeredAt == null &&
+        current.nextTryAt != null &&
+        !_dropsIt(chat);
   }
 
   /// Chat [chatId]'s turn ended unfailed: its interruption goes, and a
@@ -857,7 +1068,8 @@ final class AutoResume {
       a.nextTryAt == b.nextTryAt &&
       a.resetsAt == b.resetsAt &&
       a.waitsForYouSince == b.waitsForYouSince &&
-      a.checkId == b.checkId;
+      a.checkId == b.checkId &&
+      a.answeredAt == b.answeredAt;
 
   /// Whether [interruption], a lost connection's or capacity's, has had its
   /// 6 hours by [now].

@@ -439,9 +439,7 @@ class _PauseAllEnd extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => all.step == PauseAllStep.paused && pausedAt != null
           ? stampLabelChanges(pausedAt, now)
-          : interrupted.isNotEmpty
-          ? nextMidnight(now)
-          : null,
+          : interruptedWordsChange(interrupted, now),
     );
     final words = pauseAllWords(all, now);
     final interruptedLine = interruptedWords(interrupted, now);

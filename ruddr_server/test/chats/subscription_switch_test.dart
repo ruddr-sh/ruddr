@@ -17,6 +17,7 @@ import '../transcripts/image_paths_test.dart' show enqueueLine, png;
 import '../transcripts/support/fixtures.dart' show scratchFolder;
 import 'support/compaction_world.dart' show claudeEnqueue;
 import 'support/fake_clock.dart';
+import 'support/limit_screens.dart';
 import 'support/resume_world.dart';
 
 /// The switch at a limit (S204; subscriptions.md, The switch, at the
@@ -580,6 +581,74 @@ void main() {
                   expect(
                     world.chats.transcripts.queuedOf(agent.chatId),
                     isEmpty,
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second kept, which has room, and a Claude chat on Main, whose account reads its week all used until Nov 27 at 09:00,',
+        () {
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            (:world, second: _, :agent) = await onMain(
+              's182-switches',
+              main: [weekWindow(used: 100, resetsAt: mainReset)],
+            );
+          });
+
+          group(
+            'when its turn stops at 17:00 on Main\'s usage limit, Claude\'s limit question on its screen, '
+            'and its new process reports in,',
+            () {
+              late Interruption? switching;
+
+              setUpAll(() async {
+                world.chats.terminals.screens[agent.agentId] =
+                    claudeLimitScreen([stopAndWait, waitHere, upgradePlan]);
+                world.chats.terminals.onRun = (_) {
+                  switching = world.interruptionOf(agent.chatId);
+                };
+                await world.writes(agent.path, [
+                  usageLimit('limit', limitAt, mainReset),
+                ]);
+                await world.status(agent.agentId, 'error');
+                await until(
+                  () => runsFor(world, agent.chatId).length == 2,
+                  what: 'the restart\'s run',
+                );
+                final back = latestTerminalOf(world, agent.chatId);
+                await world.status(back, 'idle');
+                await until(
+                  () => world.typedInto(back).contains(resumeNote),
+                  what: 'the resume note on its new process',
+                );
+              });
+
+              test(
+                'then its limit question is never answered: nothing is pressed on its old process\'s screen.',
+                () {
+                  expect(
+                    [
+                      for (final press in world.chats.terminals.pressed)
+                        if (press.startsWith('${agent.agentId} ')) press,
+                    ],
+                    isEmpty,
+                  );
+                },
+              );
+
+              test(
+                'then as it switched, its row told the switch to Second, and no answer.',
+                () {
+                  expect(
+                    [switching?.switchingTo, switching?.answeredAt],
+                    ['Second', null],
                   );
                 },
               );

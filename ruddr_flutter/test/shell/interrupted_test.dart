@@ -173,6 +173,33 @@ void main() {
       );
     });
 
+    testWidgets(
+      "when its turn ends short on Claude's usage limit, its reset at 15:10, Ruddr having answered its question at 14:30, its own try five minutes past the reset, at 15:15, "
+      'and its chat opens, '
+      "then its working line says Claude's usage limit ran out, and resumes 15:10, as Claude goes on then.",
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        backend.endsShort(
+          ChatState.designPages.id,
+          Interruption(
+            cause: InterruptionCause.usageLimit,
+            since: at(14, 30),
+            resetsAt: at(15, 10),
+            nextTryAt: at(15, 15),
+            answeredAt: at(14, 30),
+          ),
+        );
+        await deliver(tester);
+
+        await showChat(tester, ChatState.designPages.id);
+
+        expect(
+          onLine("Claude's usage limit ran out · resumes 15:10"),
+          findsOneWidget,
+        );
+      },
+    );
+
     testWidgets("when its turn ends short on Claude's login, "
         'with no next try, then its row says the login was refused, '
         'and that it resumes once you log in.', (tester) async {
@@ -647,6 +674,93 @@ void main() {
       ]);
     });
   });
+
+  group(
+    "Given Design pages and Search stopped by Claude's usage limit, its reset at 15:10, Ruddr having answered both questions at 14:30, their own tries at 15:15 and 15:16,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(chats: chats, projects: Projects.all)
+          ..endsShort(
+            ChatState.designPages.id,
+            Interruption(
+              cause: InterruptionCause.usageLimit,
+              since: at(14, 30),
+              resetsAt: at(15, 10),
+              nextTryAt: at(15, 15),
+              answeredAt: at(14, 30),
+            ),
+          )
+          ..endsShort(
+            ChatState.search.id,
+            Interruption(
+              cause: InterruptionCause.usageLimit,
+              since: at(14, 30),
+              resetsAt: at(15, 10),
+              nextTryAt: at(15, 16),
+              answeredAt: at(14, 30),
+            ),
+          );
+      });
+
+      testWidgets(
+        "when the bar's count is clicked, "
+        "then the panel's limit group says it was answered, wait, then go on, beside its cause.",
+        (tester) async {
+          setDesktopDrawingSize(tester);
+          await pumpApp(tester, backend: backend);
+          await deliver(tester);
+
+          await tester.tap(
+            barSays('2 interrupted · next try 15:10'),
+            kind: PointerDeviceKind.mouse,
+          );
+          await opens(tester);
+
+          expect(
+            find.descendant(
+              of: pausingSheet,
+              matching: find.text('answered: wait, then go on'),
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets("when the bar's count is clicked, "
+          'then each of its rows resumes at the reset, 15:10.', (tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: backend);
+        await deliver(tester);
+
+        await tester.tap(
+          barSays('2 interrupted · next try 15:10'),
+          kind: PointerDeviceKind.mouse,
+        );
+        await opens(tester);
+
+        expect(sheetRows(tester), [
+          'Search · Larch | resumes 15:10',
+          'Design pages · herdr | resumes 15:10',
+        ]);
+      });
+
+      testWidgets(
+        'when the bar shows at 14:31, and the clock passes the reset at 15:10 with nothing new from the fleet, '
+        "then the bar's next try is Ruddr's own, at 15:15.",
+        (tester) async {
+          setDesktopDrawingSize(tester);
+          await pumpApp(tester, backend: backend);
+          await deliver(tester);
+
+          await tester.pump(const Duration(minutes: 40));
+
+          expect(barSays('2 interrupted · next try 15:15'), findsOneWidget);
+        },
+      );
+    },
+  );
 }
 
 /// [chat]'s agent with a command it left running in the background, its

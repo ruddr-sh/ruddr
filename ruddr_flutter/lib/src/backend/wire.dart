@@ -209,6 +209,7 @@ Interruption? interruptionOf(wire.Interruption? interruption) =>
         resetsAt: interruption.resetsAt,
         waitsForYouSince: interruption.waitsForYouSince,
         switchingTo: interruption.switchingTo,
+        answeredAt: interruption.answeredAt,
       ),
       null => null,
     };

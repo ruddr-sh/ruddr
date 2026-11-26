@@ -37,3 +37,10 @@ fields:
   ### working line and the chat's row say "Switching session to `Second`
   ### subscription…" while it does; null for every other.
   switchingTo: String?
+  ### A usage limit's, when no subscription has room (S182; agents.md,
+  ### Auto resume): when Ruddr answered the agent's limit question for
+  ### you, its option that waits here and goes on at the reset. The agent
+  ### holds its turn and goes on by itself, so Ruddr's own try waits
+  ### until 5 minutes past the reset, and the app's lines say it goes on
+  ### at the reset; null while none was answered.
+  answeredAt: DateTime?

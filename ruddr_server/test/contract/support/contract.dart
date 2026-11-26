@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
+import 'package:ruddr_server/src/agents/limit_questions.dart';
 import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/picks.dart' show asksToSwitch;
@@ -34,10 +35,6 @@ import 'player.dart';
 /// the agent's, and the models unit turns the check on (S179).
 const modelsGap =
     'Ruddr reads no models list from the agent yet (Models from the agent)';
-
-/// Why the check of a limit's question is skipped for every agent: Ruddr's
-/// gap, which S182 closes.
-const limitQuestionGap = 'Ruddr answers no limit question yet (S182)';
 
 /// The first bytes of a PNG: what the server knows one by.
 final _png = ByteData.sublistView(
@@ -185,11 +182,20 @@ void contract(Kit kit) {
   );
 
   test(
-    'Given the agent asked a limit\'s question, '
-    'when Ruddr answers it, '
-    'then the agent waits and goes on.',
-    () => fail(limitQuestionGap),
-    skip: kit.skipOf('limit_question') ?? limitQuestionGap,
+    'Given the agent\'s recorded screen as its usage limit asks what to do, '
+    'when the server reads it, '
+    'then it answers with the keys that answered it, its option that waits and goes on.',
+    () {
+      final answer = limitQuestionOf(kit.kind)?.waitOn(
+        kit.json('screens/limit_question.json')['text']! as String,
+      );
+
+      expect(
+        [?answer?.key],
+        jsonDecode(utf8.decode(kit.bytes('keys/limit_question.json'))),
+      );
+    },
+    skip: kit.skipOf('limit_question'),
   );
 
   group(

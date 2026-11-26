@@ -67,6 +67,68 @@ FakeBackend interrupted() =>
         ),
       );
 
+/// Every chat at rest, Design pages' agent live in t3, Design pages and
+/// Search stopped at 14:28 by Claude's usage limit, which resets at 15:10,
+/// Ruddr having answered both questions then (S182; design page 29, *Stops
+/// that share a cause*): Design pages' run ends on the limit's line and
+/// Ruddr's line of the answer.
+FakeBackend limitAnswered() {
+  Interruption answered(DateTime nextTry) => Interruption(
+    cause: InterruptionCause.usageLimit,
+    since: at(14, 28),
+    resetsAt: at(15, 10),
+    nextTryAt: nextTry,
+    answeredAt: at(14, 28),
+  );
+  return FakeBackend(
+      chats: [
+        for (final chat in ChatState.atRest)
+          chat.id == ChatState.designPages.id
+              ? chat.copyWith(agentId: 't3')
+              : chat,
+      ],
+      projects: Projects.all,
+      threads: {
+        ChatState.designPages.id: [
+          YourMessage(
+            id: 'ask',
+            at: at(14, 10),
+            text: 'Draw the Projects view.',
+          ),
+          AgentMessage(
+            id: 'reply',
+            at: at(14, 26),
+            text:
+                'Running the code view\'s tests again with the fold as '
+                'real rows.',
+          ),
+          ToolCall(
+            id: 'call',
+            at: at(14, 27),
+            name: 'Bash',
+            summary: 'Run the code view\'s tests',
+          ),
+          SubscriptionChange(
+            id: 'limit',
+            at: at(14, 28),
+            ranOut: true,
+            subscription: 'Main',
+            resetsAt: at(15, 10),
+          ),
+          Notice(
+            id: 'answer:1',
+            at: at(14, 28),
+            text:
+                'Answered for you: Wait here, then continue automatically '
+                'when the limit resets',
+          ),
+        ],
+      },
+    )
+    ..endsShort(ChatState.designPages.id, answered(at(15, 15)))
+    ..endsShort(ChatState.search.id, answered(at(15, 16)));
+}
+
 /// Starts the app on the desktop on [backend], with Design pages open.
 Future<void> showDesktop(WidgetTester tester, FakeBackend backend) async {
   setDesktopDrawingSize(tester);
@@ -116,6 +178,39 @@ void main() {
 
     expect(size, desktopDrawing);
   });
+
+  testWidgets(
+    "Given Design pages and Search stopped by Claude's usage limit, their questions answered for you, in the light theme, "
+    'when the window is captured with Design pages open, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showDesktop(tester, limitAnswered());
+
+      final size = await captureWindow(tester, 'limit-answered-line.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Design pages and Search stopped by Claude's usage limit, their questions answered for you, in the light theme, "
+    "when the bar's count is clicked and the window captured, "
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showDesktop(tester, limitAnswered());
+
+      await tester.tap(
+        barSays('2 interrupted · next try 15:10'),
+        kind: PointerDeviceKind.mouse,
+      );
+      await opens(tester);
+      final size = await captureWindow(tester, 'limit-answered-panel.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
 
   testWidgets('Given Design pages tried for 6 hours, in the light theme, '
       'when the window is captured with Design pages open, '

@@ -272,6 +272,7 @@ class Interruption {
     this.resetsAt,
     this.waitsForYouSince,
     this.switchingTo,
+    this.answeredAt,
   });
 
   final InterruptionCause cause;
@@ -299,8 +300,25 @@ class Interruption {
   /// other.
   final String? switchingTo;
 
+  /// When Ruddr answered the agent's usage-limit question for you, its
+  /// option that waits and goes on at the reset (S182; agents.md, *Auto
+  /// resume*): the agent goes on by itself at [resetsAt]; null while none
+  /// was answered.
+  final DateTime? answeredAt;
+
   /// Whether it waits for your Resume, past its 6 hours.
   bool get waitsForYou => waitsForYouSince != null;
+
+  /// Whether Ruddr answered its limit's question, so its agent goes on at
+  /// the reset by itself.
+  bool get answered => answeredAt != null;
+
+  /// When its agent goes on, as of [now]: at the reset while it's ahead,
+  /// once its limit's question was [answered], else at Ruddr's next try.
+  DateTime? goesOnAt(DateTime now) => switch (resetsAt) {
+    final reset? when answered && reset.isAfter(now) => reset,
+    _ => nextTryAt,
+  };
 
   @override
   bool operator ==(Object other) =>
@@ -311,7 +329,8 @@ class Interruption {
       other.nextTryAt == nextTryAt &&
       other.resetsAt == resetsAt &&
       other.waitsForYouSince == waitsForYouSince &&
-      other.switchingTo == switchingTo;
+      other.switchingTo == switchingTo &&
+      other.answeredAt == answeredAt;
 
   @override
   int get hashCode => Object.hash(
@@ -322,6 +341,7 @@ class Interruption {
     resetsAt,
     waitsForYouSince,
     switchingTo,
+    answeredAt,
   );
 }
 

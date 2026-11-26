@@ -423,9 +423,10 @@ class PauseWaits extends HookConsumerWidget {
 ///   then is spent.
 /// - **Interrupted** (S146; agents.md, *One place for all of them*), while
 ///   any agent is: how many, then the agents by cause, a line between
-///   causes, each row with its next try, as the chat's working line says
-///   it ([nextTryWords]); then Resume all now, which tries them all at
-///   once.
+///   causes, a usage limit whose question Ruddr answered saying so beside
+///   its cause ([answeredLimitNote]), each row with its next try, as the
+///   chat's working line says it ([nextTryWords]); then Resume all now,
+///   which tries them all at once.
 ///
 /// It folds back into its control once neither part has anything to show:
 /// every agent stopped, as the bar says Paused, and none interrupted.
@@ -563,19 +564,38 @@ class PausingSheet extends HookConsumerWidget {
         title: 'Interrupted',
         intro: '$count. Ruddr tries each again on its own.',
         body: [
-          for (final (index, (cause, chats)) in _byCause(
+          for (final (index, (cause, answered, chats)) in _byCause(
             interrupted,
           ).indexed) ...[
             if (index > 0) line(),
             Padding(
               padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
-              child: Text(
-                cause,
-                style: TextStyle(
-                  fontSize: FontSizes.s,
-                  fontWeight: FontWeight.w500,
-                  color: palette.ink2,
-                ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Expanded(
+                    child: Text(
+                      cause,
+                      style: TextStyle(
+                        fontSize: FontSizes.s,
+                        fontWeight: FontWeight.w500,
+                        color: palette.ink2,
+                      ),
+                    ),
+                  ),
+                  // Its limit's question, answered for you (S182).
+                  if (answered) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      answeredLimitNote,
+                      style: TextStyle(
+                        fontSize: FontSizes.xs,
+                        color: palette.ink3,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
             for (final (at, chat) in chats.indexed)
@@ -618,24 +638,39 @@ class PausingSheet extends HookConsumerWidget {
   }
 }
 
+/// What the Interrupted part says beside a usage limit's cause once Ruddr
+/// answered its question for its agents (S182; design page 29, pin 3).
+const answeredLimitNote = 'answered: wait, then go on';
+
 /// [chats], the interrupted, by cause, in its words with its agent's name,
-/// as "Claude is at capacity": a lost connection first, then capacity, a
-/// usage limit, the login and any other, and in each the oldest chat
-/// first.
-List<(String, List<Chat>)> _byCause(List<Chat> chats) {
-  final groups = <(InterruptionCause, String), List<Chat>>{};
+/// as "Claude is at capacity", and whether Ruddr answered their limit's
+/// question (S182), those it answered apart from those it didn't: a lost
+/// connection first, then capacity, a usage limit, the login and any
+/// other, the answered after the others of their cause, and in each the
+/// oldest chat first.
+List<(String, bool, List<Chat>)> _byCause(List<Chat> chats) {
+  final groups = <(InterruptionCause, String, bool), List<Chat>>{};
   for (final chat in chats) {
-    final cause = chat.interrupted!.cause;
-    (groups[(cause, interruptionCause(cause, chat.kind))] ??= []).add(chat);
+    final interruption = chat.interrupted!;
+    final cause = interruption.cause;
+    final key = (
+      cause,
+      interruptionCause(cause, chat.kind),
+      interruption.answered,
+    );
+    (groups[key] ??= []).add(chat);
   }
   final ordered = groups.entries.toList()
     ..sort((a, b) {
       final ranked = a.key.$1.index.compareTo(b.key.$1.index);
-      return ranked != 0 ? ranked : a.key.$2.compareTo(b.key.$2);
+      if (ranked != 0) return ranked;
+      final words = a.key.$2.compareTo(b.key.$2);
+      if (words != 0) return words;
+      return (a.key.$3 ? 1 : 0).compareTo(b.key.$3 ? 1 : 0);
     });
   return [
     for (final MapEntry(:key, :value) in ordered)
-      (key.$2, value..sort((a, b) => a.id.value.compareTo(b.id.value))),
+      (key.$2, key.$3, value..sort((a, b) => a.id.value.compareTo(b.id.value))),
   ];
 }
 

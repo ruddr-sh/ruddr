@@ -18,9 +18,12 @@ import '../machine/usage_window_kind.dart' as _i5itut1t;
 /// switch, at the limit), from the server's records as its pauses', picks'
 /// and Start freshes' are: a usage limit that stopped its turn on the
 /// subscription it ran on ([ranOut]), drawn in place of Claude's own line
-/// of it; or its process restarted on another that has room, its session
-/// as it ran. Their lines read "Claude's week ran out on Main · resets Mon
-/// 09:00" and "Switched session to `Second` subscription · Opus, high".
+/// of it; its process restarted on another that has room, its session
+/// as it ran; or, with none that has room, its limit's question answered
+/// for you ([answer]; S182). Their lines read "Claude's week ran out on
+/// Main · resets Mon 09:00", "Switched session to `Second` subscription ·
+/// Opus, high" and "Answered for you: Wait here, then continue
+/// automatically when the limit resets".
 abstract class ChatSwitch
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
   ChatSwitch._({
@@ -34,6 +37,7 @@ abstract class ChatSwitch
     this.resetsAt,
     this.model,
     this.effort,
+    this.answer,
   });
 
   factory ChatSwitch({
@@ -47,6 +51,7 @@ abstract class ChatSwitch
     DateTime? resetsAt,
     String? model,
     String? effort,
+    String? answer,
   }) = _ChatSwitchImpl;
 
   factory ChatSwitch.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -67,6 +72,7 @@ abstract class ChatSwitch
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['resetsAt']),
       model: jsonSerialization['model'] as String?,
       effort: jsonSerialization['effort'] as String?,
+      answer: jsonSerialization['answer'] as String?,
     );
   }
 
@@ -79,11 +85,12 @@ abstract class ChatSwitch
 
   int chatId;
 
-  /// When its usage limit was read, or when its new process came back, in
-  /// UTC.
+  /// When its usage limit was read, when its new process came back, or
+  /// when its question was answered, in UTC.
   DateTime at;
 
-  /// Whether it's the limit's line; false for the switch's.
+  /// Whether it's the limit's line; false for the switch's and the
+  /// answer's.
   bool ranOut;
 
   /// The subscription by its name: the one that ran out, or the one it
@@ -108,6 +115,11 @@ abstract class ChatSwitch
 
   String? effort;
 
+  /// The answer's: the option Ruddr answered the limit's question with,
+  /// in the agent's own words as its screen showed them (S182); null for
+  /// the limit's and the switch's lines.
+  String? answer;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -125,6 +137,7 @@ abstract class ChatSwitch
     DateTime? resetsAt = const _is.$UndefinedDateTime(),
     String? model,
     String? effort,
+    String? answer,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -140,6 +153,7 @@ abstract class ChatSwitch
       if (resetsAt != null) 'resetsAt': resetsAt?.toJson(),
       if (model != null) 'model': model,
       if (effort != null) 'effort': effort,
+      if (answer != null) 'answer': answer,
     };
   }
 
@@ -190,6 +204,7 @@ class _ChatSwitchImpl extends ChatSwitch {
     DateTime? resetsAt,
     String? model,
     String? effort,
+    String? answer,
   }) : super._(
          id: id,
          chatId: chatId,
@@ -201,6 +216,7 @@ class _ChatSwitchImpl extends ChatSwitch {
          resetsAt: resetsAt,
          model: model,
          effort: effort,
+         answer: answer,
        );
 
   /// Returns a shallow copy of this [ChatSwitch]
@@ -218,6 +234,7 @@ class _ChatSwitchImpl extends ChatSwitch {
     DateTime? resetsAt = const _is.$UndefinedDateTime(),
     Object? model = _Undefined,
     Object? effort = _Undefined,
+    Object? answer = _Undefined,
   }) {
     return ChatSwitch(
       id: id is int? ? id : this.id,
@@ -230,6 +247,7 @@ class _ChatSwitchImpl extends ChatSwitch {
       resetsAt: resetsAt is _is.UndefinedSentinel ? this.resetsAt : resetsAt,
       model: model is String? ? model : this.model,
       effort: effort is String? ? effort : this.effort,
+      answer: answer is String? ? answer : this.answer,
     );
   }
 }
@@ -284,6 +302,11 @@ class ChatSwitchUpdateTable extends _is.UpdateTable<ChatSwitchTable> {
     table.effort,
     value,
   );
+
+  _is.ColumnValue<String, String> answer(String? value) => _is.ColumnValue(
+    table.answer,
+    value,
+  );
 }
 
 class ChatSwitchTable extends _is.Table<int?> {
@@ -326,17 +349,22 @@ class ChatSwitchTable extends _is.Table<int?> {
       'effort',
       this,
     );
+    answer = _is.ColumnString(
+      'answer',
+      this,
+    );
   }
 
   late final ChatSwitchUpdateTable updateTable;
 
   late final _is.ColumnInt chatId;
 
-  /// When its usage limit was read, or when its new process came back, in
-  /// UTC.
+  /// When its usage limit was read, when its new process came back, or
+  /// when its question was answered, in UTC.
   late final _is.ColumnDateTime at;
 
-  /// Whether it's the limit's line; false for the switch's.
+  /// Whether it's the limit's line; false for the switch's and the
+  /// answer's.
   late final _is.ColumnBool ranOut;
 
   /// The subscription by its name: the one that ran out, or the one it
@@ -361,6 +389,11 @@ class ChatSwitchTable extends _is.Table<int?> {
 
   late final _is.ColumnString effort;
 
+  /// The answer's: the option Ruddr answered the limit's question with,
+  /// in the agent's own words as its screen showed them (S182); null for
+  /// the limit's and the switch's lines.
+  late final _is.ColumnString answer;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -373,6 +406,7 @@ class ChatSwitchTable extends _is.Table<int?> {
     resetsAt,
     model,
     effort,
+    answer,
   ];
 }
 

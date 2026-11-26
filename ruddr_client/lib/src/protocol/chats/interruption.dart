@@ -30,6 +30,7 @@ abstract class Interruption
     this.resetsAt,
     this.waitsForYouSince,
     this.switchingTo,
+    this.answeredAt,
   });
 
   factory Interruption({
@@ -41,6 +42,7 @@ abstract class Interruption
     DateTime? resetsAt,
     DateTime? waitsForYouSince,
     String? switchingTo,
+    DateTime? answeredAt,
   }) = _InterruptionImpl;
 
   factory Interruption.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -69,6 +71,11 @@ abstract class Interruption
               jsonSerialization['waitsForYouSince'],
             ),
       switchingTo: jsonSerialization['switchingTo'] as String?,
+      answeredAt: jsonSerialization['answeredAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['answeredAt'],
+            ),
     );
   }
 
@@ -107,6 +114,14 @@ abstract class Interruption
   /// subscription…" while it does; null for every other.
   String? switchingTo;
 
+  /// A usage limit's, when no subscription has room (S182; agents.md,
+  /// Auto resume): when Ruddr answered the agent's limit question for
+  /// you, its option that waits here and goes on at the reset. The agent
+  /// holds its turn and goes on by itself, so Ruddr's own try waits
+  /// until 5 minutes past the reset, and the app's lines say it goes on
+  /// at the reset; null while none was answered.
+  DateTime? answeredAt;
+
   /// Returns a shallow copy of this [Interruption]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -119,6 +134,7 @@ abstract class Interruption
     DateTime? resetsAt = const _isc.$UndefinedDateTime(),
     DateTime? waitsForYouSince = const _isc.$UndefinedDateTime(),
     String? switchingTo,
+    DateTime? answeredAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -133,6 +149,7 @@ abstract class Interruption
       if (waitsForYouSince != null)
         'waitsForYouSince': waitsForYouSince?.toJson(),
       if (switchingTo != null) 'switchingTo': switchingTo,
+      if (answeredAt != null) 'answeredAt': answeredAt?.toJson(),
     };
   }
 
@@ -149,6 +166,7 @@ abstract class Interruption
       if (waitsForYouSince != null)
         'waitsForYouSince': waitsForYouSince?.toJson(),
       if (switchingTo != null) 'switchingTo': switchingTo,
+      if (answeredAt != null) 'answeredAt': answeredAt?.toJson(),
     };
   }
 
@@ -170,6 +188,7 @@ class _InterruptionImpl extends Interruption {
     DateTime? resetsAt,
     DateTime? waitsForYouSince,
     String? switchingTo,
+    DateTime? answeredAt,
   }) : super._(
          cause: cause,
          since: since,
@@ -179,6 +198,7 @@ class _InterruptionImpl extends Interruption {
          resetsAt: resetsAt,
          waitsForYouSince: waitsForYouSince,
          switchingTo: switchingTo,
+         answeredAt: answeredAt,
        );
 
   /// Returns a shallow copy of this [Interruption]
@@ -194,6 +214,7 @@ class _InterruptionImpl extends Interruption {
     DateTime? resetsAt = const _isc.$UndefinedDateTime(),
     DateTime? waitsForYouSince = const _isc.$UndefinedDateTime(),
     Object? switchingTo = _Undefined,
+    DateTime? answeredAt = const _isc.$UndefinedDateTime(),
   }) {
     return Interruption(
       cause: cause is _ip0x67ji.InterruptionCause? ? cause : this.cause,
@@ -208,6 +229,9 @@ class _InterruptionImpl extends Interruption {
           ? this.waitsForYouSince
           : waitsForYouSince,
       switchingTo: switchingTo is String? ? switchingTo : this.switchingTo,
+      answeredAt: answeredAt is _isc.UndefinedSentinel
+          ? this.answeredAt
+          : answeredAt,
     );
   }
 }

@@ -36,6 +36,7 @@ import 'codex_skills.dart';
 import 'compaction_log.dart';
 import 'launch_recipe.dart';
 import 'left_out.dart';
+import 'limit_questions.dart' show answeredLine;
 import 'live_terminal.dart';
 import 'model_lists.dart';
 import 'outside_sessions.dart';
@@ -6344,6 +6345,28 @@ final class AgentService {
     ),
   );
 
+  /// Records that Ruddr answered [chatId]'s agent's limit question for you
+  /// at [at] with [answer], the option's words as its screen showed them
+  /// (S182; agents.md, Auto resume), on the subscription its row names:
+  /// its line in the agent's run, "Answered for you: Wait here, then
+  /// continue automatically when the limit resets". Tells its watchers its
+  /// line.
+  Future<void> limitAnswered(
+    int chatId, {
+    required DateTime at,
+    required String answer,
+  }) => _keepSwitch(
+    ChatSwitch(
+      chatId: chatId,
+      at: at.toUtc(),
+      ranOut: false,
+      subscription:
+          subscriptions?.byId(_chats[chatId]?.subscriptionId)?.name ??
+          Subscriptions.main,
+      answer: answer,
+    ),
+  );
+
   /// Has [chatId]'s chat run on subscription [id] from its next launch on
   /// (S204, the switch at a limit), Main's for null: its row keeps it, as
   /// a resume and a relaunch read it.
@@ -6456,8 +6479,22 @@ final class AgentService {
 
   /// [record]'s line in its chat (S204): a limit's, under the id of the
   /// transcript's line it takes the place of, else `limit:<id>`; a
-  /// switch's, `switch:<id>`.
-  static ChatItem _switchLine(ChatSwitch record) => ChatItem(
+  /// switch's, `switch:<id>`; an answer's (S182), Ruddr's information line
+  /// in the agent's run, `answer:<id>`.
+  static ChatItem _switchLine(ChatSwitch record) => switch (record.answer) {
+    final answer? => ChatItem(
+      id: 'answer:${record.id}',
+      kind: ChatItemKind.notice,
+      text: answeredLine(answer),
+      truncated: false,
+      running: false,
+      queued: false,
+      at: record.at,
+    ),
+    null => _limitOrSwitchLine(record),
+  };
+
+  static ChatItem _limitOrSwitchLine(ChatSwitch record) => ChatItem(
     id: record.ranOut
         ? record.line ?? 'limit:${record.id}'
         : 'switch:${record.id}',

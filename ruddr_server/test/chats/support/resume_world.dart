@@ -42,8 +42,10 @@ final class ResumeWorld {
   /// [decisionSessions] when given. With [subscriptions], a Claude chat on
   /// one launches with its token, its file in [credentials], new chats
   /// start on the one [startsOn] names, and a usage limit's chat goes on
-  /// with the one [room] has room on (S204), its switch's lines in its
-  /// pages. A chat's images are kept in [images] when given.
+  /// with the one [room] has room on (S204). A chat's switch's lines, and
+  /// its limit question's answer (S182), are in its pages. A usage limit's
+  /// question is looked for [questionWithin]. A chat's images are kept in
+  /// [images] when given.
   static Future<ResumeWorld> start(
     TestSessionBuilder sessionBuilder, {
     required FakeClock clock,
@@ -59,6 +61,7 @@ final class ResumeWorld {
     Future<int?> Function()? startsOn,
     SubscriptionRoom? room,
     ChatImages? images,
+    Duration questionWithin = const Duration(seconds: 10),
   }) async {
     final logLines = <String>[];
     final ChatWorld chats;
@@ -84,9 +87,7 @@ final class ResumeWorld {
         credentials: credentials,
         startsOn: startsOn,
         images: images,
-        recordedLines: room == null
-            ? null
-            : (chatId) => started.agents.switchLinesOf(chatId),
+        recordedLines: (chatId) => started.agents.switchLinesOf(chatId),
       );
     }
     final resume = AutoResume(
@@ -103,6 +104,7 @@ final class ResumeWorld {
       resetOf: resetOf,
       giveUpAfter: giveUpAfter,
       room: room,
+      questionWithin: questionWithin,
       now: clock.now,
       timer: clock.timer,
       log: logLines.add,

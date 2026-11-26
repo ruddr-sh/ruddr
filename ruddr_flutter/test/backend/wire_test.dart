@@ -395,6 +395,27 @@ void main() {
   });
 
   test(
+    "Given a row whose agent's turn ended short on its usage limit, its question answered for you at 14:30, "
+    'when the app maps it, '
+    'then its chat carries the answer at 14:30.',
+    () {
+      final chat = chatOf(
+        retryFixRow(status: statusOf(wire.AgentState.idle)).copyWith(
+          interruption: wire.Interruption(
+            cause: wire.InterruptionCause.usageLimit,
+            since: DateTime(2026, 11, 6, 14, 30),
+            resetsAt: DateTime(2026, 11, 6, 15, 10),
+            nextTryAt: DateTime(2026, 11, 6, 15, 15),
+            answeredAt: DateTime(2026, 11, 6, 14, 30),
+          ),
+        ),
+      );
+
+      expect(chat.interruption?.answeredAt, DateTime(2026, 11, 6, 14, 30));
+    },
+  );
+
+  test(
     "Given a row whose agent's interruption waits for you, past its 6 hours, "
     'when the app maps it, '
     'then its agent stopped, interrupted.',

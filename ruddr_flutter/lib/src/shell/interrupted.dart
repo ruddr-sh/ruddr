@@ -32,14 +32,15 @@ String switchingLabel(String name) =>
 
 /// When Ruddr tries [interruption] again, as its line says it after its
 /// cause: "trying again at 17:42", from its second try on with which it is,
-/// "trying again at 17:42 (3rd)"; a usage limit's "resumes Fri 00:10"; a
-/// login's "resumes once you log in"; past its 6 hours, "tried for 6
-/// hours". Null with no next try known.
+/// "trying again at 17:42 (3rd)"; a usage limit's "resumes Fri 00:10", at
+/// its reset once Ruddr answered its question, as its agent goes on then
+/// by itself (S182); a login's "resumes once you log in"; past its 6
+/// hours, "tried for 6 hours". Null with no next try known.
 String? nextTryWords(Interruption interruption, DateTime now) {
   if (interruption.waitsForYouSince case final gaveUp?) {
     return 'tried for ${_hoursOf(interruption, gaveUp)}';
   }
-  final next = interruption.nextTryAt;
+  final next = interruption.goesOnAt(now);
   return switch ((interruption.cause, next)) {
     (InterruptionCause.login, null) => 'resumes once you log in',
     (_, null) => null,
@@ -110,9 +111,20 @@ class InterruptionText extends HookConsumerWidget {
 }
 
 /// When [interruptionWords] of [interruption] next changes after [now]: at
-/// midnight, as its next try's day names it.
-DateTime? interruptionWordsChange(Interruption? interruption, DateTime now) =>
-    interruption?.nextTryAt == null ? null : nextMidnight(now);
+/// midnight, as its next try's day names it, or at an answered limit's
+/// reset, once its words name Ruddr's own try (S182).
+DateTime? interruptionWordsChange(Interruption? interruption, DateTime now) {
+  if (interruption?.nextTryAt == null) return null;
+  final midnight = nextMidnight(now);
+  return switch (interruption!.resetsAt) {
+    final reset?
+        when interruption.answered &&
+            reset.isAfter(now) &&
+            reset.isBefore(midnight) =>
+      reset,
+    _ => midnight,
+  };
+}
 
 /// How long Ruddr tried [interruption] until [until], in whole hours, at
 /// least one: "6 hours".
@@ -150,9 +162,22 @@ final interruptedProvider = Provider<List<Chat>>((ref) {
   ];
 });
 
-/// The earliest next try of [chats]' interruptions; null for none.
-DateTime? nextTryOf(List<Chat> chats) => chats
-    .map((chat) => chat.interrupted?.nextTryAt)
+/// The earliest next try of [chats]' interruptions at [now], an answered
+/// limit's at its reset (S182); null for none.
+DateTime? nextTryOf(List<Chat> chats, DateTime now) => chats
+    .map((chat) => chat.interrupted?.goesOnAt(now))
+    .nonNulls
+    .fold(
+      null,
+      (DateTime? first, at) => first == null || at.isBefore(first) ? at : first,
+    );
+
+/// When [interruptedWords] of [chats] next changes after [now]: the
+/// earliest of their own words' changes ([interruptionWordsChange]), an
+/// answered limit's reset among them, as its agent's next try becomes
+/// Ruddr's own then (S182); null for none.
+DateTime? interruptedWordsChange(List<Chat> chats, DateTime now) => chats
+    .map((chat) => interruptionWordsChange(chat.interrupted, now))
     .nonNulls
     .fold(
       null,
@@ -166,6 +191,7 @@ String? interruptedWords(List<Chat> chats, DateTime now) {
   if (chats.isEmpty) return null;
   return [
     '${chats.length} interrupted',
-    if (nextTryOf(chats) case final next?) 'next try ${tryLabel(next, now)}',
+    if (nextTryOf(chats, now) case final next?)
+      'next try ${tryLabel(next, now)}',
   ].join(' · ');
 }

@@ -288,9 +288,7 @@ class _PauseAllFoot extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => all.step == PauseAllStep.paused && pausedAt != null
           ? stampLabelChanges(pausedAt, now)
-          : interrupted.isNotEmpty
-          ? nextMidnight(now)
-          : null,
+          : interruptedWordsChange(interrupted, now),
     );
     final words = pauseAllWords(all, now);
     // How many agents are interrupted, and the next try, on a line of its
