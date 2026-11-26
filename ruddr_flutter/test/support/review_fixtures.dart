@@ -563,7 +563,8 @@ abstract final class ReviewPage {
   /// listing its page then, else the server refuses it. Its language
   /// knows the picker's [definitions], and says [hovers], [ReviewPage.hovers]
   /// unless given, where names are used or implemented, [uses], and the
-  /// places of its symbols, [places].
+  /// places of its symbols, [places]; git blames its files as [blames]
+  /// say, by their paths.
   static FakeBackend backend({
     AgentPage? row,
     AgentPageView? view,
@@ -576,6 +577,7 @@ abstract final class ReviewPage {
     Map<(PageId, String, CodeSide), List<String>> files = const {},
     Map<(CodeUses, ReviewPosition), List<CodeUse>> uses = const {},
     Map<ReviewPosition, List<CodePlace>> places = const {},
+    Map<String, CodeBlame> blames = const {},
   }) => FakeBackend(
     chats: DecisionsPage.chats,
     projects: Projects.all,
@@ -594,6 +596,10 @@ abstract final class ReviewPage {
     reviewHovers: hovers ?? ReviewPage.hovers,
     reviewUses: uses,
     reviewPlaces: places,
+    reviewBlames: {
+      for (final MapEntry(key: path, value: blame) in blames.entries)
+        (id, path): blame,
+    },
   );
 }
 

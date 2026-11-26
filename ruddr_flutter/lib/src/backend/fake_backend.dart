@@ -75,11 +75,13 @@ class FakeBackend implements Backend {
     Map<ReviewPosition, String> reviewHovers = const {},
     Map<(CodeUses, ReviewPosition), List<CodeUse>> reviewUses = const {},
     Map<ReviewPosition, List<CodePlace>> reviewPlaces = const {},
+    Map<(PageId, String), CodeBlame> reviewBlames = const {},
     Map<ProjectId, List<FilesWorktree>> worktrees = const {},
     List<FilesFile> files = const [],
     Map<(String, String), CodeTokens> filesTokens = const {},
     Map<(String, String), List<CodeSymbol>> filesSymbols = const {},
     Map<FilesPosition, List<CodePlace>> filesPlaces = const {},
+    Map<(String, String), CodeBlame> filesBlames = const {},
     Map<FilesPosition, String> filesHovers = const {},
     Map<FilesPosition, List<ReviewDefinition>> filesDefinitions = const {},
     Map<(CodeUses, FilesPosition), List<CodeUse>> filesUses = const {},
@@ -129,6 +131,7 @@ class FakeBackend implements Backend {
        _reviewHovers = {...reviewHovers},
        _reviewUses = {...reviewUses},
        _reviewPlaces = {...reviewPlaces},
+       _reviewBlames = {...reviewBlames},
        _worktrees = {
          for (final MapEntry(:key, :value) in worktrees.entries)
            key: List.unmodifiable(value),
@@ -137,6 +140,7 @@ class FakeBackend implements Backend {
        _filesTokens = {...filesTokens},
        _filesSymbols = {...filesSymbols},
        _filesPlaces = {...filesPlaces},
+       _filesBlames = {...filesBlames},
        _filesHovers = {...filesHovers},
        _filesDefinitions = {...filesDefinitions},
        _filesUses = {...filesUses},
@@ -5362,6 +5366,15 @@ class FakeBackend implements Backend {
   void movePlaces(ReviewPosition at, List<CodePlace> places) =>
       _reviewPlaces[at] = places;
 
+  /// Each review file's blame, by its review and its path, as the server
+  /// reads it at the review's head (S199); a file with none has no lines.
+  final Map<(PageId, String), CodeBlame> _reviewBlames;
+
+  @override
+  Future<CodeBlame?> reviewBlame(PageId page, String path) async {
+    return _reviewBlames[(page, path)] ?? CodeBlame(path: path);
+  }
+
   @override
   Future<List<CodePlace>> reviewPlaces(
     PageId page,
@@ -5503,6 +5516,23 @@ class FakeBackend implements Backend {
       symbols: _filesSymbols[(worktree, path)] ?? const [],
       lacks: const <CodePart>{},
     );
+  }
+
+  /// Each worktree file's blame, by its worktree and its path, as the
+  /// server reads it as its text stands (S199); a file with none has no
+  /// lines.
+  final Map<(String, String), CodeBlame> _filesBlames;
+
+  /// Its blame, while [hash] is still its text's.
+  @override
+  Future<CodeBlame?> filesBlame(
+    ProjectId project,
+    String worktree,
+    String path,
+    String hash,
+  ) async {
+    if (_files[(worktree, path)]?.hash != hash) return null;
+    return _filesBlames[(worktree, path)] ?? CodeBlame(path: path);
   }
 
   @override

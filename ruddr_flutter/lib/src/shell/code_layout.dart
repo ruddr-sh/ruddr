@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding, Ticker;
 import 'package:flutter/widgets.dart';
@@ -29,6 +30,11 @@ import 'review_code.dart';
 /// move, the code placed again on [moved] once for each frame of it,
 /// however many move, with no build; once all have come to rest, the rows
 /// at rest, told to its listeners.
+/// What the cursor's line ends with past its text (A153's blame), in a
+/// line's own pixels: its row's [id], the [room] it takes whole, and the
+/// [lead] its first words take.
+typedef CodeCursorRoom = ({Object id, double room, double lead});
+
 /// The room what a line says at its end takes past its text, in a line's
 /// own pixels (A150, S201): show diff's or hide diff's, [diff], and the
 /// same change's count, `same change ×3`, [same] before its number, each
@@ -87,13 +93,39 @@ class CodeLayout extends ChangeNotifier {
   /// diff's on a line whose room moves with it ([CodeLine.endsRoom]), and
   /// the same change's.
   double _wrapRoomOf(CodeLine row) =>
-      (row.endsRoom != null ? _ends.diff : 0) + _sameRoomOf(row);
+      (row.endsRoom != null ? _ends.diff : 0) +
+      _sameRoomOf(row) +
+      _cursorLeadOf(row);
 
   /// The room the same change's count takes on [row] ([CodeLine.same]).
   double _sameRoomOf(CodeLine row) => switch (row.same) {
     final count? => _ends.sameOf(count),
     null => 0,
   };
+
+  /// The cursor's line and what it ends with past its text ([endCursor]).
+  CodeCursorRoom? _cursorEnd;
+
+  /// The lines a row more of the cursor's end stands on, by their rows'
+  /// ids: the cursor's, its row growing open as its motion goes, and those
+  /// it left, their rows folding away; each with its end's first words'
+  /// room, and how far its row stands, from 0 to 1.
+  final _cursorRows = <Object, ({double lead, Animation<double> grown})>{};
+
+  /// The room the cursor's end takes on [row] as its rows wrap: its first
+  /// words' ([CodeCursorRoom.lead]), on a line its row more stands on.
+  double _cursorLeadOf(CodeLine row) => _cursorRows[row.id]?.lead ?? 0;
+
+  /// Whether the cursor's end, its first words taking [lead], takes [row]
+  /// a row more: its line wrapped, its last row not holding them past
+  /// what it ends with already ([withEndsRoom]).
+  bool _rowMoreOf(CodeLine row, double lead) {
+    if (!_wrap.wraps || lead <= 0) return false;
+    final rows = rowsOf(row.line);
+    final ends = (row.endsRoom != null ? _ends.diff : 0) + _sameRoomOf(row);
+    return withEndsRoom(rows, row.line.text, _wrap, ends + lead).count >
+        withEndsRoom(rows, row.line.text, _wrap, ends).count;
+  }
 
   /// Each line's rows, as worked out for the wrap they were ([rowsOf]);
   /// and those of each line with show diff's room, from its line's rows and
@@ -125,7 +157,16 @@ class CodeLayout extends ChangeNotifier {
   /// How wide its widest line stands whole, in a line's own pixels, with
   /// what stands at its end: how far the code scrolls sideways, unwrapped.
   double _widest = 0;
-  double get widest => _widest;
+
+  /// How wide its widest line stands whole ([_widest]), the cursor's line
+  /// with what it ends with among them ([endCursor]).
+  double get widest {
+    final end = _cursorEnd;
+    final at = end == null ? null : indexOf(end.id);
+    final row = at == null ? null : _rows[at];
+    if (end == null || row is! CodeLine) return _widest;
+    return math.max(_widest, _widthOf(row, rowsOf(row.line)) + end.room);
+  }
 
   /// Which of its heights stand: a new one each time they change, but for
   /// the frames of their motions, which [moved] tells.
@@ -182,11 +223,19 @@ class CodeLayout extends ChangeNotifier {
     return rows;
   }
 
+  /// How wide [row] stands unwrapped, its line's [rows] whole, with show
+  /// diff at its end, past its text, on its check's line, and the same
+  /// change's count before it: what the lines scroll sideways to take in
+  /// ([widest]).
+  double _widthOf(CodeLine row, CodeRows rows) =>
+      rows.width + (row.saysDiff ? _ends.diff : 0) + _sameRoomOf(row);
+
   /// [row]'s rows as its pane draws it now: its line's ([rowsOf]), with
   /// the row of its own show diff takes past its text on the line that says
   /// it ([CodeLine.saysDiff]; [endsRowOf]).
   CodeRows rowsAt(CodeLine row) =>
-      (row.saysDiff || row.same != null) && endsRowOf(row)
+      (row.saysDiff || row.same != null || _cursorLeadOf(row) > 0) &&
+          endsRowOf(row)
       ? _withEnds(row)
       : rowsOf(row.line);
 
@@ -194,7 +243,7 @@ class CodeLayout extends ChangeNotifier {
   /// text's last row not holding it ([withEndsRoom]), on a line that has
   /// that room ([CodeLine.endsRoom]); worked out once for each wrap.
   bool endsRowOf(CodeLine row) =>
-      (row.endsRoom != null || row.same != null) &&
+      (row.endsRoom != null || row.same != null || _cursorLeadOf(row) > 0) &&
       _wrapRoomOf(row) > 0 &&
       _withEnds(row).count > rowsOf(row.line).count;
 
@@ -308,6 +357,109 @@ class CodeLayout extends ChangeNotifier {
     return true;
   }
 
+  /// The cursor's line, [end]'s row, ends with what takes its room past its
+  /// text, its first words its lead; or no line does, for none. Unwrapped,
+  /// the lines scroll sideways as far as it reaches ([widest]). Wrapped, a
+  /// line whose last row doesn't hold its first words takes a row more,
+  /// growing open as the motion [move] gives it goes, from 0 to 1, the code
+  /// below gliding down; the line it leaves folds that row away as its own
+  /// motion goes, from 1 to 0, the code gliding back up (motion.md: what
+  /// opens grows from where it was asked, and folds back there). With no
+  /// [move], at once. The rows stand again as such a row comes or goes,
+  /// and, once the frame is drawn, what follows their places hears of it
+  /// ([moved]). Whether any height changed.
+  bool endCursor(
+    CodeCursorRoom? end, {
+    Animation<double> Function(Object id, {required bool opens})? move,
+  }) {
+    final was = _cursorEnd;
+    _cursorEnd = end;
+    final before = {..._cursorRows};
+    if (was?.id == end?.id) {
+      if (was?.lead == end?.lead) return false;
+      // Its words read again, as its blame came: the same row, its room
+      // as they take it now.
+      final kept = end == null ? null : _cursorRows[end.id];
+      if (end != null && kept != null) {
+        _cursorRows[end.id] = (lead: end.lead, grown: kept.grown);
+      }
+    } else {
+      // The line it left folds its row away; the one it's on grows one.
+      if (was != null) {
+        if (_cursorRows.remove(was.id) case final kept?) {
+          _endMotion(
+            was.id,
+            kept.lead,
+            move?.call(was.id, opens: false) ?? kAlwaysDismissedAnimation,
+          );
+        }
+      }
+      if (end != null) {
+        final at = indexOf(end.id);
+        final row = at == null ? null : _rows[at];
+        if (row is CodeLine && _rowMoreOf(row, end.lead)) {
+          _endMotion(
+            end.id,
+            end.lead,
+            move?.call(end.id, opens: true) ?? kAlwaysCompleteAnimation,
+          );
+        }
+      }
+    }
+    _dropFolded();
+    // No line's rows changed, as along lines whose last rows hold it.
+    if (mapEquals(before, _cursorRows)) return false;
+    _settledOffsets = null;
+    _place(_rows);
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!_gone) _moved.tick();
+    });
+    return true;
+  }
+
+  /// [id]'s line stands its cursor's row more, its first words [lead], as
+  /// far as [grown] goes, heard of as it moves.
+  void _endMotion(Object id, double lead, Animation<double> grown) {
+    _cursorRows[id] = (lead: lead, grown: grown);
+    if (!grown.isAnimating) return;
+    grown
+      ..addListener(_endTicked)
+      ..addStatusListener(_endRested);
+  }
+
+  void _endTicked() {
+    _movedBy = null;
+    _ticked();
+  }
+
+  /// A cursor's row more came to rest: once none moves, the rows stand
+  /// again, those folded away gone.
+  void _endRested(AnimationStatus status) {
+    if (_gone || _cursorRows.values.any((each) => each.grown.isAnimating)) {
+      return;
+    }
+    _dropFolded();
+    _settledOffsets = null;
+    _place(_rows);
+    _untold = false;
+    _moved.tick();
+    notifyListeners();
+  }
+
+  /// The rows more of lines the cursor left, once folded away, and the
+  /// motions of those at rest, no longer heard.
+  void _dropFolded() {
+    for (final MapEntry(key: id, value: (:grown, lead: _)) in [
+      ..._cursorRows.entries,
+    ]) {
+      if (grown.isAnimating) continue;
+      grown
+        ..removeListener(_endTicked)
+        ..removeStatusListener(_endRested);
+      if (grown.value <= 0 && id != _cursorEnd?.id) _cursorRows.remove(id);
+    }
+  }
+
   /// Lays out [rows], those of them that move moving as their motions go
   /// ([CodeRow.motions]), and [settled], as they'll stand at rest, [rows]
   /// unless given: [rows] stand until none of their motions moves, then
@@ -373,8 +525,7 @@ class CodeLayout extends ChangeNotifier {
       }
       // With show diff at its end, past its text, on its check's line, and
       // the same change's count before it.
-      final width =
-          lineRows.width + (row.saysDiff ? _ends.diff : 0) + _sameRoomOf(row);
+      final width = _widthOf(row, lineRows);
       if (width > widest) widest = width;
       if (row.opens case final opens?) {
         above ??= Float64List(rows.length);
@@ -403,7 +554,9 @@ class CodeLayout extends ChangeNotifier {
     var y = 0.0;
     for (final (at, row) in rows.indexed) {
       still[at] = y;
-      if (row.motions.isEmpty || _motions.isEmpty) {
+      // A line whose cursor's row more grows or folds moves with it.
+      final ending = _cursorRows[row.id]?.grown.isAnimating ?? false;
+      if ((row.motions.isEmpty || _motions.isEmpty) && !ending) {
         y += heightAt(at);
       } else {
         moving.add(at);
@@ -423,10 +576,14 @@ class CodeLayout extends ChangeNotifier {
     var own = _own[index];
     if (_endsRow?[index] case final rooms? when rooms > 0 && row is CodeLine) {
       // A row the same change's count takes alone stands at rest; one show
-      // diff's room takes moves with it.
+      // diff's room takes moves with it, and one the cursor's end takes
+      // with its motion.
       final room = (_sameRow?[index] ?? 0) > 0
           ? 1.0
-          : (row.endsRoom?.value ?? 0);
+          : math.max(
+              row.endsRoom?.value ?? 0,
+              _cursorRows[row.id]?.grown.value ?? 0,
+            );
       own += rooms * _metrics.line * room;
     }
     return switch (row) {
@@ -552,6 +709,11 @@ class CodeLayout extends ChangeNotifier {
       motion
         ..removeListener(_ticked)
         ..removeStatusListener(_rested);
+    }
+    for (final (:grown, lead: _) in _cursorRows.values) {
+      grown
+        ..removeListener(_endTicked)
+        ..removeStatusListener(_endRested);
     }
     _gone = true;
     _moved.dispose();

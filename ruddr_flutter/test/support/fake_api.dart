@@ -1598,6 +1598,16 @@ class FakeApi implements ServerApi {
     return reviewSymbolPlaces[(pageId, path, side, line, start)] ?? const [];
   }
 
+  /// Each review file's blame, by its review and path, as `reviews.blame`
+  /// reads it (S199); none for one not set.
+  final reviewBlames = <(int, String), wire.ReviewBlame>{};
+
+  @override
+  Future<wire.ReviewBlame?> reviewBlame(int pageId, String path) async {
+    calls.add(['reviewBlame', pageId, path]);
+    return reviewBlames[(pageId, path)];
+  }
+
   /// Each review's folded files' changes with their lines, by the review
   /// and the path, as `reviews.foldedChange` reads them (S160, S202).
   final reviewFolded = <(int, String), wire.ReviewChange>{};
@@ -1809,6 +1819,21 @@ class FakeApi implements ServerApi {
     calls.add(['filesPlaces', projectId, worktree, path, line, start]);
     return filesSymbolPlaces[(projectId, worktree, path, line, start)] ??
         const [];
+  }
+
+  /// Each worktree file's blame, by its project, worktree, path and its
+  /// text's hash, as `files.blame` reads it (S199); none for one not set.
+  final filesBlames = <(int, String, String, String), wire.ReviewBlame>{};
+
+  @override
+  Future<wire.ReviewBlame?> filesBlame(
+    int projectId,
+    String worktree,
+    String path,
+    String hash,
+  ) async {
+    calls.add(['filesBlame', projectId, worktree, path, hash]);
+    return filesBlames[(projectId, worktree, path, hash)];
   }
 
   @override

@@ -1,4 +1,5 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart' show Chat;
 import 'package:ruddr_flutter/src/model/files.dart' show FilesPosition;
 import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
@@ -179,11 +180,12 @@ abstract final class NestedCode {
   );
 
   /// A backend with the nested picker's [review], its texts given once
-  /// shown, as the server's are, and the [places] of its symbols, by
-  /// their positions.
+  /// shown, as the server's are, the [places] of its symbols, by their
+  /// positions, and the picker's [blame].
   static FakeBackend reviewBackend({
     Review? review,
     Map<ReviewPosition, List<CodePlace>> places = const {},
+    CodeBlame? blame,
   }) => ReviewPage.backend(
     review: review ?? NestedCode.review(),
     files: {
@@ -191,7 +193,50 @@ abstract final class NestedCode {
       (ReviewPage.id, keeperPath, CodeSide.head): keeper,
     },
     places: places,
+    blames: {path: ?blame},
   )..sendsTexts = true;
+
+  /// What A152 landed the picker in, its member, its round, and its
+  /// commit's subject (A153).
+  static const landed = (unit: 'A152', member: 'app-implementer', round: 3);
+  static const landedSubject = 'feat: The picker keeps its scopes';
+
+  /// The picker's blame as git reads it (S199), [now] the window's clock,
+  /// at [head], the review's, or none in Files: its first two lines Dana
+  /// Reyes's of 20 September, a commit the review doesn't list; line 4 not
+  /// committed yet; every other line [landed] two hours before [now], in
+  /// the review's second commit.
+  static CodeBlame blameAt(DateTime now, {String? head}) => CodeBlame(
+    path: path,
+    head: head,
+    commits: [
+      CodeBlameCommit(
+        sha: ReviewPage.second,
+        author: 'Robin Vale',
+        at: now.subtract(const Duration(hours: 2)),
+        subject: landedSubject,
+        landed: const [landed],
+      ),
+      CodeBlameCommit(
+        sha: 'd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4',
+        author: 'Dana Reyes',
+        at: DateTime(2026, 9, 20, 10, 15),
+        subject: 'refactor: Pick reads its model once',
+      ),
+      const CodeBlameCommit(
+        sha: '0000000000000000000000000000000000000000',
+        uncommitted: true,
+      ),
+    ],
+    lines: [
+      for (var number = 1; number <= lines.length; number++)
+        switch (number) {
+          1 || 2 => 1,
+          4 => 2,
+          _ => 0,
+        },
+    ],
+  );
 
   /// Where `model`, on line 3, stands in the review's code.
   static const modelInReview = (
@@ -212,11 +257,14 @@ abstract final class NestedCode {
 
   /// herdr's Code with the nested picker and its keeper among its files,
   /// their names and symbols as Dart's server reads them, and the [places]
-  /// of their symbols, by their positions.
+  /// of their symbols, by their positions; its [chats], herdr's work's
+  /// unless given.
   static FakeBackend filesBackend({
     Map<FilesPosition, List<CodePlace>> places = const {},
+    CodeBlame? blame,
+    List<Chat>? chats,
   }) => CodeFiles.backend(
-    chats: CodeWork.chats,
+    chats: chats ?? CodeWork.chats,
     worktrees: CodeFiles.worktrees,
     files: [
       ...CodeFiles.files,
@@ -226,19 +274,21 @@ abstract final class NestedCode {
     tokens: {...CodeFiles.tokens, (CodeFiles.herdr, path): tokens},
     symbols: {(CodeFiles.herdr, path): symbols},
     places: places,
+    blames: {(CodeFiles.herdr, path): ?blame},
   );
 }
 
 /// A review of one file at [path], its [lines] at the head, whose lines
 /// [first] to [last] were added, the rest standing around them; its code
-/// read with the [symbols] its language's server declares, and its text
-/// given once shown, as the server's is.
+/// read with the [symbols] its language's server declares, its text given
+/// once shown, as the server's is, and its [blame].
 FakeBackend oneChangeBackend({
   required String path,
   required List<String> lines,
   required int first,
   required int last,
   List<CodeSymbol> symbols = const [],
+  CodeBlame? blame,
 }) {
   final change = ReviewChange(
     id: 'one',
@@ -262,5 +312,6 @@ FakeBackend oneChangeBackend({
       ],
     ).withCode(path, ReviewFileCode(headSymbols: symbols)),
     files: {(ReviewPage.id, path, CodeSide.head): lines},
+    blames: {path: ?blame},
   )..sendsTexts = true;
 }

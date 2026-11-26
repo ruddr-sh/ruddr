@@ -35,6 +35,7 @@ import '../widgets/view_swap.dart';
 import 'chat_area.dart' show viewRise;
 import 'chat_avatar.dart';
 import 'chat_threads.dart';
+import 'code_blame.dart';
 import 'code_cursor.dart';
 import 'code_layout.dart';
 import 'code_path.dart';
@@ -55,6 +56,7 @@ import 'project_work.dart';
 import 'rail_state.dart';
 import 'read_selection.dart';
 import 'review_code.dart';
+import 'time.dart' show clockProvider;
 import 'review_list.dart' show reviewListWidth;
 import 'side_panel.dart' show sideWidthsProvider;
 import 'side_widths.dart';
@@ -968,6 +970,11 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// it was asked in (SPEC §12.5).
   late final _placesRead = KeyedReads<Object>((_) => _readFor?.file.hash);
 
+  /// The file's blame (A153) as its text stood when read, by its hash, and
+  /// its read, landing only while the text is still the one it's for.
+  ({String hash, CodeBlame blame})? _blame;
+  late final _blameRead = KeyedReads<Object>((_) => _readFor?.file.hash);
+
   /// The lines a new note takes, and whether it's being written.
   CodeLines? _new;
   bool _composing = false;
@@ -1054,6 +1061,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     final index = at == null ? null : _layout.indexOf(at.row);
     final row = index == null ? null : _layout.rows[index];
     final number = row is CodeLine ? row.line.newLine : null;
+    if (number != null) _readBlame();
     final name = at == null || row is! CodeLine
         ? null
         : _layout.lines
@@ -1100,6 +1108,47 @@ class _FilesCodeState extends ConsumerState<FilesCode>
             );
           }, onError: (Object _) => read.end()),
     );
+  }
+
+  /// The file's blame as its text stands (S199), read once for each text as
+  /// the cursor comes into it; none for a text no longer its own.
+  void _readBlame() {
+    final hash = _readFor?.file.hash;
+    if (hash == null || _blame?.hash == hash || _blameRead.reading(#blame)) {
+      return;
+    }
+    final read = _blameRead.begin(#blame);
+    unawaited(
+      ref
+          .read(backendProvider)
+          .filesBlame(widget.project, widget.worktree.path, widget.path, hash)
+          .then((blame) {
+            if (!mounted || !read.lands) return;
+            read.end();
+            if (blame == null) return;
+            setState(() => _blame = (hash: hash, blame: blame));
+          }, onError: (Object _) => read.end()),
+    );
+  }
+
+  /// The blame [row], the cursor's line, ends with (round 4's *Blame on the
+  /// cursor's line*), its card with no button: Files has no History. None
+  /// before the blame of its text is read. Its room is its words' at
+  /// [scaler].
+  CodeCursorEnd? _blameOf(CodeLine row, TextScaler scaler) {
+    final number = row.line.newLine;
+    final blame = _blame;
+    if (number == null || blame == null || blame.hash != _readFor?.file.hash) {
+      return null;
+    }
+    final commit = blame.blame.on(number);
+    if (commit == null) return null;
+    final (:room, :lead) = CodeBlameEnd.roomOf(
+      commit,
+      ref.read(clockProvider).now(),
+      scaler,
+    );
+    return (end: CodeBlameEnd(commit: commit), room: room, lead: lead);
   }
 
   /// The file's whole text, its brackets read from its grammar's tokens
@@ -1630,6 +1679,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
             ringed: [?(linesOf(rested) ?? linesOf(focusedKey))],
             taken: _composing ? _new : null,
             cursor: _cursor,
+            cursorEndOf: _blameOf,
             focus: _codeFocus,
             places: _places,
             textOf: (_, _) => _textOf(),

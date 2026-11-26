@@ -855,6 +855,28 @@ CodePlace codePlaceOf(wire.ReviewSymbolPlace place) => (
   write: place.use == wire.ReviewSymbolUse.write,
 );
 
+/// [blame], a file's, as the app ends the cursor's line with it (S199;
+/// A153).
+CodeBlame codeBlameOf(wire.ReviewBlame blame) => CodeBlame(
+  path: blame.path,
+  head: blame.head,
+  commits: List.unmodifiable([
+    for (final commit in blame.commits)
+      CodeBlameCommit(
+        sha: commit.sha,
+        uncommitted: commit.uncommitted,
+        author: commit.author,
+        at: commit.at,
+        subject: commit.subject,
+        landed: List.unmodifiable([
+          for (final landed in commit.landed ?? const <wire.ReviewLanded>[])
+            (unit: landed.unit, member: landed.member, round: landed.round),
+        ]),
+      ),
+  ]),
+  lines: List.unmodifiable(blame.lines),
+);
+
 /// The end of a review [side] names, the head for one the app doesn't know
 /// yet.
 CodeSide codeSideOf(wire.ReviewSide side) =>

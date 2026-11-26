@@ -414,6 +414,7 @@ class CodeInks {
     required this.keptShadow,
     required this.typeMark,
     required this.functionMark,
+    required this.blame,
   });
 
   /// Light+'s.
@@ -444,6 +445,7 @@ class CodeInks {
     keptShadow: Color(0x38191A1E),
     typeMark: Color(0xFFD67E00),
     functionMark: Color(0xFF8F55C8),
+    blame: Color(0xFF9C9EAA),
   );
 
   /// Dark+'s.
@@ -474,6 +476,7 @@ class CodeInks {
     keptShadow: Color(0x99000000),
     typeMark: Color(0xFFEE9D28),
     functionMark: Color(0xFFB180D7),
+    blame: Color(0xFF6E7280),
   );
 
   /// Plain code, which no kind colours: operators, punctuation.
@@ -545,6 +548,10 @@ class CodeInks {
   final Color typeMark;
   final Color functionMark;
 
+  /// The blame at the cursor's line's end (A153; round 4's `--cv-blame`),
+  /// past its code, as GitLens's.
+  final Color blame;
+
   /// The colour of a bracket [depth] deep.
   Color bracketAt(int depth) => brackets[depth % brackets.length];
 
@@ -581,6 +588,7 @@ class CodeInks {
       keptShadow: mix(keptShadow, other.keptShadow),
       typeMark: mix(typeMark, other.typeMark),
       functionMark: mix(functionMark, other.functionMark),
+      blame: mix(blame, other.blame),
     );
   }
 }

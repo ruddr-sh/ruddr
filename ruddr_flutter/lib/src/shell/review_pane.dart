@@ -32,6 +32,7 @@ import 'mentions.dart';
 import 'page_pane.dart';
 import 'pages_state.dart';
 import 'read_selection.dart';
+import 'code_blame.dart';
 import 'code_cursor.dart';
 import 'code_layout.dart';
 import 'code_path.dart';
@@ -127,6 +128,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// while that file is still at the base and head it was asked at (SPEC
   /// §12.5), as the code's reads do.
   late final _placesRead = KeyedReads<String>(
+    (path) => ref.read(reviewProvider(widget.page)).value?.endsOf(path),
+  );
+
+  /// Each file's blame the cursor came onto (A153), by its path, at the
+  /// ends it was read at; and their reads, each landing only while its file
+  /// is still at them.
+  final _blames =
+      <String, ({({String base, String head}) ends, CodeBlame blame})>{};
+  late final _blameReads = KeyedReads<String>(
     (path) => ref.read(reviewProvider(widget.page)).value?.endsOf(path),
   );
 
@@ -320,6 +330,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (at == null || row is! CodeLine || review == null) {
       return _placesGone();
     }
+    _readBlame(row.file, review);
     final side = sideOf(row.line);
     final number = numberAt(row.line, side);
     final name = _layout.lines
@@ -359,6 +370,71 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             read.end();
             setState(() => _places = (path: path, side: side, places: places));
           }, onError: (Object _) => read.end()),
+    );
+  }
+
+  /// [file]'s blame at its folder's head, read once for each head it's at
+  /// as the cursor comes onto it (S199). One read as its folder moved comes
+  /// as none, and one of a head the review hasn't come to yet, as git moved
+  /// on before the review's stream told it, is of another head (SPEC
+  /// §12.5): neither is kept, and it's read again once the review comes at
+  /// the new head.
+  void _readBlame(ReviewFile file, Review review) {
+    final ends = review.endsOf(file.path);
+    if (_blames[file.path]?.ends == ends || _blameReads.reading(file.path)) {
+      return;
+    }
+    final read = _blameReads.begin(file.path);
+    unawaited(
+      ref.read(backendProvider).reviewBlame(widget.page, file.path).then((
+        blame,
+      ) {
+        if (!mounted || !read.lands) return;
+        read.end();
+        if (blame == null || blame.head != ends.head) return;
+        setState(() => _blames[file.path] = (ends: ends, blame: blame));
+      }, onError: (Object _) => read.end()),
+    );
+  }
+
+  /// The blame [row], the cursor's line, ends with (round 4's *Blame on the
+  /// cursor's line*): its commit's, as its file's blame at the head names
+  /// it, its card's button opening it as a row of History does where the
+  /// review lists it. None for a removed line, which the head doesn't hold,
+  /// nor before its blame is read. Its room is its words' at [scaler].
+  CodeCursorEnd? _blameOf(CodeLine row, TextScaler scaler) {
+    final number = row.line.newLine;
+    final review = ref.read(reviewProvider(widget.page)).value;
+    final kept = _blames[row.file.path];
+    if (number == null ||
+        review == null ||
+        kept == null ||
+        kept.ends != review.endsOf(row.file.path)) {
+      return null;
+    }
+    final commit = kept.blame.on(number);
+    if (commit == null) return null;
+    final listed = commit.uncommitted
+        ? null
+        : review.commitOf(row.file.commitKey(commit.sha));
+    final (:room, :lead) = CodeBlameEnd.roomOf(
+      commit,
+      ref.read(clockProvider).now(),
+      scaler,
+    );
+    return (
+      end: CodeBlameEnd(
+        commit: commit,
+        onHistory: switch (listed) {
+          final listed? =>
+            () => ref
+                .read(reviewPlaceProvider(widget.page).notifier)
+                .showCommit(listed.key),
+          null => null,
+        },
+      ),
+      room: room,
+      lead: lead,
     );
   }
 
@@ -2083,6 +2159,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             taken: _composing ? _new : null,
             threadOf: (thread) => _threadOf(thread, agent: agent),
             cursor: _cursor,
+            cursorEndOf: _blameOf,
             focus: _codeFocus,
             places: _places,
             textOf: _textOf,

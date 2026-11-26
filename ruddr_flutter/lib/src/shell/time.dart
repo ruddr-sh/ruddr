@@ -177,6 +177,12 @@ String usedLabel(DateTime at, DateTime now) => switch (_daysAgo(at, now)) {
   final days => 'used $days days ago',
 };
 
+/// When [at], a line's commit, was, as its blame says it (A153): as
+/// [archivedAgoLabel] says it, `2 h ago`, `yesterday`, `5 days ago`, under
+/// 30 days; from then its date, as [dayLabel] gives it, as History does.
+String blameLabel(DateTime at, DateTime now) =>
+    _daysAgo(at, now) < 30 ? archivedAgoLabel(at, now) : dayLabel(at, now);
+
 /// When [archivedLabel] and [archivedAgoLabel] may next change after
 /// [now]: at its next minute.
 DateTime archivedLabelChanges(DateTime now) =>

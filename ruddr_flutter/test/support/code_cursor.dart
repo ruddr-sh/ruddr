@@ -4,8 +4,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/shell/code_blame.dart';
 import 'package:ruddr_flutter/src/shell/code_marks.dart'
     show CodeGuideDrawn, CodeMarks;
+import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/shell/code_path.dart';
 import 'package:ruddr_flutter/src/shell/code_wrap.dart' show CodeAcross;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
@@ -119,6 +121,58 @@ List<({ReviewLineRow row, String words, Color fill, Color edge})> _paintedBy(
         ),
   ];
 }
+
+/// What the blame at the end of the line reading [text] in the code [code]
+/// finds reads (A153); none while that line ends with none, whatever
+/// another line ends with.
+String? blameOn(WidgetTester tester, Finder code, String text) {
+  final blame = find.descendant(
+    of: find.ancestor(
+      of: find.descendant(of: code, matching: lineTextReading(text)),
+      matching: find.byType(ReviewLineRow),
+    ),
+    matching: find.byType(CodeBlameEnd),
+  );
+  if (blame.evaluate().isEmpty) return null;
+  return [
+    for (final text in tester.widgetList<RichText>(
+      find.descendant(of: blame, matching: find.byType(RichText)),
+    ))
+      text.text.toPlainText(),
+  ].join(' ');
+}
+
+/// Rests the mouse the code's clicks moved on [finder]'s middle, and waits
+/// out what that opens, as the blame's card.
+Future<void> restClickedMouseOn(WidgetTester tester, Finder finder) async {
+  // The clicks' mouse, there since their first: a hover moves it on.
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.moveTo(tester.getCenter(finder));
+  await tester.pump();
+  await letPageSettle(tester);
+}
+
+/// The blame at the end of the cursor's line in the code [code] finds.
+Finder blameEndIn(Finder code) =>
+    find.descendant(of: code, matching: find.byType(CodeBlameEnd));
+
+/// Each of the blame's card's words, in its order, as it reads them.
+List<String> blameCardWords(WidgetTester tester) => [
+  for (final text in tester.widgetList<RichText>(
+    find.descendant(
+      of: find.byType(CodeBlameCard),
+      matching: find.byType(RichText),
+    ),
+  ))
+    if (text.text.toPlainText().trim() case final words when words.isNotEmpty)
+      words,
+];
+
+/// The blame's card's one button, Open the commit in History.
+Finder get blameHistoryButton => find.descendant(
+  of: find.byType(CodeBlameCard),
+  matching: find.byType(IconButtonGhost),
+);
 
 /// [colour] at eight bits a channel, as a painted one and the theme's are
 /// compared: a paint keeps its channels at less precision than a colour.

@@ -778,6 +778,13 @@ abstract interface class Backend {
     int start,
   );
 
+  /// The blame of review [page]'s file at [path] at its folder's head
+  /// (S199's reviews.blame): each line's commit, who wrote it, when and its
+  /// subject, a line the team landed naming its units; null when its
+  /// folder moved as it was read, to ask again at its new head. No lines
+  /// for a file git can't blame there.
+  Future<CodeBlame?> reviewBlame(PageId page, String path);
+
   // ---- Files (S132; A118; review.md, *Round 3*, Files): a project's
   // repository read as it stands, any worktree of it, each by its full path,
   // a file by its path from the worktree's top. A call the server refuses,
@@ -819,6 +826,17 @@ abstract interface class Backend {
     String path,
     int line,
     int start,
+  );
+
+  /// The blame of the file at [path] of [worktree] whose text has [hash],
+  /// as its text stands (S199's files.blame), its lines not committed yet
+  /// as such; null for a hash that's no longer its text's. No lines for a
+  /// file outside git.
+  Future<CodeBlame?> filesBlame(
+    ProjectId project,
+    String worktree,
+    String path,
+    String hash,
   );
 
   /// What the language's server says of the name at [start] of line [line]

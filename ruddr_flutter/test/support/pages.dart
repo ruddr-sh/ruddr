@@ -644,6 +644,10 @@ class FakePageWeb implements PageWeb {
 /// The time the windows of the page's tests tell: the decisions page's.
 final _pagesTime = PagesPage.v2Entry.at.add(const Duration(minutes: 4));
 
+/// When the windows of the page's tests start, as their clocks tell it,
+/// a review's among them.
+DateTime get pagesTime => _pagesTime;
+
 /// Starts the app as a desktop drawing on [backend], its pages on [web],
 /// telling the time by the decisions page's, with Design pages open, and
 /// lets its decisions and the page's row come; in a window of [frame] when

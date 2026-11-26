@@ -18,6 +18,7 @@ import '../model/page.dart';
 import '../model/review.dart';
 import '../model/word_changes.dart';
 import '../theme/highlight.dart';
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
@@ -1211,6 +1212,11 @@ class CodeLineCache {
 /// the file named as it stands there ([pathAt]).
 typedef CodeLines = ({String file, int first, int last, CodeSide side});
 
+/// What the cursor's line ends with past its text, as its blame (A153), the
+/// room it takes there whole, in the code's own pixels at the text's
+/// scale, and the room its first words take ([CodeLayout.endCursor]).
+typedef CodeCursorEnd = ({Widget end, double room, double lead});
+
 /// [line]'s number at [side]; none for a line that isn't there.
 int? numberAt(ReviewLine line, CodeSide side) => switch (side) {
   CodeSide.head => line.newLine,
@@ -1402,6 +1408,7 @@ class ReviewCode extends StatefulWidget {
     this.symbolsOf,
     this.onScope,
     this.onCursor,
+    this.cursorEndOf,
   });
 
   /// The rows, where they stand.
@@ -1433,6 +1440,13 @@ class ReviewCode extends StatefulWidget {
 
   /// A click put the cursor in the code.
   final VoidCallback? onCursor;
+
+  /// What the cursor's line, [row], ends with past its text while the code
+  /// has the focus, as its blame (A153; round 4's *Blame on the cursor's
+  /// line*), and its room, its text at [scaler]; none for none. Unwrapped,
+  /// the lines scroll sideways as far as it reaches; wrapped, its line takes
+  /// a row more where its last row doesn't hold its first words.
+  final CodeCursorEnd? Function(CodeLine row, TextScaler scaler)? cursorEndOf;
 
   /// Whether its long lines wrap at its width; else each line is one row,
   /// and the code scrolls sideways (review-speed/p4 n3).
@@ -1511,7 +1525,11 @@ class ReviewCode extends StatefulWidget {
   State<ReviewCode> createState() => _ReviewCodeState();
 }
 
-class _ReviewCodeState extends State<ReviewCode> {
+class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
+  /// The clock of the cursor's end's row more, growing open and folding
+  /// away ([_endCursor]).
+  late final CodeClock _clock;
+
   /// Where a drag down the gutter started and where it is, by the rows'
   /// indexes, while it goes.
   int? _from;
@@ -1547,6 +1565,7 @@ class _ReviewCodeState extends State<ReviewCode> {
   @override
   void initState() {
     super.initState();
+    _clock = CodeClock(this);
     widget.scroll.addListener(_scrolled);
     _sideways.addListener(_scrolled);
     widget.layout.addListener(_laid);
@@ -1608,6 +1627,7 @@ class _ReviewCodeState extends State<ReviewCode> {
     HardwareKeyboard.instance.removeHandler(_keyed);
     _sideways.dispose();
     _list.dispose();
+    _clock.dispose();
     super.dispose();
   }
 
@@ -2302,7 +2322,11 @@ class _ReviewCodeState extends State<ReviewCode> {
       lightOf: widget.lightOf,
       diffOf: widget.diffOf,
     );
-    final ends = endsOf(row, onDiff: widget.onDiff);
+    final ends = [
+      ...endsOf(row, onDiff: widget.onDiff),
+      if (marks.cursorLine)
+        ?widget.cursorEndOf?.call(row, MediaQuery.textScalerOf(context))?.end,
+    ];
     Widget drawn(TextSpan span) => CodeRealSize(
       child: ReviewLineRow(
         row: row,
@@ -2370,6 +2394,8 @@ class _ReviewCodeState extends State<ReviewCode> {
             null => null,
           },
           _bracketsOn(row),
+          // The cursor's line's end, its blame, built again each time.
+          _endsWithCursor(row) ? Object() : null,
         );
       case CodePeek() || CodeThread():
         return Object();
@@ -2377,6 +2403,39 @@ class _ReviewCodeState extends State<ReviewCode> {
         return (row, palette, widget.language);
     }
   }
+
+  /// What the cursor's line ends with takes past its text, as the layout
+  /// stands its rows and their sideways scroll for it
+  /// ([CodeLayout.endCursor]); none while it ends with none. A row more it
+  /// takes grows open, and the one of the line it left folds away, on the
+  /// code's clock, as long as motion.md's medium.
+  void _endCursor() {
+    final row = _cursorNow?.row;
+    final end = row == null || !_endsWithCursor(row)
+        ? null
+        : widget.cursorEndOf?.call(row, MediaQuery.textScalerOf(context));
+    final on = row == null || end == null ? null : row.id;
+    final time = Motion.of(context).medium;
+    widget.layout.endCursor(
+      on == null || end == null
+          ? null
+          : (id: on, room: end.room, lead: end.lead),
+      move: (id, {required opens}) => _clock.move(
+        ('cursor end', id),
+        from: opens ? 0 : 1,
+        to: opens ? 1 : 0,
+        duration: time,
+      ),
+    );
+  }
+
+  /// Whether [row] is the cursor's line, ending with what
+  /// [ReviewCode.cursorEndOf] gives while the code has the focus.
+  bool _endsWithCursor(CodeRow row) =>
+      widget.cursorEndOf != null &&
+      row is CodeLine &&
+      (widget.focus?.hasFocus ?? false) &&
+      _cursorNow?.index == widget.layout.indexOf(row.id);
 
   /// [row] as built last, while what it's drawn from stands; else built
   /// again.
@@ -2465,6 +2524,7 @@ class _ReviewCodeState extends State<ReviewCode> {
                 child: LayoutBuilder(
                   builder: (context, room) {
                     _wrapAt(room.maxWidth);
+                    _endCursor();
                     _paneHeight = room.maxHeight;
                     final list = CustomScrollView(
                       controller: widget.scroll,
@@ -2505,9 +2565,10 @@ class _ReviewCodeState extends State<ReviewCode> {
                       ],
                     );
                     // Its lines unwrapped, it scrolls sideways as far as its
-                    // widest; wrapped, not at all. The list stands in the
-                    // same place either way, so that its scroll stays as
-                    // its wrap changes.
+                    // widest, the cursor's line with its blame among them;
+                    // wrapped, not at all. The list stands in the same
+                    // place either way, so that its scroll stays as its
+                    // wrap changes.
                     return CodeSideways(
                       controller: _sideways,
                       width: widget.wraps

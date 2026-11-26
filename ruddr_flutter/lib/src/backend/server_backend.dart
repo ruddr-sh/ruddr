@@ -2073,6 +2073,13 @@ final class ServerBackend implements Backend {
       codePlaceOf(place),
   ];
 
+  @override
+  Future<CodeBlame?> reviewBlame(PageId page, String path) async =>
+      switch (await _api.reviewBlame(page.value, path)) {
+        final blame? => codeBlameOf(blame),
+        null => null,
+      };
+
   /// The key this device gives its read-aheads, its own while it runs.
   late final _aheadKey =
       'app-${DateTime.now().microsecondsSinceEpoch}-${identityHashCode(this)}';
@@ -2306,6 +2313,20 @@ final class ServerBackend implements Backend {
       ))
         codePlaceOf(place),
     ],
+  );
+
+  @override
+  Future<CodeBlame?> filesBlame(
+    ProjectId project,
+    String worktree,
+    String path,
+    String hash,
+  ) => _files(
+    () async =>
+        switch (await _api.filesBlame(project.value, worktree, path, hash)) {
+          final blame? => codeBlameOf(blame),
+          null => null,
+        },
   );
 
   @override

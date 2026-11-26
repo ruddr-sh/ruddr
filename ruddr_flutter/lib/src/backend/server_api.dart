@@ -467,6 +467,17 @@ abstract interface class ServerApi {
     String? ahead,
   });
 
+  /// `reviews.blame(pageId, path)` (S199).
+  Future<wire.ReviewBlame?> reviewBlame(int pageId, String path);
+
+  /// `files.blame(projectId, worktree, path, hash)` (S199).
+  Future<wire.ReviewBlame?> filesBlame(
+    int projectId,
+    String worktree,
+    String path,
+    String hash,
+  );
+
   /// `files.worktrees(projectId)` (S132).
   Future<List<wire.FilesWorktree>> filesWorktrees(int projectId);
 
@@ -1283,6 +1294,18 @@ class ClientApi implements ServerApi {
     int start, {
     String? ahead,
   }) => client.reviews.places(pageId, path, side, line, start, ahead: ahead);
+
+  @override
+  Future<wire.ReviewBlame?> reviewBlame(int pageId, String path) =>
+      client.reviews.blame(pageId, path);
+
+  @override
+  Future<wire.ReviewBlame?> filesBlame(
+    int projectId,
+    String worktree,
+    String path,
+    String hash,
+  ) => client.files.blame(projectId, worktree, path, hash);
 
   @override
   Future<List<wire.ReviewPlace>> reviewUsages(

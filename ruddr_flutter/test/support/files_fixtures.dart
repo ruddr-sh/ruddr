@@ -213,6 +213,7 @@ abstract final class CodeFiles {
     Map<(CodeUses, FilesPosition), List<CodeUse>> uses = const {},
     Map<(String, String), List<CodeSymbol>> symbols = const {},
     Map<FilesPosition, List<CodePlace>> places = const {},
+    Map<(String, String), CodeBlame> blames = const {},
   }) {
     return FakeBackend(
       chats: chats,
@@ -225,6 +226,7 @@ abstract final class CodeFiles {
       filesUses: uses,
       filesSymbols: symbols,
       filesPlaces: places,
+      filesBlames: blames,
       chatThreads: {
         for (final thread in notes) thread.chat: [thread],
       },

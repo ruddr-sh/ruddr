@@ -901,6 +901,61 @@ void main() {
     });
   });
 
+  test(
+    "Given the server blaming the picker at its head c2c2c2c2, its first and third lines A152's land, its second not committed yet, "
+    "when the app asks for the picker's blame, "
+    "then it has each line's commit, the one a unit landed naming its unit, member and round.",
+    () async {
+      final api = FakeApi();
+      api.reviewBlames[(reviewPage, picker)] = wire.ReviewBlame(
+        path: picker,
+        head: 'c2c2c2c2',
+        commits: [
+          wire.ReviewBlameCommit(
+            sha: 'c2c2c2c2',
+            author: 'Robin Vale',
+            at: DateTime.utc(2026, 11, 6, 12, 31),
+            subject: 'feat: The picker keeps its scopes',
+            landed: [
+              wire.ReviewLanded(
+                unit: 'A152',
+                member: 'app-implementer',
+                round: 3,
+              ),
+            ],
+          ),
+          wire.ReviewBlameCommit(sha: '00000000', uncommitted: true),
+        ],
+        lines: [0, 1, 0],
+      );
+
+      final blame = await backendOver(
+        api,
+      ).reviewBlame(const PageId(reviewPage), picker);
+
+      expect(
+        blame,
+        CodeBlame(
+          path: picker,
+          head: 'c2c2c2c2',
+          commits: [
+            CodeBlameCommit(
+              sha: 'c2c2c2c2',
+              author: 'Robin Vale',
+              at: DateTime.utc(2026, 11, 6, 12, 31),
+              subject: 'feat: The picker keeps its scopes',
+              landed: const [
+                (unit: 'A152', member: 'app-implementer', round: 3),
+              ],
+            ),
+            const CodeBlameCommit(sha: '00000000', uncommitted: true),
+          ],
+          lines: const [0, 1, 0],
+        ),
+      );
+    },
+  );
+
   group(
     'Given a shown picker awaiting its initial code response, read before its base was exported,',
     () {

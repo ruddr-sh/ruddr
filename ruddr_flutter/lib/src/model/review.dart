@@ -6,6 +6,7 @@ import 'highlight.dart';
 import 'page.dart';
 import 'state.dart' show UnitStatus;
 
+export 'code_blame.dart';
 export 'code_symbols.dart';
 
 // A review as the app draws it (S115; review.md, *Round 2: Ruddr's own* and

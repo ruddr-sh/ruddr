@@ -419,4 +419,22 @@ void main() {
       });
     },
   );
+
+  test(
+    'Given commits written 2 hours, 29 days and 30 days before the clock at 14:31 on 6 November, '
+    'when their blames say when, '
+    'then they say 2 h ago, 29 days ago, then the date.',
+    () {
+      final now = DateTime(2026, 11, 6, 14, 31);
+
+      expect(
+        [
+          blameLabel(DateTime(2026, 11, 6, 12, 31), now),
+          blameLabel(DateTime(2026, 10, 8, 9), now),
+          blameLabel(DateTime(2026, 10, 7, 9), now),
+        ],
+        ['2 h ago', '29 days ago', 'Oct 7'],
+      );
+    },
+  );
 }
