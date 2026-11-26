@@ -9,7 +9,9 @@ Usage:
       `review-picker` or `pr-rocket-sled-7`; opening it again brings it
       back. The owner's notes on its lines come as a page's notes do, on
       lines at a commit:
-      `review-picker page note n3 on lib/picker.dart:58-60 at 74271bd · “…”`.
+      `review-picker page note n3 on lib/picker.dart:58-60 at 74271bd · “…”`,
+      and one on the review itself, for what belongs to no line, before
+      them: `review-picker page note n4 on the review · “…”`.
       Answer them with `note reply review-picker/n3`; a review has no
       versions to publish. Each commit that lands on its branch comes into
       your chat as a line of its own.

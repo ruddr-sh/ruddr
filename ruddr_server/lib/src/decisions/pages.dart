@@ -1022,7 +1022,10 @@ final class PageService {
   /// the commit [address] names, the review's head when null, as
   /// `lib/src/sync_streams.dart:58-60`; [version] and [element] count for
   /// nothing, the entry keeping the commit in full and those lines' text
-  /// as the server read them there ([ReviewService._linesOf]).
+  /// as the server read them there ([ReviewService._linesOf]). Or it's on
+  /// the review itself (S206), for what belongs to no line: [path] is
+  /// [reviewItselfPath], which its entry keeps, with no lines, commit or
+  /// element.
   ///
   /// Throws [AgentException]: `notFound` for no such page or version;
   /// `invalid` for blank [text] with no image, an image refused, a blank
@@ -1048,15 +1051,17 @@ final class PageService {
     return _decisions._write(() async {
       final row = _undropped(await _pageById(pageId));
       if (row.kind == PageKind.review) {
-        final lines = await _decisions.reviews._linesOf(
-          row,
-          path: path,
-          address: address,
-        );
+        final on = path.trim() == reviewItselfPath
+            ? const {'path': reviewItselfPath}
+            : await _decisions.reviews._linesOf(
+                row,
+                path: path,
+                address: address,
+              );
         return _addWithImages(row, images, {
           'kind': 'note',
           'id': 'n${_nextNumber(await _threadOf(row))}',
-          ...lines,
+          ...on,
           'text': words,
         });
       }
@@ -1679,28 +1684,29 @@ final class PageService {
   /// its place in the order the server took them since it started
   /// ([DecisionService._takenOrder], 0 for one from before), its line, as
   /// a watch prints it before its images, and their paths (S84), in its
-  /// thread's order; and by page, the latest of them.
-  Future<
-    ({
-      List<({DateTime at, int taken, String line, List<String> paths})> lines,
-      Map<int, int> upTo,
-    })
-  >
-  _owedTo(int chatId) async {
-    final lines =
-        <({DateTime at, int taken, String line, List<String> paths})>[];
+  /// thread's order, a review's notes on itself first ([_itselfFirst]);
+  /// and by page, the latest of them.
+  Future<({List<_OwedLine> lines, Map<int, int> upTo})> _owedTo(
+    int chatId,
+  ) async {
+    final lines = <_OwedLine>[];
     final upTo = <int, int>{};
     for (final row in _rows.values.toList()) {
       if (row.chatId != chatId) continue;
       var last = row.watchedUpTo;
       final thread = await _threadOf(row);
       final gone = _deletedIn(thread);
+      final owed = <_OwedLine>[];
+      final itself = <int>{};
       for (final entry in thread) {
         if (entry['kind'] != 'note' && entry['kind'] != 'write') continue;
         final number = _numberOf(entry['id']);
         if (number <= row.watchedUpTo) continue;
         if (_waits(row, number) || gone.contains(entry['id'])) continue;
-        lines.add((
+        if (row.kind == PageKind.review && _onItself(entry)) {
+          itself.add(owed.length);
+        }
+        owed.add((
           at: DateTime.parse(entry['at'] as String),
           taken: _decisions._takenOrder['page:${row.id}:${entry['id']}'] ?? 0,
           line: _watchedLineOf(row, entry),
@@ -1708,10 +1714,38 @@ final class PageService {
         ));
         if (number > last) last = number;
       }
+      lines.addAll(_itselfFirst(owed, itself));
       if (last > row.watchedUpTo) upTo[row.id!] = last;
     }
     return (lines: lines, upTo: upTo);
   }
+
+  /// [owed], the lines a review's agent is owed, in its thread's order,
+  /// with those of its notes on the review itself, at [itself]'s places,
+  /// first (S206: its agent reads what's on the review before what's on
+  /// its lines): at the time of the first of them all, and before it, so
+  /// that they keep their place among its other pages' lines and its
+  /// decisions', the order by time.
+  static List<_OwedLine> _itselfFirst(List<_OwedLine> owed, Set<int> itself) {
+    if (itself.isEmpty) return owed;
+    final (:at, :taken, line: _, paths: _) = owed.first;
+    return [
+      for (final index in itself)
+        (
+          at: at,
+          taken: taken,
+          line: owed[index].line,
+          paths: owed[index].paths,
+        ),
+      for (final (index, line) in owed.indexed)
+        if (!itself.contains(index)) line,
+    ];
+  }
+
+  /// Whether [entry], of a review's thread, is a note on the review itself
+  /// (S206; [reviewItselfPath]), on no lines.
+  static bool _onItself(Map<String, Object?> entry) =>
+      entry['kind'] == 'note' && entry['path'] == reviewItselfPath;
 
   /// Keeps in each row [upTo] names the latest of your notes and writes
   /// its agent was given, by its id.
@@ -1731,7 +1765,9 @@ final class PageService {
   /// latest; or `decisions page note n5 in n3 · “…”`. One of images alone
   /// has no words (S84). A review's note (S115) names its file and lines
   /// and its commit, `review-picker page note n3 on lib/picker.dart:58-60
-  /// at 74271bd · “…”`, then those lines' text there, a line each.
+  /// at 74271bd · “…”`, then those lines' text there, a line each; one on
+  /// the review itself (S206), the review, `review-picker page note n4 on
+  /// the review · “…”`.
   static String _watchedLineOf(Page row, Map<String, Object?> entry) {
     final said = switch (entry['text']) {
       final String text when text.isNotEmpty => ' · “$text”',
@@ -1739,6 +1775,9 @@ final class PageService {
     };
     if (entry['kind'] == 'write') {
       return '${row.topic} page note ${entry['id']} in ${entry['note']}$said';
+    }
+    if (row.kind == PageKind.review && _onItself(entry)) {
+      return '${row.topic} page note ${entry['id']} on the review$said';
     }
     if (row.kind == PageKind.review) {
       return '${row.topic} page note ${entry['id']} on ${entry['path']} at '
@@ -2326,3 +2365,8 @@ final class PageService {
 
 /// What a file a version keeps is, whose own loads it keeps too.
 enum _LoadsIn { html, css }
+
+/// A line a chat's agent is owed of a page's note or write, as
+/// [PageService._owedTo] gives it: its time, its place in the order the
+/// server took it, its line as a watch prints it, and its images' paths.
+typedef _OwedLine = ({DateTime at, int taken, String line, List<String> paths});

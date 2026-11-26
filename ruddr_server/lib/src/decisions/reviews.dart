@@ -5554,15 +5554,30 @@ final class ReviewService {
   }
 
   /// Whether a note of review [pageId]'s holds its agent's answer you
-  /// haven't read (S130), its lines in the review now or not: its row in
-  /// Code's Work waits on you while one does.
+  /// haven't read (S130), its lines in the review now or not, or one on
+  /// the review itself (S206): its row in Code's Work waits on you while
+  /// one does.
   Future<bool> _answerUnread(int pageId) async {
     final page = _pages._rows[pageId]!;
     final thread = await _pages._threadOf(page);
     final unread = PageService._unreadIn(thread, page).toSet();
-    return _notesIn(thread).any(
-      (note) => unread.contains(note.id) && _agentSaidLast(thread, note.id),
-    );
+    return [
+      for (final note in _notesIn(thread)) note.id,
+      ..._notesOnItselfIn(thread),
+    ].any((note) => unread.contains(note) && _agentSaidLast(thread, note));
+  }
+
+  /// The ids of the notes on the review itself of a review's [thread]
+  /// (S206), on no lines, those you deleted aside, in its order.
+  static List<String> _notesOnItselfIn(List<Map<String, Object?>> thread) {
+    final gone = PageService._deletedIn(thread);
+    return [
+      for (final entry in thread)
+        if (entry case {
+          'id': final String id,
+        } when PageService._onItself(entry) && !gone.contains(id))
+          id,
+    ];
   }
 
   /// The notes on lines of a review's [thread], those you deleted aside,
