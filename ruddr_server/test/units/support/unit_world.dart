@@ -24,7 +24,17 @@ import 'package:test/test.dart';
 
 import '../../chats/support/chat_world.dart';
 import '../../chats/support/compaction_world.dart'
-    show claudeCompaction, claudePrompt, claudeReply, claudeTurnEnd;
+    show
+        claudeCompaction,
+        claudePrompt,
+        claudeReply,
+        claudeTurnEnd,
+        codexCompaction,
+        codexPrompt,
+        codexReply,
+        codexSessionMeta,
+        codexTokenCount,
+        codexTurnEnd;
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../team/support/team_support.dart';
@@ -32,7 +42,7 @@ import '../../transcripts/support/fixtures.dart' show appendLines, writeLines;
 
 /// The team through Ruddr as `run` wires it (S79): a chat world whose
 /// coordinators start members in the `implementer` and `reviewer` roles,
-/// both on Claude, joining projects; the compactor on its chat list, whose
+/// on Claude unless started on Codex, joining projects; the compactor on its chat list, whose
 /// log names each compaction line's cause; the decisions, which type the
 /// units' lines; the state, whose items show them; and the units, with
 /// their files and the team's settings in a data directory of their own.
@@ -60,10 +70,11 @@ final class UnitWorld {
   /// when given; the decisions run [git] with [gitEnvironment] too, as a
   /// HeldGit's script and its folder (S131), and read a review's code in
   /// [languages] (S162); a land runs [landGit], as a script that holds one
-  /// of its steps (S164).
+  /// of its steps (S164). The roles in [codex] run on Codex (S190).
   static Future<UnitWorld> start(
     TestSessionBuilder sessionBuilder, {
     String? team,
+    Set<String> codex = const {},
     Duration gather = const Duration(milliseconds: 300),
     DateTime Function()? now,
     HeldTimers? timers,
@@ -77,7 +88,10 @@ final class UnitWorld {
     for (final role in ['implementer', 'reviewer']) {
       await File(
         '${roles.path}/$role.md',
-      ).writeAsString('---\nagent: claude\n---\nYou are the $role.\n');
+      ).writeAsString(
+        '---\nagent: ${codex.contains(role) ? 'codex' : 'claude'}\n---\n'
+        'You are the $role.\n',
+      );
     }
     Future<T> withSession<T>(Future<T> Function(Session) action) =>
         action(sessionBuilder.build());
@@ -90,7 +104,7 @@ final class UnitWorld {
         withSession: withSession,
         environment: scratchGit,
       ),
-      compactionCause: log.causeAt,
+      compactionLine: log.lineAt,
     );
     final directory = await Directory.systemTemp.createTemp('data.');
     addTearDown(() => directory.delete(recursive: true));
@@ -211,7 +225,7 @@ final class UnitWorld {
       compactor: compactor,
       state: state,
       gather: _gather,
-      compactWait: const Duration(seconds: 10),
+      freshWait: const Duration(seconds: 10),
       now: _now,
       timer: _timers?.create,
       log: logLines.add,
@@ -549,9 +563,17 @@ final class UnitWorld {
     final at = DateTime.now().toUtc();
     final first = typedInto(teammate).firstOrNull;
     await writeLines(path, [
-      if (first != null) claudePrompt('prompt-0', first, at),
-      claudeReply('reply-0', 'Ready.', at, tokens: 20000),
-      claudeTurnEnd('end-0', at),
+      if (_codex(teammate)) ...[
+        codexSessionMeta('session-${teammate.chatId}', at),
+        if (first != null) codexPrompt('prompt-0', first, at),
+        codexReply('reply-0', 'Ready.', at),
+        codexTokenCount(20000, at),
+        codexTurnEnd(at),
+      ] else ...[
+        if (first != null) claudePrompt('prompt-0', first, at),
+        claudeReply('reply-0', 'Ready.', at, tokens: 20000),
+        claudeTurnEnd('end-0', at),
+      ],
     ]);
     _transcripts[teammate.chatId] = path;
     await chats.labelSession(
@@ -564,15 +586,25 @@ final class UnitWorld {
     );
   }
 
-  /// Ends [teammate]'s turn as Claude does, its transcript marking the
-  /// turn's end after all it was typed, with a context of [tokens]; waits
-  /// for its row to read it, and returns when it ended.
+  /// Whether [teammate]'s agent runs on Codex, as its role says.
+  bool _codex(Teammate teammate) =>
+      chats.agents.agentOf(teammate.chatId)?.kind == AgentKind.codex;
+
+  /// Ends [teammate]'s turn as Claude or Codex does, its transcript marking
+  /// the turn's end after all it was typed, with a context of [tokens];
+  /// waits for its row to read it, and returns when it ended.
   Future<DateTime> endTurn(Teammate teammate, {int tokens = 20000}) async {
     final at = DateTime.now().toUtc();
     final n = ++_turns;
     await appendLines(_transcripts[teammate.chatId]!, [
-      claudeReply('reply-$n', 'Done.', at, tokens: tokens),
-      claudeTurnEnd('end-$n', at),
+      if (_codex(teammate)) ...[
+        codexReply('reply-$n', 'Done.', at),
+        codexTokenCount(tokens, at),
+        codexTurnEnd(at),
+      ] else ...[
+        claudeReply('reply-$n', 'Done.', at, tokens: tokens),
+        claudeTurnEnd('end-$n', at),
+      ],
     ]);
     await until(() {
       final row = chats.list.rowOf(teammate.chatId);
@@ -581,23 +613,28 @@ final class UnitWorld {
     return at;
   }
 
-  /// Writes [teammate]'s compaction line in its transcript, as Claude does
-  /// once a `/compact` went in, from [before] to [after] tokens, and waits
-  /// for its row to read it.
+  /// Writes [teammate]'s compaction line in its transcript, as Claude or
+  /// Codex does once a `/compact` went in, from [before] to [after] tokens,
+  /// and waits for its row to read it.
   Future<void> compactionLine(
     Teammate teammate, {
     required int before,
     required int after,
   }) async {
     final n = ++_turns;
+    final at = DateTime.now().toUtc();
     await appendLines(_transcripts[teammate.chatId]!, [
-      claudeCompaction(
-        'compaction-$n',
-        DateTime.now().toUtc(),
-        trigger: 'manual',
-        before: before,
-        after: after,
-      ),
+      if (_codex(teammate)) ...[
+        codexCompaction('compaction-$n', at),
+        codexTokenCount(after, at),
+      ] else
+        claudeCompaction(
+          'compaction-$n',
+          at,
+          trigger: 'manual',
+          before: before,
+          after: after,
+        ),
     ]);
     await until(
       () => chats.list.rowOf(teammate.chatId)?.contextTokens == after,

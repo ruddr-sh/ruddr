@@ -111,7 +111,7 @@ abstract final class _Reports {
       CompactionLate() => _one(
         _armed(record.compactions, (it) => it.deadline, move),
         'its compaction ended',
-        (it, _) => _Handle.skipped(it),
+        (it, _) => _Handle.notSeen(it),
       ),
       InterruptionKept(:final failure, :final interruption, :final lifts) =>
         _one(
@@ -177,15 +177,16 @@ abstract final class _Reports {
       return const _NotFound('not its terminal now');
     }
     return switch (move) {
-      Reported(:final status, :final asks) => _reported(
+      Reported(:final status, :final asks, :final shells) => _reported(
         record,
         t,
         status,
         asks,
+        shells: shells,
       ),
-      Typed(ask: null) => _Own(
+      Typed(ask: null, :final at) => _Own(
         const [],
-        (o) => _Handle.typedElsewhere(t.address, o),
+        (o) => _Handle.typedElsewhere(t.address, o, at: at),
       ),
       Typed(:final ask?) => _maybe(_ask(record, t, ask), _Handle.typed),
       LaneAnswered(:final ask?) => _maybe(
@@ -204,7 +205,7 @@ abstract final class _Reports {
                   it.phase == CompactionPhase.asked,
             )
             .firstOrNull,
-        (it, _) => it.copyWith(typedAt: at, handed: true),
+        (it, _) => it.copyWith(typedAt: at, handed: true, reportsAt: t.reports),
       ),
       Queued(:final queued) => _Own([t], (_) => [_Handle.queued(t, queued)]),
       TurnEnded(:final at, :final read) => _turnsEnded(
@@ -244,21 +245,31 @@ abstract final class _Reports {
   }
 
   /// hc's word: its terminal's, and whose work hc's working is. A turn a
-  /// typing began on it, or a `/compact` typed into it, has it; else it
+  /// typing began on it, or a `/compact` that went to hc, has it; else it
   /// begins a turn of its own.
   static _Found _reported(
     AgentRecord record,
     TerminalRec t,
     AgentState status,
-    bool asks,
-  ) {
+    bool asks, {
+    bool shells = false,
+  }) {
     final belongs =
         record.liveTurns.any((it) => it.typed) ||
-        record.compactions.any((it) => it.open && it.terminal == t.address);
+        record.compactions.any(
+          (it) => it.open && it.wentIn && it.terminal == t.address,
+        );
     return _Own(
       [t],
       (o) => [
-        _Handle.reported(t, status, asks: asks, belongs: belongs, opens: o),
+        _Handle.reported(
+          t,
+          status,
+          asks: asks,
+          shells: shells,
+          belongs: belongs,
+          opens: o,
+        ),
       ],
     );
   }
@@ -596,31 +607,44 @@ abstract final class _Handle {
     required bool asks,
     required bool belongs,
     required _Opens opens,
+    bool shells = false,
   }) {
-    if (status == AgentState.unknown) return t.copyWith(asks: asks);
+    if (status == AgentState.unknown) {
+      return t.copyWith(asks: asks, shells: shells);
+    }
     final reports = t.reports + 1;
     final ready = status == AgentState.idle || status == AgentState.done;
+    // At rest, its turn's background shells running (compaction-path/p1
+    // A): no work of its own, and a rest after a `/compact`'s work proves
+    // it, as a ready does.
+    final rests = status == AgentState.working && shells;
+    final working = status == AgentState.working && !shells;
     final reported = t.copyWith(
       status: status,
       asks: asks,
+      shells: shells,
       reports: reports,
       readies: ready ? t.readies + 1 : null,
-      lastReady: ready ? reports : null,
-      lastWorking: status == AgentState.working ? reports : null,
+      lastReady: ready || rests ? reports : null,
+      lastWorking: working ? reports : null,
       errorSeq: status == AgentState.error ? (t.errorSeq ?? opens.id()) : null,
       firstStatus: true,
     );
-    if (status == AgentState.working &&
-        t.status != AgentState.working &&
-        !belongs) {
+    final wasWorking = t.status == AgentState.working && !t.shells;
+    if (working && !wasWorking && !belongs) {
       opens.open(TurnRec(opens.id(), terminal: t.address, typed: false));
     }
     return reported;
   }
 
-  /// A typing that came another way: a turn begins on [terminal].
-  static List<AgentRec> typedElsewhere(String terminal, _Opens opens) {
-    opens.open(TurnRec(opens.id(), terminal: terminal));
+  /// A typing that came another way: a turn begins on [terminal], at [at]
+  /// when its transcript tells it.
+  static List<AgentRec> typedElsewhere(
+    String terminal,
+    _Opens opens, {
+    DateTime? at,
+  }) {
+    opens.open(TurnRec(opens.id(), terminal: terminal, at: at));
     return const [];
   }
 
@@ -672,35 +696,38 @@ abstract final class _Handle {
     return failed;
   }
 
-  /// Its `/compact` didn't go in: yours, its coordinator's and its role's
-  /// wait to go in again, past [waitsAfter] readies, as before (S165);
-  /// the idle rule's and a pause's end. A coordinator's wait for evidence
-  /// starts again once it's handed again.
-  static CompactionRec compactBack(CompactionRec it, int waitsAfter) =>
-      switch (it.cause) {
-        CompactionFor.you ||
-        CompactionFor.member ||
-        CompactionFor.role => CompactionRec(
-          it.id,
-          attempt: it.attempt,
-          cause: it.cause,
-          terminal: it.terminal,
-          deadline: it.cause == CompactionFor.member && it.handed
-              ? null
-              : it.deadline,
-          owedAt: it.owedAt,
-          foci: it.foci,
-          waitsAfter: waitsAfter,
-          kept: it.kept,
-        ),
-        CompactionFor.idle || CompactionFor.pause => it.copyWith(
-          phase: CompactionPhase.refused,
-          deadline: null,
-        ),
-      };
+  /// Its `/compact` didn't go in: owed again, to go in past [waitsAfter]
+  /// readies, as before (S165), its limit counted again once it's handed
+  /// again, the idle rule's within its stretch. A pause's own ask goes, its
+  /// pause going on without it; one with no other ask ends.
+  static CompactionRec compactBack(CompactionRec it, int waitsAfter) {
+    final asks = [
+      for (final ask in it.asks)
+        if (ask.cause != CompactionFor.pause) ask,
+    ];
+    if (asks.isEmpty) {
+      return it.copyWith(phase: CompactionPhase.refused, deadline: null);
+    }
+    return CompactionRec(
+      it.id,
+      attempt: it.attempt,
+      asks: asks,
+      terminal: it.terminal,
+      // A role's skip waits as it did; a limit counts again from its next
+      // handoff.
+      deadline: it.handed ? null : it.deadline,
+      owedAt: it.owedAt,
+      waitsAfter: waitsAfter,
+      back: it.back,
+    );
+  }
 
   static CompactionRec compacted(CompactionRec it) =>
       it.copyWith(phase: CompactionPhase.compacted, deadline: null);
+
+  /// No proof within its limit: it wasn't seen (compaction-path/p2 A).
+  static CompactionRec notSeen(CompactionRec it) =>
+      it.copyWith(phase: CompactionPhase.notSeen, deadline: null);
 
   /// Tasks by id: a replayed start or end counts nothing.
   static TerminalRec taskStarted(TerminalRec t, String task) =>

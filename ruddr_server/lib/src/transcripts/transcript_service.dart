@@ -76,7 +76,7 @@ final class TranscriptService {
     required this.addressOf,
     this.senderChat,
     this.teamTarget,
-    this.compactionCause,
+    this.compactionLine,
     this.recordedLines,
     this.images,
     ChatLinkReader? links,
@@ -111,10 +111,11 @@ final class TranscriptService {
   /// a send names as its member's chat (§20). None without it.
   final int? Function(int chatId, ChatItemKind kind, int printed)? teamTarget;
 
-  /// Why chat `chatId`'s compaction at `at` ran, as the server recorded the
-  /// `/compact` it sent (CompactionLog.causeAt), or null: else a line is
-  /// the full window's when Claude's own, or yours (§22).
-  final CompactionCause? Function(int chatId, DateTime at)? compactionCause;
+  /// The compaction chat `chatId`'s compaction line at `at` is the line of,
+  /// as the records' history keeps the `/compact`s they typed
+  /// (CompactionLog.lineAt), or null: else a line is the full window's when
+  /// Claude's own, or yours (§22).
+  final Compaction? Function(int chatId, DateTime at)? compactionLine;
 
   /// The lines chat `chatId`'s pages take from the server's own records,
   /// not its transcripts, in any order: its pauses and resumes (§21), its
@@ -1733,7 +1734,7 @@ final class TranscriptService {
     TranscriptAdapter adapter = _WithCompactions(
       withImages ?? read,
       chat.id!,
-      compactionCause,
+      compactionLine,
       live: resends != null,
       codex: chat.agentKind == AgentKind.codex,
     );
@@ -2786,22 +2787,23 @@ final class _TeamLinesAwaiting {
 
 /// [inner], with each compaction line's cause (§22): the full window for
 /// Claude's own (`trigger: auto`), since the server's `/compact` always
-/// reads `manual`; else the recorded `/compact` the server sent before it;
-/// else yours for Claude's, and the full window for Codex's, its own, as it
-/// marks no trigger. A Codex line, which tells no before, takes the newest
-/// context read before it.
+/// reads `manual`; else the compaction a record typed before it, its first
+/// ask's cause, with its unit and its focus (compaction.md, Each
+/// compactor); else yours for Claude's, and the full window for Codex's,
+/// its own, as it marks no trigger. A Codex line, which tells no before,
+/// takes the newest context read before it.
 final class _WithCompactions implements TranscriptAdapter {
   _WithCompactions(
     this.inner,
     this.chatId,
-    this.causeOf, {
+    this.lineOf, {
     required this.live,
     required this.codex,
   });
 
   final TranscriptAdapter inner;
   final int chatId;
-  final CompactionCause? Function(int chatId, DateTime at)? causeOf;
+  final Compaction? Function(int chatId, DateTime at)? lineOf;
 
   /// Whether a tail reads it, on and on; a page reads window by window,
   /// each from its start, newest first.
@@ -2827,12 +2829,17 @@ final class _WithCompactions implements TranscriptAdapter {
         _latest = reading.tokens;
       case ItemEntry(:final item, :final transient, :final context):
         if (item.kind == ChatItemKind.compaction) {
+          final typed = item.text == 'auto'
+              ? null
+              : lineOf?.call(chatId, item.at);
           final cause = item.text == 'auto'
               ? CompactionCause.fullWindow
-              : causeOf?.call(chatId, item.at) ??
+              : typed?.cause ??
                     (codex ? CompactionCause.fullWindow : CompactionCause.you);
           final drawn = item.copyWith(
             compactionCause: cause,
+            compactionUnit: typed?.unit,
+            compactionFocus: typed?.focus,
             contextBefore: item.contextBefore ?? _latest,
           );
           _latest = item.contextAfter;

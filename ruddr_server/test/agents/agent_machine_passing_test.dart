@@ -701,45 +701,43 @@ void main() {
 
     test(
       'when you compact it now, '
-      'then it refuses with its reason and keeps the record.',
+      'then its ask is kept, owed through the pause (compaction-path/p4 A).',
       () {
-        final before = run.record.toFullJson();
-
-        final asked = run.ask(const CompactNow());
+        run.ask(const CompactNow());
 
         expect(
-          asked,
-          isA<Refused>()
-              .having((it) => it.kind, 'kind', Refusal.refused)
-              .having(
-                (it) => it.reason,
-                'reason',
-                'it pauses: its pause compacts it as it needs',
-              ),
+          [
+            for (final it in run.record.compactions)
+              [it.phase, it.back, for (final ask in it.asks) ask.cause],
+          ],
+          [
+            [CompactionPhase.owed, true, CompactionFor.you],
+          ],
         );
-        expect(run.record.toFullJson(), before);
       },
     );
 
+    // The turn it works on began after the stretch the idle rule was timed
+    // from: the stretch ended (compaction.md, Each compactor).
     test(
       'when the idle rule asks to compact it, '
-      'then it refuses with its reason and keeps the record.',
+      'then it refuses, its stretch ended, and keeps the record.',
       () {
         final before = run.record.toFullJson();
 
         final asked = run.ask(const IdleCompact());
 
         expect(
-          asked,
-          isA<Refused>()
-              .having((it) => it.kind, 'kind', Refusal.refused)
-              .having(
-                (it) => it.reason,
-                'reason',
-                'it pauses: its pause compacts it as it needs',
-              ),
+          [asked, run.record.toFullJson()],
+          [
+            isA<Refused>().having(
+              (it) => it.reason,
+              'reason',
+              'its idle stretch ended: a turn started',
+            ),
+            before,
+          ],
         );
-        expect(run.record.toFullJson(), before);
       },
     );
 
@@ -1188,7 +1186,11 @@ void main() {
           asked,
           isA<Refused>()
               .having((it) => it.kind, 'kind', Refusal.refused)
-              .having((it) => it.reason, 'reason', 'not at rest'),
+              .having(
+                (it) => it.reason,
+                'reason',
+                'no agent running at rest or at work to compact',
+              ),
         );
         expect(run.record.toFullJson(), before);
       },
@@ -1872,7 +1874,7 @@ void main() {
           expect(
             [run.record.stand, run.effects.last],
             [
-              Compacting(CompactCause.role, typedAt: run.now),
+              Compacting(CompactCause.role, typedAt: run.now, holds: true),
               TypeIn('t2', Typing.compact, ask: run.lastAsk),
             ],
           );

@@ -232,6 +232,9 @@ final class Compaction extends ThreadItem {
     required super.id,
     required super.at,
     this.cause,
+    this.unit,
+    this.focus,
+    this.seen = true,
     this.before,
     this.after,
   });
@@ -239,13 +242,24 @@ final class Compaction extends ThreadItem {
   /// Why it ran, when the server can tell (SPEC §22).
   final CompactionCause? cause;
 
+  /// The unit it compacted for, as `S163`, a unit's (compaction.md, Each
+  /// compactor).
+  final String? unit;
+
+  /// Its coordinator's focus, when it asked with one.
+  final String? focus;
+
+  /// False for one that wasn't seen within its limit: the server's own
+  /// line, with no figures (compaction-path/p2 A).
+  final bool seen;
+
   /// The agent's context before it and after it, in tokens, when the
   /// transcript tells: Codex's gives no after.
   final int? before;
   final int? after;
 }
 
-/// Why a compaction ran (SPEC §22).
+/// Why a compaction ran (SPEC §22; compaction.md, Each compactor).
 enum CompactionCause {
   /// The idle rule: over 150k and idle 50 min.
   idle,
@@ -256,11 +270,20 @@ enum CompactionCause {
   /// Pause, which compacts what it pauses.
   pause,
 
-  /// An agent's ask, `ruddr agent compact`: its own, or its coordinator's.
+  /// Its coordinator's ask, `ruddr agent compact`.
   agent,
 
   /// The agent's own, as the context filled its window.
   fullWindow,
+
+  /// A unit, before it's handed to its member.
+  unit,
+
+  /// A pick, before its commands.
+  pick,
+
+  /// A Codex role, as a resumed session takes it.
+  role,
 }
 
 /// Where an agent paused, or resumed (SPEC §21), from the server's records:

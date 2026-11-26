@@ -1283,21 +1283,42 @@ void main() {
       },
     );
 
+    // The turn it works on began after the stretch the idle rule was timed
+    // from: the stretch ended (compaction.md, Each compactor).
     test(
       'when the idle rule asks to compact it, '
-      'then it refuses with its reason and keeps the record.',
+      'then it refuses, its stretch ended, and nothing is typed.',
       () {
-        final before = run.record.toFullJson();
-
         final asked = run.ask(const IdleCompact());
 
         expect(
-          asked,
-          isA<Refused>()
-              .having((it) => it.kind, 'kind', Refusal.refused)
-              .having((it) => it.reason, 'reason', 'not at rest'),
+          [
+            asked,
+            run.record.compactions,
+            run.effects.whereType<TypeIn>().where(
+              (it) => it.what == Typing.compact,
+            ),
+          ],
+          [isA<Refused>(), isEmpty, isEmpty],
         );
-        expect(run.record.toFullJson(), before);
+      },
+    );
+
+    test(
+      'when its turn ends, hc still saying it works, and the idle rule then asks to compact it, '
+      'then its ask is owed till its rest, nothing typed (compaction.md, Each compactor).',
+      () {
+        run.askAll([const TurnEnded('t1'), const IdleCompact()]);
+
+        expect(
+          [
+            for (final it in run.record.compactions) (it.phase, it.terminal),
+            run.effects.whereType<TypeIn>().where(
+              (it) => it.what == Typing.compact,
+            ),
+          ],
+          [(CompactionPhase.owed, 't1'), isEmpty],
+        );
       },
     );
 
@@ -1937,31 +1958,39 @@ void main() {
         expect(run.phase, AgentPhase.resting);
       });
 
-      // Its own evidence alone ends it (S175, the coordinator's ruling).
+      // Any proof ends it, as every compaction's (compaction.md, One path):
+      // S175's rule of its own evidence alone went.
       test(
         'when it works on it and hc says idle, '
-        'then it is still Compacting, for want of its own evidence.',
+        'then it is Resting, its compaction done.',
         () {
           run.askAll([
             const Reported('t1', AgentState.working),
             const Reported('t1', AgentState.idle),
           ]);
 
-          expect(run.phase, AgentPhase.compacting);
+          expect(
+            [run.phase, run.record.compactions.last.phase],
+            [AgentPhase.resting, CompactionPhase.compacted],
+          );
         },
       );
 
       // Not seen (compaction-path/p2 A).
-      test('when its wait for evidence passes with none, '
-          'then it is Resting.', () {
+      test('when its limit passes with no proof, '
+          'then it is Resting, its compaction not seen.', () {
         run.ask(run.record.compaction!.deadline!.move);
 
-        expect(run.phase, AgentPhase.resting);
+        expect(
+          [run.phase, run.record.compactions.last.phase],
+          [AgentPhase.resting, CompactionPhase.notSeen],
+        );
       });
 
+      // A restart reads its record as it was (compaction.md, One path).
       test(
         'when hc takes it and the server restarts with hc saying "t1" is idle, '
-        'then it is still Compacting, for want of its own evidence.',
+        'then it is still Compacting, for want of its proof.',
         () {
           run.ask(Typed('t1', ask: run.lastAsk));
           run.restart([
@@ -2062,115 +2091,6 @@ void main() {
         );
       },
     );
-
-    test(
-      'when the server restarts with hc saying "t1" is idle, a message that server held for it on disk alone, and S165 keeping its coordinator\'s compaction asked with "Keep A.", '
-      'then its /compact goes in first, the message held behind it.',
-      () {
-        run.restart(
-          [HcTerminal('t1', createdAt: run.now, status: AgentState.idle)],
-          held: 1,
-          kept: const [
-            KeptCompaction(
-              'k1',
-              cause: CompactionFor.member,
-              foci: ['Keep A.'],
-            ),
-          ],
-        );
-
-        expect(
-          [run.effects.whereType<TypeIn>().last.what, run.record.held],
-          [Typing.compact, 1],
-        );
-      },
-    );
-
-    test(
-      'when the server restarts with hc saying "t1" is idle and S165 keeping its coordinator\'s compactions asked with "Keep A." and with "Keep B.", '
-      'then one /compact is asked, with both foci in order.',
-      () {
-        run.restart(
-          [HcTerminal('t1', createdAt: run.now, status: AgentState.idle)],
-          kept: const [
-            KeptCompaction(
-              'k1',
-              cause: CompactionFor.member,
-              foci: ['Keep A.'],
-            ),
-            KeptCompaction(
-              'k2',
-              cause: CompactionFor.member,
-              foci: ['Keep B.'],
-            ),
-          ],
-        );
-
-        expect(
-          [
-            run.effects.whereType<TypeIn>().last,
-            run.record.compaction?.foci,
-            run.record.compaction?.typedFoci,
-          ],
-          [
-            TypeIn('t1', Typing.compact, ask: run.lastAsk),
-            ['Keep A.', 'Keep B.'],
-            2,
-          ],
-        );
-      },
-    );
-
-    test(
-      'when the server restarts with hc saying "t1" is idle and S165 keeping its coordinator\'s compaction handed to hc, '
-      'then it is Compacting, its /compact not typed again.',
-      () {
-        run.restart(
-          [HcTerminal('t1', createdAt: run.now, status: AgentState.idle)],
-          kept: [
-            KeptCompaction(
-              'k1',
-              cause: CompactionFor.member,
-              foci: const ['Keep A.'],
-              typedFoci: 1,
-              handed: true,
-              handedAt: run.now,
-            ),
-          ],
-        );
-
-        expect(
-          [
-            run.phase,
-            run.effects.whereType<TypeIn>().where(
-              (it) => it.what == Typing.compact,
-            ),
-          ],
-          [AgentPhase.compacting, isEmpty],
-        );
-      },
-    );
-
-    test(
-      'when the server restarts twice with S165 keeping its coordinator\'s compaction both times, '
-      'then its record takes it up once.',
-      () {
-        const kept = [
-          KeptCompaction('k1', cause: CompactionFor.member, foci: ['Keep A.']),
-        ];
-        final hc = [
-          HcTerminal('t1', createdAt: run.now, status: AgentState.idle),
-        ];
-        run
-          ..restart(hc, kept: kept)
-          ..restart(hc, kept: kept);
-
-        expect(
-          run.record.compactions.where((it) => it.kept != null).length,
-          1,
-        );
-      },
-    );
   });
 
   group('Given an agent resting on "t1" whose /compact went in,', () {
@@ -2238,39 +2158,48 @@ void main() {
       },
     );
 
+    // Asks join (compaction.md, One path): one /compact answers them all.
     test(
       'when you compact it now, '
-      'then it shares the existing state and keeps the record.',
+      'then your ask joins the compaction under way, no /compact typed again.',
       () {
-        final before = run.record.toFullJson();
+        final typed = run.effects.whereType<TypeIn>().length;
 
-        final asked = run.ask(const CompactNow());
+        run.ask(const CompactNow());
 
         expect(
-          asked,
-          isA<Refused>()
-              .having((it) => it.kind, 'kind', Refusal.shares)
-              .having((it) => it.reason, 'reason', 'a compaction goes on'),
+          [
+            for (final it in run.record.compactions)
+              [for (final ask in it.asks) ask.cause],
+            run.effects.whereType<TypeIn>().length,
+          ],
+          [
+            [CompactionFor.you, CompactionFor.you],
+            typed,
+          ],
         );
-        expect(run.record.toFullJson(), before);
       },
     );
 
     test(
       'when the idle rule asks to compact it, '
-      'then it shares the existing state and keeps the record.',
+      'then its ask joins the compaction under way, no /compact typed again.',
       () {
-        final before = run.record.toFullJson();
+        final typed = run.effects.whereType<TypeIn>().length;
 
-        final asked = run.ask(const IdleCompact());
+        run.ask(const IdleCompact());
 
         expect(
-          asked,
-          isA<Refused>()
-              .having((it) => it.kind, 'kind', Refusal.shares)
-              .having((it) => it.reason, 'reason', 'a compaction goes on'),
+          [
+            for (final it in run.record.compactions)
+              [for (final ask in it.asks) ask.cause],
+            run.effects.whereType<TypeIn>().length,
+          ],
+          [
+            [CompactionFor.you, CompactionFor.idle],
+            typed,
+          ],
         );
-        expect(run.record.toFullJson(), before);
       },
     );
 
@@ -2482,7 +2411,11 @@ void main() {
             asked,
             isA<Refused>()
                 .having((it) => it.kind, 'kind', Refusal.refused)
-                .having((it) => it.reason, 'reason', 'not at rest'),
+                .having(
+                  (it) => it.reason,
+                  'reason',
+                  'no agent running at rest or at work to compact',
+                ),
           );
           expect(run.record.toFullJson(), before);
         },

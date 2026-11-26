@@ -56,16 +56,45 @@ class ContextFigure extends StatelessWidget {
   };
 }
 
-/// Why a compaction with [cause] ran, as its marker says it.
-String compactionLabel(CompactionCause? cause) => switch (cause) {
-  CompactionCause.idle =>
-    'Compacted after ${AgentContext.idle.inMinutes} min idle',
-  CompactionCause.pause => 'Compacted as it paused',
-  CompactionCause.you => 'Compacted by you',
-  CompactionCause.agent => "Compacted at the agent's ask",
-  CompactionCause.fullWindow => 'Compacted as the window filled',
-  null => 'Compacted',
+/// Why a compaction with [cause] ran, as its marker says it (compaction.md,
+/// Each compactor), a unit's naming its [unit].
+String compactionLabel(CompactionCause? cause, {String? unit}) =>
+    switch (_causeWords(cause, unit: unit)) {
+      final words? => 'Compacted $words',
+      null => 'Compacted',
+    };
+
+/// What a compaction ran for, as its line's words say it after
+/// "Compacted" or "Compaction"; null for a cause unknown.
+String? _causeWords(CompactionCause? cause, {String? unit}) => switch (cause) {
+  CompactionCause.idle => 'after ${AgentContext.idle.inMinutes} min idle',
+  CompactionCause.pause => 'to pause',
+  CompactionCause.you => 'by you',
+  CompactionCause.agent => 'by the coordinator',
+  CompactionCause.fullWindow => 'as the window filled',
+  CompactionCause.unit => unit == null ? 'for a unit' : 'for $unit',
+  CompactionCause.pick => 'for a pick',
+  CompactionCause.role => 'for its role',
+  null => null,
 };
+
+/// The longest a coordinator's focus shows in its compaction's line.
+const _focusShown = 60;
+
+/// [compaction]'s coordinator's focus as its line quotes it: on one line,
+/// cut with `…` past [_focusShown] characters; null for none.
+String? compactionFocus(Compaction compaction) {
+  final focus = compaction.focus?.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (compaction.cause != CompactionCause.agent ||
+      focus == null ||
+      focus.isEmpty) {
+    return null;
+  }
+  final cut = focus.length > _focusShown
+      ? '${focus.substring(0, _focusShown).trimRight()}…'
+      : focus;
+  return '“$cut”';
+}
 
 /// The context [compaction] freed, as its marker gives it after why it ran:
 /// before and after, from before alone when Codex gives no after, and
@@ -79,14 +108,27 @@ String? compactionFigures(Compaction compaction) =>
     };
 
 /// What [compaction]'s marker says, in one shape whatever its day and cause:
-/// when it ran, as a message's time says it, why, and the context it freed
-/// when that is known (chat.md, *Build notes*, Compaction), such as
-/// `16:20 · Compacted after 50 min idle · 212k → 31k`.
-String compactionWords(Compaction compaction, DateTime now) => [
-  stampLabel(compaction.at, now),
-  compactionLabel(compaction.cause),
-  ?compactionFigures(compaction),
-].join(' · ');
+/// when it ran, as a message's time says it, why, its coordinator's focus
+/// in quotes, and the context it freed when that is known (chat.md, *Build
+/// notes*, Compaction), such as `16:20 · Compacted after 50 min idle ·
+/// 212k → 31k` or `16:20 · Compacted by the coordinator · “keep the plan” ·
+/// 212k → 31k`. One not seen within its limit says so, with no focus and
+/// no figures (compaction-path/p2 A): `16:20 · Compaction for a pick not
+/// seen`.
+String compactionWords(Compaction compaction, DateTime now) {
+  final at = stampLabel(compaction.at, now);
+  if (!compaction.seen) {
+    final words = _causeWords(compaction.cause, unit: compaction.unit);
+    return '$at · ${words == null ? 'Compaction' : 'Compaction $words'} '
+        'not seen';
+  }
+  return [
+    at,
+    compactionLabel(compaction.cause, unit: compaction.unit),
+    ?compactionFocus(compaction),
+    ?compactionFigures(compaction),
+  ].join(' · ');
+}
 
 /// How many minutes [left] is, rounded up.
 int _minutesIn(Duration left) {

@@ -33,6 +33,7 @@ import 'agent_moves.dart';
 import 'agent_rows.dart';
 import 'agent_views.dart';
 import 'codex_skills.dart';
+import 'compaction_log.dart';
 import 'launch_recipe.dart';
 import 'left_out.dart';
 import 'live_terminal.dart';
@@ -87,7 +88,7 @@ final class AgentService {
     this.stopWait = const Duration(seconds: 10),
     this.firstTaskRetry = const Duration(milliseconds: 250),
     this.settleAfter = const Duration(seconds: 10),
-    this.memberCompactionWait = m.AgentMachine.memberCompactionWithin,
+    this.compactionLimit = m.AgentMachine.notSeenWithin,
     this.pasteHold = const Duration(seconds: 10),
     this.pasteEvery = const Duration(milliseconds: 250),
     this.enterAgainEvery = const Duration(seconds: 1),
@@ -131,10 +132,10 @@ final class AgentService {
   /// going is settled, its agent idle (§21): hc types within 3 s of quiet.
   final Duration settleAfter;
 
-  /// How long a coordinator's compaction of its member waits for its
-  /// evidence once handed to hc: with none, it isn't seen, and what it held
-  /// goes in (compaction-path/p2 A).
-  final Duration memberCompactionWait;
+  /// How long every compaction waits for its proof once its `/compact` was
+  /// handed to hc: with none, it isn't seen, what it held goes in, and
+  /// every caller goes on (compaction-path/p2 A).
+  final Duration compactionLimit;
 
   /// How long a message of yours with images holds its Claude agent's lane
   /// at most, until its line or its enqueue is in the transcript (L103):
@@ -756,18 +757,17 @@ final class AgentService {
   late var _waits = m.AgentWaits(
     noStatus: attentionAfter,
     noTerminal: attentionAfter,
-    memberCompaction: memberCompactionWait,
+    notSeen: compactionLimit,
   );
 
-  /// Sets how long a record's pause waits (§21): for its agent's
-  /// [session], and for the compaction it typed (Pauses).
-  void pausesWait({required Duration session, required Duration compaction}) {
+  /// Sets how long a record's pause waits for its agent's [session] (§21;
+  /// Pauses). Its compaction waits as every compaction does.
+  void pausesWait({required Duration session}) {
     _waits = m.AgentWaits(
       noStatus: attentionAfter,
       noTerminal: attentionAfter,
       noSession: session,
-      compaction: compaction,
-      memberCompaction: memberCompactionWait,
+      notSeen: compactionLimit,
     );
   }
 
@@ -822,9 +822,16 @@ final class AgentService {
           ),
       hadTurn: hadTurn?.call(chatId) ?? false,
       turnsRead: turnsRead?.call(chatId) ?? true,
+      compacts: chat == null || compactsOn(chat),
       waits: _waits,
     );
   }
+
+  /// Whether [chat]'s compaction switch is on (SPEC §22,
+  /// compaction-path/p3 A): its own, else its agent's default, on for
+  /// Claude, as its row says it (ChatList).
+  static bool compactsOn(Chat chat) =>
+      chat.autoCompact ?? chat.agentKind == AgentKind.claude;
 
   /// Chat [chatId]'s record as it stands, or null for none.
   m.AgentRecord? recordOf(int chatId) => _moves.recordOf(chatId);
@@ -962,6 +969,12 @@ final class AgentService {
       _owedBesides[chatId],
       await _besides(chatId, before, moved.record),
     );
+    // Its compactions' history, as the record moved from what's kept of it
+    // (compaction.md, One path): in the same write, so it's never ahead of
+    // its record, nor behind a failed one's next store.
+    final log = compactionLog;
+    final history = log?.writesOf(chatId, moved.record, _now().toUtc());
+    CompactionWrites? written;
     var stored = true;
     try {
       await withSession(
@@ -971,11 +984,27 @@ final class AgentService {
           moved.record,
           moved.logs,
           also: besides?.columns,
+          history: history == null
+              ? null
+              : (tx) async =>
+                    written = await CompactionLog.write(db, tx, history),
         ),
       );
       _owedBesides.remove(chatId);
       // Its launches' own are in: none is written again.
       besides?.launches.forEach(_launchRows.remove);
+      if (written case final written?) {
+        log!.kept(written);
+        // One not seen says so in its thread (compaction-path/p2 A).
+        for (final row in written.notSeen) {
+          if (!_liveLines.isClosed) {
+            _liveLines.add((
+              chatId: chatId,
+              line: CompactionLog.notSeenLine(row),
+            ));
+          }
+        }
+      }
     } on Object catch (error) {
       // A command fails with its write: it never was. A report is what
       // happened, as an end: it moves all the same, in memory, and its
@@ -1362,7 +1391,7 @@ final class AgentService {
       final record = _moves.recordOf(chatId);
       final open = record?.asks.any((it) => it.id == ask && it.open) ?? false;
       if (!open || _closed) return;
-      if (!(record?.settledWith(held: 0) ?? false)) {
+      if (!(record?.settledWith(held: 0, shells: true) ?? false)) {
         _settleAsk(chatId, terminal, ask);
         return;
       }
@@ -1388,68 +1417,83 @@ final class AgentService {
   /// can't be read (S165's settling, Compactor).
   Future<DateTime?> Function(int chatId, DateTime since)? compactedSince;
 
+  /// The history of the compactions the records typed, which each record's
+  /// store writes with it (compaction.md, One path): the compactor's, set
+  /// once it's made. None is kept without it.
+  CompactionLog? compactionLog;
+
   /// Types `/compact` into [terminal] for chat [chatId]'s record's
-  /// compaction, its [ask] (§22): starting no turn, and told to what keeps
-  /// the compactions' causes ([compactionTyped]) right as it's handed to hc.
-  /// Claude's takes its coordinator's foci as its instructions, on one line
+  /// compaction, its [ask] (§22), starting no turn, in its agent's lane,
+  /// after what holds it (a pull of its queue, a paste going in): its
+  /// second look ([_mayGoIn]) and its handoff come right before it goes
+  /// in, and one that may no longer go in goes back to what waits.
+  /// Handed to hc, its record dates it so, and its store keeps it in the
+  /// compactions' history, which its line's cause is read from (S190).
+  /// Claude's takes its asks' foci as its instructions, on one line
   /// (S165); Codex's takes none, its foci a note once it compacted.
   Future<void> _typeCompact(
     int chatId,
     String terminal, {
     required int? ask,
   }) async {
-    final record = _moves.recordOf(chatId);
-    final compaction = record?.compactions
-        .where((it) => it.ask == ask)
-        .firstOrNull;
-    final cause = switch (compaction?.cause) {
-      m.CompactionFor.you => CompactionCause.you,
-      m.CompactionFor.idle => CompactionCause.idle,
-      m.CompactionFor.pause => CompactionCause.pause,
-      m.CompactionFor.member => CompactionCause.agent,
-      m.CompactionFor.role => CompactionCause.you,
-      null => CompactionCause.unknown,
-    };
-    // Its cause recorded before it goes in (S165), as its record is, and
-    // then its second look: one that may no longer go in goes back.
-    if (compaction != null &&
-        !(await compactionTyped?.call(chatId, compaction.id, cause) ?? true)) {
-      if (ask != null) {
-        _report(chatId, m.NotTyped(terminal, ask: ask, waits: false));
-      }
-      return;
-    }
-    final foci = compaction?.foci.take(compaction.typedFoci).join(' ') ?? '';
-    final line = foci.replaceAll(RegExp(r'\s+'), ' ').trim();
-    // Handed to hc from here: its compaction is dated so.
-    if (ask != null) {
-      _report(chatId, m.Handed(terminal, ask: ask, at: _now().toUtc()));
-    }
     try {
       await _inLane(
         terminal,
-        () => gateway.send(
-          terminal,
-          line.isEmpty ? '/compact' : '/compact $line',
-        ),
+        () {
+          final compaction = _moves
+              .recordOf(chatId)
+              ?.compactions
+              .where((it) => it.ask == ask)
+              .firstOrNull;
+          if (compaction != null && !_mayGoIn(chatId, compaction.id)) {
+            if (ask != null) {
+              _report(chatId, m.NotTyped(terminal, ask: ask, waits: false));
+            }
+            throw const _NotNow();
+          }
+          final foci =
+              compaction?.foci.take(compaction.typedFoci).join(' ') ?? '';
+          final line = foci.replaceAll(RegExp(r'\s+'), ' ').trim();
+          // Handed to hc from here: its compaction is dated so, its
+          // limit counted from now.
+          if (ask != null) {
+            _report(chatId, m.Handed(terminal, ask: ask, at: _now().toUtc()));
+          }
+          return gateway.send(
+            terminal,
+            line.isEmpty ? '/compact' : '/compact $line',
+          );
+        },
         ask: ask,
         startsTurn: false,
       );
+    } on _NotNow {
+      // Back to what waits, its record told: it goes in at its next rest.
+      return;
     } on Object catch (error) {
       // hc's answer lost, it may have gone in: its evidence tells, else
       // the lane's settling, as before (S165).
       if (ask != null && !_refused(error)) _settleAsk(chatId, terminal, ask);
       // Told once its record took the refusal.
       await _moves.idleOf(chatId);
-      await compactionFailed?.call(chatId, compaction?.id, error);
+      _log('could not compact chat $chatId: $error');
     }
   }
 
-  /// Tells what keeps the compactions that chat `chatId`'s `/compact`, its
-  /// record's compaction `id`, didn't go in, hc refusing it or its answer
-  /// lost, for `error`, once its record took it; completes once that's
-  /// kept.
-  Future<void> Function(int chatId, int? id, Object error)? compactionFailed;
+  /// The second look at chat [chatId]'s compaction [id], right before its
+  /// `/compact` goes in, in its agent's lane (compaction.md, One path): its
+  /// record still asks it, and its agent rests as it needs, so a message
+  /// that came in meanwhile keeps it out of the turn that message starts.
+  /// The idle rule's stretch and the switch are its record's to tell, as
+  /// it waits (Rules).
+  bool _mayGoIn(int chatId, int id) {
+    final record = _moves.recordOf(chatId);
+    final it = record?.compactions.where((each) => each.id == id).firstOrNull;
+    return record != null &&
+        it != null &&
+        it.phase == m.CompactionPhase.asked &&
+        record.restsFor(it);
+  }
 
   /// Keeps first, ahead of what its compaction held, the foci of chat
   /// [chatId]'s coordinator's compaction its `/compact` didn't take, as a
@@ -1468,13 +1512,6 @@ final class AgentService {
       }),
     );
   }
-
-  /// Tells what keeps the compactions' causes (S165; CompactionLog) that
-  /// chat `chatId`'s `/compact` for `cause`, its record's compaction
-  /// `id`, goes in now, and completes once it's kept with whether it may
-  /// still go in (its second look); none without it.
-  Future<bool> Function(int chatId, int id, CompactionCause cause)?
-  compactionTyped;
 
   /// The machine's timers by chat, move and attempt: a stale one's move is
   /// refused as stale anyway.
@@ -3569,6 +3606,7 @@ final class AgentService {
   Future<void> _forgetNew(Chat chat) async {
     _moves.forget(chat.id!);
     _owedBesides.remove(chat.id);
+    compactionLog?.forget(chat.id!);
     _chats.remove(chat.id);
     await _deleteChat(chat);
   }
@@ -4954,8 +4992,7 @@ final class AgentService {
       // Its first launch in, before its first report, as its agent in the
       // fleet took it before (§21); a session coming in, once it's in.
       m.Starting(comingIn: null) => true,
-      m.Compacting(cause: m.CompactCause.role || m.CompactCause.member) =>
-        false,
+      m.Compacting(holds: true) => false,
       m.Compacting() => true,
       m.Pausing() => !record.openPause!.marked,
       _ => false,
@@ -5789,6 +5826,7 @@ final class AgentService {
       _settles.remove(chatId)?.cancel();
       _moves.forget(chatId);
       _owedBesides.remove(chatId);
+      compactionLog?.forget(chatId);
       for (final key in [..._timers.keys]) {
         if (key.$1 == chatId) _timers.remove(key)?.cancel();
       }
@@ -7380,9 +7418,18 @@ final class AgentService {
   }
 
   /// hc's word on each terminal its chat's record has, as last told it:
-  /// its status, and whether something asks you. Only a change is told,
+  /// its status, whether something asks you, and whether its turn's
+  /// background shells still run ([shellsRunning]). Only a change is told,
   /// but each idle or done hc reports, a ready of its own (A5).
-  final _words = <String, (AgentState, bool)>{};
+  final _words = <String, (AgentState, bool, bool)>{};
+
+  /// Whether hc's status message [msg] says a turn's background shells
+  /// still run, as Claude's "2 shells still running" beside working: its
+  /// turn ended with them, rest for a `/compact` (compaction-path/p1 A).
+  static bool shellsRunning(String? msg) =>
+      msg != null && _shellsRunning.hasMatch(msg);
+
+  static final _shellsRunning = RegExp(r'\b\d+ shells? still running\b');
 
   /// The live terminals of a chat its record didn't have, told it once
   /// each ([_reportTerminal]).
@@ -7458,10 +7505,14 @@ final class AgentService {
     final word = (
       view.status?.state ?? AgentState.unknown,
       view.pendingApprovals.isNotEmpty,
+      shellsRunning(terminal.status?.msg),
     );
     if (_words[address] == word && !(status && turnEnded(word.$1))) return;
     _words[address] = word;
-    _report(chatId, m.Reported(address, word.$1, asks: word.$2));
+    _report(
+      chatId,
+      m.Reported(address, word.$1, asks: word.$2, shells: word.$3),
+    );
   }
 
   /// [terminal] as the machine reads hc's snapshot of it.
@@ -7478,6 +7529,7 @@ final class AgentService {
           ? AgentState.fromJson(terminal.status?.state ?? 'unknown')
           : AgentState.unknown,
       asks: view?.pendingApprovals.isNotEmpty ?? false,
+      shells: terminal.live && shellsRunning(terminal.status?.msg),
       named: terminal.labels['ruddr.session'] != null,
     );
   }
@@ -7527,7 +7579,11 @@ final class AgentService {
         }
       }
       for (final terminal in own) {
-        _words[terminal.address] = (terminal.status, terminal.asks);
+        _words[terminal.address] = (
+          terminal.status,
+          terminal.asks,
+          terminal.shells,
+        );
       }
       // What it holds that its record counts in no open batch, as a server
       // before S168 held it, on disk alone: held anew (S168).
@@ -7543,25 +7599,11 @@ final class AgentService {
           own,
           sessionHeld: held,
           restart: restarts,
-          kept: restarts ? _kept.remove(chatId) ?? const [] : const [],
           held: uncounted.length,
         ),
       );
     }
     _restored.clear();
-  }
-
-  /// The compactions S165 kept open as a server before S168 stopped, by
-  /// chat ([takeUp]): each record takes them up at its restart.
-  final _kept = <int, List<m.KeptCompaction>>{};
-
-  /// Has each chat's record take up at its restart the compactions S165
-  /// kept for it ([kept]), as they stood (S168; Compactor.restore). Asked
-  /// before [start].
-  void takeUp(Map<int, List<m.KeptCompaction>> kept) {
-    _kept
-      ..clear()
-      ..addAll(kept);
   }
 
   /// A `/compact` handed to hc as the server stopped: one hc took ends on
@@ -8865,6 +8907,12 @@ final class AgentService {
 
   static bool _same(AgentView a, AgentView b) =>
       jsonEncode(a.toJson()) == jsonEncode(b.toJson());
+}
+
+/// A `/compact` whose second look, in its lane, found it may no longer go
+/// in: nothing was sent, and its record took it back to what waits.
+final class _NotNow implements Exception {
+  const _NotNow();
 }
 
 /// One typing of what may start an agent's turn (§22), its own object, so

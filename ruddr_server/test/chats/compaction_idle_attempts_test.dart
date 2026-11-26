@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -10,13 +10,18 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart';
 
+/// The idle rule's compaction waits for rest within its stretch, until the
+/// next turn starts, and never drops: work, shells, a queue or an Allow?
+/// at its mark no longer cost it the stretch (compaction.md, Each
+/// compactor).
 void main() {
   withServerpod(
-    'How an idle compaction that doesn\'t go in ends',
+    'How the idle rule\'s compaction waits within its stretch',
     (builder, _) {
       /// Launches Claude in [world], reported [state] by hc, with a
-      /// transcript at [tokens] whose turn ended at [ended].
-      Future<AgentView> chatOf(
+      /// transcript at [tokens] whose turn ended at [ended]; returns it and
+      /// its transcript's path.
+      Future<(AgentView, String)> chatOf(
         CompactionWorld world, {
         required int tokens,
         required DateTime ended,
@@ -33,191 +38,28 @@ void main() {
         await until(
           () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == ended,
         );
-        return agent;
+        return (agent, path);
       }
 
-      /// A log whose first write waits for [release] once it has begun,
-      /// which [writing] tells.
-      ({CompactionLog log, Completer<void> writing, Completer<void> release})
-      heldFirstWrite() {
-        final writing = Completer<void>();
-        final release = Completer<void>();
-        addTearDown(() {
-          if (!release.isCompleted) release.complete();
-        });
-        final log = CompactionLog(
-          withSession: <T>(Future<T> Function(Session) action) async {
-            if (!writing.isCompleted) {
-              writing.complete();
-              await release.future;
-            }
-            return action(builder.build());
-          },
-        );
-        return (log: log, writing: writing, release: release);
-      }
-
-      /// The idle rule's own compactor in [world], on [log], its lines
-      /// kept in [lines], started.
-      void startDue(
-        CompactionWorld world,
-        CompactionLog log,
-        List<String> lines,
-      ) {
+      /// Starts the idle rule at 50 minutes in [world], in place of its own,
+      /// which waits an hour: one compactor times each row, as the server's
+      /// does. Waits until [agent]'s record owes its ask.
+      Future<void> idleDue(CompactionWorld world, AgentView agent) async {
+        await world.compactor.close();
         final due = Compactor(
           agents: world.agents,
           transcripts: world.transcripts,
           list: world.list,
-          log: log,
-          logLine: lines.add,
+          log: world.log,
         );
         addTearDown(due.close);
         due.start();
+        await world.agents.until(
+          agent.chatId,
+          (record) =>
+              record.compactions.any((it) => it.asked(m.CompactionFor.idle)),
+        );
       }
-
-      group(
-        'Given an idle Claude chat at 160000 tokens whose turn ended 51 minutes ago, its idle compaction\'s record being written,',
-        () {
-          late CompactionWorld world;
-          late AgentView agent;
-          late Completer<void> release;
-          late List<String> lines;
-
-          setUpAll(() async {
-            world = await CompactionWorld.start(
-              builder,
-              idleAfter: const Duration(hours: 1),
-            );
-            agent = await chatOf(
-              world,
-              tokens: 160000,
-              ended: DateTime.now().toUtc().subtract(
-                const Duration(minutes: 51),
-              ),
-              state: 'idle',
-            );
-            await world.compactor.close();
-            final held = heldFirstWrite();
-            release = held.release;
-            lines = [];
-            startDue(world, held.log, lines);
-            await held.writing.future;
-          });
-
-          group('when hc reports it working before the record is written,', () {
-            late List<Compaction> records;
-            late List<String> calls;
-
-            setUpAll(() async {
-              await world.status(agent.id, 'working');
-              release.complete();
-              try {
-                await until(
-                  () => lines.contains(
-                    'chat ${agent.chatId} was not idle at its idle compaction: '
-                    'dropped',
-                  ),
-                );
-              } on TimeoutException {
-                // Capture an attempt that ended without its drop.
-              }
-              records = await Compaction.db.find(
-                builder.build(),
-                where: (t) => t.chatId.equals(agent.chatId),
-              );
-              calls = world.typedInto(agent.id);
-            });
-
-            test(
-              'then the server keeps its stretch dropped on disk, with no record of a /compact that went in.',
-              () {
-                expect(
-                  [for (final row in records) (row.cause, row.dropped)],
-                  [(CompactionCause.idle, true)],
-                );
-              },
-            );
-
-            test('then nothing is typed into it.', () {
-              expect(calls, isEmpty);
-            });
-          });
-        },
-      );
-
-      group(
-        'Given an idle Claude chat at 160000 tokens whose turn ended 51 minutes ago, its idle compaction\'s record being written,',
-        () {
-          late CompactionWorld world;
-          late AgentView agent;
-          late Completer<void> release;
-          late List<String> lines;
-
-          setUpAll(() async {
-            world = await CompactionWorld.start(
-              builder,
-              idleAfter: const Duration(hours: 1),
-            );
-            agent = await chatOf(
-              world,
-              tokens: 160000,
-              ended: DateTime.now().toUtc().subtract(
-                const Duration(minutes: 51),
-              ),
-              state: 'idle',
-            );
-            await world.compactor.close();
-            final held = heldFirstWrite();
-            release = held.release;
-            lines = [];
-            startDue(world, held.log, lines);
-            await held.writing.future;
-          });
-
-          group(
-            'when you turn its auto-compact off before the record is written,',
-            () {
-              late List<Compaction> records;
-              late List<String> calls;
-
-              setUpAll(() async {
-                await world.agents.setAutoCompact(agent.chatId, false);
-                await until(
-                  () => world.list.rowOf(agent.chatId)?.autoCompact == false,
-                );
-                release.complete();
-                await until(
-                  () =>
-                      lines.contains(
-                        'chat ${agent.chatId} was not idle at its idle '
-                        'compaction: dropped',
-                      ) ||
-                      world.typedInto(agent.id).contains('/compact'),
-                );
-                records = await Compaction.db.find(
-                  builder.build(),
-                  where: (t) => t.chatId.equals(agent.chatId),
-                );
-                calls = world.typedInto(agent.id);
-              });
-
-              test('then no /compact is typed into it.', () {
-                expect(calls, isEmpty);
-              });
-
-              test(
-                'then the server keeps its stretch dropped on disk, with no record of a /compact that went in.',
-                () {
-                  expect(
-                    [for (final row in records) (row.cause, row.dropped)],
-                    [(CompactionCause.idle, true)],
-                  );
-                },
-              );
-            },
-          );
-        },
-      );
 
       group(
         'Given a Claude chat at 160000 tokens whose turn ended 51 minutes ago, that hc reports working,',
@@ -230,7 +72,7 @@ void main() {
               builder,
               idleAfter: const Duration(hours: 1),
             );
-            agent = await chatOf(
+            (agent, _) = await chatOf(
               world,
               tokens: 160000,
               ended: DateTime.now().toUtc().subtract(
@@ -238,42 +80,109 @@ void main() {
               ),
               state: 'working',
             );
-            await world.compactor.close();
           });
 
           group(
-            'when its idle compaction comes due and its drop is written after a wait,',
+            'when its idle compaction comes due, and hc then reports it idle,',
             () {
-              late List<String> linesWhileWriting;
-              late List<String> linesWritten;
+              late List<String> whileWorking;
+              late List<String> atRest;
 
               setUpAll(() async {
-                final held = heldFirstWrite();
-                final lines = <String>[];
-                startDue(world, held.log, lines);
-                await held.writing.future;
-                await pumpEventQueue();
-                linesWhileWriting = List.of(lines);
-                held.release.complete();
-                await until(() => lines.isNotEmpty);
-                linesWritten = List.of(lines);
+                await idleDue(world, agent);
+                whileWorking = world.typedInto(agent.id);
+                await world.status(agent.id, 'idle');
+                await until(
+                  () => world.typedInto(agent.id).contains('/compact'),
+                );
+                atRest = world.typedInto(agent.id);
               });
 
-              test(
-                'then nothing says it was dropped while its drop is written.',
-                () {
-                  expect(linesWhileWriting, isEmpty);
-                },
-              );
+              test('then nothing is typed into it while it works.', () {
+                expect(whileWorking, isEmpty);
+              });
 
-              test(
-                'then once its drop is written, the server says it was dropped.',
-                () {
-                  expect(linesWritten, [
-                    'chat ${agent.chatId} was not idle at its idle compaction: '
-                        'dropped',
-                  ]);
-                },
+              test('then its /compact goes in once it rests.', () {
+                expect(atRest, ['/compact']);
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given an idle Claude chat at 160000 tokens whose turn ended 51 minutes ago, an Allow? of its waiting,',
+        () {
+          late CompactionWorld world;
+          late AgentView agent;
+
+          setUp(() async {
+            world = await CompactionWorld.start(
+              builder,
+              idleAfter: const Duration(hours: 1),
+            );
+            (agent, _) = await chatOf(
+              world,
+              tokens: 160000,
+              ended: DateTime.now().toUtc().subtract(
+                const Duration(minutes: 51),
+              ),
+              state: 'idle',
+            );
+            await world.askAllow(agent.id, 'a1');
+          });
+
+          test(
+            'when its idle compaction comes due and the Allow? is then answered, '
+            'then its /compact goes in once it rests, nothing before.',
+            () async {
+              await idleDue(world, agent);
+              final whileAsked = world.typedInto(agent.id);
+              await world.answerAllow(agent.id, 'a1');
+              await until(() => world.typedInto(agent.id).contains('/compact'));
+
+              expect(
+                [whileAsked, world.typedInto(agent.id)],
+                [
+                  <String>[],
+                  ['/compact'],
+                ],
+              );
+            },
+          );
+
+          test(
+            'when its idle compaction comes due, another agent\'s "Mail." starts a new turn, and the Allow? is then answered, '
+            'then no /compact goes in, its ask ended with its stretch.',
+            () async {
+              final other = await world.launch();
+              await idleDue(world, agent);
+              await world.agents.sendToChat(
+                agent.chatId,
+                'Mail.',
+                caller: other.id,
+              );
+              await until(() => world.typedInto(agent.id).isNotEmpty);
+              await world.answerAllow(agent.id, 'a1');
+              final ended = await world.agents.until(
+                agent.chatId,
+                (record) => !record.compactions.any((it) => it.open),
+              );
+              try {
+                await until(
+                  () => world.typedInto(agent.id).contains('/compact'),
+                  within: absentFor,
+                );
+              } on TimeoutException {
+                // None went in: the stretch had ended.
+              }
+
+              expect(
+                [ended?.compactions.last.phase, world.typedInto(agent.id)],
+                [
+                  m.CompactionPhase.skipped,
+                  ['Mail.'],
+                ],
               );
             },
           );

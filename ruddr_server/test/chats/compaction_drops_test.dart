@@ -1,5 +1,4 @@
-import 'dart:async';
-
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
@@ -11,7 +10,7 @@ import 'support/compaction_world.dart';
 
 void main() {
   withServerpod(
-    'What a refused send and a dropped idle attempt leave',
+    'What a refused send and an idle attempt that waits leave',
     (builder, _) {
       /// Launches Claude in [world] with a transcript of one reply read at
       /// [tokens] and its turn's end at [at], reported [state] by hc.
@@ -92,7 +91,7 @@ void main() {
       );
 
       group(
-        'Given a Claude chat at 160000 tokens whose turn ended 51 minutes ago, its idle compaction dropped as hc still tells it working,',
+        'Given a Claude chat at 160000 tokens whose turn ended 51 minutes ago, its idle compaction owed as hc still tells it working,',
         () {
           late CompactionWorld world;
           late AgentView agent;
@@ -110,10 +109,12 @@ void main() {
               at: ended,
               state: 'working',
             );
-            await until(
-              () => world.logLines.contains(
-                'chat ${agent.chatId} was not idle at its idle compaction: '
-                'dropped',
+            await world.agents.until(
+              agent.chatId,
+              (record) => record.compactions.any(
+                (it) =>
+                    it.phase == m.CompactionPhase.owed &&
+                    it.asked(m.CompactionFor.idle),
               ),
             );
           });
@@ -145,7 +146,7 @@ void main() {
               });
 
               test(
-                'then its line is yours: the dropped attempt names none.',
+                'then its line is yours: the owed attempt names none.',
                 () {
                   expect(
                     [for (final line in lines) (line.id, line.compactionCause)],
@@ -181,6 +182,7 @@ void main() {
             'when the idle rule\'s /compact is refused by hc as blocked,',
             () {
               late List<Compaction> records;
+              late m.CompactionPhase? phase;
 
               setUpAll(() async {
                 await world.compactor.close();
@@ -194,29 +196,29 @@ void main() {
                 );
                 addTearDown(due.close);
                 due.start();
-                try {
-                  await until(
-                    () => world.logLines.contains(
-                      'chat ${agent.chatId} was not idle at its idle compaction: '
-                      'dropped',
-                    ),
-                  );
-                } on TimeoutException {
-                  // Capture a refusal whose dropped attempt was not kept.
-                }
-                records = await Compaction.db.find(
-                  builder.build(),
-                  where: (t) => t.chatId.equals(agent.chatId),
+                // hc refused it: owed again, for a later ready.
+                final record = await world.agents.until(
+                  agent.chatId,
+                  (record) => record.compactions.any(
+                    (it) =>
+                        it.phase == m.CompactionPhase.owed && it.waitsAfter > 0,
+                  ),
                 );
+                phase = record?.compactions.last.phase;
+                records = await world.historyOf(agent.chatId);
               });
 
               test(
-                'then the server keeps its stretch dropped on disk, with no record of a /compact that went in.',
+                'then no history row names it, to claim a later compaction line.',
                 () {
-                  expect(
-                    [for (final row in records) (row.cause, row.dropped)],
-                    [(CompactionCause.idle, true)],
-                  );
+                  expect(records, isEmpty);
+                },
+              );
+
+              test(
+                'then its record owes it again, its stretch not dropped.',
+                () {
+                  expect(phase, m.CompactionPhase.owed);
                 },
               );
             },

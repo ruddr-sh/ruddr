@@ -75,6 +75,8 @@ final class ClaudeAdapter implements TranscriptAdapter {
       return const Skipped();
     }
     final content = message['content'];
+    // A notice Claude took at its prompt: it begins a turn of its own, as
+    // one taken mid-turn, its queued command's attachment, doesn't.
     if (_originKind(json) == _taskNotification) {
       return ItemEntry(
         _notice(
@@ -88,6 +90,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
             _ => '',
           },
         ),
+        startsTurn: true,
       );
     }
     if (content is String) {

@@ -30,7 +30,7 @@ void main() {
             builder,
             models: ModelLists(path: file.path),
             picking: (
-              compactWait: const Duration(milliseconds: 300),
+              compactionLimit: const Duration(milliseconds: 300),
               takeWithin: const Duration(milliseconds: 300),
             ),
           );

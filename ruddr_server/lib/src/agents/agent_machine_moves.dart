@@ -128,13 +128,21 @@ sealed class AttemptMove extends AgentMove {
 
 // The agent's.
 
-/// What hc reports of terminal [terminal]: its status word, and whether an
-/// Allow? or its own dialog asks something of you.
+/// What hc reports of terminal [terminal]: its status word, whether an
+/// Allow? or its own dialog asks something of you, and whether its turn's
+/// background shells still run ([shells], as hc's "2 shells still
+/// running": compaction-path/p1 A).
 final class Reported extends TerminalMove {
-  const Reported(super.terminal, this.status, {this.asks = false});
+  const Reported(
+    super.terminal,
+    this.status, {
+    this.asks = false,
+    this.shells = false,
+  });
 
   final AgentState status;
   final bool asks;
+  final bool shells;
 
   @override
   Cause get cause => Cause(Asker.agent, status.name);
@@ -146,12 +154,17 @@ final class Reported extends TerminalMove {
 /// Something went into the agent: the typing the machine asked as [ask]
 /// ([TypeIn]: your message, a mail, a watch line, the held ones, the try's
 /// note), or, with no [ask], what came another way, as your keys in its
-/// terminal. A turn begins; with no [ask], it resolves no ask.
+/// terminal or a background task's notice Claude took at its prompt
+/// ([at]). A turn begins; with no [ask], it resolves no ask.
 final class Typed extends TerminalMove {
-  const Typed(super.terminal, {this.ask});
+  const Typed(super.terminal, {this.ask, this.at});
 
   /// The ask it resolves, as its [TypeIn] named it.
   final int? ask;
+
+  /// When its transcript began the turn, for one it tells (TailTurnStarted):
+  /// a turn's end it marked before is an earlier turn's.
+  final DateTime? at;
 
   @override
   Cause get cause => const Cause(Asker.agent, 'typed');
@@ -525,14 +538,15 @@ final class NoSession extends AttemptMove {
   String get name => 'noSession';
 }
 
-/// A compaction a pause or a pick typed first didn't end within its wait
-/// (§21, S85): the move goes on without it, at its turn's end.
+/// A compaction's limit (compaction-path/p2 A): no proof within it since
+/// its `/compact` was handed to hc, so it isn't seen. Its holds let go, and
+/// every caller waiting for it goes on, a pause or a pick at its turn's
+/// end.
 final class CompactionLate extends AttemptMove {
   const CompactionLate(super.attempt);
 
   @override
-  Cause get cause =>
-      const Cause(Asker.server, 'its compaction didn\'t end in time');
+  Cause get cause => const Cause(Asker.server, 'its compaction wasn\'t seen');
 
   @override
   String get name => 'compactionLate';
@@ -591,7 +605,8 @@ final class Relaunch extends AgentMove {
   String get name => 'relaunch';
 }
 
-/// The idle rule's compaction.
+/// The idle rule's compaction: it waits for rest within its stretch, and
+/// goes in at it, or not once the next turn starts (compaction.md).
 final class IdleCompact extends AgentMove {
   const IdleCompact();
 
@@ -600,6 +615,20 @@ final class IdleCompact extends AgentMove {
 
   @override
   String get name => 'idleCompact';
+}
+
+/// A unit's compaction of its member before it's handed [unit], as `S163`,
+/// over its threshold (S79): the unit's line waits for its end.
+final class UnitCompact extends AgentMove {
+  const UnitCompact(this.unit);
+
+  final String unit;
+
+  @override
+  Cause get cause => Cause(Asker.server, 'compacts for $unit');
+
+  @override
+  String get name => 'unitCompact';
 }
 
 /// Auto resume's next try of an interrupted agent; with [restart], on a
@@ -697,7 +726,6 @@ final class Recovered extends AgentMove {
     this.terminals, {
     this.sessionHeld = false,
     this.restart = true,
-    this.kept = const [],
     this.held = 0,
   });
 
@@ -717,39 +745,11 @@ final class Recovered extends AgentMove {
   /// Whether a process holds Claude's session.
   final bool sessionHeld;
 
-  /// The compactions S165 kept open for its chat as a server before S168
-  /// stopped, taken up at the restart as they stood.
-  final List<KeptCompaction> kept;
-
   @override
   Cause get cause => const Cause(Asker.server, 'restart');
 
   @override
   String get name => 'recovered';
-}
-
-/// A compaction S165 kept open as the server stopped (its CompactionLog
-/// row, by its [key]), which the record takes up at the restart: asked for
-/// by its coordinator ([CompactionFor.member]) with its [foci], or by you;
-/// frozen with the [typedFoci] its command took; or [handed] to hc at
-/// [handedAt], whether it went in told only by its evidence, else the
-/// lane's settling, as an answer hc lost.
-final class KeptCompaction {
-  const KeptCompaction(
-    this.key, {
-    required this.cause,
-    this.foci = const [],
-    this.typedFoci = 0,
-    this.handed = false,
-    this.handedAt,
-  });
-
-  final String key;
-  final CompactionFor cause;
-  final List<String> foci;
-  final int typedFoci;
-  final bool handed;
-  final DateTime? handedAt;
 }
 
 /// A terminal as hc's snapshot has it (S156).
@@ -760,6 +760,7 @@ final class HcTerminal {
     this.attempt,
     this.status = AgentState.unknown,
     this.asks = false,
+    this.shells = false,
     this.named = false,
   });
 
@@ -770,6 +771,9 @@ final class HcTerminal {
   final DateTime createdAt;
   final AgentState status;
   final bool asks;
+
+  /// Whether hc says its turn's background shells still run ([Reported]).
+  final bool shells;
 
   /// Whether its agent named its session, its `ruddr.session` label set
   /// ([SessionKnown]), maybe while hc was away.

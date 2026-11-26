@@ -70,7 +70,7 @@ void main() {
           (world, agent, _) = await chatOf(
             fixtureLines('claude/compacted.jsonl'),
           );
-          await world.log.record(
+          await world.recordCompaction(
             agent.chatId,
             CompactionCause.idle,
             compactedAt.subtract(const Duration(seconds: 5)),
@@ -99,12 +99,12 @@ void main() {
           (world, agent, _) = await chatOf(
             fixtureLines('claude/compacted.jsonl'),
           );
-          await world.log.record(
+          await world.recordCompaction(
             agent.chatId,
             CompactionCause.pause,
             compactedAt.subtract(const Duration(minutes: 16)),
           );
-          await world.log.record(
+          await world.recordCompaction(
             agent.chatId,
             CompactionCause.idle,
             compactedAt.add(const Duration(minutes: 1)),
@@ -134,7 +134,7 @@ void main() {
             fixtureLines('claude/compacted.jsonl'),
           );
           final other = await world.launch();
-          await world.log.record(
+          await world.recordCompaction(
             other.chatId,
             CompactionCause.idle,
             compactedAt.subtract(const Duration(seconds: 5)),
@@ -237,7 +237,7 @@ void main() {
           final watching = world.streams.watch(agent.chatId).listen(events.add);
           addTearDown(watching.cancel);
           await until(() => events.isNotEmpty);
-          await world.log.record(
+          await world.recordCompaction(
             agent.chatId,
             CompactionCause.idle,
             at.add(const Duration(minutes: 50, seconds: 11)),

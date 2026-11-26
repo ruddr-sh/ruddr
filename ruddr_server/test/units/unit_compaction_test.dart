@@ -363,6 +363,215 @@ void main() {
       );
 
       group(
+        'Given settings that compact an implementer over 100k before its next, its server-implementer at 150k tokens of context working on a message, and S79 added for it,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late Teammate implementer;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(
+              sessionBuilder,
+              team: quietTeam.replaceFirst(
+                'implementer: never',
+                'implementer: before its next, over 100k',
+              ),
+            );
+            coordinator = await world.coordinator();
+            implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            await world.endTurn(implementer, tokens: 150000);
+            await world.status(implementer, 'working');
+            await world.chats.agents.sendToChat(
+              implementer.chatId,
+              'Finish the current work.',
+            );
+            await world.units.add(
+              coordinator.token,
+              member: 'server-implementer',
+              brief: briefOf('S79', 'The first'),
+            );
+          });
+
+          // Every caller waits for the record's one end (compaction.md, One
+          // path): the unit's line, for the compaction's proof.
+          group(
+            'when its turn ends, its /compact goes in, and its compaction line then comes,',
+            () {
+              late List<String> typedBeforeTheLine;
+              late DateTime? handedBeforeTheLine;
+              late List<String> typed;
+              late List<(CompactionCause?, String?)> lines;
+
+              setUpAll(() async {
+                await world.status(implementer, 'idle');
+                await world.endTurn(implementer, tokens: 150000);
+                await until(
+                  () => world.typedInto(implementer).contains('/compact'),
+                );
+                await until(
+                  () =>
+                      world.chats.list
+                          .rowOf(implementer.chatId)
+                          ?.compactingSince !=
+                      null,
+                );
+                typedBeforeTheLine = world.typedInto(implementer);
+                handedBeforeTheLine = (await world.unitOf(
+                  coordinator,
+                  'S79',
+                )).handedAt;
+                await world.compactionLine(
+                  implementer,
+                  before: 150000,
+                  after: 30000,
+                );
+                await world.watchWith(implementer, 'unit S79 is yours');
+                typed = world.typedInto(implementer);
+                lines = [
+                  for (final item in (await world.chats.streams.page(
+                    implementer.chatId,
+                  )).items)
+                    if (item.kind == ChatItemKind.compaction)
+                      (item.compactionCause, item.compactionUnit),
+                ];
+              });
+
+              test(
+                'then S79 isn\'t handed before its compaction\'s proof.',
+                () {
+                  expect(
+                    [typedBeforeTheLine.last, handedBeforeTheLine],
+                    ['/compact', null],
+                  );
+                },
+              );
+
+              test('then S79\'s line goes in once its compaction ended.', () {
+                expect(typed.skip(typed.indexOf('/compact') + 1).toList(), [
+                  '<ruddr-watch>\n'
+                      'unit S79 is yours: The first · ruddr unit next\n'
+                      '</ruddr-watch>',
+                ]);
+              });
+
+              test('then its compaction line is the unit\'s, for S79.', () {
+                expect(lines, [(CompactionCause.unit, 'S79')]);
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given settings that compact an implementer over 100k before its next, its server-implementer on Codex at 150k tokens of context, its compaction switch on, running a long command, and S79 added for it,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late Teammate implementer;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(
+              sessionBuilder,
+              team: quietTeam.replaceFirst(
+                'implementer: never',
+                'implementer: before its next, over 100k',
+              ),
+              codex: {'implementer'},
+            );
+            coordinator = await world.coordinator();
+            implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            // A Codex chat's switch is off unless set on (compaction-path/p3
+            // A).
+            await world.chats.agents.setAutoCompact(implementer.chatId, true);
+            await until(
+              () =>
+                  world.chats.list.rowOf(implementer.chatId)?.autoCompact ==
+                  true,
+            );
+            await world.endTurn(implementer, tokens: 150000);
+            await world.status(implementer, 'working');
+            await world.units.add(
+              coordinator.token,
+              member: 'server-implementer',
+              brief: briefOf('S79', 'The first'),
+            );
+          });
+
+          // Its `/compact` waits for its turn's end, and the unit for the
+          // compaction's proof, here its rest after its work (compaction.md,
+          // One path).
+          group(
+            'when its command\'s turn ends, its /compact goes in, and it works on it and then rests,',
+            () {
+              late List<String> typedBeforeTheProof;
+              late DateTime? handedBeforeTheProof;
+              late List<String> typed;
+
+              setUpAll(() async {
+                await world.endTurn(implementer, tokens: 150000);
+                await world.status(implementer, 'idle');
+                await until(
+                  () => world.typedInto(implementer).contains('/compact'),
+                );
+                await until(
+                  () =>
+                      world.chats.list
+                          .rowOf(implementer.chatId)
+                          ?.compactingSince !=
+                      null,
+                );
+                typedBeforeTheProof = world.typedInto(implementer);
+                handedBeforeTheProof = (await world.unitOf(
+                  coordinator,
+                  'S79',
+                )).handedAt;
+                await world.status(implementer, 'working');
+                await world.status(implementer, 'idle');
+                await world.watchWith(implementer, 'unit S79 is yours');
+                typed = world.typedInto(implementer);
+              });
+
+              test(
+                'then S79 isn\'t handed before its compaction\'s proof.',
+                () {
+                  expect(
+                    [typedBeforeTheProof.last, handedBeforeTheProof],
+                    ['/compact', null],
+                  );
+                },
+              );
+
+              test('then S79\'s line goes in once its compaction ended.', () {
+                expect(typed.skip(typed.indexOf('/compact') + 1).toList(), [
+                  '<ruddr-watch>\n'
+                      'unit S79 is yours: The first · ruddr unit next\n'
+                      '</ruddr-watch>',
+                ]);
+              });
+            },
+          );
+        },
+      );
+
+      group(
         'Given settings that compact a reviewer before each unit, S79 done for its review, and its server-reviewer working,',
         () {
           late UnitWorld world;

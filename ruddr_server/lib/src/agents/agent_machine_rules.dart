@@ -76,8 +76,12 @@ abstract final class _Rules {
   }
 
   /// A closed terminal's open asks, turns and compactions close with it.
-  /// One ask still unknown is taken as a turn begun (rows 5 to 9).
+  /// One ask still unknown is taken as a turn begun (rows 5 to 9). A
+  /// compaction owed still, which a pause or a move met, waits for the
+  /// terminal that comes back, and goes in first there (compaction-path/p4
+  /// A); an agent's end for good closes it (compaction.md, One path).
   static void _loss(_Step s) {
+    final comesBack = s.record.openPause != null || s.record.openMove != null;
     for (final t in s.record.terminals) {
       if (t.live) continue;
       var unknown = false;
@@ -96,7 +100,12 @@ abstract final class _Rules {
         s.turn(TurnRec(s.id(), terminal: t.address, phase: TurnPhase.lost));
       }
       for (final it in s.record.compactions.toList()) {
-        if (it.open && it.terminal == t.address) {
+        if (!it.open || it.terminal != t.address) continue;
+        if (comesBack &&
+            it.phase == CompactionPhase.owed &&
+            it.cause != CompactionFor.pause) {
+          s.compaction(it.copyWith(terminal: null, back: true, deadline: null));
+        } else {
           s.compaction(
             it.copyWith(phase: CompactionPhase.refused, deadline: null),
           );
@@ -174,12 +183,25 @@ abstract final class _Rules {
         ],
       );
     }
+    // What a pause or a relaunch met is on the new terminal now: it goes
+    // in first (compaction-path/p4 A). A fresh session has nothing to
+    // compact: it answers them.
+    for (final it in s.record.compactions.toList()) {
+      if (!it.open || it.terminal != null || !it.back) continue;
+      if (move.kind == MoveKind.fresh) {
+        s.compaction(
+          it.copyWith(phase: CompactionPhase.skipped, deadline: null),
+        );
+      } else if (!it.asked(CompactionFor.role)) {
+        s.compaction(it.copyWith(terminal: t.address));
+      }
+    }
     final record = s.record;
     final done = move.copyWith(phase: MovePhase.done);
     final role = record.compactions
         .where(
           (it) =>
-              it.open && it.cause == CompactionFor.role && it.terminal == null,
+              it.open && it.asked(CompactionFor.role) && it.terminal == null,
         )
         .firstOrNull;
     final failed = (record.openInterruption?.id ?? 0) > move.id;
@@ -221,8 +243,14 @@ abstract final class _Rules {
       s.moveRec(done);
       // A resting one is back: nothing to continue, nothing to compact.
       if (move.kind == MoveKind.tryAgain) s.closeInterruption();
+      // A role's alone has nothing to compact; one a pause or a relaunch
+      // kept with it goes in for its other asks.
       if (role != null) {
-        s.compaction(role.copyWith(phase: CompactionPhase.skipped));
+        s.compaction(
+          role.asks.every((it) => it.cause == CompactionFor.role)
+              ? role.copyWith(phase: CompactionPhase.skipped)
+              : role.copyWith(terminal: t.address),
+        );
       }
     }
   }
@@ -369,17 +397,30 @@ abstract final class _Rules {
     }
   }
 
-  /// A compaction goes in at its moment, and ends once the agent rested
-  /// after working on it.
+  /// A compaction goes in at its rest (compaction.md, At rest), and ends
+  /// on its proof, or its limit once handed to hc: whoever asked it, and
+  /// every caller goes on at that one end.
   static void _compactions(_Step s) {
+    // Its end for good closes what it owed, and their holds let go; a
+    // pause or a relaunch is no end (compaction.md, One path).
+    if (s.stand is Ended) {
+      for (final it in s.record.compactions.toList()) {
+        if (it.open) {
+          s.compaction(
+            it.copyWith(phase: CompactionPhase.refused, deadline: null),
+          );
+        }
+      }
+      return;
+    }
     final live = s.record.liveTerminal;
     for (final it in s.record.compactions.toList()) {
       if (!it.open || live == null || it.terminal != live.address) continue;
       switch (it.phase) {
         // A role's that hc refused waits again to go in, as its launch
-        // first armed it (S133).
+        // first armed it (S133), whatever joined it.
         case CompactionPhase.owed
-            when it.cause == CompactionFor.role && it.deadline == null:
+            when it.asked(CompactionFor.role) && it.deadline == null:
           s.compaction(
             it.copyWith(
               deadline: s.arm(
@@ -388,18 +429,30 @@ abstract final class _Rules {
               ),
             ),
           );
+        // The idle rule's waits for rest within its stretch, and no longer
+        // once the next turn starts (compaction.md, Each compactor).
+        case CompactionPhase.owed
+            when it.asks.every((ask) => ask.cause == CompactionFor.idle) &&
+                s.record.turns.any((turn) => turn.id > it.id):
+          s.compaction(
+            it.copyWith(phase: CompactionPhase.skipped, deadline: null),
+          );
+        // The switch turned off stops what only Ruddr started on its own,
+        // before it goes in (compaction-path/p3 A): its callers go on.
+        case CompactionPhase.owed
+            when !s.world.compacts && it.asks.every(_switched):
+          s.compaction(
+            it.copyWith(phase: CompactionPhase.skipped, deadline: null),
+          );
         case CompactionPhase.owed:
-          final marked = s.record.openPause?.marked ?? false;
-          // A role's and its coordinator's go ahead of what they hold.
-          final ready =
-              it.cause == CompactionFor.role || it.cause == CompactionFor.member
-              ? s.record.settledWith(held: 0)
-              : s.record.settled;
+          // A pause meets it: the pause's own compaction takes it, or it
+          // waits through it (compaction-path/p4 A).
+          if (s.record.openPause != null) continue;
           // One hc refused goes in at a later ready (S168, as before).
           final waited = live.readies > it.waitsAfter;
           // A role's, for a session with no turn, has nothing to compact
           // once its transcripts tell so, and waits until they do (S133).
-          if (it.cause == CompactionFor.role &&
+          if (it.asks.every((ask) => ask.cause == CompactionFor.role) &&
               s.record.turn == null &&
               !s.world.hadTurn) {
             if (s.world.turnsRead) {
@@ -409,7 +462,7 @@ abstract final class _Rules {
             }
             continue;
           }
-          if (!marked && ready && waited) {
+          if (s.record.restsFor(it) && waited) {
             final ask = _Commands.typeIn(s, live.address, Typing.compact);
             s.compaction(
               it.copyWith(
@@ -417,46 +470,42 @@ abstract final class _Rules {
                 ask: ask,
                 typedAt: s.now,
                 reportsAt: s.record.liveTerminal!.reports,
-                // Claude's `/compact` takes its foci as its instructions,
-                // or those its command took as S165 froze it; Codex's takes
-                // none.
+                // Claude's `/compact` takes its foci as its instructions;
+                // Codex's takes none.
                 typedFoci: s.record.kind == AgentKind.codex
                     ? 0
-                    : it.typedFoci > 0
-                    ? it.typedFoci
                     : it.foci.length,
-                // Its /compact went in: no role's skip waits for it; a
-                // pick's wait for its end still does.
-                deadline: it.cause == CompactionFor.role ? null : it.deadline,
+                // Its /compact went in: no role's skip waits for it.
+                deadline: null,
+                back: false,
               ),
             );
           }
-        // Asked or typed, a coordinator's ends on its own evidence alone,
-        // its line or its context's drop (S175, the coordinator's ruling):
-        // never on working and then resting. Any other ends on either, as
-        // before. Handed to hc, a coordinator's waits for its evidence
-        // within its wait: with none, it isn't seen, and what it held goes
-        // in (compaction-path/p2 A).
+        // Handed to hc, it waits for its proof within its limit: with none,
+        // it isn't seen (compaction-path/p2 A).
         case CompactionPhase.asked || CompactionPhase.typed
-            when it.cause == CompactionFor.member &&
-                it.handed &&
-                it.deadline == null:
+            when it.handed && it.deadline == null:
           s.compaction(
             it.copyWith(
               deadline: s.arm(
-                s.world.waits.memberCompaction,
+                s.world.waits.notSeen,
                 CompactionLate(it.attempt),
               ),
             ),
           );
+          // Its proof may be in already: the agent at rest after its work.
+          if (s.record.restedAfter(it)) {
+            s.compaction(
+              s.record.compactions
+                  .firstWhere((each) => each.id == it.id)
+                  .copyWith(phase: CompactionPhase.compacted, deadline: null),
+            );
+          }
+        // Its proof: the agent at rest after any work seen since it was
+        // it went to hc, whoever asked it; its line and its context's drop
+        // are its reports' (compaction.md, One path).
         case CompactionPhase.asked || CompactionPhase.typed
-            when it.cause != CompactionFor.member && s.record.restedAfter(it):
-          s.compaction(
-            it.copyWith(phase: CompactionPhase.compacted, deadline: null),
-          );
-        // A role's is done once hc took its `/compact`, as before (S133):
-        // what it held goes in behind it, Codex queueing it.
-        case CompactionPhase.typed when it.cause == CompactionFor.role:
+            when it.wentIn && s.record.restedAfter(it):
           s.compaction(
             it.copyWith(phase: CompactionPhase.compacted, deadline: null),
           );
@@ -516,19 +565,23 @@ abstract final class _Rules {
         s.pause(pause.copyWith(hurriedAt: live.reports));
         s.effect(Interrupt(live.address));
       case PauseStep.turnEnd:
-        // A compaction's end, and a start's first report, come first.
+        // A compaction under way's end, and a start's first report, come
+        // first; one owed waits through the pause, or its compaction takes
+        // it (compaction-path/p4 A).
         final own = record.ownStand;
+        final compacting = own is Compacting && own.typedAt != null;
         // A coordinator's own pause marks once its members paused, but
         // Pause all's, which pauses them all together.
         final team =
             s.world.membersPausing && pause.cause != PauseCause.pauseAll;
         // Its agent named its session, as before: a resume's too. What's
-        // held for it goes in first, and has its turn, as before.
-        if (own is! Compacting &&
+        // held for it goes in first, and has its turn, as before, but what
+        // an owed compaction holds, which waits through the pause with it.
+        if (!compacting &&
             own is! Starting &&
             !team &&
             live.named &&
-            record.settledWith(held: record.held, failed: true)) {
+            record.settledWith(held: _heldThrough(record), failed: true)) {
           if (pause.compacted) {
             _Commands.mark(s, pause);
           } else {
@@ -541,9 +594,12 @@ abstract final class _Rules {
           final compaction = record.compactions
               .where((it) => it.id == id)
               .firstOrNull;
-          if (compaction == null || !compaction.open) {
+          if (compaction == null ||
+              !compaction.open ||
+              compaction.phase == CompactionPhase.owed) {
             // Its compaction ran, or didn't go in: it marks at its turn's
-            // end, once what came meanwhile has had its turn.
+            // end, once what came meanwhile has had its turn. One owed
+            // again for the asks that joined it waits through the pause.
             s.pause(
               pause.copyWith(
                 step: PauseStep.turnEnd,
@@ -553,29 +609,51 @@ abstract final class _Rules {
               ),
             );
           }
-        } else if (pause.compacts == true) {
+        } else if (pause.compacts == true && s.world.compacts) {
+          // Its compaction, over the threshold with the switch on (§21,
+          // step 2; compaction-path/p3 A), takes each ask the pause met,
+          // with its focus (p4 A): one `/compact` answers them all, the
+          // first met's, whose first ask's cause its line keeps; the
+          // pause's ask joins it last, as any ask joins one open.
+          final met = [
+            for (final it in record.compactions)
+              if (it.open &&
+                  it.phase == CompactionPhase.owed &&
+                  it.terminal == live.address)
+                it,
+          ];
+          for (final it in met.skip(1)) {
+            s.compaction(
+              it.copyWith(phase: CompactionPhase.skipped, deadline: null),
+            );
+          }
+          final asks = [
+            for (final it in met) ...it.asks,
+            const CompactionAsk(CompactionFor.pause),
+          ];
           final ask = _Commands.typeIn(s, live.address, Typing.compact);
-          final id = s.id();
+          final id = met.isEmpty ? s.id() : met.first.id;
+          final compaction = CompactionRec(
+            id,
+            attempt: pause.attempt,
+            asks: asks,
+            phase: CompactionPhase.asked,
+            terminal: live.address,
+            ask: ask,
+            typedAt: s.now,
+            reportsAt: live.reports,
+            owedAt: met.firstOrNull?.owedAt,
+          );
           s.compaction(
-            CompactionRec(
-              id,
-              attempt: pause.attempt,
-              cause: CompactionFor.pause,
-              phase: CompactionPhase.asked,
-              terminal: live.address,
-              ask: ask,
-              typedAt: s.now,
-              reportsAt: live.reports,
-              // Past its wait, the pause goes on without it (§21).
-              deadline: s.arm(
-                s.world.waits.compaction,
-                CompactionLate(pause.attempt),
-              ),
+            compaction.copyWith(
+              typedFoci: record.kind == AgentKind.codex
+                  ? 0
+                  : compaction.foci.length,
             ),
           );
           s.pause(pause.copyWith(compaction: id));
-        } else if (pause.compacts == false) {
-          if (record.settledWith(held: record.held, failed: true)) {
+        } else if (pause.compacts != null) {
+          if (record.settledWith(held: _heldThrough(record), failed: true)) {
             _Commands.mark(s, pause);
           } else {
             // A turn began as it was checked: its end first, as before.
@@ -586,6 +664,23 @@ abstract final class _Rules {
         break;
     }
   }
+
+  /// Whether [ask] is one the chat's compaction switch stops
+  /// (compaction-path/p3 A): one Ruddr starts on its own, the idle rule's,
+  /// a pause's, a unit's or a pick's.
+  static bool _switched(CompactionAsk ask) => switch (ask.cause) {
+    CompactionFor.idle ||
+    CompactionFor.pause ||
+    CompactionFor.unit ||
+    CompactionFor.pick => true,
+    CompactionFor.you || CompactionFor.member || CompactionFor.role => false,
+  };
+
+  /// What's held for [record]'s agent that its pause waits to go in first:
+  /// none of what an owed compaction holds, which waits through the pause
+  /// behind it (compaction-path/p4 A).
+  static int _heldThrough(AgentRecord record) =>
+      record.holdingCompaction?.phase == CompactionPhase.owed ? 0 : record.held;
 
   /// Its pause's stop: it goes to its goal.
   static void _pauseEnds(_Step s, PauseRec pause) {
@@ -681,11 +776,22 @@ abstract final class _Rules {
     final stand = s.stand;
     // A pick due goes in first ([_pending]).
     if (record.choices.pick != null && !record.pickWaits) return;
-    // Your Compact now's and the idle rule's wait for what's held to go in
-    // first, as your message does; a role's and its coordinator's hold it.
+    // A compaction waits for what's held to go in first, as your message
+    // does, but one its coordinator or its role asked, which holds it, and
+    // one a pause or a relaunch met, which goes in first once the agent is
+    // back (compaction-path/p4 A).
+    if (record.compactions.any(
+      (it) =>
+          it.open &&
+          it.back &&
+          it.phase == CompactionPhase.owed &&
+          it.terminal == live?.address,
+    )) {
+      return;
+    }
     final types = switch (stand) {
       Running() || Interrupted() || Stopped() => true,
-      Compacting(cause: CompactCause.you || CompactCause.idle) => true,
+      Compacting(holds: false) => true,
       // A pause before its mark takes it in, and waits for its turn, as
       // before (§21): only its mark holds what comes.
       Pausing() => record.openPause?.step == PauseStep.turnEnd,
@@ -782,16 +888,19 @@ abstract final class _Rules {
     } else if (record.pending.pick case final pick? when !record.pickWaits) {
       // It compacts first, once, so the switch re-reads no long history,
       // unless its session has had no turn to compact since it last
-      // compacted (S85, step 1).
-      if (!choices.pickCompacted && _turnSinceCompaction(s)) {
+      // compacted (S85, step 1), or its compaction switch is off
+      // (compaction-path/p3 A). Its commands wait for that compaction's
+      // one end, done or not seen (compaction.md, One path).
+      if (!choices.pickCompacted &&
+          s.world.compacts &&
+          _turnSinceCompaction(s)) {
         final attempt = s.pass();
         s.compaction(
           CompactionRec(
             s.id(),
             attempt: attempt,
-            cause: CompactionFor.you,
+            asks: const [CompactionAsk(CompactionFor.pick)],
             terminal: live.address,
-            deadline: s.arm(s.world.waits.compaction, CompactionLate(attempt)),
           ),
         );
         // The pick's own step keeps its words; a later rest names why.

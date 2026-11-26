@@ -19,8 +19,10 @@ import 'compactions.dart';
 ///
 /// 1. its turn's end and nothing to wait (Resting); Pause now interrupts
 ///    the turn instead, as does Pause now joining a pause that waits;
-/// 2. its compaction, when its context is over the idle rule's threshold,
-///    so resuming doesn't cache it all again, for up to [compactWait];
+/// 2. its compaction, when its context is over the idle rule's threshold
+///    and its compaction switch is on, so resuming doesn't cache it all
+///    again: its record's compaction, which takes the asks the pause met,
+///    until its one end, done or not seen (compaction.md, One path);
 /// 3. its mark, from which nothing is typed: a message typed before it
 ///    sends the pause back to 1;
 /// 4. its terminal's end, which pauses the chat.
@@ -40,16 +42,15 @@ final class Pauses {
     required this.compactor,
     required this.team,
     this.sessionWithin = const Duration(minutes: 1),
-    this.compactWait = const Duration(minutes: 5),
     this.autoAfter = const Duration(days: 7),
     this.autoEvery = const Duration(hours: 1),
     DateTime Function()? now,
     void Function(String message)? logLine,
   }) : _now = now ?? DateTime.now,
        _logLine = logLine ?? ((_) {}) {
-    // A record's pause waits as long as these say, and compacts its agent
-    // over the idle rule's threshold (step 2).
-    agents.pausesWait(session: sessionWithin, compaction: compactWait);
+    // A record's pause waits as long as this says for its session, and
+    // compacts its agent over the idle rule's threshold (step 2).
+    agents.pausesWait(session: sessionWithin);
     agents.pauseCompacts = (chatId) =>
         (list.rowOf(chatId)?.contextTokens ?? 0) > compactor.threshold;
   }
@@ -61,9 +62,6 @@ final class Pauses {
 
   /// How long after its terminal started an agent may report its session.
   final Duration sessionWithin;
-
-  /// How long a pause waits for the compaction it sent to end.
-  final Duration compactWait;
 
   /// How long without a turn before a chat's agents pause on their own.
   final Duration autoAfter;

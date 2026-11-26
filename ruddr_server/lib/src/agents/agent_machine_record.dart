@@ -43,6 +43,7 @@ sealed class AgentStand {
           CompactCause.values.byName(json['cause']! as String),
           typedAt: _time(json['typedAt']),
           worked: json['worked'] == true,
+          holds: json['holds'] == true,
         ),
         'interrupted' => const Interrupted(),
         'stopped' => Stopped(StopWhy.values.byName(json['why']! as String)),
@@ -114,15 +115,21 @@ final class Running extends AgentStand {
   Map<String, Object?> toJson() => {'state': 'running'};
 }
 
-/// What a compaction is for.
-/// Why it compacts: [member], its coordinator's, holds what comes meanwhile
-/// behind it, as [role]'s does.
-enum CompactCause { you, idle, role, member }
+/// Why it compacts: its first ask's cause (compaction.md, One path). Its
+/// coordinator's ([member]) and its role's hold what comes meanwhile behind
+/// it ([Compacting.holds]).
+enum CompactCause { you, idle, role, member, unit, pick }
 
 /// A `/compact` the server types, or waits to type.
 final class Compacting extends AgentStand {
-  const Compacting(this.cause, {this.typedAt, this.worked = false});
+  const Compacting(
+    this.cause, {
+    this.typedAt,
+    this.worked = false,
+    this.holds = false,
+  });
 
+  /// Its first ask's.
   final CompactCause cause;
 
   /// When its `/compact` went in; null while it waits: for the turn's end,
@@ -133,10 +140,15 @@ final class Compacting extends AgentStand {
   /// Whether the agent worked on it since.
   final bool worked;
 
+  /// Whether what comes for the agent waits behind it until it ends: one
+  /// of its asks is its coordinator's or its role's, whichever came first.
+  final bool holds;
+
   Compacting copyWith({DateTime? typedAt, bool? worked}) => Compacting(
     cause,
     typedAt: typedAt ?? this.typedAt,
     worked: worked ?? this.worked,
+    holds: holds,
   );
 
   @override
@@ -145,6 +157,7 @@ final class Compacting extends AgentStand {
     'cause': cause.name,
     'typedAt': ?typedAt?.toIso8601String(),
     if (worked) 'worked': true,
+    if (holds) 'holds': true,
   };
 }
 
@@ -830,29 +843,34 @@ final class AgentRecord {
     return turns.where((it) => it.open && it.terminal == live.address);
   }
 
-  /// The compaction its pause runs, while open.
-  CompactionRec? get pauseCompaction => compactions
-      .where((it) => it.open && it.cause == CompactionFor.pause)
-      .lastOrNull;
+  /// The compaction its pause runs, while open: its own, or the one open it
+  /// took, its first ask's cause kept (compaction-path/p4 A).
+  CompactionRec? get pauseCompaction {
+    final id = openPause?.compaction;
+    if (id == null) return null;
+    return compactions.where((it) => it.open && it.id == id).firstOrNull;
+  }
+
+  /// Whether [it] is the compaction its pause runs.
+  bool _pauses(CompactionRec it) =>
+      it.id == openPause?.compaction && openPause?.compaction != null;
 
   /// Its compaction under way on its live terminal, or a role's owed by its
-  /// launch: [CompactionFor.pause]'s is the pause's.
-  CompactionRec? get compaction => compactions
-      .where((it) => it.open && it.cause != CompactionFor.pause)
-      .lastOrNull;
+  /// launch: the one its pause runs is the pause's.
+  CompactionRec? get compaction =>
+      compactions.where((it) => it.open && !_pauses(it)).lastOrNull;
 
-  /// The open compaction its coordinator or its role asked, which holds
-  /// what comes for it until it ends (S165), whatever came after it, as a
-  /// turn that failed under it: the try goes ahead of it and of what it
-  /// holds, as before.
+  /// The open compaction its coordinator or its role asked, first or
+  /// joining, which holds what comes for it until it ends (S165), whatever
+  /// came after it, as a turn that failed under it: the try goes ahead of
+  /// it and of what it holds, as before.
   CompactionRec? get holdingCompaction {
     final live = liveTerminal;
     return compactions
         .where(
           (it) =>
               it.open &&
-              (it.cause == CompactionFor.member ||
-                  it.cause == CompactionFor.role) &&
+              it.holds &&
               (it.terminal == null || it.terminal == live?.address),
         )
         .lastOrNull;
@@ -954,9 +972,7 @@ final class AgentRecord {
     }
 
     for (final it in compactions) {
-      if (it.open &&
-          it.cause != CompactionFor.pause &&
-          it.terminal == live.address) {
+      if (it.open && !_pauses(it) && it.terminal == live.address) {
         consider(
           it.id,
           Compacting(
@@ -964,10 +980,13 @@ final class AgentRecord {
               CompactionFor.you => CompactCause.you,
               CompactionFor.idle => CompactCause.idle,
               CompactionFor.member => CompactCause.member,
-              _ => CompactCause.role,
+              CompactionFor.unit => CompactCause.unit,
+              CompactionFor.pick => CompactCause.pick,
+              CompactionFor.role || CompactionFor.pause => CompactCause.role,
             },
             typedAt: it.typedAt,
             worked: workedOn(it),
+            holds: it.holds,
           ),
         );
       }
@@ -1065,7 +1084,7 @@ final class AgentRecord {
     relaunchWhy: choices.relaunchWhy,
     fresh: choices.fresh,
     compactForRole: compactions.any(
-      (it) => it.open && it.cause == CompactionFor.role,
+      (it) => it.open && it.asked(CompactionFor.role),
     ),
   );
 
@@ -1118,18 +1137,36 @@ final class AgentRecord {
   /// is empty, nothing is held, and no turn a typing began is open.
   bool get settled => settledWith(held: held);
 
-  bool settledWith({required int held, bool failed = false}) {
+  /// Whether its live terminal rests, as [settled] reads it, with [held]
+  /// messages held for it: with [failed], hc's error too, as a turn that
+  /// failed leaves it; with [shells], hc's working beside a turn's
+  /// background shells too, its turn ended with them running, as
+  /// `/compact` takes it (compaction-path/p1 A).
+  bool settledWith({
+    required int held,
+    bool failed = false,
+    bool shells = false,
+  }) {
     final live = liveTerminal;
     return live != null &&
         (live.status == AgentState.idle ||
             live.status == AgentState.done ||
-            (failed && live.status == AgentState.error)) &&
+            (failed && live.status == AgentState.error) ||
+            (shells && live.status == AgentState.working && live.shells)) &&
         !live.asks &&
         !liveAsks.any((it) => it.isTurn) &&
         !live.queued &&
         held == 0 &&
         !liveTurns.any((it) => it.typed);
   }
+
+  /// Whether its agent rests for [compaction]'s `/compact` (compaction.md,
+  /// At rest): its turn ended, by its transcript or an interrupt, nothing
+  /// typed since, no Allow? waiting, nothing queued or held for it but what
+  /// waits behind it ([CompactionRec.ahead]), a turn's background shells
+  /// running or not.
+  bool restsFor(CompactionRec compaction) =>
+      settledWith(held: compaction.ahead ? 0 : held, shells: true);
 
   /// Whether it's archived.
   bool get archived => archivedAt != null;

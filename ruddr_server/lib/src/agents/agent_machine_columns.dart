@@ -265,7 +265,7 @@ abstract final class _Columns {
         CompactionRec(
           next(),
           attempt: attempt,
-          cause: CompactionFor.role,
+          asks: const [CompactionAsk(CompactionFor.role)],
           terminal: live ? c.hcAddress : null,
           owedAt: owed,
         ),

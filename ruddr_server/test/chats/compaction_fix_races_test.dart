@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -113,8 +113,11 @@ void main() {
         });
       });
 
+      // The idle rule waits within its stretch, never dropped, and a
+      // restart reads its record as it was (compaction.md, Each compactor
+      // and One path).
       group(
-        'Given an idle rule dropped while the agent still reports working,',
+        'Given an idle rule\'s compaction owed while the agent still reports working,',
         () {
           late CompactionWorld before;
           late AgentView agent;
@@ -131,21 +134,22 @@ void main() {
             );
             await before.status(agent.id, 'working');
             await before.compactor.close();
-            final dropped = Completer<void>();
             final due = Compactor(
               agents: before.agents,
               transcripts: before.transcripts,
               list: before.list,
               log: before.log,
-              logLine: (line) {
-                if (line.contains('dropped') && !dropped.isCompleted) {
-                  dropped.complete();
-                }
-              },
             );
             addTearDown(due.close);
             due.start();
-            await dropped.future;
+            await before.agents.until(
+              agent.chatId,
+              (record) => record.compactions.any(
+                (it) =>
+                    it.phase == m.CompactionPhase.owed &&
+                    it.asked(m.CompactionFor.idle),
+              ),
+            );
             await due.close();
             await before.close();
           });
@@ -163,122 +167,14 @@ void main() {
                   terminals: before.terminals,
                 );
                 await until(
-                  () => after.list.rowOf(agent.chatId)?.lastTurnEndedAt != null,
+                  () => after.typedInto(agent.id).contains('/compact'),
                 );
-                try {
-                  await until(
-                    () => after.typedInto(agent.id).contains('/compact'),
-                    within: absentFor,
-                  );
-                } on TimeoutException {
-                  // The dropped rule waits until the next idle stretch.
-                }
                 calls = after.typedInto(agent.id);
               });
 
               test(
-                'then the dropped idle compaction stays dropped for that stretch.',
+                'then its /compact goes in, once, in that stretch.',
                 () {
-                  expect(calls, isEmpty);
-                },
-              );
-            },
-          );
-        },
-      );
-
-      group(
-        'Given Compact waiting while a newly busy chat makes its first attempt drop,',
-        () {
-          late CompactionWorld world;
-          late AgentView agent;
-          late String path;
-          late Completer<void> removeRecord;
-          late Completer<void> removed;
-          late List<String> logs;
-
-          setUpAll(() async {
-            world = await CompactionWorld.start(builder);
-            (agent, path) = await idleChat(world);
-            await world.compactor.close();
-            final writeRecord = Completer<void>();
-            final writing = Completer<void>();
-            final removing = Completer<void>();
-            removeRecord = Completer<void>();
-            removed = Completer<void>();
-            addTearDown(() {
-              if (!writeRecord.isCompleted) writeRecord.complete();
-              if (!removeRecord.isCompleted) removeRecord.complete();
-            });
-            // Your Compact writes its row as its /compact is handed to hc
-            // (S168), then, as it didn't go in, its row written back as
-            // asked.
-            var operation = 0;
-            final log = CompactionLog(
-              withSession: <T>(Future<T> Function(Session) action) async {
-                final current = ++operation;
-                if (current == 1) {
-                  writing.complete();
-                  await writeRecord.future;
-                } else if (current == 2) {
-                  removing.complete();
-                  await removeRecord.future;
-                }
-                final result = await action(builder.build());
-                if (current == 2) removed.complete();
-                return result;
-              },
-            );
-            logs = [];
-            final compactor = Compactor(
-              agents: world.agents,
-              transcripts: world.transcripts,
-              list: world.list,
-              log: log,
-              logLine: logs.add,
-            );
-            addTearDown(compactor.close);
-            compactor.start();
-            final asked = compactor.compact(agent.chatId);
-            await writing.future;
-            await world.status(agent.id, 'working');
-            writeRecord.complete();
-            await asked;
-            await removing.future;
-          });
-
-          group(
-            'when its turn ends and it becomes idle before its record is written back as frozen,',
-            () {
-              late List<String> calls;
-
-              setUpAll(() async {
-                final at = DateTime.now().toUtc();
-                await appendLines(path, [
-                  claudeReply('reply-2', 'Done.', at, tokens: 41000),
-                  claudeTurnEnd('end-2', at),
-                ]);
-                await world.status(agent.id, 'idle');
-                await until(
-                  () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == at,
-                );
-                await pumpEventQueue();
-                removeRecord.complete();
-                await removed.future;
-                try {
-                  await until(
-                    () => world.typedInto(agent.id).contains('/compact'),
-                  );
-                } on TimeoutException {
-                  // Capture the Compact request left waiting with nothing left to wait for.
-                }
-                calls = world.typedInto(agent.id);
-              });
-
-              test(
-                'then the requested compaction goes in without needing another event.',
-                () {
-                  expect(logs, isEmpty);
                   expect(calls, ['/compact']);
                 },
               );

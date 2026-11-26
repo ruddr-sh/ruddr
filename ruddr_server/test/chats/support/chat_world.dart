@@ -97,8 +97,8 @@ final class ChatWorld {
   /// coming in looks at where it runs every [sessionPoll]. The chats not
   /// archived keep their turns, as `run` has them (S151); the warming,
   /// once started, waits for [warmingPace] before each chat. A compaction
-  /// line takes its cause from [compactionCause], as `run` has its
-  /// transcripts read the compactions' log. A chat's model and effort
+  /// line takes its cause from [compactionLine], as `run` has its
+  /// transcripts read the compactions' history. A chat's model and effort
   /// read by their names in [models], as `run` reads them in its config's.
   /// The titles its agents keep beside their sessions are read from
   /// [titles] (S197), as `run` reads Codex's index. With [subscriptions],
@@ -132,7 +132,7 @@ final class ChatWorld {
     List<Map<String, Object?>> hcTerminals = const [],
     Future<void> Function(ChatWorld world)? beforeRows,
     Future<void> Function()? warmingPace,
-    CompactionCause? Function(int chatId, DateTime at)? compactionCause,
+    Compaction? Function(int chatId, DateTime at)? compactionLine,
     ModelLists? models,
     SessionTitles? titles,
     Subscriptions? subscriptions,
@@ -196,7 +196,7 @@ final class ChatWorld {
       maps: maps,
       pager: pager,
       turnPages: turnPages,
-      compactionCause: compactionCause,
+      compactionLine: compactionLine,
     );
     // A restart at a limit takes Claude's queue along (S204), as the
     // server has it.

@@ -109,10 +109,14 @@ void main() {
         run = AgentRun.restingOn('t1')..ask(const CompactNow());
       });
 
+      // A restart reads its record as it was, and a `/compact` never handed
+      // to hc goes in again at its rest (compaction.md, One path).
       test(
         'when the server restarts and hc reports the same terminal idle, '
-        'then it recovers at rest.',
+        'then its /compact, never handed to hc, is asked again at its rest.',
         () {
+          final asked = run.lastAsk;
+
           run.restart([
             HcTerminal(
               't1',
@@ -122,8 +126,15 @@ void main() {
             ),
           ]);
 
-          expect(run.record.stand, const Running());
-          expect(run.phase, AgentPhase.resting);
+          expect(
+            [run.phase, run.effects.last],
+            [
+              AgentPhase.compacting,
+              isA<TypeIn>()
+                  .having((it) => it.what, 'what', Typing.compact)
+                  .having((it) => it.ask, 'ask', isNot(asked)),
+            ],
+          );
         },
       );
     },
@@ -1724,29 +1735,37 @@ void main() {
   );
 
   group(
-    'Given a cancelled pause with compact ask A still untold and a later manual compaction B waiting on "t1",',
+    'Given a cancelled pause with compact ask A still untold, your Compact now joining its compaction on "t1",',
     () {
       late AgentRun run;
       late int first;
-      late int second;
 
       setUpAll(() {
         run = AgentRun.restingOn('t1')..ask(const Pause());
         run.ask(PauseCompacts(run.attempt, compacts: true));
         first = run.lastAsk;
         run.askAll([const CancelPause(), const CompactNow()]);
-        second = run.lastAsk;
       });
 
+      // Asks join (compaction.md, One path): the pause's own goes with its
+      // refusal, and yours stays owed.
       group('when the lane refuses compact ask A,', () {
         setUpAll(() {
           run.ask(NotTyped('t1', ask: first));
         });
 
-        test('then compaction B remains pending with its own ask.', () {
-          expect(first, isNot(second));
-          expect(run.record.openAsks.map((it) => it.id), [second]);
-          expect(run.phase, AgentPhase.compacting);
+        test('then your ask stays owed, for its next ready.', () {
+          expect(
+            [
+              for (final it in run.record.compactions)
+                [it.phase, for (final ask in it.asks) ask.cause],
+              run.phase,
+            ],
+            [
+              [CompactionPhase.owed, CompactionFor.you],
+              AgentPhase.compacting,
+            ],
+          );
         });
       });
     },

@@ -50,6 +50,9 @@ abstract class ChatItem
     this.compactionCause,
     this.contextBefore,
     this.contextAfter,
+    this.compactionUnit,
+    this.compactionFocus,
+    this.compactionSeen,
     this.decisionId,
     this.entry,
     this.stateBlock,
@@ -90,6 +93,9 @@ abstract class ChatItem
     _i2r63wp3.CompactionCause? compactionCause,
     int? contextBefore,
     int? contextAfter,
+    String? compactionUnit,
+    String? compactionFocus,
+    bool? compactionSeen,
     int? decisionId,
     _i4s7w8oo.DecisionEntry? entry,
     String? stateBlock,
@@ -145,6 +151,13 @@ abstract class ChatItem
             ),
       contextBefore: jsonSerialization['contextBefore'] as int?,
       contextAfter: jsonSerialization['contextAfter'] as int?,
+      compactionUnit: jsonSerialization['compactionUnit'] as String?,
+      compactionFocus: jsonSerialization['compactionFocus'] as String?,
+      compactionSeen: jsonSerialization['compactionSeen'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(
+              jsonSerialization['compactionSeen'],
+            ),
       decisionId: jsonSerialization['decisionId'] as int?,
       entry: jsonSerialization['entry'] == null
           ? null
@@ -283,6 +296,18 @@ abstract class ChatItem
 
   int? contextAfter;
 
+  /// A compaction line's facts beside its cause (compaction.md, Each
+  /// compactor): the unit it compacted for, as `S163`, and its
+  /// coordinator's focus, its first ask's.
+  String? compactionUnit;
+
+  String? compactionFocus;
+
+  /// False for a compaction that wasn't seen within its limit, the
+  /// server's own line, with no figures (compaction-path/p2 A); null for
+  /// one its transcript shows.
+  bool? compactionSeen;
+
   /// A decision's card or line ([ChatItemKind.decisionCard],
   /// [ChatItemKind.decisionLine]): the decision, by its row's id.
   int? decisionId;
@@ -359,6 +384,9 @@ abstract class ChatItem
     _i2r63wp3.CompactionCause? compactionCause,
     int? contextBefore,
     int? contextAfter,
+    String? compactionUnit,
+    String? compactionFocus,
+    bool? compactionSeen,
     int? decisionId,
     _i4s7w8oo.DecisionEntry? entry = const _UndefinedChatItem$entry(),
     String? stateBlock,
@@ -402,6 +430,9 @@ abstract class ChatItem
       if (compactionCause != null) 'compactionCause': compactionCause?.toJson(),
       if (contextBefore != null) 'contextBefore': contextBefore,
       if (contextAfter != null) 'contextAfter': contextAfter,
+      if (compactionUnit != null) 'compactionUnit': compactionUnit,
+      if (compactionFocus != null) 'compactionFocus': compactionFocus,
+      if (compactionSeen != null) 'compactionSeen': compactionSeen,
       if (decisionId != null) 'decisionId': decisionId,
       if (entry != null) 'entry': entry?.toJson(),
       if (stateBlock != null) 'stateBlock': stateBlock,
@@ -447,6 +478,9 @@ abstract class ChatItem
       if (compactionCause != null) 'compactionCause': compactionCause?.toJson(),
       if (contextBefore != null) 'contextBefore': contextBefore,
       if (contextAfter != null) 'contextAfter': contextAfter,
+      if (compactionUnit != null) 'compactionUnit': compactionUnit,
+      if (compactionFocus != null) 'compactionFocus': compactionFocus,
+      if (compactionSeen != null) 'compactionSeen': compactionSeen,
       if (decisionId != null) 'decisionId': decisionId,
       if (entry != null) 'entry': entry?.toJsonForProtocol(),
       if (stateBlock != null) 'stateBlock': stateBlock,
@@ -523,6 +557,9 @@ class _ChatItemImpl extends ChatItem {
     _i2r63wp3.CompactionCause? compactionCause,
     int? contextBefore,
     int? contextAfter,
+    String? compactionUnit,
+    String? compactionFocus,
+    bool? compactionSeen,
     int? decisionId,
     _i4s7w8oo.DecisionEntry? entry,
     String? stateBlock,
@@ -561,6 +598,9 @@ class _ChatItemImpl extends ChatItem {
          compactionCause: compactionCause,
          contextBefore: contextBefore,
          contextAfter: contextAfter,
+         compactionUnit: compactionUnit,
+         compactionFocus: compactionFocus,
+         compactionSeen: compactionSeen,
          decisionId: decisionId,
          entry: entry,
          stateBlock: stateBlock,
@@ -605,6 +645,9 @@ class _ChatItemImpl extends ChatItem {
     Object? compactionCause = _Undefined,
     Object? contextBefore = _Undefined,
     Object? contextAfter = _Undefined,
+    Object? compactionUnit = _Undefined,
+    Object? compactionFocus = _Undefined,
+    Object? compactionSeen = _Undefined,
     Object? decisionId = _Undefined,
     _i4s7w8oo.DecisionEntry? entry = const _UndefinedChatItem$entry(),
     Object? stateBlock = _Undefined,
@@ -651,6 +694,15 @@ class _ChatItemImpl extends ChatItem {
           : this.compactionCause,
       contextBefore: contextBefore is int? ? contextBefore : this.contextBefore,
       contextAfter: contextAfter is int? ? contextAfter : this.contextAfter,
+      compactionUnit: compactionUnit is String?
+          ? compactionUnit
+          : this.compactionUnit,
+      compactionFocus: compactionFocus is String?
+          ? compactionFocus
+          : this.compactionFocus,
+      compactionSeen: compactionSeen is bool?
+          ? compactionSeen
+          : this.compactionSeen,
       decisionId: decisionId is int? ? decisionId : this.decisionId,
       entry: entry is _isc.UndefinedSentinel ? this.entry?.copyWith() : entry,
       stateBlock: stateBlock is String? ? stateBlock : this.stateBlock,

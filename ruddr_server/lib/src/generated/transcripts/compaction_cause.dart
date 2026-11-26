@@ -12,17 +12,21 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:serverpod/serverpod.dart' as _is;
 
-/// Why a compaction ran (SPEC §22): the idle rule, you (Compact now, or
-/// `/compact` typed in the terminal), Pause, the agent's ask (`ruddr agent
-/// compact`, its own or its coordinator's; S165), or the agent's own at its
-/// full window (Claude's `trigger: auto`).
+/// Why a compaction ran (SPEC §22; compaction.md, Each compactor): the idle
+/// rule, you (Compact now, or `/compact` typed in the terminal), Pause, its
+/// coordinator's ask (`ruddr agent compact`, S165), the agent's own at its
+/// full window (Claude's `trigger: auto`), a unit before it's handed, a
+/// pick before its commands, or a Codex role.
 enum CompactionCause implements _is.SerializableModel {
   idle,
   you,
   pause,
   agent,
   fullWindow,
-  unknown;
+  unknown,
+  unit,
+  pick,
+  role;
 
   static CompactionCause fromJson(String name) {
     switch (name) {
@@ -38,6 +42,12 @@ enum CompactionCause implements _is.SerializableModel {
         return CompactionCause.fullWindow;
       case 'unknown':
         return CompactionCause.unknown;
+      case 'unit':
+        return CompactionCause.unit;
+      case 'pick':
+        return CompactionCause.pick;
+      case 'role':
+        return CompactionCause.role;
       default:
         return CompactionCause.unknown;
     }

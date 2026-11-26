@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentMachine;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
@@ -24,7 +25,7 @@ import '../../transcripts/support/fixtures.dart' show appendLines;
 
 /// The chat services on a fake core as `run` wires them for the context and
 /// compaction (SPEC §22): agents, transcripts whose compaction lines take
-/// the log's causes, the chat list with Claude's windows, the chat streams
+/// the history's causes, the chat list with Claude's windows, the chat streams
 /// and the compactor. Stopped after the test or group that started it.
 final class CompactionWorld {
   CompactionWorld._(
@@ -35,22 +36,25 @@ final class CompactionWorld {
     this.list,
     this.streams,
     this.log,
+    this._sessions,
     this.compactor,
     this.logLines,
-    this._logGate,
+    this.agentLines,
   );
 
   /// Starts the services on a new fake core, or on [core] and its
   /// [terminals] as another server left them; [settingsPath] is Claude's
   /// settings file, which gives its windows, [idleAfter] how long the
   /// idle rule waits after a turn's end, and [settleAfter] how long a send
-  /// whose answer was lost waits to settle (§21); [now] is the
-  /// compactor's clock.
+  /// whose answer was lost waits to settle (§21), and [compactionLimit]
+  /// how long a compaction handed to hc waits for its proof before it's
+  /// not seen; [now] is the compactor's clock.
   static Future<CompactionWorld> start(
     TestSessionBuilder sessionBuilder, {
     String? settingsPath,
     Duration idleAfter = const Duration(minutes: 50),
     Duration settleAfter = const Duration(seconds: 10),
+    Duration compactionLimit = AgentMachine.notSeenWithin,
     DateTime Function()? now,
     FakeHcCore? core,
     FakeTerminals? terminals,
@@ -68,6 +72,7 @@ final class CompactionWorld {
     Future<T> withSession<T>(Future<T> Function(Session) action) =>
         action(sessionBuilder.build());
     final logLines = <String>[];
+    final agentLines = <String>[];
     // One clock for both: its record dates a `/compact`'s handoff, which
     // its compaction's line comes after (S168).
     final agents = AgentService(
@@ -75,21 +80,19 @@ final class CompactionWorld {
       hooksDirectory: '/srv/ruddr/hooks',
       withSession: withSession,
       settleAfter: settleAfter,
+      compactionLimit: compactionLimit,
       now: now,
+      log: agentLines.add,
     );
-    final logGate = _LogGate();
-    final log = CompactionLog(
-      withSession: <T>(Future<T> Function(Session) action) async {
-        await logGate.pass();
-        return action(sessionBuilder.build());
-      },
-    );
+    final log = CompactionLog(withSession: withSession);
     final transcripts = TranscriptService(
       gateway: gateway,
       withSession: withSession,
       chatOf: agents.chat,
       addressOf: agents.addressOf,
-      compactionCause: log.causeAt,
+      compactionLine: log.lineAt,
+      // Its compactions not seen, as the server's (compaction-path/p2 A).
+      recordedLines: log.notSeenLinesOf,
     );
     final list = ChatList(
       agents: agents,
@@ -104,6 +107,7 @@ final class CompactionWorld {
       list,
       ChatStreams(agents: agents, transcripts: transcripts, list: list),
       log,
+      sessionBuilder,
       Compactor(
         agents: agents,
         transcripts: transcripts,
@@ -114,11 +118,9 @@ final class CompactionWorld {
         logLine: logLines.add,
       ),
       logLines,
-      logGate,
+      agentLines,
     );
     await log.start();
-    // As `run` does: before the agents start (S165).
-    await world.compactor.restore();
     transcripts.start();
     await agents.start();
     list.start();
@@ -135,10 +137,15 @@ final class CompactionWorld {
   final ChatList list;
   final ChatStreams streams;
   final CompactionLog log;
+  final TestSessionBuilder _sessions;
   final Compactor compactor;
 
   /// What the compactor logged.
   final List<String> logLines;
+
+  /// What the agents' service logged, as a `/compact` hc refused or whose
+  /// answer it lost (S190).
+  final List<String> agentLines;
 
   var _closed = false;
 
@@ -188,11 +195,35 @@ final class CompactionWorld {
     );
   }
 
-  /// Sets [agentId]'s status to [state], as hc tells it, and waits for the
-  /// fleet to show it.
-  Future<void> status(String agentId, String state) async {
-    terminals.status(agentId, state);
-    await until(() => agents.agents[agentId]?.status?.state.name == state);
+  /// Sets [agentId]'s status to [state], as hc tells it, with its [msg],
+  /// and waits for the fleet to show it.
+  Future<void> status(String agentId, String state, {String? msg}) async {
+    terminals.status(agentId, state, msg: msg);
+    await until(
+      () =>
+          agents.agents[agentId]?.status?.state.name == state &&
+          agents.agents[agentId]?.status?.message == msg,
+    );
+  }
+
+  /// Has [agentId] ask an Allow? [id] for Bash, as its hook labels one,
+  /// and waits for its record to hear it.
+  Future<void> askAllow(String agentId, String id) async {
+    terminals.label(agentId, {
+      'ruddr.ask.$id': jsonEncode({'tool': 'Bash', 'what': 'dart test'}),
+    });
+    await until(
+      () => agents.agents[agentId]?.pendingApprovals.isNotEmpty ?? false,
+    );
+  }
+
+  /// Answers [agentId]'s Allow? [id], as its hook clears it, and waits for
+  /// the fleet to show none.
+  Future<void> answerAllow(String agentId, String id) async {
+    terminals.label(agentId, {'ruddr.ask.$id': ''});
+    await until(
+      () => agents.agents[agentId]?.pendingApprovals.isEmpty ?? false,
+    );
   }
 
   /// What the server typed into [agentId], in order.
@@ -213,13 +244,37 @@ final class CompactionWorld {
   /// [chatId]'s row now.
   ChatListRow rowOf(int chatId) => list.rowOf(chatId)!;
 
-  final _LogGate _logGate;
+  /// Writes the history's row of a compaction of [chatId]'s that a record
+  /// typed for [cause], handed to hc [at], with [unit] and [focus], seen,
+  /// its end its line's to tell, and reads the history again, as a restart
+  /// would.
+  Future<void> recordCompaction(
+    int chatId,
+    CompactionCause cause,
+    DateTime at, {
+    String? unit,
+    String? focus,
+  }) async {
+    await Compaction.db.insertRow(
+      _sessions.build(),
+      Compaction(
+        chatId: chatId,
+        cause: cause,
+        at: at.toUtc(),
+        unit: unit,
+        focus: focus,
+        seen: true,
+      ),
+    );
+    await log.start();
+  }
 
-  /// Holds the compaction log's next write, such as a `/compact`'s record,
-  /// once [passing] more have gone, until [release] completes; the
-  /// returned future completes once it waits there.
-  Future<void> holdLogWrite(Future<void> release, {int passing = 0}) =>
-      _logGate.hold(release, passing: passing);
+  /// The history's rows of [chatId]'s compactions, as stored.
+  Future<List<Compaction>> historyOf(int chatId) => Compaction.db.find(
+    _sessions.build(),
+    where: (t) => t.chatId.equals(chatId),
+    orderBy: (t) => t.id,
+  );
 
   /// Waits until [chatId]'s live tail reads [path], as [tailReads] does.
   Future<void> untilTailReads(int chatId, String path) =>
@@ -253,31 +308,6 @@ Future<void> tailReads(ChatList list, int chatId, String path) async {
     }
   } finally {
     await told.cancel();
-  }
-}
-
-/// The compaction log's way to the database, which a test can hold once.
-final class _LogGate {
-  Future<void>? _release;
-  Completer<void>? _reached;
-  var _passing = 0;
-
-  Future<void> hold(Future<void> release, {required int passing}) {
-    _release = release;
-    _passing = passing;
-    return (_reached = Completer<void>()).future;
-  }
-
-  Future<void> pass() async {
-    final release = _release;
-    if (release == null) return;
-    if (_passing > 0) {
-      _passing--;
-      return;
-    }
-    _release = null;
-    _reached?.complete();
-    await release;
   }
 }
 
@@ -587,6 +617,14 @@ String codexCompaction(String id, DateTime at) => jsonEncode({
     'type': 'item_completed',
     'item': {'id': id, 'type': 'ContextCompaction'},
   },
+});
+
+/// Your interrupt of Codex's turn, as it records one (the contract kit's
+/// codex/transcripts/interrupted.jsonl): no turn end follows it.
+String codexTurnAborted(DateTime at) => jsonEncode({
+  'timestamp': at.toUtc().toIso8601String(),
+  'type': 'event_msg',
+  'payload': {'type': 'turn_aborted'},
 });
 
 /// The end of Codex's turn.

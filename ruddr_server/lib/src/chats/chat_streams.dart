@@ -565,8 +565,11 @@ final class ChatStreams {
                 ),
                 // The rail's row tells the context, the window with it; the
                 // queue's moves come as items; a turn that ended short, its
-                // row's interruption (S146).
+                // row's interruption (S146); an interrupt, its own line; a
+                // turn nothing typed, its notice's line and the row's work.
+                TailTurnStarted() ||
                 TailTurnFailed() ||
+                TailTurnInterrupted() ||
                 TailTitle() ||
                 TailRunsOn() ||
                 TailWrote() ||

@@ -465,11 +465,11 @@ Future<Serverpod> run(List<String> args) async {
     addressOf: agents.addressOf,
     senderChat: agents.chatAt,
     teamTarget: team.lineTarget,
-    compactionCause: compactions.causeAt,
+    compactionLine: compactions.lineAt,
     // Its pauses' lines, its picks' (S85), its decisions' cards and lines,
     // its Allow?s that went, and its threads' lines (§21, §25, S31, S94),
-    // the threads set up below, before any page is read; and its Start
-    // freshes' (S101).
+    // the threads set up below, before any page is read; its Start
+    // freshes' (S101); and its compactions not seen (compaction-path/p2 A).
     recordedLines: (chatId) async => [
       ...agents.pauseLinesOf(chatId),
       ...agents.freshLinesOf(chatId),
@@ -479,6 +479,7 @@ Future<Serverpod> run(List<String> args) async {
       ...await decisions.chatLinesOf(chatId),
       ...await approvalLines.linesOf(chatId),
       ...RuddrServices.threads.chatLinesOf(chatId),
+      ...compactions.notSeenLinesOf(chatId),
     ],
     images: images,
     // What each chat's transcripts told of links, kept across restarts
@@ -827,9 +828,6 @@ Future<Serverpod> run(List<String> args) async {
   }
   // Before the chats load, whose sessions' words it takes (S98).
   await own.start();
-  // Before the agents start: what waits behind a compaction an agent asked
-  // for stays held, and the compactions a stop left go on (S165).
-  await compactor.restore();
   await agents.start();
   // Before the rows' tails, whose first lines find their threads.
   await threads.start();

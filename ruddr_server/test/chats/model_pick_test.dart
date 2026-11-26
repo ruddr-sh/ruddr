@@ -151,7 +151,7 @@ void main() {
       );
 
       group(
-        'Given a Codex chat on luna · low, reporting thread "s85-codex-idle", its turn ended, idle, on a server listing Codex\'s luna and terra, whose Codex compacts on /compact and writes its thread settings for /model,',
+        'Given a Codex chat on luna · low, reporting thread "s85-codex-idle", its turn ended, idle, its compaction switch off, as a Codex chat\'s is unless set on, on a server listing Codex\'s luna and terra, whose Codex compacts on /compact and writes its thread settings for /model,',
         () {
           late PauseWorld world;
           late AgentView agent;
@@ -196,10 +196,10 @@ void main() {
             });
 
             test(
-              'then its agent is typed /compact, then /model gpt-6.1-terra --reasoning=xhigh.',
+              'then its agent is typed /model gpt-6.1-terra --reasoning=xhigh, with no /compact before it.',
               () {
+                // The switch off stops a pick's compaction (compaction-path/p3 A).
                 expect(world.typedInto(agent.id), [
-                  '/compact',
                   '/model gpt-6.1-terra --reasoning=xhigh',
                 ]);
               },
@@ -962,7 +962,7 @@ void main() {
               builder,
               models: await listing(listed),
               picking: (
-                compactWait: const Duration(seconds: 10),
+                compactionLimit: const Duration(seconds: 10),
                 takeWithin: picking.takeWithin,
               ),
             );

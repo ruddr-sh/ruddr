@@ -134,6 +134,10 @@ void main() {
               agent.id,
             );
             heard = DateTime.now().toUtc();
+            // Its handoff stored, the row tells it (S190).
+            await until(
+              () => world.rowOf(agent.chatId).compactingSince != null,
+            );
             row = world.rowOf(agent.chatId);
           });
 
@@ -319,6 +323,9 @@ void main() {
                 agent.id,
               );
               heard = DateTime.now().toUtc();
+              await until(
+                () => world.rowOf(agent.chatId).compactingSince != null,
+              );
               row = world.rowOf(agent.chatId);
             });
 
@@ -433,6 +440,9 @@ void main() {
                 () => world.typedInto(agent.id),
                 agent.id,
               );
+              await until(
+                () => world.list.rowOf(agent.chatId)?.compactingSince != null,
+              );
               row = world.list.rowOf(agent.chatId)!;
             });
 
@@ -485,6 +495,10 @@ void main() {
               ]);
               await until(
                 () => world.list.rowOf(agent.chatId)?.contextTokens == 12000,
+              );
+              // Its line ends its record's compaction, which the row tells.
+              await until(
+                () => world.list.rowOf(agent.chatId)?.compactingSince == null,
               );
               row = world.list.rowOf(agent.chatId)!;
             });

@@ -33,7 +33,7 @@ void main() {
             builder,
             models: models,
             picking: (
-              compactWait: const Duration(milliseconds: 300),
+              compactionLimit: const Duration(milliseconds: 300),
               takeWithin: const Duration(milliseconds: 300),
             ),
           );
@@ -85,7 +85,7 @@ void main() {
               terminals: before.terminals,
               models: models,
               picking: (
-                compactWait: const Duration(milliseconds: 300),
+                compactionLimit: const Duration(milliseconds: 300),
                 takeWithin: const Duration(milliseconds: 300),
               ),
             );

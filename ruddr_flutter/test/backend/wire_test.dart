@@ -764,8 +764,8 @@ void main() {
     );
 
     test(
-      "when the app maps a compaction the server says an agent asked for, which Claude's trigger calls manual, "
-      "then it is a compaction at the agent's ask.",
+      "when the app maps a compaction the server says its coordinator asked for, which Claude's trigger calls manual, "
+      'then it is a compaction by its coordinator.',
       () {
         final item = itemOf(
           itemOfKind(
@@ -775,6 +775,89 @@ void main() {
         );
 
         expect((item as Compaction).cause, CompactionCause.agent);
+      },
+    );
+
+    test(
+      "when the app maps a compaction the server says unit S163 asked for, which Claude's trigger calls manual, "
+      'then it is a compaction for unit S163.',
+      () {
+        final item = itemOf(
+          itemOfKind(wire.ChatItemKind.compaction, text: 'manual').copyWith(
+            compactionCause: wire.CompactionCause.unit,
+            compactionUnit: 'S163',
+          ),
+        );
+
+        expect(
+          [(item as Compaction).cause, item.unit],
+          [CompactionCause.unit, 'S163'],
+        );
+      },
+    );
+
+    test(
+      "when the app maps a compaction the server says a pick asked for, which Claude's trigger calls manual, "
+      'then it is a compaction for a pick.',
+      () {
+        final item = itemOf(
+          itemOfKind(
+            wire.ChatItemKind.compaction,
+            text: 'manual',
+          ).copyWith(compactionCause: wire.CompactionCause.pick),
+        );
+
+        expect((item as Compaction).cause, CompactionCause.pick);
+      },
+    );
+
+    test(
+      "when the app maps a compaction the server says a Codex role asked for, with no trigger of Codex's, "
+      'then it is a compaction for its role.',
+      () {
+        final item = itemOf(
+          itemOfKind(
+            wire.ChatItemKind.compaction,
+          ).copyWith(compactionCause: wire.CompactionCause.role),
+        );
+
+        expect((item as Compaction).cause, CompactionCause.role);
+      },
+    );
+
+    test(
+      'when the app maps a compaction the server says its coordinator asked for with the focus "keep the plan", '
+      'then it is a compaction by the coordinator with that focus, seen.',
+      () {
+        final item = itemOf(
+          itemOfKind(wire.ChatItemKind.compaction, text: 'manual').copyWith(
+            compactionCause: wire.CompactionCause.agent,
+            compactionFocus: 'keep the plan',
+          ),
+        );
+
+        expect(
+          [(item as Compaction).cause, item.focus, item.seen],
+          [CompactionCause.agent, 'keep the plan', isTrue],
+        );
+      },
+    );
+
+    test(
+      'when the app maps the server\'s line of a compaction for a pick not seen within its limit, '
+      'then it is a compaction for a pick, not seen.',
+      () {
+        final item = itemOf(
+          itemOfKind(wire.ChatItemKind.compaction).copyWith(
+            compactionCause: wire.CompactionCause.pick,
+            compactionSeen: false,
+          ),
+        );
+
+        expect(
+          [(item as Compaction).cause, item.seen],
+          [CompactionCause.pick, isFalse],
+        );
       },
     );
 

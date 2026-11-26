@@ -40,6 +40,7 @@ final class AgentWorld {
     this.membersPausing = false,
     this.hadTurn = false,
     this.turnsRead = true,
+    this.compacts = true,
     this.waits = const AgentWaits(),
   });
 
@@ -66,6 +67,11 @@ final class AgentWorld {
   /// compaction waits for that (S133, as before), till its wait runs out.
   final bool turnsRead;
 
+  /// Whether the chat's compaction switch is on (compaction-path/p3 A):
+  /// off, Ruddr starts none on its own, the idle rule's, a pause's, a
+  /// unit's or a pick's (`Chat.autoCompact`, else its agent's default).
+  final bool compacts;
+
   /// How long its waits are.
   final AgentWaits waits;
 }
@@ -78,8 +84,7 @@ final class AgentWaits {
     this.noTerminal = AgentMachine.noTerminalAfter,
     this.noSession = AgentMachine.noSessionAfter,
     this.roleCompact = AgentMachine.roleCompactWithin,
-    this.compaction = AgentMachine.compactionWithin,
-    this.memberCompaction = AgentMachine.memberCompactionWithin,
+    this.notSeen = AgentMachine.notSeenWithin,
   });
 
   /// Starting's wait for its agent's first report once its terminal runs.
@@ -94,13 +99,9 @@ final class AgentWaits {
   /// How long a role's compaction waits for its `/compact` to go in.
   final Duration roleCompact;
 
-  /// How long a pause or a pick waits for the compaction it typed first to
-  /// end.
-  final Duration compaction;
-
-  /// How long a coordinator's compaction of its member waits for its
-  /// evidence once handed to hc.
-  final Duration memberCompaction;
+  /// How long every compaction waits for its proof once its `/compact` was
+  /// handed to hc: with none, it isn't seen (compaction-path/p2 A).
+  final Duration notSeen;
 }
 
 /// What a move asked of a record gives (S156).
@@ -172,14 +173,11 @@ abstract final class AgentMachine {
   /// How long a role's compaction waits for its `/compact` to go in.
   static const roleCompactWithin = Duration(minutes: 2);
 
-  /// How long a pause or a pick waits for the compaction it typed first to
-  /// end (§21, S85).
-  static const compactionWithin = Duration(minutes: 5);
-
-  /// How long a coordinator's compaction of its member waits for its
-  /// evidence once its `/compact` was handed to hc (compaction-path/p2 A):
-  /// with none, it isn't seen, and what it held goes in.
-  static const memberCompactionWithin = Duration(minutes: 10);
+  /// How long every compaction waits for its proof once its `/compact` was
+  /// handed to hc (compaction-path/p2 A): with none, it isn't seen, its
+  /// holds let go, and every caller waiting for it goes on. Its `/compact`
+  /// goes in only at rest, so the limit never races the agent's work.
+  static const notSeenWithin = Duration(minutes: 10);
 
   /// The refusal while a rename holds the project.
   static const heldByRename =

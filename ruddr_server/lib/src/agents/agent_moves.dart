@@ -198,16 +198,41 @@ final class AgentMoves {
   }
 
   /// Whether [moved] is stored: what's stored of it changed, and it's no
-  /// turn's move that leaves its state, its last turn and its row as they
-  /// were.
+  /// turn's move that leaves its state, its last turn, its row and its
+  /// compactions as they were.
   static bool _stores(AgentRecord before, AgentMove move, Moved moved) {
     if (!moved.stores) return false;
     if (!move.turn) return true;
     // A turn's move that changes its projection, as a failure's new
-    // interruption on one interrupted already, is stored too (S168).
+    // interruption on one interrupted already, is stored too (S168); so is
+    // one that moves a compaction, as its `/compact` typed, handed to hc or
+    // ended: a restart reads it as it was, and its history is written with
+    // it (S190; compaction.md, One path).
     return before.phase != moved.record.phase ||
         before.lastTurn != moved.record.lastTurn ||
-        AgentMachine.rowOf(before) != AgentMachine.rowOf(moved.record);
+        AgentMachine.rowOf(before) != AgentMachine.rowOf(moved.record) ||
+        _compactionsMoved(before.compactions, moved.record.compactions);
+  }
+
+  /// Whether a compaction of [before] moved in [after]: one came or went,
+  /// or its phase, its asks, its typing or its handoff changed.
+  static bool _compactionsMoved(
+    List<CompactionRec> before,
+    List<CompactionRec> after,
+  ) {
+    if (before.length != after.length) return true;
+    for (var i = 0; i < before.length; i++) {
+      final (was, now) = (before[i], after[i]);
+      if (was.id != now.id ||
+          was.phase != now.phase ||
+          was.asks.length != now.asks.length ||
+          was.typedAt != now.typedAt ||
+          was.handed != now.handed ||
+          was.back != now.back) {
+        return true;
+      }
+    }
+    return false;
   }
 
   void _told(

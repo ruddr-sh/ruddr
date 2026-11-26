@@ -46,7 +46,7 @@ final class CodexAdapter implements TranscriptAdapter {
         _ => const Skipped(),
       },
       ('event_msg', 'token_count') => _context(payload['info'], at),
-      ('event_msg', 'turn_aborted') => const TurnAborted(),
+      ('event_msg', 'turn_aborted') => TurnAborted(at: at),
       ('event_msg', 'thread_settings_applied') =>
         switch (payload['thread_settings']) {
           {

@@ -300,7 +300,7 @@ void contract(Kit kit) {
           roles: Roles(directory: roles.path),
           hooksDirectory: launch['hooks']! as String,
           picking: (
-            compactWait: const Duration(seconds: 10),
+            compactionLimit: const Duration(seconds: 10),
             takeWithin: const Duration(seconds: 10),
           ),
         );
@@ -556,7 +556,7 @@ void contract(Kit kit) {
       );
 
       group(
-        'Given a chat of the agent launched and its first turn played, whose agent answers each command its recorded pick typed with what it recorded then,',
+        'Given a chat of the agent launched and its first turn played, its compaction switch on, whose agent answers each command its recorded pick typed with what it recorded then,',
         () {
           late ({
             PauseWorld world,
@@ -568,6 +568,15 @@ void contract(Kit kit) {
 
           setUpAll(() async {
             session = await launched();
+            // As the recording ran: the switch off, as a Codex chat's is
+            // unless set on, stops a pick's compaction (compaction-path/p3
+            // A).
+            final (:world, :agent, folder: _, transcript: _) = session;
+            await world.agents.setAutoCompact(agent.chatId, true);
+            await until(
+              () => world.list.rowOf(agent.chatId)?.autoCompact == true,
+              what: 'its compaction switch on',
+            );
           });
 
           group('when you pick what it picked,', () {

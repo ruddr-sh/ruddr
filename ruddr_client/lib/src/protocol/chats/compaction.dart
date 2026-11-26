@@ -13,11 +13,12 @@
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../transcripts/compaction_cause.dart' as _i2r63wp3;
 
-/// A `/compact` the server sent a chat's agent (SPEC §22), recorded before
-/// it goes in: the chat's compaction line takes its cause. A row with no
-/// content. Since S165, each compaction from its ask, or its freeze when
-/// none asked, to its end: what it answers, what it types, and its hold,
-/// so a restart takes it up as it stood.
+/// A compaction a chat's record typed (SPEC §22; compaction.md, One path):
+/// its history, which only the record's store writes, from the record, as
+/// its `/compact` is handed to hc and as it ends. Nothing reads it for where
+/// a compaction stands, which is its record's alone: its line takes its
+/// cause from it, and a Not seen one shows as its own line. A row with no
+/// content.
 abstract class Compaction
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   Compaction._({
@@ -25,15 +26,21 @@ abstract class Compaction
     required this.chatId,
     required this.cause,
     required this.at,
-    bool? dropped,
-  }) : dropped = dropped ?? false;
+    this.unit,
+    this.focus,
+    this.seen,
+    this.endedAt,
+  });
 
   factory Compaction({
     int? id,
     required int chatId,
     required _i2r63wp3.CompactionCause cause,
     required DateTime at,
-    bool? dropped,
+    String? unit,
+    String? focus,
+    bool? seen,
+    DateTime? endedAt,
   }) = _CompactionImpl;
 
   factory Compaction.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -44,9 +51,14 @@ abstract class Compaction
         (jsonSerialization['cause'] as String),
       ),
       at: _isc.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
-      dropped: jsonSerialization['dropped'] == null
+      unit: jsonSerialization['unit'] as String?,
+      focus: jsonSerialization['focus'] as String?,
+      seen: jsonSerialization['seen'] == null
           ? null
-          : _isc.BoolJsonExtension.fromJson(jsonSerialization['dropped']),
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['seen']),
+      endedAt: jsonSerialization['endedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['endedAt']),
     );
   }
 
@@ -57,15 +69,25 @@ abstract class Compaction
 
   int chatId;
 
+  /// Its first ask's: its line's.
   _i2r63wp3.CompactionCause cause;
 
-  /// When the server sent it; for a dropped one, its idle stretch's start.
+  /// When its `/compact` was handed to hc: its line, and that line's cause,
+  /// go by it.
   DateTime at;
 
-  /// Whether it is the idle rule's attempt, dropped since the agent wasn't
-  /// ready (§22): no `/compact` went in and it names no line, but its idle
-  /// stretch has had its turn, before a restart too.
-  bool dropped;
+  /// The unit its first ask compacted for, as `S163`; null for another.
+  String? unit;
+
+  /// Its first ask's focus, its coordinator's; null for none.
+  String? focus;
+
+  /// How it ended: true on its proof, false when it wasn't seen within its
+  /// limit (compaction-path/p2 A); null while it's open.
+  bool? seen;
+
+  /// When it ended; null while it's open.
+  DateTime? endedAt;
 
   /// Returns a shallow copy of this [Compaction]
   /// with some or all fields replaced by the given arguments.
@@ -75,7 +97,10 @@ abstract class Compaction
     int? chatId,
     _i2r63wp3.CompactionCause? cause,
     DateTime? at,
-    bool? dropped,
+    String? unit,
+    String? focus,
+    bool? seen,
+    DateTime? endedAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -85,7 +110,10 @@ abstract class Compaction
       'chatId': chatId,
       'cause': cause.toJson(),
       'at': at.toJson(),
-      'dropped': dropped,
+      if (unit != null) 'unit': unit,
+      if (focus != null) 'focus': focus,
+      if (seen != null) 'seen': seen,
+      if (endedAt != null) 'endedAt': endedAt?.toJson(),
     };
   }
 
@@ -97,7 +125,10 @@ abstract class Compaction
       'chatId': chatId,
       'cause': cause.toJson(),
       'at': at.toJson(),
-      'dropped': dropped,
+      if (unit != null) 'unit': unit,
+      if (focus != null) 'focus': focus,
+      if (seen != null) 'seen': seen,
+      if (endedAt != null) 'endedAt': endedAt?.toJson(),
     };
   }
 
@@ -115,13 +146,19 @@ class _CompactionImpl extends Compaction {
     required int chatId,
     required _i2r63wp3.CompactionCause cause,
     required DateTime at,
-    bool? dropped,
+    String? unit,
+    String? focus,
+    bool? seen,
+    DateTime? endedAt,
   }) : super._(
          id: id,
          chatId: chatId,
          cause: cause,
          at: at,
-         dropped: dropped,
+         unit: unit,
+         focus: focus,
+         seen: seen,
+         endedAt: endedAt,
        );
 
   /// Returns a shallow copy of this [Compaction]
@@ -133,14 +170,20 @@ class _CompactionImpl extends Compaction {
     int? chatId,
     _i2r63wp3.CompactionCause? cause,
     DateTime? at,
-    bool? dropped,
+    Object? unit = _Undefined,
+    Object? focus = _Undefined,
+    Object? seen = _Undefined,
+    DateTime? endedAt = const _isc.$UndefinedDateTime(),
   }) {
     return Compaction(
       id: id is int? ? id : this.id,
       chatId: chatId ?? this.chatId,
       cause: cause ?? this.cause,
       at: at ?? this.at,
-      dropped: dropped ?? this.dropped,
+      unit: unit is String? ? unit : this.unit,
+      focus: focus is String? ? focus : this.focus,
+      seen: seen is bool? ? seen : this.seen,
+      endedAt: endedAt is _isc.UndefinedSentinel ? this.endedAt : endedAt,
     );
   }
 }

@@ -1,39 +1,30 @@
-### A `/compact` the server sent a chat's agent (SPEC §22), recorded before
-### it goes in: the chat's compaction line takes its cause. A row with no
-### content. Since S165, each compaction from its ask, or its freeze when
-### none asked, to its end: what it answers, what it types, and its hold,
-### so a restart takes it up as it stood.
+### A compaction a chat's record typed (SPEC §22; compaction.md, One path):
+### its history, which only the record's store writes, from the record, as
+### its `/compact` is handed to hc and as it ends. Nothing reads it for where
+### a compaction stands, which is its record's alone: its line takes its
+### cause from it, and a Not seen one shows as its own line. A row with no
+### content.
 class: Compaction
 table: compaction
 fields:
   chatId: int, relation(parent=chat, onDelete=Cascade)
+  ### Its first ask's: its line's.
   cause: CompactionCause
-  ### When the server sent it; for a dropped one, its idle stretch's start.
+  ### When its `/compact` was handed to hc: its line, and that line's cause,
+  ### go by it.
   at: DateTime
-  ### Whether it is the idle rule's attempt, dropped since the agent wasn't
-  ### ready (§22): no `/compact` went in and it names no line, but its idle
-  ### stretch has had its turn, before a restart too.
-  dropped: bool, default=false
-  ### Where it stands (S165).
-  state: CompactionState?, default=done, scope=serverOnly
-  ### Its own key, random and never reused (S165); null before S165.
-  key: String?, scope=serverOnly
-  ### The key of the compaction whose completion answers it (S165): one
-  ### asked while that one was frozen or handed to hc.
-  after: String?, scope=serverOnly
-  ### What it types, fixed at its freeze (S165).
-  command: String?, scope=serverOnly
-  ### The focus of each agent's ask it answers, in order (S165).
-  foci: List<String>?, scope=serverOnly
-  ### How many of [foci] its command took as its instructions (S165).
-  typed: int?, scope=serverOnly
-  ### The ask it answers, an agent's over yours, or null for none (S165).
-  asks: CompactionCause?, scope=serverOnly
-  ### The held line's seq from which what comes for its agent waits
-  ### behind it (S165); null for none.
-  holdsFrom: int?, scope=serverOnly
-  ### When it was handed to hc (S165): its lines and their cause go by it.
-  handedAt: DateTime?, scope=serverOnly
+  ### The unit its first ask compacted for, as `S163`; null for another.
+  unit: String?
+  ### Its first ask's focus, its coordinator's; null for none.
+  focus: String?
+  ### How it ended: true on its proof, false when it wasn't seen within its
+  ### limit (compaction-path/p2 A); null while it's open.
+  seen: bool?
+  ### When it ended; null while it's open.
+  endedAt: DateTime?
+  ### Its record's compaction's id, which its record's next stores find it
+  ### by; null for one from before S190.
+  rec: int?, scope=serverOnly
 indexes:
   compaction_chat_idx:
     fields: chatId

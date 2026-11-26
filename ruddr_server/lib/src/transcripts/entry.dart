@@ -26,9 +26,16 @@ final class ItemEntry extends TranscriptEntry {
     this.after = const [],
     this.placed = false,
     this.failure,
+    this.startsTurn = false,
   });
 
   final ChatItem item;
+
+  /// Whether its line begins a turn nothing typed, as Claude's background
+  /// task's notice does once Claude takes it at its prompt, labelled
+  /// `task-notification` (compaction.md, At rest): that turn holds rest
+  /// until its end, as a typed one does.
+  final bool startsTurn;
 
   /// The failure the line tells as it ends its turn short (S146): Claude's
   /// API error line, which draws its words as the agent's.
@@ -63,6 +70,7 @@ final class ItemEntry extends TranscriptEntry {
     after: after,
     placed: placed,
     failure: failure,
+    startsTurn: startsTurn,
   );
 
   /// This entry, drawing [after] after its item.
@@ -76,6 +84,7 @@ final class ItemEntry extends TranscriptEntry {
     after: after,
     placed: placed,
     failure: failure,
+    startsTurn: startsTurn,
   );
 
   /// A call that runs no command of its own, as a Codex `exec` script that
@@ -188,9 +197,13 @@ final class TurnFinished extends TranscriptEntry {
 /// A turn stopped short, with no turn end of its own (S82): Codex's
 /// `event_msg/turn_aborted`, as its interrupt writes it (codex/
 /// interrupted.jsonl's probe). It draws nothing; the turn it stops ends
-/// unanswered. Claude's interrupt draws its own line ([isInterrupt]).
+/// unanswered, as an interrupt ends it (compaction.md, At rest). Claude's
+/// interrupt draws its own line ([isInterrupt]).
 final class TurnAborted extends TranscriptEntry {
-  const TurnAborted();
+  const TurnAborted({this.at});
+
+  /// When its line was written, when it tells.
+  final DateTime? at;
 }
 
 /// What the session runs on from here, as the agent names it (S85; the

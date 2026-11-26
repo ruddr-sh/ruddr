@@ -14,6 +14,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/agent_state.dart';
 import '../team/support/team_support.dart' show tokenOf;
 import '../transcripts/support/fixtures.dart';
+import 'support/compaction_world.dart' show codexCompaction;
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
 
@@ -392,12 +393,18 @@ void main() {
           });
 
           group(
-            'when you give it the reviewer role, and its agent, back, is idle,',
+            'when you give it the reviewer role, its agent, back, is idle, and its compaction line then comes,',
             () {
               late List<String> resumed;
               late List<String> typed;
+              late List<CompactionCause?> causes;
 
               setUpAll(() async {
+                final path = world
+                    .agents
+                    .gateway
+                    .terminals[old.id]!
+                    .labels['ruddr.transcript']!;
                 await world.agents.setRole(old.chatId, 'reviewer');
                 final back = await world.readyResumed(old);
                 resumed = world.runsOf(old.chatId).last;
@@ -405,6 +412,21 @@ void main() {
                   () => world.typedInto(back.id).contains('/compact'),
                 );
                 typed = world.typedInto(back.id);
+                await appendLines(path, [
+                  codexCompaction('c-role', DateTime.now().toUtc()),
+                ]);
+                // Its line its proof: the compaction ends on it.
+                await world.agents.until(
+                  old.chatId,
+                  (record) => !record.compactions.any((it) => it.open),
+                );
+                causes = [
+                  for (final item in (await world.streams.page(
+                    old.chatId,
+                  )).items)
+                    if (item.kind == ChatItemKind.compaction)
+                      item.compactionCause,
+                ];
               });
 
               test(
@@ -428,6 +450,15 @@ void main() {
                 'then once it\'s in, it\'s compacted, to act on the reviewer\'s instructions from then.',
                 () {
                   expect(typed, ['/compact']);
+                },
+              );
+
+              // Each line keeps its cause (compaction.md, Each compactor), a
+              // Codex chat's switch off by default: a role's goes still.
+              test(
+                'then its compaction line says it was for its role.',
+                () {
+                  expect(causes, [CompactionCause.role]);
                 },
               );
             },
@@ -601,8 +632,10 @@ void main() {
             await before.close();
           });
 
+          // Every caller waits for its compaction's proof, a role's as well
+          // (S190; compaction.md, One path): here its rest after its work.
           group(
-            'when the server starts again, its agent is idle, and you send it "Review the next change.",',
+            'when the server starts again, its agent is idle, you send it "Review the next change.", and its agent then works on its /compact and rests,',
             () {
               late List<String> typed;
 
@@ -631,6 +664,11 @@ void main() {
                   old.chatId,
                   'Review the next change.',
                 );
+                await until(
+                  () => after.typedInto(back.id).contains('/compact'),
+                );
+                await after.status(back.id, 'working');
+                await after.status(back.id, 'idle');
                 await until(
                   () => after
                       .typedInto(back.id)
@@ -670,13 +708,18 @@ void main() {
           });
 
           group(
-            'when you send it "Review this patch.", which resumes it, and its agent, back, is idle,',
+            'when you send it "Review this patch.", which resumes it, its agent, back, is idle, and it then works on its /compact and rests,',
             () {
               late List<String> typed;
 
               setUpAll(() async {
                 await world.agents.sendToChat(old.chatId, 'Review this patch.');
                 final back = await world.readyResumed(old);
+                await until(
+                  () => world.typedInto(back.id).contains('/compact'),
+                );
+                await world.status(back.id, 'working');
+                await world.status(back.id, 'idle');
                 await until(
                   () => world.typedInto(back.id).contains('Review this patch.'),
                 );
@@ -739,7 +782,7 @@ void main() {
           });
 
           group(
-            'when its agent turns idle while the server is stopped, and the server starts again,',
+            'when its agent turns idle while the server is stopped, the server starts again, and its agent then works on its /compact and rests,',
             () {
               late List<String> typed;
 
@@ -752,6 +795,11 @@ void main() {
                   roles: roles,
                   relaunching: true,
                 );
+                await until(
+                  () => after.typedInto(address).contains('/compact'),
+                );
+                await after.status(address, 'working');
+                await after.status(address, 'idle');
                 await until(
                   () => after
                       .typedInto(address)
@@ -820,17 +868,20 @@ void main() {
           });
 
           group(
-            'when you give it the writer role while that write is held, the write then lands, its agent comes back for it, and you send it "Write the next change.",',
+            'when you give it the writer role while that write is held, the write then lands, the reviewer works on its /compact and rests, its agent comes back for it, works on its own /compact and rests, and you send it "Write the next change.",',
             () {
               late List<String> typed;
 
               setUpAll(() async {
                 final reviewer = world.agentOf(old.chatId)!;
                 // Its record's moves wait for the held write (S168): the
-                // role is taken once it lands.
+                // role is taken once it lands, and its relaunch once the
+                // reviewer's compaction ended on its proof (S190).
                 final taking = world.agents.setRole(old.chatId, 'writer');
                 release.complete();
                 await taking;
+                await world.status(reviewer.id, 'working');
+                await world.status(reviewer.id, 'idle');
                 await until(
                   () =>
                       world.resumedAgentOf(reviewer) != null &&
@@ -842,6 +893,7 @@ void main() {
                     'chat ${old.chatId}\'s /compact went in for its role',
                   ),
                 );
+                await world.status(writer.id, 'working');
                 await world.status(writer.id, 'idle');
                 await world.agents.sendToChat(
                   old.chatId,
@@ -908,7 +960,7 @@ void main() {
           });
 
           group(
-            'when you send it "Review this patch.", which resumes it, and its agent, back, turns idle before its row says it\'s back,',
+            'when you send it "Review this patch.", which resumes it, its agent, back, turns idle before its row says it\'s back, and it then works on its /compact and rests,',
             () {
               late List<String> typed;
 
@@ -917,6 +969,11 @@ void main() {
                 await untilDone(written.future, 'the resume\'s row write');
                 final back = await world.readyResumed(old);
                 release.complete();
+                await until(
+                  () => world.typedInto(back.id).contains('/compact'),
+                );
+                await world.status(back.id, 'working');
+                await world.status(back.id, 'idle');
                 await until(
                   () => world.typedInto(back.id).contains('Review this patch.'),
                 );

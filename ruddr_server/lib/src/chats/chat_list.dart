@@ -865,26 +865,52 @@ final class ChatList {
         agents.runsOnRead(chatId, model: model, effort: effort);
       // The queue's moves come as items; the threads keep their lines
       // (S94; ThreadService); a turn that ended short is AutoResume's
-      // (S146), which writes its chat's interruption.
-      case TailDequeued() || TailThreadSpan() || TailTurnFailed():
+      // (S146), which writes its chat's interruption; an interrupt's end,
+      // and a turn nothing typed, are its record's ([_tellRecord]).
+      case TailDequeued() ||
+          TailThreadSpan() ||
+          TailTurnFailed() ||
+          TailTurnInterrupted() ||
+          TailTurnStarted():
     }
   }
 
   /// Tells chat [chatId]'s record what [event], its transcript's, says of
-  /// its turn (S156, Resting means settled): its compaction's line, its
-  /// turn's end, a failed one's AutoResume's, and its queue as Claude's
-  /// transcript has it.
+  /// its turn (S156, Resting means settled): its compaction's line, a turn
+  /// nothing typed, as a background task's notice begins, its turn's end,
+  /// or an interrupt's, which ends it as well (compaction.md, At rest), a
+  /// failed one's AutoResume's, and its queue as Claude's transcript has
+  /// it.
   void _tellRecord(int chatId, TailEvent event) {
     switch (event) {
-      case TailItems(:final items)
-          when items.any((item) => item.kind == ChatItemKind.compaction):
-        // Dated by its line: one older than the latest `/compact` is an
-        // earlier compaction's.
-        final at = items
-            .lastWhere((item) => item.kind == ChatItemKind.compaction)
-            .at;
-        agents.tellTurn(chatId, (terminal) => m.Compacted(terminal, at: at));
+      case TailItems(:final items):
+        if (items
+                .where((item) => item.kind == ChatItemKind.compaction)
+                .lastOrNull
+            case final line?) {
+          // Dated by its line: one older than the latest `/compact` is an
+          // earlier compaction's.
+          agents.tellTurn(
+            chatId,
+            (terminal) => m.Compacted(terminal, at: line.at),
+          );
+        }
+        // Claude's interrupt line: its turn ends there, with no end of its
+        // own.
+        if (items.where(isInterrupt).lastOrNull case final line?) {
+          agents.tellTurn(
+            chatId,
+            (terminal) => m.TurnEnded(terminal, at: line.at),
+          );
+        }
+      // A turn nothing typed, as a background task's notice begins: it
+      // holds rest until its end, its shells running or not (compaction.md,
+      // At rest).
+      case TailTurnStarted(:final at):
+        agents.tellTurn(chatId, (terminal) => m.Typed(terminal, at: at));
       case TailTurnFinished(failed: false, :final at):
+        agents.tellTurn(chatId, (terminal) => m.TurnEnded(terminal, at: at));
+      case TailTurnInterrupted(:final at):
         agents.tellTurn(chatId, (terminal) => m.TurnEnded(terminal, at: at));
       default:
     }

@@ -38,7 +38,7 @@ abstract final class _Recovery {
       if (found == null) {
         _lost(s, live, move);
       } else {
-        _found(s, live, found, restart: move.restart, kept: move.kept);
+        _found(s, live, found, restart: move.restart);
       }
       return;
     }
@@ -46,8 +46,14 @@ abstract final class _Recovery {
   }
 
   /// hc's word on [terminal], as hc tells it again: its status and asks, its
-  /// first status its launch's join, its error dated while it lasts.
-  static void _word(_Step s, TerminalRec terminal, HcTerminal found) {
+  /// first status its launch's join, its error dated while it lasts. Back
+  /// after a lost connection, with [heard], it counts as a report.
+  static void _word(
+    _Step s,
+    TerminalRec terminal,
+    HcTerminal found, {
+    bool heard = false,
+  }) {
     final status = found.status;
     final known = status != AgentState.unknown;
     // Found at rest, it has been ready, as a report says (SPEC §8.3): what
@@ -55,10 +61,26 @@ abstract final class _Recovery {
     final first =
         terminal.readies == 0 &&
         (status == AgentState.idle || status == AgentState.done);
+    // At rest or at work since it was last heard, as a report says: a
+    // rest after a `/compact`'s work while hc was away proves it
+    // (compaction.md, One path), its shells running or not.
+    bool resting(AgentState? it, bool shells) =>
+        it == AgentState.idle ||
+        it == AgentState.done ||
+        (it == AgentState.working && shells);
+    final rests = resting(status, found.shells);
+    final works = status == AgentState.working && !found.shells;
+    final was = resting(terminal.status, terminal.shells);
+    final moved = heard && known && ((rests && !was) || (works && was));
+    final reports = moved ? terminal.reports + 1 : null;
     s.terminal(
       terminal.copyWith(
         status: status,
+        reports: reports,
+        lastReady: rests && moved ? reports : null,
+        lastWorking: works && moved ? reports : null,
         asks: found.asks,
+        shells: found.shells,
         // Its agent named its session, maybe while hc was away: a pause
         // waiting for it goes on (§21).
         session: found.named ? true : null,
@@ -74,82 +96,13 @@ abstract final class _Recovery {
     );
   }
 
-  /// The compactions S165 kept open as the server stopped, taken up on
-  /// [live] as they stood (S168): asked or frozen, owed, its frozen
-  /// command's foci kept; handed, its `/compact` asked, whether it went in
-  /// told by its evidence, else the lane's settling, as an answer hc lost.
-  /// One compaction answers them all, each focus in order, as asks join one
-  /// open; what comes for its agent waits behind its coordinator's. A
-  /// record takes them up once.
-  static void _takeUp(_Step s, TerminalRec live, List<KeptCompaction> kept) {
-    final running = switch (s.stand) {
-      Running() || Compacting() => true,
-      _ => false,
-    };
-    if (!running || s.record.compactions.any((it) => it.kept != null)) {
-      return;
-    }
-    for (final it in kept) {
-      final open = s.record.compactions
-          .where(
-            (each) =>
-                each.open &&
-                each.cause != CompactionFor.pause &&
-                each.terminal == live.address,
-          )
-          .lastOrNull;
-      if (open != null) {
-        s.compaction(
-          open.copyWith(
-            cause: it.cause == CompactionFor.member
-                ? CompactionFor.member
-                : null,
-            foci: [...open.foci, ...it.foci],
-          ),
-        );
-        continue;
-      }
-      final attempt = s.pass();
-      int? ask;
-      if (it.handed) {
-        ask = s.id();
-        s.ask(
-          AskRec(
-            ask,
-            what: Typing.compact,
-            terminal: live.address,
-            at: it.handedAt ?? s.now,
-          ),
-        );
-      }
-      s.compaction(
-        CompactionRec(
-          s.id(),
-          attempt: attempt,
-          cause: it.cause,
-          phase: it.handed ? CompactionPhase.asked : CompactionPhase.owed,
-          terminal: live.address,
-          ask: ask,
-          typedAt: it.handed ? it.handedAt ?? s.now : null,
-          reportsAt: live.reports,
-          foci: it.foci,
-          typedFoci: it.typedFoci,
-          handed: it.handed,
-          kept: it.key,
-        ),
-      );
-    }
-  }
-
   static void _found(
     _Step s,
     TerminalRec live,
     HcTerminal found, {
     required bool restart,
-    List<KeptCompaction> kept = const [],
   }) {
-    _word(s, live, found);
-    if (restart) _takeUp(s, s.record.liveTerminal!, kept);
+    _word(s, live, found, heard: !restart);
     final record = s.record;
     final rests =
         found.status == AgentState.idle || found.status == AgentState.done;
@@ -163,11 +116,13 @@ abstract final class _Recovery {
       }
       return;
     }
-    // Its coordinator's `/compact`, asked but never handed to hc, went with
-    // the server's lane: it goes in again at its moment.
+    // A `/compact` asked but never handed to hc went with the server's
+    // lane: it goes in again at its moment, whoever asked it, but a
+    // pause's, whose pause goes on without it. One handed stays as it was,
+    // open until its proof or its limit (compaction.md, A restart reads
+    // every record as it was).
     for (final it in record.compactions.toList()) {
-      if (it.cause == CompactionFor.member &&
-          it.terminal == live.address &&
+      if (it.terminal == live.address &&
           it.phase == CompactionPhase.asked &&
           !it.handed) {
         s.compaction(_Handle.compactBack(it, 0));
@@ -179,19 +134,6 @@ abstract final class _Recovery {
       for (final it in record.liveTurns.toList()) {
         if (it.terminal == live.address) {
           s.turn(it.copyWith(phase: TurnPhase.ended));
-        }
-      }
-      // Its compaction ended while the server was down; its coordinator's
-      // ends on its evidence alone, after a restart too (S175).
-      for (final it in record.compactions.toList()) {
-        if (it.cause != CompactionFor.pause &&
-            it.cause != CompactionFor.member &&
-            it.terminal == live.address &&
-            (it.phase == CompactionPhase.asked ||
-                it.phase == CompactionPhase.typed)) {
-          s.compaction(
-            it.copyWith(phase: CompactionPhase.compacted, deadline: null),
-          );
         }
       }
     }
@@ -233,14 +175,15 @@ abstract final class _Recovery {
             PauseCause.rename => true,
             _ => false,
           };
-      if (again) {
-        // It asks its turn's end again; its compaction's line went with
-        // the server.
-        if (record.pauseCompaction case final compaction?) {
-          s.compaction(
-            compaction.copyWith(phase: CompactionPhase.refused, deadline: null),
-          );
-        }
+      // Its compaction handed to hc stays open till its proof or its
+      // limit, its deadline as it was, as every record a restart reads
+      // (compaction.md, One path): the pause goes on from it. Else it asks
+      // its turn's end again: what the server typed went with it, its
+      // compaction's asks back to what waits above.
+      final handed = s.record.pauseCompaction?.handed ?? false;
+      if (!again) {
+        s.pause(pause.copyWith(phase: PausePhase.cancelled, deadline: null));
+      } else if (!handed) {
         s.pause(
           pause.copyWith(
             step: PauseStep.turnEnd,
@@ -248,8 +191,6 @@ abstract final class _Recovery {
             compaction: null,
           ),
         );
-      } else {
-        s.pause(pause.copyWith(phase: PausePhase.cancelled, deadline: null));
       }
     }
   }

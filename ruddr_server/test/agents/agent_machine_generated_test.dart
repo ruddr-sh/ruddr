@@ -626,24 +626,15 @@ abstract final class _Rules {
       }
     }
     for (final it in after.compactions) {
-      final due = switch (it.cause) {
-        CompactionFor.role
-            when it.phase == CompactionPhase.owed && it.terminal != null =>
+      final due = switch (it.phase) {
+        // A role's, owed on its terminal, waits to go in (S133).
+        CompactionPhase.owed
+            when it.asked(CompactionFor.role) && it.terminal != null =>
           RoleCompactSkipped(it.attempt),
-        // A pause's own waits as long as its wait (§21), and so does a
-        // pick's, of yours (S85); your Compact now's as long as it takes.
-        CompactionFor.pause when it.open => CompactionLate(it.attempt),
-        CompactionFor.you when it.open && it.deadline != null => CompactionLate(
-          it.attempt,
-        ),
-        // A coordinator's, handed to hc, waits for its evidence as long as
-        // its wait (compaction-path/p2 A); one a pick's joined keeps the
-        // pick's.
-        CompactionFor.member
-            when it.open &&
-                ((it.handed && it.phase != CompactionPhase.owed) ||
-                    it.deadline != null) =>
-          CompactionLate(it.attempt),
+        // Every compaction handed to hc waits for its proof within its one
+        // limit, whoever asked it (compaction-path/p2 A).
+        CompactionPhase.asked ||
+        CompactionPhase.typed when it.handed => CompactionLate(it.attempt),
         _ => null,
       };
       if (wrong(it.deadline, due, 'compaction ${it.id}') case final broken?) {

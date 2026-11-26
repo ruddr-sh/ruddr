@@ -319,10 +319,19 @@ void main() {
 
               setUpAll(() async {
                 endedAt = after.core.calls.length;
+                final noticeAt = DateTime.now().toUtc();
+                // The notice begins a turn of its own, which its transcript
+                // ends, as Claude's does (compaction.md, At rest).
                 await appendLines(path, [
-                  backgroundEnded('b39task', DateTime.now().toUtc()),
+                  backgroundEnded('b39task', noticeAt),
                 ]);
                 await after.status(running.id, 'working');
+                await appendLines(path, [
+                  claudeTurnEnd(
+                    'e39',
+                    noticeAt.add(const Duration(seconds: 1)),
+                  ),
+                ]);
                 // Not waited for in the fleet: its relaunch may end it at once.
                 after.terminals.status(running.id, 'done');
                 await until(() => after.resumedAgentOf(running) != null);

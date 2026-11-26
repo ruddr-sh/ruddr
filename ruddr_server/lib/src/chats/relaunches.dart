@@ -148,7 +148,7 @@ final class Relaunches {
     final chatId = event.chatId;
     final before = {
       for (final it in event.before.compactions)
-        if (it.cause == m.CompactionFor.role) it.id: it,
+        if (it.asked(m.CompactionFor.role)) it.id: it,
     };
     for (final it in event.moved.record.compactions) {
       final was = before[it.id];

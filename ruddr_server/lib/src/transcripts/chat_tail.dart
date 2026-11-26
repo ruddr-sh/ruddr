@@ -110,6 +110,24 @@ final class TailTurnFinished extends TailEvent {
   final bool answered;
 }
 
+/// The transcript began a turn nothing typed at [at], as Claude's
+/// background task's notice does ([ItemEntry.startsTurn]): it holds rest
+/// until its [TailTurnFinished] (compaction.md, At rest).
+final class TailTurnStarted extends TailEvent {
+  const TailTurnStarted({required this.at});
+
+  final DateTime at;
+}
+
+/// Codex's interrupt stopped its turn, with no turn's end of its own
+/// ([TurnAborted]): it ends there, as Claude's interrupt line ends its own
+/// (compaction.md, At rest).
+final class TailTurnInterrupted extends TailEvent {
+  const TailTurnInterrupted({required this.at});
+
+  final DateTime at;
+}
+
 /// A turn ended short (S146; agents.md, Auto resume), as [failure] tells
 /// why: Claude's API error line, after its item, or Codex's failed turn's
 /// end, before its [TailTurnFinished].
@@ -584,7 +602,13 @@ final class ChatTail {
           :final context,
           :final runsNoCommand,
           :final failure,
+          :final startsTurn,
         ):
+          // The turn it begins, before its words and its end.
+          if (startsTurn) {
+            flush();
+            _tell(TailTurnStarted(at: item.at));
+          }
           final step = _routing.take(item, line.offset);
           items.add(_inThread(item, step.threadId));
           _turn.take(item);
@@ -631,10 +655,13 @@ final class ChatTail {
         case TitleEntry(:final title):
           flush();
           _tell(TailTitle(title));
-        // Codex's interrupt (S82): the turn it stops answered no one.
-        case TurnAborted():
+        // Codex's interrupt (S82): the turn it stops answered no one, and
+        // ends there.
+        case TurnAborted(:final at):
+          flush();
           _turn.reset();
           turnEnded(line);
+          _tell(TailTurnInterrupted(at: at ?? DateTime.now().toUtc()));
         case RunsOnEntry(:final model, :final effort):
           flush();
           _tell(TailRunsOn(model: model, effort: effort));

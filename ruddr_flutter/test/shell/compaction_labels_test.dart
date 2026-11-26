@@ -40,8 +40,8 @@ void main() {
 
   test('Given a compaction Pause all ran, '
       'when its line says why, '
-      'then it says Compacted as it paused.', () {
-    expect(compactionLabel(CompactionCause.pause), 'Compacted as it paused');
+      'then it says Compacted to pause.', () {
+    expect(compactionLabel(CompactionCause.pause), 'Compacted to pause');
   });
 
   test('Given a compaction you asked for, '
@@ -50,13 +50,34 @@ void main() {
     expect(compactionLabel(CompactionCause.you), 'Compacted by you');
   });
 
-  test("Given a compaction an agent asked for, its own or its coordinator's, "
+  test('Given a compaction its coordinator asked for, '
       'when its line says why, '
-      "then it says Compacted at the agent's ask.", () {
+      'then it says Compacted by the coordinator.', () {
     expect(
       compactionLabel(CompactionCause.agent),
-      "Compacted at the agent's ask",
+      'Compacted by the coordinator',
     );
+  });
+
+  test('Given a compaction for unit S163, before it was handed, '
+      'when its line says why, '
+      'then it says Compacted for S163.', () {
+    expect(
+      compactionLabel(CompactionCause.unit, unit: 'S163'),
+      'Compacted for S163',
+    );
+  });
+
+  test('Given a compaction for a pick, before its commands, '
+      'when its line says why, '
+      'then it says Compacted for a pick.', () {
+    expect(compactionLabel(CompactionCause.pick), 'Compacted for a pick');
+  });
+
+  test("Given a compaction for a Codex chat's role, "
+      'when its line says why, '
+      'then it says Compacted for its role.', () {
+    expect(compactionLabel(CompactionCause.role), 'Compacted for its role');
   });
 
   test("Given a compaction of the agent's own, at its full window, "
@@ -146,6 +167,108 @@ void main() {
       final words = compactionWords(yours, DateTime(2026, 11, 6, 16));
 
       expect(words, '15:20 · Compacted by you');
+    },
+  );
+
+  test(
+    'Given a compaction its coordinator asked for at 15:20 with the focus "keep the plan", from 212,000 tokens to 31,200, and the clock at 16:00 that day, '
+    'when its marker says it, '
+    'then it reads 15:20 · Compacted by the coordinator · “keep the plan” · 212k → 31k.',
+    () {
+      final asked = Compaction(
+        id: 'compaction-1',
+        at: DateTime(2026, 11, 6, 15, 20),
+        cause: CompactionCause.agent,
+        focus: 'keep the plan',
+        before: 212000,
+        after: 31200,
+      );
+
+      final words = compactionWords(asked, DateTime(2026, 11, 6, 16));
+
+      expect(
+        words,
+        '15:20 · Compacted by the coordinator · “keep the plan” · 212k → 31k',
+      );
+    },
+  );
+
+  test(
+    'Given a compaction its coordinator asked for at 15:20 with a focus of two lines, 74 characters in all, and the clock at 16:00 that day, '
+    'when its marker says it, '
+    'then the focus reads on one line, cut with … at 60 characters.',
+    () {
+      final asked = Compaction(
+        id: 'compaction-1',
+        at: DateTime(2026, 11, 6, 15, 20),
+        cause: CompactionCause.agent,
+        focus:
+            'Carry on from S190 phase five, the tests.\n'
+            'Then the app half and its words.',
+      );
+
+      final words = compactionWords(asked, DateTime(2026, 11, 6, 16));
+
+      expect(
+        words,
+        '15:20 · Compacted by the coordinator · '
+        '“Carry on from S190 phase five, the tests. Then the app half…”',
+      );
+    },
+  );
+
+  test(
+    'Given a compaction its coordinator asked for at 15:20 with no focus, and the clock at 16:00 that day, '
+    'when its marker says it, '
+    'then it reads 15:20 · Compacted by the coordinator, with no quotes.',
+    () {
+      final asked = Compaction(
+        id: 'compaction-1',
+        at: DateTime(2026, 11, 6, 15, 20),
+        cause: CompactionCause.agent,
+      );
+
+      final words = compactionWords(asked, DateTime(2026, 11, 6, 16));
+
+      expect(words, '15:20 · Compacted by the coordinator');
+    },
+  );
+
+  test(
+    'Given a compaction for a pick not seen within its limit, at 16:20, and the clock at 16:30 that day, '
+    'when its marker says it, '
+    'then it reads 16:20 · Compaction for a pick not seen.',
+    () {
+      final notSeen = Compaction(
+        id: 'compaction-1',
+        at: DateTime(2026, 11, 6, 16, 20),
+        cause: CompactionCause.pick,
+        seen: false,
+      );
+
+      final words = compactionWords(notSeen, DateTime(2026, 11, 6, 16, 30));
+
+      expect(words, '16:20 · Compaction for a pick not seen');
+    },
+  );
+
+  test(
+    'Given a compaction its coordinator asked for with the focus "keep the plan", not seen within its limit, at 16:20, and the clock at 16:30 that day, '
+    'when its marker says it, '
+    'then it reads 16:20 · Compaction by the coordinator not seen, with no focus and no figures.',
+    () {
+      final notSeen = Compaction(
+        id: 'compaction-1',
+        at: DateTime(2026, 11, 6, 16, 20),
+        cause: CompactionCause.agent,
+        focus: 'keep the plan',
+        seen: false,
+        before: 212000,
+      );
+
+      final words = compactionWords(notSeen, DateTime(2026, 11, 6, 16, 30));
+
+      expect(words, '16:20 · Compaction by the coordinator not seen');
     },
   );
 

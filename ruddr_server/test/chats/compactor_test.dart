@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
@@ -316,7 +317,10 @@ void main() {
           await until(() => world.agents.unansweredIn(agent.id) == 0);
           await world.status(agent.id, 'working');
           await world.status(agent.id, 'idle');
-          await until(() => !world.compactor.going(agent.chatId));
+          await world.agents.until(
+            agent.chatId,
+            (record) => !record.compactions.any((it) => it.open),
+          );
         });
 
         test(
@@ -358,9 +362,10 @@ void main() {
             await world.compactor.compact(agent.chatId);
             await world.status(agent.id, 'working');
             await world.status(agent.id, 'idle');
-            // Yours is done with the first, its row too.
-            await until(
-              () => !world.log.open.any((row) => row.chatId == agent.chatId),
+            // Yours is done with the first.
+            await world.agents.until(
+              agent.chatId,
+              (record) => !record.compactions.any((it) => it.open),
             );
 
             expect(world.typedInto(agent.id), ['/compact']);
@@ -599,32 +604,42 @@ void main() {
           await untilTurnEnded(world, agent.chatId);
         });
 
-        group('when the idle time passes,', () {
-          setUp(() async {
-            await until(() => world.logLines.isNotEmpty);
-          });
+        /// Waits until chat [chatId]'s record holds the idle rule's ask,
+        /// and returns its phase.
+        Future<m.CompactionPhase?> untilIdleAsked(int chatId) async =>
+            (await world.agents.until(
+                  chatId,
+                  (record) => record.compactions.any(
+                    (it) => it.asked(m.CompactionFor.idle),
+                  ),
+                ))?.compactions
+                .lastWhere((it) => it.asked(m.CompactionFor.idle))
+                .phase;
 
-          test('then nothing goes in.', () {
-            expect(world.typedInto(agent.id), isEmpty);
-          });
+        // The idle rule waits within its stretch, and never drops
+        // (compaction.md, Each compactor).
+        test(
+          'when the idle time passes, '
+          'then its ask waits for its rest, owed, and nothing goes in while it works.',
+          () async {
+            final phase = await untilIdleAsked(agent.chatId);
 
-          test('then the server says it dropped it.', () {
-            expect(world.logLines, [
-              'chat ${agent.chatId} was not idle at its idle compaction: '
-                  'dropped',
-            ]);
-          });
-        });
+            expect(
+              [phase, world.typedInto(agent.id)],
+              [m.CompactionPhase.owed, isEmpty],
+            );
+          },
+        );
 
         test(
           'when the idle time passes, and hc then tells it idle, '
-          'then nothing goes in in that idle stretch.',
+          'then its /compact goes in in that idle stretch.',
           () async {
-            await until(() => world.logLines.isNotEmpty);
+            await untilIdleAsked(agent.chatId);
             await world.status(agent.id, 'idle');
-            await Future<void>.delayed(const Duration(milliseconds: 900));
+            await until(() => world.typedInto(agent.id).isNotEmpty);
 
-            expect(world.typedInto(agent.id), isEmpty);
+            expect(world.typedInto(agent.id), ['/compact']);
           },
         );
 
@@ -632,7 +647,7 @@ void main() {
           late List<String> typed;
 
           setUp(() async {
-            await until(() => world.logLines.isNotEmpty);
+            await untilIdleAsked(agent.chatId);
             await world.status(agent.id, 'idle');
             await appendLines(
               path,

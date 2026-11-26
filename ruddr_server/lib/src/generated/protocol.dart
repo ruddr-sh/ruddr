@@ -111,7 +111,6 @@ import 'chats/chat_list_event.dart' as _i7aowtra;
 import 'chats/chat_list_event_kind.dart' as _isty8tfh;
 import 'chats/chat_list_row.dart' as _id8excqf;
 import 'chats/compaction.dart' as _iyntk669;
-import 'chats/compaction_state.dart' as _i4f39yb9;
 import 'chats/interruption.dart' as _iqz4l3vb;
 import 'chats/interruption_cause.dart' as _i5jtqp51;
 import 'chats/model/chat_decision.dart' as _i2qdaurv;
@@ -360,7 +359,6 @@ export 'chats/chat_list_event.dart';
 export 'chats/chat_list_event_kind.dart';
 export 'chats/chat_list_row.dart';
 export 'chats/compaction.dart';
-export 'chats/compaction_state.dart';
 export 'chats/interruption.dart';
 export 'chats/interruption_cause.dart';
 export 'chats/model/chat_decision.dart';
@@ -623,7 +621,6 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_isty8tfh.ChatListEventKind>,
           _is.getType<_id8excqf.ChatListRow>,
           _is.getType<_iyntk669.Compaction>,
-          _is.getType<_i4f39yb9.CompactionState>,
           _is.getType<_iqz4l3vb.Interruption>,
           _is.getType<_i5jtqp51.InterruptionCause>,
           _is.getType<_i2qdaurv.ChatDecision>,
@@ -872,7 +869,6 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_isty8tfh.ChatListEventKind?>,
           _is.getType<_id8excqf.ChatListRow?>,
           _is.getType<_iyntk669.Compaction?>,
-          _is.getType<_i4f39yb9.CompactionState?>,
           _is.getType<_iqz4l3vb.Interruption?>,
           _is.getType<_i5jtqp51.InterruptionCause?>,
           _is.getType<_i2qdaurv.ChatDecision?>,
@@ -1252,7 +1248,6 @@ class Protocol extends _is.DatabaseSerializationManager
           'ChatListEventKind',
           'ChatListRow',
           'Compaction',
-          'CompactionState',
           'Interruption',
           'InterruptionCause',
           'ChatDecision',
@@ -2598,66 +2593,34 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'DateTime',
         ),
         _isp.ColumnDefinition(
-          name: 'dropped',
+          name: 'unit',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'focus',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'seen',
           columnType: _isp.ColumnType.boolean,
-          isNullable: false,
-          dartType: 'bool',
-          columnDefault: 'false',
-        ),
-        _isp.ColumnDefinition(
-          name: 'state',
-          columnType: _isp.ColumnType.text,
           isNullable: true,
-          dartType: 'protocol:CompactionState?',
-          columnDefault: '\'done\'',
+          dartType: 'bool?',
         ),
         _isp.ColumnDefinition(
-          name: 'key',
-          columnType: _isp.ColumnType.text,
-          isNullable: true,
-          dartType: 'String?',
-        ),
-        _isp.ColumnDefinition(
-          name: 'after',
-          columnType: _isp.ColumnType.text,
-          isNullable: true,
-          dartType: 'String?',
-        ),
-        _isp.ColumnDefinition(
-          name: 'command',
-          columnType: _isp.ColumnType.text,
-          isNullable: true,
-          dartType: 'String?',
-        ),
-        _isp.ColumnDefinition(
-          name: 'foci',
-          columnType: _isp.ColumnType.json,
-          isNullable: true,
-          dartType: 'List<String>?',
-        ),
-        _isp.ColumnDefinition(
-          name: 'typed',
-          columnType: _isp.ColumnType.bigint,
-          isNullable: true,
-          dartType: 'int?',
-        ),
-        _isp.ColumnDefinition(
-          name: 'asks',
-          columnType: _isp.ColumnType.text,
-          isNullable: true,
-          dartType: 'protocol:CompactionCause?',
-        ),
-        _isp.ColumnDefinition(
-          name: 'holdsFrom',
-          columnType: _isp.ColumnType.bigint,
-          isNullable: true,
-          dartType: 'int?',
-        ),
-        _isp.ColumnDefinition(
-          name: 'handedAt',
+          name: 'endedAt',
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: true,
           dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'rec',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
         ),
       ],
       foreignKeys: [
@@ -5286,9 +5249,6 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iyntk669.Compaction) {
       return _iyntk669.Compaction.fromJson(data) as T;
     }
-    if (t == _i4f39yb9.CompactionState) {
-      return _i4f39yb9.CompactionState.fromJson(data) as T;
-    }
     if (t == _iqz4l3vb.Interruption) {
       return _iqz4l3vb.Interruption.fromJson(data) as T;
     }
@@ -6054,10 +6014,6 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_iyntk669.Compaction?>()) {
       return (data != null ? _iyntk669.Compaction.fromJson(data) : null) as T;
-    }
-    if (t == _is.getType<_i4f39yb9.CompactionState?>()) {
-      return (data != null ? _i4f39yb9.CompactionState.fromJson(data) : null)
-          as T;
     }
     if (t == _is.getType<_iqz4l3vb.Interruption?>()) {
       return (data != null ? _iqz4l3vb.Interruption.fromJson(data) : null) as T;
@@ -7603,7 +7559,6 @@ class Protocol extends _is.DatabaseSerializationManager
       _isty8tfh.ChatListEventKind => 'ChatListEventKind',
       _id8excqf.ChatListRow => 'ChatListRow',
       _iyntk669.Compaction => 'Compaction',
-      _i4f39yb9.CompactionState => 'CompactionState',
       _iqz4l3vb.Interruption => 'Interruption',
       _i5jtqp51.InterruptionCause => 'InterruptionCause',
       _i2qdaurv.ChatDecision => 'ChatDecision',
@@ -7929,8 +7884,6 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ChatListRow';
       case _iyntk669.Compaction():
         return 'Compaction';
-      case _i4f39yb9.CompactionState():
-        return 'CompactionState';
       case _iqz4l3vb.Interruption():
         return 'Interruption';
       case _i5jtqp51.InterruptionCause():
@@ -8503,9 +8456,6 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'Compaction') {
       return deserialize<_iyntk669.Compaction>(data['data']);
-    }
-    if (dataClassName == 'CompactionState') {
-      return deserialize<_i4f39yb9.CompactionState>(data['data']);
     }
     if (dataClassName == 'Interruption') {
       return deserialize<_iqz4l3vb.Interruption>(data['data']);

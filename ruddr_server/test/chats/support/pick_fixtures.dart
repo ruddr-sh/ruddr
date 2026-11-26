@@ -8,10 +8,11 @@ import '../../hc/support/waits.dart';
 import '../../transcripts/support/fixtures.dart';
 import 'pause_world.dart';
 
-/// How long a pick waits in these tests: for its compaction, and for its
-/// agent to name what it runs on after each command.
+/// How long a pick waits in these tests: for its compaction's proof, the
+/// one limit of every compaction (compaction-path/p2 A), and for its agent
+/// to name what it runs on after each command.
 const picking = (
-  compactWait: Duration(milliseconds: 300),
+  compactionLimit: Duration(milliseconds: 300),
   takeWithin: Duration(milliseconds: 300),
 );
 

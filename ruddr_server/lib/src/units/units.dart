@@ -106,7 +106,7 @@ final class Units implements OwedLines, TeamUnits {
     this.compactor,
     this.state,
     this.gather = const Duration(minutes: 1),
-    this.compactWait = const Duration(minutes: 5),
+    this.freshWait = const Duration(minutes: 5),
     DateTime Function()? now,
     Timer Function(Duration duration, void Function() callback)? timer,
     void Function(String message)? log,
@@ -157,8 +157,9 @@ final class Units implements OwedLines, TeamUnits {
   /// How long the coordinator's wakes wait for those that come with them.
   final Duration gather;
 
-  /// How long a handing on waits for the compaction it sent to end.
-  final Duration compactWait;
+  /// How long a handing on waits for its member's fresh start to rest
+  /// ([_startFresh]); its compaction waits for its record's end alone.
+  final Duration freshWait;
 
   final DateTime Function() _now;
 
@@ -2836,7 +2837,7 @@ final class Units implements OwedLines, TeamUnits {
       }
     }
     if (fresh && !await _startFresh(chatId)) return null;
-    if (compacts && !await _compact(chatId)) return null;
+    if (compacts && !await _compact(chatId, unit)) return null;
     return _locked(() async {
       final current = _units[unit.id];
       if (current == null ||
@@ -2939,7 +2940,7 @@ final class Units implements OwedLines, TeamUnits {
           !record.choices.fresh &&
           record.openMove == null &&
           record.phase == m.AgentPhase.resting,
-      timeout: compactWait,
+      timeout: freshWait,
     );
     if (rested == null) {
       _log('chat $chatId didn\'t rest in time once fresh: its unit goes on');
@@ -2957,30 +2958,26 @@ final class Units implements OwedLines, TeamUnits {
     return threshold == 0 || (row?.contextTokens ?? 0) > threshold;
   }
 
-  /// Compacts member chat [chatId]'s agent before its next unit, once its
-  /// transcript marked its turn's end ([Compactor.settled], SPEC §22): then
-  /// waits for the compaction's end. Returns whether `/compact` went in;
-  /// when it didn't, the unit waits for the member's next rest.
-  Future<bool> _compact(int chatId) async {
-    final compactor = this.compactor;
+  /// Compacts member chat [chatId]'s agent before it's handed [unit], as
+  /// its record's compaction for it (compaction.md, One path): it goes in
+  /// at its rest, then the unit waits for that record's one end, done or
+  /// not seen, with no wait of its own. Returns whether the unit goes on:
+  /// not when its record refused the ask, as with its switch off
+  /// (compaction-path/p3 A), when it's handed as it stands.
+  Future<bool> _compact(int chatId, TeamUnit unit) async {
     if (compactor == null) return true;
-    if (!await compactor.compactFor(chatId, CompactionCause.idle)) {
-      return false;
-    }
-    // Its record's compaction, from its ask to its end, as its record has
-    // it: the ask goes in at its rest, after this returns (S168).
-    final ended = await agents.until(
+    final asked = await agents.ask(chatId, m.UnitCompact(unit.name));
+    if (asked is! m.Moved) return true;
+    // Its ask, the one it opened or the one it joined.
+    bool asks(m.CompactionRec it) =>
+        it.open &&
+        it.asks.any(
+          (ask) => ask.cause == m.CompactionFor.unit && ask.unit == unit.name,
+        );
+    await agents.until(
       chatId,
-      (record) =>
-          record.liveTerminal == null ||
-          !record.compactions.any(
-            (it) => it.open && it.cause == m.CompactionFor.idle,
-          ),
-      timeout: compactWait,
+      (record) => !record.compactions.any(asks),
     );
-    if (ended == null) {
-      _log('chat $chatId\'s compaction didn\'t end in time: its unit goes on');
-    }
     return true;
   }
 

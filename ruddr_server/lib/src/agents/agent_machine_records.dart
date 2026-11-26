@@ -176,6 +176,7 @@ final class TerminalRec extends AgentRec {
     this.closedSeq,
     this.status = AgentState.unknown,
     this.asks = false,
+    this.shells = false,
     this.named = false,
   });
 
@@ -217,6 +218,11 @@ final class TerminalRec extends AgentRec {
   final AgentState status;
   final bool asks;
 
+  /// Whether hc says its turn's background shells still run, as Claude's
+  /// "2 shells still running" beside working (compaction-path/p1 A): its
+  /// turn may have ended with them.
+  final bool shells;
+
   bool get live => phase == TerminalPhase.live;
 
   @override
@@ -237,6 +243,7 @@ final class TerminalRec extends AgentRec {
     int? closedSeq,
     AgentState? status,
     bool? asks,
+    bool? shells,
     bool? named,
   }) => TerminalRec(
     id,
@@ -257,6 +264,7 @@ final class TerminalRec extends AgentRec {
     closedSeq: closedSeq ?? this.closedSeq,
     status: status ?? this.status,
     asks: asks ?? this.asks,
+    shells: shells ?? this.shells,
   );
 
   @override
@@ -284,6 +292,7 @@ final class TerminalRec extends AgentRec {
     ...toJson(),
     'status': status.name,
     if (asks) 'asks': true,
+    if (shells) 'shells': true,
   };
 
   static TerminalRec fromJson(Map<String, Object?> json) => TerminalRec(
@@ -329,9 +338,10 @@ final class TurnRec extends AgentRec {
   /// began doesn't.
   final bool typed;
 
-  /// When the server typed what began it; none for one hc or another
-  /// typing began. A turn's end its transcript marked before it is an
-  /// earlier turn's (S168).
+  /// When the server typed what began it, or its transcript began it, as a
+  /// background task's notice; none for one hc or another typing began. A
+  /// turn's end its transcript marked before it is an earlier turn's
+  /// (S168).
   final DateTime? at;
 
   @override
@@ -524,21 +534,72 @@ final class HeldBatch extends AgentRec {
 
 // Compactions.
 
-enum CompactionPhase { owed, asked, typed, compacted, refused, skipped }
+/// Where a compaction stands (A1): [owed] until its moment, [asked] with
+/// its `/compact`, [typed] once the lane told it went in; closed by its
+/// proof ([compacted]), its refusal or its agent's end ([refused]), a
+/// role's or the idle rule's that had no moment ([skipped]), or no proof
+/// within its limit ([notSeen]: compaction-path/p2 A).
+enum CompactionPhase {
+  owed,
+  asked,
+  typed,
+  compacted,
+  refused,
+  skipped,
+  notSeen,
+}
 
-/// Whose compaction it is: [CompactCause]'s, or a pause's own. A
-/// [member]'s is its coordinator's, by its name, with its focus, and what
-/// comes for it meanwhile waits behind it (S165, rollback/p1 A).
-enum CompactionFor { you, idle, role, pause, member }
+/// Who asked a compaction (compaction.md, Each compactor): you (Compact
+/// now), the idle rule, a Codex role, a pause, its coordinator ([member],
+/// by its name, with its focus, what comes for it meanwhile held behind
+/// it: S165, rollback/p1 A), a unit before it's handed, or a pick before
+/// its commands.
+enum CompactionFor { you, idle, role, pause, member, unit, pick }
 
-/// A compaction (A1): owed until its moment, asked with its `/compact`,
-/// typed once the lane told it went in, closed by its line, its refusal,
-/// or a role's skip.
+/// One ask a compaction answers, as asked: its [cause], its [focus], and,
+/// for a unit's, the [unit] it's for. Nothing renames it.
+final class CompactionAsk {
+  const CompactionAsk(this.cause, {this.focus = '', this.unit});
+
+  final CompactionFor cause;
+
+  /// What its coordinator asked it to carry on from; empty for none.
+  final String focus;
+
+  /// The unit it compacts for, as `S163`; null for any other ask.
+  final String? unit;
+
+  Map<String, Object?> toJson() => {
+    'cause': cause.name,
+    if (focus.isNotEmpty) 'focus': focus,
+    'unit': ?unit,
+  };
+
+  static CompactionAsk fromJson(Map<String, Object?> json) => CompactionAsk(
+    CompactionFor.values.byName(json['cause']! as String),
+    focus: json['focus'] as String? ?? '',
+    unit: json['unit'] as String?,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is CompactionAsk &&
+      jsonEncode(other.toJson()) == jsonEncode(toJson());
+
+  @override
+  int get hashCode => jsonEncode(toJson()).hashCode;
+}
+
+/// A compaction (A1, compaction.md): every ask that came while it was open
+/// joined it, its first's cause its line's, and one `/compact` answers
+/// them all. Owed until its moment, asked with its `/compact`, typed once
+/// the lane told it went in; closed by its proof, its refusal, a skip, or
+/// no proof within its limit.
 final class CompactionRec extends AgentRec {
   const CompactionRec(
     super.id, {
     required this.attempt,
-    required this.cause,
+    required this.asks,
     this.phase = CompactionPhase.owed,
     this.terminal,
     this.ask,
@@ -546,40 +607,39 @@ final class CompactionRec extends AgentRec {
     this.reportsAt = 0,
     this.deadline,
     this.owedAt,
-    this.foci = const [],
     this.typedFoci = 0,
     this.waitsAfter = 0,
     this.handed = false,
-    this.kept,
+    this.back = false,
   });
 
   final int attempt;
-  final CompactionFor cause;
+
+  /// Each ask it answers, the first first: never empty.
+  final List<CompactionAsk> asks;
+
   final CompactionPhase phase;
 
   /// Whether its `/compact` was handed to hc, past its second look
-  /// ([Handed]): only from there can its context's drop be its evidence,
-  /// and its coordinator's wait for evidence count.
+  /// ([Handed]): only from there can its context's drop be its proof, and
+  /// its limit count.
   final bool handed;
 
-  /// The key of the compaction S165 kept as the server stopped (its
-  /// CompactionLog row), which a restart took up as this one: never taken
-  /// up twice.
-  final String? kept;
+  /// Whether a pause or a relaunch met it before its `/compact` went in
+  /// (compaction-path/p4 A): it waits through them, its [terminal] the
+  /// next one to join, and goes in first once the agent is back.
+  final bool back;
 
   /// Owed again once hc refused its `/compact`: it goes in after this many
   /// readies of its terminal, or once hc is back (S168, as before).
   final int waitsAfter;
 
-  /// What its coordinator asked it to carry on from, each ask's, in order
-  /// (S165): one compaction answers every ask until it ends.
-  final List<String> foci;
-
   /// How many of [foci] its `/compact` took as its instructions: Claude's
   /// takes them, Codex's none. The rest go in as a note once it compacted.
   final int typedFoci;
 
-  /// The terminal it compacts: null for a role's owed by its launch.
+  /// The terminal it compacts: null for a role's owed by its launch, or
+  /// one kept through a pause or a relaunch ([back]).
   final String? terminal;
 
   /// Its `/compact`'s ask.
@@ -592,11 +652,44 @@ final class CompactionRec extends AgentRec {
   /// worked on it once a working report came after.
   final int reportsAt;
 
-  /// A role's `RoleCompactSkipped`.
+  /// A role's `RoleCompactSkipped` while it's owed; once handed, its limit
+  /// (`CompactionLate`).
   final Deadline? deadline;
 
   /// A role's: since when its launch owes it (S133's `compactsForRole`).
   final DateTime? owedAt;
+
+  /// Its first ask's cause: its line's.
+  CompactionFor get cause => asks.first.cause;
+
+  /// The unit its first ask compacts for, its line's; null for another.
+  String? get unit => asks.first.unit;
+
+  /// Its first ask's focus, its line's; empty for none.
+  String get focus => asks.first.focus;
+
+  /// What its asks asked it to carry on from, each's, in order (S165).
+  List<String> get foci => [
+    for (final it in asks)
+      if (it.focus.isNotEmpty) it.focus,
+  ];
+
+  /// Whether an ask of [cause] joined it, the first's or a later one's.
+  bool asked(CompactionFor cause) => asks.any((it) => it.cause == cause);
+
+  /// Whether what comes for its agent waits behind it until it ends: its
+  /// coordinator or its role asked it (S133, S165).
+  bool get holds => asked(CompactionFor.member) || asked(CompactionFor.role);
+
+  /// Whether it goes in ahead of what's held for its agent: it holds it, a
+  /// pause or a relaunch met it ([back]), or a pick asked it, whose
+  /// commands go in before what you sent meanwhile (S85).
+  bool get ahead => holds || back || asked(CompactionFor.pick);
+
+  /// Whether its `/compact` went to hc: handed to it, or answered by it. One
+  /// the lane holds yet, as behind a pull of its queue, has not: no work is
+  /// its own, and nothing proves it.
+  bool get wentIn => handed || phase == CompactionPhase.typed;
 
   @override
   bool get open =>
@@ -606,26 +699,25 @@ final class CompactionRec extends AgentRec {
 
   CompactionRec copyWith({
     int? attempt,
-    CompactionFor? cause,
+    List<CompactionAsk>? asks,
     CompactionPhase? phase,
     Object? terminal = _keep,
     int? ask,
     DateTime? typedAt,
     int? reportsAt,
     Object? deadline = _keep,
-    List<String>? foci,
     int? typedFoci,
     int? waitsAfter,
     bool? handed,
+    bool? back,
   }) => CompactionRec(
     id,
     attempt: attempt ?? this.attempt,
-    cause: cause ?? this.cause,
-    foci: foci ?? this.foci,
+    asks: asks ?? this.asks,
     typedFoci: typedFoci ?? this.typedFoci,
     waitsAfter: waitsAfter ?? this.waitsAfter,
     handed: handed ?? this.handed,
-    kept: kept,
+    back: back ?? this.back,
     phase: phase ?? this.phase,
     terminal: identical(terminal, _keep) ? this.terminal : terminal as String?,
     ask: ask ?? this.ask,
@@ -641,7 +733,7 @@ final class CompactionRec extends AgentRec {
   Map<String, Object?> toJson() => {
     'id': id,
     'attempt': attempt,
-    'cause': cause.name,
+    'asks': [for (final it in asks) it.toJson()],
     'phase': phase.name,
     'terminal': ?terminal,
     'ask': ?ask,
@@ -649,30 +741,56 @@ final class CompactionRec extends AgentRec {
     if (reportsAt != 0) 'reportsAt': reportsAt,
     'deadline': ?deadline?.toJson(),
     'owedAt': ?owedAt?.toUtc().toIso8601String(),
-    if (foci.isNotEmpty) 'foci': foci,
     if (typedFoci != 0) 'typedFoci': typedFoci,
     if (waitsAfter != 0) 'waitsAfter': waitsAfter,
     if (handed) 'handed': true,
-    'kept': ?kept,
+    if (back) 'back': true,
   };
 
-  static CompactionRec fromJson(Map<String, Object?> json) => CompactionRec(
-    json['id']! as int,
-    attempt: json['attempt']! as int,
-    cause: CompactionFor.values.byName(json['cause']! as String),
-    phase: CompactionPhase.values.byName(json['phase']! as String),
-    terminal: json['terminal'] as String?,
-    ask: json['ask'] as int?,
-    typedAt: _time(json['typedAt']),
-    reportsAt: json['reportsAt'] as int? ?? 0,
-    deadline: _deadline(json['deadline']),
-    owedAt: _time(json['owedAt']),
-    foci: [...?(json['foci'] as List<Object?>?)?.cast<String>()],
-    typedFoci: json['typedFoci'] as int? ?? 0,
-    waitsAfter: json['waitsAfter'] as int? ?? 0,
-    handed: json['handed'] == true,
-    kept: json['kept'] as String?,
-  );
+  /// A compaction as stored: one before S190 named one cause and its
+  /// coordinator's foci, each focus an ask of its coordinator's after its
+  /// first, as it reads the same.
+  static CompactionRec fromJson(Map<String, Object?> json) {
+    final asks = switch (json['asks']) {
+      final List<Object?> asks => [
+        for (final it in asks)
+          CompactionAsk.fromJson((it! as Map<Object?, Object?>).cast()),
+      ],
+      _ => _asksBefore(json),
+    };
+    return CompactionRec(
+      json['id']! as int,
+      attempt: json['attempt']! as int,
+      asks: asks,
+      phase: CompactionPhase.values.byName(json['phase']! as String),
+      terminal: json['terminal'] as String?,
+      ask: json['ask'] as int?,
+      typedAt: _time(json['typedAt']),
+      reportsAt: json['reportsAt'] as int? ?? 0,
+      deadline: _deadline(json['deadline']),
+      owedAt: _time(json['owedAt']),
+      typedFoci: json['typedFoci'] as int? ?? 0,
+      waitsAfter: json['waitsAfter'] as int? ?? 0,
+      handed: json['handed'] == true,
+      back: json['back'] == true,
+    );
+  }
+
+  /// The asks of a compaction stored before S190: its one cause, which
+  /// took its first focus when it was its coordinator's, then each other
+  /// focus as its coordinator's.
+  static List<CompactionAsk> _asksBefore(Map<String, Object?> json) {
+    final cause = CompactionFor.values.byName(json['cause']! as String);
+    final foci = [...?(json['foci'] as List<Object?>?)?.cast<String>()];
+    if (cause == CompactionFor.member && foci.isNotEmpty) {
+      return [for (final focus in foci) CompactionAsk(cause, focus: focus)];
+    }
+    return [
+      CompactionAsk(cause),
+      for (final focus in foci)
+        CompactionAsk(CompactionFor.member, focus: focus),
+    ];
+  }
 }
 
 // Moves.

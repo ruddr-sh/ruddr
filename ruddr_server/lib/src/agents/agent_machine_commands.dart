@@ -7,7 +7,14 @@ part of 'agent_machine.dart';
 abstract final class _Commands {
   static Refused? apply(_Step s) => switch (s.move) {
     final Relaunch move => _relaunch(s, move),
-    final IdleCompact _ => _compact(s, CompactCause.idle),
+    final IdleCompact _ => _compact(
+      s,
+      const CompactionAsk(CompactionFor.idle),
+    ),
+    final UnitCompact move => _compact(
+      s,
+      CompactionAsk(CompactionFor.unit, unit: move.unit),
+    ),
     final NextTry _ => _nextTry(s),
     final GiveUp move => _giveUp(s, move),
     final Pause move => _pause(
@@ -24,11 +31,14 @@ abstract final class _Commands {
     final YourMessage move => _yourMessage(s, move),
     final TheirMessage _ => _theirMessage(s),
     final Held _ => _held(s),
-    final CompactNow move when move.by != Asker.you => _compactMember(
+    final CompactNow move when move.by != Asker.you => _compact(
       s,
-      move.focus.trim(),
+      CompactionAsk(CompactionFor.member, focus: move.focus.trim()),
     ),
-    final CompactNow _ => _compact(s, CompactCause.you),
+    final CompactNow _ => _compact(
+      s,
+      const CompactionAsk(CompactionFor.you),
+    ),
     final StartFresh move => _startFresh(s, move),
     final UndoFresh _ => _fresh(s, MoveKind.undo),
     final Pick move => _pick(s, move),
@@ -57,95 +67,78 @@ abstract final class _Commands {
     return null;
   }
 
-  static Refused? _compact(_Step s, CompactCause cause) {
+  /// Every compaction's one way in (compaction.md, One path): [ask] joins
+  /// the compaction open, keeping its cause and its focus, so one
+  /// `/compact` answers them all; else it opens one, owed until its rest,
+  /// at work or at rest alike. One a pause or a relaunch meets is kept
+  /// through it, and goes first once the agent is back (compaction-path/p4
+  /// A). The switch off refuses the idle rule's and a unit's (p3 A), and a
+  /// turn typed since its stretch began the idle rule's: its stretch ended.
+  static Refused? _compact(_Step s, CompactionAsk ask) {
     final record = s.record;
-    switch (s.stand) {
-      case Compacting():
-        return const Refused('a compaction goes on', kind: Refusal.shares);
-      case Running()
-          when record.phase == AgentPhase.resting || cause == CompactCause.you:
-        // Compact now while it works: its /compact goes in at the turn's
-        // end (rule 4).
-        final attempt = s.pass();
-        s.compaction(
-          CompactionRec(
-            s.id(),
-            attempt: attempt,
-            cause: cause == CompactCause.you
-                ? CompactionFor.you
-                : CompactionFor.idle,
-            terminal: record.liveTerminal!.address,
-          ),
-        );
-        return null;
-      // Yours once its pause is marked waits, asked, typed never after
-      // the mark (S165, as before); its terminal's end refuses it.
-      case Pausing()
-          when cause == CompactCause.you &&
-              (record.openPause?.marked ?? false) &&
-              record.liveTerminal != null:
-        final attempt = s.pass();
-        s.compaction(
-          CompactionRec(
-            s.id(),
-            attempt: attempt,
-            cause: CompactionFor.you,
-            terminal: record.liveTerminal!.address,
-          ),
-        );
-        return null;
-      case Pausing():
-        return const Refused('it pauses: its pause compacts it as it needs');
-      default:
-        return Refused(
-          cause == CompactCause.idle
-              ? 'not at rest'
-              : 'no agent running at rest or at work to compact',
-        );
+    if (!s.world.compacts &&
+        (ask.cause == CompactionFor.idle || ask.cause == CompactionFor.unit)) {
+      return const Refused('its compaction switch is off');
     }
-  }
+    // The idle rule waits within its stretch, until the next turn starts
+    // (compaction.md, Each compactor): one that started before its mark
+    // ended it.
+    if (ask.cause == CompactionFor.idle &&
+        record.liveTurns.any((it) => it.typed)) {
+      return const Refused('its idle stretch ended: a turn started');
+    }
+    final open = _openCompaction(record);
+    if (open != null) {
+      s.compaction(open.copyWith(asks: [...open.asks, ask]));
+      return null;
+    }
+    final live = record.liveTerminal;
+    void owe({String? terminal, bool back = false}) {
+      // One a pause or a move meets takes its attempt: it passes none of
+      // theirs.
+      final attempt = back ? record.attempt : s.pass();
+      s.compaction(
+        CompactionRec(
+          s.id(),
+          attempt: attempt,
+          asks: [ask],
+          terminal: terminal,
+          back: back,
+        ),
+      );
+    }
 
-  /// Its coordinator compacts it, by its name, keeping [focus] (S165,
-  /// rollback/p1 A): at its turn's end, what comes meanwhile held behind
-  /// it. One compaction answers every ask until it ends: an ask while one
-  /// is open joins it, its focus added, and holds what comes after.
-  static Refused? _compactMember(_Step s, String focus) {
-    final record = s.record;
-    final foci = [if (focus.isNotEmpty) focus];
     switch (s.stand) {
-      case Compacting():
-        final open = record.compactions.lastWhere(
-          (it) =>
-              it.open &&
-              it.cause != CompactionFor.pause &&
-              it.terminal == record.liveTerminal?.address,
-        );
-        s.compaction(
-          open.copyWith(
-            cause: open.cause == CompactionFor.role
-                ? null
-                : CompactionFor.member,
-            foci: [...open.foci, ...foci],
-          ),
-        );
+      case Running() when live != null:
+        owe(terminal: live.address);
         return null;
-      case Running():
-        final attempt = s.pass();
-        s.compaction(
-          CompactionRec(
-            s.id(),
-            attempt: attempt,
-            cause: CompactionFor.member,
-            terminal: record.liveTerminal!.address,
-            foci: foci,
-          ),
-        );
+      // Kept through the pause, as through a relaunch: the pause's own
+      // compaction takes it, or it goes first once the agent is back.
+      case Pausing() when live != null:
+        owe(terminal: live.address, back: true);
         return null;
-      case Pausing():
-        return const Refused('it pauses: its pause compacts it as it needs');
+      case Moving(kind: MoveKind.relaunch):
+        owe(back: true);
+        return null;
+      case Pausing() || Moving():
+        return const Refused('it moves: nothing runs to compact');
       default:
         return const Refused('no agent running at rest or at work to compact');
     }
+  }
+
+  /// The compaction [record] has open that an ask joins: on its live
+  /// terminal, or kept through a pause or a relaunch with none yet.
+  static CompactionRec? _openCompaction(AgentRecord record) {
+    final live = record.liveTerminal;
+    return record.compactions
+        .where(
+          (it) =>
+              it.open &&
+              (it.terminal == null ||
+                  (live != null && it.terminal == live.address)),
+        )
+        .lastOrNull;
   }
 
   static Refused? _nextTry(_Step s) => switch (s.stand) {
@@ -558,14 +551,23 @@ abstract final class _Commands {
     if (role != null &&
         s.record.kind == AgentKind.codex &&
         !s.record.pending.compactForRole) {
+      // One kept through the relaunch takes its ask: one `/compact`
+      // answers both, once its new agent is in.
+      final kept = s.record.compactions
+          .where((it) => it.open && it.terminal == null)
+          .lastOrNull;
       s.compaction(
-        CompactionRec(
-          s.id(),
-          attempt: move.attempt,
-          cause: CompactionFor.role,
-          // Its row says it owes it from its launch on (S133).
-          owedAt: s.now,
-        ),
+        kept == null
+            ? CompactionRec(
+                s.id(),
+                attempt: move.attempt,
+                asks: const [CompactionAsk(CompactionFor.role)],
+                // Its row says it owes it from its launch on (S133).
+                owedAt: s.now,
+              )
+            : kept.copyWith(
+                asks: [...kept.asks, const CompactionAsk(CompactionFor.role)],
+              ),
       );
     }
   }
@@ -634,9 +636,10 @@ abstract final class _Commands {
     final record = s.record;
     final live = record.liveTerminal;
     switch (s.stand) {
-      case Compacting(cause: CompactCause.role || CompactCause.member):
+      case Compacting(holds: true):
         // The role's compaction is its move's last step: it waits, as
-        // during the move (v3 §8); and behind its coordinator's (S165).
+        // during the move (v3 §8); and behind its coordinator's (S165),
+        // whichever ask came first.
         hold(s);
       case Running() || Compacting() || Interrupted() || Stopped()
           when live != null && record.held > 0:
@@ -721,7 +724,7 @@ abstract final class _Commands {
     final record = s.record;
     final live = record.liveTerminal;
     switch (s.stand) {
-      case Compacting(cause: CompactCause.role || CompactCause.member):
+      case Compacting(holds: true):
         hold(s);
       case Running() || Compacting() || Interrupted() || Stopped()
           when live != null && record.held == 0:
@@ -850,11 +853,28 @@ abstract final class _Commands {
 
   static Refused? _pick(_Step s, Pick move) {
     if (s.stand is Ended) return const Refused('it runs on nothing now');
+    final choices = s.record.choices;
+    // One open answers the pick's compaction too, as any ask joins it
+    // (compaction.md, One path): its commands go at that one's end, done
+    // or not seen, and no `/compact` of its own goes first.
+    final stands = s.stand is Running || s.stand is Compacting;
+    final open =
+        !stands || move.runsOnIt || choices.pickCompacted || !s.world.compacts
+        ? null
+        : _openCompaction(s.record);
+    if (open != null && !open.asked(CompactionFor.pick)) {
+      s.compaction(
+        open.copyWith(
+          asks: [...open.asks, const CompactionAsk(CompactionFor.pick)],
+        ),
+      );
+    }
     s.record = s.record.copyWith(
       choices: s.record.choices.copyWith(
         pick: move.runsOnIt ? null : move.choice,
         pickWaitsOn: null,
         pickBy: move.by,
+        pickCompacted: open != null ? true : null,
       ),
     );
     _picksSuperseded(s);

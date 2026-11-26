@@ -14,8 +14,10 @@ import 'compactions.dart';
 ///
 /// 1. its record compacts it, so the switch re-reads no long history (the
 ///    owner, 2026-11-13), unless its session has had no turn, which Claude
-///    refuses ("Not enough messages to compact."); a compaction that fails,
-///    or doesn't end within its wait, holds the pick no longer;
+///    refuses ("Not enough messages to compact."), or its compaction switch
+///    is off (compaction-path/p3 A); its commands wait for that
+///    compaction's one end, done, not seen within its limit, or failed
+///    (compaction.md, One path);
 /// 2. at its rest again, so a message that went in meanwhile has its whole
 ///    turn first, its record's pick move types the agent's own commands
 ///    back to back, what comes for it meanwhile held: Claude's

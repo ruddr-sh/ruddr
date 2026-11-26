@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
-import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
+import 'package:ruddr_server/src/agents/agent_machine.dart'
+    show AgentColumns, AgentMachine;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
@@ -76,8 +77,9 @@ final class PauseWorld {
   /// its pauses start, as the server's language servers are (S161).
   /// [models] are the lists a chat's agent can be picked to run on (S85);
   /// with [picking], your picks go into the agents as the server types them
-  /// (Picks), a compaction waited for its [compactWait] at most and each
-  /// command's take for its [takeWithin]. With [projects], each chat
+  /// (Picks), a compaction's proof waited for its [compactionLimit] at most,
+  /// as every compaction's (S190), and each command's take for its
+  /// [takeWithin]. With [projects], each chat
   /// joins its folder's project, as the server's do. With [subscriptions],
   /// Claude's besides Main (S203), a chat on one launches with its token's
   /// file in [credentials], and a new one starts on the one [startsOn]
@@ -103,7 +105,7 @@ final class PauseWorld {
     bool waitForCore = true,
     Future<bool> Function(int chatId)? backgroundRunning,
     ModelLists? models,
-    ({Duration compactWait, Duration takeWithin})? picking,
+    ({Duration compactionLimit, Duration takeWithin})? picking,
     ProjectService? projects,
     Subscriptions? subscriptions,
     String? credentials,
@@ -127,6 +129,7 @@ final class PauseWorld {
       hooksDirectory: hooksDirectory,
       withSession: agentSessions ?? withSession,
       settleAfter: settleAfter,
+      compactionLimit: picking?.compactionLimit ?? AgentMachine.notSeenWithin,
       roles: roles,
       outside: outside,
       models: models,
@@ -151,7 +154,7 @@ final class PauseWorld {
       addressOf: agents.addressOf,
       senderChat: agents.chatAt,
       teamTarget: team.lineTarget,
-      compactionCause: log.causeAt,
+      compactionLine: log.lineAt,
       recordedLines: (chatId) async => [
         ...agents.pauseLinesOf(chatId),
         ...agents.freshLinesOf(chatId),
@@ -176,8 +179,6 @@ final class PauseWorld {
       compactor: compactor,
       team: team,
       sessionWithin: sessionWithin,
-      // A pick's compaction waits as a pause's does: the records' one wait.
-      compactWait: picking?.compactWait ?? const Duration(minutes: 5),
       autoAfter: autoAfter,
       autoEvery: autoEvery,
       now: pausesNow,

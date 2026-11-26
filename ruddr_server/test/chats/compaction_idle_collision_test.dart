@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -15,11 +15,10 @@ void main() {
     'An idle attempt meeting another Compact',
     (builder, _) {
       group(
-        'Given the idle timer fires while your requested Compact is writing its record,',
+        'Given an idle Claude chat at 160000 tokens whose turn ended 51 minutes ago, your Compact gone in,',
         () {
           late CompactionWorld before;
           late AgentView agent;
-          late List<Compaction> records;
 
           setUpAll(() async {
             before = await CompactionWorld.start(
@@ -40,87 +39,76 @@ void main() {
             await until(
               () => before.list.rowOf(agent.chatId)?.lastTurnEndedAt == ended,
             );
-            await before.compactor.close();
-
-            final writing = Completer<void>();
-            final release = Completer<void>();
-            addTearDown(() {
-              if (!release.isCompleted) release.complete();
-            });
-            // Your Compact's ask writes its row first (S165); the write of
-            // its frozen record waits.
-            var writes = 0;
-            final log = CompactionLog(
-              withSession: <T>(Future<T> Function(Session) action) async {
-                if (++writes == 2 && !writing.isCompleted) {
-                  writing.complete();
-                  await release.future;
-                }
-                return action(builder.build());
-              },
-            );
-            final due = Compactor(
-              agents: before.agents,
-              transcripts: before.transcripts,
-              list: before.list,
-              log: log,
-            );
-            addTearDown(due.close);
-            due.start();
-            final asked = due.compact(agent.chatId);
-            await writing.future;
-            // The overdue timer runs while the requested Compact's write waits.
-            await pumpEventQueue();
-            release.complete();
-            await asked;
+            await before.compactor.compact(agent.chatId);
             await until(() => before.typedInto(agent.id).contains('/compact'));
-            await until(() => before.agents.unansweredIn(agent.id) == 0);
-            await pumpEventQueue();
-            records = await Compaction.db.find(
-              builder.build(),
-              where: (t) => t.chatId.equals(agent.chatId),
-            );
-            await due.close();
-            await before.close();
           });
 
-          group('when the server restarts before a new turn ends,', () {
-            late List<String> calls;
+          group(
+            'when the idle rule then comes due in its stretch, and the server restarts before a new turn ends,',
+            () {
+              late List<m.CompactionFor> asks;
+              late List<String> calls;
 
-            setUpAll(() async {
-              final after = await CompactionWorld.start(
-                builder,
-                core: before.core,
-                terminals: before.terminals,
-              );
-              await until(
-                () => after.list.rowOf(agent.chatId)?.lastTurnEndedAt != null,
-              );
-              try {
-                await until(
-                  () => after.typedInto(agent.id).length > 1,
-                  within: absentFor,
+              setUpAll(() async {
+                // The idle rule at 50 minutes, overdue in this stretch.
+                await before.compactor.close();
+                final due = Compactor(
+                  agents: before.agents,
+                  transcripts: before.transcripts,
+                  list: before.list,
+                  log: before.log,
                 );
-              } on TimeoutException {
-                // The timer already had its attempt in this idle stretch.
-              }
-              calls = after.typedInto(agent.id);
-            });
+                addTearDown(due.close);
+                due.start();
+                await before.agents.until(
+                  agent.chatId,
+                  (record) => record.compactions.any(
+                    (it) => it.open && it.asked(m.CompactionFor.idle),
+                  ),
+                );
+                await until(() => before.agents.unansweredIn(agent.id) == 0);
+                await due.close();
+                await before.close();
+                final after = await CompactionWorld.start(
+                  builder,
+                  core: before.core,
+                  terminals: before.terminals,
+                );
+                await until(
+                  () => after.list.rowOf(agent.chatId)?.lastTurnEndedAt != null,
+                );
+                try {
+                  await until(
+                    () => after.typedInto(agent.id).length > 1,
+                    within: absentFor,
+                  );
+                } on TimeoutException {
+                  // The stretch's idle ask is in its open compaction already.
+                }
+                asks = [
+                  for (final ask
+                      in after.agents
+                          .recordOf(agent.chatId)!
+                          .compactions
+                          .last
+                          .asks)
+                    ask.cause,
+                ];
+                calls = after.typedInto(agent.id);
+              });
 
-            test('then the idle attempt was kept as dropped on disk.', () {
-              expect(
-                [
-                  for (final row in records)
-                    if (row.cause == CompactionCause.idle) row.dropped,
-                ],
-                [true],
+              test(
+                'then one open compaction answers both asks, yours first.',
+                () {
+                  expect(asks, [m.CompactionFor.you, m.CompactionFor.idle]);
+                },
               );
-            });
 
-            test('then only your requested Compact was typed.', () {
-              expect(calls, ['/compact']);
-            });
-          });
+              test('then only one /compact was typed.', () {
+                expect(calls, ['/compact']);
+              });
+            },
+          );
         },
       );
     },

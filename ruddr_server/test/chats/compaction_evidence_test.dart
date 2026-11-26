@@ -9,11 +9,11 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart';
 
-/// A coordinator's compaction of its member ends on its own evidence alone
-/// (S175; the coordinator's ruling on S168): its transcript's compaction
-/// line, or its context read lower between two readings after its
-/// `/compact` went in; never its agent working and then resting, for
-/// Claude and Codex alike.
+/// A coordinator's compaction of its member ends on any of a compaction's
+/// proofs, as every compaction does (compaction.md, One path; S175's rule
+/// gone): its transcript's compaction line, its context read lower between
+/// two readings after its `/compact` went in, or its agent working on it
+/// and then resting, for Claude and Codex alike.
 void main() {
   withServerpod('A compaction\'s evidence', (sessionBuilder, endpoints) {
     /// Launches [kind] in [world] at a transcript of [lines], labelled as
@@ -79,16 +79,16 @@ void main() {
 
         test(
           'when its agent works on it and rests, '
-          'then its row still says it compacts.',
+          'then its row no longer says it compacts.',
           () async {
             await worksAndRests(world, agent);
+            await until(
+              () => world.list.rowOf(agent.chatId)?.compactingSince == null,
+            );
 
             expect(
-              [
-                world.list.rowOf(agent.chatId)?.compactingSince,
-                world.agents.recordOf(agent.chatId)?.phase,
-              ],
-              [isNotNull, m.AgentPhase.compacting],
+              world.agents.recordOf(agent.chatId)?.phase,
+              isNot(m.AgentPhase.compacting),
             );
           },
         );
@@ -173,16 +173,16 @@ void main() {
 
         test(
           'when its agent works on it and rests, '
-          'then its row still says it compacts.',
+          'then its row no longer says it compacts.',
           () async {
             await worksAndRests(world, agent);
+            await until(
+              () => world.list.rowOf(agent.chatId)?.compactingSince == null,
+            );
 
             expect(
-              [
-                world.list.rowOf(agent.chatId)?.compactingSince,
-                world.agents.recordOf(agent.chatId)?.phase,
-              ],
-              [isNotNull, m.AgentPhase.compacting],
+              world.agents.recordOf(agent.chatId)?.phase,
+              isNot(m.AgentPhase.compacting),
             );
           },
         );
@@ -237,12 +237,11 @@ void main() {
     );
 
     group(
-      'Given an idle Claude chat whose coordinator compacts it, the write before its /compact is handed to hc held,',
+      'Given a working Claude chat whose coordinator compacts it, in a turn of yours,',
       () {
         late CompactionWorld world;
         late AgentView agent;
         late String path;
-        late Completer<void> release;
         final at = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
 
         setUp(() async {
@@ -251,18 +250,13 @@ void main() {
             claudeReply('r1', 'Written.', at, tokens: 20000),
             claudeTurnEnd('e1', at.add(const Duration(milliseconds: 1))),
           ]);
-          release = Completer<void>();
-          final held = world.holdLogWrite(release.future);
+          await world.agents.send(agent.id, 'Go on.');
+          await world.status(agent.id, 'working');
           await world.compactor.compactMember(agent.chatId);
-          await held;
-        });
-
-        tearDown(() {
-          if (!release.isCompleted) release.complete();
         });
 
         group(
-          'when its context is read at 40,000 tokens and then at 8,000, and the write then goes,',
+          'when its context is read at 40,000 tokens and then at 8,000 while its turn runs, and its turn then ends,',
           () {
             late List<String> typed;
             late m.AgentPhase? phase;
@@ -282,12 +276,13 @@ void main() {
                   now.add(const Duration(milliseconds: 1)),
                   tokens: 8000,
                 ),
+                claudeTurnEnd('e2', now.add(const Duration(milliseconds: 2))),
               ]);
               await until(
                 () => world.list.rowOf(agent.chatId)?.contextTokens == 8000,
               );
-              release.complete();
-              // Its second look done: handed to hc, or gone with none.
+              await world.status(agent.id, 'idle');
+              // Its /compact handed to hc, or gone with none.
               await world.agents.until(agent.chatId, (record) {
                 final it = record.compactions.last;
                 return it.handed || !it.open;
@@ -298,12 +293,12 @@ void main() {
             });
 
             test(
-              'then its /compact goes in, the drop before it no evidence of it.',
+              'then its /compact goes in at its rest, the drop before it no evidence of it.',
               () {
                 expect(
                   [typed, phase],
                   [
-                    ['/compact'],
+                    ['Go on.', '/compact'],
                     m.AgentPhase.compacting,
                   ],
                 );

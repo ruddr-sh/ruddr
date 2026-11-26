@@ -102,6 +102,9 @@ final class AgentRun {
   /// Whether its session has had a turn, as its transcripts tell.
   bool hadTurn = false;
 
+  /// Whether its chat's compaction switch is on (compaction-path/p3 A).
+  bool compacts = true;
+
   /// Every effect asked, in order.
   final List<AgentEffect> effects;
 
@@ -113,6 +116,7 @@ final class AgentRun {
     projectHeld: projectHeld,
     teamPausing: teamPausing,
     hadTurn: hadTurn,
+    compacts: compacts,
   );
 
   /// The attempt under way.
@@ -149,19 +153,18 @@ final class AgentRun {
   void pass(Duration by) => now = now.add(by);
 
   /// The server's restart: the record read back from what's stored, then
-  /// told hc's [terminals], the compactions S165 [kept] for it, and the
-  /// messages a server before S168 [held] for it, on disk alone.
+  /// told hc's [terminals] and the messages a server before S168 [held]
+  /// for it, on disk alone.
   Asked restart(
     List<HcTerminal> terminals, {
     bool sessionHeld = false,
-    List<KeptCompaction> kept = const [],
     int held = 0,
   }) {
     record = AgentRecord.fromJson(
       (jsonDecode(jsonEncode(record.toJson())) as Map).cast(),
     );
     return ask(
-      Recovered(terminals, sessionHeld: sessionHeld, kept: kept, held: held),
+      Recovered(terminals, sessionHeld: sessionHeld, held: held),
     );
   }
 

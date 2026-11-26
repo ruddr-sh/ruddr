@@ -1,3 +1,4 @@
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -85,29 +86,31 @@ void main() {
 
         group('when you compact it,', () {
           late List<Compaction> records;
+          late m.CompactionPhase? phase;
 
           setUpAll(() async {
             await world.compactor.compact(agent.chatId);
-            await until(
-              () => world.logLines.any(
-                (line) => line.startsWith('could not compact chat '),
+            // hc refused its `/compact`: owed again, for a later ready.
+            final record = await world.agents.until(
+              agent.chatId,
+              (record) => record.compactions.any(
+                (it) => it.phase == m.CompactionPhase.owed && it.waitsAfter > 0,
               ),
             );
-            records = await Compaction.db.find(
-              builder.build(),
-              where: (t) => t.chatId.equals(agent.chatId),
-            );
+            phase = record?.compactions.last.phase;
+            records = await world.historyOf(agent.chatId);
           });
 
           test(
-            'then no record of it stays as handed to hc, to name a later compaction: it\'s asked for again.',
+            'then no history row names it, to claim a later compaction line.',
             () {
-              expect(
-                records.map((row) => (row.state, row.handedAt)).toList(),
-                [(CompactionState.asked, null)],
-              );
+              expect(records, isEmpty);
             },
           );
+
+          test('then its record owes it again.', () {
+            expect(phase, m.CompactionPhase.owed);
+          });
         });
       },
     );
