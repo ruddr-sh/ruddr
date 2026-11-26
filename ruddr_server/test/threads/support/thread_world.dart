@@ -7,6 +7,7 @@ import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:ruddr_server/src/transcripts/chat_tail.dart';
 import 'package:test/test.dart';
 
+import '../../agents/support/fleet_shows.dart';
 import '../../chats/support/chat_world.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
@@ -95,10 +96,7 @@ final class ThreadWorld {
     final path = '${(await scratchFolder()).path}/$session.jsonl';
     await writeLines(path, const []);
     await chats.labelSession(agent.id, sessionId: session, path: path);
-    chats.terminals.status(agent.id, 'idle');
-    await until(
-      () => chats.agents.agents[agent.id]?.status?.state == AgentState.idle,
-    );
+    await statusShown(chats.agents, chats.terminals, agent.id, 'idle');
     return (
       agent: agent,
       chatId: agent.chatId,

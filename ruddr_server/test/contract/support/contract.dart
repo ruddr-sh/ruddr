@@ -15,6 +15,7 @@ import 'package:ruddr_server/src/transcripts/entry.dart';
 import 'package:test/test.dart';
 
 import '../../../tool/recordings_hold.dart';
+import '../../agents/support/fleet_shows.dart';
 import '../../approvals/support/approval_world.dart';
 import '../../chats/support/chat_world.dart';
 import '../../chats/support/fake_clock.dart';
@@ -945,11 +946,11 @@ void contract(Kit kit) {
               images: ChatImages(directory: images),
             );
             agent = await world.launch(kind: kit.kind);
-            world.terminals.status(agent.id, 'idle');
-            await until(
-              () =>
-                  world.agents.agents[agent.id]?.status?.state ==
-                  AgentState.idle,
+            await statusShown(
+              world.agents,
+              world.terminals,
+              agent.id,
+              'idle',
             );
           });
 

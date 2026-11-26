@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 
+import '../../agents/support/fleet_shows.dart';
 import '../../hc/support/waits.dart';
 import '../../transcripts/support/fixtures.dart';
 import 'pause_world.dart';
@@ -45,10 +46,7 @@ Future<void> compacting(PauseWorld world, AgentView agent) async {
   await until(
     () => world.list.rowOf(agent.chatId)?.compactingSince != null,
   );
-  world.terminals.status(agent.id, 'working');
-  await until(
-    () => world.agents.agents[agent.id]?.status?.state == AgentState.working,
-  );
+  await statusShown(world.agents, world.terminals, agent.id, 'working');
   world.terminals.status(agent.id, 'idle');
 }
 

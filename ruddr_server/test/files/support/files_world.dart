@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/files/files_service.dart';
-import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/languages/language_server.dart';
 import 'package:ruddr_server/src/languages/language_servers.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
@@ -11,8 +10,8 @@ import 'package:ruddr_server/src/reviews/review_git.dart';
 import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:test/test.dart';
 
+import '../../agents/support/fleet_shows.dart';
 import '../../chats/support/chat_world.dart';
-import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../team/support/team_support.dart';
 import '../../units/support/unit_world.dart' show HeldTimers;
@@ -132,11 +131,7 @@ final class FilesWorld {
   /// A chat started in [cwd], in its folder's project, its agent idle.
   Future<Teammate> chatIn(String cwd) async {
     final chat = await coordinatorIn(chats, cwd: cwd);
-    chats.terminals.status(chat.agent.id, 'idle');
-    await until(
-      () =>
-          chats.agents.agents[chat.agent.id]?.status?.state == AgentState.idle,
-    );
+    await statusShown(chats.agents, chats.terminals, chat.agent.id, 'idle');
     return chat;
   }
 

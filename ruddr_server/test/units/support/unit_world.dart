@@ -22,6 +22,7 @@ import 'package:ruddr_server/src/units/wakes.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
+import '../../agents/support/fleet_shows.dart';
 import '../../chats/support/chat_world.dart';
 import '../../chats/support/compaction_world.dart'
     show
@@ -540,12 +541,9 @@ final class UnitWorld {
   }
 
   /// Reports [teammate]'s agent [state], as hc does, and waits for the
-  /// fleet to show it.
+  /// fleet to show it, even for a moment, as [statusShown] does (L230).
   Future<void> status(Teammate teammate, String state) async {
-    chats.terminals.status(teammate.agent.id, state);
-    await until(
-      () => chats.agents.agents[teammate.agent.id]?.status?.state.name == state,
-    );
+    await statusShown(chats.agents, chats.terminals, teammate.agent.id, state);
     // Its record takes hc's word after the fleet shows it (S168).
     await chats.agents.until(
       teammate.chatId,
@@ -660,12 +658,7 @@ final class UnitWorld {
       final chatId = chats.agents.agents[terminal]!.chatId;
       unawaited(() async {
         await until(() => chats.list.rowOf(chatId)?.compactingSince != null);
-        chats.terminals.status(terminal, 'working');
-        await until(
-          () =>
-              chats.agents.agents[terminal]?.status?.state ==
-              AgentState.working,
-        );
+        await statusShown(chats.agents, chats.terminals, terminal, 'working');
         chats.terminals.status(terminal, 'idle');
       }());
     };

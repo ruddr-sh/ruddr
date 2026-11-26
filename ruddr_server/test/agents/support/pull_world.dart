@@ -4,9 +4,9 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 
 import '../../chats/support/chat_world.dart';
 import '../../chats/support/compaction_world.dart' show claudePrompt;
-import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../transcripts/support/fixtures.dart';
+import 'fleet_shows.dart';
 
 /// A chat whose agent works on a fake core, for a pull of its queue (S57):
 /// its transcript at [path], begun with your prompt, and its pulls. What
@@ -32,10 +32,7 @@ final class PullWorld {
       pasteHold: pasteHold,
     );
     final agent = await chats.launch(kind: kind);
-    chats.terminals.status(agent.id, 'working');
-    await until(
-      () => chats.agents.agents[agent.id]?.status?.state == AgentState.working,
-    );
+    await statusShown(chats.agents, chats.terminals, agent.id, 'working');
     final path = '${(await scratchFolder()).path}/pull.jsonl';
     await writeLines(path, [
       claudePrompt('prompt', 'Run the long task.', DateTime.utc(2026, 11, 10)),

@@ -26,6 +26,7 @@ import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
 import '../../agents/support/fake_terminals.dart';
+import '../../agents/support/fleet_shows.dart';
 import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
@@ -329,20 +330,15 @@ final class PauseWorld {
   }
 
   /// Sets [agentId]'s status to [state], as hc tells it, and waits for the
-  /// fleet to show it. The fleet is read every few milliseconds, so a state
-  /// it may show only for a moment, as a rest that relaunches the agent and
-  /// so ends its terminal, is set with [FakeTerminals.status] instead, and
-  /// waited for by what it causes (L229).
+  /// fleet to show it, even for a moment, as [statusShown] does. A test
+  /// whose rest relaunches the agent waits on the relaunch, what the rest
+  /// causes, rather than on its old terminal (L229, L230).
   Future<void> status(String agentId, String state) async {
-    terminals.status(agentId, state);
-    await until(
-      () => agents.agents[agentId]?.status?.state.name == state,
-      what: 'the fleet to show $agentId $state',
-    );
+    final shown = await statusShown(agents, terminals, agentId, state);
     // Its record takes hc's word after the fleet shows it (S168), when the
     // terminal is its record's.
     await agents.until(
-      agents.agents[agentId]!.chatId,
+      shown.chatId,
       (record) =>
           record.liveTerminal?.address != agentId ||
           record.liveTerminal?.status.name == state,

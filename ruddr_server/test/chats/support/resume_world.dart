@@ -12,6 +12,7 @@ import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:test/test.dart';
 
 import '../../agents/support/fake_terminals.dart';
+import '../../agents/support/fleet_shows.dart';
 import '../../decisions/support/decision_world.dart';
 import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
@@ -154,16 +155,18 @@ final class ResumeWorld {
   }
 
   /// Sets [agentId]'s status to [state], as hc tells it, and waits for the
-  /// fleet to show it.
+  /// fleet to show it, even for a moment, as [statusShown] does (L230).
   Future<void> status(String agentId, String state) async {
-    chats.terminals.status(agentId, state);
-    await until(
-      () => chats.agents.agents[agentId]?.status?.state.name == state,
+    final shown = await statusShown(
+      chats.agents,
+      chats.terminals,
+      agentId,
+      state,
     );
     // Its record takes hc's word after the fleet shows it (S168), when the
     // terminal is its record's.
     await chats.agents.until(
-      chats.agents.agents[agentId]!.chatId,
+      shown.chatId,
       (record) =>
           record.liveTerminal?.address != agentId ||
           record.liveTerminal?.status.name == state,

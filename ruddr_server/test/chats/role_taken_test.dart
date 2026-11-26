@@ -80,8 +80,8 @@ void main() {
                 () => world.list.rowOf(old.chatId)?.takesRole != null,
               );
               listedMeanwhile = world.list.rowOf(old.chatId);
-              // Its rest relaunches it, which may end its terminal before
-              // the fleet is read: what's waited on is the relaunch (L229).
+              // Its rest relaunches it and ends its terminal: what's waited
+              // on is the relaunch, what the rest causes (L229).
               world.terminals.status(old.id, 'done');
               await until(
                 () =>
@@ -884,8 +884,8 @@ void main() {
                 await taking;
                 await world.status(reviewer.id, 'working');
                 // Its rest proves its compaction, and the writer's relaunch
-                // may end its terminal before the fleet is read: what's
-                // waited on is the relaunch (L229).
+                // ends its terminal: what's waited on is the relaunch, what
+                // the rest causes (L229).
                 world.terminals.status(reviewer.id, 'idle');
                 await until(
                   () =>

@@ -179,6 +179,15 @@ final class FakeTerminals {
     });
   }
 
+  /// Takes [terminal] out of hc's list and pushes its `removed` event, as
+  /// `terminal.rm` does.
+  void remove(String terminal) {
+    _letGo(terminal);
+    records.remove(terminal);
+    core.terminals = records.values.toList();
+    push(terminal, 'removed', <String, Object?>{});
+  }
+
   /// Keeps [terminal] finished for [reason] while no server listens, as a
   /// core started again keeps one nothing runs any more
   /// (`stopped_by_restart`): its record alone, with no event.
@@ -300,10 +309,7 @@ final class FakeTerminals {
         });
         return record;
       case 'terminal.rm':
-        _letGo(terminal!);
-        records.remove(terminal);
-        core.terminals = records.values.toList();
-        push(terminal, 'removed', <String, Object?>{});
+        remove(terminal!);
         return {'removed': terminal};
       case 'terminal.get':
         final record = records[terminal];

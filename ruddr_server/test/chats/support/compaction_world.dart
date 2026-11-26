@@ -18,6 +18,7 @@ import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
 import '../../agents/support/fake_terminals.dart';
+import '../../agents/support/fleet_shows.dart';
 import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
@@ -196,33 +197,41 @@ final class CompactionWorld {
   }
 
   /// Sets [agentId]'s status to [state], as hc tells it, with its [msg],
-  /// and waits for the fleet to show it.
+  /// and waits for the fleet to show it, even for a moment, as
+  /// [fleetShows] does (L230).
   Future<void> status(String agentId, String state, {String? msg}) async {
-    terminals.status(agentId, state, msg: msg);
-    await until(
-      () =>
-          agents.agents[agentId]?.status?.state.name == state &&
-          agents.agents[agentId]?.status?.message == msg,
+    await fleetShows(
+      agents,
+      agentId,
+      (view) => view.status?.state.name == state && view.status?.message == msg,
+      report: () => terminals.status(agentId, state, msg: msg),
+      what: 'the fleet to show $agentId $state',
     );
   }
 
   /// Has [agentId] ask an Allow? [id] for Bash, as its hook labels one,
-  /// and waits for its record to hear it.
+  /// and waits for the fleet to show it, even for a moment (L230).
   Future<void> askAllow(String agentId, String id) async {
-    terminals.label(agentId, {
-      'ruddr.ask.$id': jsonEncode({'tool': 'Bash', 'what': 'dart test'}),
-    });
-    await until(
-      () => agents.agents[agentId]?.pendingApprovals.isNotEmpty ?? false,
+    await fleetShows(
+      agents,
+      agentId,
+      (view) => view.pendingApprovals.isNotEmpty,
+      report: () => terminals.label(agentId, {
+        'ruddr.ask.$id': jsonEncode({'tool': 'Bash', 'what': 'dart test'}),
+      }),
+      what: 'the fleet to show $agentId\'s Allow? $id',
     );
   }
 
   /// Answers [agentId]'s Allow? [id], as its hook clears it, and waits for
-  /// the fleet to show none.
+  /// the fleet to show none, even for a moment (L230).
   Future<void> answerAllow(String agentId, String id) async {
-    terminals.label(agentId, {'ruddr.ask.$id': ''});
-    await until(
-      () => agents.agents[agentId]?.pendingApprovals.isEmpty ?? false,
+    await fleetShows(
+      agents,
+      agentId,
+      (view) => view.pendingApprovals.isEmpty,
+      report: () => terminals.label(agentId, {'ruddr.ask.$id': ''}),
+      what: 'the fleet to show $agentId with no Allow?',
     );
   }
 

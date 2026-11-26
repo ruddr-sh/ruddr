@@ -31,6 +31,7 @@ import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
 import '../../agents/support/fake_terminals.dart';
+import '../../agents/support/fleet_shows.dart';
 import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
@@ -369,10 +370,7 @@ final class ChatWorld {
         .firstOrNull;
     await until(() => back() != null);
     final agent = back()!;
-    terminals.status(agent.id, 'idle');
-    await until(
-      () => agents.agents[agent.id]?.status?.state == AgentState.idle,
-    );
+    await statusShown(agents, terminals, agent.id, 'idle');
     return agent;
   }
 
