@@ -100,11 +100,12 @@ Future<Serverpod> run(List<String> args) async {
   final environment = Platform.environment;
   final installed = _runModeOf(args, environment) == 'production';
   // First, so every buffer after it follows it: the installed server's
-  // glibc gives back the large buffers it frees (S196).
-  setAllocator(
+  // glibc gives back the large buffers it frees (S196), and what it holds
+  // free every 10 minutes (S214).
+  final trims = setAllocator(
     installed: installed,
     log: (line) => stderr.writeln('memory: $line'),
-  );
+  )?..start();
   final ThisMachine thisMachine;
   try {
     thisMachine = await ThisMachine.find(
@@ -830,8 +831,12 @@ Future<Serverpod> run(List<String> args) async {
   );
   disk.start();
   // The server's own memory, a line in its log every hour (S158): resident,
-  // the Dart heap's used and capacity, and its external size.
-  MemoryLog(log: (line) => stderr.writeln('memory: $line')).start();
+  // the Dart heap's used and capacity, and its external size; glibc's
+  // figures (S196), and what its trims returned (S214).
+  MemoryLog(
+    log: (line) => stderr.writeln('memory: $line'),
+    trims: trims,
+  ).start();
   // Ruddr's own data, backed up every hour into Windows' local app data,
   // outside WSL's disk, or the data folder's backups with no Windows beside
   // it (S176). The installed server's alone: a development run's or a

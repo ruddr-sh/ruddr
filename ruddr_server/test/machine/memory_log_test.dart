@@ -13,13 +13,16 @@ import 'support/machine_world.dart' show mib;
 /// The server's memory in its log (S158): a line every hour of its resident
 /// memory, its Dart heap's used and capacity, and the heap's external size;
 /// and where glibc is its allocator, what glibc holds, which the installed
-/// server's start sets to give back the large buffers it frees (S196).
+/// server's start sets to give back the large buffers it frees (S196), and
+/// what it holds free every 10 minutes, each line saying what that returned
+/// (S214).
 void main() {
   // The AOT programs the tests run, built once before any test: a build
   // under a land's load outlasts a test's own limit, which then covers its
   // run alone. A build that fails fails every test with its error.
   late String memoryLine;
   late String mallocLoad;
+  late String trimLoad;
   late String server;
 
   setUpAll(() async {
@@ -28,6 +31,9 @@ void main() {
     );
     mallocLoad = await compiledServer(
       target: 'test/machine/support/malloc_load.dart',
+    );
+    trimLoad = await compiledServer(
+      target: 'test/machine/support/trim_load.dart',
     );
     server = await compiledServer();
   });
@@ -78,6 +84,59 @@ void main() {
           expect(lines, [
             'resident 1012 MB, Dart heap 640 MB used of 702 MB, external 38 MB, glibc 30 MB in use, 520 MB held free, arenas 548 MB',
             'resident 1100 MB, Dart heap 700 MB used of 760 MB, external 40 MB, glibc 32 MB in use, 530 MB held free, arenas 560 MB',
+          ]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the installed server\'s trims of what glibc holds free, every 10 minutes, each giving back 40 MB of its resident 1000 MB, and its memory log every hour,',
+    () {
+      late List<String> lines;
+      late MemoryLog memory;
+      late AllocatorTrims trims;
+
+      setUp(() {
+        lines = [];
+        var resident = 1000 * mib;
+        trims = AllocatorTrims(
+          trim: (pad) {
+            resident -= 40 * mib;
+            return 1;
+          },
+          resident: () => resident,
+        );
+        memory = MemoryLog(
+          log: lines.add,
+          read: () => (resident: resident, heap: null, malloc: null),
+          trims: trims,
+        );
+      });
+
+      test('when they start and 9 minutes pass, '
+          'then nothing is returned yet.', () {
+        fakeAsync((time) {
+          trims.start();
+          time.elapse(const Duration(minutes: 9));
+        });
+
+        expect(trims.takeReturned(), 0);
+      });
+
+      test(
+        'when they start and two hours pass, '
+        'then each hour\'s line says what that hour\'s six trims returned, "resident 760 MB, Dart heap unknown, returned 240 MB", then "resident 520 MB, Dart heap unknown, returned 240 MB".',
+        () {
+          fakeAsync((time) {
+            trims.start();
+            memory.start();
+            time.elapse(const Duration(hours: 2));
+          });
+
+          expect(lines, [
+            'resident 760 MB, Dart heap unknown, returned 240 MB',
+            'resident 520 MB, Dart heap unknown, returned 240 MB',
           ]);
         },
       );
@@ -191,6 +250,21 @@ void main() {
   );
 
   test(
+    'Given the installed server\'s start on a machine with no glibc, as a Mac, '
+    'when it sets its allocator, '
+    'then it has no trims.',
+    () {
+      final trims = setAllocator(
+        installed: true,
+        log: (_) {},
+        library: _noGlibc(),
+      );
+
+      expect(trims, isNull);
+    },
+  );
+
+  test(
     'Given a program built AOT, as the installed server is, holding 256 MiB in its Dart heap and 64 MiB it read from a file outside it, '
     'when it says its memory\'s line, '
     'then the line names its resident holding both, its heap\'s used the first, within its capacity, and its external the second.',
@@ -254,12 +328,12 @@ void main() {
         });
 
         test(
-          'then its start logs "glibc\'s mmap threshold held at 128 KB".',
+          'then its start logs "glibc\'s mmap threshold held at 128 KB", then "glibc\'s free memory returned every 10 minutes".',
           () {
-            expect(
-              (run.stderr as String).trim(),
+            expect((run.stderr as String).trim().split('\n'), [
               'glibc\'s mmap threshold held at 128 KB',
-            );
+              'glibc\'s free memory returned every 10 minutes',
+            ]);
           },
         );
       });
@@ -279,6 +353,67 @@ void main() {
 
         test('then its start logs nothing.', () {
           expect(run.stderr, isEmpty);
+        });
+      });
+    },
+  );
+
+  group(
+    'Given a program built AOT, as the installed server is, with no GLIBC_TUNABLES, that sets glibc\'s allocator as the server\'s start does, takes 4096 blocks of 24 KiB, writes each and frees all but one in 32, the last among those kept, as small buffers left the installed server\'s memory held free,',
+    () {
+      const blocks = 4096;
+      const blockKib = 24;
+      const freedMib = blocks * 31 ~/ 32 * blockKib ~/ 1024;
+
+      group(
+        'when it runs as the installed server and returns what glibc holds free,',
+        () {
+          late ProcessResult run;
+
+          setUpAll(() async {
+            run = await _runTrimLoad(trimLoad, 'installed', blocks, blockKib);
+          });
+
+          test(
+            'then its resident falls by more than half of the 93 MiB it freed.',
+            () {
+              final (:before, :after) = _residentOf(run);
+
+              expect((before - after) * 2 > freedMib, isTrue);
+            },
+          );
+
+          test(
+            'then its line says it returned more than half of the 93 MiB it freed.',
+            () {
+              final [returned] = _figuresOf(
+                run,
+                RegExp(r', returned (\d+) MB$'),
+              );
+
+              expect(returned * 2 > freedMib, isTrue);
+            },
+          );
+        },
+      );
+
+      group('when it runs as a development server,', () {
+        late ProcessResult run;
+
+        setUpAll(() async {
+          run = await _runTrimLoad(trimLoad, 'development', blocks, blockKib);
+        });
+
+        test('then its resident keeps the 93 MiB it freed.', () {
+          final (:before, :after) = _residentOf(run);
+
+          expect((before - after) * 10 < freedMib, isTrue);
+        });
+
+        test('then its line says nothing returned.', () {
+          final line = (run.stdout as String).trim().split('\n').last;
+
+          expect(line, isNot(contains('returned')));
         });
       });
     },
@@ -311,29 +446,43 @@ void main() {
           },
         );
 
+        test(
+          'then its start logs once "memory: glibc\'s free memory returned every 10 minutes".',
+          () {
+            expect(_trimLines(start.output), [
+              'memory: glibc\'s free memory returned every 10 minutes',
+            ]);
+          },
+        );
+
         test('then the login shell it starts has no GLIBC_TUNABLES.', () {
           expect(start.shellVariables, isNot(contains('GLIBC_TUNABLES')));
         });
       });
 
-      test(
-        'when it starts as a development server, '
-        'then its start logs no mmap threshold.',
-        () async {
+      group('when it starts as a development server,', () {
+        late ShellStart start;
+
+        setUpAll(() async {
           final directory = await Directory.systemTemp.createTemp(
             'ruddr-s196-development-',
           );
           addTearDown(() => directory.delete(recursive: true));
-
-          final start = await startToShell(
+          start = await startToShell(
             directory.path,
             server: server,
             mode: 'development',
           );
+        });
 
+        test('then its start logs no mmap threshold.', () {
           expect(_thresholdLines(start.output), isEmpty);
-        },
-      );
+        });
+
+        test('then its start logs no trims.', () {
+          expect(_trimLines(start.output), isEmpty);
+        });
+      });
     },
   );
 }
@@ -343,6 +492,40 @@ List<String> _thresholdLines(String output) => [
   for (final line in output.split('\n'))
     if (line.contains('mmap threshold')) line.trim(),
 ];
+
+/// The lines of [output] that speak of returning glibc's free memory.
+List<String> _trimLines(String output) => [
+  for (final line in output.split('\n'))
+    if (line.contains('free memory returned')) line.trim(),
+];
+
+/// [program] run as `trim_load <mode> <blocks> <blockKib>`, with no
+/// GLIBC_TUNABLES of this test's, so only its start sets glibc.
+Future<ProcessResult> _runTrimLoad(
+  String program,
+  String mode,
+  int blocks,
+  int blockKib,
+) => Process.run(
+  program,
+  [mode, '$blocks', '$blockKib'],
+  environment: {...Platform.environment}..remove('GLIBC_TUNABLES'),
+  includeParentEnvironment: false,
+);
+
+/// The resident memory, in whole MiB, that [run] printed before it returned
+/// what glibc held free, and the one its memory's line names after.
+({int before, int after}) _residentOf(ProcessResult run) {
+  final [before] = _figuresOf(
+    run,
+    RegExp(r'^resident before (\d+)$', multiLine: true),
+  );
+  final [after] = _figuresOf(
+    run,
+    RegExp(r'^resident (\d+) MB', multiLine: true),
+  );
+  return (before: before ~/ mib, after: after);
+}
 
 /// The dynamic loader, a library with no glibc in it, as a Mac's libc.
 DynamicLibrary _noGlibc() => DynamicLibrary.open('ld-linux-x86-64.so.2');

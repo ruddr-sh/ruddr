@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:math' as math;
 
 /// The Dart heap of the server's isolates, in bytes (S158): what their
 /// objects take, what the VM holds for them, and what lives outside it on
@@ -28,13 +29,16 @@ typedef MemoryFigures = ({
 /// resident memory, its Dart heap's used and capacity, and the heap's
 /// external size, so that a day of lines tells growth from a working set;
 /// and where glibc is its allocator, what glibc holds (S196), so that they
-/// tell what the server uses from what the allocator kept. The first comes
-/// [every] after [start].
+/// tell what the server uses from what the allocator kept; and where the
+/// installed server's [trims] return what glibc holds free (S214), what
+/// they returned since the line before. The first comes [every] after
+/// [start].
 final class MemoryLog {
   MemoryLog({
     required this.log,
     this.every = const Duration(hours: 1),
     MemoryFigures Function()? read,
+    this.trims,
   }) : read = read ?? memoryNow;
 
   /// Where each line goes.
@@ -46,11 +50,18 @@ final class MemoryLog {
   /// The server's memory now, as [memoryNow] reads it.
   final MemoryFigures Function() read;
 
+  /// What returns the memory glibc holds free (S214), whose returns each
+  /// line says; null where nothing does.
+  final AllocatorTrims? trims;
+
   Timer? _timer;
 
   /// Logs a line every [every].
   void start() {
-    _timer ??= Timer.periodic(every, (_) => log(lineOf(read())));
+    _timer ??= Timer.periodic(
+      every,
+      (_) => log(lineOf(read(), returned: trims?.takeReturned())),
+    );
   }
 
   /// Logs no more lines.
@@ -59,8 +70,11 @@ final class MemoryLog {
   /// [figures] as its line says them, in whole MB of 2^20 bytes:
   /// `resident 1012 MB, Dart heap 640 MB used of 702 MB, external 38 MB,
   /// glibc 30 MB in use, 520 MB held free, arenas 548 MB`, with no glibc
-  /// figures where glibc isn't the allocator.
-  static String lineOf(MemoryFigures figures) {
+  /// figures where glibc isn't the allocator; then what the trims
+  /// [returned] since the line before (S214), `returned 480 MB`, where any
+  /// ran. glibc's held free counts the blocks it returned too: a trim gives
+  /// back their pages and keeps them on its free lists.
+  static String lineOf(MemoryFigures figures, {int? returned}) {
     String mb(int bytes) => '${(bytes / (1 << 20)).round()} MB';
     final heap = figures.heap;
     final malloc = figures.malloc;
@@ -77,6 +91,7 @@ final class MemoryLog {
         '${mb(malloc.heldFree)} held free',
         'arenas ${mb(malloc.arenas)}',
       ],
+      if (returned != null) 'returned ${mb(returned)}',
     ].join(', ');
   }
 }
@@ -168,37 +183,112 @@ const installedMmapThreshold = 128 << 10;
 /// glibc's allocator set for a server, [installed] or a development run
 /// (S196): the installed server's holds its mmap threshold at
 /// [installedMmapThreshold], so the large buffers it frees go back to the
-/// system, and says so in [log]. Its own path can't do it alone: Dart's I/O
-/// threads and Serverpod's sqlite pool, which runs every query in an
-/// `Isolate.run`, spread the buffers over threads the server doesn't own,
-/// each with an arena of its own (S188). A development run's, and a test's,
-/// stays as glibc sets it, and so does a process the server starts, as
-/// nothing goes in its environment. Where [library], this process's own
-/// unless given, holds no glibc, as on a Mac, nothing is set.
-void setAllocator({
+/// system, and says so in [log]; and answers its [AllocatorTrims], which
+/// return what glibc holds free every [AllocatorTrims.installedEvery] once
+/// started (S214), and says that too. Its own path can't do either alone:
+/// Dart's I/O threads and Serverpod's sqlite pool, which runs every query
+/// in an `Isolate.run`, spread the buffers over threads the server doesn't
+/// own, each with an arena of its own (S188), and no path of the server's
+/// frees what those arenas hold. A development run's, and a test's, stays
+/// as glibc sets it, with no trims, and so does a process the server
+/// starts, as nothing goes in its environment. Where [library], this
+/// process's own unless given, holds no glibc, as on a Mac, nothing is set
+/// and there are no trims.
+AllocatorTrims? setAllocator({
   required bool installed,
   required void Function(String line) log,
   DynamicLibrary? library,
 }) {
-  if (!installed) return;
-  final set = _malloptOf(library ?? DynamicLibrary.process());
-  if (set != null && set(_mMmapThreshold, installedMmapThreshold) == 1) {
+  if (!installed) return null;
+  final glibc = _glibcOf(library ?? DynamicLibrary.process());
+  if (glibc == null) return null;
+  if (glibc.mallopt(_mMmapThreshold, installedMmapThreshold) == 1) {
     log('glibc\'s mmap threshold held at ${installedMmapThreshold >> 10} KB');
+  }
+  log(
+    'glibc\'s free memory returned every '
+    '${AllocatorTrims.installedEvery.inMinutes} minutes',
+  );
+  return AllocatorTrims(trim: glibc.mallocTrim);
+}
+
+/// Returns the memory glibc holds free to the system every [every] once
+/// [start]ed (S214): glibc gives back only what lies at its arenas' tops,
+/// and the blocks still in use, spread over the arenas of many threads,
+/// hold their tops, so what's freed under them stays resident until
+/// `malloc_trim` gives back its pages. What each returned, as [resident]
+/// fell over it, adds up until [takeReturned].
+final class AllocatorTrims {
+  AllocatorTrims({
+    required this.trim,
+    this.every = installedEvery,
+    int Function()? resident,
+  }) : resident = resident ?? (() => ProcessInfo.currentRss);
+
+  /// How often the installed server's trims run: each takes under a third
+  /// of a millisecond per MB held free (S214's probe), about 0.15 s at the
+  /// 545 MB the installed server held.
+  static const installedEvery = Duration(minutes: 10);
+
+  /// glibc's `malloc_trim`, its pad in bytes.
+  final int Function(int pad) trim;
+
+  /// How often it trims.
+  final Duration every;
+
+  /// The process's resident memory now, in bytes.
+  final int Function() resident;
+
+  Timer? _timer;
+  var _returned = 0;
+
+  /// Trims every [every].
+  void start() {
+    _timer ??= Timer.periodic(every, (_) => trimNow());
+  }
+
+  /// Trims no more.
+  void close() => _timer?.cancel();
+
+  /// Returns what glibc holds free now, and answers how much resident
+  /// memory that gave back, in bytes.
+  int trimNow() {
+    final before = resident();
+    trim(0);
+    final returned = math.max(0, before - resident());
+    _returned += returned;
+    return returned;
+  }
+
+  /// What its trims returned since this was last asked, in bytes.
+  int takeReturned() {
+    final returned = _returned;
+    _returned = 0;
+    return returned;
   }
 }
 
-/// glibc's `mallopt` in [library]; null when [library] holds no glibc,
-/// whose own `gnu_get_libc_version` it has: another libc's takes other
-/// settings.
-int Function(int setting, int value)? _malloptOf(DynamicLibrary library) {
+/// glibc's `mallopt` and `malloc_trim` in [library]; null when [library]
+/// holds no glibc, whose own `gnu_get_libc_version` it has: another libc's
+/// takes other settings.
+({
+  int Function(int setting, int value) mallopt,
+  int Function(int pad) mallocTrim,
+})?
+_glibcOf(DynamicLibrary library) {
   try {
     library.lookup<NativeFunction<Pointer<Char> Function()>>(
       'gnu_get_libc_version',
     );
-    return library
-        .lookupFunction<Int Function(Int, Int), int Function(int, int)>(
-          'mallopt',
-        );
+    return (
+      mallopt: library
+          .lookupFunction<Int Function(Int, Int), int Function(int, int)>(
+            'mallopt',
+          ),
+      mallocTrim: library.lookupFunction<Int Function(Size), int Function(int)>(
+        'malloc_trim',
+      ),
+    );
   } on ArgumentError {
     return null;
   }
