@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:ruddr_client/review_notes.dart' show reviewItselfPath;
 
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/reconnecting.dart';
@@ -719,6 +720,24 @@ abstract final class ReviewPage {
     words: 'Yes: picking the model you have keeps nothing.',
   );
 
+  /// Your note on the review itself, for what belongs to no line (S206),
+  /// and the agent's reply in its thread.
+  static final itselfNote = PageEntry(
+    kind: PageEntryKind.note,
+    at: DateTime(2026, 11, 6, 13, 58),
+    id: 'n6',
+    note: 'n6',
+    words: 'Should the list split from the picker?',
+    path: reviewItselfPath,
+  );
+  static final itselfReply = PageEntry(
+    kind: PageEntryKind.reply,
+    at: DateTime(2026, 11, 6, 13, 59),
+    id: 'n7',
+    note: 'n6',
+    words: 'Yes: the list reads the models alone.',
+  );
+
   /// The review's view with [thread] as its thread.
   static AgentPageView viewOf([List<PageEntry> thread = const []]) =>
       AgentPageView(page: id, version: 0, file: '', thread: thread);
@@ -749,6 +768,15 @@ abstract final class ReviewPage {
     at: DateTime(2026, 11, 6, 13, 52),
     page: id,
     entry: note,
+  );
+
+  /// The line of your note on the review itself, [itselfNote], as Send
+  /// notes gave it to the agent.
+  static final itselfLine = PageLine(
+    id: 'page:7:n6',
+    at: DateTime(2026, 11, 6, 14),
+    page: id,
+    entry: itselfNote,
   );
 
   /// A backend with Design pages' chats, the review's [row] on its chat

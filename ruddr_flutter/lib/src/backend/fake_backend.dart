@@ -4320,21 +4320,28 @@ class FakeBackend implements Backend {
     required String address,
     required String words,
     List<YourImage> images = const [],
-  }) => _takeOnPage(
-    id,
-    (number) => PageEntry(
-      kind: PageEntryKind.note,
-      at: _clock.now(),
-      id: 'n$number',
-      note: 'n$number',
-      words: words.trim(),
-      images: _keptOnPage(id, images),
-      version: version,
-      path: path,
-      text: text,
-      address: address,
-    ),
-  );
+  }) {
+    // A review's note on the review itself keeps its path alone, with no
+    // lines, commit or element, as the server's does (S206).
+    final itself =
+        onReviewItself(path) &&
+        (_pages.where((page) => page.id == id).firstOrNull?.review ?? false);
+    return _takeOnPage(
+      id,
+      (number) => PageEntry(
+        kind: PageEntryKind.note,
+        at: _clock.now(),
+        id: 'n$number',
+        note: 'n$number',
+        words: words.trim(),
+        images: _keptOnPage(id, images),
+        version: itself ? null : version,
+        path: path,
+        text: itself ? null : text,
+        address: itself ? null : address,
+      ),
+    );
+  }
 
   @override
   Future<PageEntry> writeInPageNote(

@@ -567,10 +567,9 @@ class ThreadView extends HookConsumerWidget {
       final position = scroll.position;
       final end = position.minScrollExtent;
       final glide = Motion.of(context).medium;
-      if (glide == Duration.zero) return scroll.jumpTo(end);
-      if (position.pixels > end + _glide) scroll.jumpTo(end + _glide);
+      if (glide == Duration.zero) return jumpThenGlide(position, end, glide);
       heading.value = true;
-      await scroll.animateTo(end, duration: glide, curve: Motion.curve);
+      await jumpThenGlide(position, end, glide);
       if (context.mounted) heading.value = false;
     }
 

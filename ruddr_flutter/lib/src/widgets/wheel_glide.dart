@@ -101,6 +101,26 @@ class GlideScrollView extends HookWidget {
   }
 }
 
+/// Takes [position] to [to] as a landing far off does (motion.md, *The
+/// review*: landing far down the page jumps, then glides over the last
+/// 120 px): from further than [Motion.landingGlide], a jump to that far
+/// short of it on the side it's coming from, then a glide the rest of the
+/// way over [glide], on the one curve; with no [glide], as under reduced
+/// motion, a jump, done as it returns. Its future ends as it lands.
+Future<void> jumpThenGlide(ScrollPosition position, double to, Duration glide) {
+  if (glide == Duration.zero) {
+    position.jumpTo(to);
+    return SynchronousFuture(null);
+  }
+  final from = position.pixels;
+  if ((to - from).abs() > Motion.landingGlide) {
+    position.jumpTo(
+      to > from ? to - Motion.landingGlide : to + Motion.landingGlide,
+    );
+  }
+  return position.animateTo(to, duration: glide, curve: Motion.curve);
+}
+
 /// Where a scroll whose wheel glides is: a notch's step glides there with a
 /// short ease, or with the system's animations off lands at once, as
 /// Flutter's own does. A notch as it glides moves the glide's end on by its

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:ruddr_client/review_notes.dart' show reviewItselfPath;
 
 import 'code_blame.dart' show CodeLanded;
 import 'code_symbols.dart';
@@ -1266,10 +1267,17 @@ class Review implements ReviewHead {
 String reviewPathOf(String file, int first, int last) =>
     first == last ? '$file:$first' : '$file:$first-$last';
 
+/// Whether a review's note on [path] is on the review itself, for what
+/// belongs to no line (review.md, round 4's *Note*; S206): on no lines,
+/// no commit and no element.
+bool onReviewItself(String path) => path == reviewItselfPath;
+
 /// What a review's note is on, as its card and its line say it: its file's
-/// name and its lines, as `sync_streams.dart 58–60`.
+/// name and its lines, as `sync_streams.dart 58–60`, or the review, for
+/// one on the review itself.
 String reviewLinesLabel(String path) => switch (reviewLinesOf(path)) {
   (:final file, :final first, :final last) =>
     '${file.split('/').last} ${first == last ? '$first' : '$first–$last'}',
+  null when onReviewItself(path) => 'the review',
   null => path,
 };

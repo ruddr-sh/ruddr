@@ -72,13 +72,17 @@ const _phoneFile = 13.5;
 /// are left in it.
 ///
 /// Its Threads (round 4's *Threads*; A151), the threads on its lines,
-/// yours with its chat's agent and a unit's reviewer's findings: Waiting on
-/// you, then Answered, each under its heading with how many it holds,
-/// Resolved folded until a click opens it ([noteStandingOf]). A row says
-/// its lines and its file over its words and its latest reply's, ending
-/// with where it stands, as its folded line does ([standsOf]), or its check
-/// once resolved; the one open inline, [openNote], is selected, and a click
-/// opens it, [onThread]. The key says how many wait on you after its name.
+/// yours with its chat's agent and a unit's reviewer's findings, and those
+/// on the review itself (A159): Waiting on you, then Answered, each under
+/// its heading with how many it holds, Resolved folded until a click opens
+/// it ([noteStandingOf]). A row says its lines and its file, or The review,
+/// over its words and its latest reply's, ending with where it stands, as
+/// its folded line does ([standsOf]), or its check once resolved; the one
+/// open inline, [openNote], is selected, and a click opens it, [onThread].
+/// A note on the review itself opens under its row, its card as [cardOf]
+/// gives it, as one on lines opens under its lines; and the box of a new
+/// one, [newNote], stands first while it's written. The key says how many
+/// wait on you after its name.
 ///
 /// Its Commits, as the first design's History (round 4; A154): History's head
 /// ([onHistory]), All changes or Since your review ([onAll], [onSince]),
@@ -113,15 +117,30 @@ class ReviewList extends HookConsumerWidget {
     required this.onMark,
     this.onThread,
     this.openNote,
+    this.opens = 0,
+    this.cardOf,
+    this.newNote,
     this.yourMarks = 0,
   });
 
   final Review review;
 
+  /// The card of a note on the review itself while it stands open under
+  /// its row in Threads, [openNote]; and the box of a new one, first in
+  /// Threads while it's written; none on the phone, whose threads stand in
+  /// its sheet.
+  final Widget Function(PageNote note)? cardOf;
+  final Widget? newNote;
+
   /// Opens the thread of the note it names, as a click on its row in
   /// Threads does; and the one open now.
   final ValueChanged<String>? onThread;
   final String? openNote;
+
+  /// How many times you picked where the page goes ([ReviewPane.goes]):
+  /// each pick that opens a thread standing under Resolved opens Resolved
+  /// again.
+  final int opens;
 
   /// How many times you marked its changes, or took a mark back: a move
   /// of its progress after one of them is yours, and glides (A135's
@@ -157,19 +176,42 @@ class ReviewList extends HookConsumerWidget {
     // The tree's folders you folded, by their folder's key and their path
     // in it, as long as the review stays open: each is open as it opens.
     final folded = useState(const <(String?, String)>{});
-    // The review's threads, its notes, each on its lines, by where it
-    // stands; and your open threads on each file's lines, by its path,
-    // which Files alone counts.
+    // The review's threads, its notes, each on its lines or on the review
+    // itself, none, by where it stands; and your open threads on each
+    // file's lines, by its path, which Files alone counts.
     final notes =
         ref.watch(pageViewProvider(review.page)).value?.notes ??
         const <PageNote>[];
     final pageRow = ref.watch(agentPageProvider(review.page));
-    final standing = <Standing, List<(PageNote, CodeLines)>>{};
+    final standing = <Standing, List<(PageNote, CodeLines?)>>{};
     for (final note in notes) {
-      if (codeLinesOf(note, review) case final lines?) {
+      final lines = codeLinesOf(note, review);
+      if (lines != null || onReviewItself(note.path)) {
         (standing[noteStandingOf(note, pageRow)] ??= []).add((note, lines));
       }
     }
+    // A thread opened while it stands under Resolved, folded, opens
+    // Resolved as it opens, so that its row shows, and its card under it
+    // for one on the review itself; once for each time it's opened
+    // ([opens]), a click folding it again. It stays open from the frame
+    // after.
+    final openedResolved = useRef<(String?, int)?>(null);
+    final openSettled =
+        standing[Standing.settled]?.any((held) => held.$1.id == openNote) ??
+        false;
+    var opensResolved = false;
+    if (!openSettled) {
+      openedResolved.value = null;
+    } else if (openedResolved.value != (openNote, opens)) {
+      openedResolved.value = (openNote, opens);
+      opensResolved = !resolvedOpen.value;
+      if (opensResolved) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) resolvedOpen.value = true;
+        });
+      }
+    }
+    final showsResolved = resolvedOpen.value || opensResolved;
     final threads = keyed == ReviewKey.files
         ? _threadsOn(review, notes)
         : const <String, int>{};
@@ -459,7 +501,10 @@ class ReviewList extends HookConsumerWidget {
     ];
     final List<Widget> parts;
     if (keyed == ReviewKey.threads) {
+      final cardOf = this.cardOf;
       parts = [
+        if (newNote case final box?)
+          KeyedSubtree(key: const ValueKey(('threads', 'new')), child: box),
         for (final group in Standing.values)
           if (standing[group] case final held? when held.isNotEmpty) ...[
             if (group == Standing.settled)
@@ -467,8 +512,8 @@ class ReviewList extends HookConsumerWidget {
                 key: const ValueKey(('threads', Standing.settled)),
                 name: 'Resolved',
                 count: held.length,
-                open: resolvedOpen.value,
-                onTap: () => resolvedOpen.value = !resolvedOpen.value,
+                open: showsResolved,
+                onTap: () => resolvedOpen.value = !showsResolved,
               )
             else
               ListSection(
@@ -476,8 +521,8 @@ class ReviewList extends HookConsumerWidget {
                 held.length,
                 key: ValueKey(('threads', group)),
               ),
-            if (group != Standing.settled || resolvedOpen.value)
-              for (final (note, lines) in held)
+            if (group != Standing.settled || showsResolved)
+              for (final (note, lines) in held) ...[
                 _ThreadRow(
                   key: ValueKey(('thread', note.id)),
                   note: note,
@@ -486,6 +531,12 @@ class ReviewList extends HookConsumerWidget {
                   selected: note.id == openNote,
                   onTap: () => onThread?.call(note.id),
                 ),
+                if (lines == null && note.id == openNote && cardOf != null)
+                  KeyedSubtree(
+                    key: ValueKey(('card', note.id)),
+                    child: cardOf(note),
+                  ),
+              ],
           ],
       ];
     } else if (keyed == ReviewKey.files) {
@@ -633,10 +684,11 @@ class ReviewList extends HookConsumerWidget {
 }
 
 /// A thread's row in Threads (round 4's `.thr`): its icon, then its lines
-/// and its file's name over [note]'s words and its latest reply's, cut
-/// short, ending with where it stands on [page], its row, as its folded
-/// line says it ([standsOf]), a dot before it while a reply is one you
-/// haven't read, or a green check once resolved, its words muted then.
+/// and its file's name, or The review for one on the review itself, none
+/// (A159), over [note]'s words and its latest reply's, cut short, ending
+/// with where it stands on [page], its row, as its folded line says it
+/// ([standsOf]), a dot before it while a reply is one you haven't read, or
+/// a green check once resolved, its words muted then.
 class _ThreadRow extends StatelessWidget {
   const _ThreadRow({
     super.key,
@@ -648,7 +700,7 @@ class _ThreadRow extends StatelessWidget {
   });
 
   final PageNote note;
-  final CodeLines lines;
+  final CodeLines? lines;
   final AgentPage? page;
   final bool selected;
   final VoidCallback onTap;
@@ -656,10 +708,13 @@ class _ThreadRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final at = lines.first == lines.last
-        ? 'Line ${lines.first}'
-        : 'Lines ${lines.first}–${lines.last}';
-    final file = lines.file.split('/').last;
+    final at = switch (lines) {
+      null => 'The review',
+      (:final first, :final last, file: _, side: _) when first == last =>
+        'Line $first',
+      (:final first, :final last, file: _, side: _) => 'Lines $first–$last',
+    };
+    final file = lines?.file.split('/').last;
     final latest = note.thread
         .where((entry) => entry.kind == PageEntryKind.reply)
         .lastOrNull
@@ -667,7 +722,7 @@ class _ThreadRow extends StatelessWidget {
     final stands = standsOf(note, page);
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     return _Row(
-      label: '$at, $file',
+      label: [at, ?file].join(', '),
       group: null,
       selected: selected,
       onTap: onTap,
@@ -716,14 +771,15 @@ class _ThreadRow extends StatelessWidget {
                 color: note.open ? palette.ink : palette.ink4,
               ),
             ),
-            TextSpan(
-              text: '  $file',
-              style: TextStyle(
-                fontFamily: Fonts.mono,
-                fontSize: 11,
-                color: palette.ink3,
+            if (file != null)
+              TextSpan(
+                text: '  $file',
+                style: TextStyle(
+                  fontFamily: Fonts.mono,
+                  fontSize: 11,
+                  color: palette.ink3,
+                ),
               ),
-            ),
           ],
         ),
         maxLines: 1,

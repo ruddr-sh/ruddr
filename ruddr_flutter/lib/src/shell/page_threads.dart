@@ -3,6 +3,19 @@ part of 'page_pane.dart';
 // The page's list of threads, as the margin and the phone's sheet show
 // it, its rows and what each says of its note or question.
 
+/// Note, as a review's bar on the phone asks for its box at the top of the
+/// sheet's threads (A159): each [ask] takes the list there as the box
+/// opens in ([PageThreadList.asks]), and the box takes [focus] once the
+/// list has landed, so that its field's own reveal, as it takes the focus,
+/// never takes the list elsewhere.
+class NoteAsks extends ChangeNotifier {
+  NoteAsks(this.focus);
+
+  final FocusNode focus;
+
+  void ask() => notifyListeners();
+}
+
 /// What the element at [path] is called, as a note on it says it: as
 /// [elementNameOf] says it, from its [text] and the tag its path ends on.
 String elementTitleOf(String text, String path) =>
@@ -55,11 +68,27 @@ String threadLabelOf(PageNote note, String element) => switch (note.first) {
 /// A question that settles folds away from the questions, and opens in
 /// under Resolved while that is open. Picking one shows it in the sheet, a
 /// question whole (A78), and takes the page to it. With no threads, it says
-/// how to pin one.
+/// how to pin one. A review's threads stand in their groups instead,
+/// Waiting on you, then Answered, as its list's Threads has them
+/// ([noteStandingOf]), and the box of a note on the review itself, [newNote],
+/// stands at their top while it's written (A159).
 class PageThreadList extends HookConsumerWidget {
-  const PageThreadList({super.key, required this.page});
+  const PageThreadList({
+    super.key,
+    required this.page,
+    this.newNote,
+    this.asks,
+  });
 
   final PageId page;
+
+  /// The box of a new note on a review itself, at the top of its threads.
+  final Widget? newNote;
+
+  /// Note's asks for [newNote]: each takes the list to its top, from
+  /// wherever it stands, as the box opens in there, and the box takes the
+  /// focus once the list is there.
+  final NoteAsks? asks;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -68,7 +97,42 @@ class PageThreadList extends HookConsumerWidget {
     final reading = ref.watch(pageReadingProvider(page));
     final view = ref.watch(pageViewProvider(page)).value;
     final resolvedOpen = useState(false);
-    final scroll = useWheelGlideController();
+    final own = useWheelGlideController();
+    final scroll = _InPageSheet.scrollOf(context) ?? own;
+    // Note's box opens in at the top as you ask for it, while the list goes
+    // there from wherever it stood, as a landing does ([jumpThenGlide]),
+    // from the ask itself, so that the first frame draws them both on their
+    // way; under reduced motion, both there. The box takes the focus once
+    // the list is there.
+    final noting = newNote != null;
+    final stillNoting = useRef(noting)..value = noting;
+    final landing = useRef(false);
+    useEffect(() {
+      final asks = this.asks;
+      if (asks == null) return null;
+      void toTop() {
+        if (!scroll.hasClients) return;
+        final position = scroll.position;
+        final top = position.minScrollExtent;
+        if (position.pixels <= top) return;
+        landing.value = true;
+        jumpThenGlide(position, top, Motion.of(context).medium).then((_) {
+          landing.value = false;
+          if (context.mounted && stillNoting.value) asks.focus.requestFocus();
+        });
+      }
+
+      asks.addListener(toTop);
+      return () => asks.removeListener(toTop);
+    }, [asks, scroll]);
+    useEffect(() {
+      if (noting && !landing.value) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted && stillNoting.value) asks?.focus.requestFocus();
+        });
+      }
+      return null;
+    }, [noting]);
     final listed = {
       for (final listed in ref.watch(listedDecisionsProvider))
         listed.decision.id: listed.question,
@@ -133,90 +197,124 @@ class PageThreadList extends HookConsumerWidget {
     // Fading at its foot while more of it stands below, its scroll handing
     // the sheet a pull past its top (A96).
     return SheetFade(
-      child: ListView(
-        controller: _InPageSheet.scrollOf(context) ?? scroll,
+      child: CustomScrollView(
+        controller: scroll,
         primary: false,
         shrinkWrap: true,
-        padding: EdgeInsets.zero,
-        children: [
-          _SheetTitleRow(
-            page: row,
-            count: threads.length,
-            toSend: ref.watch(pageNotesToSendProvider(page)),
-          ),
-          if (questions.isNotEmpty || leaving.leaving.isNotEmpty) ...[
-            // The heading folds away with its last question (motion.md,
-            // Lists).
-            Grow(
-              key: const ValueKey('questions'),
-              open: questions.isNotEmpty,
-              grows: false,
-              onGone: () {},
-              child: _Section(label: 'Questions', count: '${questions.length}'),
-            ),
-            for (final question in questions)
-              Grow(
-                key: ValueKey(question.id),
-                open: true,
-                grows: false,
-                onGone: () {},
-                child: questionRowOf(question),
+        slivers: [
+          SliverList.list(
+            children: [
+              _SheetTitleRow(
+                page: row,
+                count: threads.length,
+                toSend: ref.watch(pageNotesToSendProvider(page)),
               ),
-            // A question that settled, as it was, folding away (L135).
-            for (final MapEntry(key: id, value: question)
-                in leaving.leaving.entries)
-              Grow(
-                key: ValueKey(id),
-                open: false,
-                grows: false,
-                onGone: () => leaving.gone(id),
-                child: questionRowOf(question),
-              ),
-          ],
-          _Section(
-            label: 'Threads',
-            count: threads.isEmpty ? '0' : '${threads.length}, in page order',
-          ),
-          if (threads.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: Text(
-                'Long-press anything on the page to pin a note to it.',
-                style: TextStyle(
-                  fontSize: FontSizes.xs,
-                  height: 1.4,
-                  color: palette.ink3,
+              if (questions.isNotEmpty || leaving.leaving.isNotEmpty) ...[
+                // The heading folds away with its last question (motion.md,
+                // Lists).
+                Grow(
+                  key: const ValueKey('questions'),
+                  open: questions.isNotEmpty,
+                  grows: false,
+                  onGone: () {},
+                  child: _Section(
+                    label: 'Questions',
+                    count: '${questions.length}',
+                  ),
                 ),
-              ),
-            ),
-          for (final note in threads) rowOf(note),
-          if (resolved.isNotEmpty || settled.isNotEmpty) ...[
-            ResolvedRow(
-              count: settled.length + resolved.length,
-              open: resolvedOpen.value,
-              onTap: () => resolvedOpen.value = !resolvedOpen.value,
-            ),
-            Fold(
-              child: resolvedOpen.value
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // Its questions above its threads, as the open
-                        // list has them (L135).
-                        for (final question in settled)
-                          Grow(
-                            key: ValueKey(question.id),
-                            open: true,
-                            grows: fresh.contains(question.id),
-                            onGone: () {},
-                            child: questionRowOf(question),
-                          ),
-                        for (final note in resolved) rowOf(note),
-                      ],
-                    )
-                  : null,
-            ),
-          ],
+                for (final question in questions)
+                  Grow(
+                    key: ValueKey(question.id),
+                    open: true,
+                    grows: false,
+                    onGone: () {},
+                    child: questionRowOf(question),
+                  ),
+                // A question that settled, as it was, folding away (L135).
+                for (final MapEntry(key: id, value: question)
+                    in leaving.leaving.entries)
+                  Grow(
+                    key: ValueKey(id),
+                    open: false,
+                    grows: false,
+                    onGone: () => leaving.gone(id),
+                    child: questionRowOf(question),
+                  ),
+              ],
+            ],
+          ),
+          // Note's box opens in, and folds away, as what's below glides
+          // (motion.md): in a sliver of its own, always built, it does so
+          // wherever the list stands, and its height moves none of the rows
+          // the list built under it.
+          SliverToBoxAdapter(
+            child: row?.review ?? false
+                ? Fold(cutsOpen: false, child: newNote)
+                : _Section(
+                    label: 'Threads',
+                    count: threads.isEmpty
+                        ? '0'
+                        : '${threads.length}, in page order',
+                  ),
+          ),
+          SliverList.list(
+            children: [
+              if (threads.isEmpty && !noting)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  child: Text(
+                    'Long-press anything on the page to pin a note to it.',
+                    style: TextStyle(
+                      fontSize: FontSizes.xs,
+                      height: 1.4,
+                      color: palette.ink3,
+                    ),
+                  ),
+                ),
+              if (row?.review ?? false) ...[
+                for (final group in [Standing.waiting, Standing.answered])
+                  if ([
+                        for (final note in threads)
+                          if (noteStandingOf(note, row) == group) note,
+                      ]
+                      case final held when held.isNotEmpty) ...[
+                    _Section(label: group.label, count: '${held.length}'),
+                    for (final note in held) rowOf(note),
+                  ],
+              ] else
+                for (final note in threads) rowOf(note),
+              if (resolved.isNotEmpty || settled.isNotEmpty) ...[
+                ResolvedRow(
+                  count: settled.length + resolved.length,
+                  open: resolvedOpen.value,
+                  onTap: () => resolvedOpen.value = !resolvedOpen.value,
+                ),
+                Fold(
+                  child: resolvedOpen.value
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Its questions above its threads, as the open
+                            // list has them (L135).
+                            for (final question in settled)
+                              Grow(
+                                key: ValueKey(question.id),
+                                open: true,
+                                grows: fresh.contains(question.id),
+                                onGone: () {},
+                                child: questionRowOf(question),
+                              ),
+                            for (final note in resolved) rowOf(note),
+                          ],
+                        )
+                      : null,
+                ),
+              ],
+            ],
+          ),
         ],
       ),
     );

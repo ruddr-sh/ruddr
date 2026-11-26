@@ -296,7 +296,8 @@ class _TitleLink extends StatelessWidget {
 /// and its chat, muted; and Threads, its icon and how many of the page's
 /// questions and threads wait on you, as docked, which brings them up in
 /// the sheet and puts them away. A review's (A103) is its own [title] over
-/// its [detail], its project and its chat.
+/// its [detail], its project and its chat, and has Note before Threads, its
+/// icon with its tip, which writes a note on the review itself (A159).
 class PagePhoneBar extends ConsumerWidget {
   const PagePhoneBar({
     super.key,
@@ -309,6 +310,8 @@ class PagePhoneBar extends ConsumerWidget {
     this.title,
     this.detail,
     this.actions = const [],
+    this.noting = false,
+    this.onNoting,
   });
 
   final AgentPage? page;
@@ -316,6 +319,10 @@ class PagePhoneBar extends ConsumerWidget {
   final int threads;
   final bool listOpen;
   final VoidCallback onList;
+
+  /// Note, on while its box is written; null for a bar with no Note.
+  final bool noting;
+  final VoidCallback? onNoting;
 
   /// What it holds before Threads, as a file's Wrap (review-speed/p4 n3).
   final List<Widget> actions;
@@ -387,6 +394,16 @@ class PagePhoneBar extends ConsumerWidget {
       ),
       actions: [
         ...actions,
+        if (onNoting case final onNoting?)
+          _BarButton(
+            glyph: Glyphs.notePlus,
+            label: 'Note',
+            shows: false,
+            on: noting,
+            ghost: true,
+            height: 32,
+            onPressed: onNoting,
+          ),
         _BarButton(
           glyph: Glyphs.thread,
           label: 'Threads',

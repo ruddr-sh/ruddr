@@ -50,7 +50,7 @@ Finder get firstRow =>
 
 /// The sheet's list itself.
 Finder get theList =>
-    find.descendant(of: theSheet, matching: find.byType(ListView));
+    find.descendant(of: theSheet, matching: find.byType(CustomScrollView));
 
 /// What scrolls in a thread or a question whole in the sheet, following
 /// its foot.
