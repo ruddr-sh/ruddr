@@ -26,6 +26,7 @@ import '../support/captures.dart' show desktopDrawing;
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
+import '../support/review_lists.dart' show reviewCommitOf;
 import '../support/reviews.dart';
 import '../support/system.dart';
 
@@ -610,16 +611,13 @@ void main() {
       );
 
       testWidgets(
-        'when its second commit is picked, model on line 42 clicked with Ctrl held, and its definition’s Open file clicked, '
+        'when its second commit’s changes are made the lens from History, model on line 42 clicked with Ctrl held, and its definition’s Open file clicked, '
         'then the code shows the picker alone, with no lens’s heads.',
         (tester) async {
           await openPicker(tester, backend);
           await tester.tap(inReviewList(find.text('Commits')));
           await letPageSettle(tester);
-          await tester.tap(
-            inReviewList(find.text('Keep the picked model once')),
-          );
-          await letPageSettle(tester);
+          await reviewCommitOf(tester, 'Keep the picked model once');
           await ctrlClickWord(tester, line42, 'model');
 
           await tester.tap(

@@ -2080,6 +2080,15 @@ final class ServerBackend implements Backend {
         null => null,
       };
 
+  @override
+  Future<ReviewCommitDiff> reviewCommitDiff(
+    PageId page,
+    String commit, {
+    String? path,
+  }) async => reviewCommitDiffOf(
+    await _api.reviewCommitDiff(page.value, commit, path: path),
+  );
+
   /// The key this device gives its read-aheads, its own while it runs.
   late final _aheadKey =
       'app-${DateTime.now().microsecondsSinceEpoch}-${identityHashCode(this)}';

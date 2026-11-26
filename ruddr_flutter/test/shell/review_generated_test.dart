@@ -18,6 +18,7 @@ import '../support/captures.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
+import '../support/review_lists.dart' show historyListShown;
 import '../support/reviews.dart';
 import '../support/state_page_fixtures.dart';
 import '../support/system.dart';
@@ -315,31 +316,17 @@ void main() {
       );
 
       testWidgets(
-        'when its list goes to Commits and Generated is clicked, '
-        "then S147's patch stands to review with its 1 change, and S150's under Generated, saying Generated in its count's place.",
+        'when its list goes to Commits, '
+        "then History's line reads S147's patch with its 1 change left, and S150's saying Generated in its count's place.",
         (tester) async {
           await openTeamReview(tester, backend);
 
           await tester.tap(inReviewList(find.text('Commits')));
           await letPageSettle(tester);
-          await tester.tap(generatedHead);
-          await letPageSettle(tester);
 
-          expect(reviewListed(tester).skip(8), [
-            'TO REVIEW',
-            '1',
-            'S147',
-            '· One stream of every chat',
-            'S147, its patch',
-            'c1c1c1c · Nov 14',
-            '1',
-            'GENERATED',
-            '1',
-            'S150',
-            '· The protocol regenerated',
-            'S150, its patch',
-            'c2c2c2c · Nov 14',
-            'Generated',
+          expect(historyListShown(tester), [
+            ['left', 'S147, its patch', 'c1c1c1c', 'Nov 14', '1'],
+            ['left', 'S150, its patch', 'c2c2c2c', 'Nov 14', 'Generated'],
           ]);
         },
       );

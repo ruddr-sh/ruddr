@@ -11,7 +11,8 @@ import '../support/code_cursor.dart' show pathBarIn;
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
-import '../support/review_lists.dart' show markShown;
+import '../support/review_lists.dart'
+    show historyListShown, markShown, reviewCommitOf;
 import '../support/reviews.dart';
 import '../support/system.dart';
 import '../support/keys.dart';
@@ -133,7 +134,7 @@ void main() {
 
       testWidgets(
         'when Commits is clicked, '
-        'then the second commit stands under To review, with its change left, and Reviewed folded.',
+        "then History's line reads the second commit with its change left over the first, reviewed.",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -141,21 +142,16 @@ void main() {
           await tester.tap(inReviewList(find.text('Commits')));
           await letPageSettle(tester);
 
-          expect(reviewListed(tester), [
-            '1 change to review',
-            'Files',
-            'Threads',
-            'Commits',
-            'History',
-            'All changes',
-            '3',
-            'TO REVIEW',
-            '1',
-            'Keep the picked model once',
-            'c2c2c2c · fix · Nov 6',
-            '1',
-            'REVIEWED',
-            '1',
+          expect(historyListShown(tester), [
+            [
+              'left',
+              'fix',
+              'Keep the picked model once',
+              'c2c2c2c',
+              'Nov 6',
+              '1',
+            ],
+            ['done', 'feat', 'Pick a model by its name', 'a1a1a1a', 'Nov 6'],
           ]);
         },
       );
@@ -551,7 +547,7 @@ void main() {
     setUp(() => backend = ReviewPage.backend());
 
     testWidgets(
-      'when the first commit is clicked, '
+      "when the first commit is opened in History and its Review its changes clicked, "
       'then the code shows its one change, the line the second commit wrote in it faded, the lines around it not.',
       (tester) async {
         await startWithReview(tester, backend);
@@ -559,8 +555,7 @@ void main() {
         await tester.tap(inReviewList(find.text('Commits')));
         await letPageSettle(tester);
 
-        await tester.tap(inReviewList(find.text('Pick a model by its name')));
-        await letPageSettle(tester);
+        await reviewCommitOf(tester, 'Pick a model by its name');
 
         expect(lensHeads(tester), ['${ReviewPage.picker} 1 change']);
         expect(
@@ -576,7 +571,7 @@ void main() {
   });
 
   group(
-    'Given the review given the window, its first commit picked under Commits,',
+    "Given the review given the window, its first commit's changes made the lens from History,",
     () {
       late FakeBackend backend;
 
@@ -588,8 +583,7 @@ void main() {
         await openReviewExpanded(tester);
         await tester.tap(inReviewList(find.text('Commits')));
         await letPageSettle(tester);
-        await tester.tap(inReviewList(find.text('Pick a model by its name')));
-        await letPageSettle(tester);
+        await reviewCommitOf(tester, 'Pick a model by its name');
 
         await tester.tap(find.widgetWithText(Button, 'Mark commit reviewed'));
         await letPageSettle(tester);

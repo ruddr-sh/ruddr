@@ -1608,6 +1608,21 @@ class FakeApi implements ServerApi {
     return reviewBlames[(pageId, path)];
   }
 
+  /// Each review's commits' diffs, by the review and the commit, as
+  /// `reviews.commitDiff` reads them (S200); one not set has no files.
+  final reviewCommitDiffs = <(int, String), wire.ReviewCommitDiff>{};
+
+  @override
+  Future<wire.ReviewCommitDiff> reviewCommitDiff(
+    int pageId,
+    String commit, {
+    String? path,
+  }) async {
+    calls.add(['reviewCommitDiff', pageId, commit, path]);
+    return reviewCommitDiffs[(pageId, commit)] ??
+        wire.ReviewCommitDiff(key: commit, sha: commit, files: []);
+  }
+
   /// Each review's folded files' changes with their lines, by the review
   /// and the path, as `reviews.foldedChange` reads them (S160, S202).
   final reviewFolded = <(int, String), wire.ReviewChange>{};

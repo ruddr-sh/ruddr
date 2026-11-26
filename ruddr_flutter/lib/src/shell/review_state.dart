@@ -204,13 +204,14 @@ final class ReviewFileShows extends ReviewShows {
   int get hashCode => Object.hash(ReviewFileShows, path);
 }
 
-/// A commit's changes alone, from the Commits key or its line in the
-/// chat: a lens, its lines alone bright.
+/// A commit's changes alone, from History or its line in the chat: a
+/// lens, its lines alone bright, the commit read in each snapshot as it
+/// stands there, what isn't committed through each edit saved.
 final class ReviewCommitShows extends ReviewShows {
   const ReviewCommitShows(this.commit);
 
-  /// The commit's key ([ReviewCommit.key]), from the Commits key, or its
-  /// sha, from its line in the chat ([Review.commitOf]).
+  /// The commit's id ([ReviewCommit.id]), from History, or its sha, from
+  /// its line in the chat ([Review.commitOf]).
   final String commit;
 
   @override
@@ -275,18 +276,21 @@ final class ReviewAllShows extends ReviewShows {
   int get hashCode => (ReviewAllShows).hashCode;
 }
 
-/// History, under the Commits key (page 4's `.pmenu`, `index.html:508`):
-/// the review's commits, newest first, in the code's place, each a click
-/// from its lens (A135's answer 1: the first design's History without its graph,
-/// checks and reviews).
+/// History in the code's place (round 4's *Commits, as the first design's
+/// History*; A154): the review's commits on one line, newest first, the
+/// one [commit] names open in place, by its id ([ReviewCommit.id]), the
+/// newest for none.
 final class ReviewHistoryShows extends ReviewShows {
-  const ReviewHistoryShows();
+  const ReviewHistoryShows({this.commit});
+
+  final String? commit;
 
   @override
-  bool operator ==(Object other) => other is ReviewHistoryShows;
+  bool operator ==(Object other) =>
+      other is ReviewHistoryShows && other.commit == commit;
 
   @override
-  int get hashCode => (ReviewHistoryShows).hashCode;
+  int get hashCode => Object.hash(ReviewHistoryShows, commit);
 }
 
 /// Whether [shows] is a lens on the bar, Since your review or Landed since
@@ -404,8 +408,8 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
   void showFile(String path) =>
       _set(state._with(shows: ReviewFileShows(path), goes: true));
 
-  /// Shows commit [commit]'s changes alone, by its key or its sha, the
-  /// list on its commits.
+  /// Shows commit [commit]'s changes alone, by its id ([ReviewCommit.id])
+  /// or its sha, the list on its commits.
   void showCommit(String commit) => _set(
     state._with(
       key: ReviewKey.commits,
@@ -424,11 +428,13 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
     ),
   );
 
-  /// Shows History in the code's place, the list on its commits.
-  void showHistory() => _set(
+  /// Shows History in the code's place, the list on its commits, commit
+  /// [commit] open in place, by its id ([ReviewCommit.id]), the newest for
+  /// none (A154).
+  void showHistory({String? commit}) => _set(
     state._with(
       key: ReviewKey.commits,
-      shows: const ReviewHistoryShows(),
+      shows: ReviewHistoryShows(commit: commit),
       goes: true,
     ),
   );
@@ -442,6 +448,13 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
   /// Since your review: makes the changes since your review the lens, or,
   /// on it, turns it off, back to what it took the place of.
   void since() => _lens(const ReviewSinceShows());
+
+  /// Since your review, as History's radio and Review what's new pick it
+  /// (A154): makes the changes since your review the lens, and never turns
+  /// it off.
+  void showSince() {
+    if (state.shows is! ReviewSinceShows) since();
+  }
 
   /// Landed since main (S131): makes what landed the lens, or, on it, turns
   /// it off, back to what it took the place of.
@@ -627,6 +640,21 @@ List<ReviewFile> filesInListOrder(Review review) {
   }
   return (left: left, all: all);
 }
+
+/// How many changes Since your review holds (A154; round 4's 47 on its
+/// chip, its radio and Review what's new), as All changes counts its own:
+/// those of the files that aren't generated code; null while no commit came
+/// since your review, when none of them stands. One that came with
+/// generated code alone counts none, and they stand all the same.
+int? sinceCountOf(Review review) => review.state.since.isEmpty
+    ? null
+    : [
+        for (final section in countedOf(
+          sectionsOf(review, const ReviewSinceShows()),
+          const ReviewSinceShows(),
+        ))
+          ...section.changes,
+      ].length;
 
 /// [review]'s commits as History lists them (A135's answer 1): newest
 /// first, what isn't committed yet left out, as git's history has none of

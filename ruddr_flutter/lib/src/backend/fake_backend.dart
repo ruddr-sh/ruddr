@@ -76,6 +76,7 @@ class FakeBackend implements Backend {
     Map<(CodeUses, ReviewPosition), List<CodeUse>> reviewUses = const {},
     Map<ReviewPosition, List<CodePlace>> reviewPlaces = const {},
     Map<(PageId, String), CodeBlame> reviewBlames = const {},
+    Map<(PageId, String), ReviewCommitDiff> reviewCommitDiffs = const {},
     Map<ProjectId, List<FilesWorktree>> worktrees = const {},
     List<FilesFile> files = const [],
     Map<(String, String), CodeTokens> filesTokens = const {},
@@ -132,6 +133,7 @@ class FakeBackend implements Backend {
        _reviewUses = {...reviewUses},
        _reviewPlaces = {...reviewPlaces},
        _reviewBlames = {...reviewBlames},
+       _reviewCommitDiffs = {...reviewCommitDiffs},
        _worktrees = {
          for (final MapEntry(:key, :value) in worktrees.entries)
            key: List.unmodifiable(value),
@@ -5373,6 +5375,45 @@ class FakeBackend implements Backend {
   @override
   Future<CodeBlame?> reviewBlame(PageId page, String path) async {
     return _reviewBlames[(page, path)] ?? CodeBlame(path: path);
+  }
+
+  /// Each review's commits' own diffs, by the review and the commit's key,
+  /// as the server reads them from their first parents (S200).
+  final Map<(PageId, String), ReviewCommitDiff> _reviewCommitDiffs;
+
+  /// What the reads of a commit's diff fail with, while set, by the path
+  /// each asks for: null for the commit's whole, as History opens it, a
+  /// file's for that file alone, as a folded one's diff opens.
+  final reviewCommitDiffFailures = <String?, Object>{};
+
+  /// What the reads of a commit's diff wait for, while it's set, as a slow
+  /// server's.
+  Future<void>? reviewCommitDiffHeld;
+
+  /// Its diff, as set; with [path], that file of it alone. One not set
+  /// changes nothing; one [reviewCommitDiffFailures] holds fails.
+  @override
+  Future<ReviewCommitDiff> reviewCommitDiff(
+    PageId page,
+    String commit, {
+    String? path,
+  }) async {
+    await reviewCommitDiffHeld;
+    if (reviewCommitDiffFailures[path] case final failure?) throw failure;
+    final diff =
+        _reviewCommitDiffs[(page, commit)] ??
+        ReviewCommitDiff(key: commit, sha: commit);
+    if (path == null) return diff;
+    return ReviewCommitDiff(
+      key: diff.key,
+      sha: diff.sha,
+      folderKey: diff.folderKey,
+      parent: diff.parent,
+      files: [
+        for (final file in diff.files)
+          if (file.path == path) file,
+      ],
+    );
   }
 
   @override

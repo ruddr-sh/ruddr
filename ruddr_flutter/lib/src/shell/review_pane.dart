@@ -40,6 +40,7 @@ import 'code_texts.dart';
 import 'code_wrap.dart';
 import 'code_peek.dart';
 import 'review_code.dart';
+import 'review_history.dart';
 import 'review_list.dart';
 import 'review_state.dart';
 import 'vs_code.dart';
@@ -429,7 +430,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           final listed? =>
             () => ref
                 .read(reviewPlaceProvider(widget.page).notifier)
-                .showCommit(listed.key),
+                .showHistory(commit: listed.id),
           null => null,
         },
       ),
@@ -2019,7 +2020,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             ),
           );
     final agent = holder == null ? null : ref.watch(agentNameProvider(holder));
-    final since = review?.state.since ?? const <String>[];
+    // How many changes Since your review holds (A154), as its radio and
+    // Review what's new count them; null while none came since.
+    final since = review == null ? null : sinceCountOf(review);
     // A team's what landed on its coordinator's branch (S131).
     final landed = review?.landed ?? const <ReviewCommit>[];
     final bar = PageBar(
@@ -2028,7 +2031,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       shown: null,
       expanded: expanded,
       changes: 0,
-      canSee: since.isNotEmpty,
+      canSee: review?.state.since.isNotEmpty ?? false,
       noting: false,
       threads: standingOfPage.threads,
       listOpen: false,
@@ -2045,7 +2048,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       toSend: ref.watch(pageNotesToSendProvider(widget.page)),
       title: review == null ? null : reviewTitleOf(review),
       detail: review == null ? '' : reviewHeadOf(review),
-      lens: since.isEmpty && landed.isEmpty
+      lens: since == null && landed.isEmpty
           ? null
           : Row(
               mainAxisSize: MainAxisSize.min,
@@ -2060,11 +2063,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       onTap: places.landed,
                     ),
                   ),
-                if (since.isNotEmpty)
+                if (since != null)
                   Flexible(
                     child: _BarLens(
                       label: 'Since your review',
-                      count: since.length,
+                      count: since,
                       on: shows is ReviewSinceShows,
                       onTap: places.since,
                     ),
@@ -2076,6 +2079,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       final head = _CodeHead(
         review: review,
         now: ref.read(clockProvider).now(),
+        onSince: places.showSince,
         shows: shows,
         sections: counted,
         marked: marked,
@@ -2238,13 +2242,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       children: [...previous, ?current],
                     ),
                     child: KeyedSubtree(
-                      key: ValueKey(shows),
+                      // History stays as its commits open in it.
+                      key: ValueKey(
+                        shows is ReviewHistoryShows
+                            ? ReviewHistoryShows
+                            : shows,
+                      ),
                       // History lists the commits in the code's place.
                       child: switch ((shows, review)) {
-                        (ReviewHistoryShows(), final review?) => ReviewHistory(
-                          review: review,
-                          onCommit: places.showCommit,
-                        ),
+                        (ReviewHistoryShows(:final commit), final review?) =>
+                          _historyOf(review, commit),
                         _ => code,
                       },
                     ),
@@ -2295,10 +2302,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             shows: shows,
             onKey: places.pick,
             onFile: places.showFile,
-            onCommit: places.showCommit,
+            // A commit's row opens it in History (A154).
+            onCommit: (commit) => places.showHistory(commit: commit),
             onUnit: places.showUnit,
             onHistory: places.showHistory,
             onAll: places.showAll,
+            onSince: places.showSince,
             onMark: (changes) => unawaited(_mark(changes, true)),
             // A thread's row opens it inline at its lines, the code going
             // there; on the phone in the page's sheet, as a tap on its lines.
@@ -2463,6 +2472,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         _CodeHead(
           review: review,
           now: ref.read(clockProvider).now(),
+          onSince: ref
+              .read(reviewPlaceProvider(widget.page).notifier)
+              .showSince,
           shows: shows,
           sections: sections,
           marked: marked,
@@ -2476,11 +2488,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         Expanded(
           child: switch ((shows, review)) {
             // History lists the commits in the code's place.
-            (ReviewHistoryShows(), final review?) => ReviewHistory(
-              review: review,
-              onCommit: ref
-                  .read(reviewPlaceProvider(widget.page).notifier)
-                  .showCommit,
+            (ReviewHistoryShows(:final commit), final review?) => _historyOf(
+              review,
+              commit,
             ),
             _ => ListenableBuilder(
               listenable: _layout,
@@ -2735,6 +2745,30 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _onceShown = (again: again, read: _reads.begin(#onceShown), file: true);
   }
 
+  /// History in the code's place (A154), [commit] open in it, by its id
+  /// ([ReviewCommit.id]), the newest for none: a commit opens in place,
+  /// Review its changes makes it
+  /// the lens, and Go to it in this review takes the code to its lines,
+  /// pulsing as it lands on them.
+  Widget _historyOf(Review review, String? commit) {
+    final places = ref.read(reviewPlaceProvider(widget.page).notifier);
+    return ReviewHistory(
+      review: review,
+      open: commit,
+      onOpen: (commit) => places.showHistory(commit: commit),
+      onReview: places.showCommit,
+      onGoTo: (lines) {
+        void go() => _goToLines(lines, again: go, pulses: true);
+        go();
+      },
+      folderHeadOf: (folder) => ReviewFolderHead(
+        key: ValueKey(('history', folder.key)),
+        review: review,
+        folder: folder,
+      ),
+    );
+  }
+
   /// Whether the code shows every change of [file], as its own view does:
   /// each in its lines, in its divider, or in its folded file's.
   bool _showsWhole(ReviewFile file) => file.changes.every(
@@ -2752,8 +2786,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 }
 
 /// A lens on the bar (round 2's `.lens`): Since your review, how many
-/// commits came since you last looked, or a team's Landed since main, how
-/// many landed on its coordinator's branch (S131; round 3); a click makes
+/// changes the commits since you last looked touched (A154; round 4's 47),
+/// or a team's Landed since main, how many commits landed on its
+/// coordinator's branch (S131; round 3); a click makes
 /// their changes the lens, its ground raised while it is, and again turns
 /// it off.
 class _BarLens extends StatelessWidget {
@@ -2849,9 +2884,14 @@ class _CodeHead extends StatelessWidget {
     this.phone = false,
     this.vsCode,
     this.path,
+    this.onSince,
   });
 
   final Review? review;
+
+  /// Review what's new in History's head (A154): the changes since your
+  /// review made the lens.
+  final VoidCallback? onSince;
 
   /// The path bar (A152; round 4's `.cv-crumbs`): the file the code reads
   /// from, its folders and its symbols, in the place of its path, what the
@@ -2898,6 +2938,7 @@ class _CodeHead extends StatelessWidget {
     // What shows, strong, then what it holds, cut short together.
     final ({String name, TextStyle style, String rest})? what;
     ({String label, VoidCallback onPressed})? action;
+    ({int count, VoidCallback onPressed})? news;
     String? symbol;
     switch (shows) {
       case ReviewFileShows(:final path):
@@ -2983,12 +3024,14 @@ class _CodeHead extends StatelessWidget {
           style: strong.copyWith(fontFamily: Fonts.ui),
           rest: counts,
         );
-      // How many commits it lists, and the days they span, as the first design's
-      // History says them.
+      // How many commits it lists, the force pushes its folders took, and
+      // the days they span, as the first design's History says them (round 4's
+      // `.hv-h`).
       case ReviewHistoryShows():
         final commits = review == null
             ? const <ReviewCommit>[]
             : historyOf(review);
+        final pushes = review?.pushes.length ?? 0;
         final days = {
           for (final commit in commits) dayLabel(commit.at, now),
         }.toList();
@@ -2997,6 +3040,8 @@ class _CodeHead extends StatelessWidget {
           style: strong.copyWith(fontFamily: Fonts.ui),
           rest: [
             '${commits.length} ${commits.length == 1 ? 'commit' : 'commits'}',
+            if (pushes > 0)
+              '$pushes ${pushes == 1 ? 'force push' : 'force pushes'}',
             switch (days) {
               [] => null,
               [final day] => day,
@@ -3004,6 +3049,11 @@ class _CodeHead extends StatelessWidget {
             },
           ].nonNulls.join(' · '),
         );
+        // Review what's new, raised, not ink: it sends nothing (p4 A).
+        final count = review == null ? null : sinceCountOf(review);
+        if (count != null && onSince != null) {
+          news = (count: count, onPressed: onSince!);
+        }
       case null:
         what = null;
     }
@@ -3107,6 +3157,15 @@ class _CodeHead extends StatelessWidget {
               CodeWrapButton(phone: phone),
             if (vsCode case final vsCode? when shows is! ReviewHistoryShows)
               VsCodeButton(link: vsCode.link, line: vsCode.line),
+            if (news case (:final count, :final onPressed))
+              Button(
+                // Generated code alone came: nothing it counts.
+                label: count > 0
+                    ? "Review what's new · $count"
+                    : "Review what's new",
+                small: true,
+                onPressed: onPressed,
+              ),
             if (action != null)
               room.maxWidth < _wordsFrom
                   ? IconButtonGhost(

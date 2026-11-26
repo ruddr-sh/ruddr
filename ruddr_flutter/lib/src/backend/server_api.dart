@@ -470,6 +470,13 @@ abstract interface class ServerApi {
   /// `reviews.blame(pageId, path)` (S199).
   Future<wire.ReviewBlame?> reviewBlame(int pageId, String path);
 
+  /// `reviews.commitDiff(pageId, commit, path: path)` (S200).
+  Future<wire.ReviewCommitDiff> reviewCommitDiff(
+    int pageId,
+    String commit, {
+    String? path,
+  });
+
   /// `files.blame(projectId, worktree, path, hash)` (S199).
   Future<wire.ReviewBlame?> filesBlame(
     int projectId,
@@ -1298,6 +1305,13 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.ReviewBlame?> reviewBlame(int pageId, String path) =>
       client.reviews.blame(pageId, path);
+
+  @override
+  Future<wire.ReviewCommitDiff> reviewCommitDiff(
+    int pageId,
+    String commit, {
+    String? path,
+  }) => client.reviews.commitDiff(pageId, commit, path: path);
 
   @override
   Future<wire.ReviewBlame?> filesBlame(

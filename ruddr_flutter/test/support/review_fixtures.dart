@@ -353,8 +353,10 @@ abstract final class ReviewPage {
     at: DateTime.utc(2026, 11, 6, 16, 10),
     files: const [picker],
     changes: const ['c1'],
+    parents: const [base],
   );
 
+  /// The second commit, after the first, its message on two paragraphs.
   static final secondCommit = ReviewCommit(
     sha: second,
     subject: 'fix: Keep the picked model once',
@@ -362,11 +364,16 @@ abstract final class ReviewPage {
     at: DateTime.utc(2026, 11, 6, 16, 30),
     files: const [picker, pickerTest],
     changes: const ['c1', 'c2', 'c3'],
+    parents: const [first],
+    message:
+        'fix: Keep the picked model once\n\n'
+        'Picking the model you have keeps nothing.',
   );
 
   /// Where it stands with [marked] reviewed, the picker's row [pickerGroup]
-  /// and the commits since your review [since]: each file and commit to
-  /// review while a change of it is left, else reviewed.
+  /// and the commits since your review [since], your last review at
+  /// [seenAt] standing where [seen] says on History's line: each file and
+  /// commit to review while a change of it is left, else reviewed.
   static ReviewState stateOf({
     Set<String> marked = const {},
     ReviewGroup? pickerGroup,
@@ -374,6 +381,8 @@ abstract final class ReviewPage {
     String? seenHead = second,
     Set<String> changed = const {},
     List<String> testChanges = const ['c3'],
+    DateTime? seenAt,
+    List<ReviewSeen> seen = const [],
   }) {
     ReviewGroup groupOf(List<String> changes) => changes.every(marked.contains)
         ? ReviewGroup.reviewed
@@ -388,6 +397,8 @@ abstract final class ReviewPage {
     return ReviewState(
       head: second,
       seenHead: seenHead,
+      seenAt: seenAt,
+      seen: seen,
       marked: marked,
       since: since,
       changed: changed,
@@ -403,27 +414,152 @@ abstract final class ReviewPage {
   }
 
   /// The review, standing at [state], as [stateOf] makes it when null;
-  /// with [files], those in place of the picker and its test.
-  static Review reviewOf({ReviewState? state, List<ReviewFile>? files}) =>
-      Review(
-        page: id,
-        branch: 'picker',
-        baseBranch: 'main',
-        base: base,
-        head: second,
-        files:
-            files ??
-            const [
-              ReviewFile(path: picker, changes: [pickChange, keepChange]),
-              ReviewFile(
-                path: pickerTest,
-                status: ReviewFileStatus.added,
-                changes: [testChange],
+  /// with [files], those in place of the picker and its test, and with
+  /// [commits], those in place of its two; its branch force-pushed as
+  /// [pushes] say.
+  static Review reviewOf({
+    ReviewState? state,
+    List<ReviewFile>? files,
+    List<ReviewCommit>? commits,
+    List<ReviewPush> pushes = const [],
+  }) => Review(
+    page: id,
+    branch: 'picker',
+    baseBranch: 'main',
+    base: base,
+    head: second,
+    files:
+        files ??
+        const [
+          ReviewFile(path: picker, changes: [pickChange, keepChange]),
+          ReviewFile(
+            path: pickerTest,
+            status: ReviewFileStatus.added,
+            changes: [testChange],
+          ),
+        ],
+    commits: commits ?? [firstCommit, secondCommit],
+    pushes: pushes,
+    state: state ?? stateOf(),
+  );
+
+  // History (A154; review.md, *Round 4*, Commits, as the first design's History):
+  // your last review on the picker's line, a force push onto its first
+  // commit, and the second commit's own diff, every word made up.
+
+  /// When you last looked at the review, its first commit then its head.
+  static final seenAt = DateTime.utc(2026, 11, 6, 16, 20);
+
+  /// Your last review, after the first commit.
+  static const seenAfterFirst = ReviewSeen(head: first, after: first);
+
+  /// The head the branch had before it was force-pushed.
+  static const pushedOver = 'e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5';
+
+  /// The force push that put the second commit after the first in place of
+  /// the two commits up to [pushedOver].
+  static final pushOntoFirst = ReviewPush(
+    at: DateTime.utc(2026, 11, 6, 16, 28),
+    was: pushedOver,
+    head: second,
+    onto: first,
+    replaced: [
+      ReviewCommit(
+        sha: 'f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4',
+        subject: 'fix: Keep the model',
+        author: 'Dana Reyes',
+        at: DateTime.utc(2026, 11, 6, 16, 14),
+      ),
+      ReviewCommit(
+        sha: pushedOver,
+        subject: 'test: Pick the model twice',
+        author: 'Dana Reyes',
+        at: DateTime.utc(2026, 11, 6, 16, 16),
+      ),
+    ],
+  );
+
+  /// What the second commit alone changed, from the first (S200): the
+  /// picker's return, its pick's two lines, and its test.
+  static const secondDiff = ReviewCommitDiff(
+    key: second,
+    sha: second,
+    parent: first,
+    files: [
+      ReviewFile(
+        path: picker,
+        changes: [
+          ReviewChange(
+            id: 'second-1',
+            oldStart: 12,
+            oldCount: 2,
+            newStart: 12,
+            newCount: 3,
+            commits: [second],
+            lines: [
+              ReviewLine(
+                kind: ReviewLineKind.context,
+                oldLine: 12,
+                newLine: 12,
+                text: '    final picked = ref.watch(pickedProvider);',
+              ),
+              ReviewLine(
+                kind: ReviewLineKind.added,
+                newLine: 13,
+                text: '    return ModelList(models, picked: picked);',
+                commit: second,
+              ),
+              ReviewLine(
+                kind: ReviewLineKind.context,
+                oldLine: 13,
+                newLine: 14,
+                text: '  }',
               ),
             ],
-        commits: [firstCommit, secondCommit],
-        state: state ?? stateOf(),
-      );
+          ),
+          ReviewChange(
+            id: 'second-2',
+            oldStart: 40,
+            oldCount: 2,
+            newStart: 41,
+            newCount: 4,
+            commits: [second],
+            lines: [
+              ReviewLine(
+                kind: ReviewLineKind.context,
+                oldLine: 40,
+                newLine: 41,
+                text: '  void pick(Model model) {',
+              ),
+              ReviewLine(
+                kind: ReviewLineKind.added,
+                newLine: 42,
+                text: '    if (model == state) return;',
+                commit: second,
+              ),
+              ReviewLine(
+                kind: ReviewLineKind.added,
+                newLine: 43,
+                text: '    state = model;',
+                commit: second,
+              ),
+              ReviewLine(
+                kind: ReviewLineKind.context,
+                oldLine: 41,
+                newLine: 44,
+                text: '    _keep(model);',
+              ),
+            ],
+          ),
+        ],
+      ),
+      ReviewFile(
+        path: pickerTest,
+        status: ReviewFileStatus.added,
+        changes: [testChange],
+      ),
+    ],
+  );
 
   /// The review with the changes [same] names one same change (S201;
   /// [ReviewChange.same]), as the server tells the same change in several
@@ -564,7 +700,8 @@ abstract final class ReviewPage {
   /// knows the picker's [definitions], and says [hovers], [ReviewPage.hovers]
   /// unless given, where names are used or implemented, [uses], and the
   /// places of its symbols, [places]; git blames its files as [blames]
-  /// say, by their paths.
+  /// say, by their paths; History reads each commit's own diff as
+  /// [commitDiffs] say, by their keys (A154).
   static FakeBackend backend({
     AgentPage? row,
     AgentPageView? view,
@@ -578,6 +715,7 @@ abstract final class ReviewPage {
     Map<(CodeUses, ReviewPosition), List<CodeUse>> uses = const {},
     Map<ReviewPosition, List<CodePlace>> places = const {},
     Map<String, CodeBlame> blames = const {},
+    List<ReviewCommitDiff> commitDiffs = const [],
   }) => FakeBackend(
     chats: DecisionsPage.chats,
     projects: Projects.all,
@@ -600,6 +738,7 @@ abstract final class ReviewPage {
       for (final MapEntry(key: path, value: blame) in blames.entries)
         (id, path): blame,
     },
+    reviewCommitDiffs: {for (final diff in commitDiffs) (id, diff.key): diff},
   );
 }
 

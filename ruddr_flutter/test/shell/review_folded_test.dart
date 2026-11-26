@@ -9,7 +9,7 @@ import '../support/captures.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart'
-    show listRowOf, markShown, treeRowOf, treeShown;
+    show listRowOf, markShown, reviewCommitOf, treeRowOf, treeShown;
 import '../support/reviews.dart';
 import '../support/system.dart';
 import 'review_language_test.dart' show line42, modelAt, openPicker;
@@ -267,7 +267,7 @@ void main() {
       );
 
       testWidgets(
-        'when its list goes to Commits and its commit is clicked, '
+        "when its list goes to Commits and its commit's changes are made the lens from History, "
         'then results.json\'s divider has its box as big as bench.dart\'s line\'s, in the same column.',
         (tester) async {
           await startWithReview(tester, backend);
@@ -275,8 +275,7 @@ void main() {
 
           await tester.tap(inReviewList(find.text('Commits')));
           await letPageSettle(tester);
-          await tester.tap(inReviewList(find.text('Keep the benchmark')));
-          await letPageSettle(tester);
+          await reviewCommitOf(tester, 'Keep the benchmark');
 
           final boxes = inReviewCode(find.bySemanticsLabel('Mark reviewed'));
           final divider = tester.getRect(boxes.at(0));
@@ -372,15 +371,14 @@ void main() {
       });
 
       testWidgets(
-        'when its list goes to Commits, its commit is clicked, the code is clicked on first.dart\'s line and Space is pressed, '
+        "when its list goes to Commits, its commit's changes are made the lens from History, the code is clicked on first.dart's line and Space is pressed, "
         'then first.dart\'s change is marked, and the code goes on to results.json\'s divider, which stands in view.',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
           await tester.tap(inReviewList(find.text('Commits')));
           await letPageSettle(tester);
-          await tester.tap(inReviewList(find.text('Keep the benchmark')));
-          await letPageSettle(tester);
+          await reviewCommitOf(tester, 'Keep the benchmark');
           await tester.tap(inReviewCode(find.text('final first = 1;')));
           await tester.pump();
 

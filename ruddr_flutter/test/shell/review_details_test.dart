@@ -13,6 +13,7 @@ import '../support/links.dart';
 import '../support/pages.dart';
 import '../support/review_details.dart';
 import '../support/review_fixtures.dart';
+import '../support/review_lists.dart' show reviewCommitOf;
 import '../support/reviews.dart';
 import '../support/system.dart';
 import 'review_code_test.dart' show keepFirst, pickFirst;
@@ -786,7 +787,7 @@ void main() {
   );
 
   testWidgets(
-    "Given the picker's review given the window, its first commit's changes shown, ModelList's definition open under the picker's line 13, its language knowing Model's usages on the picker's lines 5, 25 and 41, "
+    "Given the picker's review given the window, its first commit's changes shown from History, ModelList's definition open under the picker's line 13, its language knowing Model's usages on the picker's lines 5, 25 and 41, "
     "when Model on the peek's line 6, then Model where it's declared on its line 3, then its usage on the picker's line 41, in the second change the first commit's view leaves out, are clicked, and the frames pass as the code goes there, "
     'then the second change flashes once as the code lands and settles to no flash.',
     (tester) async {
@@ -794,8 +795,7 @@ void main() {
       await openReviewExpanded(tester);
       await tester.tap(inReviewList(find.text('Commits')));
       await letPageSettle(tester);
-      await tester.tap(inReviewList(find.text('Pick a model by its name')));
-      await letPageSettle(tester);
+      await reviewCommitOf(tester, 'Pick a model by its name');
       await ctrlClickWord(tester, listedLine, 'ModelList');
       await clickPeekWord(tester, 6, 'Model');
       await clickPeekWord(tester, 3, 'Model');

@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show PageBar;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/shell/review_list.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
@@ -427,9 +428,14 @@ double hoverOpacityOf(WidgetTester tester) => tester
     .opacity
     .value;
 
-/// The bar's Since your review, with how many commits came since.
-Finder get sinceLens =>
-    inReview(find.bySemanticsLabel(RegExp('^Since your review')));
+/// The bar's Since your review, with how many changes the commits since
+/// touched (A154), not History's radio of that name.
+Finder get sinceLens => inReview(
+  find.descendant(
+    of: find.byType(PageBar),
+    matching: find.bySemanticsLabel(RegExp('^Since your review')),
+  ),
+);
 
 // The review on the phone (A103).
 

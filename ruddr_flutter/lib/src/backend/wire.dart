@@ -734,46 +734,83 @@ Review reviewOf(wire.ReviewView view, wire.ReviewState state) => Review(
         round: unit.round,
       ),
   ]),
-  files: List.unmodifiable([
-    for (final file in view.files)
-      ReviewFile(
-        path: file.path,
-        folderKey: file.folder,
-        folderPath: file.folderPath,
-        uncommitted: file.uncommitted,
-        status: switch (file.status) {
-          wire.ReviewFileStatus.added => ReviewFileStatus.added,
-          wire.ReviewFileStatus.removed => ReviewFileStatus.removed,
-          wire.ReviewFileStatus.renamed => ReviewFileStatus.renamed,
-          _ => ReviewFileStatus.changed,
-        },
-        from: file.from,
-        oldBlob: file.oldBlob,
-        newBlob: file.newBlob,
-        generated: file.generated,
-        folded: file.folded,
-        binary: file.binary,
-        changes: List.unmodifiable([
-          for (final change in file.changes) reviewChangeOf(change),
-        ]),
-      ),
-  ]),
+  files: List.unmodifiable([for (final file in view.files) reviewFileOf(file)]),
   commits: List.unmodifiable([
-    for (final commit in view.commits)
-      ReviewCommit(
-        sha: commit.sha,
-        key: commit.key,
-        folderKey: commit.folder,
-        uncommitted: commit.uncommitted,
-        subject: commit.subject,
-        author: commit.author,
-        at: commit.at,
-        files: List.unmodifiable(commit.files),
-        changes: List.unmodifiable(commit.changes),
+    for (final commit in view.commits) reviewCommitOf(commit),
+  ]),
+  // The force pushes its folders took, as History draws them (S200).
+  pushes: List.unmodifiable([
+    for (final push in view.pushes ?? const <wire.ReviewPushView>[])
+      ReviewPush(
+        folderKey: push.folder,
+        at: push.at,
+        was: push.was,
+        head: push.head,
+        onto: push.onto,
+        replaced: List.unmodifiable([
+          for (final commit in push.replaced) reviewCommitOf(commit),
+        ]),
       ),
   ]),
   state: reviewStateOf(state),
 );
+
+/// [file] of a review as the app draws it (S115): one of a status the app
+/// doesn't know yet reads as a changed file's.
+ReviewFile reviewFileOf(wire.ReviewFile file) => ReviewFile(
+  path: file.path,
+  folderKey: file.folder,
+  folderPath: file.folderPath,
+  uncommitted: file.uncommitted,
+  status: switch (file.status) {
+    wire.ReviewFileStatus.added => ReviewFileStatus.added,
+    wire.ReviewFileStatus.removed => ReviewFileStatus.removed,
+    wire.ReviewFileStatus.renamed => ReviewFileStatus.renamed,
+    _ => ReviewFileStatus.changed,
+  },
+  from: file.from,
+  oldBlob: file.oldBlob,
+  newBlob: file.newBlob,
+  generated: file.generated,
+  folded: file.folded,
+  binary: file.binary,
+  changes: List.unmodifiable([
+    for (final change in file.changes) reviewChangeOf(change),
+  ]),
+);
+
+/// [commit] of a review as the app draws it (S115), with its parents, its
+/// whole message and the units that landed it (S199), as History opens it.
+ReviewCommit reviewCommitOf(wire.ReviewCommit commit) => ReviewCommit(
+  sha: commit.sha,
+  key: commit.key,
+  folderKey: commit.folder,
+  uncommitted: commit.uncommitted,
+  subject: commit.subject,
+  author: commit.author,
+  at: commit.at,
+  files: List.unmodifiable(commit.files),
+  changes: List.unmodifiable(commit.changes),
+  parents: List.unmodifiable(commit.parents ?? const <String>[]),
+  message: commit.message,
+  landed: List.unmodifiable([
+    for (final landed in commit.landed ?? const <wire.ReviewLanded>[])
+      (unit: landed.unit, member: landed.member, round: landed.round),
+  ]),
+);
+
+/// What [diff]'s commit of a review alone changed, from its first parent
+/// (S200), as History opens it.
+ReviewCommitDiff reviewCommitDiffOf(wire.ReviewCommitDiff diff) =>
+    ReviewCommitDiff(
+      key: diff.key,
+      sha: diff.sha,
+      folderKey: diff.folder,
+      parent: diff.parent,
+      files: List.unmodifiable([
+        for (final file in diff.files) reviewFileOf(file),
+      ]),
+    );
 
 /// [tokens] of a review's code by their lines' numbers, in their order
 /// along each line, as the app highlights them (S116); a kind the app
@@ -986,6 +1023,12 @@ ReviewState reviewStateOf(wire.ReviewState state) {
   return ReviewState(
     head: state.head,
     seenHead: state.seenHead,
+    seenAt: state.seenAt,
+    // Where your last review stood on each folder's line (S200).
+    seen: List.unmodifiable([
+      for (final seen in state.seen ?? const <wire.ReviewSeen>[])
+        ReviewSeen(folderKey: seen.folder, head: seen.head, after: seen.after),
+    ]),
     marked: Set.unmodifiable(state.marked),
     since: List.unmodifiable(state.since),
     files: List.unmodifiable([for (final row in state.files) rowOf(row)]),

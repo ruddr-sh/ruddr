@@ -12,6 +12,7 @@ import '../support/code_cursor.dart' show pathBarIn;
 import '../support/calls.dart' show containerOf;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
+import '../support/review_lists.dart' show historyListShown;
 import '../support/reviews.dart';
 import 'review_notes_test.dart' show ctrlClick;
 
@@ -299,14 +300,20 @@ void main() {
               '· where it started · not committed',
               'Not committed',
               '1',
+              'Branched from b8b8b8b',
               'herdr-optimizer · measure-tokens',
               '· a worktree it made · 2 commits',
-              'Measure each turn in tokens',
-              'e1e1e1e · feat · Nov 6',
-              '2',
+              'test',
               'The measure',
-              'e2e2e2e · test · Nov 6',
+              'e2e2e2e',
+              'Nov 6',
               '1',
+              'feat',
+              'Measure each turn in tokens',
+              'e1e1e1e',
+              'Nov 6',
+              '2',
+              'Branched from b8b8b8b',
             ]);
           },
         );
@@ -477,24 +484,26 @@ void main() {
         );
 
         testWidgets(
-          "when its line in the chat, Commits and then Reviewed's heading are clicked, "
-          "then the test's commit stands under Reviewed, in herdr-optimizer's group.",
+          'when its line in the chat and then Commits are clicked, '
+          "then the test's commit stands checked on herdr-optimizer's line, over the measure with its 2 changes left.",
           (tester) async {
             await startWithReview(tester, backend);
             await clickWorkLine(tester);
+
             await tester.tap(inReviewList(find.text('Commits')));
             await letPageSettle(tester);
 
-            await tester.tap(inReviewList(find.text('REVIEWED')));
-            await letPageSettle(tester);
-
-            expect(reviewListed(tester).skip(18), [
-              'REVIEWED',
-              '1',
-              'herdr-optimizer · measure-tokens',
-              '· a worktree it made · 2 commits',
-              'The measure',
-              'e2e2e2e · test · Nov 6',
+            expect(historyListShown(tester), [
+              ['left', 'Not committed', '1'],
+              ['done', 'test', 'The measure', 'e2e2e2e', 'Nov 6'],
+              [
+                'left',
+                'feat',
+                'Measure each turn in tokens',
+                'e1e1e1e',
+                'Nov 6',
+                '2',
+              ],
             ]);
           },
         );

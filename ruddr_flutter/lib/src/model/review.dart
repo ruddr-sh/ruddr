@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'code_blame.dart' show CodeLanded;
 import 'code_symbols.dart';
 import 'files.dart' show fileLinesOf;
 import 'highlight.dart';
@@ -455,6 +456,9 @@ class ReviewCommit {
     String? key,
     this.folderKey = '',
     this.uncommitted = false,
+    this.parents = const [],
+    this.message,
+    this.landed = const [],
   }) : key = key ?? sha;
 
   final String sha;
@@ -463,6 +467,18 @@ class ReviewCommit {
   final DateTime at;
   final List<String> files;
   final List<String> changes;
+
+  /// Its parents' shas, the first first (S199): none for a root commit;
+  /// its head's for what isn't committed yet.
+  final List<String> parents;
+
+  /// Its whole message, its subject first (S199); none for what isn't
+  /// committed yet.
+  final String? message;
+
+  /// The units of Ruddr's team that landed it, in its land's order (S199);
+  /// none for a commit no land of the team made.
+  final List<CodeLanded> landed;
 
   /// What its row in the review's list and state is keyed by: its sha,
   /// else, in a folder of a chat's work the chat didn't start in,
@@ -475,6 +491,14 @@ class ReviewCommit {
 
   /// Whether it stands for what isn't committed yet in its folder.
   final bool uncommitted;
+
+  /// What the app names it by wherever it picks it, a lens, History's
+  /// place, a row or an action (A154): its [key]; what isn't committed yet,
+  /// by its folder alone, one identity through every edit the agent saves
+  /// and every snapshot after, its sha only its content's version, which
+  /// reads, marks and the server's rows take ([Review.commitOf] resolves
+  /// it).
+  String get id => uncommitted ? 'uncommitted@$folderKey' : key;
 
   /// Its first seven characters, as git shows it short.
   String get short => shortSha(sha);
@@ -510,7 +534,10 @@ class ReviewCommit {
       other.folderKey == folderKey &&
       other.uncommitted == uncommitted &&
       listEquals(other.files, files) &&
-      listEquals(other.changes, changes);
+      listEquals(other.changes, changes) &&
+      listEquals(other.parents, parents) &&
+      other.message == message &&
+      listEquals(other.landed, landed);
 
   @override
   int get hashCode => Object.hash(
@@ -523,7 +550,113 @@ class ReviewCommit {
     uncommitted,
     Object.hashAll(files),
     Object.hashAll(changes),
+    Object.hashAll(parents),
+    message,
+    Object.hashAll(landed),
   );
+}
+
+/// A force push a review's folder took (S200; review.md, *Round 4*,
+/// Commits): its head moved, at [at], from [was] to [head], a commit that
+/// doesn't hold the one before, as a rebase or an amend pushed. History
+/// draws it as a dashed ring over [onto], where the two last met, the
+/// commits it [replaced] under it; under every commit of its folder where
+/// they don't hold [onto], or for none.
+@immutable
+class ReviewPush {
+  const ReviewPush({
+    this.folderKey = '',
+    required this.at,
+    required this.was,
+    required this.head,
+    this.onto,
+    this.replaced = const [],
+  });
+
+  /// Its folder's key ([ReviewFolder.key]).
+  final String folderKey;
+  final DateTime at;
+  final String was;
+  final String head;
+  final String? onto;
+
+  /// The commits it replaced, oldest first, as the review read them then.
+  final List<ReviewCommit> replaced;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReviewPush &&
+      other.folderKey == folderKey &&
+      other.at == at &&
+      other.was == was &&
+      other.head == head &&
+      other.onto == onto &&
+      listEquals(other.replaced, replaced);
+
+  @override
+  int get hashCode =>
+      Object.hash(folderKey, at, was, head, onto, Object.hashAll(replaced));
+}
+
+/// Where your last review stood on a folder's line (S200; review.md,
+/// *Round 4*, Commits): History's flag, after the commit [after] names, by
+/// its sha, of its folder's or of those a force push replaced; before
+/// them all, at its folder's base, for none.
+@immutable
+class ReviewSeen {
+  const ReviewSeen({this.folderKey = '', required this.head, this.after});
+
+  /// Its folder's key ([ReviewFolder.key]).
+  final String folderKey;
+
+  /// The head you last looked at there.
+  final String head;
+  final String? after;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReviewSeen &&
+      other.folderKey == folderKey &&
+      other.head == head &&
+      other.after == after;
+
+  @override
+  int get hashCode => Object.hash(folderKey, head, after);
+}
+
+/// What a commit of a review alone changed, from its first parent (S200;
+/// review.md, *Round 4*, Commits), as History opens it: the commit by its
+/// [key] and [sha], its folder's key, the [parent] its diff runs from,
+/// none for a root commit, and its [files], each change's lines with their
+/// numbers at both ends, those of a folded file none.
+@immutable
+class ReviewCommitDiff {
+  const ReviewCommitDiff({
+    required this.key,
+    required this.sha,
+    this.folderKey = '',
+    this.parent,
+    this.files = const [],
+  });
+
+  final String key;
+  final String sha;
+  final String folderKey;
+  final String? parent;
+  final List<ReviewFile> files;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReviewCommitDiff &&
+      other.key == key &&
+      other.sha == sha &&
+      other.folderKey == folderKey &&
+      other.parent == parent &&
+      listEquals(other.files, files);
+
+  @override
+  int get hashCode =>
+      Object.hash(key, sha, folderKey, parent, Object.hashAll(files));
 }
 
 /// A folder a chat's agent wrote in, of its review (S130; review.md,
@@ -689,6 +822,8 @@ class ReviewState {
   const ReviewState({
     required this.head,
     this.seenHead,
+    this.seenAt,
+    this.seen = const [],
     this.marked = const {},
     this.since = const [],
     this.files = const [],
@@ -701,6 +836,14 @@ class ReviewState {
 
   /// The head you last looked at (Seen); null before your first.
   final String? seenHead;
+
+  /// When you last looked (S200), as History's flag says it; null before
+  /// your first Seen.
+  final DateTime? seenAt;
+
+  /// Where your last review stood on each folder's line (S200): History's
+  /// flags, of the folders you looked at.
+  final List<ReviewSeen> seen;
 
   /// The ids of the changes you marked reviewed.
   final Set<String> marked;
@@ -723,6 +866,8 @@ class ReviewState {
       other is ReviewState &&
       other.head == head &&
       other.seenHead == seenHead &&
+      other.seenAt == seenAt &&
+      listEquals(other.seen, seen) &&
       setEquals(other.marked, marked) &&
       listEquals(other.since, since) &&
       listEquals(other.files, files) &&
@@ -734,6 +879,8 @@ class ReviewState {
   int get hashCode => Object.hash(
     head,
     seenHead,
+    seenAt,
+    Object.hashAll(seen),
     Object.hashAllUnordered(marked),
     Object.hashAll(since),
     Object.hashAll(files),
@@ -828,11 +975,16 @@ class Review implements ReviewHead {
     this.texts = const {},
     this.folders = const [],
     this.units = const [],
+    this.pushes = const [],
     this.path,
     this.wslDistro,
   });
 
   final PageId page;
+
+  /// The force pushes its folders took (S200), oldest first, each with
+  /// the commits it replaced, as History draws them.
+  final List<ReviewPush> pushes;
   @override
   final ReviewSource source;
 
@@ -967,6 +1119,7 @@ class Review implements ReviewHead {
     texts: texts ?? this.texts,
     folders: folders,
     units: units,
+    pushes: pushes,
     path: path,
     wslDistro: wslDistro,
   );
@@ -1039,10 +1192,12 @@ class Review implements ReviewHead {
               if (each.same == change.same) each.id,
         ];
 
-  /// Its commit keyed [key] ([ReviewCommit.key]), else its first whose sha
-  /// it is, as a commit's line in the chat names it; null for one it
-  /// hasn't.
+  /// Its commit named [key] ([ReviewCommit.id]), what isn't committed as it
+  /// stands in this snapshot, else keyed so ([ReviewCommit.key]), else its
+  /// first whose sha it is, as a commit's line in the chat names it; null
+  /// for one it hasn't.
   ReviewCommit? commitOf(String key) =>
+      commits.where((commit) => commit.id == key).firstOrNull ??
       commits.where((commit) => commit.key == key).firstOrNull ??
       commits.where((commit) => commit.sha == key).firstOrNull;
 

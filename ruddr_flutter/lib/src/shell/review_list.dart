@@ -28,6 +28,7 @@ import 'pages_state.dart'
     show agentPageProvider, noteStandingOf, pageViewProvider;
 import 'path_tree.dart';
 import 'review_code.dart' show CodeLines, ReviewCheck, codeLinesOf, pathAt;
+import 'review_history.dart';
 import 'review_state.dart';
 import 'state_panel.dart' show StateMarker;
 import 'time.dart';
@@ -79,17 +80,13 @@ const _phoneFile = 13.5;
 /// once resolved; the one open inline, [openNote], is selected, and a click
 /// opens it, [onThread]. The key says how many wait on you after its name.
 ///
-/// Its Commits: Waiting on you, To review and Reviewed, each under its
-/// heading with how many it holds, while it holds any, Reviewed folded
-/// until a click opens it; then Generated, folded too, the commits and units
-/// of generated code alone not marked yet, its rows saying Generated in
-/// their count's place. Generated code is in no count of the progress or
-/// All changes. Each row leads with its marker as Today and Next's do
-/// (design page 8, *Markers*): dotted while a thread on it waits on you,
-/// empty to review, checked once reviewed; then its commit's subject over
-/// its sha, its type and its date (page 4's `.cmrow`), with how many of its
-/// changes are left; a dot in place of its count while a thread on it is
-/// for you.
+/// Its Commits, as the first design's History (round 4; A154): History's head
+/// ([onHistory]), All changes or Since your review ([onAll], [onSince]),
+/// then the commits on one line, newest first ([historyListRows]), a click
+/// on one opening it in History ([onCommit]). Generated code is in no count
+/// of the progress or All changes. A team's units stand in Waiting on you,
+/// To review and Reviewed, each under its heading with how many it holds,
+/// Reviewed folded until a click opens it, then Generated, folded too.
 ///
 /// A chat's work's rows, and its trees, stand by their folder, under its
 /// head ([ReviewFolderHead]), each folder's tree from its files' paths in
@@ -112,6 +109,7 @@ class ReviewList extends HookConsumerWidget {
     required this.onUnit,
     required this.onHistory,
     required this.onAll,
+    required this.onSince,
     required this.onMark,
     this.onThread,
     this.openNote,
@@ -136,9 +134,12 @@ class ReviewList extends HookConsumerWidget {
   final ValueChanged<String> onCommit;
   final ValueChanged<String> onUnit;
 
-  /// History and All changes, the Commits key's views (page 4's `.pmenu`).
+  /// History's head, opening History in the code's place; and its radios,
+  /// All changes and Since your review, the code's lenses over the whole
+  /// review (A154).
   final VoidCallback onHistory;
   final VoidCallback onAll;
+  final VoidCallback onSince;
 
   /// Marks the changes it names reviewed: those left of Generated's rows.
   final ValueChanged<List<String>> onMark;
@@ -201,83 +202,33 @@ class ReviewList extends HookConsumerWidget {
       (groups[groupOf(key)] ??= []).add(key);
     }
 
-    // A unit's row, or a commit's.
+    // A unit's row.
     Widget rowOf(String key) {
-      if (keyed == ReviewKey.units) {
-        final unit = review.unitOf(key)!;
-        final group = unitGroupOf(review, unit);
-        return _Row(
-          key: ValueKey(key),
-          label: '${unit.name} ${unit.title}',
-          group: group,
-          selected: shows == ReviewUnitShows(key),
-          onTap: () => onUnit(key),
-          sub: Text(unitLineOf(review, unit)),
-          trailing: _UnitFace(page: review.page, member: unit.member),
-          child: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: unit.name,
-                  style: TextStyle(
-                    fontFamily: Fonts.mono,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w500,
-                    color: palette.ink3,
-                  ),
-                ),
-                TextSpan(text: ' ${unit.title}'),
-              ],
-            ),
-          ),
-        );
-      }
-      final row = byKey[key];
-      final group = row?.group ?? ReviewGroup.toReview;
-      final selected = switch (shows) {
-        ReviewCommitShows(:final commit) =>
-          (review.commitOf(commit)?.key ?? commit) == key,
-        _ => false,
-      };
-      final commit = review.commitOf(key);
-      // What isn't committed has no sha, type or date of its own to say,
-      // and stands on one line.
-      if (commit != null && !commit.uncommitted) {
-        return _Row(
-          key: ValueKey(key),
-          label: commit.subject,
-          group: group,
-          count: _leftOf(row),
-          generatedCount: group == ReviewGroup.generated,
-          selected: selected,
-          onTap: () => onCommit(key),
-          centred: true,
-          sub: Text(
-            commitLineOf(commit, now),
-            style: const TextStyle(fontFamily: Fonts.mono, fontSize: 11),
-          ),
-          child: Text(
-            commit.kind.words,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-          ),
-        );
-      }
+      final unit = review.unitOf(key)!;
+      final group = unitGroupOf(review, unit);
       return _Row(
         key: ValueKey(key),
-        label: commit?.subject ?? key,
+        label: '${unit.name} ${unit.title}',
         group: group,
-        count: _leftOf(row),
-        // A commit's of generated code alone says so in its count's place.
-        generatedCount: group == ReviewGroup.generated,
-        selected: selected,
-        onTap: () => onCommit(key),
-        child: Text(
-          commit?.subject ?? shortSha(key),
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
+        selected: shows == ReviewUnitShows(key),
+        onTap: () => onUnit(key),
+        sub: Text(unitLineOf(review, unit)),
+        trailing: _UnitFace(page: review.page, member: unit.member),
+        child: Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: unit.name,
+                style: TextStyle(
+                  fontFamily: Fonts.mono,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  color: palette.ink3,
+                ),
+              ),
+              TextSpan(text: ' ${unit.title}'),
+            ],
+          ),
         ),
       );
     }
@@ -492,25 +443,6 @@ class ReviewList extends HookConsumerWidget {
       yourMarks,
       ownable: (was, now) => was.head == now.head,
     );
-    // The Commits key's views, as page 4 lists them (`.pmenu`), each a row
-    // as round 2's views are (`.ct-r` with its icon), then a rule.
-    Widget viewRow(
-      String name, {
-      required GlyphData glyph,
-      required bool on,
-      required VoidCallback onTap,
-      String? count,
-    }) => _Row(
-      key: ValueKey(('view', name)),
-      label: count == null ? name : '$name, $count',
-      group: null,
-      count: count,
-      selected: on,
-      onTap: onTap,
-      leading: Glyph(glyph, size: 14, color: on ? palette.ink2 : palette.ink3),
-      child: Text(name),
-    );
-
     Widget generatedHead(List<String> keys) => _GeneratedHead(
       key: const ValueKey(ReviewGroup.generated),
       count: keys.length,
@@ -589,6 +521,30 @@ class ReviewList extends HookConsumerWidget {
           if (generatedOpen.value) ...rowsIn(ReviewGroup.generated, generated),
         ],
       ];
+    } else if (keyed == ReviewKey.commits) {
+      // The commits on History's line (A154), the one open there selected.
+      parts = [
+        ListSection(
+          'Commits',
+          review.commits.length,
+          key: const ValueKey(('history', 'commits')),
+        ),
+        ...historyListRows(
+          review,
+          now: now,
+          open: switch (shows) {
+            ReviewHistoryShows(:final commit) =>
+              commit ?? newestCommitOf(review),
+            _ => null,
+          },
+          onCommit: onCommit,
+          folderHeadOf: (folder) => ReviewFolderHead(
+            key: ValueKey(('history', folder.key)),
+            review: review,
+            folder: folder,
+          ),
+        ),
+      ];
     } else {
       parts = [
         for (final group in ReviewGroup.values)
@@ -653,25 +609,19 @@ class ReviewList extends HookConsumerWidget {
                 ),
               ),
             ),
+            // History's head and its radios (round 4's `.hs-h`, `.rds`).
             if (keyed == ReviewKey.commits) ...[
-              viewRow(
-                'History',
-                glyph: Glyphs.history,
-                on: shows is ReviewHistoryShows,
+              HistoryListHead(
+                key: const ValueKey(('history', 'head')),
                 onTap: onHistory,
               ),
-              viewRow(
-                'All changes',
-                glyph: Glyphs.commit,
-                on: shows is ReviewAllShows,
-                onTap: onAll,
-                count: progress.all > 0 ? '${progress.all}' : null,
-              ),
-              Container(
-                key: const ValueKey('views'),
-                height: 1,
-                margin: const EdgeInsets.all(8),
-                color: palette.line,
+              HistoryRadios(
+                key: const ValueKey(('history', 'radios')),
+                all: progress.all,
+                sinceCount: sinceCountOf(review),
+                since: shows is ReviewSinceShows,
+                onAll: onAll,
+                onSince: onSince,
               ),
             ],
             ...parts,
@@ -1159,24 +1109,6 @@ class ReviewProgress extends StatelessWidget {
   }
 }
 
-/// How many of [row]'s changes are left, as its count says it; null for
-/// none.
-String? _leftOf(ReviewRow? row) => switch (row?.left ?? 0) {
-  > 0 && final left => '$left',
-  _ => null,
-};
-
-/// A commit's second line (page 4's `.cmrow .m2`): its sha, its type when
-/// its subject names one, and its date, as `c754fb4 · refactor · Oct 13`;
-/// with [author], its author after its date, as History has it.
-String commitLineOf(ReviewCommit commit, DateTime now, {bool author = false}) =>
-    [
-      commit.short,
-      ?commit.kind.type,
-      dayLabel(commit.at, now),
-      if (author && commit.author.isNotEmpty) commit.author,
-    ].join(' · ');
-
 /// How many commits [review] holds in its folder keyed [folder], what
 /// isn't committed there not counted.
 int _commitsIn(Review review, String folder) => [
@@ -1280,17 +1212,13 @@ class ReviewFolderHead extends StatelessWidget {
   }
 }
 
-/// A row of the list (`.ct-r`) but a file's ([ReviewFileRow]): its marker,
-/// what it is, and its [count], how many of its changes are left, or a dot
-/// while a thread on it waits on you; the raised hover's ground
-/// selected, the hover's while the pointer is on it. A view's, as History,
+/// A row of the list (`.ct-r`), a unit's or a thread's: its marker, what it
+/// is, and a dot while a thread on it waits on you; the raised hover's
+/// ground selected, the hover's while the pointer is on it. A thread's
 /// leads with its icon ([leading]) in its marker's place and stands in no
 /// [group]. A unit's (S131; round 3's `.ct-r.two`) is on two lines, its
 /// [child] wrapping over as many as it takes, then [sub], cut short, with
-/// [trailing], its member's face, in the count's place; a commit's (page
-/// 4's `.cmrow`), [centred], its subject cut short over [sub], its marker
-/// and its count level with both lines. In Generated (S160), with
-/// [generatedCount] it says Generated in its count's place.
+/// [trailing], its member's face, at its end.
 class _Row extends HookWidget {
   const _Row({
     super.key,
@@ -1299,9 +1227,6 @@ class _Row extends HookWidget {
     required this.selected,
     required this.onTap,
     required this.child,
-    this.count,
-    this.generatedCount = false,
-    this.centred = false,
     this.leading,
     this.sub,
     this.trailing,
@@ -1309,9 +1234,6 @@ class _Row extends HookWidget {
 
   final String label;
   final ReviewGroup? group;
-  final String? count;
-  final bool generatedCount;
-  final bool centred;
   final bool selected;
   final VoidCallback onTap;
   final Widget child;
@@ -1326,13 +1248,12 @@ class _Row extends HookWidget {
     final phone = FormFactor.of(context) == FormFactor.phone;
     final sub = this.sub;
     final trailing = this.trailing;
-    final count = this.count;
     final style = TextStyle(
       fontSize: phone ? _phoneRow : FontSizes.s,
       color: selected ? palette.ink : palette.ink2,
     );
-    // Level with its first line, but a commit's, level with both.
-    final top = sub == null || centred ? 0.0 : 3.0;
+    // Level with its first line.
+    final top = sub == null ? 0.0 : 3.0;
     return ListButton(
       hovered: hovered,
       label: label,
@@ -1355,7 +1276,7 @@ class _Row extends HookWidget {
             borderRadius: BorderRadius.circular(Radii.control),
           ),
           child: Row(
-            crossAxisAlignment: sub == null || centred
+            crossAxisAlignment: sub == null
                 ? CrossAxisAlignment.center
                 : CrossAxisAlignment.start,
             spacing: 9,
@@ -1407,22 +1328,7 @@ class _Row extends HookWidget {
               if (trailing != null)
                 trailing
               else if (group == ReviewGroup.waitingOnYou)
-                const UnreadDot()
-              else if (generatedCount)
-                Text(
-                  ReviewGroup.generated.label,
-                  style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
-                )
-              else if (count != null)
-                Text(
-                  count,
-                  style: TextStyle(
-                    fontFamily: Fonts.mono,
-                    fontSize: 11.5,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                    color: palette.ink3,
-                  ),
-                ),
+                const UnreadDot(),
             ],
           ),
         ),
@@ -1488,95 +1394,6 @@ class _GeneratedHead extends HookWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// History in the code's place (A135's answer 1; the first design's History
-/// without its graph, checks and reviews, which wait for GitHub's round):
-/// the review's commits newest first ([historyOf]), each on its row in the
-/// list's two lines, its subject over its sha, its type and its date, then
-/// its author, and the files it changed under them, every one but
-/// generated code's (S160), on as many lines as they take; its marker and how
-/// many of its changes are left as its row in the list has them. A click
-/// on one opens its lens ([onCommit]).
-class ReviewHistory extends HookConsumerWidget {
-  const ReviewHistory({
-    super.key,
-    required this.review,
-    required this.onCommit,
-  });
-
-  final Review review;
-  final ValueChanged<String> onCommit;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // A commit's date takes its year on New Year's Day.
-    final now = useTime(
-      ref.watch(clockProvider),
-      (now) => DateTime(now.year + 1),
-    );
-    final rows = {for (final row in review.state.commits) row.key: row};
-    Widget rowOf(ReviewCommit commit) {
-      final row = rows[commit.key];
-      final group = row?.group ?? ReviewGroup.toReview;
-      // Its files but generated code's, which stands apart and isn't
-      // counted (S160).
-      final files = [
-        for (final path in commit.files)
-          if (!(review.fileAt(path)?.generated ?? false)) path,
-      ];
-      return _Row(
-        key: ValueKey(commit.key),
-        label: commit.subject,
-        group: group,
-        count: _leftOf(row),
-        generatedCount: group == ReviewGroup.generated,
-        selected: false,
-        onTap: () => onCommit(commit.key),
-        centred: true,
-        sub: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 2,
-          children: [
-            Text(
-              commitLineOf(commit, now, author: true),
-              style: const TextStyle(fontFamily: Fonts.mono, fontSize: 11),
-            ),
-            // Every one of them, its line wrapping as far as they go.
-            if (files.isNotEmpty)
-              Builder(
-                builder: (context) => DefaultTextStyle(
-                  style: DefaultTextStyle.of(context).style,
-                  child: Text(
-                    [
-                      '${files.length} ${files.length == 1 ? 'file' : 'files'}',
-                      files.map((path) => path.split('/').last).join(', '),
-                    ].join(' · '),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        child: Text(
-          commit.kind.words,
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-        ),
-      );
-    }
-
-    return Semantics(
-      container: true,
-      label: 'History',
-      child: GlideScrollView(
-        padding: const EdgeInsets.fromLTRB(8, 6, 8, 12),
-        child: GlideColumn(
-          children: [for (final commit in historyOf(review)) rowOf(commit)],
-        ),
       ),
     );
   }

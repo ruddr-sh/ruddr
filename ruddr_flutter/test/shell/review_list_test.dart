@@ -15,11 +15,11 @@ import 'review_generated_test.dart' show generatedHead;
 
 // The review's list as page 4 drew it (A135; review-speed/p1 (6)): its
 // progress at its top, how many changes are left to review over a bar of
-// those reviewed, generated code's left out; a commit on two lines, its
-// subject over its sha, type and date; under Commits, History, the commits
-// newest first in the code's place, and All changes, a lens over every
-// change; and each file's changes left, its lines added and removed while
-// the pointer rests on it (A149).
+// those reviewed, generated code's left out; under Commits, History's head
+// and its radios, All changes a lens over every change, then History's
+// line (A154), a commit on two lines, its type and subject over its sha
+// and date; and each file's changes left, its lines added and removed
+// while the pointer rests on it (A149).
 
 void main() {
   group("Given the picker's review given the window, none of its 3 changes marked,", () {
@@ -95,7 +95,7 @@ void main() {
 
     testWidgets(
       'when Commits is clicked, '
-      'then its second commit reads Keep the picked model once over c2c2c2c · fix · Nov 6, with its 3 changes left.',
+      'then its second commit reads fix, Keep the picked model once over c2c2c2c and Nov 6, with its 3 changes left.',
       (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
@@ -104,8 +104,10 @@ void main() {
         await letPageSettle(tester);
 
         expect(listRowOf(tester, 'Keep the picked model once'), [
+          'fix',
           'Keep the picked model once',
-          'c2c2c2c · fix · Nov 6',
+          'c2c2c2c',
+          'Nov 6',
           '3',
         ]);
       },
@@ -113,7 +115,7 @@ void main() {
 
     testWidgets(
       'when Commits is clicked, '
-      'then History and All changes stand over its commits, All changes counting the 3 changes.',
+      'then History, then All changes counting the 3 changes, stand over its commits.',
       (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
@@ -121,21 +123,22 @@ void main() {
         await tester.tap(inReviewList(find.text('Commits')));
         await letPageSettle(tester);
 
-        expect(reviewListed(tester).sublist(1, 8), [
+        expect(reviewListed(tester).sublist(1, 9), [
           'Files',
           'Threads',
           'Commits',
           'History',
           'All changes',
           '3',
-          'TO REVIEW',
+          'COMMITS',
+          '2',
         ]);
       },
     );
 
     testWidgets(
       'when Commits and then History are clicked, '
-      "then the code's place lists the second commit, then the first, each with its sha, type, date and author over its files.",
+      "then the code's place lists the second commit, then the first, each with its type and subject over its sha, who, when and its changes, and how many are left.",
       (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
@@ -145,21 +148,29 @@ void main() {
         await tester.tap(inReviewList(find.text('History')));
         await letPageSettle(tester);
 
-        expect(historyListed(tester), [
-          'Keep the picked model once',
-          'c2c2c2c · fix · Nov 6 · app-implementer',
-          '2 files · picker.dart, picker_test.dart',
-          '3',
-          'Pick a model by its name',
-          'a1a1a1a · feat · Nov 6 · app-implementer',
-          '1 file · picker.dart',
-          '1',
+        expect(historyShown(tester), [
+          [
+            'left',
+            'fix',
+            'Keep the picked model once',
+            'c2c2c2c',
+            'app-implementer · 13:30 · 3 changes',
+            '3',
+          ],
+          [
+            'left',
+            'feat',
+            'Pick a model by its name',
+            'a1a1a1a',
+            'app-implementer · 13:10 · 1 change',
+            '1',
+          ],
         ]);
       },
     );
 
     testWidgets(
-      'when Commits, History and then the first commit in it are clicked, '
+      'when Commits, History, the first commit in it and its Review its changes are clicked, '
       'then the code shows its one change, the line the second commit wrote in it faded.',
       (tester) async {
         await startWithReview(tester, backend);
@@ -170,6 +181,8 @@ void main() {
         await letPageSettle(tester);
 
         await tester.tap(inHistory(find.text('Pick a model by its name')));
+        await letPageSettle(tester);
+        await tester.tap(reviewItsChanges);
         await letPageSettle(tester);
 
         expect(
@@ -294,7 +307,7 @@ void main() {
 
       testWidgets(
         'when Commits and then History are clicked, '
-        "then the second commit's files read the picker and its test alone.",
+        "then the second commit counts the picker's and its test's 3 changes alone.",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -304,10 +317,13 @@ void main() {
           await tester.tap(inReviewList(find.text('History')));
           await letPageSettle(tester);
 
-          expect(historyListed(tester).sublist(0, 3), [
+          expect(historyShown(tester).first, [
+            'left',
+            'fix',
             'Keep the picked model once',
-            'c2c2c2c · fix · Nov 6 · app-implementer',
-            '2 files · picker.dart, picker_test.dart',
+            'c2c2c2c',
+            'app-implementer · 13:30 · 3 changes',
+            '3',
           ]);
         },
       );

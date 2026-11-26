@@ -63,7 +63,7 @@ void main() {
 
       testWidgets(
         'when Open review and Commits are tapped, '
-        'then its second commit reads Keep the picked model once over c2c2c2c · fix · Nov 6, with its 3 changes left.',
+        'then its second commit reads fix, Keep the picked model once over c2c2c2c and Nov 6, with its 3 changes left.',
         (tester) async {
           await openReviewOnPhone(tester, backend);
 
@@ -71,8 +71,10 @@ void main() {
           await letPageSettle(tester);
 
           expect(listRowOf(tester, 'Keep the picked model once'), [
+            'fix',
             'Keep the picked model once',
-            'c2c2c2c · fix · Nov 6',
+            'c2c2c2c',
+            'Nov 6',
             '3',
           ]);
         },
@@ -80,7 +82,7 @@ void main() {
 
       testWidgets(
         'when Open review, Commits and History are tapped, '
-        "then the list's place lists the second commit, then the first, each with its sha, type, date and author over its files.",
+        "then History lists the second commit, then the first, each with its type and subject over its sha, who, when and its changes, and how many are left.",
         (tester) async {
           await openReviewOnPhone(tester, backend);
           await tester.tap(inReviewList(find.text('Commits')));
@@ -89,15 +91,23 @@ void main() {
           await tester.tap(inReviewList(find.text('History')));
           await letPageSettle(tester);
 
-          expect(historyListed(tester), [
-            'Keep the picked model once',
-            'c2c2c2c · fix · Nov 6 · app-implementer',
-            '2 files · picker.dart, picker_test.dart',
-            '3',
-            'Pick a model by its name',
-            'a1a1a1a · feat · Nov 6 · app-implementer',
-            '1 file · picker.dart',
-            '1',
+          expect(historyShown(tester), [
+            [
+              'left',
+              'fix',
+              'Keep the picked model once',
+              'c2c2c2c',
+              'app-implementer · 13:30 · 3 changes',
+              '3',
+            ],
+            [
+              'left',
+              'feat',
+              'Pick a model by its name',
+              'a1a1a1a',
+              'app-implementer · 13:10 · 1 change',
+              '1',
+            ],
           ]);
         },
       );
@@ -127,11 +137,24 @@ void main() {
   testWidgets(
     "Given Design pages open on the phone, the picker's review in its chat, its second commit of five files, "
     'when Open review, Commits and History are tapped, '
-    "then the second commit's files read each of the five, none cut.",
+    "then the second commit, open in History, reads each of its five files, none cut.",
     (tester) async {
+      final review = withFiveFiles();
       await openReviewOnPhone(
         tester,
-        ReviewPage.backend(review: withFiveFiles()),
+        ReviewPage.backend(
+          review: review,
+          commitDiffs: [
+            ReviewCommitDiff(
+              key: ReviewPage.second,
+              sha: ReviewPage.second,
+              files: [
+                for (final path in review.commits.last.files)
+                  ReviewFile(path: path, changes: const []),
+              ],
+            ),
+          ],
+        ),
       );
       await tester.tap(inReviewList(find.text('Commits')));
       await letPageSettle(tester);
@@ -139,16 +162,29 @@ void main() {
       await tester.tap(inReviewList(find.text('History')));
       await letPageSettle(tester);
 
-      const files =
-          '5 files · picker.dart, picker_test.dart, model_names_cache.dart, '
-          'model_picker_state.dart, model_picker_strings.dart';
+      bool cut(String name) => tester
+          .renderObject<RenderParagraph>(
+            find.descendant(of: historyDetail, matching: find.text(name)),
+          )
+          .didExceedMaxLines;
       expect(
-        tester.renderObject<RenderParagraph>(inHistory(find.text(files))),
-        isA<RenderParagraph>().having(
-          (files) => files.didExceedMaxLines,
-          'cut',
-          false,
-        ),
+        {
+          for (final name in [
+            'picker.dart',
+            'picker_test.dart',
+            'model_names_cache.dart',
+            'model_picker_state.dart',
+            'model_picker_strings.dart',
+          ])
+            name: cut(name),
+        },
+        {
+          'picker.dart': false,
+          'picker_test.dart': false,
+          'model_names_cache.dart': false,
+          'model_picker_state.dart': false,
+          'model_picker_strings.dart': false,
+        },
       );
     },
   );

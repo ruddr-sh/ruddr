@@ -1,11 +1,15 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/review.dart' show ReviewLineKind;
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show ListButton;
 import 'package:ruddr_flutter/src/shell/path_tree.dart';
+import 'package:ruddr_flutter/src/shell/review_history.dart';
 import 'package:ruddr_flutter/src/shell/review_list.dart';
 import 'package:ruddr_flutter/src/widgets/middle_cut.dart';
 import 'package:ruddr_flutter/src/widgets/share_bar.dart';
 
+import 'pages.dart' show letPageSettle;
 import 'path_trees.dart';
 import 'reviews.dart';
 
@@ -121,7 +125,137 @@ Finder get reviewHistory => inReview(find.byType(ReviewHistory));
 Finder inHistory(Finder finder) =>
     find.descendant(of: reviewHistory, matching: finder);
 
-/// Every text of History, in its order: each commit's subject, its sha,
-/// type, date and author, its files, and how many of its changes are left.
-List<String> historyListed(WidgetTester tester) =>
-    _textsIn(tester, reviewHistory);
+/// Each row of History's line in [within], in its order, that stands on
+/// it with a mark (A154), or holds the commits a force push replaced under
+/// your review's flag: its mark's kind, as `left`, `done`, `push` or
+/// `flag`, or `replaced`, then each of its texts but the empty ones, as
+/// `[left, fix, Keep the picked model once, c2c2c2c, …, 2]`.
+List<List<String>> _lineIn(WidgetTester tester, Finder within) {
+  final rows = find.descendant(
+    of: within,
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is HistoryRow &&
+          (widget.mark is HistoryMark || widget.child is ReplacedCommits),
+    ),
+  );
+  return [
+    for (var at = 0; at < rows.evaluate().length; at++)
+      [
+        switch (tester.widget<HistoryRow>(rows.at(at)).mark) {
+          final HistoryMark mark => mark.kind.name,
+          _ => 'replaced',
+        },
+        ..._textsIn(tester, rows.at(at)),
+      ],
+  ];
+}
+
+/// History's line in the code's place, as [_lineIn] reads it.
+List<List<String>> historyShown(WidgetTester tester) =>
+    _lineIn(tester, reviewHistory);
+
+/// History's line in the review's list, under its Commits key, as
+/// [_lineIn] reads it.
+List<List<String>> historyListShown(WidgetTester tester) =>
+    _lineIn(tester, reviewList);
+
+/// The open commit's detail in History, and every text of it, in its
+/// order: its facts, its message, its buttons, then its files.
+Finder get historyDetail => inHistory(find.byType(HistoryCommitDetail));
+List<String> historyDetailShown(WidgetTester tester) =>
+    _textsIn(tester, historyDetail);
+
+/// Each diff open under History's open commit, in its order: its path,
+/// then each of its lines as it reads, its number at the commit's parent,
+/// its number at the commit, its sign and its text, with `·` for what it
+/// has none of, as `· 13 + return ModelList(models, picked: picked);`.
+List<List<String>> historyDiffsShown(WidgetTester tester) {
+  final diffs = inHistory(find.byType(HistoryDiff));
+  String? or(Object? value) =>
+      value == null || '$value'.isEmpty ? '·' : '$value';
+  return [
+    for (var at = 0; at < diffs.evaluate().length; at++)
+      [
+        tester.widget<HistoryDiff>(diffs.at(at)).file.path,
+        ...[
+          for (final drawn in tester.widgetList<HistoryDiffLine>(
+            find.descendant(
+              of: diffs.at(at),
+              matching: find.byType(HistoryDiffLine),
+            ),
+          ))
+            [
+              or(drawn.line.oldLine),
+              or(drawn.line.newLine),
+              or(switch (drawn.line.kind) {
+                ReviewLineKind.added => '+',
+                ReviewLineKind.removed => '−',
+                ReviewLineKind.context => null,
+              }),
+              drawn.line.text.trim(),
+            ].join(' '),
+        ],
+      ],
+  ];
+}
+
+/// The diff of the file at [path] open under History's open commit.
+Finder historyDiffOf(String path) => inHistory(
+  find.byWidgetPredicate(
+    (widget) => widget is HistoryDiff && widget.file.path == path,
+  ),
+);
+
+/// Starts the app on [backend], opens the review given the window, its list
+/// on Commits, and History in the code's place, as a click on each does,
+/// and waits out what each moves.
+Future<void> openHistoryExpanded(
+  WidgetTester tester,
+  FakeBackend backend,
+) async {
+  await startWithReview(tester, backend);
+  await openReviewExpanded(tester);
+  await tester.tap(inReviewList(find.text('Commits')));
+  await letPageSettle(tester);
+  await tester.tap(inReviewList(find.text('History')));
+  await letPageSettle(tester);
+}
+
+/// History's radios in the review's list (A154; round 4's `.rds`), in
+/// their order: `on` or `off`, then each of its texts, as
+/// `on All changes 3`.
+List<String> historyRadiosShown(WidgetTester tester) {
+  final radios = find.descendant(
+    of: inReviewList(find.byType(HistoryRadios)),
+    matching: find.byType(ListButton),
+  );
+  return [
+    for (var at = 0; at < radios.evaluate().length; at++)
+      [
+        if (tester.widget<ListButton>(radios.at(at)).selected ?? false)
+          'on'
+        else
+          'off',
+        ..._textsIn(tester, radios.at(at)),
+      ].join(' '),
+  ];
+}
+
+/// Review its changes in History's open commit, its count of those left
+/// after it while any is.
+Finder get reviewItsChanges => find.descendant(
+  of: historyDetail,
+  matching: find.textContaining(RegExp('^Review its changes')),
+);
+
+/// Makes the commit whose row in the review's list reads [words] the
+/// code's lens, as a click on its row does, opening it in History (A154),
+/// then a click on its Review its changes, and waits out what each moves.
+/// The list stands on its Commits key.
+Future<void> reviewCommitOf(WidgetTester tester, String words) async {
+  await tester.tap(inReviewList(find.text(words)));
+  await letPageSettle(tester);
+  await tester.tap(reviewItsChanges);
+  await letPageSettle(tester);
+}

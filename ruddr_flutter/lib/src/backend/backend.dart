@@ -785,6 +785,16 @@ abstract interface class Backend {
   /// for a file git can't blame there.
   Future<CodeBlame?> reviewBlame(PageId page, String path);
 
+  /// What commit [commit] of review [page], by its key or its sha, alone
+  /// changed, from its first parent (S200; review.md, *Round 4*, Commits):
+  /// Only its changes, and its files' diffs as History opens them; with
+  /// [path], that file alone, its lines read even when folded.
+  Future<ReviewCommitDiff> reviewCommitDiff(
+    PageId page,
+    String commit, {
+    String? path,
+  });
+
   // ---- Files (S132; A118; review.md, *Round 3*, Files): a project's
   // repository read as it stands, any worktree of it, each by its full path,
   // a file by its path from the worktree's top. A call the server refuses,
