@@ -202,7 +202,7 @@ void main() {
         ),
       );
       await openReviewExpanded(tester);
-      await tester.tap(find.text('picker.dart'));
+      await tester.tap(inReviewList(find.text('picker.dart')));
       await letPageSettle(tester);
 
       await tester.tap(boxOn(keepBox));
@@ -219,7 +219,7 @@ void main() {
     (tester) async {
       await startWithReview(tester, ReviewPage.backend());
       await openReviewExpanded(tester);
-      await tester.tap(find.text('picker.dart'));
+      await tester.tap(inReviewList(find.text('picker.dart')));
       await letPageSettle(tester);
 
       await tester.tap(boxOn(pickBox));

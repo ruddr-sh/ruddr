@@ -404,6 +404,16 @@ class CodeInks {
     required this.key,
     required this.value,
     required this.link,
+    required this.brackets,
+    required this.place,
+    required this.placeWritten,
+    required this.placeEdge,
+    required this.selection,
+    required this.cursorLine,
+    required this.cursorEdge,
+    required this.keptShadow,
+    required this.typeMark,
+    required this.functionMark,
   });
 
   /// Light+'s.
@@ -424,6 +434,16 @@ class CodeInks {
     key: Color(0xFF0451A5),
     value: Color(0xFF0000FF),
     link: Color(0xFF0000FF),
+    brackets: [Color(0xFF0431FA), Color(0xFF319331), Color(0xFF7B3814)],
+    place: Color(0x24575757),
+    placeWritten: Color(0x2B0E639C),
+    placeEdge: Color(0x47575757),
+    selection: Color(0xFFADD6FF),
+    cursorLine: Color(0x09191A1E),
+    cursorEdge: Color(0x12191A1E),
+    keptShadow: Color(0x38191A1E),
+    typeMark: Color(0xFFD67E00),
+    functionMark: Color(0xFF8F55C8),
   );
 
   /// Dark+'s.
@@ -444,6 +464,16 @@ class CodeInks {
     key: Color(0xFF9CDCFE),
     value: Color(0xFFCE9178),
     link: Color(0xFF4E94CE),
+    brackets: [Color(0xFFFFD700), Color(0xFFDA70D6), Color(0xFF179FFF)],
+    place: Color(0x1FADD6FF),
+    placeWritten: Color(0x42579CD6),
+    placeEdge: Color(0x42ADD6FF),
+    selection: Color(0xFF264F78),
+    cursorLine: Color(0x08FFFFFF),
+    cursorEdge: Color(0x12FFFFFF),
+    keptShadow: Color(0x99000000),
+    typeMark: Color(0xFFEE9D28),
+    functionMark: Color(0xFFB180D7),
   );
 
   /// Plain code, which no kind colours: operators, punctuation.
@@ -487,6 +517,37 @@ class CodeInks {
   /// A name Ctrl+hover shows as a link, as an editor's active link.
   final Color link;
 
+  /// Brackets by their depth, as VS Code's bracket pairs colour them in
+  /// each theme (A152; round 4's `--cv-b1` to `--cv-b3`): the first, the
+  /// second and the third, then the first again.
+  final List<Color> brackets;
+
+  /// The places of the symbol at the cursor, boxed (round 4's `.oc` and
+  /// `.ow`): where it's read, where it's written, darker, and their edge;
+  /// as VS Code's word highlights.
+  final Color place;
+  final Color placeWritten;
+  final Color placeEdge;
+
+  /// What the cursor selects, as VS Code's selection.
+  final Color selection;
+
+  /// The cursor's line (round 4's `.cl.cur`): its ground on a line of no
+  /// change, and the edges over and under it.
+  final Color cursorLine;
+  final Color cursorEdge;
+
+  /// The shadow under the scopes kept over the code (`--cv-stk-sh`).
+  final Color keptShadow;
+
+  /// The marks of a type's symbol and a function's in the path bar
+  /// (round 4's `--cls` and `--fnc`), as VS Code's symbol icons colour them.
+  final Color typeMark;
+  final Color functionMark;
+
+  /// The colour of a bracket [depth] deep.
+  Color bracketAt(int depth) => brackets[depth % brackets.length];
+
   /// Mixes two sets of inks as the theme turns.
   CodeInks lerp(CodeInks other, double t) {
     Color mix(Color a, Color b) => Color.lerp(a, b, t)!;
@@ -507,6 +568,19 @@ class CodeInks {
       key: mix(key, other.key),
       value: mix(value, other.value),
       link: mix(link, other.link),
+      brackets: [
+        for (final (at, colour) in brackets.indexed)
+          mix(colour, other.brackets[at]),
+      ],
+      place: mix(place, other.place),
+      placeWritten: mix(placeWritten, other.placeWritten),
+      placeEdge: mix(placeEdge, other.placeEdge),
+      selection: mix(selection, other.selection),
+      cursorLine: mix(cursorLine, other.cursorLine),
+      cursorEdge: mix(cursorEdge, other.cursorEdge),
+      keptShadow: mix(keptShadow, other.keptShadow),
+      typeMark: mix(typeMark, other.typeMark),
+      functionMark: mix(functionMark, other.functionMark),
     );
   }
 }

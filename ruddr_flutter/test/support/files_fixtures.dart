@@ -105,6 +105,17 @@ abstract final class CodeFiles {
     String text, {
     String worktree = herdr,
     String? wslDistro,
+  }) =>
+      inLanguage('dart', path, text, worktree: worktree, wslDistro: wslDistro);
+
+  /// [path] of [worktree] holding [text], in [language], its text's hash
+  /// made up from it.
+  static FilesFile inLanguage(
+    String language,
+    String path,
+    String text, {
+    String worktree = herdr,
+    String? wslDistro,
   }) => FilesFile(
     worktree: worktree,
     path: path,
@@ -112,7 +123,7 @@ abstract final class CodeFiles {
     size: text.length,
     text: text,
     hash: hashOf(text),
-    language: 'dart',
+    language: language,
     wslDistro: wslDistro,
   );
 
@@ -188,7 +199,8 @@ abstract final class CodeFiles {
   /// herdr's Code on [chats], its [worktrees] and their [files], with what
   /// Dart's server reads of them, [tokens], [notes] on their lines and each
   /// note's messages, [said], what Dart's server says of names, [hovers],
-  /// and where they're defined, [definitions].
+  /// where they're defined, [definitions], the files' [symbols] and the
+  /// places of their symbols, [places].
   static FakeBackend backend({
     required List<Chat> chats,
     required List<FilesWorktree> worktrees,
@@ -199,6 +211,8 @@ abstract final class CodeFiles {
     Map<FilesPosition, String> hovers = const {},
     Map<FilesPosition, List<ReviewDefinition>> definitions = const {},
     Map<(CodeUses, FilesPosition), List<CodeUse>> uses = const {},
+    Map<(String, String), List<CodeSymbol>> symbols = const {},
+    Map<FilesPosition, List<CodePlace>> places = const {},
   }) {
     return FakeBackend(
       chats: chats,
@@ -209,6 +223,8 @@ abstract final class CodeFiles {
       filesHovers: hovers,
       filesDefinitions: definitions,
       filesUses: uses,
+      filesSymbols: symbols,
+      filesPlaces: places,
       chatThreads: {
         for (final thread in notes) thread.chat: [thread],
       },

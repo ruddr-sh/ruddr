@@ -1,7 +1,6 @@
-import 'package:flutter/gestures.dart' show PointerScrollEvent;
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show CodeSide;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
@@ -9,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/review_pane.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/builds.dart';
+import '../support/code_cursor.dart' show scrollNotches;
 import '../support/system.dart' show setReducedMotion;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
@@ -265,15 +265,3 @@ int linesHeldBy(WidgetTester tester) =>
             codeLineHeight)
         .ceil() +
     1;
-
-/// Scrolls the wheel [count] notches down at [at], a frame apart, and
-/// waits out the glide.
-Future<void> scrollNotches(WidgetTester tester, Offset at, int count) async {
-  for (var notch = 0; notch < count; notch++) {
-    tester.binding.handlePointerEvent(
-      PointerScrollEvent(position: at, scrollDelta: const Offset(0, 21)),
-    );
-    await tester.pump(const Duration(milliseconds: 16));
-  }
-  await letPageSettle(tester);
-}

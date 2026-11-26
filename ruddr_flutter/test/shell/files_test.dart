@@ -18,6 +18,7 @@ import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
+import '../support/code_cursor.dart' show pathBarIn;
 import '../support/app.dart' show deliver;
 import '../support/calls.dart' show containerOf;
 import '../support/decision_panel.dart' show foldShown;
@@ -250,18 +251,15 @@ void main() {
           expect(
             (
               head: [
-                for (final text in [
-                  'ruddr_server/lib/src/hc/socket_path.dart',
-                  '17 lines',
-                  'Dart · its language server',
-                ])
+                pathBarIn(tester).join('/'),
+                for (final text in ['17 lines', 'Dart · its language server'])
                   inFilesCode(find.text(text)).evaluate().length,
               ].join(' '),
               line: filesLineText(
                 'String hcSocketPath(Map<String, String> environment) {',
               ).evaluate().length,
             ),
-            (head: '1 1 1', line: 1),
+            (head: '${CodeFiles.socketPath} 1 1', line: 1),
           );
         },
       );

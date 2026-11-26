@@ -1,9 +1,12 @@
 import 'package:flutter/foundation.dart';
 
+import 'code_symbols.dart';
 import 'files.dart' show fileLinesOf;
 import 'highlight.dart';
 import 'page.dart';
 import 'state.dart' show UnitStatus;
+
+export 'code_symbols.dart';
 
 // A review as the app draws it (S115; review.md, *Round 2: Ruddr's own* and
 // *Built in Ruddr*): a page of its chat, of the review kind, its files and
@@ -47,6 +50,18 @@ typedef ReviewLinesRead = ({
 /// A file's tokens at an end of a review, by their lines' numbers there.
 typedef CodeTokens = Map<int, List<CodeToken>>;
 
+/// A worktree's file's code as its language's server read it in Files (S198):
+/// its tokens, by their lines' numbers, the symbols it declares, as a tree,
+/// and the parts its server lacks.
+typedef FilesCodeRead = ({
+  CodeTokens tokens,
+  List<CodeSymbol> symbols,
+  Set<CodePart> lacks,
+});
+
+/// None read.
+const FilesCodeRead noFilesCode = (tokens: {}, symbols: [], lacks: {});
+
 /// Where a name a review's code uses is defined, as S116's
 /// `reviews.definition` says: its file, from the review's repository's top
 /// when it's in it, else its full path, as one of the SDK's; the end its
@@ -88,30 +103,44 @@ bool placeInRepository(ReviewDefinition place) => !place.path.startsWith('/');
 
 /// A file's code as its language's server read it at a review's base and
 /// head (S116; A102): its tokens at both ends, by their lines' numbers
-/// there, and each change's enclosing symbol, by the change's id, as
-/// `lockUserClock`.
+/// there, each change's enclosing symbol, by the change's id, as
+/// `lockUserClock`, the symbols it declares at each end, as a tree, and the
+/// parts its server lacks (S198; A152).
 @immutable
 class ReviewFileCode {
   const ReviewFileCode({
     this.base = const {},
     this.head = const {},
     this.symbols = const {},
+    this.baseSymbols = const [],
+    this.headSymbols = const [],
+    this.lacks = const {},
   });
 
   final CodeTokens base;
   final CodeTokens head;
   final Map<String, String> symbols;
+  final List<CodeSymbol> baseSymbols;
+  final List<CodeSymbol> headSymbols;
+  final Set<CodePart> lacks;
 
   /// The tokens of line [number] at [side]; none for one it hasn't read.
   List<CodeToken>? at(CodeSide side, int number) =>
       (side == CodeSide.base ? base : head)[number];
+
+  /// The symbols it declares at [side].
+  List<CodeSymbol> symbolsAt(CodeSide side) =>
+      side == CodeSide.base ? baseSymbols : headSymbols;
 
   @override
   bool operator ==(Object other) =>
       other is ReviewFileCode &&
       tokensEqual(other.base, base) &&
       tokensEqual(other.head, head) &&
-      mapEquals(other.symbols, symbols);
+      mapEquals(other.symbols, symbols) &&
+      listEquals(other.baseSymbols, baseSymbols) &&
+      listEquals(other.headSymbols, headSymbols) &&
+      setEquals(other.lacks, lacks);
 
   @override
   int get hashCode => Object.hash(
@@ -316,13 +345,14 @@ class ReviewFile {
   /// carries none of, as a folded file's before its fold opens (S160),
   /// what its counts say, as numstat does. Counted once for each file, the
   /// first time its row asks, as its changes never change ([_lines]).
-  ({int added, int removed}) get lines => _lines[this] ??= _linesOf(changes);
+  ({int added, int removed}) get lines => _lines[this] ??= linesOf(changes);
 
   /// Each file's lines once counted. A file is const, as its fixtures
   /// are, so it can't hold them in a late field of its own.
   static final _lines = Expando<({int added, int removed})>('lines');
 
-  static ({int added, int removed}) _linesOf(List<ReviewChange> changes) {
+  /// How many lines [changes] add and remove, as [lines] counts them.
+  static ({int added, int removed}) linesOf(List<ReviewChange> changes) {
     var added = 0;
     var removed = 0;
     for (final change in changes) {

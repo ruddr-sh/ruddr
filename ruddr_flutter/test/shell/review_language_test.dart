@@ -7,13 +7,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/review.dart'
-    show CodeSide, ReviewChange, ReviewFile, ReviewLine, ReviewLineKind;
+    show
+        CodeSide,
+        CodeSymbol,
+        ReviewChange,
+        ReviewFile,
+        ReviewFileCode,
+        ReviewLine,
+        ReviewLineKind;
 import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewHeadRow;
 import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
 import 'package:ruddr_flutter/src/theme/highlight.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 
+import '../support/code_cursor.dart' show pathBarIn;
 import '../support/captures.dart' show desktopDrawing;
 import '../support/motion.dart';
 import '../support/pages.dart';
@@ -175,24 +183,46 @@ void main() {
       );
 
       testWidgets(
-        "when its language's code comes, "
-        'then the code’s head names its first change’s symbol, PickerView.build.',
+        "when its language's code comes with the picker's symbols, "
+        "then the path bar names those around the code's top line, PickerView and build.",
         (tester) async {
           await openPicker(tester, backend);
 
           backend.tellReview(
             backend
                 .reviewOf(ReviewPage.id)!
-                .withCode(ReviewPage.picker, ReviewPage.pickerCode),
+                .withCode(
+                  ReviewPage.picker,
+                  ReviewFileCode(
+                    head: ReviewPage.pickerCode.head,
+                    base: ReviewPage.pickerCode.base,
+                    symbols: ReviewPage.pickerCode.symbols,
+                    headSymbols: const [
+                      CodeSymbol(
+                        name: 'PickerView',
+                        kind: 5,
+                        line: 9,
+                        endLine: 46,
+                        nameLine: 9,
+                        nameStart: 6,
+                        children: [
+                          CodeSymbol(
+                            name: 'build',
+                            kind: 6,
+                            line: 10,
+                            endLine: 14,
+                            nameLine: 10,
+                            nameStart: 9,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
           );
           await letPageSettle(tester);
 
-          expect(
-            inReview(
-              find.textContaining(RegExp(r'2 changes.*PickerView\.build')),
-            ),
-            findsOneWidget,
-          );
+          expect(pathBarIn(tester).skip(5), ['PickerView', 'build']);
         },
       );
 

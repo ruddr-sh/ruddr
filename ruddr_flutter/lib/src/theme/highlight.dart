@@ -1,5 +1,6 @@
 import 'package:flutter/painting.dart';
 
+import '../model/code_brackets.dart' show CodeBracket;
 import '../model/highlight.dart';
 import '../model/word_changes.dart' show WordRange;
 import 'palette.dart';
@@ -57,7 +58,9 @@ TextStyle codeStyleOf(CodeKind kind, Palette palette) => TextStyle(
 /// it reads as, are underlined in the link's ink, as an editor shows them,
 /// each as far as it's shown. The words a changed line changes, [words],
 /// in order along it, stand on [wordsGround] (A136; page 4's `--add-hi`
-/// and `--del-hi`), the line's own ground under them.
+/// and `--del-hi`), the line's own ground under them. Its [brackets], in
+/// order along it, each take their depth's colour (A152; round 4's
+/// brackets by depth); one that closes none keeps its own.
 TextSpan codeSpan(
   String text,
   List<CodeToken> tokens,
@@ -67,8 +70,11 @@ TextSpan codeSpan(
   List<CodeLinkShown> links = const [],
   List<WordRange> words = const [],
   Color? wordsGround,
+  List<CodeBracket> brackets = const [],
 }) {
-  if (tokens.isEmpty && (words.isEmpty || wordsGround == null)) {
+  if (tokens.isEmpty &&
+      (words.isEmpty || wordsGround == null) &&
+      brackets.isEmpty) {
     return TextSpan(text: text.substring(from), style: style);
   }
   // The line's pieces in order, each in its token's style, none between.
@@ -98,13 +104,49 @@ TextSpan codeSpan(
   return TextSpan(
     style: style,
     children: [
-      for (final (start, end, style) in pieces)
+      for (final (start, end, style) in _withBrackets(
+        pieces,
+        brackets,
+        palette,
+      ))
         if (ground == null || words.isEmpty)
           TextSpan(text: text.substring(start, end), style: style)
         else
           ..._onWords(text, start, end, style, words, ground),
     ],
   );
+}
+
+/// [pieces], in order along their line, cut at each of [brackets] that
+/// has a depth, which takes its depth's colour.
+Iterable<(int, int, TextStyle?)> _withBrackets(
+  List<(int, int, TextStyle?)> pieces,
+  List<CodeBracket> brackets,
+  Palette palette,
+) sync* {
+  if (brackets.isEmpty) {
+    yield* pieces;
+    return;
+  }
+  var next = 0;
+  for (final (start, end, style) in pieces) {
+    var at = start;
+    while (next < brackets.length && brackets[next].offset < end) {
+      final bracket = brackets[next++];
+      final depth = bracket.depth;
+      if (bracket.offset < at || depth == null) continue;
+      if (bracket.offset > at) yield (at, bracket.offset, style);
+      yield (
+        bracket.offset,
+        bracket.offset + 1,
+        (style ?? const TextStyle()).copyWith(
+          color: palette.codeInks.bracketAt(depth),
+        ),
+      );
+      at = bracket.offset + 1;
+    }
+    if (at < end) yield (at, end, style);
+  }
 }
 
 /// [text] from [start] to [end] in [style], cut where [words] start and

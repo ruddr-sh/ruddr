@@ -8,6 +8,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/code_grammar.dart';
@@ -34,7 +35,10 @@ import '../widgets/view_swap.dart';
 import 'chat_area.dart' show viewRise;
 import 'chat_avatar.dart';
 import 'chat_threads.dart';
+import 'code_cursor.dart';
 import 'code_layout.dart';
+import 'code_path.dart';
+import 'code_texts.dart';
 import 'code_wrap.dart';
 import 'code_peek.dart';
 import 'composer.dart';
@@ -951,6 +955,19 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   final _codeFocus = FocusNode();
   final _noteFocus = FocusNode();
 
+  /// The cursor that reads the file (A152), the places of the symbol at it,
+  /// read as it comes onto a name, only the newest landing, and the file's
+  /// brackets, read from its grammar's tokens of it whole, which its kept
+  /// scopes read too.
+  final _cursor = CodeCursor();
+  CodePlaces? _places;
+  Object? _placesFor;
+  final _texts = CodeTexts();
+
+  /// The places' read, landing only while the file's text is still the one
+  /// it was asked in (SPEC §12.5).
+  late final _placesRead = KeyedReads<Object>((_) => _readFor?.file.hash);
+
   /// The lines a new note takes, and whether it's being written.
   CodeLines? _new;
   bool _composing = false;
@@ -985,6 +1002,12 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         _plain = fileRowsOf(widget.path, read?.file.lines ?? const []);
       }
       _readFor = read;
+      // Another text, or its language's server's tokens, which name what
+      // the cursor stands on: the places at the cursor are read again,
+      // once its rows are laid out, and only once what they're for changed.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _cursorMoved();
+      });
       _head = read == null ? null : fileHeadOf(read.file);
       _language = filesLanguageOf(widget.path, read);
     }
@@ -1021,7 +1044,107 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     _leaveEscapes;
     _wentFor = ref.read(filesPlaceProvider(widget.project)).goes - 1;
     _scroll.addListener(_colourInView);
+    _cursor.addListener(_cursorMoved);
   }
+
+  /// The cursor moved: the places of the name it's on are read, as its
+  /// language's server marks them, and those of a name it left go.
+  void _cursorMoved() {
+    final at = _cursor.at;
+    final index = at == null ? null : _layout.indexOf(at.row);
+    final row = index == null ? null : _layout.rows[index];
+    final number = row is CodeLine ? row.line.newLine : null;
+    final name = at == null || row is! CodeLine
+        ? null
+        : _layout.lines
+              .tokensOf(_language, row)
+              .where(
+                (token) =>
+                    token.kind.isName &&
+                    token.start <= at.offset &&
+                    at.offset <= token.end,
+              )
+              .firstOrNull;
+    final lacks = _readFor?.lacks.contains(CodePart.places) ?? false;
+    if (number == null || name == null || lacks) {
+      _placesFor = null;
+      _placesRead.drop(#places);
+      if (_places != null && mounted) setState(() => _places = null);
+      return;
+    }
+    // In its text as it stands: another asks again.
+    final asked = (widget.path, number, name.start, _readFor?.file.hash);
+    if (asked == _placesFor) return;
+    _placesFor = asked;
+    if (_places != null) setState(() => _places = null);
+    final read = _placesRead.begin(#places);
+    unawaited(
+      ref
+          .read(backendProvider)
+          .filesPlaces(
+            widget.project,
+            widget.worktree.path,
+            widget.path,
+            number,
+            name.start,
+          )
+          .then((places) {
+            if (!mounted || !read.lands) return;
+            read.end();
+            setState(
+              () => _places = (
+                path: widget.path,
+                side: CodeSide.head,
+                places: places,
+              ),
+            );
+          }, onError: (Object _) => read.end()),
+    );
+  }
+
+  /// The file's whole text, its brackets read from its grammar's tokens
+  /// once that has read it whole, as it colours it (A134); a file of no
+  /// grammar's at once, plain, its kept scopes standing as its language's
+  /// server declares them. Its lines are split once for each text.
+  CodeText? _textOf() {
+    final read = _readFor;
+    final hash = read?.file.hash;
+    final grammar = grammarOf(widget.path) != null;
+    if (read == null ||
+        hash == null ||
+        read.file.text == null ||
+        (grammar && !read.coloured)) {
+      return null;
+    }
+    return _texts.ofRead(
+      (widget.path, hash),
+      () => read.file.lines,
+      grammar ? read.colours : null,
+    );
+  }
+
+  /// Goes to [where], a kept scope's line or a symbol's, the cursor on its
+  /// name once the code shows it.
+  void _goToWhere(CodeWhere where) {
+    _codeFocus.requestFocus();
+    ref
+        .read(filesPlaceProvider(widget.project).notifier)
+        .openFile(widget.path, line: where.line);
+    final row = _layout.rows
+        .whereType<CodeLine>()
+        .where((row) => row.line.newLine == where.line)
+        .firstOrNull;
+    if (row != null) _cursor.put((row: row.id, offset: where.offset ?? 0));
+  }
+
+  /// How many lines the code's pane shows, less one: what the page keys
+  /// move the cursor by.
+  int get _pageLines => !_scroll.hasClients
+      ? 1
+      : math.max(
+          1,
+          (_scroll.position.viewportDimension / codeLineHeight).floor() - 1,
+        );
 
   @override
   void didChangeDependencies() {
@@ -1055,6 +1178,9 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     disposePeek();
     _codeFocus.dispose();
     _noteFocus.dispose();
+    _cursor.removeListener(_cursorMoved);
+    _cursor.dispose();
+    _texts.dispose();
     super.dispose();
   }
 
@@ -1110,7 +1236,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// (A102): at once when Ctrl+hover read it ahead (A129).
   Future<void> _openPeek(CodeLine row, CodeToken name) => askPeek(
     row,
-    name,
+    spelledIn(row, name),
     widget.path,
     (ask) => _peekOf(row, name, ask),
     key: _peekKeyOf(row, name),
@@ -1404,16 +1530,35 @@ class _FilesCodeState extends ConsumerState<FilesCode>
               spacing: 10,
               children: [
                 Flexible(
-                  child: Text(
-                    widget.path,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: Fonts.code,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: palette.ink,
+                  child: ValueListenableBuilder(
+                    valueListenable: _cursor.where,
+                    builder: (context, where, _) => CodePathBar(
+                      path: widget.path,
+                      tree:
+                          ref
+                              .watch(
+                                filesTreeProvider((
+                                  project: widget.project,
+                                  worktree: widget.worktree.path,
+                                )),
+                              )
+                              .value ??
+                          FilesTree.ofPaths([widget.path]),
+                      symbols: where == null
+                          ? const []
+                          : symbolsAround(
+                              read?.symbols ?? const [],
+                              where.line,
+                              column: where.offset,
+                            ),
+                      declared: read?.symbols ?? const [],
+                      onFile: places.openFile,
+                      onSymbol: (symbol) => _goToWhere((
+                        file: ReviewFile(path: widget.path, changes: const []),
+                        side: CodeSide.head,
+                        line: symbol.nameLine,
+                        offset: symbol.nameStart,
+                      )),
                     ),
                   ),
                 ),
@@ -1464,8 +1609,13 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         // F12 opens a name's definition, and Alt+Z wraps the long lines, or
         // no longer does.
         onKeyEvent: (_, event) =>
-            peekKey(event, (row, name) => unawaited(_openPeek(row, name))) ||
-                codeWrapKey(ref, event)
+            _codeFocus.hasPrimaryFocus &&
+                (_cursor.keyed(event, _layout, page: _pageLines) ||
+                    peekKey(
+                      event,
+                      (row, name) => unawaited(_openPeek(row, name)),
+                    ) ||
+                    codeWrapKey(ref, event))
             ? KeyEventResult.handled
             : KeyEventResult.ignored,
         child: ValueListenableBuilder(
@@ -1479,6 +1629,13 @@ class _FilesCodeState extends ConsumerState<FilesCode>
             marked: const {},
             ringed: [?(linesOf(rested) ?? linesOf(focusedKey))],
             taken: _composing ? _new : null,
+            cursor: _cursor,
+            focus: _codeFocus,
+            places: _places,
+            textOf: (_, _) => _textOf(),
+            symbolsOf: (_, _) => read.symbols,
+            onScope: _goToWhere,
+            onCursor: _codeFocus.requestFocus,
             onMark: (_, _) {},
             onNote: (lines) {
               _codeFocus.requestFocus();

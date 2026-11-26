@@ -1,0 +1,335 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+
+import '../model/review.dart' show CodeSymbol, siblingsOf;
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/glyph.dart';
+import '../widgets/popover.dart';
+import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
+import '../widgets/unselected.dart';
+import 'files_state.dart' show FilesTree;
+
+// The path, then the symbols (A152; review.md, *Round 4*: the bar over the
+// code names the file's folders, the file, then the symbols around the
+// cursor, from its language server; a segment opens its siblings, and a
+// symbol goes to its line): round 4's `.cv-crumbs`, the review's code and
+// Files' alike.
+
+/// The bar's segments over the code: the folders of [path], then its file,
+/// then [symbols], the symbols around the cursor, outermost first, the
+/// innermost in the ink. A folder's or the file's segment opens a menu of
+/// what its folder holds in [tree], a folder in it opening its own in its
+/// place and a file shown with [onFile]; a symbol's opens those
+/// beside it in [declared], the file's own, and goes to the one picked,
+/// [onSymbol].
+class CodePathBar extends StatelessWidget {
+  const CodePathBar({
+    super.key,
+    required this.path,
+    required this.tree,
+    required this.onFile,
+    this.symbols = const [],
+    this.declared = const [],
+    this.onSymbol,
+  });
+
+  final String path;
+  final FilesTree tree;
+  final ValueChanged<String> onFile;
+  final List<CodeSymbol> symbols;
+  final List<CodeSymbol> declared;
+  final ValueChanged<CodeSymbol>? onSymbol;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final parts = path.split('/');
+    final folders = parts.sublist(0, parts.length - 1);
+    Widget chevron() => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 1),
+      child: Glyph(Glyphs.chevronRight, size: 11, color: palette.ink4),
+    );
+    String folderAt(int at) => parts.take(at).join('/');
+    // Each segment at its own width; where they're wider than the room,
+    // the folders are cut at the start, so that the file and its symbols
+    // stay (round 4's `.cpath`, which gives up its width first).
+    return Semantics(
+      label: 'The path',
+      container: true,
+      child: UnconstrainedBox(
+        alignment: Alignment.centerRight,
+        constrainedAxis: Axis.vertical,
+        clipBehavior: Clip.hardEdge,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (at, name) in folders.indexed) ...[
+              if (at > 0) chevron(),
+              _Segment(
+                label: name,
+                menu: (close) => _EntriesMenu(
+                  folder: folderAt(at),
+                  file: path,
+                  tree: tree,
+                  onFile: (path) {
+                    close();
+                    onFile(path);
+                  },
+                ),
+              ),
+            ],
+            if (folders.isNotEmpty) chevron(),
+            _Segment(
+              label: parts.last,
+              look: _SegmentLook.file,
+              menu: (close) => _EntriesMenu(
+                folder: folderAt(folders.length),
+                file: path,
+                tree: tree,
+                onFile: (path) {
+                  close();
+                  onFile(path);
+                },
+              ),
+            ),
+            for (final (at, symbol) in symbols.indexed) ...[
+              chevron(),
+              _Segment(
+                label: symbol.name,
+                look: at == symbols.length - 1
+                    ? _SegmentLook.symbolOn
+                    : _SegmentLook.symbol,
+                mark: SymbolMark(type: symbol.isType),
+                menu: (close) => MenuPanel(
+                  children: [
+                    for (final each in siblingsOf(declared, symbol))
+                      MenuItem(
+                        label: each.name,
+                        chosen: each == symbol,
+                        lead: (size) => SymbolMark(type: each.isType),
+                        onTap: () {
+                          close();
+                          onSymbol?.call(each);
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+enum _SegmentLook { folder, file, symbol, symbolOn }
+
+/// A segment of the bar (`.seg`): its words, a symbol's after its [mark],
+/// on the hover's ground while the pointer rests on it, opening [menu]
+/// under it on a click.
+class _Segment extends StatelessWidget {
+  const _Segment({
+    required this.label,
+    required this.menu,
+    this.look = _SegmentLook.folder,
+    this.mark,
+  });
+
+  final String label;
+  final Widget Function(VoidCallback close) menu;
+  final _SegmentLook look;
+  final Widget? mark;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final style = switch (look) {
+      _SegmentLook.folder => TextStyle(
+        fontSize: FontSizes.s,
+        color: palette.ink3,
+      ),
+      _SegmentLook.file => TextStyle(
+        fontSize: FontSizes.s,
+        fontWeight: FontWeight.w500,
+        color: palette.ink,
+      ),
+      _SegmentLook.symbol => TextStyle(
+        fontFamily: Fonts.code,
+        fontSize: 12,
+        color: palette.ink2,
+      ),
+      _SegmentLook.symbolOn => TextStyle(
+        fontFamily: Fonts.code,
+        fontSize: 12,
+        color: palette.ink,
+      ),
+    };
+    return Popover(
+      anchor: (context, toggle) => _Hovered(
+        label: label,
+        onTap: toggle,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            ?mark,
+            Text(label, maxLines: 1, softWrap: false, style: style),
+          ],
+        ),
+      ),
+      panel: (context, close) => menu(close),
+    );
+  }
+}
+
+/// [child] on the hover's ground while the pointer rests on it, a click
+/// telling [onTap].
+class _Hovered extends HookWidget {
+  const _Hovered({
+    required this.label,
+    required this.onTap,
+    required this.child,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    return TouchTarget(
+      child: Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => hovered.value = true,
+          onExit: (_) => hovered.value = false,
+          child: Unselected(
+            child: GestureDetector(
+              onTap: onTap,
+              child: StateFade(
+                on: hovered.value,
+                builder: (context, t, child) => Container(
+                  height: 24,
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  decoration: BoxDecoration(
+                    color: palette.hover.withValues(alpha: palette.hover.a * t),
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  alignment: Alignment.centerLeft,
+                  child: child,
+                ),
+                child: child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A folder's menu: what [folder] holds in [tree], the entry on the way
+/// to [file], the file the bar names, checked; a folder picked opens its
+/// own in its place, and a file picked is [onFile]'s.
+class _EntriesMenu extends HookWidget {
+  const _EntriesMenu({
+    required this.folder,
+    required this.file,
+    required this.tree,
+    required this.onFile,
+  });
+
+  final String folder;
+  final String file;
+  final FilesTree tree;
+  final ValueChanged<String> onFile;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = useState(folder);
+    return MenuPanel(
+      children: [
+        for (final entry in tree.under(shown.value))
+          MenuItem(
+            label: entry.name,
+            glyph: entry.folder ? Glyphs.folder : Glyphs.file,
+            chosen: entry.path == file || file.startsWith('${entry.path}/'),
+            onTap: () =>
+                entry.folder ? shown.value = entry.path : onFile(entry.path),
+          ),
+      ],
+    );
+  }
+}
+
+/// A symbol's mark (round 4's `.sym`): a type's, a box with a bar across
+/// its top, in the types' mark colour; a function's or any other's, a
+/// diamond in the functions'.
+class SymbolMark extends StatelessWidget {
+  const SymbolMark({super.key, required this.type});
+
+  final bool type;
+
+  @override
+  Widget build(BuildContext context) {
+    final inks = Palette.of(context).codeInks;
+    return CustomPaint(
+      size: const Size.square(13),
+      painter: _SymbolMarkPainter(
+        type: type,
+        colour: type ? inks.typeMark : inks.functionMark,
+      ),
+    );
+  }
+}
+
+class _SymbolMarkPainter extends CustomPainter {
+  const _SymbolMarkPainter({required this.type, required this.colour});
+
+  final bool type;
+  final Color colour;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = colour
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    final box = Offset.zero & size;
+    if (type) {
+      canvas
+        ..drawRRect(
+          RRect.fromRectAndRadius(box.deflate(.75), const Radius.circular(3)),
+          paint,
+        )
+        ..drawLine(
+          Offset(box.left + 4, box.top + 4.5),
+          Offset(box.right - 4, box.top + 4.5),
+          paint,
+        );
+      return;
+    }
+    // A square turned on its corner, three quarters as big.
+    final centre = box.center;
+    final half = size.width * .78 / 2;
+    final path = Path()
+      ..moveTo(centre.dx, centre.dy - half)
+      ..lineTo(centre.dx + half, centre.dy)
+      ..lineTo(centre.dx, centre.dy + half)
+      ..lineTo(centre.dx - half, centre.dy)
+      ..close();
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(_SymbolMarkPainter oldDelegate) =>
+      oldDelegate.type != type || oldDelegate.colour != colour;
+}

@@ -208,7 +208,8 @@ class CodePopups<A> extends ChangeNotifier {
     );
   }
 
-  /// Asks for the peek of [name] on [row]'s line, over [at]: what was read
+  /// Asks for the peek of [name], as it's spelled, under [row]'s line, over
+  /// [at]: what was read
   /// ahead for [key], at once once it came; else it opens at once, at a
   /// definition's room, as what [read] reads comes, given whether this ask
   /// is still the last, the code still there, as it does too once what was
@@ -219,7 +220,7 @@ class CodePopups<A> extends ChangeNotifier {
   /// it.
   Future<void> ask(
     CodeLine row,
-    CodeToken name,
+    String name,
     A at,
     Future<CodePeekRead?> Function(PeekAsk ask) read, {
     required VoidCallback onShown,
@@ -231,7 +232,7 @@ class CodePopups<A> extends ChangeNotifier {
     _resting?.cancel();
     _dropTip();
     final under = row.id;
-    final spelled = spelledIn(row, name);
+    final spelled = name;
     final ahead = key != null && _ahead?.key == key ? _ahead : null;
     void shown() =>
         WidgetsBinding.instance.addPostFrameCallback((_) => onShown());
@@ -902,7 +903,7 @@ mixin CodePeeks<W extends StatefulWidget, A> on State<W>, TickerProvider {
   /// [CodePopups.ask], the view changing ([peekShowsAnew]).
   Future<void> askPeek(
     CodeLine row,
-    CodeToken name,
+    String name,
     A at,
     Future<CodePeekRead?> Function(PeekAsk ask) read, {
     required VoidCallback onShown,

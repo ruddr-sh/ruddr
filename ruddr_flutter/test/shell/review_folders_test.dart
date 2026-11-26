@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_card.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
+import '../support/code_cursor.dart' show pathBarIn;
 import '../support/calls.dart' show containerOf;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
@@ -430,8 +431,14 @@ void main() {
             await letPageSettle(tester);
 
             expect(
-              codeHeadOf(tester, FoldersReview.usage),
-              '${FoldersReview.usage}  not committed · 1 change, 1 left',
+              (
+                path: pathBarIn(tester).join('/'),
+                head: codeHeadOf(tester, 'not committed'),
+              ),
+              (
+                path: FoldersReview.usage,
+                head: 'not committed · 1 change, 1 left',
+              ),
             );
           },
         );

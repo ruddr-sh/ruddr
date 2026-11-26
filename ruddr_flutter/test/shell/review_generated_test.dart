@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewFileMark;
 import 'package:ruddr_flutter/src/shell/review_state.dart';
 import 'package:ruddr_flutter/src/theme/highlight.dart';
 
+import '../support/code_cursor.dart' show pathBarIn;
 import '../support/calls.dart' show containerOf;
 import '../support/captures.dart';
 import '../support/motion.dart';
@@ -433,13 +434,19 @@ void main() {
           expect(
             [
               [for (final mark in backend.reviewMarks) mark.changes],
-              codeHeadOf(tester, 'S147/lib/src/chats/'),
+              (
+                path: pathBarIn(tester).join('/'),
+                head: codeHeadOf(tester, '1 change, 0 left'),
+              ),
             ],
             [
               [
                 ['l1'],
               ],
-              'S147/lib/src/chats/chat_list.dart  1 change, 0 left',
+              (
+                path: 'S147/lib/src/chats/chat_list.dart',
+                head: '1 change, 0 left',
+              ),
             ],
           );
         },

@@ -825,7 +825,13 @@ void main() {
       "when where line 11's ModelList is defined is asked, "
       'then the app has its file, its end, its line, its name and its text.',
       () async {
-        api.reviewPlaces[(reviewPage, picker, wire.ReviewSide.head, 11, 11)] = [
+        api.reviewDefinitionPlaces[(
+          reviewPage,
+          picker,
+          wire.ReviewSide.head,
+          11,
+          11,
+        )] = [
           wire.ReviewPlace(
             path: 'lib/model_list.dart',
             side: wire.ReviewSide.head,

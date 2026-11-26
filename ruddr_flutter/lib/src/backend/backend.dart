@@ -764,6 +764,20 @@ abstract interface class Backend {
     int start,
   );
 
+  /// The places of the symbol at [start] of line [line] of review [page]'s
+  /// file at [path], at its [side], in that file, each read or written, as
+  /// its language's server marks them (S198's reviews.places): the
+  /// cursor's boxes, read ahead as the cursor moves, so that a newer one
+  /// gives up the one before it. None for a file of no language, or a
+  /// generated one.
+  Future<List<CodePlace>> reviewPlaces(
+    PageId page,
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+  );
+
   // ---- Files (S132; A118; review.md, *Round 3*, Files): a project's
   // repository read as it stands, any worktree of it, each by its full path,
   // a file by its path from the worktree's top. A call the server refuses,
@@ -780,18 +794,31 @@ abstract interface class Backend {
   Stream<List<FilesEntry>> watchFilesTree(ProjectId project, String worktree);
 
   /// The file at [path] of [worktree] as it stands, with its text's hash,
-  /// and no tokens: [filesTokens] gives them.
+  /// and no tokens: [filesCode] gives them.
   Future<FilesFile> filesFile(ProjectId project, String worktree, String path);
 
-  /// The tokens of the file at [path] of [worktree] whose text has [hash],
-  /// by their lines' numbers, as its language's server reads them (S148's
-  /// files.tokens), once it has; none for a file of no language, or for a
-  /// hash that's no longer its text's.
-  Future<CodeTokens> filesTokens(
+  /// The code of the file at [path] of [worktree] whose text has [hash], as
+  /// its language's server reads it (S198's files.code), once it has: its
+  /// tokens, by their lines' numbers, the symbols it declares, as a tree,
+  /// and the parts its server lacks; none for a file of no language, or for
+  /// a hash that's no longer its text's.
+  Future<FilesCodeRead> filesCode(
     ProjectId project,
     String worktree,
     String path,
     String hash,
+  );
+
+  /// The places of the symbol at [start] of line [line] of the file at
+  /// [path] of [worktree] in that file, each read or written, as its
+  /// language's server marks them (S198's files.places): the cursor's
+  /// boxes.
+  Future<List<CodePlace>> filesPlaces(
+    ProjectId project,
+    String worktree,
+    String path,
+    int line,
+    int start,
   );
 
   /// What the language's server says of the name at [start] of line [line]

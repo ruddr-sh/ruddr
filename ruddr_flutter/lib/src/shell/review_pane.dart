@@ -26,11 +26,16 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'decision_view.dart' show BackButtonGhost;
 import 'decisions_state.dart';
+import 'files_state.dart' show FilesTree;
+import 'list_groups.dart' show ChangedLines;
 import 'mentions.dart';
 import 'page_pane.dart';
 import 'pages_state.dart';
 import 'read_selection.dart';
+import 'code_cursor.dart';
 import 'code_layout.dart';
+import 'code_path.dart';
+import 'code_texts.dart';
 import 'code_wrap.dart';
 import 'code_peek.dart';
 import 'review_code.dart';
@@ -109,6 +114,22 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   ScrollController _scrollOf() => WheelGlideController();
 
+  /// The cursor that reads the code (A152), on the view that shows: a new
+  /// pick leaves it nowhere. The places of the symbol at it, read as it
+  /// comes onto a name, only the newest landing; and the files' whole texts
+  /// at their ends, which their brackets and their kept scopes read.
+  final _cursor = CodeCursor();
+  CodePlaces? _places;
+  Object? _placesFor;
+  final _texts = CodeTexts();
+
+  /// The places' read, one at a time, by its file's path: landing only
+  /// while that file is still at the base and head it was asked at (SPEC
+  /// §12.5), as the code's reads do.
+  late final _placesRead = KeyedReads<String>(
+    (path) => ref.read(reviewProvider(widget.page)).value?.endsOf(path),
+  );
+
   CodeLayout _layoutOf() => CodeLayout();
 
   /// The code's scroll and rows for [shows], new ones once the pick
@@ -126,6 +147,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _scroll = _scrollOf();
     _layout = _layoutOf();
     _laidFor = null;
+    _cursor.clear();
   }
 
   /// The note whose folded line the pointer rests on, its lines ringed.
@@ -279,6 +301,166 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   void initState() {
     super.initState();
     _leaveEscapes;
+    _cursor.addListener(_cursorMoved);
+    _texts.addListener(_textsCame);
+  }
+
+  /// A file's text came: its brackets and kept scopes draw.
+  void _textsCame() {
+    if (mounted) setState(() {});
+  }
+
+  /// The cursor moved: the places of the name it's on are read, as its
+  /// language's server marks them, and those of a name it left go.
+  void _cursorMoved() {
+    final at = _cursor.at;
+    final index = at == null ? null : _layout.indexOf(at.row);
+    final row = index == null ? null : _layout.rows[index];
+    final review = ref.read(reviewProvider(widget.page)).value;
+    if (at == null || row is! CodeLine || review == null) {
+      return _placesGone();
+    }
+    final side = sideOf(row.line);
+    final number = numberAt(row.line, side);
+    final name = _layout.lines
+        .tokensOf(_language, row)
+        .where(
+          (token) =>
+              token.kind.isName &&
+              token.start <= at.offset &&
+              at.offset <= token.end,
+        )
+        .firstOrNull;
+    final lacks =
+        review.code[row.file.path]?.lacks.contains(CodePart.places) ?? false;
+    if (number == null || name == null || row.file.generated || lacks) {
+      return _placesGone();
+    }
+    final path = pathAt(row.file, side);
+    // At its file's ends as they stand: a new commit asks again.
+    final asked = (
+      path,
+      side,
+      number,
+      name.start,
+      review.endsOf(row.file.path),
+    );
+    if (asked == _placesFor) return;
+    _placesFor = asked;
+    if (_places != null) setState(() => _places = null);
+    _placesRead.dropAll();
+    final read = _placesRead.begin(row.file.path);
+    unawaited(
+      ref
+          .read(backendProvider)
+          .reviewPlaces(widget.page, path, side, number, name.start)
+          .then((places) {
+            if (!mounted || !read.lands) return;
+            read.end();
+            setState(() => _places = (path: path, side: side, places: places));
+          }, onError: (Object _) => read.end()),
+    );
+  }
+
+  /// The cursor is on no name: no places show, and none read lands.
+  void _placesGone() {
+    _placesFor = null;
+    _placesRead.dropAll();
+    if (_places != null && mounted) setState(() => _places = null);
+  }
+
+  /// [file]'s whole text at [side], once read; its read begun once its
+  /// text came (S172).
+  CodeText? _textOf(ReviewFile file, CodeSide side) {
+    final review = ref.read(reviewProvider(widget.page)).value;
+    final lines = review?.linesAt(file, side);
+    final blob = file.blobAt(side);
+    if (lines == null || blob == null) return null;
+    return _texts.of(blob, lines, grammarOf(pathAt(file, side)));
+  }
+
+  /// The symbols [file] declares at [side], as its language's server read
+  /// them (S198).
+  List<CodeSymbol> _symbolsOf(ReviewFile file, CodeSide side) =>
+      ref
+          .read(reviewProvider(widget.page))
+          .value
+          ?.code[file.path]
+          ?.symbolsAt(side) ??
+      const [];
+
+  /// Goes to [where], a kept scope's line or a symbol's, the cursor on its
+  /// name once the code shows it, a fold over it opening first. One before
+  /// its file's first change or past its last, which the code doesn't show
+  /// ([reachedIn]), opens in the peek, as a definition there does (A136).
+  void _goToWhere(CodeWhere where) {
+    _codeFocus.requestFocus();
+    final lines = (
+      file: pathAt(where.file, where.side),
+      first: where.line,
+      last: where.line,
+      side: where.side,
+    );
+    if (!reachedIn(where.file, lines)) return _peekWhere(where);
+    void go() {
+      _goToLines(lines, again: go);
+      final row = _layout.rows.where((row) => isIn(row, lines)).firstOrNull;
+      if (row != null) _cursor.put((row: row.id, offset: where.offset ?? 0));
+    }
+
+    go();
+  }
+
+  /// Opens [where], a symbol's line the code doesn't show, in the peek
+  /// under the line the code reads from ([CodeCursor.where]), its lines
+  /// around it from its file's text, as a definition's.
+  void _peekWhere(CodeWhere where) {
+    final review = ref.read(reviewProvider(widget.page)).value;
+    final from = _cursor.where.value;
+    if (review == null || from == null) return;
+    final fromLines = (
+      file: pathAt(from.file, from.side),
+      first: from.line,
+      last: from.line,
+      side: from.side,
+    );
+    final under = _layout.rows
+        .whereType<CodeLine>()
+        .where((row) => isIn(row, fromLines))
+        .firstOrNull;
+    if (under == null) return;
+    final start = where.offset ?? 0;
+    final name =
+        symbolNamedAt(
+          _symbolsOf(where.file, where.side),
+          where.line,
+          start,
+        )?.name ??
+        '';
+    final text = _textOf(where.file, where.side)?.lines;
+    final ReviewDefinition place = (
+      path: pathAt(where.file, where.side),
+      side: where.side,
+      line: where.line,
+      start: start,
+      length: name.length,
+      text: text != null && where.line <= text.length
+          ? text[where.line - 1]
+          : '',
+    );
+    unawaited(
+      askPeek(
+        under,
+        name,
+        (
+          asked: under.file.path,
+          head: review.endsOf(under.file.path).head,
+          shows: _shown,
+        ),
+        (ask) => peekDefinitionOf(place, ask),
+        onShown: () => revealPeek(_layout, _scroll),
+      ),
+    );
   }
 
   @override
@@ -543,6 +725,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _layout.dispose();
     _focus.dispose();
     _codeFocus.dispose();
+    _cursor.removeListener(_cursorMoved);
+    _cursor.dispose();
+    _texts.removeListener(_textsCame);
+    _texts.dispose();
     super.dispose();
   }
 
@@ -582,7 +768,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// opens none.
   Future<void> _openPeek(CodeLine row, CodeToken name) => askPeek(
     row,
-    name,
+    spelledIn(row, name),
     (
       asked: row.file.path,
       head:
@@ -1583,6 +1769,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       ).select((review) => review.value?.state.marked),
       _marksCame,
     );
+    // A new commit moves the files' ends: the places at the cursor are
+    // read again at them, once the code is laid out anew.
+    ref.listen(reviewProvider(widget.page), (_, _) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _cursorMoved();
+      });
+    });
     // The first look is seen as it shows (A101's answer 3).
     if (review != null &&
         review.state.seenHead == null &&
@@ -1654,6 +1847,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               },
               grammarOpened: openedColours,
             );
+      // Its language's server's tokens name what the cursor stands on:
+      // the places at it are read again once the code is laid out, only
+      // once what they're for changed.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _cursorMoved();
+      });
     }
     // The definition's peek, while it stands at its file's head over what
     // it was asked on; once the code shows another, it goes, and so does
@@ -1827,6 +2026,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           ),
         ),
         onMarkChanges: (changes) => unawaited(_mark(changes, true)),
+        path: review == null
+            ? null
+            : ValueListenableBuilder(
+                valueListenable: _cursor.where,
+                builder: (context, where, _) =>
+                    _pathBarOf(review, where, counted),
+              ),
       );
       final code = Focus(
         focusNode: _codeFocus,
@@ -1834,6 +2040,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           // The code's keys are the code's own: a key typed in what stands
           // in it, as a thread's or a new note's box inline, is that box's.
           if (!_codeFocus.hasPrimaryFocus) return KeyEventResult.ignored;
+          // The arrows, Home, End and the page keys move the cursor, Shift
+          // selecting, and Ctrl C copies (A152).
+          if (_cursor.keyed(event, _layout, page: _pageLines)) {
+            return KeyEventResult.handled;
+          }
           if (event is KeyDownEvent &&
               event.logicalKey == LogicalKeyboardKey.space &&
               review != null) {
@@ -1871,6 +2082,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             ringed: [?linesOf(rested), ?linesOf(focused)],
             taken: _composing ? _new : null,
             threadOf: (thread) => _threadOf(thread, agent: agent),
+            cursor: _cursor,
+            focus: _codeFocus,
+            places: _places,
+            textOf: _textOf,
+            symbolsOf: _symbolsOf,
+            onScope: _goToWhere,
+            onCursor: _codeFocus.requestFocus,
             onMark: (change, marked) {
               _codeFocus.requestFocus();
               unawaited(_mark([change.id], marked));
@@ -2190,6 +2408,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             _ => ListenableBuilder(
               listenable: _layout,
               builder: (context, _) => ReviewPhoneCode(
+                textOf: _textOf,
                 layout: _layout,
                 pulse: _pulseOfCode,
                 wraps: ref.watch(codeWrapsProvider),
@@ -2319,6 +2538,53 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           ),
         ),
       ),
+    );
+  }
+
+  /// How many lines the code's pane shows, less one: what the page keys
+  /// move the cursor by.
+  int get _pageLines => !_scroll.hasClients
+      ? 1
+      : math.max(
+          1,
+          (_scroll.position.viewportDimension / codeLineHeight).floor() - 1,
+        );
+
+  /// The path bar over the code: the file [where] reads from, else the
+  /// first [sections] shows, by its path at that end, and the symbols
+  /// around [where]'s line there. Its folders and files list the review's,
+  /// a file picked showing alone, and a symbol picked goes to its name.
+  Widget _pathBarOf(
+    Review review,
+    CodeWhere? where,
+    List<ReviewSection> sections,
+  ) {
+    final file = where?.file ?? sections.firstOrNull?.file;
+    if (file == null) return const SizedBox.shrink();
+    final side = where?.side ?? CodeSide.head;
+    final declared = _symbolsOf(file, side);
+    final places = ref.read(reviewPlaceProvider(widget.page).notifier);
+    return CodePathBar(
+      path: pathAt(file, side),
+      symbols: where == null
+          ? const []
+          : symbolsAround(declared, where.line, column: where.offset),
+      declared: declared,
+      tree: FilesTree.ofPaths([
+        for (final each in review.files) pathAt(each, side),
+      ]),
+      onFile: (path) {
+        final picked = review.files
+            .where((each) => pathAt(each, side) == path)
+            .firstOrNull;
+        if (picked != null) places.showFile(picked.path);
+      },
+      onSymbol: (symbol) => _goToWhere((
+        file: file,
+        side: side,
+        line: symbol.nameLine,
+        offset: symbol.nameStart,
+      )),
     );
   }
 
@@ -2505,9 +2771,16 @@ class _CodeHead extends StatelessWidget {
     this.language = CodeLanguage.none,
     this.phone = false,
     this.vsCode,
+    this.path,
   });
 
   final Review? review;
+
+  /// The path bar (A152; round 4's `.cv-crumbs`): the file the code reads
+  /// from, its folders and its symbols, in the place of its path, what the
+  /// head says of the view after it; none on the phone, whose head stays
+  /// as built.
+  final Widget? path;
 
   /// The time History's days are said at.
   final DateTime now;
@@ -2678,6 +2951,52 @@ class _CodeHead extends StatelessWidget {
             Expanded(
               child: what == null
                   ? const SizedBox.shrink()
+                  : path != null && shows is! ReviewHistoryShows
+                  ? Row(
+                      spacing: 8,
+                      children: [
+                        // The path keeps the most of the room, its
+                        // file and symbols before the words.
+                        Flexible(flex: 3, child: path!),
+                        // What it says of the view: a file's path is the
+                        // bar's, so what it holds alone; any other view's
+                        // name, then what it holds, cut short together.
+                        Flexible(
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                if (shows is! ReviewFileShows)
+                                  TextSpan(
+                                    text: '${what.name}  ',
+                                    style: what.style,
+                                  ),
+                                TextSpan(text: what.rest),
+                              ],
+                            ),
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: FontSizes.s,
+                              color: palette.ink3,
+                            ),
+                          ),
+                        ),
+                        if (_linesOf(sections) case (
+                          :final added,
+                          :final removed,
+                        ) when added > 0 || removed > 0)
+                          ChangedLines(
+                            added: added,
+                            removed: removed,
+                            style: const TextStyle(
+                              fontFamily: Fonts.mono,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                      ],
+                    )
                   : Text.rich(
                       TextSpan(
                         children: [
@@ -2733,6 +3052,18 @@ class _CodeHead extends StatelessWidget {
 
   /// How wide the code's head is at the least for its button's words.
   static const _wordsFrom = 400.0;
+
+  /// How many lines what shows adds and removes, as its files' rows count
+  /// them (round 4's `.cv-r .dl`).
+  static ({int added, int removed}) _linesOf(List<ReviewSection> sections) {
+    var added = 0, removed = 0;
+    for (final section in sections) {
+      final (added: more, removed: fewer) = ReviewFile.linesOf(section.changes);
+      added += more;
+      removed += fewer;
+    }
+    return (added: added, removed: removed);
+  }
 
   /// How tall it stands on the phone (round 2's `.phone .cd-h`).
   static const _phoneHeight = 36.0;

@@ -1,0 +1,294 @@
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, PointerScrollEvent, kPrimaryButton;
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/shell/code_marks.dart'
+    show CodeGuideDrawn, CodeMarks;
+import 'package:ruddr_flutter/src/shell/code_path.dart';
+import 'package:ruddr_flutter/src/shell/code_wrap.dart' show CodeAcross;
+import 'package:ruddr_flutter/src/shell/review_code.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
+
+import 'pages.dart' show letPageSettle;
+import 'reviews.dart' show lineTextReading, wordIn;
+
+// The code's cursor as its tests read it (A152), the review's code and
+// Files' alike: where its caret stands, what it selects, what it boxes and
+// the guides it draws full, the path bar over it and the scopes kept over
+// its top.
+
+/// The rows of the code [code] finds, each a line as it draws, the scopes
+/// kept over it left out.
+Iterable<ReviewLineRow> _linesIn(WidgetTester tester, Finder code) {
+  final kept = find
+      .descendant(of: keptScopes, matching: find.byType(ReviewLineRow))
+      .evaluate()
+      .toSet();
+  return [
+    for (final element
+        in find
+            .descendant(of: code, matching: find.byType(ReviewLineRow))
+            .evaluate())
+      if (!kept.contains(element)) element.widget as ReviewLineRow,
+  ];
+}
+
+/// The caret in the code [code] finds: its line's text and where it stands
+/// in it; none while none shows.
+({String line, int offset})? caretIn(WidgetTester tester, Finder code) {
+  for (final row in _linesIn(tester, code)) {
+    if (row.marks.caret case final offset?) {
+      return (line: row.row.line.text, offset: offset);
+    }
+  }
+  return null;
+}
+
+/// What the selection of the code [code] finds holds, as it's drawn on
+/// each line, a line break between them; empty for none.
+String selectedIn(WidgetTester tester, Finder code) => [
+  for (final row in _linesIn(tester, code))
+    if (row.marks.selects case final selects?)
+      row.row.line.text.substring(selects.from, selects.to),
+].join('\n');
+
+/// The boxes each line of the code [code] finds paints over its text, as
+/// a canvas records them: its line, the words under each box as its text's
+/// places at the box's ends read them, the box's fill and its edge.
+List<({ReviewLineRow row, String words, Color fill, Color edge})>
+_paintedBoxesIn(WidgetTester tester, Finder code) => [
+  for (final row in _linesIn(tester, code))
+    for (final element
+        in find
+            .descendant(
+              of: find.byWidget(row),
+              matching: find.byType(CodeMarks),
+            )
+            .evaluate())
+      ..._paintedBy(row, element),
+];
+
+/// The boxes [element], one of [row]'s rows' marks, paints: each a filled
+/// rounded rectangle, then its edge stroked.
+List<({ReviewLineRow row, String words, Color fill, Color edge})> _paintedBy(
+  ReviewLineRow row,
+  Element element,
+) {
+  final marks = element.renderObject! as RenderBox;
+  final from = (element.widget as CodeMarks).from;
+  RenderParagraph? paragraph;
+  void visit(RenderObject child) {
+    if (child is RenderParagraph) {
+      paragraph ??= child;
+    } else {
+      child.visitChildren(visit);
+    }
+  }
+
+  marks.visitChildren(visit);
+  final text = paragraph;
+  if (text == null) return const [];
+  final canvas = TestRecordingCanvas();
+  marks.paint(TestRecordingPaintingContext(canvas), Offset.zero);
+  final drawn = [
+    for (final call in canvas.invocations)
+      if (call.invocation.memberName == #drawRRect)
+        (
+          rect: (call.invocation.positionalArguments[0] as RRect).outerRect,
+          paint: call.invocation.positionalArguments[1] as Paint,
+        ),
+  ];
+  final origin = text.localToGlobal(Offset.zero, ancestor: marks);
+  int placeAt(Offset point) =>
+      from + text.getPositionForOffset(point - origin).offset;
+  final line = row.row.line.text;
+  return [
+    for (var at = 0; at + 1 < drawn.length; at++)
+      if (drawn[at].paint.style == PaintingStyle.fill &&
+          drawn[at + 1].paint.style == PaintingStyle.stroke)
+        (
+          row: row,
+          words: line.substring(
+            placeAt(drawn[at].rect.centerLeft + const Offset(1, 0)),
+            placeAt(drawn[at].rect.centerRight - const Offset(1, 0)),
+          ),
+          fill: painted(drawn[at].paint.color),
+          edge: painted(drawn[at + 1].paint.color),
+        ),
+  ];
+}
+
+/// [colour] at eight bits a channel, as a painted one and the theme's are
+/// compared: a paint keeps its channels at less precision than a colour.
+Color painted(Color colour) => Color(colour.toARGB32());
+
+/// What scrolls the code [code] finds across while its lines don't wrap;
+/// none while they do.
+ScrollController? codeAcrossIn(WidgetTester tester, Finder code) {
+  final across = find.descendant(of: code, matching: find.byType(CodeAcross));
+  if (across.evaluate().isEmpty) return null;
+  return tester.widget<CodeAcross>(across.first).controller;
+}
+
+/// The boxes painted on the code's line reading [text], in the code [code]
+/// finds: the words each holds, its fill and its edge.
+List<({String words, Color fill, Color edge})> boxesOn(
+  WidgetTester tester,
+  Finder code,
+  String text,
+) => [
+  for (final box in _paintedBoxesIn(tester, code))
+    if (box.row.row.line.text == text)
+      (words: box.words, fill: box.fill, edge: box.edge),
+];
+
+/// The places boxed in the code [code] finds, as its lines paint them,
+/// those of the symbol at the cursor, not the pair of brackets around it:
+/// each as its line's number, a colon and its words, as `3:model`, and its
+/// box's fill, in the code's order.
+List<({String place, Color fill})> placesIn(WidgetTester tester, Finder code) {
+  final inks = Palette.of(tester.element(code)).codeInks;
+  return [
+    for (final box in _paintedBoxesIn(tester, code))
+      if (box.edge == painted(inks.placeEdge))
+        (
+          place:
+              '${box.row.row.line.newLine ?? box.row.row.line.oldLine}:'
+              '${box.words}',
+          fill: box.fill,
+        ),
+  ];
+}
+
+/// The guides down the code's line reading [text], in the code [code]
+/// finds: each one's column and colour.
+List<CodeGuideDrawn> guidesOn(WidgetTester tester, Finder code, String text) =>
+    [
+      for (final row in _linesIn(tester, code))
+        if (row.row.line.text == text) ...row.marks.guides,
+    ];
+
+/// The text of each line of the code [code] finds that stands in its
+/// sight, the scopes kept over it left out.
+Set<String> linesInSight(WidgetTester tester, Finder code) {
+  final sight = tester.getRect(code);
+  return {
+    for (final row
+        in find
+            .descendant(of: code, matching: find.byType(ReviewLineRow))
+            .evaluate())
+      if (!find
+          .descendant(of: keptScopes, matching: find.byType(ReviewLineRow))
+          .evaluate()
+          .contains(row))
+        if (row.renderObject case final RenderBox box
+            when sight.contains(
+              box.localToGlobal(box.size.center(Offset.zero)),
+            ))
+          (row.widget as ReviewLineRow).row.line.text,
+  };
+}
+
+/// The path bar's segments, in order: its folders, its file, then its
+/// symbols.
+List<String> pathBarIn(WidgetTester tester) => [
+  for (final text in tester.widgetList<Text>(
+    find.descendant(of: thePathBar, matching: find.byType(Text)),
+  ))
+    text.data!,
+];
+
+/// The path bar over the code, and its segment [label].
+Finder get thePathBar => find.byType(CodePathBar);
+Finder pathSegment(String label) =>
+    find.descendant(of: thePathBar, matching: find.text(label));
+
+/// The scopes kept over the code, and each one's line's text, the
+/// outermost first.
+Finder get keptScopes => find.byWidgetPredicate(
+  (widget) =>
+      widget is Semantics &&
+      widget.properties.label == 'Scopes kept over the code',
+);
+List<String> keptIn(WidgetTester tester) => [
+  for (final row in tester.widgetList<ReviewLineRow>(
+    find.descendant(of: keptScopes, matching: find.byType(ReviewLineRow)),
+  ))
+    row.row.line.text,
+];
+
+/// Clicks [word], its first, of the line reading [text] in the code [code]
+/// finds, and waits out what it moves.
+Future<void> clickWord(
+  WidgetTester tester,
+  Finder code,
+  String text,
+  String word,
+) async {
+  await tester.tapAt(
+    wordIn(
+      tester,
+      find.descendant(of: code, matching: lineTextReading(text)),
+      word,
+    ),
+    kind: PointerDeviceKind.mouse,
+  );
+  await letPageSettle(tester);
+}
+
+/// Drags the mouse in the code [code] finds from [word] of the line
+/// reading [text] to [toWord] of the one reading [toText], and waits out
+/// what it moves.
+Future<void> dragWords(
+  WidgetTester tester,
+  Finder code, {
+  required String text,
+  required String word,
+  required String toText,
+  required String toWord,
+}) async {
+  Offset at(String text, String word) => wordIn(
+    tester,
+    find.descendant(of: code, matching: lineTextReading(text)),
+    word,
+  );
+  final mouse = await tester.startGesture(
+    at(text, word),
+    kind: PointerDeviceKind.mouse,
+    buttons: kPrimaryButton,
+  );
+  await tester.pump();
+  await mouse.moveTo(at(toText, toWord));
+  await tester.pump();
+  await mouse.up();
+  await letPageSettle(tester);
+}
+
+/// Scrolls the wheel [count] notches down at [at], a frame apart, and
+/// waits out the glide.
+Future<void> scrollNotches(WidgetTester tester, Offset at, int count) async {
+  for (var notch = 0; notch < count; notch++) {
+    tester.binding.handlePointerEvent(
+      PointerScrollEvent(position: at, scrollDelta: const Offset(0, 21)),
+    );
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  await letPageSettle(tester);
+}
+
+/// Presses [keys] one after another, [held] held down meanwhile, and waits
+/// out what they move.
+Future<void> pressKeys(
+  WidgetTester tester,
+  List<LogicalKeyboardKey> keys, {
+  LogicalKeyboardKey? held,
+}) async {
+  if (held != null) await tester.sendKeyDownEvent(held);
+  for (final key in keys) {
+    await tester.sendKeyEvent(key);
+  }
+  if (held != null) await tester.sendKeyUpEvent(held);
+  await letPageSettle(tester);
+}

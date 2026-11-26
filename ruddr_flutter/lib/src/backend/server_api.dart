@@ -456,6 +456,17 @@ abstract interface class ServerApi {
     int start,
   );
 
+  /// `reviews.places(pageId, path, side, line, start, ahead)` (S198), read
+  /// ahead under [ahead], this device's key.
+  Future<List<wire.ReviewSymbolPlace>> reviewPlaces(
+    int pageId,
+    String path,
+    wire.ReviewSide side,
+    int line,
+    int start, {
+    String? ahead,
+  });
+
   /// `files.worktrees(projectId)` (S132).
   Future<List<wire.FilesWorktree>> filesWorktrees(int projectId);
 
@@ -473,12 +484,21 @@ abstract interface class ServerApi {
   /// `files.file(projectId, worktree, path)`.
   Future<wire.FilesFile> filesFile(int projectId, String worktree, String path);
 
-  /// `files.tokens(projectId, worktree, path, hash)` (S148).
-  Future<List<wire.ReviewToken>> filesTokens(
+  /// `files.code(projectId, worktree, path, hash)` (S198).
+  Future<wire.FilesCode?> filesCode(
     int projectId,
     String worktree,
     String path,
     String hash,
+  );
+
+  /// `files.places(projectId, worktree, path, line, start)` (S198).
+  Future<List<wire.ReviewSymbolPlace>> filesPlaces(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
   );
 
   /// `files.hover(projectId, worktree, path, line, start)`.
@@ -1255,6 +1275,16 @@ class ClientApi implements ServerApi {
   ) => client.reviews.hover(pageId, path, side, line, start);
 
   @override
+  Future<List<wire.ReviewSymbolPlace>> reviewPlaces(
+    int pageId,
+    String path,
+    wire.ReviewSide side,
+    int line,
+    int start, {
+    String? ahead,
+  }) => client.reviews.places(pageId, path, side, line, start, ahead: ahead);
+
+  @override
   Future<List<wire.ReviewPlace>> reviewUsages(
     int pageId,
     String path,
@@ -1295,12 +1325,21 @@ class ClientApi implements ServerApi {
       client.files.watchFilesTree(projectId, worktree);
 
   @override
-  Future<List<wire.ReviewToken>> filesTokens(
+  Future<wire.FilesCode?> filesCode(
     int projectId,
     String worktree,
     String path,
     String hash,
-  ) => client.files.tokens(projectId, worktree, path, hash);
+  ) => client.files.code(projectId, worktree, path, hash);
+
+  @override
+  Future<List<wire.ReviewSymbolPlace>> filesPlaces(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) => client.files.places(projectId, worktree, path, line, start);
 
   @override
   Future<String?> filesHover(

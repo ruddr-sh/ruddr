@@ -14,6 +14,7 @@ import 'package:ruddr_flutter/src/shell/review_code.dart'
     show ReviewPeek, ReviewPeekLine;
 import 'package:ruddr_flutter/src/theme/palette.dart';
 
+import '../support/code_cursor.dart' show pathSegment;
 import '../support/calls.dart' show containerOf;
 import '../support/files_fixtures.dart';
 import '../support/fixtures.dart';
@@ -448,7 +449,7 @@ void main() {
           await letPageSettle(tester);
           final shown = inFilesCode(find.byType(ReviewPeek)).evaluate().length;
 
-          await tester.tap(inFilesCode(find.text(CodeFiles.gateway)));
+          await tester.tap(inFilesCode(pathSegment('gateway.dart')));
           await letPageSettle(tester);
 
           expect(

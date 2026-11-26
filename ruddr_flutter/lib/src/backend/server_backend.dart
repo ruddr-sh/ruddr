@@ -2052,6 +2052,31 @@ final class ServerBackend implements Backend {
     int start,
   ) => _api.reviewHover(page.value, path, wireSideOf(side), line, start);
 
+  /// Read ahead under this device's key, as the cursor moves: the server
+  /// gives up the one before it (S198; SPEC §12.5).
+  @override
+  Future<List<CodePlace>> reviewPlaces(
+    PageId page,
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+  ) async => [
+    for (final place in await _api.reviewPlaces(
+      page.value,
+      path,
+      wireSideOf(side),
+      line,
+      start,
+      ahead: _aheadKey,
+    ))
+      codePlaceOf(place),
+  ];
+
+  /// The key this device gives its read-aheads, its own while it runs.
+  late final _aheadKey =
+      'app-${DateTime.now().microsecondsSinceEpoch}-${identityHashCode(this)}';
+
   /// After a drop, the server's snapshot gives the state again, whole. A
   /// kind the server adds later changes nothing.
   @override
@@ -2248,15 +2273,39 @@ final class ServerBackend implements Backend {
   );
 
   @override
-  Future<CodeTokens> filesTokens(
+  Future<FilesCodeRead> filesCode(
     ProjectId project,
     String worktree,
     String path,
     String hash,
+  ) => _files(() async {
+    final code = await _api.filesCode(project.value, worktree, path, hash);
+    if (code == null) return noFilesCode;
+    return (
+      tokens: codeTokensOf(code.tokens),
+      symbols: codeSymbolsOf(code.symbols),
+      lacks: codePartsOf(code.lacks),
+    );
+  });
+
+  @override
+  Future<List<CodePlace>> filesPlaces(
+    ProjectId project,
+    String worktree,
+    String path,
+    int line,
+    int start,
   ) => _files(
-    () async => codeTokensOf(
-      await _api.filesTokens(project.value, worktree, path, hash),
-    ),
+    () async => [
+      for (final place in await _api.filesPlaces(
+        project.value,
+        worktree,
+        path,
+        line,
+        start,
+      ))
+        codePlaceOf(place),
+    ],
   );
 
   @override

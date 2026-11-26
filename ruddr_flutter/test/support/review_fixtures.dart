@@ -562,7 +562,8 @@ abstract final class ReviewPage {
   /// [lines] after it; with [opens], Review in the chat's ⋮ opens it,
   /// listing its page then, else the server refuses it. Its language
   /// knows the picker's [definitions], and says [hovers], [ReviewPage.hovers]
-  /// unless given, and where names are used or implemented, [uses].
+  /// unless given, where names are used or implemented, [uses], and the
+  /// places of its symbols, [places].
   static FakeBackend backend({
     AgentPage? row,
     AgentPageView? view,
@@ -574,6 +575,7 @@ abstract final class ReviewPage {
     Map<ReviewPosition, List<ReviewDefinition>>? definitions,
     Map<(PageId, String, CodeSide), List<String>> files = const {},
     Map<(CodeUses, ReviewPosition), List<CodeUse>> uses = const {},
+    Map<ReviewPosition, List<CodePlace>> places = const {},
   }) => FakeBackend(
     chats: DecisionsPage.chats,
     projects: Projects.all,
@@ -591,6 +593,7 @@ abstract final class ReviewPage {
     reviewDefinitions: definitions ?? ReviewPage.definitions,
     reviewHovers: hovers ?? ReviewPage.hovers,
     reviewUses: uses,
+    reviewPlaces: places,
   );
 }
 

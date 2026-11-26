@@ -74,9 +74,12 @@ class FakeBackend implements Backend {
     Map<ReviewPosition, List<ReviewDefinition>> reviewDefinitions = const {},
     Map<ReviewPosition, String> reviewHovers = const {},
     Map<(CodeUses, ReviewPosition), List<CodeUse>> reviewUses = const {},
+    Map<ReviewPosition, List<CodePlace>> reviewPlaces = const {},
     Map<ProjectId, List<FilesWorktree>> worktrees = const {},
     List<FilesFile> files = const [],
     Map<(String, String), CodeTokens> filesTokens = const {},
+    Map<(String, String), List<CodeSymbol>> filesSymbols = const {},
+    Map<FilesPosition, List<CodePlace>> filesPlaces = const {},
     Map<FilesPosition, String> filesHovers = const {},
     Map<FilesPosition, List<ReviewDefinition>> filesDefinitions = const {},
     Map<(CodeUses, FilesPosition), List<CodeUse>> filesUses = const {},
@@ -125,12 +128,15 @@ class FakeBackend implements Backend {
        _reviewDefinitions = {...reviewDefinitions},
        _reviewHovers = {...reviewHovers},
        _reviewUses = {...reviewUses},
+       _reviewPlaces = {...reviewPlaces},
        _worktrees = {
          for (final MapEntry(:key, :value) in worktrees.entries)
            key: List.unmodifiable(value),
        },
        _files = {for (final file in files) (file.worktree, file.path): file},
        _filesTokens = {...filesTokens},
+       _filesSymbols = {...filesSymbols},
+       _filesPlaces = {...filesPlaces},
        _filesHovers = {...filesHovers},
        _filesDefinitions = {...filesDefinitions},
        _filesUses = {...filesUses},
@@ -5343,6 +5349,33 @@ class FakeBackend implements Backend {
     return _reviewHovers[at];
   }
 
+  /// The places of each symbol of a review's code, by a position of it, as
+  /// its language's server marks them (S198); a position with none has
+  /// none.
+  final Map<ReviewPosition, List<CodePlace>> _reviewPlaces;
+
+  /// Each symbol's places asked for, in order, by its position.
+  final reviewPlacesAsked = <ReviewPosition>[];
+
+  /// The places of the symbol at [at] are [places] from now on, as a new
+  /// commit moves them.
+  void movePlaces(ReviewPosition at, List<CodePlace> places) =>
+      _reviewPlaces[at] = places;
+
+  @override
+  Future<List<CodePlace>> reviewPlaces(
+    PageId page,
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+  ) async {
+    final at = (page: page, path: path, side: side, line: line, start: start);
+    reviewPlacesAsked.add(at);
+    await reviewLanguageHeld[at];
+    return _reviewPlaces[at] ?? const [];
+  }
+
   // ---- Files (S132; A118).
 
   final Map<ProjectId, List<FilesWorktree>> _worktrees;
@@ -5351,6 +5384,15 @@ class FakeBackend implements Backend {
   /// and its reads take, and their tokens as Dart's server reads them.
   final Map<(String, String), FilesFile> _files;
   final Map<(String, String), CodeTokens> _filesTokens;
+
+  /// Each file's symbols, as a tree, by its worktree and path (S198).
+  final Map<(String, String), List<CodeSymbol>> _filesSymbols;
+
+  /// The places of each symbol of a file, by a position of it (S198).
+  final Map<FilesPosition, List<CodePlace>> _filesPlaces;
+
+  /// Each symbol's places Files asked for, in order, by its position.
+  final filesPlacesAsked = <FilesPosition>[];
 
   /// Each file that came or changed, by its worktree, which the trees
   /// watched hear.
@@ -5445,9 +5487,9 @@ class FakeBackend implements Backend {
     return _files[(worktree, path)] ?? (throw Refused('no file $path'));
   }
 
-  /// Its tokens, while [hash] is still its text's.
+  /// Its tokens and symbols, while [hash] is still its text's.
   @override
-  Future<CodeTokens> filesTokens(
+  Future<FilesCodeRead> filesCode(
     ProjectId project,
     String worktree,
     String path,
@@ -5455,8 +5497,25 @@ class FakeBackend implements Backend {
   ) async {
     filesTokensAsked.add((worktree, path));
     await filesTokensHeld[(worktree, path)];
-    if (_files[(worktree, path)]?.hash != hash) return const {};
-    return _filesTokens[(worktree, path)] ?? const {};
+    if (_files[(worktree, path)]?.hash != hash) return noFilesCode;
+    return (
+      tokens: _filesTokens[(worktree, path)] ?? const {},
+      symbols: _filesSymbols[(worktree, path)] ?? const [],
+      lacks: const <CodePart>{},
+    );
+  }
+
+  @override
+  Future<List<CodePlace>> filesPlaces(
+    ProjectId project,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) async {
+    final at = (worktree: worktree, path: path, line: line, start: start);
+    filesPlacesAsked.add(at);
+    return _filesPlaces[at] ?? const [];
   }
 
   @override

@@ -11,6 +11,7 @@ import 'package:positioned_sliver_list/positioned_sliver_list.dart';
 import 'package:ruddr_client/counts.dart';
 
 import '../shell.dart' show Shell;
+import '../model/code_brackets.dart';
 import '../model/code_grammar.dart';
 import '../model/highlight.dart';
 import '../model/page.dart';
@@ -31,8 +32,11 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/tip.dart';
 import '../widgets/zoom.dart';
+import 'code_cursor.dart';
 import 'code_layout.dart';
+import 'code_marks.dart';
 import 'code_peek.dart';
+import 'code_texts.dart';
 import 'code_wrap.dart';
 import 'decision_view.dart' show ChoiceMark;
 import 'message_text.dart';
@@ -1108,6 +1112,7 @@ class CodeLineCache {
           String text,
           List<CodeToken> tokens,
           List<WordRange> words,
+          List<CodeBracket> brackets,
           Palette palette,
           TextSpan span,
         })
@@ -1170,6 +1175,7 @@ class CodeLineCache {
     required Object look,
     required TextSpan Function() draw,
     List<WordRange> words = const [],
+    List<CodeBracket> brackets = const [],
   }) {
     final key = (row.id, look);
     final keptSpan = _spans[key];
@@ -1177,6 +1183,7 @@ class CodeLineCache {
         keptSpan.text == text &&
         identical(keptSpan.tokens, tokens) &&
         identical(keptSpan.words, words) &&
+        identical(keptSpan.brackets, brackets) &&
         identical(keptSpan.palette, palette)) {
       return keptSpan.span;
     }
@@ -1185,6 +1192,7 @@ class CodeLineCache {
       text: text,
       tokens: tokens,
       words: words,
+      brackets: brackets,
       palette: palette,
       span: span,
     ));
@@ -1387,10 +1395,44 @@ class ReviewCode extends StatefulWidget {
     this.onLine,
     this.wraps = true,
     this.pulse,
+    this.cursor,
+    this.focus,
+    this.places,
+    this.textOf,
+    this.symbolsOf,
+    this.onScope,
+    this.onCursor,
   });
 
   /// The rows, where they stand.
   final CodeLayout layout;
+
+  /// The cursor that reads the code (A152; round 4's *A cursor that
+  /// reads*): a click past the gutter puts it on a line, a drag or a
+  /// Shift+click selects, and the keys its pane gives it move it
+  /// ([CodeCursor.keyed]). It's drawn, with its line's edges, while the
+  /// code has [focus]; none for none.
+  final CodeCursor? cursor;
+  final FocusNode? focus;
+
+  /// The places of the symbol at the cursor, boxed, its writes darker;
+  /// none for none.
+  final CodePlaces? places;
+
+  /// A file's whole text at an end, once read ([CodeText]): its brackets,
+  /// each line's in its depth's colour, the guides of their blocks, and
+  /// the lines of the scopes kept over the code.
+  final CodeText? Function(ReviewFile file, CodeSide side)? textOf;
+
+  /// The symbols a file declares at an end, as a tree, whose scopes around
+  /// the code's top line stay over it, up to three, the innermost last
+  /// (round 4's *The outer scopes stay*); a click on one, [onScope], goes
+  /// to it.
+  final List<CodeSymbol> Function(ReviewFile file, CodeSide side)? symbolsOf;
+  final ValueChanged<CodeWhere>? onScope;
+
+  /// A click put the cursor in the code.
+  final VoidCallback? onCursor;
 
   /// Whether its long lines wrap at its width; else each line is one row,
   /// and the code scrolls sideways (review-speed/p4 n3).
@@ -1510,12 +1552,22 @@ class _ReviewCodeState extends State<ReviewCode> {
     widget.layout.addListener(_laid);
     widget.layout.moved.addListener(_moving);
     widget.popups.addListener(_popped);
+    widget.cursor?.addListener(_cursorMoved);
+    widget.focus?.addListener(_focusMoved);
     HardwareKeyboard.instance.addHandler(_keyed);
   }
 
   @override
   void didUpdateWidget(ReviewCode oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.cursor != widget.cursor) {
+      oldWidget.cursor?.removeListener(_cursorMoved);
+      widget.cursor?.addListener(_cursorMoved);
+    }
+    if (oldWidget.focus != widget.focus) {
+      oldWidget.focus?.removeListener(_focusMoved);
+      widget.focus?.addListener(_focusMoved);
+    }
     if (oldWidget.scroll != widget.scroll) {
       oldWidget.scroll.removeListener(_scrolled);
       widget.scroll.addListener(_scrolled);
@@ -1551,10 +1603,98 @@ class _ReviewCodeState extends State<ReviewCode> {
     widget.layout.removeListener(_laid);
     widget.layout.moved.removeListener(_moving);
     widget.popups.removeListener(_popped);
+    widget.cursor?.removeListener(_cursorMoved);
+    widget.focus?.removeListener(_focusMoved);
     HardwareKeyboard.instance.removeHandler(_keyed);
     _sideways.dispose();
     _list.dispose();
     super.dispose();
+  }
+
+  /// The cursor moved: the lines it leaves and those it comes to draw it
+  /// again, and the code scrolls to keep it in sight, under the scopes
+  /// kept over it.
+  void _cursorMoved() {
+    if (!mounted) return;
+    setState(() {});
+    if (widget.cursor?.takeKeyMoved() ?? false) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
+    }
+  }
+
+  /// The code took the focus, or lost it: the cursor shows only while it
+  /// has it.
+  void _focusMoved() {
+    if (mounted) setState(() {});
+  }
+
+  /// Scrolls the cursor's line into sight, under the kept scopes and over
+  /// the code's foot, and, its lines unwrapped, the cursor across into
+  /// sight past the gutter, as little as each takes.
+  void _reveal() {
+    final at = widget.cursor?.at;
+    final scroll = widget.scroll;
+    if (!mounted || at == null || !scroll.hasClients) return;
+    final layout = widget.layout;
+    final index = layout.indexOf(at.row);
+    if (index == null) return;
+    final row = layout.rows[index];
+    if (row is CodeLine) _revealAcross(row, at);
+    // The row of its line the caret stands on, as it wraps, not its line
+    // whole, which can stand taller than the code.
+    final within = row is CodeLine ? layout.rowsAt(row).rowOf(at.offset) : 0;
+    final top = layout.offsetOf(index) + within * codeLineHeight;
+    final bottom = row is CodeLine
+        ? top + codeLineHeight
+        : top + layout.heightAt(index);
+    final position = scroll.position;
+    final over = position.pixels + _keptHeight;
+    final under = position.pixels + position.viewportDimension - codeFoot;
+    final double to;
+    if (top < over) {
+      to = top - _keptHeight;
+    } else if (bottom > under) {
+      to = bottom - position.viewportDimension + codeFoot;
+    } else {
+      return;
+    }
+    scroll.jumpTo(to.clamp(position.minScrollExtent, position.maxScrollExtent));
+  }
+
+  /// Scrolls [at], the cursor on [row]'s line, across into sight while the
+  /// lines don't wrap: between the gutter, which stands over the text, and
+  /// the code's end, a column of room kept past it.
+  void _revealAcross(CodeLine row, CodeCaret at) {
+    if (widget.wraps || !_sideways.hasClients) return;
+    final text = row.line.text;
+    final painter = _painterOf(text);
+    final double x;
+    try {
+      x =
+          painter
+              .getOffsetForCaret(
+                TextPosition(offset: math.min(at.offset, text.length)),
+                Rect.zero,
+              )
+              .dx *
+          codeScale;
+    } finally {
+      painter.dispose();
+    }
+    final position = _sideways.position;
+    final room = widget.layout.wrap.advance * codeScale;
+    final shown = position.viewportDimension - _gutterEnd - room;
+    final double to;
+    if (x < position.pixels) {
+      to = x - room;
+    } else if (x > position.pixels + shown) {
+      to = x - shown;
+    } else {
+      return;
+    }
+    _sideways.jumpTo(
+      to.clamp(position.minScrollExtent, position.maxScrollExtent),
+    );
   }
 
   /// The rows that move moved: the list's estimates of those it hasn't
@@ -1681,6 +1821,10 @@ class _ReviewCodeState extends State<ReviewCode> {
   double get _across =>
       !widget.wraps && _sideways.hasClients ? _sideways.offset : 0;
 
+  /// How tall the scopes kept over the code stand, as last drawn; none
+  /// while none is kept.
+  double _keptHeight = 0;
+
   /// [text], a row of a line, laid out as it's drawn, to tell where a point
   /// of it is.
   TextPainter _painterOf(String text) => TextPainter(
@@ -1727,6 +1871,35 @@ class _ReviewCodeState extends State<ReviewCode> {
     }
   }
 
+  /// Where the caret goes for a click at [at] on [row]'s line: before the
+  /// character nearest it, on the row of the line it's down, as it wraps;
+  /// none for a row gone.
+  int? _caretAt(CodeLine row, Offset at) {
+    final layout = widget.layout;
+    final index = layout.indexOf(row.id);
+    if (index == null) return null;
+    final rows = layout.rowsAt(row);
+    final within =
+        ((at.dy + _scrolledDown - layout.offsetOf(index)) / codeLineHeight)
+            .floor()
+            .clamp(0, rows.count - 1);
+    final text = row.line.text;
+    final (from, to) = rows.rangeOf(within, text);
+    final along =
+        (at.dx - _gutterEnd + _across) / codeScale -
+        (within > 0 ? rows.hang : 0);
+    if (along <= 0) return from;
+    final painter = _painterOf(text.substring(from, to));
+    try {
+      final position = painter.getPositionForOffset(
+        Offset(along, codeLinePixels / 2),
+      );
+      return from + position.offset.clamp(0, to - from);
+    } finally {
+      painter.dispose();
+    }
+  }
+
   /// Where [name] of the line at row [index] stands in the code, as it's
   /// scrolled, on the row of its line it starts on.
   Rect _rectOf(int index, CodeToken name) {
@@ -1758,7 +1931,9 @@ class _ReviewCodeState extends State<ReviewCode> {
 
   void _hovered(PointerHoverEvent event) {
     _pointer = event.localPosition;
-    final at = _rowAt(event.localPosition.dy);
+    final at = _underKept(event.localPosition)
+        ? null
+        : _rowAt(event.localPosition.dy);
     final row = at == null ? null : widget.layout.rows[at];
     final name = row is CodeLine ? _nameAt(row, event.localPosition) : null;
     _restOn(row is CodeLine && name != null ? (row, name) : null);
@@ -1823,24 +1998,67 @@ class _ReviewCodeState extends State<ReviewCode> {
   /// and no line's.
   var _dragged = false;
 
+  /// Whether a press past the gutter put the cursor down, a drag from it
+  /// selecting as it goes.
+  var _selecting = false;
+
+  /// Whether [at] stands on the scopes kept over the code, which no line
+  /// under them hears.
+  bool _underKept(Offset at) =>
+      _keptHeight > 0 && at.dy < codeTop + _keptHeight;
+
+  /// The line of the code at [at], one the cursor stands on; none off them.
+  CodeLine? _readableAt(Offset at) {
+    if (_underKept(at)) return null;
+    final index = _rowAt(at.dy);
+    final row = index == null ? null : widget.layout.rows[index];
+    return row is CodeLine && CodeCursor.readable(row) ? row : null;
+  }
+
   void _down(PointerDownEvent event) {
     _dragged = false;
+    _selecting = false;
     _downAt = event.localPosition;
     if (event.buttons != kPrimaryButton) return;
     final x = event.localPosition.dx;
-    if (x < _boxEnd || x >= _gutterEnd) return;
+    // Past the gutter, a press puts the cursor down, Shift running its
+    // selection on from where it stood.
+    if (x >= _gutterEnd) {
+      final cursor = widget.cursor;
+      final row = cursor == null ? null : _readableAt(event.localPosition);
+      if (cursor == null || row == null) return;
+      if (_caretAt(row, event.localPosition) case final offset?) {
+        cursor.put((
+          row: row.id,
+          offset: offset,
+        ), extend: HardwareKeyboard.instance.isShiftPressed);
+        _selecting = true;
+        widget.onCursor?.call();
+      }
+      return;
+    }
+    if (x < _boxEnd) return;
     final at = _rowAt(event.localPosition.dy);
     if (at == null || widget.layout.rows[at] is! CodeLine) return;
     setState(() => _from = _to = at);
   }
 
   void _move(PointerMoveEvent event) {
+    if (_selecting) {
+      final row = _readableAt(event.localPosition);
+      if (row == null) return;
+      if (_caretAt(row, event.localPosition) case final offset?) {
+        widget.cursor?.put((row: row.id, offset: offset), extend: true);
+      }
+      return;
+    }
     if (_from == null) return;
     final at = _rowAt(event.localPosition.dy);
     if (at != null && at != _to) setState(() => _to = at);
   }
 
   void _up(PointerUpEvent event) {
+    _selecting = false;
     final from = _from, to = _to;
     if (from == null || to == null) return;
     setState(() => _from = _to = null);
@@ -1848,7 +2066,10 @@ class _ReviewCodeState extends State<ReviewCode> {
     if (_linesOf(from, to) case final lines?) widget.onNote(lines);
   }
 
-  void _cancel(PointerCancelEvent event) => setState(() => _from = _to = null);
+  void _cancel(PointerCancelEvent event) {
+    _selecting = false;
+    setState(() => _from = _to = null);
+  }
 
   /// A click on [row]'s line, past the gutter, or on it with no drag.
   void _tap(CodeLine row) {
@@ -1893,6 +2114,7 @@ class _ReviewCodeState extends State<ReviewCode> {
     final tokens = _tokensOf(row);
     final words = wordsChangedOn(row);
     final ground = wordsGroundOf(row.line, palette);
+    final brackets = _bracketsOn(row);
     if (links) {
       return codeSpan(
         text,
@@ -1902,6 +2124,7 @@ class _ReviewCodeState extends State<ReviewCode> {
         links: widget.popups.linksOf(row.id),
         words: words,
         wordsGround: ground,
+        brackets: brackets,
       );
     }
     return widget.layout.lines.spanOf(
@@ -1911,6 +2134,7 @@ class _ReviewCodeState extends State<ReviewCode> {
       palette,
       look: ReviewCode,
       words: words,
+      brackets: brackets,
       draw: () => codeSpan(
         text,
         tokens,
@@ -1918,13 +2142,158 @@ class _ReviewCodeState extends State<ReviewCode> {
         palette,
         words: words,
         wordsGround: ground,
+        brackets: brackets,
       ),
     );
+  }
+
+  /// [row]'s brackets, each by its depth, once its file's text at its end
+  /// is read; none before.
+  List<CodeBracket> _bracketsOn(CodeLine row) {
+    final side = sideOf(row.line);
+    final number = numberAt(row.line, side);
+    if (number == null) return const [];
+    return widget.textOf?.call(row.file, side)?.brackets.on(number) ?? const [];
+  }
+
+  /// Where the cursor stands as this build draws it: its row, its line's
+  /// end and number there, its file's text there, and the pair of
+  /// brackets around it and the block it's in, by their indexes in that
+  /// text's pairs; none while it isn't on a line shown.
+  ({
+    int index,
+    CodeLine row,
+    int offset,
+    CodeSide side,
+    int number,
+    CodeText? text,
+    int? pair,
+    int? block,
+  })?
+  _cursorIn() {
+    final at = widget.cursor?.at;
+    if (at == null) return null;
+    final index = widget.layout.indexOf(at.row);
+    if (index == null) return null;
+    final row = widget.layout.rows[index];
+    if (row is! CodeLine) return null;
+    final side = sideOf(row.line);
+    final number = numberAt(row.line, side);
+    if (number == null) return null;
+    final text = widget.textOf?.call(row.file, side);
+    return (
+      index: index,
+      row: row,
+      offset: at.offset,
+      side: side,
+      number: number,
+      text: text,
+      pair: text?.brackets.around(number, at.offset),
+      block: text?.brackets.blockAround(number, at.offset),
+    );
+  }
+
+  /// The cursor as this build reads it ([_cursorIn]).
+  ({
+    int index,
+    CodeLine row,
+    int offset,
+    CodeSide side,
+    int number,
+    CodeText? text,
+    int? pair,
+    int? block,
+  })?
+  _cursorNow;
+
+  /// What [row]'s line draws of the cursor, at [index]: the caret and its
+  /// line's edges while the code has the focus, what it selects, the places
+  /// of the symbol at it, the pair of brackets around it, and the guides of
+  /// the blocks it's in, the cursor's block's drawn full.
+  CodeLineMarks _marksOf(CodeLine row, int index, Palette palette) {
+    final cursor = widget.cursor;
+    if (cursor == null) return CodeLineMarks.none;
+    final focused = widget.focus?.hasFocus ?? false;
+    final now = _cursorNow;
+    final inks = palette.codeInks;
+    final side = sideOf(row.line);
+    final number = numberAt(row.line, side);
+    final mine = now != null && now.index == index;
+    // Whether [row] shows line [line] of [path] at [at], as a line of
+    // that end or one around the changes.
+    bool shows(String path, CodeSide at, int line) =>
+        pathAt(row.file, at) == path &&
+        numberAt(row.line, at) == line &&
+        (side == at || row.line.kind == ReviewLineKind.context);
+    final boxes = <CodeBox>[];
+    if (widget.places case final places?) {
+      for (final place in places.places) {
+        if (!shows(places.path, places.side, place.line)) continue;
+        boxes.add((
+          start: place.start,
+          end: place.length > 0
+              ? place.start + place.length
+              : row.line.text.length,
+          fill: place.write ? inks.placeWritten : inks.place,
+          edge: inks.placeEdge,
+        ));
+      }
+    }
+    if (now != null && now.text != null) {
+      final path = pathAt(now.row.file, now.side);
+      if (now.pair case final at?) {
+        final pair = now.text!.brackets.pairs[at];
+        final colour = inks.bracketAt(pair.depth);
+        for (final (line, offset) in [
+          (pair.openLine, pair.open),
+          (pair.closeLine, pair.close),
+        ]) {
+          if (!shows(path, now.side, line)) continue;
+          boxes.add((
+            start: offset,
+            end: offset + 1,
+            fill: colour.withValues(alpha: colour.a * .1),
+            edge: colour,
+          ));
+        }
+      }
+    }
+    final guides = <CodeGuideDrawn>[];
+    if (number != null) {
+      final text = widget.textOf?.call(row.file, side);
+      final block =
+          now != null &&
+              pathAt(now.row.file, now.side) == pathAt(row.file, side) &&
+              now.side == side
+          ? now.block
+          : null;
+      for (final guide in text?.brackets.guidesOn(number) ?? const []) {
+        final colour = inks.bracketAt(guide.depth);
+        guides.add((
+          column: guide.column,
+          colour: guide.pair == block
+              ? colour
+              : colour.withValues(alpha: colour.a * .28),
+        ));
+      }
+    }
+    final marks = CodeLineMarks(
+      caret: focused && mine ? now.offset : null,
+      selects: cursor.selectedOn(widget.layout, index, row.line.text),
+      boxes: boxes,
+      guides: guides,
+      cursorLine: focused && mine,
+    );
+    return marks.isEmpty ? CodeLineMarks.none : marks;
   }
 
   /// [row]'s line as the code draws it, its change's marks, the lens's
   /// fade, the ring and the lines a note takes on it, at real size.
   Widget _lineOf(CodeLine row, CodeLines? taken, Palette palette) {
+    final index = widget.layout.indexOf(row.id);
+    final marks = index == null
+        ? CodeLineMarks.none
+        : _marksOf(row, index, palette);
     final change = row.change;
     final marked = change != null && widget.marked.contains(change.id);
     final look = lookOf(
@@ -1949,6 +2318,8 @@ class _ReviewCodeState extends State<ReviewCode> {
         span: span,
         rows: widget.layout.rowsAt(row),
         sideways: widget.wraps ? null : _sideways,
+        marks: marks,
+        advance: widget.layout.wrap.advance,
         onMark: (marked) {
           if (change != null) widget.onMark(change, marked);
         },
@@ -1994,6 +2365,11 @@ class _ReviewCodeState extends State<ReviewCode> {
           widget.layout.rowsAt(row),
           widget.wraps,
           pulseOf(widget.pulse, row),
+          switch (widget.layout.indexOf(row.id)) {
+            final index? => _marksOf(row, index, palette),
+            null => null,
+          },
+          _bracketsOn(row),
         );
       case CodePeek() || CodeThread():
         return Object();
@@ -2064,6 +2440,7 @@ class _ReviewCodeState extends State<ReviewCode> {
     if (tip != null && layout.indexOf(tip.row) == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => popups.putTipAway());
     }
+    _cursorNow = _cursorIn();
     return Semantics(
       container: true,
       label: "The review's code",
@@ -2144,6 +2521,16 @@ class _ReviewCodeState extends State<ReviewCode> {
                   },
                 ),
               ),
+              // The scopes around the top line, kept over it as the code
+              // scrolls, and where the code reads from, as it moves.
+              ListenableBuilder(
+                listenable: Listenable.merge([
+                  widget.scroll,
+                  layout.moved,
+                  layout,
+                ]),
+                builder: (context, _) => _kept(palette),
+              ),
               // The name the tip is on, which it floats under (A102),
               // following it as the rows above it move.
               ListenableBuilder(
@@ -2181,6 +2568,182 @@ class _ReviewCodeState extends State<ReviewCode> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  /// The line at [y] down the code's pane, or the first under it; none
+  /// past them.
+  int? _lineUnder(double y) {
+    final rows = widget.layout.rows;
+    final at = _rowAt(y);
+    if (at == null) return null;
+    for (var index = at; index < rows.length; index++) {
+      if (CodeCursor.readable(rows[index])) return index;
+    }
+    return null;
+  }
+
+  /// The code's top line, the first under the scopes kept over it, and
+  /// those scopes (round 4's `.cv-stk`): the symbols around it opening on
+  /// a line above it, up to three, the innermost last, each of a line its
+  /// file's text holds; read again for as many as it keeps, which cover
+  /// the lines under them. No more of them than the code has scrolled
+  /// lines down, so that none covers a line it can't scroll out from under
+  /// them, as a change's first lines inside a function: at the code's top,
+  /// none.
+  ({int index, List<CodeSymbol> scopes, CodeText? text})? _topOf() {
+    var kept = 0;
+    final most = math.min(3, (_scrolledDown / codeLineHeight).floor());
+    ({int index, List<CodeSymbol> scopes, CodeText? text})? top;
+    for (var pass = 0; pass < 3; pass++) {
+      final index = _lineUnder(codeTop + kept * codeLineHeight);
+      if (index == null) return null;
+      final row = widget.layout.rows[index] as CodeLine;
+      final side = sideOf(row.line);
+      final number = numberAt(row.line, side)!;
+      final text = widget.textOf?.call(row.file, side);
+      final scopes = text == null || most == 0
+          ? const <CodeSymbol>[]
+          : [
+              for (final scope in scopesOver(
+                widget.symbolsOf?.call(row.file, side) ?? const [],
+                number,
+                most: most,
+              ))
+                if (scope.line <= text.lines.length) scope,
+            ];
+      top = (index: index, scopes: scopes, text: text);
+      if (scopes.length == kept) break;
+      kept = scopes.length;
+    }
+    return top;
+  }
+
+  /// The scopes kept over the code, each its line as the code draws it,
+  /// with its number, on the page's ground over a shadow; a click on one
+  /// goes to it ([ReviewCode.onScope]). And where the code reads from, told
+  /// to the cursor ([CodeCursor.where]): the cursor's line, else the top's.
+  Widget _kept(Palette palette) {
+    final top = _topOf();
+    final rows = widget.layout.rows;
+    final cursor = widget.cursor;
+    final now = _cursorIn();
+    final CodeWhere? where = switch ((now, top)) {
+      (final now?, _) => (
+        file: now.row.file,
+        side: now.side,
+        line: now.number,
+        offset: now.offset,
+      ),
+      (null, final top?) => switch (rows[top.index]) {
+        final CodeLine row => (
+          file: row.file,
+          side: sideOf(row.line),
+          line: numberAt(row.line, sideOf(row.line))!,
+          offset: null,
+        ),
+        _ => null,
+      },
+      _ => null,
+    };
+    if (cursor != null && cursor.where.value != where) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) cursor.where.value = where;
+      });
+    }
+    final scopes = top?.scopes ?? const <CodeSymbol>[];
+    _keptHeight = scopes.length * codeLineHeight;
+    final text = top?.text;
+    if (top == null || text == null || scopes.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final row = rows[top.index] as CodeLine;
+    final side = sideOf(row.line);
+    // From the code's very top, so that no line shows over them through
+    // the room above the first.
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: Semantics(
+        label: 'Scopes kept over the code',
+        container: true,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: palette.page,
+            boxShadow: [
+              BoxShadow(
+                color: palette.codeInks.keptShadow,
+                offset: const Offset(0, 6),
+                blurRadius: 8,
+                spreadRadius: -6,
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.only(top: codeTop),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final scope in scopes)
+                  _keptLine(row.file, side, scope, text, palette),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// [scope]'s first line, of [file] at [side], as a line of the code draws
+  /// it, kept over the code.
+  Widget _keptLine(
+    ReviewFile file,
+    CodeSide side,
+    CodeSymbol scope,
+    CodeText text,
+    Palette palette,
+  ) {
+    final words = text.lines[scope.line - 1];
+    final line = CodeLine(
+      file,
+      null,
+      ReviewLine(
+        kind: ReviewLineKind.context,
+        oldLine: side == CodeSide.base ? scope.line : null,
+        newLine: side == CodeSide.head ? scope.line : null,
+        text: words,
+      ),
+      first: false,
+    );
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: CodeRealSize(
+        child: ReviewLineRow(
+          row: line,
+          marked: false,
+          light: ReviewCode.lit,
+          faded: false,
+          front: false,
+          ringed: false,
+          taken: false,
+          span: codeSpan(
+            words.isEmpty ? ' ' : words,
+            text.tokens[scope.line] ?? const [],
+            codeLineStyle(palette),
+            palette,
+            brackets: text.brackets.on(scope.line),
+          ),
+          onMark: (_) {},
+          onTap: () => widget.onScope?.call((
+            file: file,
+            side: side,
+            line: scope.nameLine,
+            offset: scope.nameStart,
+          )),
         ),
       ),
     );
@@ -2333,7 +2896,7 @@ class ReviewHeadRow extends StatelessWidget {
             ].join(' · '),
             style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
           ),
-          if (symbol case final symbol?) Flexible(child: CodeSymbol(symbol)),
+          if (symbol case final symbol?) Flexible(child: SymbolName(symbol)),
         ],
       ),
     );
@@ -2342,8 +2905,8 @@ class ReviewHeadRow extends StatelessWidget {
 
 /// A change's enclosing symbol (page 4's `.fold b.mono`), as
 /// `lockUserClock`: in the code's type, its weight, the second ink.
-class CodeSymbol extends StatelessWidget {
-  const CodeSymbol(this.symbol, {super.key});
+class SymbolName extends StatelessWidget {
+  const SymbolName(this.symbol, {super.key});
 
   final String symbol;
 
@@ -2465,7 +3028,7 @@ class ReviewFoldRow extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (symbol != null) Flexible(child: CodeSymbol(symbol)),
+                if (symbol != null) Flexible(child: SymbolName(symbol)),
               ],
             ),
           ),
@@ -2689,6 +3252,8 @@ class ReviewLineRow extends StatelessWidget {
     this.ends = const [],
     this.rows = const CodeRows([], width: 0),
     this.sideways,
+    this.marks = CodeLineMarks.none,
+    this.advance = 0,
   });
 
   final CodeLine row;
@@ -2722,6 +3287,11 @@ class ReviewLineRow extends StatelessWidget {
   final CodeRows rows;
   final ScrollController? sideways;
 
+  /// What it draws of the cursor (A152), and how wide a column of its type
+  /// stands, where its guides stand by.
+  final CodeLineMarks marks;
+  final double advance;
+
   /// How much of its light a reviewed change's changed lines keep in their
   /// text, accepted or with their diff shown again (round 4's `.cl.acc` and
   /// `.cl.rv`), and how much of its ground a shown diff keeps (`.cl.rv`).
@@ -2740,11 +3310,31 @@ class ReviewLineRow extends StatelessWidget {
     final palette = Palette.of(context);
     final line = row.line;
     final edge = ringed || taken;
+    // Each row of its text with what it draws of the cursor.
+    Widget withMarks(Widget text, {required int row, required bool last}) {
+      final (from, to) = rows.rangeOf(row, line.text);
+      return CodeMarks(
+        marks: marks,
+        caret: palette.ink,
+        selection: palette.codeInks.selection,
+        advance: advance,
+        rowHeight: codeLinePixels,
+        from: from,
+        to: last ? null : to,
+        last: last,
+        inset: row == 0 ? 0 : rows.hang,
+        child: text,
+      );
+    }
+
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: LinePaint(
-        ground: lineGroundOf(line, palette, taken: taken),
+        ground:
+            lineGroundOf(line, palette, taken: taken) ??
+            (marks.cursorLine ? palette.codeInks.cursorLine : null),
+        cursorEdge: marks.cursorLine ? palette.codeInks.cursorEdge : null,
         fadesGround: !taken,
         band: bandOf(line, palette, taken: taken),
         accepted: accepted,
@@ -2754,7 +3344,7 @@ class ReviewLineRow extends StatelessWidget {
             fontFamily: Fonts.code,
             fontSize: 11.5,
             fontFeatures: const [FontFeature.tabularFigures()],
-            color: edge ? palette.ink : palette.ink3,
+            color: edge || marks.cursorLine ? palette.ink : palette.ink3,
           ),
         ),
         sign: TextSpan(
@@ -2789,32 +3379,40 @@ class ReviewLineRow extends StatelessWidget {
             CodeAcross(
               controller: sideways,
               factor: 1 / codeScale,
-              child: Text.rich(
-                withEnds(span, ends),
-                maxLines: 1,
-                softWrap: false,
+              child: withMarks(
+                Text.rich(withEnds(span, ends), maxLines: 1, softWrap: false),
+                row: 0,
+                last: true,
               ),
             )
           else if (rows.count == 1)
-            Text.rich(
-              withEnds(span, ends),
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.clip,
-            )
-          else
-            for (var at = 0; at < rows.count; at++)
+            withMarks(
               Text.rich(
-                switch (codeSliceOf(span, rows.rangeOf(at, row.line.text))) {
-                  final slice when at == rows.count - 1 => withEnds(
-                    slice,
-                    ends,
-                  ),
-                  final slice => slice,
-                },
+                withEnds(span, ends),
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.clip,
+              ),
+              row: 0,
+              last: true,
+            )
+          else
+            for (var at = 0; at < rows.count; at++)
+              withMarks(
+                Text.rich(
+                  switch (codeSliceOf(span, rows.rangeOf(at, row.line.text))) {
+                    final slice when at == rows.count - 1 => withEnds(
+                      slice,
+                      ends,
+                    ),
+                    final slice => slice,
+                  },
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.clip,
+                ),
+                row: at,
+                last: at == rows.count - 1,
               ),
           if (row.first) _MarkBox(marked: marked, fill: check, onMark: onMark),
         ],
@@ -2977,6 +3575,7 @@ class LinePaint extends MultiChildRenderObjectWidget {
     this.lead = 0,
     this.gutter = CodeGutter.desktop,
     this.bar,
+    this.cursorEdge,
   });
 
   final Color? ground;
@@ -3015,6 +3614,10 @@ class LinePaint extends MultiChildRenderObjectWidget {
   /// yours have it; none for none.
   final Color? bar;
 
+  /// The edges over and under it while the cursor stands on it (A152;
+  /// round 4's `.cl.cur`); none for none.
+  final Color? cursorEdge;
+
   @override
   RenderCodeLine createRenderObject(BuildContext context) => RenderCodeLine(
     ground: ground,
@@ -3034,6 +3637,7 @@ class LinePaint extends MultiChildRenderObjectWidget {
     lead: lead,
     gutter: gutter,
     bar: bar,
+    cursorEdge: cursorEdge,
   );
 
   @override
@@ -3044,6 +3648,7 @@ class LinePaint extends MultiChildRenderObjectWidget {
         ..lead = lead
         ..gutter = gutter
         ..bar = bar
+        ..cursorEdge = cursorEdge
         ..ground = ground
         ..number = number
         ..sign = sign
@@ -3142,6 +3747,7 @@ class RenderCodeLine extends RenderBox
     this._lead = 0,
     this._gutter = CodeGutter.desktop,
     this._bar,
+    this._cursorEdge,
   }) : _style = style,
        _number = TextPainter(
          text: TextSpan(style: style, children: [number]),
@@ -3344,6 +3950,13 @@ class RenderCodeLine extends RenderBox
     markNeedsPaint();
   }
 
+  Color? _cursorEdge;
+  set cursorEdge(Color? value) {
+    if (value == _cursorEdge) return;
+    _cursorEdge = value;
+    markNeedsPaint();
+  }
+
   /// Where a desktop line's text starts across it, and the room after it.
   static const textStart = _boxColumn + _numberColumn + _signColumn;
   static const textEnd = 12.0;
@@ -3445,6 +4058,16 @@ class RenderCodeLine extends RenderBox
     final accepted = _accepted.value;
     if (_groundAt(light, accepted) case final ground?) {
       context.canvas.drawRect(offset & size, Paint()..color = ground);
+    }
+    // The cursor's line, edged over and under (`.cl.cur`).
+    if (_cursorEdge case final edge?) {
+      final paint = Paint()..color = edge;
+      context.canvas
+        ..drawRect(Rect.fromLTWH(offset.dx, offset.dy, size.width, 1), paint)
+        ..drawRect(
+          Rect.fromLTWH(offset.dx, offset.dy + size.height - 1, size.width, 1),
+          paint,
+        );
     }
     _paintGutter(context, offset);
     // Its sign, fading out as it shows accepted.
@@ -4666,11 +5289,17 @@ class ReviewPhoneCode extends StatefulWidget {
     this.wraps = true,
     this.across,
     this.pulse,
+    this.textOf,
   });
 
   /// The change the code went to last, whose lines flash, as the
   /// desktop's ([ReviewCode.pulse]).
   final CodePulse? pulse;
+
+  /// A file's whole text at an end, once read, as the desktop's
+  /// ([ReviewCode.textOf]): its brackets, each line's in its depth's
+  /// colour (A152).
+  final CodeText? Function(ReviewFile file, CodeSide side)? textOf;
 
   /// Its rows, where each stands and how tall, and its lines' tokens and
   /// spans, kept with them, as the desktop's are.
@@ -4833,6 +5462,13 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
     final lines = widget.layout.lines;
     final tokens = lines.tokensOf(widget.language, row);
     final words = wordsChangedOn(row);
+    final side = sideOf(line);
+    final brackets = switch (numberAt(line, side)) {
+      final number? =>
+        widget.textOf?.call(row.file, side)?.brackets.on(number) ??
+            const <CodeBracket>[],
+      null => const <CodeBracket>[],
+    };
     return lines.spanOf(
       row,
       line.text,
@@ -4840,6 +5476,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
       palette,
       look: ReviewPhoneCode,
       words: words,
+      brackets: brackets,
       draw: () => codeSpan(
         text.isEmpty ? ' ' : line.text,
         tokens,
@@ -4848,6 +5485,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
         from: text.isEmpty ? 0 : spaces,
         words: words,
         wordsGround: wordsGroundOf(line, palette),
+        brackets: brackets,
       ),
     );
   }

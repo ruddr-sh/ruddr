@@ -1,0 +1,226 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/highlight.dart';
+import 'package:ruddr_flutter/src/model/review.dart' show CodeSymbol;
+import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart';
+
+import '../support/code_cursor.dart';
+import '../support/files_fixtures.dart';
+import '../support/images.dart' show fakeClipboard;
+import '../support/nested_code.dart';
+import '../support/pages.dart' show letPageSettle;
+import '../support/reviews.dart' show colourOf;
+import '../support/work_fixtures.dart';
+import 'files_test.dart' show showHerdrFiles;
+
+// Files' code at an editor's ease, as the review's (A152; review.md,
+// *Round 4*): the path bar over it, with the symbols around the cursor; the
+// scopes kept over its top; a cursor that reads; the places of its symbol
+// boxed; and its brackets in their depths' colours.
+
+/// herdr's Files on [backend], the nested picker open.
+Future<void> showNestedFile(WidgetTester tester, FakeBackend backend) async {
+  await showHerdrFiles(tester, backend);
+  await openFileInFiles(tester, NestedCode.path);
+}
+
+/// Code's inks in the theme the window draws in.
+CodeInks inksOf(WidgetTester tester) =>
+    Palette.of(tester.element(filesCode)).codeInks;
+
+void main() {
+  group("Given herdr's Files with the nested picker open,", () {
+    testWidgets(
+      "when a click puts the cursor in note's body, "
+      'then the path bar reads its folders, its file, then Picker, pick, keep and note.',
+      (tester) async {
+        await showNestedFile(tester, NestedCode.filesBackend());
+
+        await clickWord(tester, filesCode, NestedCode.noteLine(6), 'noted');
+
+        expect(pathBarIn(tester), [
+          'lib',
+          'src',
+          'nested',
+          'picker.dart',
+          'Picker',
+          'pick',
+          'keep',
+          'note',
+        ]);
+      },
+    );
+
+    testWidgets("when the file's segment picks keeper.dart, "
+        "then the path bar reads keeper.dart's path.", (tester) async {
+      await showNestedFile(tester, NestedCode.filesBackend());
+
+      await tester.tap(pathSegment('picker.dart'));
+      await letPageSettle(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MenuPanel),
+          matching: find.text('keeper.dart'),
+        ),
+      );
+      await letPageSettle(tester);
+
+      expect(pathBarIn(tester), ['lib', 'src', 'nested', 'keeper.dart']);
+    });
+
+    testWidgets(
+      "when the code scrolls into note's body, "
+      'then pick, keep and note are kept over it, the class past the three left out.',
+      (tester) async {
+        await showNestedFile(tester, NestedCode.filesBackend());
+
+        await scrollNotches(tester, tester.getCenter(filesCode), 15);
+
+        expect(keptIn(tester), [
+          NestedCode.line(2),
+          NestedCode.line(4),
+          NestedCode.line(5),
+        ]);
+      },
+    );
+
+    testWidgets("when a click puts the cursor on model, line 3's parameter, "
+        'then its two places are boxed, its declaration on line 2 darker.', (
+      tester,
+    ) async {
+      await showNestedFile(
+        tester,
+        NestedCode.filesBackend(
+          places: {NestedCode.modelInFiles: NestedCode.modelPlaces},
+        ),
+      );
+      final inks = inksOf(tester);
+
+      await clickWord(tester, filesCode, NestedCode.line(3), 'model');
+
+      expect(placesIn(tester, filesCode), [
+        (place: '2:model', fill: painted(inks.placeWritten)),
+        (place: '3:model', fill: painted(inks.place)),
+      ]);
+    });
+
+    testWidgets('when its text is read, '
+        "then its brackets take their depths' colours.", (tester) async {
+      await showNestedFile(tester, NestedCode.filesBackend());
+      final inks = inksOf(tester);
+
+      expect(
+        [
+          colourOf(tester, filesLineText(NestedCode.line(1)), '{'),
+          colourOf(tester, filesLineText(NestedCode.line(2)), '('),
+          colourOf(tester, filesLineText(NestedCode.line(4)), '{'),
+        ],
+        [inks.bracketAt(0), inks.bracketAt(1), inks.bracketAt(2)],
+      );
+    });
+
+    testWidgets(
+      'when Shift and the down arrow select on from line 3\'s first word and Ctrl C copies it, '
+      'then the clipboard holds the selection, a line break between its lines.',
+      (tester) async {
+        final clipboard = fakeClipboard(tester);
+        await showNestedFile(tester, NestedCode.filesBackend());
+        await clickWord(tester, filesCode, NestedCode.line(3), 'picked');
+        await pressKeys(tester, [LogicalKeyboardKey.home]);
+
+        await pressKeys(tester, [
+          LogicalKeyboardKey.arrowDown,
+        ], held: LogicalKeyboardKey.shiftLeft);
+        await pressKeys(tester, [
+          LogicalKeyboardKey.keyC,
+        ], held: LogicalKeyboardKey.controlLeft);
+
+        expect(clipboard.text, 'final picked = model;\n    ');
+      },
+    );
+  });
+
+  testWidgets(
+    "Given herdr's Files with a Rust file open, of no grammar, its function declared by its language's server, "
+    'when the code scrolls into its body, '
+    'then its declaration is kept over it.',
+    (tester) async {
+      const path = 'src/work.rs';
+      const declaration = 'fn work() {';
+      final text =
+          '$declaration\n${List.filled(60, '    work();\n').join()}}\n';
+      final backend = CodeFiles.backend(
+        chats: CodeWork.chats,
+        worktrees: CodeFiles.worktrees,
+        files: [...CodeFiles.files, CodeFiles.inLanguage('rust', path, text)],
+        symbols: const {
+          (CodeFiles.herdr, path): [
+            CodeSymbol(
+              name: 'work',
+              kind: 12,
+              line: 1,
+              endLine: 62,
+              end: 1,
+              nameLine: 1,
+              nameStart: 3,
+              nameLength: 4,
+            ),
+          ],
+        },
+      );
+      await showHerdrFiles(tester, backend);
+      await openFileInFiles(tester, path);
+
+      await scrollNotches(tester, tester.getCenter(filesCode), 15);
+
+      expect(keptIn(tester), [declaration]);
+    },
+  );
+
+  testWidgets(
+    "Given herdr's Files with a Rust file open, of no grammar, its language's server still reading it, "
+    "when the cursor stands on its function's name and the server's tokens come, "
+    'then the name and its use are boxed, its declaration darker.',
+    (tester) async {
+      const path = 'src/work.rs';
+      const declaration = 'fn work() {';
+      final reading = Completer<void>();
+      final backend = CodeFiles.backend(
+        chats: CodeWork.chats,
+        worktrees: CodeFiles.worktrees,
+        files: [
+          ...CodeFiles.files,
+          CodeFiles.inLanguage('rust', path, '$declaration\n    work();\n}\n'),
+        ],
+        tokens: const {
+          (CodeFiles.herdr, path): {
+            1: [CodeToken(3, 4, CodeKind.method)],
+            2: [CodeToken(4, 4, CodeKind.method)],
+          },
+        },
+        places: const {
+          (worktree: CodeFiles.herdr, path: path, line: 1, start: 3): [
+            (line: 1, start: 3, length: 4, write: true),
+            (line: 2, start: 4, length: 4, write: false),
+          ],
+        },
+      )..filesTokensHeld[(CodeFiles.herdr, path)] = reading.future;
+      await showHerdrFiles(tester, backend);
+      await openFileInFiles(tester, path);
+      final inks = inksOf(tester);
+
+      await clickWord(tester, filesCode, declaration, 'work');
+      reading.complete();
+      await letPageSettle(tester);
+
+      expect(placesIn(tester, filesCode), [
+        (place: '1:work', fill: painted(inks.placeWritten)),
+        (place: '2:work', fill: painted(inks.place)),
+      ]);
+    },
+  );
+}

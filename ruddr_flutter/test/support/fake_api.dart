@@ -1514,7 +1514,7 @@ class FakeApi implements ServerApi {
 
   /// Where each position's name is defined, by its review, path, side, line
   /// and start; none for one it hasn't.
-  final reviewPlaces =
+  final reviewDefinitionPlaces =
       <(int, String, wire.ReviewSide, int, int), List<wire.ReviewPlace>>{};
 
   /// What each position's language says, by the same; nothing for one it
@@ -1530,7 +1530,8 @@ class FakeApi implements ServerApi {
     int start,
   ) async {
     calls.add(['reviewDefinition', pageId, path, side, line, start]);
-    return reviewPlaces[(pageId, path, side, line, start)] ?? const [];
+    return reviewDefinitionPlaces[(pageId, path, side, line, start)] ??
+        const [];
   }
 
   /// Where each name of a review's code is used or implemented, by its
@@ -1575,6 +1576,26 @@ class FakeApi implements ServerApi {
   ) async {
     calls.add(['reviewHover', pageId, path, side, line, start]);
     return reviewHovers[(pageId, path, side, line, start)];
+  }
+
+  /// Each symbol's places, by its review, file, end and position.
+  final reviewSymbolPlaces =
+      <
+        (int, String, wire.ReviewSide, int, int),
+        List<wire.ReviewSymbolPlace>
+      >{};
+
+  @override
+  Future<List<wire.ReviewSymbolPlace>> reviewPlaces(
+    int pageId,
+    String path,
+    wire.ReviewSide side,
+    int line,
+    int start, {
+    String? ahead,
+  }) async {
+    calls.add(['reviewPlaces', pageId, path, side, line, start, ahead]);
+    return reviewSymbolPlaces[(pageId, path, side, line, start)] ?? const [];
   }
 
   /// Each review's folded files' changes with their lines, by the review
@@ -1715,11 +1736,12 @@ class FakeApi implements ServerApi {
   final filesFiles = <(int, String, String), wire.FilesFile>{};
   final filesTreeStreams =
       <(int, String), List<StreamController<wire.FilesTreeEvent>>>{};
-  final filesTokensOf =
-      <(int, String, String, String), List<wire.ReviewToken>>{};
+  final filesCodeOf = <(int, String, String, String), wire.FilesCode>{};
   final filesHovers = <(int, String, String, int, int), String>{};
-  final filesPlaces =
+  final filesDefinitions =
       <(int, String, String, int, int), List<wire.ReviewPlace>>{};
+  final filesSymbolPlaces =
+      <(int, String, String, int, int), List<wire.ReviewSymbolPlace>>{};
   final filesNames = <(int, String, String), wire.FilesNames>{};
   final filesMatches = <(int, String, String), wire.FilesMatches>{};
   final filesNoteStreams =
@@ -1766,14 +1788,27 @@ class FakeApi implements ServerApi {
   }
 
   @override
-  Future<List<wire.ReviewToken>> filesTokens(
+  Future<wire.FilesCode?> filesCode(
     int projectId,
     String worktree,
     String path,
     String hash,
   ) async {
-    calls.add(['filesTokens', projectId, worktree, path, hash]);
-    return filesTokensOf[(projectId, worktree, path, hash)] ?? const [];
+    calls.add(['filesCode', projectId, worktree, path, hash]);
+    return filesCodeOf[(projectId, worktree, path, hash)];
+  }
+
+  @override
+  Future<List<wire.ReviewSymbolPlace>> filesPlaces(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) async {
+    calls.add(['filesPlaces', projectId, worktree, path, line, start]);
+    return filesSymbolPlaces[(projectId, worktree, path, line, start)] ??
+        const [];
   }
 
   @override
@@ -1797,7 +1832,8 @@ class FakeApi implements ServerApi {
     int start,
   ) async {
     calls.add(['filesDefinition', projectId, worktree, path, line, start]);
-    return filesPlaces[(projectId, worktree, path, line, start)] ?? const [];
+    return filesDefinitions[(projectId, worktree, path, line, start)] ??
+        const [];
   }
 
   /// Where each name of a worktree's files is used or implemented, by its

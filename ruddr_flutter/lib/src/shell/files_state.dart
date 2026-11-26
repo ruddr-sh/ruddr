@@ -8,7 +8,8 @@ import '../model/chat_thread.dart';
 import '../model/code_grammar.dart';
 import '../model/files.dart';
 import '../model/project.dart';
-import '../model/review.dart' show CodeTokens;
+import '../model/review.dart'
+    show CodePart, CodeSymbol, CodeTokens, FilesCodeRead;
 import 'find_field.dart';
 
 // Code's Files in the window (A118; A129; review.md, *Round 3*, Files;
@@ -242,21 +243,41 @@ class FilesShown {
     this.file, {
     this.colours = const {},
     this.tokens = const {},
+    this.symbols = const [],
+    this.lacks = const {},
     this.coloured = true,
   });
 
   final FilesFile file;
   final CodeTokens colours;
   final CodeTokens tokens;
+
+  /// The symbols it declares, as a tree, and the parts its language's
+  /// server lacks (S198; A152).
+  final List<CodeSymbol> symbols;
+  final Set<CodePart> lacks;
   final bool coloured;
 
-  /// It with its language's server's [tokens].
-  FilesShown withTokens(CodeTokens tokens) =>
-      FilesShown(file, colours: colours, tokens: tokens, coloured: coloured);
+  /// It with its language's server's [code].
+  FilesShown withCode(FilesCodeRead code) => FilesShown(
+    file,
+    colours: colours,
+    tokens: code.tokens,
+    symbols: code.symbols,
+    lacks: code.lacks,
+    coloured: coloured,
+  );
 
   /// It with its grammar's [colours], all of them once [coloured].
   FilesShown withColours(CodeTokens colours, {required bool coloured}) =>
-      FilesShown(file, colours: colours, tokens: tokens, coloured: coloured);
+      FilesShown(
+        file,
+        colours: colours,
+        tokens: tokens,
+        symbols: symbols,
+        lacks: lacks,
+        coloured: coloured,
+      );
 }
 
 /// The files Files read, the latest [most] of them, kept as long as the
@@ -462,8 +483,9 @@ class FilesShowing extends AsyncNotifier<FilesShown> {
     return _tokens(backend, kept, shown);
   }
 
-  /// Asks for [shown]'s language's server's tokens, if it has none yet,
-  /// and shows them once they come, while it still shows.
+  /// Asks for [shown]'s language's server's code, its tokens and its
+  /// symbols (S198), if it has none yet, and shows it once it comes, while
+  /// it still shows.
   Future<void> _tokens(
     Backend backend,
     FilesKept kept,
@@ -471,31 +493,28 @@ class FilesShowing extends AsyncNotifier<FilesShown> {
   ) async {
     final hash = shown.file.hash;
     if (hash == null || shown.file.language == null) return;
-    if (shown.tokens.isNotEmpty) return;
-    final CodeTokens tokens;
+    if (shown.tokens.isNotEmpty || shown.symbols.isNotEmpty) return;
+    final FilesCodeRead code;
     try {
-      tokens = await backend.filesTokens(
-        at.project,
-        at.worktree,
-        at.path,
-        hash,
-      );
+      code = await backend.filesCode(at.project, at.worktree, at.path, hash);
     } catch (_) {
       // No tokens leaves its grammar's colours.
       return;
     }
-    if (tokens.isEmpty) return;
+    if (code.tokens.isEmpty && code.symbols.isEmpty && code.lacks.isEmpty) {
+      return;
+    }
     // Onto what stands now, its colours having come meanwhile, for the
     // same text.
     final keptNow = kept.of(at);
     if (keptNow != null && identical(keptNow.file, shown.file)) {
-      kept.keep(at, keptNow.withTokens(tokens));
+      kept.keep(at, keptNow.withCode(code));
     }
-    // Its view may have closed meanwhile, the tokens kept for the next.
+    // Its view may have closed meanwhile, the code kept for the next.
     if (!ref.mounted) return;
     final now = state.value;
     if (now == null || !identical(now.file, shown.file)) return;
-    state = AsyncData(now.withTokens(tokens));
+    state = AsyncData(now.withCode(code));
   }
 }
 

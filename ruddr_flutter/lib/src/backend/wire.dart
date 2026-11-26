@@ -807,11 +807,52 @@ CodeTokens codeTokensOf(List<wire.ReviewToken> tokens) {
 }
 
 /// [code] of a review's file as the app highlights it (S116): its tokens at
-/// both ends and its changes' symbols.
+/// both ends, its changes' symbols, the symbols it declares at each end and
+/// the parts its server lacks (S198).
 ReviewFileCode reviewCodeOf(wire.ReviewCode code) => ReviewFileCode(
   base: codeTokensOf(code.oldTokens),
   head: codeTokensOf(code.newTokens),
   symbols: Map.unmodifiable(code.symbols),
+  baseSymbols: codeSymbolsOf(code.oldSymbols ?? const []),
+  headSymbols: codeSymbolsOf(code.newSymbols ?? const []),
+  lacks: codePartsOf(code.lacks ?? const []),
+);
+
+/// [symbols] a file declares, as a tree (S198).
+List<CodeSymbol> codeSymbolsOf(List<wire.ReviewSymbol> symbols) =>
+    List.unmodifiable([
+      for (final symbol in symbols)
+        CodeSymbol(
+          name: symbol.name,
+          kind: symbol.kind,
+          line: symbol.line,
+          start: symbol.start,
+          endLine: symbol.endLine,
+          end: symbol.end,
+          nameLine: symbol.nameLine,
+          nameStart: symbol.nameStart,
+          nameLength: symbol.nameLength,
+          children: codeSymbolsOf(symbol.children),
+        ),
+    ]);
+
+/// The parts of a file's code its server lacks, those the app knows.
+Set<CodePart> codePartsOf(List<wire.ReviewCodePart> parts) => Set.unmodifiable({
+  for (final part in parts)
+    ?switch (part) {
+      wire.ReviewCodePart.symbols => CodePart.symbols,
+      wire.ReviewCodePart.places => CodePart.places,
+      wire.ReviewCodePart.unknown => null,
+    },
+});
+
+/// [place] of the symbol at the cursor, as the app boxes it (S198): one
+/// whose use the server doesn't tell is read.
+CodePlace codePlaceOf(wire.ReviewSymbolPlace place) => (
+  line: place.line,
+  start: place.start,
+  length: place.length,
+  write: place.use == wire.ReviewSymbolUse.write,
 );
 
 /// The end of a review [side] names, the head for one the app doesn't know

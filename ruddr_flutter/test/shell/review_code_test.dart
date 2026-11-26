@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewFileMark;
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
+import '../support/code_cursor.dart' show pathBarIn;
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
@@ -485,12 +486,10 @@ void main() {
 
         expect(
           (
-            head: inReview(
-              find.textContaining(ReviewPage.pickerTest),
-            ).evaluate().length,
+            head: pathBarIn(tester).join('/'),
             front: lineRowOf(tester, testFirst).front,
           ),
-          (head: 1, front: true),
+          (head: ReviewPage.pickerTest, front: true),
         );
       });
 

@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/files.dart';
 import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/files_state.dart';
 
 import '../support/fake_api.dart';
@@ -108,17 +109,40 @@ void main() {
           hash: 'b41c',
           language: 'dart',
           wslDistro: 'Ubuntu',
-          // Since S148 a file comes with no tokens: files.tokens gives them.
+          // Since S148 a file comes with no tokens: files.code gives them
+          // (S198).
           tokens: [],
         )
-        ..filesTokensOf[(3, herdr, 'lib/socket_path.dart', 'b41c')] = [
-          wire.ReviewToken(
-            line: 1,
-            start: 0,
-            length: 6,
-            kind: wire.ReviewTokenKind.type,
-          ),
-        ];
+        ..filesCodeOf[(
+          3,
+          herdr,
+          'lib/socket_path.dart',
+          'b41c',
+        )] = wire.FilesCode(
+          tokens: [
+            wire.ReviewToken(
+              line: 1,
+              start: 0,
+              length: 6,
+              kind: wire.ReviewTokenKind.type,
+            ),
+          ],
+          symbols: [
+            wire.ReviewSymbol(
+              name: 'hcSocketPath',
+              kind: 12,
+              line: 1,
+              start: 0,
+              endLine: 1,
+              end: 55,
+              nameLine: 1,
+              nameStart: 7,
+              nameLength: 12,
+              children: [],
+            ),
+          ],
+          lacks: [wire.ReviewCodePart.places],
+        );
     });
 
     test(
@@ -133,14 +157,33 @@ void main() {
       },
     );
 
-    test('when its tokens are asked for by hash b41c, '
-        'then the app has the type String on line 1.', () async {
-      final tokens = await backendOver(
-        api,
-      ).filesTokens(const ProjectId(3), herdr, 'lib/socket_path.dart', 'b41c');
+    group('when its code is asked for by hash b41c,', () {
+      late FilesCodeRead code;
 
-      expect(tokens, {
-        1: [const CodeToken(0, 6, CodeKind.type)],
+      setUp(() async {
+        code = await backendOver(
+          api,
+        ).filesCode(const ProjectId(3), herdr, 'lib/socket_path.dart', 'b41c');
+      });
+
+      test('then the app has the type String on line 1.', () {
+        expect(code.tokens, {
+          1: [const CodeToken(0, 6, CodeKind.type)],
+        });
+      });
+
+      test('then the app has its function hcSocketPath, named on line 1.', () {
+        expect(
+          [
+            for (final symbol in code.symbols)
+              '${symbol.name} ${symbol.nameLine}:${symbol.nameStart}',
+          ],
+          ['hcSocketPath 1:7'],
+        );
+      });
+
+      test('then the app knows its server lacks places.', () {
+        expect(code.lacks, {CodePart.places});
       });
     });
 
