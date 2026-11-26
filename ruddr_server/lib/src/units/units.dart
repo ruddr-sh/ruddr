@@ -176,6 +176,12 @@ final class Units implements OwedLines, TeamUnits {
   /// The lines not told yet, by their rows' ids.
   final _lines = <int, UnitLine>{};
 
+  /// What a land or a drop asks a member to remove (L228), by its chat's
+  /// id, while it waits for the hand-off coming next, which carries it as
+  /// its first line ([_hand]): held here alone, never written until then,
+  /// so a restart in between loses it.
+  final _carried = <int, List<(TeamUnit, String)>>{};
+
   /// The units whose last step was a question or a block: they wait on the
   /// coordinator, and stall for none.
   final _asking = <int>{};
@@ -688,6 +694,25 @@ final class Units implements OwedLines, TeamUnits {
       );
       _changed(saved);
       await _clearOf(saved);
+      // Those who made something for it are asked to remove it, as at a
+      // land (L228): its member once it started, its reviewer once it had
+      // a review in hand.
+      final stood = dropped.status == UnitStatus.held
+          ? dropped.heldFrom
+          : dropped.status;
+      await _askToRemove(caller.id!, [
+        if (dropped.startedAt != null) (saved.member, saved),
+        if (_reviews(saved) &&
+            (dropped.round > 1 ||
+                switch (stood) {
+                  UnitStatus.fixing ||
+                  UnitStatus.passed ||
+                  UnitStatus.parked => true,
+                  UnitStatus.review => dropped.handedAt != null,
+                  _ => false,
+                }))
+          (saved.reviewer!, saved),
+      ], 'was dropped');
       return '${saved.name} · dropped';
     });
   }
@@ -2577,15 +2602,19 @@ final class Units implements OwedLines, TeamUnits {
     String? commit,
   }) => _locked(() => _markLanded(coordinatorChatId, names, commit: commit));
 
-  /// [landed]'s work, within the units' lock.
+  /// [landed]'s work, within the units' lock: then each unit's implementer
+  /// and reviewer is asked, once, to remove what it made for them
+  /// ([_askToRemove]).
   Future<void> _markLanded(
     int coordinatorChatId,
     List<String> names, {
     String? commit,
   }) async {
+    final marked = <TeamUnit>[];
     for (final name in names) {
       final unit = _unitIn(coordinatorChatId, name);
       if (unit.status == UnitStatus.landed) continue;
+      marked.add(unit);
       if (commit != null) _landedAs[unit.id!] = commit;
       final saved = await _write(
         unit.copyWith(
@@ -2618,6 +2647,70 @@ final class Units implements OwedLines, TeamUnits {
         }
       }
     }
+    await _askToRemove(coordinatorChatId, [
+      for (final unit in marked) ...[
+        (unit.member, unit),
+        if (_reviews(unit)) (unit.reviewer!, unit),
+      ],
+    ], 'landed${commit == null ? '' : ' as $commit'}');
+  }
+
+  /// Whether [unit] has a reviewer of the team's, a member: none in a
+  /// lane its coordinator gates.
+  static bool _reviews(TeamUnit unit) =>
+      unit.reviewer != null && unit.reviewer != TeamService.coordinator;
+
+  /// Asks each member of [made], once, to remove the trees and copies it
+  /// made for its units there (L228; machine.md, *What a land leaves*), in
+  /// p2 A's words: `S190 landed as 1a2b3c4: remove the trees and copies
+  /// you made for it, keeping what you still need.`, [happened] saying
+  /// what came of them. A member with nothing in hand and a unit coming
+  /// next has it carried by that hand-off, as its first line, in the
+  /// session that made them ([_carried]), so it takes no turn of its own;
+  /// any other has it at once, a line of its own, as a hand-off's goes.
+  Future<void> _askToRemove(
+    int teamId,
+    List<(String, TeamUnit)> made,
+    String happened,
+  ) async {
+    final byMember = <String, List<TeamUnit>>{};
+    for (final (member, unit) in made) {
+      final units = byMember.putIfAbsent(member, () => []);
+      if (!units.any((each) => each.id == unit.id)) units.add(unit);
+    }
+    for (final MapEntry(key: member, value: units) in byMember.entries) {
+      final line =
+          '${_namesOf(units)} $happened: remove the trees and copies you '
+          'made for ${units.length == 1 ? 'it' : 'them'}, keeping what you '
+          'still need.';
+      final told = _lineTo(member, units.last, line);
+      if (told == null) continue;
+      final chatId = told.chatId;
+      final next = _inHandOf(teamId, member) == null
+          ? _comingNext(teamId, member)
+          : null;
+      if (next != null && !await _freshFirst(chatId, next)) {
+        _carried.putIfAbsent(chatId, () => []).add((units.last, line));
+        _soon(chatId);
+      } else {
+        await _writeLines(units.last, [told]);
+      }
+    }
+  }
+
+  /// The unit member [name] of team [teamId] is handed next, now or once
+  /// a land that has landed ends ([_nextToHand]); null for none, as for
+  /// one held, or one waiting for a unit not landed.
+  TeamUnit? _comingNext(int teamId, String name) {
+    for (final unit in _queueOf(teamId, name)) {
+      if (unit.handedAt != null || unit.status == UnitStatus.held) continue;
+      if (unit.status == UnitStatus.queued && unit.afterLand != null) {
+        final first = _named(unit.coordinatorChatId, unit.afterLand!);
+        if (first?.status != UnitStatus.landed) continue;
+      }
+      return unit;
+    }
+    return null;
   }
 
   /// [views], the caller's team as `ruddr agent ls` lists it, each with
@@ -2781,6 +2874,19 @@ final class Units implements OwedLines, TeamUnits {
       final teamId = chat?.coordinatorChatId;
       final name = chat?.memberName;
       if (teamId == null || name == null) return;
+      // A carried line whose hand-off no longer comes goes alone (L228).
+      if (_carried.containsKey(chatId) &&
+          (_inHandOf(teamId, name) != null ||
+              _comingNext(teamId, name) == null)) {
+        await _locked(() async {
+          final carried = _carried.remove(chatId);
+          if (carried == null) return;
+          await _writeLines(carried.last.$1, [
+            for (final (_, asked) in carried)
+              (chatId: chatId, line: asked, wakes: false),
+          ]);
+        });
+      }
       if (_inHandOf(teamId, name) != null) return;
       final next = _nextToHand(teamId, name);
       if (next == null || !_rests(chatId)) return;
@@ -2850,6 +2956,8 @@ final class Units implements OwedLines, TeamUnits {
       final at = _now().toUtc();
       final started = current.status == UnitStatus.queued;
       final rewrites = _laneOf(current).tests == 'reviewer';
+      // What a land or a drop asked it to remove, first (L228).
+      final carried = _carried.remove(chatId) ?? const [];
       final saved = await _write(
         current.copyWith(
           status: started ? UnitStatus.working : current.status,
@@ -2858,6 +2966,8 @@ final class Units implements OwedLines, TeamUnits {
         ),
         steps: [if (started) _stepOf(UnitStepKind.started, current.member)],
         lines: [
+          for (final (_, asked) in carried)
+            (chatId: chatId, line: asked, wakes: false),
           if (line)
             (
               chatId: chatId,
@@ -3195,6 +3305,41 @@ final class Units implements OwedLines, TeamUnits {
           _asking.remove(saved.id!);
       }
     }
+    _keep(owed);
+    // The asks its step fired, owed once its own lines are kept, so those
+    // its wakes gather take them along ([gathering]).
+    wakes?.fired(woken);
+    return saved;
+  }
+
+  /// [lines], owed on [unit] with no step of its: written as [_write]
+  /// writes a step's (L228).
+  Future<void> _writeLines(TeamUnit unit, List<_Line> lines) async {
+    final at = _now().toUtc();
+    final owed = await withSession(
+      (session) => session.db.transaction(
+        (transaction) async => [
+          for (final line in lines)
+            await UnitLine.db.insertRow(
+              session,
+              UnitLine(
+                chatId: line.chatId,
+                unitId: unit.id!,
+                at: at,
+                line: line.line,
+                wakes: line.wakes,
+              ),
+              transaction: transaction,
+            ),
+        ],
+      ),
+    );
+    _keep(owed);
+  }
+
+  /// Keeps [owed], lines just written, until they're told: a member's due
+  /// at once, a coordinator's wakes gathered.
+  void _keep(List<UnitLine> owed) {
     for (final line in owed) {
       _lines[line.id!] = line;
     }
@@ -3205,10 +3350,6 @@ final class Units implements OwedLines, TeamUnits {
         _owed.add(line.chatId);
       }
     }
-    // The asks its step fired, owed once its own lines are kept, so those
-    // its wakes gather take them along ([gathering]).
-    wakes?.fired(woken);
-    return saved;
   }
 
   /// [unit]'s last step of [kind], or null.

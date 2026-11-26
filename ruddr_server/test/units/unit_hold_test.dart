@@ -203,11 +203,16 @@ void main() {
               },
             );
 
-            test('then the implementer is handed S81.', () {
-              expect(line, [
-                'unit S81 is yours: After the land · ruddr unit next',
-              ]);
-            });
+            test(
+              'then the implementer is handed S81, its hand-off asking first to remove what it made for S79 (L228).',
+              () {
+                expect(line, [
+                  'S79 landed as abc1234: remove the trees and copies you made '
+                      'for it, keeping what you still need.',
+                  'unit S81 is yours: After the land · ruddr unit next',
+                ]);
+              },
+            );
 
             test(
               'then S79\'s brief stays where it was, landed by its row.',

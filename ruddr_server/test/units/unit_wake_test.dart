@@ -383,7 +383,7 @@ $projects''');
       );
 
       group(
-        'Given a team whose S80 landed as its commit, and whose member server-implementer rests,',
+        'Given a team whose S80 landed as its commit, and whose member server-implementer rests, its turn on the land\'s line ended (L228),',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -391,11 +391,14 @@ $projects''');
 
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
-            (coordinator, _) = await passedIn(world);
+            final Teammate implementer;
+            (coordinator, implementer) = await passedIn(world);
             await world.units.land(coordinator.token, [
               'S80',
             ], message: 'feat: Add S80\'s line');
             await world.units.lands;
+            await world.watchWith(implementer, 'S80 landed as');
+            await world.endTurn(implementer);
             tip = await world.git(world.repositoryOf(coordinator), [
               'rev-parse',
               '--short=7',
@@ -845,42 +848,48 @@ $projects''');
             },
           );
 
-          group('when the coordinator drops the land\'s, and S80 lands,', () {
-            late String dropped;
-            late String listed;
-            late List<String> lines;
+          group(
+            'when the coordinator drops the land\'s, and S80 lands (L228),',
+            () {
+              late String dropped;
+              late String listed;
+              late List<String> lines;
 
-            setUp(() async {
-              final code = land.split(' · ').first;
-              dropped = await world.wakes.drop(coordinator.token, code);
-              listed = await world.wakes.list(coordinator.token);
-              await world.units.land(coordinator.token, [
-                'S80',
-              ], message: 'feat: Add S80\'s line');
-              await world.units.lands;
-              // The rest's fires after it: the land's would have come first.
-              await world.status(implementer, 'idle');
-              await world.endTurn(implementer);
-              await world.watchWith(coordinator, 'wake w');
-              lines = wakeLinesOf(world, coordinator);
-            });
+              setUp(() async {
+                final code = land.split(' · ').first;
+                dropped = await world.wakes.drop(coordinator.token, code);
+                listed = await world.wakes.list(coordinator.token);
+                await world.units.land(coordinator.token, [
+                  'S80',
+                ], message: 'feat: Add S80\'s line');
+                await world.units.lands;
+                // Its line asking it to remove what it made goes in as it works
+                // (L228); the rest's fires after it: the land's would have come
+                // first.
+                await world.watchWith(implementer, 'S80 landed as');
+                await world.status(implementer, 'idle');
+                await world.endTurn(implementer);
+                await world.watchWith(coordinator, 'wake w');
+                lines = wakeLinesOf(world, coordinator);
+              });
 
-            test(
-              'then the drop prints it dropped, the list holds the rest\'s alone, and only the rest\'s line is typed.',
-              () {
-                expect(
-                  [dropped, listed, lines],
-                  [
-                    '${land.split(' · ').first} · dropped',
-                    rest,
+              test(
+                'then the drop prints it dropped, the list holds the rest\'s alone, and only the rest\'s line is typed.',
+                () {
+                  expect(
+                    [dropped, listed, lines],
                     [
-                      'wake ${rest.split(' · ').first} · server-implementer rests',
+                      '${land.split(' · ').first} · dropped',
+                      rest,
+                      [
+                        'wake ${rest.split(' · ').first} · server-implementer rests',
+                      ],
                     ],
-                  ],
-                );
-              },
-            );
-          });
+                  );
+                },
+              );
+            },
+          );
         },
       );
     },

@@ -107,7 +107,10 @@ final class Wakes implements OwedLines {
         agents.lanesAnswered.listen(
           (agentId) => moved(agents.chatIdOfAgent(agentId)),
         ),
-      );
+      )
+      // Its record's moves, as the units follow them: whether it rests is
+      // its record's (S168), which can settle after the rest have shown.
+      ..add(agents.moved.listen((event) => moved(event.chatId)));
     if (units.compactor case final compactor?) {
       _subscriptions.add(
         compactor.list.changes.listen((event) => moved(event.row?.chatId)),
