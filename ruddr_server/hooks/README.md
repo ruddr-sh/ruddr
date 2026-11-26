@@ -50,6 +50,16 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   server that refuses, as it refuses a member, lets the dialog through
   as before: the hook prints nothing, the CLI's words go to its stderr,
   and the server logs its refusal.
+- `on-artifact.sh`, Claude's `PreToolUse` hook on Artifact (L227;
+  pages.md, *Ruddr pages first*): a session's first publish to claude.ai,
+  a call whose action is absent or `publish`, is denied once with the
+  ruddr skill's word, that a page goes on its chat, and every later call
+  of that session goes, for when the owner asked for claude.ai by name.
+  Reading, listing, opening and deleting pass, and so do ArtifactComments
+  and ArtifactData, which the entry doesn't match. The once is an empty
+  file per session id in `artifact-nudged/` of Ruddr's data folder, this
+  folder's parent, so a resume keeps it; anything it can't read or keep
+  lets the call through.
 - `statusline.sh`, Claude's status line, which the settings set (SPEC §23):
   in an agent the server launched, it labels its terminal `ruddr.limits`
   with the input's usage windows, `{at, five_hour, seven_day,

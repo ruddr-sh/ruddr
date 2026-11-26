@@ -1,3 +1,4 @@
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -17,7 +18,7 @@ void main() {
     'The members\' send rule reaches running Codex agents',
     (builder, _) {
       group(
-        'Given a chat\'s own Codex on gpt-6-astra at effort xhigh launched under launch 21, reporting thread "l161-codex", its turn ended, and a Claude launched under launch 26, its turn ended,',
+        'Given a chat\'s own Codex on gpt-6-astra at effort xhigh launched under launch 21, reporting thread "l161-codex", its turn ended, and a Claude launched under Claude\'s latest launch, its turn ended (L227),',
         () {
           late PauseWorld before;
           late AgentView codex;
@@ -38,7 +39,11 @@ void main() {
               state: 'done',
             );
             asLaunchedUnder(before, codex, 21);
-            asLaunchedUnder(before, claude, 26);
+            asLaunchedUnder(
+              before,
+              claude,
+              LaunchRecipe.latestFor(AgentKind.claude),
+            );
             await before.close();
           });
 

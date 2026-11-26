@@ -40,13 +40,20 @@ void main() {
   test(
     'Given Claude\'s settings for the agents the server launches, '
     'when their PreToolUse hooks are read, '
-    'then AskUserQuestion\'s runs on-ask.sh from the launch\'s hooks folder, within a minute.',
+    'then AskUserQuestion\'s runs on-ask.sh from the launch\'s hooks folder, within a minute, beside Artifact\'s alone (L227).',
     () async {
       final hook = await AskHook.withFakeCli(answer: opened);
 
       final entries = hook.preToolUseIn();
 
-      expect(entries, [
+      expect(
+        [for (final entry in entries) entry['matcher']],
+        [
+          'AskUserQuestion',
+          'Artifact',
+        ],
+      );
+      expect(entries.where((entry) => entry['matcher'] == 'AskUserQuestion'), [
         {
           'matcher': 'AskUserQuestion',
           'hooks': [

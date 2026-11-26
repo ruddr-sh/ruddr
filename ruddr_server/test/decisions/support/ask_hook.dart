@@ -16,10 +16,12 @@ typedef AskHookRun = ({
   List<RuddrCall> calls,
 });
 
-/// Claude's AskUserQuestion hook as its settings run it (S66): the real
-/// `claude-settings.json` and `on-ask.sh`, copied into a hooks folder of
-/// its own, in a scratch root removed after the test or group, with a
-/// `ruddr` on PATH. No real agent is contacted.
+/// Claude's PreToolUse hooks as its settings run them: AskUserQuestion's
+/// (S66) and Artifact's (L227), the real `claude-settings.json`,
+/// `on-ask.sh` and `on-artifact.sh`, copied into a hooks folder of its
+/// own, in a scratch root removed after the test or group, which stands
+/// as Ruddr's data folder, with a `ruddr` on PATH. No real agent is
+/// contacted.
 final class AskHook {
   AskHook._(this.root, this.hooks);
 
@@ -54,6 +56,10 @@ sys.exit($exitCode)
     return hook;
   }
 
+  /// With no `ruddr` on PATH, for a hook that calls none, as the Artifact
+  /// hook (L227).
+  static Future<AskHook> withNoCli() => _create();
+
   /// With `ruddr` running [command] and its arguments, as the agents' CLI
   /// on PATH does.
   static Future<AskHook> withCli(List<String> command) async {
@@ -69,10 +75,18 @@ sys.exit($exitCode)
     final root = await Directory.systemTemp.createTemp('ask-hook.');
     addTearDown(() => root.delete(recursive: true));
     final hooks = await Directory('${root.path}/hooks with spaces').create();
-    for (final name in ['claude-settings.json', 'on-ask.sh']) {
+    for (final name in [
+      'claude-settings.json',
+      'on-ask.sh',
+      'on-artifact.sh',
+    ]) {
       await File('hooks/$name').copy('${hooks.path}/$name');
     }
-    await Process.run('/bin/chmod', ['+x', '${hooks.path}/on-ask.sh']);
+    await Process.run('/bin/chmod', [
+      '+x',
+      '${hooks.path}/on-ask.sh',
+      '${hooks.path}/on-artifact.sh',
+    ]);
     await Directory('${root.path}/bin').create();
     return AskHook._(root.path, hooks.path);
   }
@@ -98,18 +112,23 @@ sys.exit($exitCode)
     ];
   }
 
-  /// Runs the command of the settings' PreToolUse hook on AskUserQuestion,
-  /// from [settings] when given, as Claude runs it on a call of [input],
-  /// the call's input, in an agent whose environment is [environment], on
-  /// a PATH with this root's `ruddr`, jq and the system's tools.
+  /// Runs the command of the settings' PreToolUse hook on [matcher],
+  /// AskUserQuestion's unless given, from [settings] when given, as Claude
+  /// runs it on a call of [tool], the matcher's unless given, with [input],
+  /// the call's input, in session [session], in an agent whose environment
+  /// is [environment], on a PATH with this root's `ruddr`, jq and the
+  /// system's tools.
   Future<AskHookRun> run(
     Map<String, Object?> input, {
     required Map<String, String> environment,
     String? settings,
+    String matcher = 'AskUserQuestion',
+    String? tool,
+    String session = 's-1',
   }) async {
     final entry = preToolUseIn(
       settings,
-    ).singleWhere((entry) => entry['matcher'] == 'AskUserQuestion');
+    ).singleWhere((entry) => entry['matcher'] == matcher);
     final command =
         ((entry['hooks'] as List).single as Map)['command'] as String;
     final process = await Process.start(
@@ -126,9 +145,9 @@ sys.exit($exitCode)
     final stderr = process.stderr.transform(utf8.decoder).join();
     process.stdin.write(
       jsonEncode({
-        'session_id': 's-1',
+        'session_id': session,
         'hook_event_name': 'PreToolUse',
-        'tool_name': 'AskUserQuestion',
+        'tool_name': tool ?? matcher,
         'tool_input': input,
         'tool_use_id': 'toolu_1',
       }),

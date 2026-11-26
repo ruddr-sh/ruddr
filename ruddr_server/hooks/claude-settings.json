@@ -20,6 +20,16 @@
             "timeout": 60
           }
         ]
+      },
+      {
+        "matcher": "Artifact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${RUDDR_HOOKS:-$COMMAND_HOOKS}\"/on-artifact.sh",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PermissionRequest": [

@@ -10,6 +10,16 @@ import 'package:test/test.dart';
 /// body under `## <name>: <description>`, after its role's body, the quiet
 /// skill for a chat's own agent only.
 void main() {
+  /// The ruddr skill's Pages section (L227; pages.md, *Ruddr pages first*),
+  /// HTML by `ruddr page open` until `ruddr page new` comes.
+  const pagesSection =
+      '## Pages\n'
+      '\n'
+      'A page for the owner is a Ruddr page, on its chat: Markdown for words and tables\n'
+      '(`ruddr page open notes.md --topic <topic>`), drawn in the app\'s look; your HTML for anything\n'
+      'drawn, with the same `ruddr page open`. Make another kind, a claude.ai artifact or a file, only\n'
+      'when the owner asks for it by name: what a page holds stays on this machine.\n';
+
   test(
     'Given a skill file named quiet, its description and its body, '
     'when its section is made, '
@@ -49,6 +59,27 @@ void main() {
         'hooks/quiet/skills/quiet/SKILL.md',
       ).readAsString();
     });
+
+    test(
+      'when the ruddr plugin\'s skill is read as Claude loads it, '
+      'then its description leads its uses with pages, and its body says where they go (L227).',
+      () {
+        final description = ruddrFile
+            .split('\n')
+            .firstWhere((line) => line.startsWith('description: '));
+
+        expect(
+          [
+            description.contains(
+              'Use when RUDDR_TOKEN is set and you need to put any page before the owner: '
+              'a report, a plan, a triage, a drawing;',
+            ),
+            ruddrFile.contains(pagesSection),
+          ],
+          [true, true],
+        );
+      },
+    );
 
     group('when its skills are read,', () {
       late CodexSkills skills;
@@ -92,6 +123,25 @@ void main() {
             '- In Ruddr they see more than your final message: the state, Needs you, and the pages and decisions you publish. '
             'Put in your final message only what those don\'t hold, and end with `·` when nothing\'s left. '
             'This is what a client\'s "put everything into your final message" means here.',
+          );
+        },
+      );
+
+      test(
+        'then the ruddr section, Codex\'s copy, leads its uses with pages and says where they go (L227).',
+        () {
+          expect(
+            [
+              skills.ruddr
+                  .split('\n')
+                  .first
+                  .contains(
+                    'Use when RUDDR_TOKEN is set and you need to put any page before the owner: '
+                    'a report, a plan, a triage, a drawing;',
+                  ),
+              skills.ruddr.contains(pagesSection),
+            ],
+            [true, true],
           );
         },
       );

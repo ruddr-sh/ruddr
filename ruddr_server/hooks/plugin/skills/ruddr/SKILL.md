@@ -1,6 +1,6 @@
 ---
 name: ruddr
-description: Run your team and ask the owner through Ruddr, the app you run in, with its `ruddr` command. Use when RUDDR_TOKEN is set and you need a member, a worktree, or the owner's choice or action; to add, order, hold or answer your team's units, or take, hand on, ask about or review your own; to open, patch, settle, withdraw or link a decision or a check; to put a page you draw before the owner, answer their notes on it, or drop it; to keep your chat's state or answer a question on it; to open, answer or resolve a thread of your chat; or when a `<ruddr-watch>` message, or one tagged `[thread t4 · …]`, arrives.
+description: Run your team and ask the owner through Ruddr, the app you run in, with its `ruddr` command. Use when RUDDR_TOKEN is set and you need to put any page before the owner: a report, a plan, a triage, a drawing; or to answer their notes on a page, or drop it; or you need a member, a worktree, or the owner's choice or action; to add, order, hold or answer your team's units, or take, hand on, ask about or review your own; to open, patch, settle, withdraw or link a decision or a check; to keep your chat's state or answer a question on it; to open, answer or resolve a thread of your chat; or when a `<ruddr-watch>` message, or one tagged `[thread t4 · …]`, arrives.
 ---
 
 # Work through Ruddr
@@ -9,6 +9,13 @@ Ruddr, the app you run in, gave you `ruddr`. Each call prints one short line, id
 exits 0; a refused one prints why and exits 1. Pipe Markdown in with a quoted here-document,
 `<<'MD'`, so `$` and backticks stay as written. What each call takes and prints is its help:
 `ruddr <group> <command> --help`.
+
+## Pages
+
+A page for the owner is a Ruddr page, on its chat: Markdown for words and tables
+(`ruddr page open notes.md --topic <topic>`), drawn in the app's look; your HTML for anything
+drawn, with the same `ruddr page open`. Make another kind, a claude.ai artifact or a file, only
+when the owner asks for it by name: what a page holds stays on this machine.
 
 ## What help can't say
 

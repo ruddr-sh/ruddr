@@ -24,7 +24,7 @@ void main() {
       });
 
       test(
-        'then the calls it names are each unit\'s, a member\'s and a reviewer\'s, and those its rules send to: a mail, a settle, a thread\'s reply and the asks to be woken.',
+        'then the calls it names are each unit\'s, a member\'s and a reviewer\'s, and those its rules send to: a mail, a settle, a thread\'s reply, the asks to be woken and a page\'s open (L227).',
         () {
           expect(callsIn(skill), {
             'unit next',
@@ -37,6 +37,7 @@ void main() {
             'thread reply',
             'wake land',
             'wake rest',
+            'page open',
           });
         },
       );
@@ -122,8 +123,8 @@ void main() {
         expect(skill.trimRight(), endsWith('Anything else: `ruddr --help`.'));
       });
 
-      test('then it stays a core, under 4 KB.', () {
-        expect(utf8.encode(skill).length, lessThan(4096));
+      test('then it stays a core, under 4.5 KB (L227).', () {
+        expect(utf8.encode(skill).length, lessThan(4608));
       });
     });
   });

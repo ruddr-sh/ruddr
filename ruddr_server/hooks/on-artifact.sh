@@ -1,0 +1,25 @@
+#!/bin/sh
+# PreToolUse hook on Artifact (L227; pages.md, Ruddr pages first): in an
+# agent the server launched, a session's first publish to claude.ai is
+# denied once with the ruddr skill's word, that a page goes on its chat;
+# every later call of that session passes, for when the owner asked for a
+# claude.ai artifact by name. A publish is a call whose action is absent or
+# `publish`: reading, listing, opening and deleting pass. The once is kept
+# per session id in Ruddr's data folder, the hooks folder's parent, so a
+# resume keeps it. Anything it can't read or keep lets the call through.
+# An agent started before the rename to Ruddr carries COMMAND_AGENT instead.
+[ "${RUDDR_AGENT:-${COMMAND_AGENT:-}}" = 1 ] || { cat >/dev/null; exit 0; }
+j=$(cat)
+[ "$(printf '%s' "$j" | jq -r '.tool_name // empty' 2>/dev/null)" = Artifact ] || exit 0
+[ "$(printf '%s' "$j" | jq -r '.tool_input.action // "publish"' 2>/dev/null)" = publish ] || exit 0
+sid=$(printf '%s' "$j" | jq -r '.session_id // empty' 2>/dev/null)
+case "$sid" in '' | *[!A-Za-z0-9_-]*) exit 0 ;; esac
+hooks=${RUDDR_HOOKS:-${COMMAND_HOOKS:-}}
+[ -n "$hooks" ] || exit 0
+nudged="$hooks/../artifact-nudged"
+mkdir -p "$nudged" 2>/dev/null || exit 0
+# Made only if it wasn't there: the first publish alone is turned back.
+( set -C; : >"$nudged/$sid" ) 2>/dev/null || exit 0
+jq -cn --arg m 'In Ruddr, a page goes on its chat: `ruddr page open <file> --topic <topic>`, Markdown for words and tables, HTML for anything drawn. Publish on claude.ai only if the owner asked for a claude.ai artifact by name; if they did, call Artifact again.' \
+  '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $m}}'
+exit 0
