@@ -180,12 +180,15 @@ final class TerminalRec extends AgentRec {
     this.named = false,
     this.endedAt,
     this.proven = const {},
+    this.version,
+    this.exitCode,
   });
 
   final String address;
 
   /// When its transcript marked the newest end or failure of a turn on it
-  /// (S207): an ask taken before it was taken into a turn that is over.
+  /// (S207): an ask taken before it was taken into a turn that is over; a
+  /// move onto a newer version found before it is due (S147).
   final DateTime? endedAt;
 
   /// The lines of its transcript that took, queued or pulled an ask on it,
@@ -194,6 +197,15 @@ final class TerminalRec extends AgentRec {
   /// takes or pulls nothing with them. Only those a read back can reach
   /// are kept: none older than its oldest ask not taken yet.
   final Map<String, DateTime> proven;
+
+  /// Its process's exit code, once it ended, when hc told it (S147): what a
+  /// move it ended before it was ready says of it.
+  final int? exitCode;
+
+  /// The version of its program it runs (S147; [VersionRead]): the one
+  /// installed as it launched, by its label, until its transcript names
+  /// its own. Null while neither is known.
+  final String? version;
 
   /// Its label, `ruddr.attempt`.
   final int? label;
@@ -260,12 +272,16 @@ final class TerminalRec extends AgentRec {
     bool? named,
     DateTime? endedAt,
     Map<String, DateTime>? proven,
+    String? version,
+    int? exitCode,
   }) => TerminalRec(
     id,
     address: address,
     label: label,
     endedAt: endedAt ?? this.endedAt,
     proven: proven ?? this.proven,
+    version: version ?? this.version,
+    exitCode: exitCode ?? this.exitCode,
     phase: phase ?? this.phase,
     session: session ?? this.session,
     named: named ?? this.named,
@@ -308,6 +324,8 @@ final class TerminalRec extends AgentRec {
         for (final MapEntry(:key, :value) in proven.entries)
           key: value.toUtc().toIso8601String(),
       },
+    'version': ?version,
+    'exitCode': ?exitCode,
   };
 
   /// With hc's word too.
@@ -341,6 +359,8 @@ final class TerminalRec extends AgentRec {
           in ((json['proven'] as Map?) ?? const {}).entries)
         key as String: _time(value)!,
     },
+    version: json['version'] as String?,
+    exitCode: json['exitCode'] as int?,
   );
 }
 
@@ -1138,6 +1158,117 @@ final class InterruptionRec extends AgentRec {
     ),
     phase: InterruptionPhase.values.byName(json['phase']! as String),
   );
+}
+
+// Version moves.
+
+/// A version move's phases (S147): asked until admitted; launched, its
+/// relaunch move under way; then settled, kept failed or cancelled.
+enum VersionPhase { asked, launched, settled, failed, cancelled }
+
+/// A move onto a newer Claude Code or Codex (S147; agents.md, Onto a new
+/// Claude Code or Codex): asked for the [target] found installed at
+/// [foundAt]; due once its transcript marks a turn's end after that, or
+/// once Update all now asks ([now]); admitted at its rest, a minute after
+/// the latest move of the fleet, as its relaunch move ([attempt]) at
+/// [startedAt]; settled once that move is done, kept failed once it fails,
+/// with [why]. A newer target takes an asked one's place; a launch of any
+/// other move cancels an asked one, since it launches the installed
+/// version too.
+final class VersionRec extends AgentRec {
+  const VersionRec(
+    super.id, {
+    required this.target,
+    required this.foundAt,
+    this.phase = VersionPhase.asked,
+    this.now = false,
+    this.attempt,
+    this.startedAt,
+    this.why,
+  });
+
+  final String target;
+  final DateTime foundAt;
+  final VersionPhase phase;
+
+  /// Whether Update all now made it due at its current rest.
+  final bool now;
+
+  /// Its relaunch move's attempt, once admitted.
+  final int? attempt;
+
+  /// When it was admitted, before its old terminal stopped: the fleet's
+  /// next move goes a minute after it.
+  final DateTime? startedAt;
+
+  /// Why it couldn't come back, kept failed.
+  final String? why;
+
+  @override
+  bool get open =>
+      phase == VersionPhase.asked || phase == VersionPhase.launched;
+
+  /// Whether it's due at a rest of [t], its live terminal: Update all now
+  /// asked, or its transcript marked a turn's end after [foundAt], by
+  /// that line's own time.
+  bool dueOn(TerminalRec t) =>
+      now || (t.endedAt != null && t.endedAt!.isAfter(foundAt));
+
+  VersionRec copyWith({
+    VersionPhase? phase,
+    bool? now,
+    int? attempt,
+    DateTime? startedAt,
+    String? why,
+  }) => VersionRec(
+    id,
+    target: target,
+    foundAt: foundAt,
+    phase: phase ?? this.phase,
+    now: now ?? this.now,
+    attempt: attempt ?? this.attempt,
+    startedAt: startedAt ?? this.startedAt,
+    why: why ?? this.why,
+  );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'target': target,
+    'foundAt': foundAt.toUtc().toIso8601String(),
+    'phase': phase.name,
+    if (now) 'now': true,
+    'attempt': ?attempt,
+    'startedAt': ?startedAt?.toUtc().toIso8601String(),
+    'why': ?why,
+  };
+
+  static VersionRec fromJson(Map<String, Object?> json) => VersionRec(
+    json['id']! as int,
+    target: json['target']! as String,
+    foundAt: DateTime.parse(json['foundAt']! as String),
+    phase: VersionPhase.values.byName(json['phase']! as String),
+    now: json['now'] == true,
+    attempt: json['attempt'] as int?,
+    startedAt: _time(json['startedAt']),
+    why: json['why'] as String?,
+  );
+}
+
+/// Whether version [a] is older than [b], as Claude Code's and Codex's
+/// versions read: their dotted numbers in order, a part with no number
+/// read as its text.
+bool olderVersion(String a, String b) {
+  final x = a.split(RegExp(r'[.\-+]'));
+  final y = b.split(RegExp(r'[.\-+]'));
+  for (var i = 0; i < x.length || i < y.length; i++) {
+    final p = i < x.length ? x[i] : '0';
+    final q = i < y.length ? y[i] : '0';
+    final (n, m) = (int.tryParse(p), int.tryParse(q));
+    final order = n != null && m != null ? n.compareTo(m) : p.compareTo(q);
+    if (order != 0) return order < 0;
+  }
+  return false;
 }
 
 Deadline? _deadline(Object? json) => switch (json) {

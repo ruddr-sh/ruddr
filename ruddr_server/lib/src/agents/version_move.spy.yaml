@@ -1,0 +1,31 @@
+### One move of a chat's agent onto a newer Claude Code or Codex (S147;
+### agents.md, Onto a new Claude Code or Codex), kept as its record's
+### version move goes: begun once it starts, over once it settled or was
+### kept failed. Its chat's line comes from it once it's over: "Now on
+### Claude Code 2.1.330", or "Couldn't move to Claude Code 2.1.330" with
+### why. The move itself is its agent's record's (AgentRecord.versionMoves).
+class: VersionMove
+table: version_move
+fields:
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  ### The version its line names: the one its move launched, as its new
+  ### terminal's label has it, until that terminal's own transcript names
+  ### its own, then that one; the one it moves to while it's under way, and
+  ### the one it couldn't move to, for one kept failed.
+  version: String
+  ### The terminal it came back on, by its hc address, whose own version
+  ### the line takes once it's read; null while it's under way, and for one
+  ### kept failed.
+  terminal: String?
+  ### When it began, its old terminal stopped for it, by the fleet's clock,
+  ### in UTC, as its record keeps it.
+  startedAt: DateTime
+  ### When its agent came back on it, or couldn't, in UTC: the line's time.
+  ### Null while it's under way.
+  at: DateTime?
+  ### Why its agent couldn't come back; null for one that came back, and
+  ### while it's under way.
+  failure: String?
+indexes:
+  version_move_chat_idx:
+    fields: chatId

@@ -6,9 +6,11 @@ import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_machine.dart'
     show AgentColumns, AgentMachine;
 import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/agent_versions.dart';
 import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
+import 'package:ruddr_server/src/agents/version_moves.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/chats/picks.dart';
@@ -35,6 +37,7 @@ import '../../transcripts/support/fixtures.dart';
 import 'chat_world.dart' show scratchGit;
 import 'compaction_world.dart'
     show claudePrompt, claudeReply, claudeTurnEnd, tailReads;
+import 'fake_clock.dart';
 
 /// The services pause and resume use, on a fake core, as `run` wires them
 /// (SPEC §21): agents, the team, transcripts, the chat list and streams,
@@ -53,6 +56,8 @@ final class PauseWorld {
     this.pauses,
     this.relaunches,
     this.picks,
+    this.versionMoves,
+    this.versions,
     this.logLines,
   );
 
@@ -84,7 +89,12 @@ final class PauseWorld {
   /// joins its folder's project, as the server's do. With [subscriptions],
   /// Claude's besides Main (S203), a chat on one launches with its token's
   /// file in [credentials], and a new one starts on the one [startsOn]
-  /// names, Main unless given.
+  /// names, Main unless given. With [versions], the versions of Claude
+  /// Code and Codex installed (S147), each launch labels its terminal with
+  /// its program's, and an agent on an older one moves onto it at its rest
+  /// (VersionMoves), the moves a minute apart by [moveClock]; else none
+  /// apart, by the clock's own, so the moves a world before it left in the
+  /// database its file's worlds share don't hold its own.
   static Future<PauseWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -111,6 +121,8 @@ final class PauseWorld {
     Subscriptions? subscriptions,
     String? credentials,
     Future<int?> Function()? startsOn,
+    AgentVersions? versions,
+    FakeClock? moveClock,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -160,12 +172,14 @@ final class PauseWorld {
         ...agents.pauseLinesOf(chatId),
         ...agents.freshLinesOf(chatId),
         ...agents.pickLinesOf(chatId),
+        ...agents.moveLinesOf(chatId),
         ...await recordedLines?.call(chatId) ?? <ChatItem>[],
       ],
     );
     agents.readTranscript = transcripts.page;
     agents.launchInTranscript = transcripts.launchIn;
     agents.forgetTranscript = transcripts.forgetSession;
+    agents.installedVersion = versions?.installed;
     final list = ChatList(agents: agents, transcripts: transcripts);
     final compactor = Compactor(
       agents: agents,
@@ -215,6 +229,19 @@ final class PauseWorld {
               screenEvery: const Duration(milliseconds: 20),
               logLine: logLines.add,
             ),
+      versions == null
+          ? null
+          : VersionMoves(
+              agents: agents,
+              versions: versions,
+              apart: moveClock == null
+                  ? Duration.zero
+                  : const Duration(minutes: 1),
+              now: moveClock?.now,
+              timer: moveClock?.timer,
+              log: logLines.add,
+            ),
+      versions,
       logLines,
     );
     // A coordinator's picks for its members go through the same (L213).
@@ -232,6 +259,7 @@ final class PauseWorld {
     }
     await pauses.start();
     await world.relaunches?.start();
+    await world.versionMoves?.start();
     return world;
   }
 
@@ -251,6 +279,14 @@ final class PauseWorld {
   /// Your picks typed in, when the world was started with them (S85).
   final Picks? picks;
 
+  /// The moves onto a newer Claude Code or Codex, when the world was
+  /// started with the versions installed (S147).
+  final VersionMoves? versionMoves;
+
+  /// The versions of Claude Code and Codex installed, when the world was
+  /// started with them (S147).
+  final AgentVersions? versions;
+
   /// What the services logged.
   final List<String> logLines;
 
@@ -261,6 +297,7 @@ final class PauseWorld {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    await versionMoves?.close();
     await relaunches?.close();
     await pauses.close();
     await compactor.close();

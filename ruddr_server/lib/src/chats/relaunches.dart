@@ -116,6 +116,15 @@ final class Relaunches {
               !Compactor.settledIn(event.before)) {
             scheduleMicrotask(() => unawaited(_consider(event.chatId)));
           }
+          // A member's move onto a newer version over lets its coordinator
+          // go, as its relaunch's end does (S147).
+          if (event.before.openVersionMove != null &&
+              event.moved.record.openVersionMove == null) {
+            if (agents.chat(event.chatId)?.coordinatorChatId
+                case final coordinator?) {
+              scheduleMicrotask(() => unawaited(_consider(coordinator)));
+            }
+          }
           _roleCompaction(event);
         }),
       )
@@ -247,6 +256,14 @@ final class Relaunches {
       final why = behind ? m.RelaunchCause.behind : m.RelaunchCause.leftOut;
       if (await agents.relaunch(chatId, why, now: true)) {
         _logLine('chat $chatId relaunched under the launch now');
+      } else if (agents.recordOf(chatId)?.openVersionMove
+          case final m.VersionRec move?
+          when move.phase == m.VersionPhase.asked) {
+        // Its program's move takes the launch too, in the fleet's turn
+        // (S147).
+        _logLine(
+          'chat $chatId\'s relaunch goes with its move onto ${move.target}',
+        );
       } else if (agents.recordOf(chatId)?.choices.relaunch != null) {
         // What came meanwhile runs: its record relaunches it at its rest.
         _logLine('chat $chatId\'s relaunch waits for its next idle moment');
@@ -285,16 +302,10 @@ final class Relaunches {
 
   /// Whether chat [chatId]'s agent may be relaunched now, but for its
   /// background tasks: its turn ended with nothing waiting on it, and no
-  /// member of its team away.
-  bool _ready(int chatId) => compactor.settled(chatId) && !_membersAway(chatId);
-
-  /// Whether a member of chat [chatId]'s team is behind or coming back
-  /// from its own relaunch.
-  bool _membersAway(int chatId) => agents.chats.values.any(
-    (chat) =>
-        chat.coordinatorChatId == chatId &&
-        (_relaunching(chat.id!) || agents.behind(chat.id!)),
-  );
+  /// member of its team away (AgentService.membersAway, the fleet's version
+  /// moves' check too).
+  bool _ready(int chatId) =>
+      compactor.settled(chatId) && !agents.membersAway(chatId);
 
   /// Whether chat [chatId]'s agent is coming back from its relaunch, its
   /// mark in, as its record has it (S169).

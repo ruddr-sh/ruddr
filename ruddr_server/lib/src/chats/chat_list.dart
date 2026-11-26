@@ -438,6 +438,9 @@ final class ChatList {
         takesRole: _taken(columns.takesRole),
         archivedAt: columns.archivedAt,
         interruption: columns.interruption,
+        agentVersion: agents.recordOf(chatId)?.runningVersion,
+        newVersion: agents.recordOf(chatId)?.movingTo,
+        moveFailure: agents.recordOf(chatId)?.moveFailure,
       ),
     );
     // A row with an agent hears of its stop from the fleet.
@@ -894,12 +897,14 @@ final class ChatList {
       // The queue's moves come as items; the threads keep their lines
       // (S94; ThreadService); a turn that ended short is AutoResume's
       // (S146), which writes its chat's interruption; an interrupt's end,
-      // and a turn nothing typed, are its record's ([_tellRecord]).
+      // a turn nothing typed, and its program's version (S147), are its
+      // record's ([_tellRecord]).
       case TailDequeued() ||
           TailThreadSpan() ||
           TailTurnFailed() ||
           TailTurnInterrupted() ||
-          TailTurnStarted():
+          TailTurnStarted() ||
+          TailVersion():
     }
   }
 
@@ -947,6 +952,9 @@ final class ChatList {
       // Pulled back by Up, untaken: no turn of it will come (S207).
       case TailDequeued(pulled: true, :final message, :final line):
         agents.transcriptPulls(chatId, message, line: line);
+      // The version its program's newest line names (S147).
+      case TailVersion(:final named):
+        agents.tellVersion(chatId, named.version, at: named.at);
       default:
     }
     if (transcripts.queueEmpty(chatId) case final empty?) {
@@ -1129,9 +1137,18 @@ final class ChatList {
               !files.any((file) => file.key == held)
           ? (await agents.outside?.find(chat.agentKind, chat.cwd, held))?.title
           : null;
+      // What its live agent runs, as its newest transcript names it, while
+      // its record knows none (S147).
+      final terminal = agents.recordOf(chat.id!)?.liveTerminal;
+      final version = terminal != null && terminal.version == null
+          ? await transcripts.versionIn(chat.id!)
+          : null;
       final row = _rows[chat.id];
       if (row == null || _closed) return;
       _readFrom[chat.id!] = mark;
+      if (version != null) {
+        agents.tellVersion(chat.id!, version.version, at: version.at);
+      }
       // The newest title: the coming session's, else its transcripts',
       // unless the tail told one while they were read. Your name shows over
       // it.
@@ -1394,6 +1411,9 @@ final class ChatList {
       newsThread: _newsThreads[chat.id],
       archivedAt: columns.archivedAt,
       interruption: columns.interruption,
+      agentVersion: agents.recordOf(chat.id!)?.runningVersion,
+      newVersion: agents.recordOf(chat.id!)?.movingTo,
+      moveFailure: agents.recordOf(chat.id!)?.moveFailure,
     );
   }
 

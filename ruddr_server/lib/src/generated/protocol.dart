@@ -85,6 +85,7 @@ import 'agents/session_default.dart' as _igpz21nt;
 import 'agents/session_state.dart' as _id82vc12;
 import 'agents/terminal_event.dart' as _isqvmmse;
 import 'agents/terminal_event_kind.dart' as _ita8ab23;
+import 'agents/version_move.dart' as _iwng0ffk;
 import 'approvals/approval_answer.dart' as _ie44jpe2;
 import 'approvals/approval_end.dart' as _ip0cqfke;
 import 'approvals/approval_kind.dart' as _i3i9x6ws;
@@ -333,6 +334,7 @@ export 'agents/session_default.dart';
 export 'agents/session_state.dart';
 export 'agents/terminal_event.dart';
 export 'agents/terminal_event_kind.dart';
+export 'agents/version_move.dart';
 export 'approvals/approval_answer.dart';
 export 'approvals/approval_end.dart';
 export 'approvals/approval_kind.dart';
@@ -595,6 +597,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_id82vc12.SessionState>,
           _is.getType<_isqvmmse.TerminalEvent>,
           _is.getType<_ita8ab23.TerminalEventKind>,
+          _is.getType<_iwng0ffk.VersionMove>,
           _is.getType<_ie44jpe2.ApprovalAnswer>,
           _is.getType<_ip0cqfke.ApprovalEnd>,
           _is.getType<_i3i9x6ws.ApprovalKind>,
@@ -843,6 +846,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_id82vc12.SessionState?>,
           _is.getType<_isqvmmse.TerminalEvent?>,
           _is.getType<_ita8ab23.TerminalEventKind?>,
+          _is.getType<_iwng0ffk.VersionMove?>,
           _is.getType<_ie44jpe2.ApprovalAnswer?>,
           _is.getType<_ip0cqfke.ApprovalEnd?>,
           _is.getType<_i3i9x6ws.ApprovalKind?>,
@@ -1222,6 +1226,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'SessionState',
           'TerminalEvent',
           'TerminalEventKind',
+          'VersionMove',
           'ApprovalAnswer',
           'ApprovalEnd',
           'ApprovalKind',
@@ -4889,6 +4894,85 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'version_move',
+      dartName: 'VersionMove',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'version',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'terminal',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'startedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'failure',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'version_move_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'version_move_chat_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'wake_ask',
       dartName: 'WakeAsk',
       schema: 'public',
@@ -5176,6 +5260,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _ita8ab23.TerminalEventKind) {
       return _ita8ab23.TerminalEventKind.fromJson(data) as T;
+    }
+    if (t == _iwng0ffk.VersionMove) {
+      return _iwng0ffk.VersionMove.fromJson(data) as T;
     }
     if (t == _ie44jpe2.ApprovalAnswer) {
       return _ie44jpe2.ApprovalAnswer.fromJson(data) as T;
@@ -5934,6 +6021,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_ita8ab23.TerminalEventKind?>()) {
       return (data != null ? _ita8ab23.TerminalEventKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_iwng0ffk.VersionMove?>()) {
+      return (data != null ? _iwng0ffk.VersionMove.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_ie44jpe2.ApprovalAnswer?>()) {
       return (data != null ? _ie44jpe2.ApprovalAnswer.fromJson(data) : null)
@@ -7539,6 +7629,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _id82vc12.SessionState => 'SessionState',
       _isqvmmse.TerminalEvent => 'TerminalEvent',
       _ita8ab23.TerminalEventKind => 'TerminalEventKind',
+      _iwng0ffk.VersionMove => 'VersionMove',
       _ie44jpe2.ApprovalAnswer => 'ApprovalAnswer',
       _ip0cqfke.ApprovalEnd => 'ApprovalEnd',
       _i3i9x6ws.ApprovalKind => 'ApprovalKind',
@@ -7838,6 +7929,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'TerminalEvent';
       case _ita8ab23.TerminalEventKind():
         return 'TerminalEventKind';
+      case _iwng0ffk.VersionMove():
+        return 'VersionMove';
       case _ie44jpe2.ApprovalAnswer():
         return 'ApprovalAnswer';
       case _ip0cqfke.ApprovalEnd():
@@ -8384,6 +8477,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'TerminalEventKind') {
       return deserialize<_ita8ab23.TerminalEventKind>(data['data']);
+    }
+    if (dataClassName == 'VersionMove') {
+      return deserialize<_iwng0ffk.VersionMove>(data['data']);
     }
     if (dataClassName == 'ApprovalAnswer') {
       return deserialize<_ie44jpe2.ApprovalAnswer>(data['data']);
@@ -9050,6 +9146,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _izmubjjy.HeldMessage.t;
       case _igpz21nt.SessionDefault:
         return _igpz21nt.SessionDefault.t;
+      case _iwng0ffk.VersionMove:
+        return _iwng0ffk.VersionMove.t;
       case _i8sno6ia.ApprovalLine:
         return _i8sno6ia.ApprovalLine.t;
       case _ik0dxo2n.Call:

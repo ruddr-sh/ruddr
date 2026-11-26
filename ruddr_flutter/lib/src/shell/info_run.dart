@@ -30,7 +30,7 @@ import 'page_card.dart';
 import 'file_place.dart';
 import 'message_text.dart';
 import 'open_chat.dart';
-import 'time.dart' show tryLabel;
+import 'time.dart' show stampLabel, tryLabel;
 
 /// How many lines a run shows open: its last four.
 const openLines = 4;
@@ -266,6 +266,23 @@ String? subscriptionDetail(SubscriptionChange change, DateTime now) =>
         final runsOn? => '· ${runsOn.model}, ${runsOn.effort}',
         null => null,
       };
+
+/// What the line where the agent moved onto a newer Claude Code or Codex
+/// says (S147; agents.md, Onto a new Claude Code or Codex): `Now on Claude
+/// Code 2.1.330`, or `Couldn't move to Claude Code 2.1.330` when it couldn't
+/// come back on it, why after it ([newVersionDetail]).
+String newVersionLabel(NewVersion item) => item.failure == null
+    ? 'Now on ${item.onto}'
+    : "Couldn't move to ${item.onto}";
+
+/// What follows [item]'s words on its line (S147): why it couldn't come
+/// back, as `· it ended before it was ready`; else when it came back, as a
+/// pick's line has it.
+String newVersionDetail(NewVersion item, DateTime now) =>
+    switch (item.failure) {
+      final failure? => '· $failure',
+      null => stampLabel(item.at, now),
+    };
 
 /// The line down an open run's side (app.css's `.info-run`).
 class _Side extends CustomPainter {
@@ -748,6 +765,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     Pause(:final resumed) => resumed ? 'Resumed' : 'Paused',
     RunsOnChange(:final runsOn) => runsOnLabel(runsOn),
     final SubscriptionChange change => subscriptionLabel(change),
+    NewVersion() => newVersionLabel(item),
     // Each draws its own line.
     DecisionCard() ||
     DecisionLine() ||

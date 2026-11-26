@@ -100,6 +100,8 @@ void main() {
                 // Its record's first attempt, as its outcomes name it
                 // (S156, attempts).
                 'ruddr.attempt': '1',
+                // The launch record it runs for, by its id (S147).
+                'ruddr.try': matches(RegExp(r'^\d+$')),
               },
               'no_parent': true,
             });

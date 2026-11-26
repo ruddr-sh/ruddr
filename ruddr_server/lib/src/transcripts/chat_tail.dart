@@ -8,6 +8,7 @@ import 'adapter.dart';
 import 'answered.dart';
 import 'entry.dart';
 import 'file_tail.dart';
+import 'launch_reads.dart' show VersionNamed, versionOfLine;
 import 'pager.dart';
 import 'thread_routing.dart';
 import 'whole_at.dart';
@@ -200,6 +201,15 @@ final class TailThreadSpan extends TailEvent {
   final int? end;
   final DateTime at;
   final ThreadSpanKind kind;
+}
+
+/// The version of its program the newest of the lines read names, and
+/// when (S147; versionOfLine): told before what else those lines tell, so
+/// a turn's end among them comes with it.
+final class TailVersion extends TailEvent {
+  const TailVersion(this.named);
+
+  final VersionNamed named;
 }
 
 /// The tail moved to another transcript: a `/clear`, a resume.
@@ -656,6 +666,16 @@ final class ChatTail {
       );
     }
 
+    // What its program's version is, as the newest of these lines that
+    // names it tells, first (S147).
+    for (final line in lines.reversed) {
+      if (line.text case final text?) {
+        if (versionOfLine(text) case final named?) {
+          _tell(TailVersion(named));
+          break;
+        }
+      }
+    }
     for (final line in lines) {
       final text = line.text;
       if (text == null) {

@@ -289,6 +289,16 @@ final class TranscriptService {
     return launchNamedIn(chat.agentKind, transcripts.last.path);
   }
 
+  /// The version of Claude Code or Codex chat [chatId]'s newest transcript
+  /// names its agent ran on last, and when (S147; versionNamedIn). Null for
+  /// a chat with no transcript, or one that names none.
+  Future<VersionNamed?> versionIn(int chatId) async {
+    final chat = chatOf(chatId);
+    final transcripts = await transcriptsOf(chatId);
+    if (chat == null || transcripts.isEmpty) return null;
+    return versionNamedIn(chat.agentKind, transcripts.last.path);
+  }
+
   /// Whether a background task chat [chatId]'s live agent started still
   /// runs (§8.6): for Claude, one whose `<task-notification>` its current
   /// transcript doesn't hold yet (BackgroundTasks); never for Codex, whose

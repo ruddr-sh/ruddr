@@ -907,6 +907,69 @@ void main() {
       );
 
       group(
+        'Given a Claude chat resumed on session "s147-old", whose agent has since started session "s147-new", as a /clear does,',
+        () {
+          late PauseWorld world;
+          late AgentView back;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(builder);
+            final (old, _) = await world.pausedChat('s147-old');
+            await world.agents.resume(old.chatId);
+            back = await world.readyResumed(old);
+            final path = '${(await scratchFolder()).path}/s147-new.jsonl';
+            final at = DateTime.now().toUtc();
+            await writeLines(path, [
+              claudeReply('new-reply', 'Cleared.', at, tokens: 1000),
+              claudeTurnEnd('new-end', at),
+            ]);
+            await world.labelSession(
+              back.id,
+              sessionId: 's147-new',
+              path: path,
+              source: 'clear',
+            );
+            await until(
+              () => world.list.rowOf(back.chatId)?.lastTurnEndedAt == at,
+            );
+          });
+
+          group(
+            'when hc tells its terminal finished for the reason holder_lost, its holder having died,',
+            () {
+              late Chat stored;
+
+              setUpAll(() async {
+                world.terminals.finish(back.id, reason: 'holder_lost');
+                await until(() {
+                  final state = world.stateOf(back.chatId);
+                  return state.pausedAt != null || state.endedAt != null;
+                });
+                stored = (await Chat.db.findById(
+                  builder.build(),
+                  back.chatId,
+                ))!;
+              });
+
+              test(
+                'then its chat reads as paused with session "s147-new", its newest, to resume.',
+                () {
+                  expect(
+                    (
+                      stored.agentState.pausedAt != null,
+                      stored.sessionId,
+                      stored.agentState.endedAt,
+                    ),
+                    (true, 's147-new', null),
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given a live Claude chat reporting session "s99-quits", on a server that runs,',
         () {
           late PauseWorld world;

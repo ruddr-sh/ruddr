@@ -7,6 +7,8 @@ part of 'agent_machine.dart';
 abstract final class _Commands {
   static Refused? apply(_Step s) => switch (s.move) {
     final Relaunch move => _relaunch(s, move),
+    final MoveTo move => _moveTo(s, move),
+    final StartMove move => _startMove(s, move),
     final IdleCompact _ => _compact(
       s,
       const CompactionAsk(CompactionFor.idle),
@@ -64,6 +66,83 @@ abstract final class _Commands {
         relaunchWhy: move.cause.why,
       ),
     );
+    return null;
+  }
+
+  /// A move onto a newer version (S147): asked of a live agent on an older
+  /// one; a newer target takes an asked one's place; Update all now makes
+  /// an asked one due at its current rest. One under way keeps its
+  /// attempt to its outcome.
+  static Refused? _moveTo(_Step s, MoveTo move) {
+    final live = s.record.liveTerminal;
+    if (s.stand is Paused || s.stand is Ended || live == null) {
+      return const Refused(
+        'it runs nothing now: its next launch is the version installed',
+      );
+    }
+    final running = live.version;
+    if (running == null || !olderVersion(running, move.target)) {
+      return Refused('it runs ${running ?? 'a version not known'}');
+    }
+    switch (s.record.openVersionMove) {
+      case VersionRec(phase: VersionPhase.launched):
+        return const Refused('a move goes on', kind: Refusal.shares);
+      case final VersionRec asked when asked.target == move.target:
+        if (!move.now || asked.now) {
+          return const Refused('it is asked', kind: Refusal.shares);
+        }
+        s.versionMove(asked.copyWith(now: true));
+        return null;
+      case final VersionRec asked when !olderVersion(asked.target, move.target):
+        return Refused('a move to ${asked.target} is asked');
+      case final VersionRec asked:
+        s.versionMove(asked.copyWith(phase: VersionPhase.cancelled));
+      case null:
+        break;
+    }
+    s.versionMove(
+      VersionRec(
+        s.id(),
+        target: move.target,
+        foundAt: move.foundAt,
+        now: move.now,
+      ),
+    );
+    return null;
+  }
+
+  /// The fleet admits version move [StartMove.id] (S147): at its rest, as
+  /// a relaunch at rest is, and due, it starts now, its start kept before
+  /// its old terminal stops. One whose terminal runs its target already
+  /// is over by then ([_Rules._versionMoves]).
+  static Refused? _startMove(_Step s, StartMove move) {
+    final record = s.record;
+    final it = record.openVersionMove;
+    if (it == null || it.id != move.id || it.phase != VersionPhase.asked) {
+      return const Refused('no such move asked', kind: Refusal.stale);
+    }
+    final live = record.liveTerminal;
+    if (record.admissible?.id != it.id || live == null) {
+      return const Refused('it is not due at its rest');
+    }
+    if (s.world.projectHeld) return const Refused('its project is held');
+    s.pass();
+    _open(
+      s,
+      MoveKind.relaunch,
+      from: const Running(),
+      step: MoveStep.stopping,
+      stops: live.address,
+    );
+    s.versionMove(
+      it.copyWith(
+        phase: VersionPhase.launched,
+        attempt: s.record.attempt,
+        startedAt: move.at,
+      ),
+    );
+    s.cause = Cause(Asker.server, 'new CLI ${it.target}');
+    s.effect(EndTerminal(live.address));
     return null;
   }
 

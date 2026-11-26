@@ -1816,6 +1816,18 @@ ThreadItem? itemOf(wire.ChatItem item) {
         ),
       _ => null,
     },
+    // Where the agent moved onto a newer Claude Code or Codex, from the
+    // server's records (S147; agents.md, Onto a new Claude Code or Codex):
+    // Ruddr's line, `Now on Claude Code 2.1.330`, or why it couldn't.
+    wire.ChatItemKind.newVersion => switch (text) {
+      final onto? when onto.isNotEmpty => NewVersion(
+        id: id,
+        at: at,
+        onto: onto,
+        failure: item.failure,
+      ),
+      _ => null,
+    },
     // The agent's own calls of the agents' CLI (SPEC §20), each one line in
     // place of its tool call; what the CLI printed comes with Codex's.
     wire.ChatItemKind.startedAgent ||

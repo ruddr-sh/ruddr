@@ -137,6 +137,14 @@ enum ChatItemKind implements _isc.SerializableModel {
   /// id `switch:<id>`; the subscription and what it runs on in
   /// subscriptionLine.
   switchedSubscription,
+
+  /// Where its agent moved onto a newer Claude Code or Codex (S147;
+  /// agents.md, Onto a new Claude Code or Codex), Ruddr's line: from the
+  /// server's records, at `at`, when it came back on it, with id
+  /// `move:<id>`; the program and its version in text, "Claude Code
+  /// 2.1.330". One that couldn't come back has why in failure, at when
+  /// it couldn't.
+  newVersion,
   unknown;
 
   static ChatItemKind fromJson(String name) {
@@ -199,6 +207,8 @@ enum ChatItemKind implements _isc.SerializableModel {
         return ChatItemKind.limitReached;
       case 'switchedSubscription':
         return ChatItemKind.switchedSubscription;
+      case 'newVersion':
+        return ChatItemKind.newVersion;
       case 'unknown':
         return ChatItemKind.unknown;
       default:

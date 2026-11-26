@@ -75,6 +75,9 @@ abstract class ChatListRow
     this.archivedAt,
     this.hasArtifacts,
     this.interruption,
+    this.agentVersion,
+    this.newVersion,
+    this.moveFailure,
   });
 
   factory ChatListRow({
@@ -125,6 +128,9 @@ abstract class ChatListRow
     DateTime? archivedAt,
     bool? hasArtifacts,
     _ihnyul6m.Interruption? interruption,
+    String? agentVersion,
+    String? newVersion,
+    String? moveFailure,
   }) = _ChatListRowImpl;
 
   factory ChatListRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -273,6 +279,9 @@ abstract class ChatListRow
           : _i9eg9cwp.Protocol().deserialize<_ihnyul6m.Interruption>(
               jsonSerialization['interruption'],
             ),
+      agentVersion: jsonSerialization['agentVersion'] as String?,
+      newVersion: jsonSerialization['newVersion'] as String?,
+      moveFailure: jsonSerialization['moveFailure'] as String?,
     );
   }
 
@@ -478,6 +487,24 @@ abstract class ChatListRow
   /// waits for you, it is one. Null for none, and from a server before it.
   _ihnyul6m.Interruption? interruption;
 
+  /// The version of Claude Code or Codex its live agent runs (S147;
+  /// agents.md, Onto a new Claude Code or Codex): what its transcript's
+  /// newest line names, once its terminal wrote one, else what was
+  /// installed as its terminal started, else its transcript's. Null with
+  /// no live agent, or none known.
+  String? agentVersion;
+
+  /// The newer version installed that its agent moves to at its next rest
+  /// (S147), or that it couldn't move to ([moveFailure]); null while it
+  /// runs the installed one, or neither is known. The rows with one, by
+  /// agentKind, are the fleet's view the Pause all panel shows.
+  String? newVersion;
+
+  /// Why its agent couldn't come back on [newVersion] (S147), paused on
+  /// its session since, which your message or Resume brings back; null
+  /// otherwise.
+  String? moveFailure;
+
   /// Returns a shallow copy of this [ChatListRow]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -531,6 +558,9 @@ abstract class ChatListRow
     bool? hasArtifacts,
     _ihnyul6m.Interruption? interruption =
         const _UndefinedChatListRow$interruption(),
+    String? agentVersion,
+    String? newVersion,
+    String? moveFailure,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -586,6 +616,9 @@ abstract class ChatListRow
       if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
       if (hasArtifacts != null) 'hasArtifacts': hasArtifacts,
       if (interruption != null) 'interruption': interruption?.toJson(),
+      if (agentVersion != null) 'agentVersion': agentVersion,
+      if (newVersion != null) 'newVersion': newVersion,
+      if (moveFailure != null) 'moveFailure': moveFailure,
     };
   }
 
@@ -644,6 +677,9 @@ abstract class ChatListRow
       if (hasArtifacts != null) 'hasArtifacts': hasArtifacts,
       if (interruption != null)
         'interruption': interruption?.toJsonForProtocol(),
+      if (agentVersion != null) 'agentVersion': agentVersion,
+      if (newVersion != null) 'newVersion': newVersion,
+      if (moveFailure != null) 'moveFailure': moveFailure,
     };
   }
 
@@ -729,6 +765,9 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? archivedAt,
     bool? hasArtifacts,
     _ihnyul6m.Interruption? interruption,
+    String? agentVersion,
+    String? newVersion,
+    String? moveFailure,
   }) : super._(
          chatId: chatId,
          name: name,
@@ -777,6 +816,9 @@ class _ChatListRowImpl extends ChatListRow {
          archivedAt: archivedAt,
          hasArtifacts: hasArtifacts,
          interruption: interruption,
+         agentVersion: agentVersion,
+         newVersion: newVersion,
+         moveFailure: moveFailure,
        );
 
   /// Returns a shallow copy of this [ChatListRow]
@@ -833,6 +875,9 @@ class _ChatListRowImpl extends ChatListRow {
     Object? hasArtifacts = _Undefined,
     _ihnyul6m.Interruption? interruption =
         const _UndefinedChatListRow$interruption(),
+    Object? agentVersion = _Undefined,
+    Object? newVersion = _Undefined,
+    Object? moveFailure = _Undefined,
   }) {
     return ChatListRow(
       chatId: chatId ?? this.chatId,
@@ -924,6 +969,9 @@ class _ChatListRowImpl extends ChatListRow {
       interruption: interruption is _is.UndefinedSentinel
           ? this.interruption?.copyWith()
           : interruption,
+      agentVersion: agentVersion is String? ? agentVersion : this.agentVersion,
+      newVersion: newVersion is String? ? newVersion : this.newVersion,
+      moveFailure: moveFailure is String? ? moveFailure : this.moveFailure,
     );
   }
 }

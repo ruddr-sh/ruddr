@@ -408,6 +408,25 @@ final class BackgroundEnded extends TerminalMove {
   String get name => 'backgroundEnded';
 }
 
+/// The version of its program terminal [terminal] runs (S147): the one
+/// its transcript names in a line it wrote itself; or, [launched], the one
+/// installed as it launched, by its label, which holds only until then.
+final class VersionRead extends TerminalMove {
+  const VersionRead(super.terminal, this.version, {this.launched = false});
+
+  final String version;
+
+  /// Whether it's its launch's label's: a version its transcript named
+  /// already stands.
+  final bool launched;
+
+  @override
+  Cause get cause => Cause(Asker.agent, 'on $version');
+
+  @override
+  String get name => 'versionRead';
+}
+
 /// Its transcript named its session.
 final class SessionKnown extends TerminalMove {
   const SessionKnown(super.terminal);
@@ -419,9 +438,12 @@ final class SessionKnown extends TerminalMove {
   String get name => 'sessionKnown';
 }
 
-/// Its process ended: an exit, or the end the server asked.
+/// Its process ended: an exit, or the end the server asked; with its exit
+/// code, as hc tells it, when hc does (S147).
 final class ProcessEnded extends TerminalMove {
-  const ProcessEnded(super.terminal);
+  const ProcessEnded(super.terminal, {this.exitCode});
+
+  final int? exitCode;
 
   @override
   Cause get cause => const Cause(Asker.agent, 'its process ended');
@@ -487,11 +509,21 @@ final class LaunchLost extends AttemptMove {
 
 /// A terminal labelled [attempt] ended before hc's answer to its launch
 /// came, or before it joined: hc tells it by its `ruddr.attempt` label,
-/// with its address, [terminal], when hc names it.
+/// with its address, [terminal], when hc names it. Its `ruddr.try` label,
+/// [launch], names the launch of [attempt] that ran it (S147): it ends that
+/// launch alone, never a later one of the same attempt; one with none, from
+/// before, ends the attempt's. With its exit code, when hc tells it.
 final class AttemptEnded extends AttemptMove {
-  const AttemptEnded(super.attempt, {this.terminal});
+  const AttemptEnded(
+    super.attempt, {
+    this.terminal,
+    this.launch,
+    this.exitCode,
+  });
 
   final String? terminal;
+  final int? launch;
+  final int? exitCode;
 
   @override
   Cause get cause => const Cause(Asker.hc, 'its new process ended');
@@ -665,6 +697,45 @@ final class Relaunch extends AgentMove {
   String get name => 'relaunch';
 }
 
+/// A move onto [target], the newer Claude Code or Codex found installed at
+/// [foundAt] (S147): asked of an agent on an older one, it waits for its
+/// admission ([StartMove]) at a rest after a turn's end its transcript
+/// marked after [foundAt]; with [now], Update all now's, at its current
+/// rest too.
+final class MoveTo extends AgentMove {
+  const MoveTo(this.target, {required this.foundAt, this.now = false});
+
+  final String target;
+  final DateTime foundAt;
+  final bool now;
+
+  @override
+  Cause get cause => Cause(
+    now ? Asker.you : Asker.server,
+    now ? 'update all now to $target' : 'new CLI $target',
+  );
+
+  @override
+  String get name => 'moveTo';
+}
+
+/// The fleet admits version move [id] (S147), a minute after the move
+/// before it: at the agent's rest, due, still on an older version than
+/// its target, it starts now, as its relaunch move, its start kept as
+/// [at], by the fleet's clock, the one its next move counts from.
+final class StartMove extends AgentMove {
+  const StartMove(this.id, {required this.at});
+
+  final int id;
+  final DateTime at;
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'new CLI');
+
+  @override
+  String get name => 'startMove';
+}
+
 /// The idle rule's compaction: it waits for rest within its stretch, and
 /// goes in at it, or not once the next turn starts (compaction.md).
 final class IdleCompact extends AgentMove {
@@ -784,6 +855,7 @@ final class TeamMoved extends AgentMove {
 final class Recovered extends AgentMove {
   const Recovered(
     this.terminals, {
+    this.finished = const [],
     this.sessionHeld = false,
     this.restart = true,
     this.held = 0,
@@ -801,6 +873,10 @@ final class Recovered extends AgentMove {
   /// The terminals hc runs for the agent's chat, by their `ruddr.chat`
   /// label.
   final List<HcTerminal> terminals;
+
+  /// The terminals hc keeps for the agent's chat that have finished, by the
+  /// same label (S147): one of a launch still waiting ends that launch.
+  final List<HcTerminal> finished;
 
   /// Whether a process holds Claude's session.
   final bool sessionHeld;
@@ -822,12 +898,26 @@ final class HcTerminal {
     this.asks = false,
     this.shells = false,
     this.named = false,
+    this.launch,
+    this.version,
+    this.exitCode,
   });
 
   final String address;
 
   /// Its `ruddr.attempt` label; null for one launched before S156.
   final int? attempt;
+
+  /// Its `ruddr.try` label (S147): the id of the launch record that ran it;
+  /// null for one launched before.
+  final int? launch;
+
+  /// Its `ruddr.cli` label (S147): the version of its program installed as
+  /// it launched; null for one with none.
+  final String? version;
+
+  /// Its exit code, for one finished, as hc tells it.
+  final int? exitCode;
   final DateTime createdAt;
   final AgentState status;
   final bool asks;

@@ -622,6 +622,16 @@ class Endpoints extends _is.EndpointDispatch {
               ) async => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint)
                   .resumeAllInterrupted(session),
         ),
+        'updateAll': _is.MethodConnector(
+          name: 'updateAll',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint)
+                  .updateAll(session),
+        ),
         'models': _is.MethodConnector(
           name: 'models',
           params: {},

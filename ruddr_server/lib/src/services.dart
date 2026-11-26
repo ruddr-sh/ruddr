@@ -3,6 +3,7 @@ import 'agents/found_agents.dart';
 import 'agents/model_lists.dart';
 import 'agents/owner_voice.dart';
 import 'agents/queue_pulls.dart';
+import 'agents/version_moves.dart';
 import 'approvals/approval_service.dart';
 import 'calls/call_service.dart';
 import 'calls/devices.dart';
@@ -178,6 +179,15 @@ abstract final class RuddrServices {
       _autoResume ?? (throw StateError('auto resume is not set up'));
 
   static set autoResume(AutoResume? autoResume) => _autoResume = autoResume;
+
+  static VersionMoves? _versionMoves;
+
+  /// The agents' moves onto a newer Claude Code or Codex at their rest
+  /// (S147). Throws [StateError] before `run` set them up.
+  static VersionMoves get versionMoves =>
+      _versionMoves ?? (throw StateError('version moves are not set up'));
+
+  static set versionMoves(VersionMoves? moves) => _versionMoves = moves;
 
   static ChatDeletes? _deletes;
 

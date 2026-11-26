@@ -169,9 +169,11 @@ final class AgentRun {
   }
 
   /// hc coming back while the server runs, its record as it holds it,
-  /// then told hc's [terminals].
-  Asked hcBack(List<HcTerminal> terminals) =>
-      ask(Recovered(terminals, restart: false));
+  /// then told hc's [terminals], and those it keeps [finished] (S147).
+  Asked hcBack(
+    List<HcTerminal> terminals, {
+    List<HcTerminal> finished = const [],
+  }) => ask(Recovered(terminals, finished: finished, restart: false));
 }
 
 /// An interruption auto resume keeps for [cause], read at [at].

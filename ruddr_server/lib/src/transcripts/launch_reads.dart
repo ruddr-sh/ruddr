@@ -121,6 +121,60 @@ LaunchChoices? _codexTurn(String line) {
   };
 }
 
+/// The version of its program an agent's transcript names, and the time
+/// of the line that names it (S147).
+typedef VersionNamed = ({String version, DateTime? at});
+
+/// The version of Claude Code or Codex the transcript at [path], of a
+/// [kind] agent, names its agent ran on last (S147; SPEC §25's notes on
+/// transcripts), and when that line was written: for Claude, its newest
+/// line's `version`, read back from its end, as nearly every line carries
+/// one; for Codex, its session's `session_meta`, read from its start, the
+/// only line that names it, which a resume doesn't write again (S147's
+/// probe). Either within [scan] bytes, so a transcript that names none
+/// isn't read whole. Null for a file that names none there.
+Future<VersionNamed?> versionNamedIn(
+  AgentKind kind,
+  String path, {
+  int scan = 1024 * 1024,
+}) async {
+  final file = File(path);
+  if (kind == AgentKind.unknown || !await file.exists()) return null;
+  final raf = await file.open();
+  try {
+    final lines = kind == AgentKind.codex
+        ? linesFrom(raf, 0, budget: ReadBudget(scan))
+        : linesBefore(raf, await raf.length(), budget: ReadBudget(scan));
+    await for (final (offset: _, :text) in lines) {
+      if (text == null) continue;
+      if (versionOfLine(text) case final named?) return named;
+    }
+    return null;
+  } finally {
+    await raf.close();
+  }
+}
+
+/// The version of its program [text], one transcript line, names, and when
+/// it was written (S147): Claude's `version`, on nearly every line, or
+/// Codex's `session_meta` `cli_version`; null for a line that names none.
+VersionNamed? versionOfLine(String text) {
+  final codex = text.contains('"session_meta"');
+  if (!codex && !text.contains('"version"')) return null;
+  final json = jsonObject(text);
+  final payload = json?['payload'];
+  final version = codex && json?['type'] == 'session_meta' && payload is Map
+      ? stringOf(payload['cli_version'])
+      : stringOf(json?['version']);
+  return version == null ? null : (version: version, at: _timeOf(json));
+}
+
+/// The `timestamp` Claude's and Codex's lines carry, in UTC; null for none.
+DateTime? _timeOf(Map<String, Object?>? json) => switch (json?['timestamp']) {
+  final String stamp => DateTime.tryParse(stamp)?.toUtc(),
+  _ => null,
+};
+
 /// A command an agent left running in the background that hasn't reported
 /// back (S58): its call's summary, as a running call shows it, and when the
 /// call was made.

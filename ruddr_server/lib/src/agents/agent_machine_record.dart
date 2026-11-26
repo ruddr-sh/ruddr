@@ -741,6 +741,7 @@ final class AgentRecord {
     this.moves = const [],
     this.pauses = const [],
     this.interruptions = const [],
+    this.versionMoves = const [],
   });
 
   /// When it entered its stand.
@@ -781,6 +782,9 @@ final class AgentRecord {
   final List<PauseRec> pauses;
   final List<InterruptionRec> interruptions;
 
+  /// Its moves onto a newer Claude Code or Codex (S147).
+  final List<VersionRec> versionMoves;
+
   // The records the rest is worked out from.
 
   /// Its live terminal's record.
@@ -812,6 +816,61 @@ final class AgentRecord {
 
   LaunchRec? launchOf(int attempt) =>
       launches.where((it) => it.attempt == attempt).lastOrNull;
+
+  /// Its move onto a newer version under way or asked (S147).
+  VersionRec? get openVersionMove =>
+      versionMoves.where((it) => it.open).lastOrNull;
+
+  /// The version of its program its live terminal runs (S147); null with
+  /// none live, or none known.
+  String? get runningVersion => liveTerminal?.version;
+
+  /// Its version move the fleet may admit now (S147; [StartMove]): asked,
+  /// due on its live terminal, or at its current rest for the relaunch it
+  /// owes the launch, which goes with it; at its rest as a relaunch at rest
+  /// is, with a session to resume and nothing it started still running or
+  /// held. Null otherwise.
+  VersionRec? get admissible {
+    final it = openVersionMove;
+    final live = liveTerminal;
+    if (it == null || it.phase != VersionPhase.asked || live == null) {
+      return null;
+    }
+    if (stand is! Running ||
+        !settled ||
+        openMove != null ||
+        openPause != null ||
+        !(it.dueOn(live) ||
+            (choices.relaunch != null && choices.role == null)) ||
+        !hasSession ||
+        live.tasks.isNotEmpty ||
+        held != 0) {
+      return null;
+    }
+    return it;
+  }
+
+  /// The newer version it moves to (S147): its open move's target; or, kept
+  /// failed and paused for it since, the one it couldn't move to.
+  String? get movingTo => switch (versionMoves.lastOrNull) {
+    final VersionRec it when it.open => it.target,
+    final VersionRec it when _keptFailed(it) => it.target,
+    _ => null,
+  };
+
+  /// Why its move onto a newer version couldn't come back (S147), while it
+  /// stays paused for it; null otherwise.
+  String? get moveFailure => switch (versionMoves.lastOrNull) {
+    final VersionRec it when _keptFailed(it) => it.why,
+    _ => null,
+  };
+
+  /// Whether [it] failed and its agent stays paused as it left it, with no
+  /// launch since: a resume, and a pause after it, are its own.
+  bool _keptFailed(VersionRec it) =>
+      it.phase == VersionPhase.failed &&
+      stand is Paused &&
+      launches.every((launch) => launch.attempt <= (it.attempt ?? 0));
 
   /// Its first launch or bring-in while it hasn't joined: Starting. One
   /// waiting for hc that's over, as an end after its lost answer, is no
@@ -1190,6 +1249,7 @@ final class AgentRecord {
     List<MoveRec>? moves,
     List<PauseRec>? pauses,
     List<InterruptionRec>? interruptions,
+    List<VersionRec>? versionMoves,
   }) => AgentRecord(
     since: since ?? this.since,
     cause: cause ?? this.cause,
@@ -1214,6 +1274,7 @@ final class AgentRecord {
     moves: moves ?? this.moves,
     pauses: pauses ?? this.pauses,
     interruptions: interruptions ?? this.interruptions,
+    versionMoves: versionMoves ?? this.versionMoves,
   );
 
   /// Every record it holds, of every kind.
@@ -1227,6 +1288,7 @@ final class AgentRecord {
     ...moves,
     ...pauses,
     ...interruptions,
+    ...versionMoves,
   ];
 
   /// What's stored of it: all but hc's word.
@@ -1254,6 +1316,8 @@ final class AgentRecord {
     if (pauses.isNotEmpty) 'pauses': [for (final it in pauses) it.toJson()],
     if (interruptions.isNotEmpty)
       'interruptions': [for (final it in interruptions) it.toJson()],
+    if (versionMoves.isNotEmpty)
+      'versionMoves': [for (final it in versionMoves) it.toJson()],
   };
 
   /// The record [json] stored, as a restart restores it: its records and
@@ -1288,6 +1352,7 @@ final class AgentRecord {
       moves: list('moves', MoveRec.fromJson),
       pauses: list('pauses', PauseRec.fromJson),
       interruptions: list('interruptions', InterruptionRec.fromJson),
+      versionMoves: list('versionMoves', VersionRec.fromJson),
     );
   }
 

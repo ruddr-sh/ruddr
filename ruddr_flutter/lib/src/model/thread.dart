@@ -346,6 +346,22 @@ final class SubscriptionChange extends ThreadItem {
   final RunsOn? runsOn;
 }
 
+/// Where the agent moved onto a newer Claude Code or Codex (S147; agents.md,
+/// Onto a new Claude Code or Codex), Ruddr's line: what it runs from here,
+/// [onto], as `Claude Code 2.1.330`; or, with [failure], why it couldn't
+/// come back on it, paused on its session since.
+final class NewVersion extends ThreadItem {
+  const NewVersion({
+    required super.id,
+    required super.at,
+    required this.onto,
+    this.failure,
+  });
+
+  final String onto;
+  final String? failure;
+}
+
 /// What the agent's program says outside the conversation, such as a turn
 /// cut short or a finished job, or the server says of the chat, such as that
 /// its session waits to come in.
@@ -965,6 +981,17 @@ final class SwitchLine extends ThreadEntry {
   List<ThreadItem> get items => [item];
 }
 
+/// Where the agent moved onto a newer version, standing alone, as a pick's
+/// line does (S147).
+final class NewVersionLine extends ThreadEntry {
+  const NewVersionLine(this.item);
+
+  final NewVersion item;
+
+  @override
+  List<ThreadItem> get items => [item];
+}
+
 /// A decision's card, which stands alone, as an Allow?'s does, and never
 /// folds into a run (quiet.md, *A check is a decision whose one answer is
 /// Done*: it sits where it was raised), settled or not (decisions.md, *The
@@ -1219,6 +1246,8 @@ List<ThreadEntry> entriesOf(
         entries.add(RunsOnLine(item));
       case SubscriptionChange():
         entries.add(SwitchLine(item));
+      case NewVersion():
+        entries.add(NewVersionLine(item));
       case Asked() || ApprovalLine() || Stopped():
         entries.add(Attention(item));
       case DecisionCard():

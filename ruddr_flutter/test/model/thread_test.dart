@@ -18,6 +18,7 @@ String shapeOf(ThreadEntry entry) => switch (entry) {
   CompactionLine(:final item) => 'compaction: ${item.id}',
   PauseLine(:final item) => 'pause: ${item.id}',
   RunsOnLine(:final item) => 'runs on: ${item.id}',
+  NewVersionLine(:final item) => 'new version: ${item.id}',
   SwitchLine(:final item) => 'switch: ${item.id}',
   Attention(:final item) => 'attention: ${item.id}',
   DecisionCardPiece(:final item) => 'card: ${item.id}',

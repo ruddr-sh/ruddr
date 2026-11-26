@@ -40,7 +40,9 @@ final class LaunchRecipe {
   /// runs it in, as `-C` (S129): Codex resumes a session in the folder
   /// it recorded while that path is there, as a renamed project's old
   /// path is, a link to its new one.
-  /// Its terminal is labelled with the recipe's [version] (§8.6).
+  /// Its terminal is labelled with the recipe's [version] (§8.6), and with
+  /// [cliVersion], the version of its program installed as it launches,
+  /// when known (S147; [cliLabel]).
   ///
   /// On a subscription other than Main (S203; subscriptions.md), its
   /// [credential]: the subscription's id, on the terminal's
@@ -73,6 +75,7 @@ final class LaunchRecipe {
     LeftOut leftOut = const LeftOut(),
     Map<String, Object?>? hooksSettings,
     ({int subscription, String file})? credential,
+    String? cliVersion,
   }) {
     final developer = [?instructions, ?codexSkills].join('\n\n');
     final claude = kind == AgentKind.claude;
@@ -146,6 +149,7 @@ final class LaunchRecipe {
         versionLabel: '$version',
         if (credential case (:final subscription, file: _))
           subscriptionLabel: '$subscription',
+        cliLabel: ?cliVersion,
       },
     );
   }
@@ -181,6 +185,13 @@ final class LaunchRecipe {
         '[ -n "\$$credentialVariable" ] || exit 78; '
         'command rm -f -- "\$0"; export $credentialVariable; exec "\$@"',
   ];
+
+  /// The label that carries the version of the agent's program installed
+  /// as its terminal was launched (S147): what it runs until its
+  /// transcript names its own, as a resumed agent writes nothing before
+  /// its next turn, and Codex names its version only as its session
+  /// starts (S147's probe).
+  static const cliLabel = 'ruddr.cli';
 
   /// The hooks' settings every Claude launch loads, in the hooks' folder
   /// (§8.1): their hooks, allow rules and status line.

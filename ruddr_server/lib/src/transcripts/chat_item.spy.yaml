@@ -122,4 +122,8 @@ fields:
   ### A thread's line ([ChatItemKind.threadLine]): the thread it stands
   ### for.
   threadId: int?
+  ### A move's line that couldn't come back ([ChatItemKind.newVersion],
+  ### S147): why, as hc refused its resume or its terminal ended before it
+  ### was ready; null for one that came back.
+  failure: String?
   at: DateTime

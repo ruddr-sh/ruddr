@@ -397,6 +397,9 @@ final class _Step {
   void interruption(InterruptionRec it) =>
       record = record.copyWith(interruptions: _put(record.interruptions, it));
 
+  void versionMove(VersionRec it) =>
+      record = record.copyWith(versionMoves: _put(record.versionMoves, it));
+
   /// [it], of whichever kind, opened or changed by its id.
   void put(AgentRec it) => switch (it) {
     final LaunchRec it => launch(it),
@@ -408,6 +411,7 @@ final class _Step {
     final MoveRec it => moveRec(it),
     final PauseRec it => pause(it),
     final InterruptionRec it => interruption(it),
+    final VersionRec it => versionMove(it),
   };
 
   /// Closes its open interruption.
@@ -537,5 +541,6 @@ AgentRecord _kept(AgentRecord record) {
     interruptions: record.interruptions.length < 2
         ? record.interruptions
         : [record.interruptions.last],
+    versionMoves: keep(record.versionMoves),
   );
 }

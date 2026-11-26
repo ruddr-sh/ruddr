@@ -7,6 +7,7 @@ import 'package:serverpod/protocol.dart' as serverpod show RuntimeSettings;
 import 'package:serverpod/serverpod.dart';
 
 import 'src/agents/agent_service.dart';
+import 'src/agents/agent_versions.dart';
 import 'src/agents/codex_hooks.dart';
 import 'src/agents/codex_skills.dart';
 import 'src/agents/found_agents.dart';
@@ -18,6 +19,7 @@ import 'src/agents/owner_voice.dart';
 import 'src/agents/queue_pulls.dart';
 import 'src/agents/server_hc.dart';
 import 'src/agents/settings_file.dart';
+import 'src/agents/version_moves.dart';
 import 'src/approvals/approval_lines.dart';
 import 'src/approvals/approval_service.dart';
 import 'src/backups/backups.dart';
@@ -256,6 +258,12 @@ Future<Serverpod> run(List<String> args) async {
     log: (message) => stderr.writeln('titles: $message'),
   );
   pod.experimental.shutdownTasks.addTask('Session titles', titles.close);
+  // The versions of Claude Code and Codex installed, read as a launch
+  // runs them, as the server starts and every 30 minutes (S147).
+  final versions = AgentVersions(
+    log: (message) => stderr.writeln('versions: $message'),
+  );
+  pod.experimental.shutdownTasks.addTask('Versions', versions.close);
   final agents = RuddrServices.agents = AgentService(
     gateway: gateway,
     // The folder a launch's `~` names.
@@ -484,6 +492,8 @@ Future<Serverpod> run(List<String> args) async {
       ...agents.pickLinesOf(chatId),
       // Its switches' at a limit (S204).
       ...agents.switchLinesOf(chatId),
+      // Its moves onto a newer Claude Code or Codex (S147).
+      ...agents.moveLinesOf(chatId),
       ...await decisions.chatLinesOf(chatId),
       ...await approvalLines.linesOf(chatId),
       ...RuddrServices.threads.chatLinesOf(chatId),
@@ -516,6 +526,8 @@ Future<Serverpod> run(List<String> args) async {
   // What a chat's agent last ran with, read at each handover (S48), and for
   // a chat paused before it kept its launch's: its resume passes it.
   agents.launchInTranscript = transcripts.launchIn;
+  // Each launch labels its terminal with the version it runs (S147).
+  agents.installedVersion = versions.installed;
   // A fresh session's transcript leaves its chat with Undo (S101).
   agents.forgetTranscript = transcripts.forgetSession;
   // A restart at a limit takes Claude's queue along (S204).
@@ -743,6 +755,14 @@ Future<Serverpod> run(List<String> args) async {
     rolesWritten: roles.written,
     logLine: (message) => stderr.writeln('relaunch: $message'),
   );
+  // An agent on an older Claude Code or Codex than the one installed
+  // moves onto it at its next rest, the fleet's moves a minute apart
+  // (S147).
+  final versionMoves = RuddrServices.versionMoves = VersionMoves(
+    agents: agents,
+    versions: versions,
+    log: (message) => stderr.writeln('versions: $message'),
+  );
   // Your picks of what an agent runs on, typed into its session (S85).
   final picks = RuddrServices.picks = Picks(
     agents: agents,
@@ -855,6 +875,9 @@ Future<Serverpod> run(List<String> args) async {
   // After the chats' rows, whose tails tell each turn that ended short.
   unawaited(autoResume.start());
   unawaited(relaunches.start());
+  // Read in the background from here, so the first launches and resumes
+  // likely label their terminals with it (S147); its moves follow.
+  unawaited(versions.start().then((_) => versionMoves.start()));
   // A subscription added before its add read its week reads it once now,
   // the start waiting on none of it (L226).
   unawaited(subscriptions.readUnread());

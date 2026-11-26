@@ -330,6 +330,19 @@ final class AgentService {
   /// and the subscriptions it went on with.
   final _switches = <int, List<ChatSwitch>>{};
 
+  /// Each chat's version moves' lines (S147), oldest first: its moves onto
+  /// a newer Claude Code or Codex that came back, or were kept failed.
+  final _versionLines = <int, List<VersionMove>>{};
+
+  /// Each chat's version line writes, one after another, so its new
+  /// terminal's own version reaches the line its move kept (S147).
+  final _versionWrites = <int, Future<void>>{};
+
+  /// The version of each vendor's program installed now (S147;
+  /// AgentVersions.installed): each launch labels its terminal with it
+  /// (LaunchRecipe.cliLabel). None without it.
+  String? Function(AgentKind kind)? installedVersion;
+
   /// Reads a page of chat `chatId`'s transcripts, as TranscriptService.page
   /// does: its newest, or the one before the cursor `before`. A settle
   /// matches what was left going or typed against them (§21), as far back
@@ -575,6 +588,12 @@ final class AgentService {
       );
       for (final each in switches) {
         (_switches[each.chatId] ??= []).add(each);
+      }
+      final versionLines = await withSession(
+        (session) => VersionMove.db.find(session, orderBy: (t) => t.id),
+      );
+      for (final line in versionLines) {
+        (_versionLines[line.chatId] ??= []).add(line);
       }
     } on Object catch (error, stack) {
       if (!_loaded.isCompleted) _loaded.completeError(error, stack);
@@ -1188,6 +1207,9 @@ final class AgentService {
         when !_views.containsKey(address)) {
       if (gateway.terminals[address] case final terminal?) _update(terminal);
     }
+    // Its move onto a newer version came back, or was kept failed: its
+    // line (S147).
+    _versionMoved(chatId, before, after);
     // Back as its move's terminal joins its record, as hc answers its
     // launch (S101, S111: its line then, not at its first report); a try,
     // which launches nothing, once its move is done.
@@ -1240,15 +1262,19 @@ final class AgentService {
     }
     final at = record.pausedAt ?? _now();
     ChatPause? pause;
-    try {
-      pause = await withSession(
-        (db) => ChatPause.db.insertRow(
-          db,
-          ChatPause(chatId: chatId, pausedAt: at.toUtc()),
-        ),
-      );
-    } on Object catch (error) {
-      _log('could not record chat $chatId\'s pause: $error');
+    // A move onto a newer version kept failed says so in its own line: its
+    // relaunch is no pause of yours, with none (S147 r3, §8.6).
+    if (record.moveFailure == null) {
+      try {
+        pause = await withSession(
+          (db) => ChatPause.db.insertRow(
+            db,
+            ChatPause(chatId: chatId, pausedAt: at.toUtc()),
+          ),
+        );
+      } on Object catch (error) {
+        _log('could not record chat $chatId\'s pause: $error');
+      }
     }
     await _backToWaiting(chatId);
     if (pause != null) {
@@ -3552,6 +3578,7 @@ final class AgentService {
       codexSkills: skills,
       leftOut: leaving.leftOut,
       hooksSettings: leaving.hooksSettings,
+      cliVersion: installedVersion?.call(request.kind),
     );
     // The first task goes in once the agent is ready, not in argv (§8.3),
     // kept on disk until then (§6), its images saved in the chat's folder,
@@ -3597,7 +3624,7 @@ final class AgentService {
         cwd: cwd,
         env: recipe.env,
         // Its terminal names its attempt (S156, ruling 5).
-        labels: {...recipe.labels, attemptLabel: '1'},
+        labels: {...recipe.labels, ..._launchLabels(chatId, 1)},
         // One dropped onto its coordinator, a child of that one's agent,
         // in now (S100).
         parent: member == null
@@ -3661,6 +3688,19 @@ final class AgentService {
   /// The label naming the attempt a terminal was launched for (S156,
   /// ruling 5).
   static const attemptLabel = 'ruddr.attempt';
+
+  /// The label naming the launch a terminal was run for, by its record's
+  /// id (S147): an attempt can launch again, and a terminal that finished
+  /// ends only the launch that ran it.
+  static const tryLabel = 'ruddr.try';
+
+  /// The labels naming chat [chatId]'s launch of [attempt] on the terminal
+  /// it runs: its attempt, and the launch its record holds for it now.
+  Map<String, String> _launchLabels(int chatId, int attempt) => {
+    attemptLabel: '$attempt',
+    if (_moves.recordOf(chatId)?.launchOf(attempt)?.id case final id?)
+      tryLabel: '$id',
+  };
 
   /// Forgets [chat], a new one whose first launch never ran: its row, its
   /// record and what it held go.
@@ -4161,6 +4201,7 @@ final class AgentService {
       await _move(chatId, const m.Rerun(), kind: AgentErrorKind.invalid);
     }
     final attempt = _startingAttempt(chatId) ?? 1;
+    final launchLabels = _launchLabels(chatId, attempt);
     _log(
       because ??
           'chat $chatId\'s launch of session $session had no answer and hc '
@@ -4202,6 +4243,7 @@ final class AgentService {
       codexSkills: _skillsFor(chat.agentKind, chat.coordinatorChatId),
       leftOut: leaving.leftOut,
       hooksSettings: leaving.hooksSettings,
+      cliVersion: installedVersion?.call(chat.agentKind),
     );
     final HcTerminal terminal;
     try {
@@ -4209,7 +4251,7 @@ final class AgentService {
         argv: recipe.argv,
         cwd: chat.cwd,
         env: recipe.env,
-        labels: {...recipe.labels, attemptLabel: '$attempt'},
+        labels: {...recipe.labels, ...launchLabels},
         parent: parent != null && parent.live ? parent.id : null,
         outliveParent: coordinator != null,
         noNotify: coordinator != null,
@@ -5414,6 +5456,19 @@ final class AgentService {
         LaunchRecipe.latestFor(chat?.agentKind ?? AgentKind.unknown);
   }
 
+  /// Whether a member of chat [chatId]'s team is away, or owes a move that
+  /// takes it away: behind the launch, coming back from its own relaunch,
+  /// its mark in, as its record has it (S169), or with a move onto a newer
+  /// Claude Code or Codex open (S147). A coordinator relaunches, and moves
+  /// onto a newer version, once none is: members first (§8.6).
+  bool membersAway(int chatId) => _chats.values.any(
+    (chat) =>
+        chat.coordinatorChatId == chatId &&
+        ((rowOf(chat.id!)?.relaunching ?? false) ||
+            behind(chat.id!) ||
+            _moves.recordOf(chat.id!)?.openVersionMove != null),
+  );
+
   /// Relaunches [chatId]'s live agent under the launch as it is now (§8.6),
   /// for [why], at its next rest, as its record has it (S156, Resting's
   /// relaunch): its terminal ends, nothing more typed, and the same
@@ -5883,6 +5938,8 @@ final class AgentService {
       _pauses.remove(chatId);
       _picks.remove(chatId);
       _switches.remove(chatId);
+      _versionLines.remove(chatId);
+      unawaited(_versionWrites.remove(chatId));
       _freshes.remove(chatId);
       _held.remove(chatId);
       _settles.remove(chatId)?.cancel();
@@ -5959,6 +6016,11 @@ final class AgentService {
           transaction: tx,
         );
         await ChatPick.db.deleteWhere(
+          db,
+          where: (t) => t.chatId.inSet(ids),
+          transaction: tx,
+        );
+        await VersionMove.db.deleteWhere(
           db,
           where: (t) => t.chatId.inSet(ids),
           transaction: tx,
@@ -6375,6 +6437,200 @@ final class AgentService {
     queued: false,
     at: pick.at,
   );
+
+  /// Asks chat [chatId]'s agent, on an older Claude Code or Codex, to move
+  /// onto [target], found installed at [foundAt] (S147; m.MoveTo): at its
+  /// rest after a turn's end its transcript marked after [foundAt], or,
+  /// with [now], Update all now's, at its current rest too.
+  Future<m.Asked> moveTo(
+    int chatId,
+    String target, {
+    required DateTime foundAt,
+    bool now = false,
+  }) => _moves.ask(chatId, m.MoveTo(target, foundAt: foundAt, now: now));
+
+  /// Admits chat [chatId]'s version move [id] (S147; m.StartMove) at [at],
+  /// by the fleet's clock: it starts now, at its rest, or is refused.
+  Future<m.Asked> startMove(int chatId, int id, {required DateTime at}) =>
+      _moves.ask(chatId, m.StartMove(id, at: at));
+
+  /// Every chat's record, as it stands.
+  Map<int, m.AgentRecord> get records => _moves.records;
+
+  /// Tells chat [chatId]'s record the version of its program its
+  /// transcript names, [version], in a line written at [at] (S147): its
+  /// live terminal's own once that line came after the terminal started.
+  /// One a resumed session carries from the terminal before it stands only
+  /// while nothing else is known, its launch's label unread, and never for
+  /// a version move's new terminal, which runs the version it moved to;
+  /// none with no time.
+  void tellVersion(int chatId, String version, {DateTime? at}) {
+    final record = _moves.recordOf(chatId);
+    final live = record?.liveTerminal;
+    if (record == null || live == null || at == null) return;
+    final started = gateway.terminals[live.address]?.createdMs ?? 0;
+    if (started <= 0) return;
+    if (at.millisecondsSinceEpoch >= started) {
+      _report(chatId, m.VersionRead(live.address, version));
+    } else if (live.version == null &&
+        !record.versionMoves.any((it) => it.attempt == live.label)) {
+      _report(chatId, m.VersionRead(live.address, version, launched: true));
+    }
+  }
+
+  /// Chat [chatId]'s version moves as its record moved from [before] to
+  /// [after] (S147): one that came back keeps its line, "Now on Claude Code
+  /// 2.1.330", naming what its new terminal runs; one kept failed, its
+  /// "Couldn't move to …" with why. Its new terminal's own version, once
+  /// its transcript names it, is its line's from then.
+  void _versionMoved(int chatId, m.AgentRecord? before, m.AgentRecord after) {
+    // What its row says of its version, its record's, told as it changes.
+    if (before?.runningVersion != after.runningVersion ||
+        before?.movingTo != after.movingTo ||
+        before?.moveFailure != after.moveFailure) {
+      if (_chats[chatId] case final chat?) _announce(chat);
+    }
+    final live = after.liveTerminal;
+    for (final it in after.versionMoves) {
+      final was = before?.versionMoves
+          .where((each) => each.id == it.id)
+          .firstOrNull;
+      if (was?.phase == it.phase) continue;
+      final at = _now().toUtc();
+      // The row of the move under way, begun as it started; one written
+      // before it, or none, gives a new one.
+      VersionMove under(VersionMove? latest) =>
+          latest != null && latest.at == null
+          ? latest
+          : VersionMove(
+              chatId: chatId,
+              version: it.target,
+              startedAt: it.startedAt ?? at,
+            );
+      switch (it.phase) {
+        case m.VersionPhase.launched:
+          _writeVersionLine(chatId, (_) => under(null));
+        case m.VersionPhase.settled:
+          _writeVersionLine(
+            chatId,
+            (latest) => under(latest).copyWith(
+              version: live?.version ?? it.target,
+              terminal: live?.address,
+              at: at,
+            ),
+          );
+        case m.VersionPhase.failed:
+          _writeVersionLine(
+            chatId,
+            (latest) => under(latest).copyWith(at: at, failure: it.why),
+          );
+        case m.VersionPhase.cancelled
+            when was?.phase == m.VersionPhase.launched:
+          // Another move took it over: it was never over as a move's is.
+          _dropVersionLine(chatId);
+        case m.VersionPhase.asked || m.VersionPhase.cancelled:
+          break;
+      }
+    }
+    final version = live?.version;
+    if (live == null ||
+        version == null ||
+        before?.terminalAt(live.address)?.version == version) {
+      return;
+    }
+    _writeVersionLine(chatId, (latest) {
+      if (latest == null ||
+          latest.terminal != live.address ||
+          latest.version == version) {
+        return null;
+      }
+      return latest.copyWith(version: version);
+    });
+  }
+
+  /// Writes the line [line] gives from chat [chatId]'s latest version line
+  /// (S147), once the writes before it are done: a new one, or the latest
+  /// changed, by its id; none for null. Tells its watchers the line.
+  void _writeVersionLine(
+    int chatId,
+    VersionMove? Function(VersionMove? latest) line,
+  ) {
+    final before = _versionWrites[chatId] ?? Future<void>.value();
+    _versionWrites[chatId] = before.then((_) async {
+      final next = line(_versionLines[chatId]?.lastOrNull);
+      if (next == null || !_chats.containsKey(chatId)) return;
+      final VersionMove kept;
+      try {
+        kept = await withSession(
+          (db) => next.id == null
+              ? VersionMove.db.insertRow(db, next)
+              : VersionMove.db.updateRow(db, next),
+        );
+      } on Object catch (error) {
+        _log('could not keep chat $chatId\'s version line: $error');
+        return;
+      }
+      final lines = _versionLines[chatId] ??= [];
+      final index = lines.indexWhere((it) => it.id == kept.id);
+      if (index < 0) {
+        lines.add(kept);
+      } else {
+        lines[index] = kept;
+      }
+      // A move under way has no line yet.
+      if (!_liveLines.isClosed && kept.at != null) {
+        _liveLines.add((chatId: chatId, line: _versionLine(chatId, kept)));
+      }
+    });
+  }
+
+  /// Drops chat [chatId]'s row of its move under way (S147), once the
+  /// writes before it are done: one another move took over.
+  void _dropVersionLine(int chatId) {
+    final before = _versionWrites[chatId] ?? Future<void>.value();
+    _versionWrites[chatId] = before.then((_) async {
+      final latest = _versionLines[chatId]?.lastOrNull;
+      if (latest == null || latest.at != null) return;
+      try {
+        await withSession((db) => VersionMove.db.deleteRow(db, latest));
+      } on Object catch (error) {
+        _log('could not drop chat $chatId\'s move under way: $error');
+        return;
+      }
+      _versionLines[chatId]?.remove(latest);
+    });
+  }
+
+  /// [line]'s item in chat [chatId] (S147): Ruddr's "Now on Claude Code
+  /// 2.1.330", or, with its failure, "Couldn't move to …".
+  ChatItem _versionLine(int chatId, VersionMove line) => ChatItem(
+    id: 'move:${line.id}',
+    kind: ChatItemKind.newVersion,
+    text: '${programNameOf(_chats[chatId]?.agentKind)} ${line.version}',
+    failure: line.failure,
+    truncated: false,
+    running: false,
+    queued: false,
+    at: line.at!,
+  );
+
+  /// The name a vendor's program goes by on a move's line (S147).
+  static String programNameOf(AgentKind? kind) =>
+      kind == AgentKind.codex ? 'Codex' : 'Claude Code';
+
+  /// The lines of chat [chatId]'s version moves (S147), oldest first: its
+  /// own alone, never its members', each once its move is over.
+  List<ChatItem> moveLinesOf(int chatId) => [
+    for (final line in _versionLines[chatId] ?? const <VersionMove>[])
+      if (line.at != null) _versionLine(chatId, line),
+  ];
+
+  /// Completes once what chat [chatId]'s record was told by now moved it,
+  /// and its version lines are written.
+  Future<void> versionLinesWritten(int chatId) async {
+    await _moves.idleOf(chatId);
+    await _versionWrites[chatId];
+  }
 
   /// The lines of [chatId]'s picks its session took (S85), oldest first:
   /// its own alone, never its members'.
@@ -6895,6 +7151,8 @@ final class AgentService {
   Future<void> _runLaunch(int chatId, m.Launch launch) async {
     final attempt = launch.attempt;
     if (_chats[chatId] == null) return;
+    // As its record holds it now, with the launch it ran (S147).
+    final launchLabels = _launchLabels(chatId, attempt);
     await _keepLaunchOf(chatId);
     // Its role as its file holds it now, which the row keeps from here
     // (S101; agents.md, A role), and what it leaves out (S121): the one
@@ -6948,6 +7206,7 @@ final class AgentService {
       codexSkills: skills,
       leftOut: leaving.leftOut,
       hooksSettings: leaving.hooksSettings,
+      cliVersion: installedVersion?.call(chat.agentKind),
     );
     _log(
       fresh
@@ -6988,7 +7247,7 @@ final class AgentService {
         argv: recipe.argv,
         cwd: chat.cwd,
         env: recipe.env,
-        labels: {...recipe.labels, attemptLabel: '$attempt'},
+        labels: {...recipe.labels, ...launchLabels},
         parent: parent != null && parent.live ? parent.id : null,
         outliveParent: coordinator != null,
         noNotify: coordinator != null,
@@ -7569,7 +7828,15 @@ final class AgentService {
           attempt != null &&
           live?.label != attempt &&
           !_loading.contains(chatId)) {
-        _report(chatId, m.AttemptEnded(attempt, terminal: address));
+        _report(
+          chatId,
+          m.AttemptEnded(
+            attempt,
+            terminal: address,
+            launch: int.tryParse(terminal.labels[tryLabel] ?? ''),
+            exitCode: terminal.exitCode,
+          ),
+        );
       } else if (terminal.live &&
           !removed &&
           !_loading.contains(chatId) &&
@@ -7592,12 +7859,19 @@ final class AgentService {
         chatId,
         terminal.lost && !removed
             ? m.TerminalLost(address)
-            : m.ProcessEnded(address),
+            : m.ProcessEnded(address, exitCode: terminal.exitCode),
       );
       return;
     }
     if (!live!.named && terminal.labels['ruddr.session'] != null) {
       _report(chatId, m.SessionKnown(address));
+    }
+    // The version it launched on, by its label, until its transcript names
+    // its own (S147).
+    if (live.version == null) {
+      if (terminal.labels[LaunchRecipe.cliLabel] case final version?) {
+        _report(chatId, m.VersionRead(address, version, launched: true));
+      }
     }
     final view = _views[address] ?? _viewFor(terminal, chatId!);
     final word = (
@@ -7622,7 +7896,10 @@ final class AgentService {
         terminal.createdMs,
         isUtc: true,
       ),
-      attempt: int.tryParse(terminal.labels['ruddr.attempt'] ?? ''),
+      attempt: int.tryParse(terminal.labels[attemptLabel] ?? ''),
+      launch: int.tryParse(terminal.labels[tryLabel] ?? ''),
+      version: terminal.labels[LaunchRecipe.cliLabel],
+      exitCode: terminal.live ? null : terminal.exitCode,
       status: terminal.live
           ? AgentState.fromJson(terminal.status?.state ?? 'unknown')
           : AgentState.unknown,
@@ -7649,6 +7926,13 @@ final class AgentService {
       final own = [
         for (final terminal in terminals.values)
           if (chatIdOf(terminal) == chatId && terminal.live)
+            _snapshotOf(terminal),
+      ];
+      // Its finished ones too, whole (S147): one a waiting launch ran is
+      // that launch's end.
+      final finished = [
+        for (final terminal in terminals.values)
+          if (chatIdOf(terminal) == chatId && !terminal.live)
             _snapshotOf(terminal),
       ];
       // A Claude process may hold its session still, as one a lost
@@ -7695,6 +7979,7 @@ final class AgentService {
         chatId,
         m.Recovered(
           own,
+          finished: finished,
           sessionHeld: held,
           restart: restarts,
           held: uncounted.length,

@@ -64,6 +64,7 @@ abstract class ChatItem
     this.runsOn,
     this.subscriptionLine,
     this.threadId,
+    this.failure,
     required this.at,
   }) : held = held ?? false;
 
@@ -107,6 +108,7 @@ abstract class ChatItem
     _iqoq7scq.RunsOn? runsOn,
     _iu9wy5q0.SubscriptionLine? subscriptionLine,
     int? threadId,
+    String? failure,
     required DateTime at,
   }) = _ChatItemImpl;
 
@@ -195,6 +197,7 @@ abstract class ChatItem
               jsonSerialization['subscriptionLine'],
             ),
       threadId: jsonSerialization['threadId'] as int?,
+      failure: jsonSerialization['failure'] as String?,
       at: _isc.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
     );
   }
@@ -353,6 +356,11 @@ abstract class ChatItem
   /// for.
   int? threadId;
 
+  /// A move's line that couldn't come back ([ChatItemKind.newVersion],
+  /// S147): why, as hc refused its resume or its terminal ended before it
+  /// was ready; null for one that came back.
+  String? failure;
+
   DateTime at;
 
   /// Returns a shallow copy of this [ChatItem]
@@ -399,6 +407,7 @@ abstract class ChatItem
     _iu9wy5q0.SubscriptionLine? subscriptionLine =
         const _UndefinedChatItem$subscriptionLine(),
     int? threadId,
+    String? failure,
     DateTime? at,
   });
   @override
@@ -445,6 +454,7 @@ abstract class ChatItem
       if (subscriptionLine != null)
         'subscriptionLine': subscriptionLine?.toJson(),
       if (threadId != null) 'threadId': threadId,
+      if (failure != null) 'failure': failure,
       'at': at.toJson(),
     };
   }
@@ -493,6 +503,7 @@ abstract class ChatItem
       if (subscriptionLine != null)
         'subscriptionLine': subscriptionLine?.toJsonForProtocol(),
       if (threadId != null) 'threadId': threadId,
+      if (failure != null) 'failure': failure,
       'at': at.toJson(),
     };
   }
@@ -571,6 +582,7 @@ class _ChatItemImpl extends ChatItem {
     _iqoq7scq.RunsOn? runsOn,
     _iu9wy5q0.SubscriptionLine? subscriptionLine,
     int? threadId,
+    String? failure,
     required DateTime at,
   }) : super._(
          id: id,
@@ -612,6 +624,7 @@ class _ChatItemImpl extends ChatItem {
          runsOn: runsOn,
          subscriptionLine: subscriptionLine,
          threadId: threadId,
+         failure: failure,
          at: at,
        );
 
@@ -660,6 +673,7 @@ class _ChatItemImpl extends ChatItem {
     _iu9wy5q0.SubscriptionLine? subscriptionLine =
         const _UndefinedChatItem$subscriptionLine(),
     Object? threadId = _Undefined,
+    Object? failure = _Undefined,
     DateTime? at,
   }) {
     return ChatItem(
@@ -724,6 +738,7 @@ class _ChatItemImpl extends ChatItem {
           ? this.subscriptionLine?.copyWith()
           : subscriptionLine,
       threadId: threadId is int? ? threadId : this.threadId,
+      failure: failure is String? ? failure : this.failure,
       at: at ?? this.at,
     );
   }

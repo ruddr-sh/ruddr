@@ -157,3 +157,18 @@ fields:
   ### resumes it, its agent's error is no stop that needs you; once it
   ### waits for you, it is one. Null for none, and from a server before it.
   interruption: Interruption?
+  ### The version of Claude Code or Codex its live agent runs (S147;
+  ### agents.md, Onto a new Claude Code or Codex): what its transcript's
+  ### newest line names, once its terminal wrote one, else what was
+  ### installed as its terminal started, else its transcript's. Null with
+  ### no live agent, or none known.
+  agentVersion: String?
+  ### The newer version installed that its agent moves to at its next rest
+  ### (S147), or that it couldn't move to ([moveFailure]); null while it
+  ### runs the installed one, or neither is known. The rows with one, by
+  ### agentKind, are the fleet's view the Pause all panel shows.
+  newVersion: String?
+  ### Why its agent couldn't come back on [newVersion] (S147), paused on
+  ### its session since, which your message or Resume brings back; null
+  ### otherwise.
+  moveFailure: String?

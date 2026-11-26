@@ -23,6 +23,7 @@ agents:
   - resumeAll:
   - resumeInterrupted:
   - resumeAllInterrupted:
+  - updateAll:
   - models:
   - pick:
   - sendToChat:

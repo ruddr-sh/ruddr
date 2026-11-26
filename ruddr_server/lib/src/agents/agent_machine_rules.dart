@@ -26,9 +26,65 @@ abstract final class _Rules {
       _turnEnded(s);
       _held(s);
       _pending(s);
+      _versionMoves(s);
       if (identical(record, s.record) && effects == s.effects.length) return;
     }
     throw StateError('the rules never settle after ${s.move.name}');
+  }
+
+  /// A version move asked is over once its agent's terminal is (a pause,
+  /// an archive, a fresh start or a try on a new process ended it, and its
+  /// next launch runs the version installed) or runs its target already
+  /// (S147). One admitted goes as its relaunch move goes: settled once
+  /// that's done, kept failed once it failed, with why, and cancelled once
+  /// another move took it over.
+  static void _versionMoves(_Step s) {
+    final it = s.record.openVersionMove;
+    if (it == null) return;
+    if (it.phase == VersionPhase.asked) {
+      final live = s.record.liveTerminal;
+      final running = live?.version;
+      // One whose version is unknown for now, as a restart's terminal
+      // before its label is read again, stays asked.
+      if (live == null ||
+          (running != null && !olderVersion(running, it.target))) {
+        s.versionMove(it.copyWith(phase: VersionPhase.cancelled));
+      }
+      return;
+    }
+    final attempt = it.attempt;
+    if (attempt == null) return;
+    final move = s.record.moves
+        .where((each) => each.kind == MoveKind.relaunch)
+        .where((each) => each.attempt == attempt)
+        .lastOrNull;
+    switch (move?.phase) {
+      case MovePhase.done:
+        s.versionMove(it.copyWith(phase: VersionPhase.settled));
+      case MovePhase.failed:
+        s.versionMove(
+          it.copyWith(
+            phase: VersionPhase.failed,
+            why: switch (s.record.launchOf(attempt)?.phase) {
+              LaunchPhase.refused => 'hc refused its launch',
+              LaunchPhase.expired => 'it reported nothing once it launched',
+              // Its exit, as hc told it (S147 r3).
+              _ => switch (s.record.terminals
+                  .where((t) => t.label == attempt && !t.live)
+                  .lastOrNull
+                  ?.exitCode) {
+                final code? =>
+                  'it ended before it was ready, with exit code $code',
+                null => 'it ended before it was ready',
+              },
+            },
+          ),
+        );
+      case MovePhase.over:
+        s.versionMove(it.copyWith(phase: VersionPhase.cancelled));
+      case MovePhase.open || null:
+        break;
+    }
   }
 
   /// An operation open as its terminal closed takes its end: a pause, or a
@@ -876,6 +932,13 @@ abstract final class _Rules {
       // paused, and its resume starts it fresh then (S125).
       s.cause = const Cause(Asker.server, 'its role starts fresh');
       s.effect(EndTerminal(live.address));
+    } else if (choices.role == null &&
+        choices.relaunch != null &&
+        record.openVersionMove?.phase == VersionPhase.asked) {
+      // Behind the launch and its program alike: its relaunch is its
+      // version move's, which the fleet admits a minute from the start
+      // before it, as it does every version move (S147, agents/p12 A).
+      return;
     } else if ((choices.role != null || choices.relaunch != null) && launches) {
       s.pass();
       _Commands._open(

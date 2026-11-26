@@ -221,6 +221,32 @@ abstract final class _Recovery {
                       (boundary != null && it.createdAt.isAfter(boundary)))),
         )
         .firstOrNull;
+    // A terminal of [launch] that finished while its answer was away, by
+    // its `ruddr.try` label: that launch's end, as hc's word of it would
+    // have been, never a later launch's of the same attempt (S147).
+    bool endedOf(LaunchRec? launch) {
+      if (launch == null ||
+          !launch.waits ||
+          (launch.phase != LaunchPhase.sent &&
+              launch.phase != LaunchPhase.lost)) {
+        return false;
+      }
+      final found = move.finished
+          .where((it) => it.launch == launch.id)
+          .firstOrNull;
+      if (found == null) return false;
+      _Reports.report(
+        s,
+        AttemptEnded(
+          launch.attempt,
+          terminal: found.address,
+          launch: launch.id,
+          exitCode: found.exitCode,
+        ),
+      );
+      return true;
+    }
+
     if (record.starting case final first?) {
       // A bring-in's wait is taken up.
       if (first.comingIn != null) return;
@@ -230,6 +256,8 @@ abstract final class _Recovery {
       final found = ofAttempt(first.attempt, null, unlabelled: true);
       if (found != null) {
         _adopt(s, first.attempt, found);
+      } else if (endedOf(first)) {
+        // It ended as hc was away: its failure stands.
       } else if (move.restart && first.phase == LaunchPhase.sent) {
         // Its answer was still due as the server stopped, and hc shows
         // nothing of it: it never reached hc. It ends at once, its session
@@ -249,6 +277,8 @@ abstract final class _Recovery {
     final launch = record.launchOf(moving.attempt);
     if (found != null) {
       _adopt(s, moving.attempt, found);
+    } else if (endedOf(launch)) {
+      // It ended as hc was away: its move fails, never launched again.
     } else if (move.sessionHeld) {
       if (launch != null && launch.phase == LaunchPhase.sent) {
         s.launch(launch.copyWith(phase: LaunchPhase.lost));
@@ -259,13 +289,14 @@ abstract final class _Recovery {
     }
   }
 
-  /// A terminal of the attempt, found: hc's answer to its launch, then its
-  /// word.
+  /// A terminal of the attempt, found: hc's answer to its launch, the
+  /// version it launched on by its label (S147), then its word.
   static void _adopt(_Step s, int attempt, HcTerminal found) {
     _Reports.report(s, Launched(attempt, found.address));
-    if (s.record.liveTerminal case final live?
-        when live.address == found.address) {
-      _word(s, live, found);
+    if (s.record.liveTerminal?.address != found.address) return;
+    if (found.version case final version?) {
+      _Reports.report(s, VersionRead(found.address, version, launched: true));
     }
+    _word(s, s.record.liveTerminal!, found);
   }
 }

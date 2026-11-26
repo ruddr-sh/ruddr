@@ -277,6 +277,11 @@ final class _Generator {
       Queued(terminal, queued: chance(30)),
       TurnEnded(terminal),
       TurnEnded(terminal, at: agent.now),
+      VersionRead(
+        terminal,
+        pick(const ['2.1.300', '2.1.330', '2.1.340']),
+        launched: chance(50),
+      ),
       TurnFailed(terminal, interruption),
       Compacted(terminal),
       ContextDropped(terminal),
@@ -317,6 +322,15 @@ final class _Generator {
       const Stop(),
       const Detach(),
       Relaunch(pick(RelaunchCause.values)),
+      MoveTo(
+        pick(const ['2.1.330', '2.1.340']),
+        foundAt: agent.now.subtract(Duration(seconds: random.nextInt(120))),
+        now: chance(30),
+      ),
+      StartMove(
+        id.isEven ? agent.record.openVersionMove?.id ?? id : id,
+        at: agent.now,
+      ),
       const NextTry(),
       const NextTry(),
       const GiveUp(),
@@ -791,6 +805,22 @@ abstract final class _Rules {
         after.pauses.where((it) => it.open).length > 1) {
       return 'two moves or pauses open at once';
     }
+    // One version move open at a time; one admitted has its start and its
+    // relaunch's attempt, and is under way only while that relaunch is
+    // (S147).
+    if (after.versionMoves.where((it) => it.open).length > 1) {
+      return 'two version moves open at once';
+    }
+    if (after.openVersionMove case final it?
+        when it.phase == VersionPhase.launched) {
+      final move = after.openMove;
+      if (it.startedAt == null ||
+          move == null ||
+          move.kind != MoveKind.relaunch ||
+          move.attempt != it.attempt) {
+        return 'version move ${it.id} launched with no relaunch of its own';
+      }
+    }
     return null;
   }
 
@@ -863,6 +893,7 @@ abstract final class _Rules {
               'moves',
               'pauses',
               'interruptions',
+              'versionMoves',
             }.contains(key))
           key: value,
     };
@@ -885,7 +916,11 @@ abstract final class _Rules {
             move is BackgroundEnded ||
             move is SessionKnown ||
             move is ProcessEnded ||
-            move is TerminalLost)
+            move is TerminalLost ||
+            // Its version, and its latest turn's end by its transcript's time
+            // (S147).
+            move is VersionRead ||
+            move is TurnEnded)
           for (final it in before.terminals)
             if (it.live && it.address == terminal) key(it),
         if (move is TurnEnded || move is TurnFailed)
@@ -1121,6 +1156,8 @@ String _describe(AgentMove move) => switch (move) {
     'backgroundStarted($terminal, $task)',
   BackgroundEnded(:final terminal, :final task) =>
     'backgroundEnded($terminal, $task)',
+  VersionRead(:final terminal, :final version, :final launched) =>
+    'versionRead($terminal, $version${launched ? ', launched' : ''})',
   TerminalMove(:final terminal) => '${move.name}($terminal)',
   Launched(:final attempt, :final terminal) => 'launched($attempt, $terminal)',
   PauseCompacts(:final attempt, :final compacts) =>
@@ -1135,6 +1172,8 @@ String _describe(AgentMove move) => switch (move) {
   TakeRole(:final role, :final hasIt) =>
     'takeRole($role${hasIt ? ', has it' : ''})',
   Relaunch(:final why) => 'relaunch(${why.name})',
+  MoveTo(:final target, :final now) => 'moveTo($target${now ? ', now' : ''})',
+  StartMove(:final id) => 'startMove($id)',
   HeldGone(:final batch) => 'heldGone($batch)',
   _ => move.name,
 };

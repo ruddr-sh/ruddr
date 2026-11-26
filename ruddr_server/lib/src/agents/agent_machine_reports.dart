@@ -59,11 +59,7 @@ abstract final class _Reports {
         'no launch waits',
         _Handle.lost,
       ),
-      AttemptEnded(:final attempt, :final terminal) => _attemptEnded(
-        record,
-        attempt,
-        terminal,
-      ),
+      final AttemptEnded ended => _attemptEnded(record, ended),
       ComingInStep(:final attempt, :final step) => _one(
         _comingIn(record, attempt),
         'nothing comes in',
@@ -252,9 +248,17 @@ abstract final class _Reports {
         (_) => [_Handle.taskEnded(t, task)],
       ),
       SessionKnown() => _Own([t], (_) => [_Handle.sessionKnown(t)]),
-      ProcessEnded() => _Own(
+      // The version its terminal runs (S147).
+      VersionRead(:final version, :final launched)
+          when version != t.version && (!launched || t.version == null) =>
+        _Own(
+          [t],
+          (_) => [t.copyWith(version: version)],
+        ),
+      VersionRead() => _Own.none,
+      ProcessEnded(:final exitCode) => _Own(
         [t],
-        (o) => [_Handle.closed(t, TerminalPhase.ended, o)],
+        (o) => [_Handle.closed(t, TerminalPhase.ended, o, exitCode: exitCode)],
       ),
       TerminalLost() => _Own(
         [t],
@@ -675,22 +679,28 @@ abstract final class _Reports {
   /// Its new process ended: the terminal it labels, if one runs, ends as
   /// its own report; else its launch, still waiting for hc, the ended
   /// terminal kept as its, when hc named it, so its row keeps its address
-  /// and hc's late answer naming it finds it.
+  /// and hc's late answer naming it finds it. One labelled with the launch
+  /// that ran it, [launch], ends that launch alone (S147): a later launch
+  /// of the same attempt waits on.
   static _Found _attemptEnded(
     AgentRecord record,
-    int attempt,
-    String? terminal,
+    AttemptEnded move,
   ) {
+    final AttemptEnded(:attempt, :terminal, :launch, :exitCode) = move;
     final live = record.liveTerminal;
     if (live != null && live.label == attempt) {
-      return _Own([
-        live,
-      ], (o) => [_Handle.closed(live, TerminalPhase.ended, o)]);
+      return _Own(
+        [live],
+        (o) => [
+          _Handle.closed(live, TerminalPhase.ended, o, exitCode: exitCode),
+        ],
+      );
     }
+    final waiting = _waiting(record, attempt);
     return _one(
-      _waiting(record, attempt),
+      launch == null || waiting?.id == launch ? waiting : null,
       'no launch waits',
-      (it, o) => _Handle.endedOn(it, terminal, o),
+      (it, o) => _Handle.endedOn(it, terminal, o, exitCode: exitCode),
     );
   }
 
@@ -1026,8 +1036,9 @@ abstract final class _Handle {
   static TerminalRec closed(
     TerminalRec t,
     TerminalPhase phase,
-    _Opens opens,
-  ) => t.copyWith(phase: phase, closedSeq: opens.id());
+    _Opens opens, {
+    int? exitCode,
+  }) => t.copyWith(phase: phase, closedSeq: opens.id(), exitCode: exitCode);
 
   // A launch's.
 
@@ -1068,8 +1079,13 @@ abstract final class _Handle {
       it.copyWith(phase: LaunchPhase.ended, deadline: null);
 
   /// Its process ended before hc's answer: it ends, its terminal
-  /// [address], when known, recorded ended.
-  static LaunchRec endedOn(LaunchRec it, String? address, _Opens opens) {
+  /// [address], when known, recorded ended, with its [exitCode].
+  static LaunchRec endedOn(
+    LaunchRec it,
+    String? address,
+    _Opens opens, {
+    int? exitCode,
+  }) {
     if (address != null) {
       opens.open(
         TerminalRec(
@@ -1079,6 +1095,7 @@ abstract final class _Handle {
           session: it.session,
           phase: TerminalPhase.ended,
           closedSeq: opens.id(),
+          exitCode: exitCode,
         ),
       );
     }

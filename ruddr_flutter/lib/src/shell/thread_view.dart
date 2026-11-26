@@ -1671,6 +1671,14 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
               null => null,
             },
           ),
+          // Where it moved onto a newer Claude Code or Codex, Ruddr's line,
+          // or why it couldn't (S147).
+          NewVersionLine(:final item) => InfoLineRow(
+            glyph: item.failure == null ? Glyphs.reload : Glyphs.alert,
+            what: newVersionLabel(item),
+            detail: InfoDetail.plain(newVersionDetail(item, widget.now)),
+            warn: item.failure != null,
+          ),
           // Where it started fresh, across the chat: what's above it the
           // new session doesn't have (design page 17, Started fresh).
           PauseLine(:final item) when item.fresh => AcrossMarker(

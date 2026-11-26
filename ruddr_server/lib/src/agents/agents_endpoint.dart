@@ -223,6 +223,16 @@ class AgentsEndpoint extends Endpoint {
         return RuddrServices.autoResume.resumeAll();
       });
 
+  /// Update all now (S147; agents.md, Onto a new Claude Code or Codex):
+  /// every agent on an older Claude Code or Codex than the one installed
+  /// moves onto it, those resting now a minute apart; one working or
+  /// blocked follows at its rest. Answers the chats resting now that move,
+  /// in the order they go. Your voice, as [resumeInterrupted].
+  Future<List<int>> updateAll(Session session) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        return RuddrServices.versionMoves.updateAll();
+      });
+
   /// Each agent's models and efforts, for a chat's card (S85; picker.md,
   /// The lists): the server's settings' (config/models.yaml), each model
   /// by its name, then any model a role's file names that none of them is;

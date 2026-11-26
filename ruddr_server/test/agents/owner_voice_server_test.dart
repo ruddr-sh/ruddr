@@ -120,6 +120,7 @@ Future<void> main(List<String> args) async {
       'agents.resumeAllInterrupted',
       () => client.agents.resumeAllInterrupted(),
     );
+    await call('agents.updateAll', () => client.agents.updateAll());
     await call(
       'notes.postIssue',
       () => client.notes.postIssue(
@@ -169,6 +170,7 @@ const spoken = [
   'agents.terminal',
   'agents.resumeInterrupted',
   'agents.resumeAllInterrupted',
+  'agents.updateAll',
   'notes.postIssue',
 ];
 
