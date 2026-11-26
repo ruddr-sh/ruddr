@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
@@ -524,15 +525,19 @@ final class DecisionWorld {
 
 /// The pages' pictures as `run` takes them (S93): by this machine's
 /// Chromium, as the server finds it, each browser's profile under the home
-/// folder, logging to [log]. Throws [StateError] on a machine with none.
-PagePictures chromiumPictures({void Function(String message)? log}) =>
-    PagePictures(
-      chromium:
-          toolHere(Tool.chromium) ??
-          (throw StateError('the pictures\' tests need Chromium')),
-      home: Platform.environment['HOME']!,
-      log: log,
-    );
+/// folder, logging to [log]; a page's live link loads [kit] (S208), the
+/// server's own unless given. Throws [StateError] on a machine with none.
+PagePictures chromiumPictures({
+  void Function(String message)? log,
+  String kit = kitStyle,
+}) => PagePictures(
+  chromium:
+      toolHere(Tool.chromium) ??
+      (throw StateError('the pictures\' tests need Chromium')),
+  home: Platform.environment['HOME']!,
+  kit: kit,
+  log: log,
+);
 
 /// Writes [text] at [path], from the root of [repository], its folders
 /// made as needed.

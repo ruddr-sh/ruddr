@@ -89,12 +89,13 @@ void main() {
           });
 
           test(
-            'then it prints its v1 and the file the page names that isn\'t there.',
+            'then it prints its v1, the files the page names that aren\'t there, and that it links no kit (S208).',
             () {
               expect(
                 line,
                 'design · page · v1 · 2 missing: design/decisions/missing.css, '
-                'design/decisions/b.png',
+                'design/decisions/b.png · links no kit: '
+                '`ruddr page new` starts one with it',
               );
             },
           );

@@ -6,6 +6,7 @@ import 'dart:ui' show Color;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:ruddr_client/page_kit.dart';
 
 import '../model/call.dart';
 import '../model/change.dart';
@@ -66,6 +67,7 @@ class FakeBackend implements Backend {
     List<AgentPage> pages = const [],
     Map<PageId, AgentPageView> pageViews = const {},
     Map<(PageId, int, String), Uint8List> pageFiles = const {},
+    this.kit = kitStyle,
     Map<PageId, Review> reviews = const {},
     Map<ChatId, AgentPage> reviewOpens = const {},
     Map<ProjectId, List<WorkRow>> work = const {},
@@ -4265,6 +4267,13 @@ class FakeBackend implements Backend {
     return _pageFiles[(id, version, path)] ??
         (throw Refused('no $path in v$version of page ${id.value}'));
   }
+
+  /// The kit the server serves pages (S208): the one the server ships,
+  /// unless a test gives its own.
+  final String kit;
+
+  @override
+  Future<String> pageKit() async => kit;
 
   /// Puts [bytes] as the file at [path] in [version] of page [id].
   void setPageFile(PageId id, int version, String path, Uint8List bytes) =>

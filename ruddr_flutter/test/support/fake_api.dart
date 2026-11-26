@@ -1286,6 +1286,15 @@ class FakeApi implements ServerApi {
   Future<void> get pageOpened => (_pageOpened ??= Completer()).future;
   Completer<void>? _pageOpened;
 
+  /// The kit the server serves pages, which [pagesKit] gives.
+  String kit = '';
+
+  @override
+  Future<String> pagesKit() async {
+    calls.add(['pagesKit']);
+    return kit;
+  }
+
   @override
   Future<ByteData> pageFile(int pageId, int version, String path) async {
     calls.add(['pageFile', pageId, version, path]);

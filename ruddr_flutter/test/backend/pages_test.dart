@@ -483,6 +483,16 @@ void main() {
     expect(ended, isTrue);
   });
 
+  test("Given the server's kit a rule of its own (S208), "
+      'when the app reads the kit, '
+      "then it is the server's.", () async {
+    final api = FakeApi()..kit = '.dp { color: teal; }';
+
+    final kit = await backendOver(api).pageKit();
+
+    expect(kit, '.dp { color: teal; }');
+  });
+
   group("Given the decisions page's v2 keeping its file on the server,", () {
     late FakeApi api;
 

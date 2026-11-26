@@ -1946,6 +1946,29 @@ class EndpointPages extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr page new`: writes `<topic>.html` in the caller's folder from
+  /// the kit's template, the kit's base baked in ahead of its live link
+  /// (S208). Returns the CLI's line: the file's path.
+  _ida.Future<String> create(
+    String token,
+    String topic,
+  ) => caller.callServerEndpoint<String>(
+    'pages',
+    'create',
+    {
+      'token': token,
+      'topic': topic,
+    },
+  );
+
+  /// The kit a page links live at [kitAddress] (S208), which the app
+  /// answers that address with wherever it shows a page.
+  _ida.Future<String> kit() => caller.callServerEndpoint<String>(
+    'pages',
+    'kit',
+    {},
+  );
+
   /// `ruddr page publish`: the next version of the caller's page on
   /// [topic], resolving the notes it [answers]. Returns the CLI's line, as
   /// `decisions · v2 · resolved n3 · opened p9`.

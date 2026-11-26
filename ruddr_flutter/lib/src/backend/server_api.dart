@@ -328,6 +328,9 @@ abstract interface class ServerApi {
   /// `pages.file(pageId, version, path)`.
   Future<ByteData> pageFile(int pageId, int version, String path);
 
+  /// `pages.kit()`.
+  Future<String> pagesKit();
+
   /// `pages.picture(pageId, version, dark)`.
   Future<ByteData?> pagePicture(int pageId, int version, bool dark);
 
@@ -1185,6 +1188,9 @@ class ClientApi implements ServerApi {
   @override
   Future<ByteData> pageFile(int pageId, int version, String path) =>
       client.pages.file(pageId, version, path);
+
+  @override
+  Future<String> pagesKit() => client.pages.kit();
 
   @override
   Future<ByteData?> pagePicture(int pageId, int version, bool dark) =>

@@ -255,8 +255,10 @@ final class LaunchRecipe {
   /// with them and says where they go, and the settings' hook on Artifact
   /// turns a session's first claude.ai publish back once, which changes
   /// Claude's launch alone, Codex taking the skill's lines by its taught
-  /// copy, with no such tool to hook.
-  static const version = 28;
+  /// copy, with no such tool to hook; 29 the kit's page (S208; pages.md,
+  /// *The kit*): the CLI's skill starts HTML from it with `ruddr page
+  /// new`, which changes Claude's launch alone, as 27 and 28 did.
+  static const version = 29;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 26, the
@@ -264,8 +266,9 @@ final class LaunchRecipe {
   /// (S165), 22 for their sends (L161) and 18 for their `ruddr unit` verbs
   /// (S107): 4 to 17, 21, 23 and 24 changed only Claude's plugins and
   /// settings, and Codex's taught copy of the skills follows their hash
-  /// (S45) with no relaunch, as 27 and 28 do. Claude's is 28, pages on
-  /// their chat and the Artifact hook (L227), 27 the quiet skill's
+  /// (S45) with no relaunch, as 27 to 29 do. Claude's is 29, the kit's
+  /// page (S208), 28 pages on their chat and the Artifact hook (L227), 27
+  /// the quiet skill's
   /// first rule (L224), 26 the CLI's skill without its
   /// own compaction (S175), as 25 was with it (S165), 24 its ask to be
   /// woken (S157), 23 the skill a core (S122) and 21 a review's
@@ -275,7 +278,7 @@ final class LaunchRecipe {
   /// that need them (S110, L131b).
   static int latestFor(AgentKind kind) => switch (kind) {
     AgentKind.codex => 26,
-    AgentKind.claude || AgentKind.unknown => 28,
+    AgentKind.claude || AgentKind.unknown => 29,
   };
 
   /// The label that carries the version an agent was launched under.

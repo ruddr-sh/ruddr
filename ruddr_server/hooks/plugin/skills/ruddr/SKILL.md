@@ -13,8 +13,8 @@ exits 0; a refused one prints why and exits 1. Pipe Markdown in with a quoted he
 ## Pages
 
 A page for the owner is a Ruddr page, on its chat: Markdown for words and tables
-(`ruddr page open notes.md --topic <topic>`), drawn in the app's look; your HTML for anything
-drawn, with the same `ruddr page open`. Make another kind, a claude.ai artifact or a file, only
+(`ruddr page open notes.md --topic <topic>`), drawn in the app's look; HTML from the kit for
+anything drawn (`ruddr page new <topic>`). Make another kind, a claude.ai artifact or a file, only
 when the owner asks for it by name: what a page holds stays on this machine.
 
 ## What help can't say

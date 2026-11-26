@@ -12,6 +12,7 @@ import 'package:flutter_inappwebview_windows/flutter_inappwebview_windows.dart'
     show WebViewFrames, WindowsInAppWebViewPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ruddr_client/content_types.dart';
+import 'package:ruddr_client/page_kit.dart';
 
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
@@ -605,10 +606,17 @@ class WebPageWeb implements PageWeb {
   }
 
   /// Answers [request] for `/p<page>/v<version>/<path>` with the file the
-  /// server keeps, or 404.
+  /// server keeps, and for [kitAddress] with the kit the server serves
+  /// (S208), or 404.
   Future<void> _answer(HttpRequest request) async {
     final response = request.response;
     try {
+      if (request.method == 'GET' && request.uri.path == kitAddress) {
+        final kit = await backend.pageKit();
+        response.headers.contentType = contentTypeOf(kitAddress);
+        response.add(utf8.encode(kit));
+        return;
+      }
       final segments = request.uri.pathSegments;
       final page = segments.isNotEmpty && segments[0].startsWith('p')
           ? int.tryParse(segments[0].substring(1))

@@ -613,13 +613,25 @@ const commandHelps = [
   ),
   CommandHelp(
     'page',
+    'new',
+    'Starts an HTML page from Ruddr\'s kit, in the app\'s look.',
+    '''
+  $cliName page new <topic>
+      Writes <topic>.html in your folder from the kit's template, the app's
+      look baked in and linked live from Ruddr, and prints its path; never
+      over a file that's there. Draw in it with the kit's classes, then put
+      it on your chat with `page open <file> --topic <topic>`.''',
+  ),
+  CommandHelp(
+    'page',
     'open',
     'Puts a file on your chat as a topic\'s page.',
     '''
   $cliName page open <file> --topic <topic>
       Puts the HTML or Markdown file, in your repository, on your chat as
       the topic's page, a Markdown one drawn as the chat draws Markdown,
-      and snapshots its v1: `<topic> · page · v1`. A topic has one page:
+      and snapshots its v1: `<topic> · page · v1`. An HTML page that links
+      no kit opens as it is, the line saying so. A topic has one page:
       opening it again, the same file, moves it to your chat, with its
       notes and questions.''',
   ),

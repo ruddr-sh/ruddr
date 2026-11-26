@@ -5,6 +5,13 @@ import 'command.dart';
 
 final class PageCommand extends RuddrFamily {
   PageCommand(super.context) {
+    // The kit's template, written by the server in the chat's folder
+    // (S208), which `page open` then puts on the chat.
+    action(
+      'new',
+      const ArgumentShape(positional: ['topic']),
+      (client, token, args) => client.pages.create(token, args[0]),
+    );
     action(
       'open',
       ArgumentShape(

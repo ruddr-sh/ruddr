@@ -107,9 +107,16 @@ void main() {
               firstChat = await chatOf(first);
             });
 
-            test('then it prints v1, moved to its chat.', () {
-              expect(line, 'design · page · v1 · moved here');
-            });
+            test(
+              'then it prints v1, moved to its chat, and that it links no kit (S208).',
+              () {
+                expect(
+                  line,
+                  'design · page · v1 · moved here · links no kit: '
+                  '`ruddr page new` starts one with it',
+                );
+              },
+            );
 
             test('then the page and p1 are the second\'s.', () {
               expect(

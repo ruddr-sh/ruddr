@@ -665,6 +665,54 @@ void main() {
       );
 
       group(
+        'Given a Claude chat whose agent published chart.html, which links its own /styles.css, from its folder, setting its ground yellow, as its artifact\'s v1, pictured by this machine\'s Chromium,',
+        () {
+          late ChatWorld world;
+          late int chatId;
+
+          setUpAll(() async {
+            world = await ChatWorld.start(
+              builder,
+              pictures: chromiumPictures(),
+              artifactPictures: (await scratchFolder()).path,
+            );
+            final work = (await scratchFolder()).path;
+            await File('$work/chart.html').writeAsString(
+              '<!doctype html>\n<title>Chart</title>\n'
+              '<link rel="stylesheet" href="/styles.css">\n',
+            );
+            await File(
+              '$work/styles.css',
+            ).writeAsString('html { background: yellow; }');
+            (chatId, _) = await chatWith(world, 'chart', [
+              ...claudePublish(
+                'toolu_chart',
+                url: chart,
+                title: 'Sync time by batch size',
+                path: '$work/chart.html',
+                seq: 1,
+                at: at(10, 0),
+              ),
+            ]);
+          });
+
+          test(
+            'when the app asks for its light picture, '
+            'then it shows its own stylesheet\'s yellow, its folder served from the root.',
+            () async {
+              final light = await world.streams.artifactPicture(
+                chatId,
+                chart,
+                dark: false,
+              );
+
+              expect(colourOf(bytesOf(light!)), 'yellow');
+            },
+          );
+        },
+      );
+
+      group(
         'Given a Claude chat whose agent published chart.html, yellow in the light and blue in the dark, as its artifact\'s v1, pictured by this machine\'s Chromium once the app asked for it,',
         () {
           late ChatWorld world;

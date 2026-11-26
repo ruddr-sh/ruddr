@@ -1,4 +1,5 @@
 import 'package:markdown/markdown.dart' as md;
+import 'package:ruddr_client/page_kit.dart';
 
 /// Whether the file at [path] is a Markdown file, which a page draws
 /// ([markdownPage]).
@@ -36,11 +37,9 @@ ${md.renderToHtml(nodes)}
 ''';
 }
 
-/// The app's families: Geist for its text, JetBrains Mono for code
-/// (chat.md, JetBrains Mono for code).
-const _fonts =
-    'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600'
-    '&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap';
+/// The app's families, the kit's ([kitFonts]), as an attribute holds
+/// them.
+final _fonts = kitFonts.replaceAll('&', '&amp;');
 
 /// Each code block's text in [nodes], as lines of their own
 /// (`<span class="ln">`), the last line's end left out.
@@ -80,35 +79,14 @@ String? _firstHeading(List<md.Node> nodes) {
   return null;
 }
 
-/// The look a Markdown page carries: app.css's tokens in both themes, and
-/// the chat's Markdown as the agent's words show on its page (shell.md,
-/// Formatted messages; design/chat P1 C, P5 and P6), at the reading size
-/// and with the headings of a Markdown page's drawing
-/// (design/gallery/index.html, `.mdp`).
-const markdownPageStyle = '''
-:root {
-  --page: #FFFFFF; --surface: #F4F4F6; --line: rgba(25, 26, 30, .09);
-  --line-2: rgba(25, 26, 30, .18); --ink: #191A1E; --ink-2: #494B54;
-  --ink-3: #646773; --accent: #F7A400; --code: #1F64C8;
-  --font-ui: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-code: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --page: #0C0D0F; --surface: #191A1E; --line: rgba(244, 244, 246, .08);
-    --line-2: rgba(244, 244, 246, .16); --ink: #F4F4F6; --ink-2: #ADAEB7;
-    --ink-3: #888B98; --code: #82B4F2;
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --page: #0C0D0F; --surface: #191A1E; --line: rgba(244, 244, 246, .08);
-  --line-2: rgba(244, 244, 246, .16); --ink: #F4F4F6; --ink-2: #ADAEB7;
-  --ink-3: #888B98; --code: #82B4F2;
-  color-scheme: dark;
-}
-html, body { margin: 0; background: var(--page); }
+/// The look a Markdown page carries: the kit's tokens in both themes
+/// ([kitTokens]; S208), and the chat's Markdown as the agent's words show
+/// on its page (shell.md, Formatted messages; design/chat P1 C, P5 and
+/// P6), at the reading size and with the headings of a Markdown page's
+/// drawing (design/gallery/index.html, `.mdp`).
+const markdownPageStyle =
+    '''
+${kitTokens}html, body { margin: 0; background: var(--page); }
 .md { box-sizing: border-box; max-width: 760px; margin: 0 auto; padding: 26px 28px 48px;
       font: 14.5px/1.6 var(--font-ui); color: var(--ink-2); overflow-wrap: break-word; }
 .md > :first-child { margin-top: 0; }

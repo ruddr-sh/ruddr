@@ -1640,6 +1640,9 @@ final class ServerBackend implements Backend {
   }
 
   @override
+  Future<String> pageKit() => _api.pagesKit();
+
+  @override
   Future<Uint8List?> agentPagePicture(
     PageId id,
     int version, {

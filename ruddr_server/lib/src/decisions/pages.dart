@@ -190,7 +190,7 @@ final class PageService {
         '$path is no HTML or Markdown file: a page is one',
       );
     }
-    return _openOrTake(
+    final opened = await _openOrTake(
       caller,
       topic,
       fresh: () => _openNew(caller, root: root, path: path, topic: topic),
@@ -208,7 +208,84 @@ final class PageService {
       },
       line: (held) => '$topic · page · v${held.latestVersion}',
     );
+    final held = _pageOf(caller.projectId, topic);
+    return held == null ? opened : '$opened${await _kitNoteOf(held)}';
   }
+
+  /// The words an open's line ends with for [page], as its latest version
+  /// keeps it (S208; pages.md, The kit): for an HTML page that links no
+  /// kit, which opens as it is, that `ruddr page new` starts one with it;
+  /// none for one that links it, by the page or by a stylesheet of its
+  /// own ([_linksKit]), and none for a Markdown page, which the server
+  /// draws in the app's look. What the version kept is read, never the
+  /// file again: it's what shows.
+  Future<String> _kitNoteOf(Page page) async {
+    if (isMarkdownFile(page.file)) return '';
+    final version = await _versionOf(page, page.latestVersion);
+    for (final file in version.files) {
+      final kind = _kindOf(file);
+      if (kind == null) continue;
+      final text = utf8.decode(
+        await File(
+          '$_directory/${page.folder}/v${version.version}/files/$file',
+        ).readAsBytes(),
+        allowMalformed: true,
+      );
+      if (_linksKit(text, kind)) return '';
+    }
+    return ' · links no kit: `ruddr page new` starts one with it';
+  }
+
+  /// Writes a page from the kit's template, as `ruddr page new` does
+  /// (S208; pages.md, The kit): `<topic>.html` in the caller's folder,
+  /// the kit's base baked in ahead of its live link ([kitTemplate]), titled
+  /// with [topic]'s words under the caller's project, today and v1, for its
+  /// agent to draw in. Returns the CLI's line: the file's path. It opens
+  /// nothing: `ruddr page open` does.
+  ///
+  /// Throws [AgentException]: `unauthorized` for a [token] of no live
+  /// chat; `invalid` for a chat of no project, a topic that isn't
+  /// lowercase letters, digits and `-`, or a file already at that path,
+  /// which stays as it is.
+  Future<String> create(String token, {required String topic}) async {
+    final caller = await _decisions._callerOf(token);
+    if (!DecisionService._topic.hasMatch(topic)) {
+      throw DecisionService._invalid(
+        'topic "$topic": a topic is lowercase letters, digits and -',
+      );
+    }
+    final project = await _decisions.withSession(
+      (session) => Project.db.findById(session, caller.projectId),
+    );
+    final now = _decisions._now();
+    final eyebrow = [
+      if (project != null) project.name,
+      '${_months[now.month - 1]} ${now.day}',
+      'v1',
+    ].join(' · ');
+    final words = topic.replaceAll('-', ' ');
+    final page = kitTemplate(
+      title: '${words[0].toUpperCase()}${words.substring(1)}',
+      eyebrow: eyebrow,
+    );
+    final file = File('${caller.folder}/$topic.html');
+    try {
+      // Made only where no file is, so an agent's own is never replaced.
+      await file.create(exclusive: true);
+    } on PathExistsException {
+      throw DecisionService._invalid(
+        '${file.path} is there already: `ruddr page open` puts it on your '
+        'chat',
+      );
+    }
+    await file.writeAsString(page, flush: true);
+    return file.path;
+  }
+
+  static const _months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
 
   /// Opens the page on [topic] on [caller]'s chat, as `ruddr page open`
   /// and `ruddr review open` do (S115): [fresh] makes it when the topic has
@@ -2232,14 +2309,11 @@ final class PageService {
   /// comment. Each without its query or fragment.
   static List<String> _loadsOf(String text, _LoadsIn kind) {
     final found = <String>[];
-    void take(String? address) {
-      if (address == null) return;
-      var value = _unescaped(address).trim();
-      value = value.split('#').first.split('?').first;
+    for (var value in _addressesOf(text, kind)) {
       if (value.isEmpty ||
           value.startsWith('/') ||
           RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*:').hasMatch(value)) {
-        return;
+        continue;
       }
       try {
         value = Uri.decodeFull(value);
@@ -2247,6 +2321,36 @@ final class PageService {
         // Kept as written.
       }
       if (!found.contains(value)) found.add(value);
+    }
+    return found;
+  }
+
+  /// Whether [text], a page or a stylesheet as [kind] says, loads the kit
+  /// (S208), as [_loadsOf] reads what it loads: by a `<link href>`, as the
+  /// template links it, or an `@import`, at an address from `/` that names
+  /// [kitAddress], as `/ruddr/./kit.css` does.
+  static bool _linksKit(String text, _LoadsIn kind) {
+    for (final address in _addressesOf(text, kind)) {
+      if (!address.startsWith('/') || address.startsWith('//')) continue;
+      final path = Uri.tryParse(address)?.normalizePath().path;
+      if (path == null) continue;
+      try {
+        if (Uri.decodeFull(path) == kitAddress) return true;
+      } on ArgumentError {
+        if (path == kitAddress) return true;
+      }
+    }
+    return false;
+  }
+
+  /// Every address [text], a page or a stylesheet as [kind] says, loads
+  /// by, as [_loadsOf] reads them, in the order it names them, each
+  /// without its query or fragment: relative or not.
+  static List<String> _addressesOf(String text, _LoadsIn kind) {
+    final found = <String>[];
+    void take(String? address) {
+      if (address == null) return;
+      found.add(_unescaped(address).trim().split('#').first.split('?').first);
     }
 
     void fromStyle(String css) {

@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/page_kit.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/page_script.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 
@@ -80,6 +82,29 @@ void main() {
       expect(url.host, '127.0.0.1');
     });
   });
+
+  group(
+    "Given the app serving pages, the server's kit a rule of its own (S208),",
+    () {
+      late WebPageWeb web;
+
+      setUp(() => web = WebPageWeb(FakeBackend(kit: '.dp { color: teal; }')));
+
+      tearDown(() => web.dispose());
+
+      test(
+        "when a page's link to the kit is fetched from the address the window shows the page at, "
+        "then the server's kit is served, as CSS.",
+        () async {
+          final page = await web.urlOf(PagesPage.id, 1, PagesPage.file);
+
+          final fetched = await fetch(page.resolve(kitAddress));
+
+          expect(fetched, (200, 'text/css', '.dp { color: teal; }'));
+        },
+      );
+    },
+  );
 
   test('Given the page script, '
       'when a render off the window gives the page its handlers, '

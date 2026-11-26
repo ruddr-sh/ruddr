@@ -27,7 +27,15 @@ Uint8List bytesOf(ByteData data) =>
 /// yellow and blue.
 String colourOf(Uint8List webp) {
   final image = img.decodeWebP(webp)!;
-  final pixel = image.getPixel(image.width ~/ 2, image.height ~/ 2);
+  return _nearest(image.getPixel(image.width ~/ 2, image.height ~/ 2));
+}
+
+/// The colour [webp] shows at its top left corner, where a page's ground
+/// shows through its margin: the nearest of white, black, yellow and blue.
+String groundOf(Uint8List webp) =>
+    _nearest(img.decodeWebP(webp)!.getPixel(2, 2));
+
+String _nearest(img.Pixel pixel) {
   const named = {
     'white': (255, 255, 255),
     'black': (0, 0, 0),

@@ -115,6 +115,8 @@ ruddr:
   - identify:
 pages:
   - open:
+  - create:
+  - kit:
   - publish:
   - publishWithDecision:
   - drop:

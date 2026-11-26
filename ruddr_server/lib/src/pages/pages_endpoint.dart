@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:ruddr_client/page_kit.dart';
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
@@ -23,6 +24,16 @@ class PagesEndpoint extends Endpoint {
     String file,
     String topic,
   ) => RuddrServices.pages.open(token, file: file, topic: topic);
+
+  /// `ruddr page new`: writes `<topic>.html` in the caller's folder from
+  /// the kit's template, the kit's base baked in ahead of its live link
+  /// (S208). Returns the CLI's line: the file's path.
+  Future<String> create(Session session, String token, String topic) =>
+      RuddrServices.pages.create(token, topic: topic);
+
+  /// The kit a page links live at [kitAddress] (S208), which the app
+  /// answers that address with wherever it shows a page.
+  Future<String> kit(Session session) async => kitStyle;
 
   /// `ruddr page publish`: the next version of the caller's page on
   /// [topic], resolving the notes it [answers]. Returns the CLI's line, as

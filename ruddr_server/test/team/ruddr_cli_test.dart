@@ -1678,7 +1678,7 @@ void main() {
 
       test(
         'when its agent runs `page open design/index.html --topic design` in its folder, '
-        'then it prints "design · page · v1", and exits 0.',
+        'then it prints "design · page · v1", that it links no kit (S208), and exits 0.',
         () async {
           final opened = await ruddr(
             ['page', 'open', 'design/index.html', '--topic', 'design'],
@@ -1688,7 +1688,28 @@ void main() {
 
           expect(
             (opened.stdout, opened.exitCode),
-            ('design · page · v1\n', 0),
+            (
+              'design · page · v1 · links no kit: '
+                  '`ruddr page new` starts one with it\n',
+              0,
+            ),
+          );
+        },
+      );
+
+      test(
+        'when its agent runs `page new lands` in its folder, '
+        'then it prints the path of lands.html in its folder, and exits 0 (S208).',
+        () async {
+          final started = await ruddr(
+            ['page', 'new', 'lands'],
+            token: token,
+            workingDirectory: repository,
+          );
+
+          expect(
+            (started.stdout, started.exitCode),
+            ('$repository/lands.html\n', 0),
           );
         },
       );

@@ -582,6 +582,11 @@ abstract interface class Backend {
   /// hasn't is [Refused].
   Future<Uint8List> agentPageFile(PageId id, int version, String path);
 
+  /// The kit pages link live (S208; pages.md, The kit): the stylesheet the
+  /// server serves at `kitAddress`, which the page view answers that
+  /// address with, wherever it shows a page.
+  Future<String> pageKit();
+
   /// [version] of page [id] pictured in the [dark] theme or the light, its
   /// top at 1,280 by 800 (S93's pages.picture): taken as the version was
   /// published, or as it's first asked for, for a version from before, which

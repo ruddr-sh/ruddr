@@ -972,9 +972,16 @@ void main() {
                 question = await watchedRow(world, p1);
               });
 
-              test('then it prints "picker-r2 · page · v1 · back".', () {
-                expect(line, 'picker-r2 · page · v1 · back');
-              });
+              test(
+                'then it prints "picker-r2 · page · v1 · back", and that it links no kit (S208).',
+                () {
+                  expect(
+                    line,
+                    'picker-r2 · page · v1 · back · links no kit: '
+                    '`ruddr page new` starts one with it',
+                  );
+                },
+              );
 
               test(
                 'then the desktop is told the page back on its chat, dropped no longer.',
@@ -1064,9 +1071,13 @@ void main() {
               });
 
               test(
-                'then it prints "picker-r2 · page · v1 · back · moved here".',
+                'then it prints "picker-r2 · page · v1 · back · moved here", and that it links no kit (S208).',
                 () {
-                  expect(line, 'picker-r2 · page · v1 · back · moved here');
+                  expect(
+                    line,
+                    'picker-r2 · page · v1 · back · moved here · links no kit: '
+                    '`ruddr page new` starts one with it',
+                  );
                 },
               );
 

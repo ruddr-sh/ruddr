@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ruddr_client/content_types.dart';
+import 'package:ruddr_client/page_kit.dart';
 
 import 'headless_chromium.dart';
 
@@ -15,8 +17,11 @@ import 'headless_chromium.dart';
 /// the app shows: one browser for both of a version's pictures, started
 /// for them and stopped once they're taken, so nothing stays running
 /// between them. The version's kept files are served to it on 127.0.0.1
-/// at a free port, as the app serves them; an artifact's version is its
-/// file's, served from its own folder (S113). One version is pictured at a
+/// at a free port, as the app serves them, under a folder of their own
+/// (`/files/`), and the kit at its own address ([kitAddress]), so a file of
+/// the page's own never meets it (S208); an artifact's version is its
+/// file's, its own folder served at the root, as before the kit, an
+/// address from `/` reaching its files (S113). One version is pictured at a
 /// time, the rest waiting in turn, and each within [deadline].
 ///
 /// A version that can't be pictured, as on a machine with no Chromium or
@@ -26,6 +31,7 @@ final class PagePictures {
   PagePictures({
     required this.chromium,
     required this.home,
+    this.kit = kitStyle,
     this.deadline = const Duration(seconds: 30),
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
@@ -38,6 +44,9 @@ final class PagePictures {
   /// The folder each browser's profile goes in, a folder of its own: the
   /// home folder.
   final String home;
+
+  /// The kit a page's live link loads ([kitAddress]): Ruddr's own.
+  final String kit;
 
   /// The most a version's pictures may take, from Chromium's start.
   final Duration deadline;
@@ -102,7 +111,7 @@ final class PagePictures {
     final taking = _last.then((_) async {
       try {
         if (!_has(folder) && !_closed) {
-          await _picture(folder, page, root ?? '$folder/files');
+          await _picture(folder, page, root);
         }
       } finally {
         _taking.removeWhere((taken, _) => taken == folder);
@@ -116,8 +125,9 @@ final class PagePictures {
       File(fileOf(folder, dark: false)).existsSync() &&
       File(fileOf(folder, dark: true)).existsSync();
 
-  /// Pictures [page], served from [root], into [folder].
-  Future<void> _picture(String folder, String page, String root) async {
+  /// Pictures [page] into [folder]: a version's, served from its kept
+  /// files, or with [root], an artifact's, served from that folder.
+  Future<void> _picture(String folder, String page, String? root) async {
     final program = chromium;
     if (program == null) {
       _failed.add(folder);
@@ -132,12 +142,14 @@ final class PagePictures {
     HttpServer? server;
     HeadlessChromium? browser;
     try {
-      server = await _serve(root);
+      server = root == null
+          ? await _serve('$folder/files', under: 'files', kit: kit)
+          : await _serve(root);
       final url = Uri(
         scheme: 'http',
         host: '127.0.0.1',
         port: server.port,
-        pathSegments: page.split('/'),
+        pathSegments: [if (root == null) 'files', ...page.split('/')],
       );
       final launched = browser = await HeadlessChromium.launch(
         program,
@@ -166,15 +178,30 @@ final class PagePictures {
   }
 
   /// Serves the files under [root] on 127.0.0.1 at a free port, each at
-  /// its path from it; anything else is 404.
-  static Future<HttpServer> _serve(String root) async {
+  /// its path from it, under the folder [under] when given, as the app
+  /// serves a version's, and [kit] at [kitAddress] when given (S208);
+  /// anything else is 404.
+  static Future<HttpServer> _serve(
+    String root, {
+    String? under,
+    String? kit,
+  }) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
       final response = request.response;
       try {
-        final segments = request.uri.pathSegments;
+        final path = request.uri.pathSegments;
+        final inside = under == null || path.firstOrNull == under;
+        // The file's path from [root].
+        final segments = under == null ? path : path.skip(1).toList();
         final file = File('$root/${segments.join('/')}');
-        if (request.method != 'GET' ||
+        if (request.method == 'GET' &&
+            kit != null &&
+            request.uri.path == kitAddress) {
+          response.headers.contentType = contentTypeOf(kitAddress);
+          response.add(utf8.encode(kit));
+        } else if (request.method != 'GET' ||
+            !inside ||
             segments.isEmpty ||
             segments.any((part) => part == '..' || part.isEmpty) ||
             !await file.exists()) {

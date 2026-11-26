@@ -2950,6 +2950,40 @@ class Endpoints extends _is.EndpointDispatch {
                 params['topic'],
               ),
         ),
+        'create': _is.MethodConnector(
+          name: 'create',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'topic': _is.ParameterDescription(
+              name: 'topic',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).create(
+                session,
+                params['token'],
+                params['topic'],
+              ),
+        ),
+        'kit': _is.MethodConnector(
+          name: 'kit',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).kit(session),
+        ),
         'publish': _is.MethodConnector(
           name: 'publish',
           params: {

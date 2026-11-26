@@ -11,13 +11,13 @@ import 'package:test/test.dart';
 /// skill for a chat's own agent only.
 void main() {
   /// The ruddr skill's Pages section (L227; pages.md, *Ruddr pages first*),
-  /// HTML by `ruddr page open` until `ruddr page new` comes.
+  /// HTML from the kit by `ruddr page new` (S208).
   const pagesSection =
       '## Pages\n'
       '\n'
       'A page for the owner is a Ruddr page, on its chat: Markdown for words and tables\n'
-      '(`ruddr page open notes.md --topic <topic>`), drawn in the app\'s look; your HTML for anything\n'
-      'drawn, with the same `ruddr page open`. Make another kind, a claude.ai artifact or a file, only\n'
+      '(`ruddr page open notes.md --topic <topic>`), drawn in the app\'s look; HTML from the kit for\n'
+      'anything drawn (`ruddr page new <topic>`). Make another kind, a claude.ai artifact or a file, only\n'
       'when the owner asks for it by name: what a page holds stays on this machine.\n';
 
   test(

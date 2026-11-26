@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
@@ -73,6 +74,17 @@ void main() {
       );
     });
   });
+
+  test(
+    'Given the fake server, '
+    'when the kit is asked for, '
+    'then it is the kit the server ships, so pages draw in it (S208).',
+    () async {
+      final kit = await PagesPage.backend().pageKit();
+
+      expect(kit, kitStyle);
+    },
+  );
 
   test('Given the fake server with the page seen at v2, '
       'when the window says you saw v1, '
