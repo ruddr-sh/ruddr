@@ -569,7 +569,11 @@ void main() {
             final agent = await before.launch();
             chatId = agent.chatId;
             before.terminals.status(agent.id, 'working');
-            await until(() => before.agents.atWorkOf(chatId));
+            await until(
+              () =>
+                  before.agents.recordOf(chatId)?.liveTerminal?.status ==
+                  AgentState.working,
+            );
             await before.agents.forYou(
               chatId,
               ForYouKind.allow,

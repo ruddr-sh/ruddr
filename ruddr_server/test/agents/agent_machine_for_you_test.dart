@@ -7,10 +7,10 @@ import 'support/agent_run.dart';
 /// One event for you, from the agent's machine (S211; shell.md, One event
 /// for you): its record keeps the newest, its time written once, across a
 /// restart. At work is its turn as its transcript reads it (chat-list/p2
-/// A; the ruling on round 3): Starting and Moving from their stands,
-/// Working or Compacting while a line that starts a turn was read after
-/// its newest end; shells, a compaction at rest, a block on you, a pause
-/// and an end never are.
+/// A; the ruling on round 3): Starting, Working, Compacting or Moving
+/// while a line that starts a turn was read after its newest end on its
+/// live terminal; shells, a compaction at rest, a launch or a move that
+/// opened no turn (L237), a block on you, a pause and an end never are.
 void main() {
   final at5 = machineEpoch.add(const Duration(seconds: 5));
   final at3 = machineEpoch.add(const Duration(seconds: 3));
@@ -250,6 +250,36 @@ void main() {
       );
 
       test(
+        'when you start it fresh, its old terminal "t1" asked to end, '
+        'then it is at work while it moves: its turn still runs on "t1".',
+        () {
+          run.ask(const StartFresh());
+
+          expect([run.phase, run.record.atWork], [AgentPhase.moving, true]);
+        },
+      );
+
+      test(
+        'when you start it fresh, and its transcript reads its turn\'s end at 09:00:05 before "t1" ends, '
+        'then it is not at work while it moves: its turn ended.',
+        () {
+          run.askAll([const StartFresh(), TurnEnded('t1', at: at5)]);
+
+          expect([run.phase, run.record.atWork], [AgentPhase.moving, false]);
+        },
+      );
+
+      test(
+        'when you start it fresh, and "t1" ends, '
+        'then it is not at work while it moves: its turn ended with its terminal.',
+        () {
+          run.askAll([const StartFresh(), const ProcessEnded('t1')]);
+
+          expect([run.phase, run.record.atWork], [AgentPhase.moving, false]);
+        },
+      );
+
+      test(
         'when its transcript reads its turn\'s end at 09:00:05, before hc says idle, '
         'then it is not at work: its end is read from its transcript.',
         () {
@@ -314,25 +344,117 @@ void main() {
     },
   );
 
-  test(
-    'Given a launched agent, '
-    'when hc runs its terminal "t1", before its first report, '
-    'then it is at work: it is Starting.',
-    () {
-      final run = AgentRun.launched()..ask(const Launched(1, 't1'));
+  group('Given a launched agent,', () {
+    late AgentRun run;
 
-      expect([run.phase, run.record.atWork], [AgentPhase.starting, true]);
+    setUp(() {
+      run = AgentRun.launched();
+    });
+
+    test(
+      'when hc runs its terminal "t1", before its first report, '
+      'then it is not at work while it starts: a launch is no turn of its own (L237).',
+      () {
+        run.ask(const Launched(1, 't1'));
+
+        expect([run.phase, run.record.atWork], [AgentPhase.starting, false]);
+      },
+    );
+
+    test(
+      'when hc runs its terminal "t1", and its transcript reads its task\'s line at 09:00:05 before its first report, '
+      'then it is at work while it starts: the turn is its own.',
+      () {
+        run.askAll([const Launched(1, 't1'), TurnBegan('t1', at: at5)]);
+
+        expect([run.phase, run.record.atWork], [AgentPhase.starting, true]);
+      },
+    );
+  });
+
+  group(
+    'Given an agent on "t1" whose turn stopped on its usage limit, switching to the "Second" subscription,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.interruptedOn(
+          't1',
+          Interruption(
+            cause: InterruptionCause.usageLimit,
+            since: machineEpoch,
+            lastAt: machineEpoch,
+            attempt: 0,
+            switchingTo: 'Second',
+          ),
+        );
+      });
+
+      group(
+        'when its try restarts it, "t1" ending, and its new terminal "t2" reporting idle as "Continue where you stopped." is typed into it,',
+        () {
+          setUp(() {
+            run.ask(const NextTry(restart: true));
+            run.ask(const ProcessEnded('t1'));
+            run.askAll([
+              Launched(run.attempt, 't2'),
+              const Reported('t2', AgentState.idle),
+            ]);
+          });
+
+          test(
+            'then it is not at work while it moves: the note is not read yet.',
+            () {
+              expect(
+                [(run.record.stand as Moving).step, run.record.atWork],
+                [MoveStep.typing, false],
+              );
+            },
+          );
+
+          test(
+            'and its transcript reads the note\'s line at 09:00:05, before its ask is proved, '
+            'then it is at work while it moves: the note\'s turn is its own.',
+            () {
+              run.ask(TurnBegan('t2', at: at5));
+
+              expect(
+                [(run.record.stand as Moving).step, run.record.atWork],
+                [MoveStep.typing, true],
+              );
+            },
+          );
+        },
+      );
     },
   );
 
-  test(
-    'Given an agent paused from "t1", '
-    'when you resume it, '
-    'then it is at work: it is Moving.',
-    () {
-      final run = AgentRun.pausedFrom('t1')..ask(const Resume());
+  group('Given an agent paused from "t1",', () {
+    late AgentRun run;
 
-      expect([run.phase, run.record.atWork], [AgentPhase.moving, true]);
-    },
-  );
+    setUp(() {
+      run = AgentRun.pausedFrom('t1');
+    });
+
+    test(
+      'when you resume it, '
+      'then it is not at work while it moves: a resume from rest is no turn of its own (L237).',
+      () {
+        run.ask(const Resume());
+
+        expect([run.phase, run.record.atWork], [AgentPhase.moving, false]);
+      },
+    );
+
+    test(
+      'when you resume it, hc runs its new terminal "t2", and its transcript reads a line that starts a turn at 09:00:05, '
+      'then it is at work while it moves: the turn is its own.',
+      () {
+        run.ask(const Resume());
+        run.askAll([Launched(run.attempt, 't2'), TurnBegan('t2', at: at5)]);
+
+        expect([run.phase, run.record.atWork], [AgentPhase.moving, true]);
+      },
+    );
+  });
 }

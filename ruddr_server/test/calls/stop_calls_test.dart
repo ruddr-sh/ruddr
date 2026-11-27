@@ -99,6 +99,37 @@ void main() {
     });
 
     group(
+      'Given a chat just launched, its agent not reported yet and no turn of its own opened (L237),',
+      () {
+        late CallWorld world;
+        late AgentView agent;
+
+        setUp(() async {
+          world = await CallWorld.start(sessionBuilder);
+          agent = await world.chats.launch();
+        });
+
+        test(
+          'when its program exits on its own with code 3, '
+          'then one stopped call is made for its chat, its row reading that its program exited.',
+          () async {
+            await world.exit(agent, 3);
+            final made = await world.made();
+
+            expect(
+              [for (final call in made) (call.type, call.chatId)],
+              [(CallType.stopped, agent.chatId)],
+            );
+            expect(
+              world.chats.list.rowOf(agent.chatId)!.stopped,
+              AgentStop.exited,
+            );
+          },
+        );
+      },
+    );
+
+    group(
       'Given a chat whose program exited on its own with code 3, its stop called,',
       () {
         late CallWorld world;

@@ -71,7 +71,34 @@ void main() {
       );
 
       test(
-        'when its relaunch under the launch now is asked, as it is behind the launch too, '
+        'when Update all now asks it again for 2.1.330, and the fleet admits it at 09:20, its old terminal "t1" ending and its new one "t2", launched on 2.1.330, reporting idle, '
+        'then it is never at work, from its move\'s start to its new terminal\'s rest: a move from rest is no turn of its own.',
+        () {
+          run.ask(MoveTo('2.1.330', foundAt: at(20), now: true));
+          final steps = <(AgentPhase, bool)>[];
+          void step(List<AgentMove> moves) {
+            run.askAll(moves);
+            steps.add((run.phase, run.record.atWork));
+          }
+
+          step([StartMove(run.record.admissible!.id, at: at(20))]);
+          step([const ProcessEnded('t1')]);
+          step([Launched(run.attempt, 't2')]);
+          step([const VersionRead('t2', '2.1.330', launched: true)]);
+          step([const Reported('t2', AgentState.idle)]);
+
+          expect(steps, [
+            (AgentPhase.moving, false),
+            (AgentPhase.moving, false),
+            (AgentPhase.moving, false),
+            (AgentPhase.moving, false),
+            (AgentPhase.resting, false),
+          ]);
+        },
+      );
+
+      test(
+        'when its relaunch under the launch now is asked, as it is behind the launch too,'
         'then no relaunch opens, its move onto 2.1.330 due at its current rest for the fleet to admit.',
         () {
           run.ask(const Relaunch(RelaunchCause.behind));

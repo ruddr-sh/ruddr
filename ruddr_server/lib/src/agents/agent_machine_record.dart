@@ -1266,18 +1266,21 @@ final class AgentRecord {
   ///    notice. It stays open until its own end is read: the turn's end
   ///    line, an interrupt, or a failure's line (`turnStartOf` and
   ///    `endsTurn`; [TerminalRec.begunAt] after [TerminalRec.endedAt]).
-  /// 2. Starting and Moving count as at work from their machine stands.
-  ///    For a live agent in Running or Compacting, at work requires an open
-  ///    turn in the current session's transcript. Blocked reads as waiting
-  ///    on you.
+  /// 2. A launch or a move contributes no work of its own (L237): Starting,
+  ///    Running, Compacting or Moving, at work requires an open turn on its
+  ///    live terminal, as its transcript reads it. A launch is at work once
+  ///    its transcript opens its first turn; a move that started at rest, a
+  ///    version move, a restart or a switch, is never at work until its new
+  ///    terminal's transcript opens one, and one that started mid-turn is
+  ///    until that turn ends, with its old terminal at the latest. Blocked
+  ///    reads as waiting on you.
   /// 3. Shells, running or not, never decide at work or rest. The row
   ///    shows them, with their command and time, and that's all.
   /// 4. A restart reads the transcript's last turn by rule 1: one that
   ///    started after its newest end is open, whatever shells still run
   ///    (the tail's read back, TailTurnBegan).
   bool get atWork => switch (stand) {
-    Starting() || Moving() => true,
-    Running() || Compacting() => _turnOpen,
+    Starting() || Running() || Compacting() || Moving() => _turnOpen,
     _ => false,
   };
 

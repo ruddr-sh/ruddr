@@ -952,8 +952,9 @@ abstract final class _Rules {
 
   /// Its event for you never goes back, nor goes, across every move and
   /// restart; and it's at work only in its turn's stands, never blocked
-  /// on you, and in Running or Compacting only with a turn its transcript
-  /// read begun after its newest end, whatever hc says (S211).
+  /// on you, and only with a turn its transcript read begun after its
+  /// newest end, whatever hc says (S211; L237: a launch or a move adds no
+  /// work of its own).
   static String? _forYou(AgentRecord before, AgentRecord after) {
     final stand = after.stand;
     if (after.atWork &&
@@ -970,7 +971,7 @@ abstract final class _Rules {
     final begun = live?.begunAt;
     final ended = live?.endedAt;
     final open = begun != null && (ended == null || begun.isAfter(ended));
-    if (after.atWork && (stand is Running || stand is Compacting) && !open) {
+    if (after.atWork && !open) {
       return 'at work in ${after.phase.name} with no turn open';
     }
     final was = before.forYou;
