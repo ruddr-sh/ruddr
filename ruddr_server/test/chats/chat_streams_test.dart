@@ -35,7 +35,10 @@ void main() {
         late List<String> rest;
 
         setUpAll(() async {
-          world = await ChatWorld.start(sessionBuilder);
+          world = await ChatWorld.start(
+            sessionBuilder,
+            typedByRuddr: typedThroughHcIn,
+          );
           agent = await world.launch();
           world.terminals.status(agent.id, 'idle');
           await until(

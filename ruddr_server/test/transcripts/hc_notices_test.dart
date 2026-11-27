@@ -206,7 +206,12 @@ void main() {
     setUpAll(() async {
       path = '${(await scratchFolder()).path}/hc-notice-queue.jsonl';
       await File(path).writeAsString('');
-      tail = ChatTail(adapter: claude, key: 'hc-notice-queue', path: path);
+      tail = ChatTail(
+        adapter: claude,
+        key: 'hc-notice-queue',
+        path: path,
+        typedByRuddr: typedThroughHc,
+      );
       final subscription = tail.events.listen(events.add);
       addTearDown(() async {
         await subscription.cancel();

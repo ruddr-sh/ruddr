@@ -52,7 +52,10 @@ void main() {
         late List<ChatEvent> events;
 
         setUpAll(() async {
-          world = await ChatWorld.start(sessionBuilder);
+          world = await ChatWorld.start(
+            sessionBuilder,
+            typedByRuddr: typedThroughHcIn,
+          );
           final AgentView agent;
           (agent, path) = await withQueued(world, 'Fix the typo.');
           events = await watched(world, agent.chatId);
@@ -98,7 +101,10 @@ void main() {
         late List<ChatEvent> events;
 
         setUpAll(() async {
-          world = await ChatWorld.start(sessionBuilder);
+          world = await ChatWorld.start(
+            sessionBuilder,
+            typedByRuddr: typedThroughHcIn,
+          );
           final AgentView agent;
           (agent, path) = await withQueued(world, 'Fix the typo.');
           events = await watched(world, agent.chatId);

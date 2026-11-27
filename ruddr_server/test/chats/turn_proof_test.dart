@@ -574,6 +574,327 @@ void main() {
       );
 
       group(
+        'Given a Claude agent at work your message "Fix the parser" went into at 17:00, Claude\'s queue holding it since 17:00:01, and Claude\'s own "/rate-limit-options" since 17:00:02,',
+        () {
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUp(() async {
+            world = await ResumeWorld.start(builder, clock: FakeClock(sentAt));
+            agent = await world.idleAgent('s220-limit');
+            await world.status(agent.agentId, 'working');
+            await world.chats.agents.sendToChat(agent.chatId, yours);
+            await world.writes(agent.path, [
+              claudeEnqueue(yours, tookAt),
+              claudeEnqueue(
+                '/rate-limit-options',
+                DateTime.utc(2026, 11, 26, 17, 0, 2),
+              ),
+            ]);
+            await world.chats.agents.until(
+              agent.chatId,
+              (record) => record.liveAsks.any((it) => it.waiting),
+            );
+          });
+
+          test('when its chat is opened, '
+              'then only your message shows queued in it.', () async {
+            final tail = await world.chats.transcripts.follow(agent.chatId);
+            addTearDown(() async => tail?.close());
+
+            expect([for (final item in tail!.queued) item.text], [yours]);
+          });
+
+          test(
+            'when the turn under way ends at 17:00:05, Claude taking both, your message then going in at 17:00:06 and that turn ending at 17:00:09, hc saying idle, '
+            'then it rests.',
+            () async {
+              final inAt = DateTime.utc(2026, 11, 26, 17, 0, 6);
+              await world.writes(agent.path, [
+                claudeDequeue(endedAt),
+                claudeDequeue(endedAt),
+                claudeTurnEnd('end-1', endedAt),
+                claudePrompt('prompt-2', yours, inAt),
+                claudeTurnEnd('end-2', DateTime.utc(2026, 11, 26, 17, 0, 9)),
+              ]);
+              await world.status(agent.agentId, 'idle');
+              final record = await rested(world, agent.chatId);
+
+              expect(record?.phase, m.AgentPhase.resting);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude agent at work your message "/rate-limit-options" went into at 17:00, Claude\'s queue holding it since 17:00:01, and Claude\'s own "/rate-limit-options" since 17:00:02,',
+        () {
+          const command = '/rate-limit-options';
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUp(() async {
+            world = await ResumeWorld.start(builder, clock: FakeClock(sentAt));
+            agent = await world.idleAgent('s220-same');
+            await world.status(agent.agentId, 'working');
+            await world.chats.agents.sendToChat(agent.chatId, command);
+            await world.writes(agent.path, [
+              claudeEnqueue(command, tookAt),
+              claudeEnqueue(command, DateTime.utc(2026, 11, 26, 17, 0, 2)),
+            ]);
+            await world.chats.agents.until(
+              agent.chatId,
+              (record) => record.liveAsks.any((it) => it.waiting),
+            );
+          });
+
+          test('when its chat is opened, '
+              'then one message of yours shows queued in it.', () async {
+            final tail = await world.chats.transcripts.follow(agent.chatId);
+            addTearDown(() async => tail?.close());
+
+            expect([for (final item in tail!.queued) item.text], [command]);
+          });
+        },
+      );
+
+      group(
+        'Given a Claude agent at work, Claude\'s queue holding its own "/rate-limit-options" since 17:00:01, Ruddr typing nothing,',
+        () {
+          final ranAt = DateTime.utc(2026, 11, 26, 17, 0, 2);
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUp(() async {
+            world = await ResumeWorld.start(builder, clock: FakeClock(sentAt));
+            agent = await world.idleAgent('s220-menu');
+            await world.status(agent.agentId, 'working');
+            await world.writes(agent.path, [
+              claudeEnqueue('/rate-limit-options', tookAt),
+            ]);
+            await world.chats.agents.until(
+              agent.chatId,
+              (record) => record.liveTerminal?.queued ?? false,
+            );
+          });
+
+          test(
+            'when Claude takes it at 17:00:02, runs it as its own command and the turn is interrupted, with no turn end, hc saying idle, '
+            'then it rests.',
+            () async {
+              await world.writes(agent.path, [
+                claudeDequeue(ranAt),
+                claudeInterrupt('interrupt-1', ranAt),
+              ]);
+              await world.status(agent.agentId, 'idle');
+              final record = await rested(world, agent.chatId);
+
+              expect(record?.phase, m.AgentPhase.resting);
+            },
+          );
+
+          group(
+            'when the server stops, Claude takes it at 17:00:02, runs it as its own command and the turn is interrupted meanwhile, with no turn end, hc saying idle, and the server starts again,',
+            () {
+              late m.AgentRecord? record;
+
+              setUp(() async {
+                await world.close();
+                await world.writes(agent.path, [
+                  claudeDequeue(ranAt),
+                  claudeInterrupt('interrupt-1', ranAt),
+                ]);
+                world.chats.terminals.status(agent.agentId, 'idle');
+                final again = await startAgain(world);
+                record = await rested(again, agent.chatId);
+              });
+
+              test('then it rests: its read back proves it.', () {
+                expect(record?.phase, m.AgentPhase.resting);
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude agent at work your message "/context" went into at 17:00, Claude\'s queue holding it since 17:00:01,',
+        () {
+          const command = '/context';
+          final noticeAt = DateTime.utc(2026, 11, 26, 17, 0, 10);
+          final noticeEndedAt = DateTime.utc(2026, 11, 26, 17, 0, 15);
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUp(() async {
+            world = await ResumeWorld.start(builder, clock: FakeClock(sentAt));
+            agent = await world.idleAgent('s220-command');
+            await world.status(agent.agentId, 'working');
+            await world.chats.agents.sendToChat(agent.chatId, command);
+            await world.writes(agent.path, [claudeEnqueue(command, tookAt)]);
+            await world.chats.agents.until(
+              agent.chatId,
+              (record) => record.liveAsks.any((it) => it.waiting),
+            );
+          });
+
+          test(
+            'when the turn under way ends at 17:00:05, Claude running it as a command of its own with no line of yours, hc saying idle, '
+            'then it is still at work: no turn has begun since it was queued.',
+            () async {
+              await world.writes(agent.path, [
+                claudeDequeue(endedAt),
+                claudeTurnEnd('end-1', endedAt),
+              ]);
+              await world.status(agent.agentId, 'idle');
+              final record = await world.chats.agents.until(
+                agent.chatId,
+                (record) => record.liveTerminal?.endedAt == endedAt,
+              );
+
+              expect(record?.phase, m.AgentPhase.working);
+            },
+          );
+
+          test(
+            'when the turn under way ends at 17:00:05, Claude running it as a command of its own with no line of yours, and a background task\'s notice then begins a turn at 17:00:10 that ends at 17:00:15, hc saying idle, '
+            'then it rests: that turn began with it gone from Claude\'s queue.',
+            () async {
+              await world.writes(agent.path, [
+                claudeDequeue(endedAt),
+                claudeTurnEnd('end-1', endedAt),
+                claudeTaskNotice('notice-1', 'Tests passed', noticeAt),
+                claudeTurnEnd('end-2', noticeEndedAt),
+              ]);
+              await world.status(agent.agentId, 'idle');
+              final record = await rested(world, agent.chatId);
+
+              expect(record?.phase, m.AgentPhase.resting);
+            },
+          );
+
+          group(
+            'when the server stops, the turn under way ends at 17:00:05 with no line of yours, a background task\'s notice begins a turn at 17:00:10 that ends at 17:00:15 meanwhile, hc saying idle, and the server starts again,',
+            () {
+              late m.AgentRecord? record;
+
+              setUp(() async {
+                await world.close();
+                await world.writes(agent.path, [
+                  claudeDequeue(endedAt),
+                  claudeTurnEnd('end-1', endedAt),
+                  claudeTaskNotice('notice-1', 'Tests passed', noticeAt),
+                  claudeTurnEnd('end-2', noticeEndedAt),
+                ]);
+                world.chats.terminals.status(agent.agentId, 'idle');
+                final again = await startAgain(world);
+                record = await rested(again, agent.chatId);
+              });
+
+              test('then it rests: its read back proves it.', () {
+                expect(record?.phase, m.AgentPhase.resting);
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude agent at work your message "/context" went into at 17:00, Claude\'s queue holding it since 17:00:01, and your "/context" again at 17:00:02, Claude\'s queue holding that since 17:00:03,',
+        () {
+          const command = '/context';
+          final againAt = DateTime.utc(2026, 11, 26, 17, 0, 2);
+          final queuedAgainAt = DateTime.utc(2026, 11, 26, 17, 0, 3);
+          final noticeAt = DateTime.utc(2026, 11, 26, 17, 0, 7);
+          final noticeEndedAt = DateTime.utc(2026, 11, 26, 17, 0, 9);
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUp(() async {
+            final clock = FakeClock(sentAt);
+            world = await ResumeWorld.start(builder, clock: clock);
+            agent = await world.idleAgent('s220-again');
+            await world.status(agent.agentId, 'working');
+            await world.chats.agents.sendToChat(agent.chatId, command);
+            await world.writes(agent.path, [claudeEnqueue(command, tookAt)]);
+            await world.chats.agents.until(
+              agent.chatId,
+              (record) => record.liveAsks.any((it) => it.waiting),
+            );
+            clock.moveTo(againAt);
+            await world.chats.agents.sendToChat(agent.chatId, command);
+            await world.writes(agent.path, [
+              claudeEnqueue(command, queuedAgainAt),
+            ]);
+            await until(
+              () => world.chats.transcripts.queuedOf(agent.chatId).length == 2,
+            );
+          });
+
+          test(
+            'when the turn under way ends at 17:00:05, Claude running both as commands of its own with no line of yours, and a background task\'s notice then begins a turn at 17:00:07 that ends at 17:00:09, hc saying idle, '
+            'then it rests, neither ask left open.',
+            () async {
+              await world.writes(agent.path, [
+                claudeDequeue(endedAt),
+                claudeDequeue(endedAt),
+                claudeTurnEnd('end-1', endedAt),
+                claudeTaskNotice('notice-1', 'Tests passed', noticeAt),
+                claudeTurnEnd('end-2', noticeEndedAt),
+              ]);
+              await world.status(agent.agentId, 'idle');
+              final record = await rested(world, agent.chatId);
+
+              expect(
+                (record?.phase, record?.liveAsks.length),
+                (
+                  m.AgentPhase.resting,
+                  0,
+                ),
+              );
+            },
+          );
+
+          group(
+            'when the server stops, the turn under way ends at 17:00:05 with Claude running both as commands of its own, a background task\'s notice begins a turn at 17:00:07 that ends at 17:00:09 meanwhile, hc saying idle, and the server starts again,',
+            () {
+              late m.AgentRecord? record;
+
+              setUp(() async {
+                await world.chats.agents.until(
+                  agent.chatId,
+                  (record) =>
+                      record.liveAsks.where((it) => it.waiting).length == 2 &&
+                      (record.liveTerminal?.queued ?? false),
+                );
+                await world.close();
+                await world.writes(agent.path, [
+                  claudeDequeue(endedAt),
+                  claudeDequeue(endedAt),
+                  claudeTurnEnd('end-1', endedAt),
+                  claudeTaskNotice('notice-1', 'Tests passed', noticeAt),
+                  claudeTurnEnd('end-2', noticeEndedAt),
+                ]);
+                world.chats.terminals.status(agent.agentId, 'idle');
+                final again = await startAgain(world);
+                record = await rested(again, agent.chatId);
+              });
+
+              test('then it rests, neither ask left open.', () {
+                expect(
+                  (record?.phase, record?.liveAsks.length),
+                  (
+                    m.AgentPhase.resting,
+                    0,
+                  ),
+                );
+              });
+            },
+          );
+        },
+      );
+
+      group(
         'Given a resting Claude agent two messages "Continue" went into at 17:00, its transcript showing the first taken at 17:00:01, the second queued in Claude\'s queue at 17:00:02 and that turn ended at 17:00:05,',
         () {
           const continued = 'Continue';

@@ -86,6 +86,7 @@ void main() {
             adapter: const ClaudeAdapter(),
             key: 'pending',
             path: path,
+            typedByRuddr: typedThroughHc,
           );
           final subscription = tail.events.listen((_) {});
           addTearDown(() async {

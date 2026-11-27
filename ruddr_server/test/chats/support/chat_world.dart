@@ -145,6 +145,7 @@ final class ChatWorld {
     String? credentials,
     Future<int?> Function()? startsOn,
     WithSession? agentSessions,
+    bool Function(int chatId, String words, DateTime at)? typedByRuddr,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -198,6 +199,9 @@ final class ChatWorld {
       teamTarget: team.lineTarget,
       recordedLines: recordedLines,
       images: images,
+      // Only a message Ruddr typed shows queued as yours, as the server's
+      // (S220), unless the test says what Ruddr typed.
+      typedByRuddr: typedByRuddr ?? agents.typedQueued,
       links: links,
       work: work,
       maps: maps,

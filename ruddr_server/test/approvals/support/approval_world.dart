@@ -106,6 +106,8 @@ final class ApprovalWorld {
       chatOf: agents.chat,
       addressOf: agents.addressOf,
       recordedLines: lines.linesOf,
+      // Only a message Ruddr typed shows queued as yours (S220).
+      typedByRuddr: agents.typedQueued,
     );
     final approvals = ApprovalService(
       agents: agents,

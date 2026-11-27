@@ -26,7 +26,12 @@ void main() {
       setUpAll(() async {
         path = '${(await scratchFolder()).path}/typed-examples.jsonl';
         await writeLines(path, []);
-        live = ChatTail(adapter: adapter, key: 'typed-examples', path: path);
+        live = ChatTail(
+          adapter: adapter,
+          key: 'typed-examples',
+          path: path,
+          typedByRuddr: typedThroughHc,
+        );
         final subscription = live.events.listen(events.add);
         addTearDown(() async {
           await subscription.cancel();
@@ -56,6 +61,7 @@ void main() {
             adapter: adapter,
             key: 'typed-examples',
             path: path,
+            typedByRuddr: typedThroughHc,
           );
           addTearDown(rebuilt.close);
           await rebuilt.ready;

@@ -11,7 +11,7 @@ import 'support/fixtures.dart';
 
 /// A message another agent sends mid-turn is never queued (SPEC §9.4): the
 /// live tail shows it only where the agent takes it, and it keeps its place
-/// in Claude's queue, so yours still leave it in order.
+/// in Claude's queue; each leaves it by the line it turns into (S220).
 void main() {
   const claude = ClaudeAdapter();
 
@@ -44,11 +44,20 @@ void main() {
     'content': text,
   });
 
-  /// Claude's line taking the queue's oldest message at [at].
+  /// Claude's line taking a message from its queue at [at], naming none.
   String dequeue(DateTime at) => jsonEncode({
     'type': 'queue-operation',
     'operation': 'dequeue',
     'timestamp': at.toIso8601String(),
+  });
+
+  /// Claude's line of [text] going in at [at], as hc typed it.
+  String wentIn(String id, String text, DateTime at) => jsonEncode({
+    'type': 'user',
+    'uuid': id,
+    'timestamp': at.toIso8601String(),
+    'origin': {'kind': 'human'},
+    'message': {'content': text},
   });
 
   group('Given a tail following an empty Claude transcript,', () {
@@ -59,7 +68,12 @@ void main() {
     setUpAll(() async {
       path = '${(await scratchFolder()).path}/from.jsonl';
       await File(path).writeAsString('');
-      tail = ChatTail(adapter: claude, key: 'from', path: path);
+      tail = ChatTail(
+        adapter: claude,
+        key: 'from',
+        path: path,
+        typedByRuddr: typedThroughHc,
+      );
       events = collect(tail);
       await tail.ready;
     });
@@ -135,7 +149,12 @@ void main() {
       setUp(() async {
         path = '${(await scratchFolder()).path}/order.jsonl';
         await File(path).writeAsString('');
-        tail = ChatTail(adapter: claude, key: 'order', path: path);
+        tail = ChatTail(
+          adapter: claude,
+          key: 'order',
+          path: path,
+          typedByRuddr: typedThroughHc,
+        );
         events = collect(tail);
         await tail.ready;
         await appendLines(path, [
@@ -145,13 +164,15 @@ void main() {
         await until(() => tail.queued.isNotEmpty);
       });
 
-      /// Appends Claude's [count] dequeues, and waits until the tail read
-      /// them.
-      Future<void> giveUp(int count) async {
+      /// Appends, for each of [texts], Claude's dequeue and the line it
+      /// turns into, and waits until the tail read them (mechanics only).
+      Future<void> goIn(List<String> texts) async {
         final wrote = events.whereType<TailWrote>().length;
         await appendLines(path, [
-          for (var i = 1; i <= count; i++)
-            dequeue(yoursAt.add(Duration(seconds: i))),
+          for (final (i, text) in texts.indexed) ...[
+            dequeue(yoursAt.add(Duration(seconds: i + 1))),
+            wentIn('in-$i', text, yoursAt.add(Duration(seconds: i + 1))),
+          ],
         ]);
         await until(() => events.whereType<TailWrote>().length > wrote);
       }
@@ -171,10 +192,10 @@ void main() {
       );
 
       test(
-        'when the queue gives up its oldest, '
-        'then the other agent\'s message is the one that left, and yours stays queued.',
+        'when the other agent\'s message goes in, its line after Claude\'s dequeue, '
+        'then it is the one that left, and yours stays queued.',
         () async {
-          await giveUp(1);
+          await goIn(['<hc from="t2">Also end with gamma.</hc>']);
 
           expect(removedIds(events), isEmpty);
           expect([for (final item in tail.queued) item.id], [yoursId]);
@@ -182,10 +203,13 @@ void main() {
       );
 
       test(
-        'when the queue gives up both, '
+        'when both go in, each its line after Claude\'s dequeue, '
         'then your message leaves it.',
         () async {
-          await giveUp(2);
+          await goIn([
+            '<hc from="t2">Also end with gamma.</hc>',
+            'Also end with your name.',
+          ]);
 
           expect(removedIds(events), [yoursId]);
           expect(tail.queued, isEmpty);
@@ -214,7 +238,12 @@ void main() {
         'when a tail starts at its end, '
         'then only your message counts as queued.',
         () async {
-          final tail = ChatTail(adapter: claude, key: 'rebuilt', path: path);
+          final tail = ChatTail(
+            adapter: claude,
+            key: 'rebuilt',
+            path: path,
+            typedByRuddr: typedThroughHc,
+          );
           collect(tail);
           await tail.ready;
 
@@ -236,7 +265,12 @@ void main() {
       setUpAll(() async {
         path = '${(await scratchFolder()).path}/same-time.jsonl';
         await writeLines(path, []);
-        live = ChatTail(adapter: claude, key: 'same-time', path: path);
+        live = ChatTail(
+          adapter: claude,
+          key: 'same-time',
+          path: path,
+          typedByRuddr: typedThroughHc,
+        );
         collect(live);
         await live.ready;
         final at = DateTime.utc(2026, 11, 7, 21, 20, 1);
@@ -249,7 +283,7 @@ void main() {
       });
 
       group(
-        'when a new tail rebuilds the queue and the first two messages leave it,',
+        'when a new tail rebuilds the queue and the first two messages go in, each its line after Claude\'s dequeue,',
         () {
           late List<(String, String?)> liveQueue;
           late List<(String, String?)> rebuiltQueue;
@@ -263,6 +297,7 @@ void main() {
               adapter: claude,
               key: 'same-time',
               path: path,
+              typedByRuddr: typedThroughHc,
             );
             final events = collect(rebuilt);
             await rebuilt.ready;
@@ -270,7 +305,16 @@ void main() {
               for (final item in rebuilt.queued) (item.id, item.text),
             ];
             final at = DateTime.utc(2026, 11, 7, 21, 20, 2);
-            await appendLines(path, [dequeue(at), dequeue(at)]);
+            await appendLines(path, [
+              dequeue(at),
+              wentIn('in-1', 'Your first message.', at),
+              dequeue(at),
+              wentIn(
+                'in-2',
+                '<hc from="t2">Another agent\'s message.</hc>',
+                at,
+              ),
+            ]);
             await until(() => events.whereType<TailWrote>().isNotEmpty);
             remaining = [
               for (final item in rebuilt.queued) (item.id, item.text),

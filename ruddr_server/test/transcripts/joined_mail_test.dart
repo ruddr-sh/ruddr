@@ -22,11 +22,13 @@ final class WatchedChat {
   WatchedChat._(this.world, this.agent, this.path, this.events);
 
   /// Starts the chat services, your messages' images kept in a scratch
-  /// folder, and a Claude chat, working, its transcript empty and watched.
+  /// folder, each message queued one Ruddr typed (S220), and a Claude chat,
+  /// working, its transcript empty and watched.
   static Future<WatchedChat> start(TestSessionBuilder builder) async {
     final world = await ChatWorld.start(
       builder,
       images: ChatImages(directory: '${(await scratchFolder()).path}/images'),
+      typedByRuddr: typedThroughHcIn,
     );
     final agent = await world.launch();
     world.terminals.status(agent.id, 'working');

@@ -12,6 +12,9 @@ import '../transcripts/pager.dart';
 /// a message of yours among them, as the agent took it or as its queue took
 /// it while it worked, makes it yours. Another agent's message, hc's notes,
 /// a job's notification and your notes the server typed in aren't yours.
+/// A queued one is yours only as the line it went in as says a person typed
+/// it (S220), as the chat's tail reads it: its enqueue names no origin, so
+/// Claude's own, as its `/rate-limit-options`, never is.
 ///
 /// Reads backwards from the end, at most [maxScan] bytes, across the
 /// transcripts; false when it doesn't find that end.
@@ -23,6 +26,9 @@ Future<bool> yourTurnEndingAt(
 }) async {
   final budget = ReadBudget(maxScan);
   var inTurn = false;
+  // The lines of messages a person typed, read so far, from the newest: what
+  // each went in as in the agent's queue.
+  final typed = <SentAs>[];
   for (final file in files.reversed) {
     if (budget.spent) break;
     final source = File(file.path);
@@ -33,16 +39,19 @@ Future<bool> yourTurnEndingAt(
       await for (final line in linesBefore(raf, last, budget: budget)) {
         final text = line.text;
         if (text == null) continue;
-        switch (adapter.parse(text)) {
+        final entry = adapter.parse(text);
+        switch (entry) {
           // The end before it starts it; one after it is a newer turn's.
           case TurnFinished(:final at):
             if (inTurn) return false;
             if (!at.isAfter(end)) inTurn = true;
           case ItemEntry(:final item)
-              when inTurn && item.kind == ChatItemKind.userText && !item.queued:
-            return true;
-          case Enqueued(:final fromAgent, :final notice, :final typedNote)
-              when inTurn && !fromAgent && !notice && !typedNote:
+              when item.kind == ChatItemKind.userText && !item.queued:
+            if (inTurn) return true;
+            // Taken after its end, a message queued in it goes in after.
+            if (sentAsOf(entry) case final sent?) typed.add(sent);
+          case Enqueued(text: final queued)
+              when inTurn && typed.any((sent) => sent.takes(queued)):
             return true;
           default:
         }

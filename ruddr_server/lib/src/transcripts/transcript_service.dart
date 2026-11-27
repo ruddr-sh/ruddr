@@ -80,6 +80,7 @@ final class TranscriptService {
     this.compactionLine,
     this.recordedLines,
     this.images,
+    this.typedByRuddr,
     ChatLinkReader? links,
     ChatWorkReader? work,
     MapKeeper? maps,
@@ -127,6 +128,18 @@ final class TranscriptService {
   /// Your messages' images (S72): a message of yours shows the chat's own
   /// it carried as its images. None without it.
   final ChatImages? images;
+
+  /// Whether Ruddr typed into chat `chatId`'s agent the message whose
+  /// `enqueue` recorded `words` at `at` (S220; AgentService.typedQueued):
+  /// only such a one shows queued as yours. None does without it.
+  final bool Function(int chatId, String words, DateTime at)? typedByRuddr;
+
+  /// What a tail of chat [chatId] asks of [typedByRuddr].
+  bool Function(String words, DateTime at)? _typedIn(int chatId) =>
+      switch (typedByRuddr) {
+        final typed? => (words, at) => typed(chatId, words, at),
+        null => null,
+      };
 
   /// The chats' threads (S94; ThreadService), set once they start: your
   /// messages tagged with one are marked with it, and a chat's pages leave
@@ -1866,6 +1879,7 @@ final class TranscriptService {
       adapter: reader.adapter,
       queuedImages: reader.queuedImages,
       threadIdOf: (number) => _threadIdOf(chatId, number),
+      typedByRuddr: _typedIn(chatId),
       key: tail.key,
       path: path,
       since: since,
@@ -1893,6 +1907,7 @@ final class TranscriptService {
       adapter: reader.adapter,
       queuedImages: reader.queuedImages,
       threadIdOf: (number) => _threadIdOf(chatId, number),
+      typedByRuddr: _typedIn(chatId),
       key: terminal.labels['ruddr.session'] ?? path,
       path: path,
       log: _log,

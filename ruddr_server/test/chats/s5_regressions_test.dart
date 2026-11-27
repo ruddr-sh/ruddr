@@ -28,7 +28,10 @@ void main() {
         late String nextPath;
 
         setUpAll(() async {
-          world = await ChatWorld.start(sessionBuilder);
+          world = await ChatWorld.start(
+            sessionBuilder,
+            typedByRuddr: typedThroughHcIn,
+          );
           agent = await world.launch();
           final folder = await scratchFolder();
           final firstPath = '${folder.path}/first.jsonl';

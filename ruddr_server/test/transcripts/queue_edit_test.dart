@@ -70,7 +70,12 @@ void main() {
     setUpAll(() async {
       path = '${(await scratchFolder()).path}/edit.jsonl';
       await File(path).writeAsString('');
-      tail = ChatTail(adapter: claude, key: 'edit', path: path);
+      tail = ChatTail(
+        adapter: claude,
+        key: 'edit',
+        path: path,
+        typedByRuddr: typedThroughHc,
+      );
       events = collect(tail);
       await tail.ready;
     });
@@ -121,7 +126,12 @@ void main() {
         'when a tail starts at its end, '
         'then the fixed copy alone counts as queued.',
         () async {
-          final tail = ChatTail(adapter: claude, key: 'edit', path: path);
+          final tail = ChatTail(
+            adapter: claude,
+            key: 'edit',
+            path: path,
+            typedByRuddr: typedThroughHc,
+          );
           collect(tail);
           await tail.ready;
 
@@ -142,7 +152,12 @@ void main() {
     setUpAll(() async {
       path = '${(await scratchFolder()).path}/pull.jsonl';
       await File(path).writeAsString('');
-      tail = ChatTail(adapter: claude, key: 'pull', path: path);
+      tail = ChatTail(
+        adapter: claude,
+        key: 'pull',
+        path: path,
+        typedByRuddr: typedThroughHc,
+      );
       events = collect(tail);
       await tail.ready;
     });
@@ -193,7 +208,12 @@ void main() {
         'when a tail starts at its end, '
         'then nothing counts as queued.',
         () async {
-          final tail = ChatTail(adapter: claude, key: 'pull', path: path);
+          final tail = ChatTail(
+            adapter: claude,
+            key: 'pull',
+            path: path,
+            typedByRuddr: typedThroughHc,
+          );
           collect(tail);
           await tail.ready;
 
@@ -211,7 +231,12 @@ void main() {
     setUpAll(() async {
       path = '${(await scratchFolder()).path}/command.jsonl';
       await File(path).writeAsString('');
-      tail = ChatTail(adapter: claude, key: 'command', path: path);
+      tail = ChatTail(
+        adapter: claude,
+        key: 'command',
+        path: path,
+        typedByRuddr: typedThroughHc,
+      );
       events = collect(tail);
       await tail.ready;
     });
@@ -248,7 +273,12 @@ void main() {
         'when a tail starts at its end, '
         'then /context alone counts as queued.',
         () async {
-          final tail = ChatTail(adapter: claude, key: 'command', path: path);
+          final tail = ChatTail(
+            adapter: claude,
+            key: 'command',
+            path: path,
+            typedByRuddr: typedThroughHc,
+          );
           collect(tail);
           await tail.ready;
 

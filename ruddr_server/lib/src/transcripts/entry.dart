@@ -13,12 +13,38 @@ sealed class TranscriptEntry {
 /// [typedAt]: a message that went in, which starts its agent's turn
 /// ([turnStartOf]).
 final class Skipped extends TranscriptEntry {
-  const Skipped({this.typedAt});
+  const Skipped({this.typedAt, this.sentAs});
 
   /// When the server's typed note it is went in (S211), a watch line, a
   /// mail's or a unit's step; null for any other line.
   final DateTime? typedAt;
+
+  /// The message it is, as its agent's own queue recorded it, when it is
+  /// one that went in (S220): the server's typed note.
+  final SentAs? sentAs;
 }
+
+/// What a message's line is in its agent's own queue (S220): the text its
+/// `enqueue` recorded, as its adapter finds it in the line, such as
+/// Claude's line of another session's message, which holds it between
+/// words of its own. The line is the queued message's way in: it takes
+/// that message out of the queue ([takes]). A message's text is its
+/// identity there: two queued with one text are the same to it.
+final class SentAs {
+  const SentAs(this.text);
+
+  final String text;
+
+  /// Whether this line is the message queued as [queued].
+  bool takes(String queued) => text.trim() == queued.trim();
+}
+
+/// The message [entry]'s line is in its agent's own queue (S220), when it
+/// is one that went in.
+SentAs? sentAsOf(TranscriptEntry entry) => switch (entry) {
+  ItemEntry(:final sentAs) || Skipped(:final sentAs) => sentAs,
+  _ => null,
+};
 
 /// A line drawn as [item].
 final class ItemEntry extends TranscriptEntry {
@@ -34,9 +60,15 @@ final class ItemEntry extends TranscriptEntry {
     this.failure,
     this.startsTurn = false,
     this.typedIn = false,
+    this.sentAs,
   });
 
   final ChatItem item;
+
+  /// The message its line is, as its agent's own queue recorded it, when
+  /// it is one that went in (S220): yours, another agent's, or a
+  /// background task's notice.
+  final SentAs? sentAs;
 
   /// Whether its line is a message that went into its agent (S211): yours,
   /// another agent's, or a note hc or the server typed, which starts its
@@ -86,6 +118,7 @@ final class ItemEntry extends TranscriptEntry {
     failure: failure,
     startsTurn: startsTurn,
     typedIn: typedIn ?? this.typedIn,
+    sentAs: sentAs,
   );
 
   /// This entry, drawing [after] after its item.
@@ -101,6 +134,24 @@ final class ItemEntry extends TranscriptEntry {
     failure: failure,
     startsTurn: startsTurn,
     typedIn: typedIn,
+    sentAs: sentAs,
+  );
+
+  /// This entry, its line the message [sentAs] in its agent's own queue
+  /// (S220).
+  ItemEntry sent(SentAs sentAs) => ItemEntry(
+    item,
+    transient: transient,
+    context: context,
+    peer: peer,
+    runsNoCommand: runsNoCommand,
+    images: images,
+    after: after,
+    placed: placed,
+    failure: failure,
+    startsTurn: startsTurn,
+    typedIn: typedIn,
+    sentAs: sentAs,
   );
 
   /// A call that runs no command of its own, as a Codex `exec` script that
@@ -243,8 +294,11 @@ final class TitleEntry extends TranscriptEntry {
 /// A message sent while the agent works, queued (Claude's
 /// `queue-operation` `enqueue`, D11): yours, one another agent sent through
 /// hc, a notice: Claude Code's own of a background task's end, or hc's
-/// own, or the server's typed note (§25). Only yours shows queued; the
-/// others hold their place in the queue (SPEC §9.4).
+/// own, or the server's typed note (§25); or Claude's own, as its
+/// `/rate-limit-options` or a scheduled task, or words typed into its
+/// terminal. Its enqueue names no origin: only yours as Ruddr typed it
+/// shows queued (S220; ChatTail's typedByRuddr); the others hold their
+/// place in the queue (SPEC §9.4).
 final class Enqueued extends TranscriptEntry {
   const Enqueued({
     required this.text,
@@ -291,15 +345,18 @@ final class Enqueued extends TranscriptEntry {
   /// decision (isTypedNote): never your message.
   final bool typedNote;
 
-  /// Whether it is yours, so it shows queued.
+  /// Whether it may be yours: none of the others its words tell. Only
+  /// one Ruddr typed is (S220): Claude's own, as its `/rate-limit-options`
+  /// or a scheduled task, never is, and its enqueue reads as this one's.
   bool get yours => !fromAgent && !notice && !typedNote;
 }
 
-/// A message leaves the queue (S56): the oldest (Claude's `dequeue`), taken
-/// at the turn's end or into the turn an Esc stopped; or, with [text], the
-/// first queued of that text: taken mid-turn (`remove`), or pulled back into
-/// the input to edit (`popAll`, one per message). The line that draws it, if
-/// any, comes on its own.
+/// A message leaves the queue (S56): one Claude's `dequeue` names none of,
+/// taken at the turn's end or into the turn an Esc stopped, which the line
+/// it turns into tells, or the turn's end ([SentAs], S220); or, with
+/// [text], the first queued of that text: taken mid-turn (`remove`), or
+/// pulled back into the input to edit (`popAll`, one per message). The line
+/// that draws it, if any, comes on its own.
 final class Dequeued extends TranscriptEntry {
   const Dequeued({
     this.text,
@@ -309,7 +366,7 @@ final class Dequeued extends TranscriptEntry {
   });
 
   /// The text of the message that leaves, as its [Enqueued.text] has it;
-  /// null for the oldest.
+  /// null for a `dequeue`, which names none.
   final String? text;
 
   /// Whether Up pulled it back into the input (`popAll`, S57): no line

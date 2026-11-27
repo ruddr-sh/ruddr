@@ -320,6 +320,72 @@ void main() {
           expect(run.phase, AgentPhase.resting);
         },
       );
+
+      test(
+        'when the turn under way ends, and a turn then begins and ends with no line of your message, as when Claude ran it as a command of its own, '
+        'then it is Resting: the turn begun after it was queued began with it gone.',
+        () {
+          run.askAll([
+            TurnEnded('t1', at: run.now),
+            const Reported('t1', AgentState.idle),
+          ]);
+          run.pass(second);
+          run.askAll([
+            TurnBegan('t1', at: run.now),
+            const Reported('t1', AgentState.working),
+          ]);
+          run.pass(second);
+          run.askAll([
+            TurnEnded('t1', at: run.now),
+            const Reported('t1', AgentState.idle),
+          ]);
+
+          expect(run.phase, AgentPhase.resting);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an agent at work on "t1" your message hc answered was typed into, Claude\'s queue holding it, its record stored before S220, with no time of its queueing,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.workingOn('t1')..ask(const YourMessage());
+        final yours = run.lastAsk;
+        run.pass(second);
+        run.askAll([
+          Sending('t1', ask: yours, form: 'your message'),
+          LaneAnswered('t1', ask: yours),
+          Took('t1', form: 'your message', at: run.now, queued: true),
+        ]);
+        run.record = storedBeforeS220(run.record);
+        run.pass(second);
+      });
+
+      test(
+        'when a turn begins and ends with no line of your message, '
+        'then it is Resting: the turn began after it was asked.',
+        () {
+          run.askAll([
+            TurnEnded('t1', at: run.now),
+            const Reported('t1', AgentState.idle),
+          ]);
+          run.pass(second);
+          run.askAll([
+            TurnBegan('t1', at: run.now),
+            const Reported('t1', AgentState.working),
+          ]);
+          run.pass(second);
+          run.askAll([
+            TurnEnded('t1', at: run.now),
+            const Reported('t1', AgentState.idle),
+          ]);
+
+          expect(run.phase, AgentPhase.resting);
+        },
+      );
     },
   );
 

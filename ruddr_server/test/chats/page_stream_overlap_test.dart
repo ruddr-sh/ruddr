@@ -16,7 +16,10 @@ void main() {
       late String path;
 
       setUpAll(() async {
-        world = await ChatWorld.start(sessionBuilder);
+        world = await ChatWorld.start(
+          sessionBuilder,
+          typedByRuddr: typedThroughHcIn,
+        );
         agent = await world.launch();
         world.terminals.status(agent.id, 'working');
         await until(

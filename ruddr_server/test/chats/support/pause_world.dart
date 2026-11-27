@@ -175,6 +175,8 @@ final class PauseWorld {
         ...agents.moveLinesOf(chatId),
         ...await recordedLines?.call(chatId) ?? <ChatItem>[],
       ],
+      // Only a message Ruddr typed shows queued as yours (S220).
+      typedByRuddr: agents.typedQueued,
     );
     agents.readTranscript = transcripts.page;
     agents.launchInTranscript = transcripts.launchIn;

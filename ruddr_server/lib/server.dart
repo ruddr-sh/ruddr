@@ -509,6 +509,8 @@ Future<Serverpod> run(List<String> args) async {
       ...compactions.notSeenLinesOf(chatId),
     ],
     images: images,
+    // Only a message Ruddr typed shows queued as yours (S220).
+    typedByRuddr: agents.typedQueued,
     // What each chat's transcripts told of links, kept across restarts
     // (S103).
     links: ChatLinkReader(

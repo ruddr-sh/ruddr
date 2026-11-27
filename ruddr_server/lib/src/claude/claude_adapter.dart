@@ -71,9 +71,20 @@ final class ClaudeAdapter implements TranscriptAdapter {
     final id = json['uuid'];
     final message = json['message'];
     if (id is! String || message is! Map) return const Skipped();
-    // Another Claude session's message, which Claude marks as its own.
+    // Another Claude session's message, which Claude marks as its own: its
+    // line holds its enqueue's text, its wrapper, between words of its own
+    // (S220).
     if (json['origin'] case final Map origin when _originKind(json) == _peer) {
-      return _peerMessage(id, origin, stringOf(message['content']), at);
+      final entry = _peerMessage(
+        id,
+        origin,
+        stringOf(message['content']),
+        at,
+      );
+      return switch (_peerWrapperIn(_promptText(message['content']))) {
+        final wrapper? => _sent(entry, sentText(wrapper)),
+        null => entry,
+      };
     }
     // Where a message's images came from, after it.
     if (json['isMeta'] == true && json['turnCompanion'] == true) {
@@ -88,24 +99,19 @@ final class ClaudeAdapter implements TranscriptAdapter {
     // A notice Claude took at its prompt: it begins a turn of its own, as
     // one taken mid-turn, its queued command's attachment, doesn't.
     if (_originKind(json) == _taskNotification) {
+      final text = _promptText(content);
       return ItemEntry(
-        _notice(
-          id,
-          at,
-          switch (content) {
-            final String text => text,
-            final List<Object?> blocks => _texts(
-              blocks.whereType<Map>().toList(),
-            ),
-            _ => '',
-          },
-        ),
+        _notice(id, at, text),
         startsTurn: true,
+        sentAs: SentAs(sentText(text)),
       );
     }
     if (content is String) {
       if (_isLocalCommand(content)) return const Skipped();
-      return messageEntry(id: id, at: at, text: sentText(content), joins: true);
+      return _sent(
+        messageEntry(id: id, at: at, text: sentText(content), joins: true),
+        sentText(content),
+      );
     }
     if (content is! List) return const Skipped();
     final blocks = content.whereType<Map>().toList();
@@ -125,15 +131,27 @@ final class ClaudeAdapter implements TranscriptAdapter {
     final images = blocks.where((b) => b['type'] == 'image').length;
     if (text.isEmpty && images == 0) return const Skipped();
     if (images == 0) {
-      return messageEntry(id: id, at: at, text: sentText(text), joins: true);
+      return _sent(
+        messageEntry(id: id, at: at, text: sentText(text), joins: true),
+        sentText(text),
+      );
     }
-    return _withImages(
-      id,
-      at,
-      text,
-      images,
-      prompt: stringOf(json['promptId']),
+    return _sent(
+      _withImages(id, at, text, images, prompt: stringOf(json['promptId'])),
+      sentText(text),
     );
+  }
+
+  /// [entry], the line of a message that went in, as its agent's own queue
+  /// recorded it, [text] (S220): the line takes that message out of the
+  /// queue, by its enqueue's text whole.
+  static TranscriptEntry _sent(TranscriptEntry entry, String text) {
+    final sent = SentAs(text);
+    return switch (entry) {
+      final ItemEntry entry => entry.sent(sent),
+      Skipped(:final typedAt) => Skipped(typedAt: typedAt, sentAs: sent),
+      _ => entry,
+    };
   }
 
   /// Your message [id] whose [text] holds [images] image blocks after its
@@ -647,12 +665,8 @@ final class ClaudeAdapter implements TranscriptAdapter {
     String? content,
     DateTime at,
   ) {
-    final start = content?.indexOf('<cross-session-message') ?? -1;
-    const close = '</cross-session-message>';
-    final end = start < 0 ? -1 : content!.indexOf(close, start);
-    final wrapped = start < 0 || end < 0
-        ? null
-        : peerMessageIn(content!.substring(start, end + close.length));
+    final wrapper = _peerWrapperIn(content);
+    final wrapped = wrapper == null ? null : peerMessageIn(wrapper);
     final socket = stringOf(origin['from']) ?? wrapped?.socket;
     return ItemEntry(
       chatItem(
@@ -671,6 +685,15 @@ final class ClaudeAdapter implements TranscriptAdapter {
       ),
       typedIn: true,
     );
+  }
+
+  /// The `<cross-session-message>` wrapper of another session's message in
+  /// [content], whole, as Claude's queue recorded it; null for none.
+  static String? _peerWrapperIn(String? content) {
+    final start = content?.indexOf('<cross-session-message') ?? -1;
+    const close = '</cross-session-message>';
+    final end = start < 0 ? -1 : content!.indexOf(close, start);
+    return end < 0 ? null : content!.substring(start, end + close.length);
   }
 
   /// This agent's own message to another Claude session (S49): a line to

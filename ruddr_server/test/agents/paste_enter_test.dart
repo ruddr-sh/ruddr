@@ -323,14 +323,13 @@ void main() {
               ),
               pasteHold: const Duration(seconds: 30),
             );
-            final queuedAt = DateTime.now().toUtc();
             var sent = 0;
             world.chats.terminals.answeringSend = (terminal, text) async {
               if (!text.startsWith('Look')) return;
               sent++;
               if (sent == 1) {
                 await appendLines(world.path, [
-                  claudeEnqueue('[Image #1]Look', queuedAt),
+                  claudeEnqueue('[Image #1]Look', DateTime.now().toUtc()),
                 ]);
                 await until(
                   () =>
@@ -415,6 +414,7 @@ void main() {
                 directory: '${(await scratchFolder()).path}/images',
               ),
               pasteHold: const Duration(milliseconds: 300),
+              typedByRuddr: typedThroughHcIn,
             );
             pressed = Completer<void>();
             answer = Completer<void>();
@@ -507,7 +507,6 @@ void main() {
               'Look 7',
               'Look 8',
             ];
-            final queuedAt = DateTime.now().toUtc();
             var sent = 0;
             world.chats.terminals.answeringSend = (terminal, text) async {
               if (!text.startsWith('Look')) return;
@@ -516,7 +515,7 @@ void main() {
                 await appendLines(world.path, [
                   claudeEnqueue(
                     '[Image #${index + 1}]${words[index]}',
-                    queuedAt.add(Duration(milliseconds: index)),
+                    DateTime.now().toUtc(),
                   ),
                 ]);
               } else {

@@ -54,7 +54,12 @@ void main() {
     setUpAll(() async {
       path = '${(await scratchFolder()).path}/mid.jsonl';
       await File(path).writeAsString('');
-      final tail = ChatTail(adapter: claude, key: 'mid', path: path);
+      final tail = ChatTail(
+        adapter: claude,
+        key: 'mid',
+        path: path,
+        typedByRuddr: typedThroughHc,
+      );
       events = collect(tail);
       await tail.ready;
     });
@@ -167,7 +172,12 @@ void main() {
         late List<ChatItem> queuedAtStart;
 
         setUp(() async {
-          tail = ChatTail(adapter: claude, key: 'mid', path: path);
+          tail = ChatTail(
+            adapter: claude,
+            key: 'mid',
+            path: path,
+            typedByRuddr: typedThroughHc,
+          );
           events = collect(tail);
           await tail.ready;
           queuedAtStart = tail.queued;
@@ -202,7 +212,12 @@ void main() {
     setUpAll(() async {
       path = '${(await scratchFolder()).path}/twice.jsonl';
       await File(path).writeAsString('');
-      final tail = ChatTail(adapter: claude, key: 'twice', path: path);
+      final tail = ChatTail(
+        adapter: claude,
+        key: 'twice',
+        path: path,
+        typedByRuddr: typedThroughHc,
+      );
       events = collect(tail);
       await tail.ready;
     });
@@ -267,7 +282,12 @@ void main() {
     setUpAll(() async {
       folder = (await scratchFolder()).path;
       await File(fixture('claude/main.jsonl')).copy('$folder/main.jsonl');
-      tail = ChatTail(adapter: claude, key: 'main', path: '$folder/main.jsonl');
+      tail = ChatTail(
+        adapter: claude,
+        key: 'main',
+        path: '$folder/main.jsonl',
+        typedByRuddr: typedThroughHc,
+      );
       events = collect(tail);
       await tail.ready;
     });
@@ -318,6 +338,7 @@ void main() {
         adapter: claude,
         key: 'cleared',
         path: '$folder/cleared.jsonl',
+        typedByRuddr: typedThroughHc,
       );
       events = collect(tail);
       await tail.ready;
@@ -353,7 +374,12 @@ void main() {
         path = '${(await scratchFolder()).path}/main.jsonl';
         lines = fixtureLines('claude/main.jsonl');
         await writeLines(path, lines.take(lines.length ~/ 2));
-        final tail = ChatTail(adapter: claude, key: 'main', path: path);
+        final tail = ChatTail(
+          adapter: claude,
+          key: 'main',
+          path: path,
+          typedByRuddr: typedThroughHc,
+        );
         events = collect(tail);
         await tail.ready;
       });

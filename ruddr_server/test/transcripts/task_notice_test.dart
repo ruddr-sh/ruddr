@@ -315,7 +315,12 @@ void main() {
       setUp(() async {
         path = '${(await scratchFolder()).path}/notice-order.jsonl';
         await File(path).writeAsString('');
-        tail = ChatTail(adapter: claude, key: 'notice-order', path: path);
+        tail = ChatTail(
+          adapter: claude,
+          key: 'notice-order',
+          path: path,
+          typedByRuddr: typedThroughHc,
+        );
         events = collect(tail);
         await tail.ready;
         await appendLines(path, [
@@ -396,6 +401,7 @@ void main() {
             adapter: claude,
             key: 'notice-rebuilt',
             path: path,
+            typedByRuddr: typedThroughHc,
           );
           collect(tail);
           await tail.ready;

@@ -19,7 +19,10 @@ void main() {
         late PullWorld world;
 
         setUpAll(() async {
-          world = await PullWorld.start(sessionBuilder);
+          world = await PullWorld.start(
+            sessionBuilder,
+            typedByRuddr: typedThroughHcIn,
+          );
           await appendLines(world.path, [
             claudeEnqueue('Run tests.', at),
             claudeEnqueue('Check lint.', at.add(const Duration(seconds: 1))),
@@ -54,7 +57,10 @@ void main() {
         late PullWorld world;
 
         setUpAll(() async {
-          world = await PullWorld.start(sessionBuilder);
+          world = await PullWorld.start(
+            sessionBuilder,
+            typedByRuddr: typedThroughHcIn,
+          );
           await appendLines(world.path, [claudeEnqueue('Fix it.', at)]);
           world.chats.terminals.screens[world.agent.id] =
               'Do you want to proceed?\n❯ 1. Yes\n  2. No';

@@ -7092,14 +7092,15 @@ final class AgentService {
   /// there, which came after them, in their order, never shown, as a
   /// message hc refused waits ([typeBack]). They go in once its note did,
   /// on its new process; its tails let go of their queued marks. A
-  /// background task's notice goes with its process.
+  /// background task's notice goes with its process, and so does one
+  /// Ruddr didn't type, as Claude's own `/rate-limit-options` (S220).
   Future<void> _takeQueueAlong(int chatId) async {
     final queue = letQueueGo?.call(chatId) ?? const <QueuedMessage>[];
     // What its queue held of yours brings no dequeued line now.
     queueLeft(chatId);
     final texts = [
       for (final message in queue)
-        if (!message.taskNotice) ...[
+        if (message.typedAgain) ...[
           ?message.joined,
           _sentAgain(chatId, message),
         ],
@@ -8938,6 +8939,83 @@ final class AgentService {
       unawaited(_takenBy(match, item));
     }
   }
+
+  /// Whether Ruddr typed into chat [chatId]'s agent the message whose
+  /// enqueue recorded [words] at [at], Claude's placeholders before them for
+  /// its images (S220): an open turn ask of its live terminal that reads as
+  /// its line will, asked by then (S207's form), or a held message typed by
+  /// then, going in or already let go by an enqueue of its own. An enqueue
+  /// names no origin: Claude's own, as its `/rate-limit-options` or a
+  /// scheduled task, and words typed into its terminal are none of these,
+  /// so they never show as yours and never bind an ask.
+  ///
+  /// Each typing is one enqueue's, the first that reads as it: one Claude
+  /// queued again with the same words, as its own `/rate-limit-options`
+  /// after yours, is none of Ruddr's. An enqueue read again, as a start's
+  /// read back reads it, is still the one it was, known by its time.
+  bool typedQueued(int chatId, String words, DateTime at) {
+    final marks = leadingImagePlaceholders.matchAsPrefix(words);
+    final images = marks == null
+        ? 0
+        : RegExp(r'\[Image #\d+\]').allMatches(marks[0]!).length;
+    final line = withImageMarks(
+      untagged(words.substring(marks?.end ?? 0)),
+      images,
+    ).trim();
+    final ms = at.millisecondsSinceEpoch;
+    bool by(DateTime? time) =>
+        time != null && time.millisecondsSinceEpoch <= ms;
+    final form = formDigest(line);
+    final asks = [
+      for (final it in _moves.recordOf(chatId)?.liveAsks ?? const <m.AskRec>[])
+        if (it.isTurn && it.takenAt == null) it,
+    ];
+    final held = [
+      for (final message in _held[chatId] ?? const <HeldMessage>[])
+        if (message.state != HeldState.waiting) message,
+    ];
+    // Which enqueue took each typing, by its time; one gone takes none.
+    final claims = _queuedClaims[chatId] ??= {};
+    claims.removeWhere(
+      (typing, _) => !{
+        for (final it in asks) 'ask ${it.id}',
+        for (final message in held) 'held ${message.id}',
+      }.contains(typing),
+    );
+    bool claim(String typing, {DateTime? queuedAt}) {
+      final by = claims[typing] ?? queuedAt?.millisecondsSinceEpoch;
+      if (by != null && by != ms) return false;
+      claims[typing] = ms;
+      return true;
+    }
+
+    final typings = [
+      for (final it in asks)
+        if (it.form == form && by(it.at))
+          (typing: 'ask ${it.id}', queuedAt: it.waiting ? it.queuedAt : null),
+    ];
+    // A held message typed has its turn ask too: one beyond those is a
+    // typing of its own, as from before them.
+    final heldTyped = [
+      for (final message in held)
+        if (by(message.sentAt) && _heldForm(chatId, message) == line)
+          (typing: 'held ${message.id}', queuedAt: null),
+    ];
+    typings.addAll(heldTyped.skip(typings.length));
+    for (final (:typing, :queuedAt) in typings) {
+      if (claim(typing, queuedAt: queuedAt)) return true;
+    }
+    // A held message let go by an enqueue of its own: that one alone.
+    final dues = _chats[chatId]?.heldDequeues ?? const <HeldDequeue>[];
+    return dues.any(
+      (due) => due.text == line && due.at.millisecondsSinceEpoch == ms,
+    );
+  }
+
+  /// Which enqueue took each of a chat's typings ([typedQueued]), by its
+  /// time in milliseconds: an open turn ask's, `ask <id>`, or a held
+  /// message's, `held <id>`.
+  final _queuedClaims = <int, Map<String, int>>{};
 
   /// Tells chat [chatId]'s record each message among [items], its
   /// transcript's lines, that its agent took, at a prompt's start or into

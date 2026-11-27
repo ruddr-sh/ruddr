@@ -39,7 +39,10 @@ final class TailItems extends TailEvent {
 }
 
 /// A message left the agent's own queue: taken, or with [pulled], pulled
-/// back into Claude's input by Up (S57).
+/// back into Claude's input by Up (S57). Taken mid-turn, its `remove` tells
+/// it; taken at a prompt, the line it turns into, or the `dequeue` that
+/// leaves Claude's queue empty, or by the turn's end, when Claude has taken
+/// its whole queue (S220).
 final class TailDequeued extends TailEvent {
   const TailDequeued(this.message, {required this.pulled, this.line});
 
@@ -51,6 +54,26 @@ final class TailDequeued extends TailEvent {
   final String? line;
 }
 
+/// Whose a message in the agent's own queue is, as Ruddr knows it (S220).
+enum QueuedFrom {
+  /// Yours, as Ruddr typed it: its queued item shows it.
+  you,
+
+  /// Another agent's, through hc or from another Claude session.
+  agent,
+
+  /// Ruddr's own: hc's notice, or the server's typed note or resume.
+  ruddr,
+
+  /// Claude Code's notice of a background task's end.
+  task,
+
+  /// None Ruddr typed: Claude's own, as its `/rate-limit-options` or a
+  /// scheduled task, or words typed into its terminal. Its enqueue names no
+  /// origin, so it never shows, and nothing types it into the agent again.
+  unknown,
+}
+
 /// One message in the agent's own queue, as its `enqueue` recorded it.
 final class QueuedMessage {
   QueuedMessage({
@@ -60,7 +83,19 @@ final class QueuedMessage {
     this.taskNotice = false,
     this.boxLines = 1,
     this.joined,
+    this.from = QueuedFrom.unknown,
   });
+
+  /// Whose it is (S220).
+  final QueuedFrom from;
+
+  /// Whether it goes into the agent again once its queue goes: yours,
+  /// another agent's or Ruddr's own, never a task's notice nor one Ruddr
+  /// didn't type (S220): Up's and a restart's at a limit.
+  bool get typedAgain =>
+      from == QueuedFrom.you ||
+      from == QueuedFrom.agent ||
+      from == QueuedFrom.ruddr;
 
   /// Its text as it was sent (SPEC §9.4), another agent's wrapper and all.
   final String text;
@@ -75,7 +110,8 @@ final class QueuedMessage {
   final String? joined;
 
   /// Its queued item, for one of yours; null for another agent's, or a
-  /// notice, a background task's or hc's, or the server's typed note.
+  /// notice, a background task's or hc's, or the server's typed note, or
+  /// one Ruddr didn't type.
   final ChatItem? item;
 
   /// Whether it is Claude Code's notice of a background task's end, which
@@ -233,12 +269,17 @@ final class TailSwitched extends TailEvent {
 /// The live tail of one chat: its current transcript's new lines as chat
 /// events, through its agent's adapter, moving to each new transcript.
 ///
-/// A message sent mid-turn shows as a queued item (`queued`, id `live:q:…`,
-/// since only the live tail brings it, §12.3) from its `enqueue` until the
-/// queue's next `dequeue` or `remove`, first in, first out (§9.4); the line
-/// that draws it where it went in comes on its own, with its own id. One
-/// another agent sent holds its place in the queue but never shows: it comes
-/// only where it went in.
+/// A message of yours sent mid-turn, as Ruddr typed it ([typedByRuddr]),
+/// shows as a queued item (`queued`, id `live:q:…`, since only the live
+/// tail brings it, §12.3) from its `enqueue` until it leaves the queue
+/// (§9.4, S220): by its `remove` or `popAll`, which name it, by the line it
+/// turns into, which holds its text, once Claude's `dequeue`s, which name
+/// none, took as many as its queue holds, or by the turn's end, by which
+/// Claude has taken its whole queue. The line that draws it where it went
+/// in comes on its own, with its own id.
+/// Any other message holds its place in the queue but never shows: another
+/// agent's comes only where it went in, and one Ruddr didn't type, as
+/// Claude's own, only as its line draws it.
 final class ChatTail {
   /// Follows the transcript at [path], named [key] in item ids, or nothing
   /// until [switchTo] when there is none yet.
@@ -250,10 +291,16 @@ final class ChatTail {
     this.onClose,
     this.queuedImages,
     this.threadIdOf,
+    this.typedByRuddr,
     this.heard,
   }) : _log = log ?? ((_) {}) {
     if (key != null && path != null) _follow(key, path);
   }
+
+  /// Whether Ruddr typed the message whose `enqueue` recorded [words] at
+  /// [at] (S220): only such a one is yours, as an enqueue names no origin.
+  /// None is without it.
+  final bool Function(String words, DateTime at)? typedByRuddr;
 
   /// Hears each event as it's told, before its stream does (S140): what
   /// keeps the chat's newest page as its lines come.
@@ -275,9 +322,14 @@ final class ChatTail {
   final _events = StreamController<TailEvent>(sync: true);
 
   /// The queue, oldest first: each message's text, and its item for one
-  /// you sent, or null for one another agent sent or a notice, a background
-  /// task's or hc's.
+  /// you sent, or null for one another agent sent, a notice, a background
+  /// task's or hc's, or one Ruddr didn't type.
   final _queued = <QueuedMessage>[];
+
+  /// How many of [_queued] Claude took by a `dequeue`, which names none,
+  /// before the line each turns into came (S220): once it took as many as
+  /// it holds, its queue is empty.
+  var _dequeued = 0;
 
   /// Whether the turn under way answers you so far (S82).
   final _turn = TurnAnswers();
@@ -336,6 +388,7 @@ final class ChatTail {
     required int to,
     QueuedImages? queuedImages,
     int? Function(int number)? threadIdOf,
+    bool Function(String words, DateTime at)? typedByRuddr,
     ReadBudget? budget,
   }) async {
     final told = <TailEvent>[];
@@ -343,6 +396,7 @@ final class ChatTail {
       adapter: adapter,
       queuedImages: queuedImages,
       threadIdOf: threadIdOf,
+      typedByRuddr: typedByRuddr,
       heard: told.add,
     );
     try {
@@ -402,6 +456,7 @@ final class ChatTail {
     if (_closed || gone.isEmpty) return const [];
     final ids = [for (final item in queued) item.id];
     _queued.clear();
+    _dequeued = 0;
     if (ids.isNotEmpty) _tell(TailItems(const [], ids));
     return gone;
   }
@@ -426,6 +481,7 @@ final class ChatTail {
       _tell(TailItems(const [], [for (final q in queued) q.id]));
     }
     _queued.clear();
+    _dequeued = 0;
     _tell(TailSwitched(key: key, path: path));
     // A session's first transcript is read from its start: its first
     // lines may already be there when its label arrives. A resumed
@@ -506,7 +562,8 @@ final class ChatTail {
   /// reads back from it to the turn's start, the newest point where the
   /// transcript shows the queue empty (a turn's end, or the file's start),
   /// however far that is, then replays from there the queue's operations
-  /// (SPEC §9.4) and what tells whether the turn answers you (S82).
+  /// (SPEC §9.4), the lines its messages turned into (S220), and what tells
+  /// whether the turn answers you (S82).
   ///
   /// Only the lines the adapter's cheap tests pick are parsed: its queue's
   /// hints, and what may tell the turn's answer, never a call's output.
@@ -524,7 +581,9 @@ final class ChatTail {
         }
         final entry = adapter.parse(text);
         if (entry is TurnFinished) break;
-        if (entry is Enqueued || entry is Dequeued) operations.add(entry);
+        if (entry is Enqueued || entry is Dequeued || sentAsOf(entry) != null) {
+          operations.add(entry);
+        }
         if (entry is ItemEntry ||
             entry is TurnAborted ||
             turnStartOf(entry) != null) {
@@ -566,12 +625,10 @@ final class ChatTail {
       );
     }
     for (final operation in operations.reversed) {
-      switch (operation) {
-        case final Enqueued enqueued:
-          _queue(enqueued, showing: false);
-        case Dequeued(:final text):
-          _take(text);
-        default:
+      if (operation is Enqueued) {
+        _queue(operation, showing: false);
+      } else {
+        _leftBy(operation);
       }
     }
     // The images of those still queued, oldest first: those that left
@@ -585,6 +642,7 @@ final class ChatTail {
           taskNotice: message.taskNotice,
           boxLines: message.boxLines,
           joined: message.joined,
+          from: message.from,
         );
       }
     }
@@ -593,7 +651,8 @@ final class ChatTail {
   /// Puts [enqueued]'s message at the queue's end; returns it, its item for
   /// yours, [showing] its images.
   QueuedMessage _queue(Enqueued enqueued, {bool showing = true}) {
-    final item = enqueued.yours
+    final from = _fromOf(enqueued);
+    final item = from == QueuedFrom.you
         ? _queuedItem(enqueued.yourWords ?? enqueued.text, enqueued.at)
         : null;
     final message = QueuedMessage(
@@ -604,10 +663,25 @@ final class ChatTail {
           : _marked(showing ? queuedImages?.queued(item) ?? item : item),
       taskNotice: enqueued.taskNotice,
       boxLines: enqueued.boxLines,
-      joined: enqueued.yours ? enqueued.joined : null,
+      joined: from == QueuedFrom.you ? enqueued.joined : null,
+      from: from,
     );
     _queued.add(message);
     return message;
+  }
+
+  /// Whose [enqueued]'s message is (S220): another agent's, a notice or the
+  /// server's typed note as its words tell, else yours only when Ruddr
+  /// typed it ([typedByRuddr]).
+  QueuedFrom _fromOf(Enqueued enqueued) {
+    if (enqueued.fromAgent) return QueuedFrom.agent;
+    if (enqueued.taskNotice) return QueuedFrom.task;
+    if (enqueued.notice || enqueued.typedNote) return QueuedFrom.ruddr;
+    final typed = typedByRuddr;
+    final words = enqueued.yourWords ?? enqueued.text;
+    return typed != null && typed(words, enqueued.at)
+        ? QueuedFrom.you
+        : QueuedFrom.unknown;
   }
 
   /// Your queued [item], in its thread when it is tagged with one (S94),
@@ -641,6 +715,18 @@ final class ChatTail {
       }
       if (reading case final reading?) _tell(TailContext(reading));
       reading = null;
+    }
+
+    // [message] left the queue, as [by] tells, at [line].
+    void left(QueuedMessage message, Dequeued by, TailLine line) {
+      if (message.item case final item?) {
+        removed.add(item.id);
+        if (by.pulled) pulled.add(item.id);
+        queuedImages?.left(item, by);
+      }
+      _tell(
+        TailDequeued(message, pulled: by.pulled, line: '$_key@${line.offset}'),
+      );
     }
 
     // What a line did to the chat's threads (S94), after the items before
@@ -726,6 +812,10 @@ final class ChatTail {
         flush();
         _tell(TailTurnBegan(at: at));
       }
+      // What left the queue by it (S220), before what it draws.
+      for (final (message, by) in _leftBy(entry)) {
+        left(message, by, line);
+      }
       switch (entry) {
         case ItemEntry(
           :final item,
@@ -762,21 +852,6 @@ final class ChatTail {
         case final Enqueued enqueued:
           final message = _queue(enqueued);
           if (message.item case final item?) items.add(item);
-        case final Dequeued dequeued:
-          final message = _take(dequeued.text);
-          if (message == null) break;
-          if (message.item case final item?) {
-            removed.add(item.id);
-            if (dequeued.pulled) pulled.add(item.id);
-            queuedImages?.left(item, dequeued);
-          }
-          _tell(
-            TailDequeued(
-              message,
-              pulled: dequeued.pulled,
-              line: '$_key@${line.offset}',
-            ),
-          );
         case TurnFinished(:final at, :final duration, :final failure):
           flush();
           turnEnded(line);
@@ -803,8 +878,9 @@ final class ChatTail {
           flush();
           _tell(TailRunsOn(model: model, effort: effort));
         // Where a message's images came from (S72): the transcript
-        // service's reader takes it in.
-        case Skipped() || ImageSources():
+        // service's reader takes it in. What a queue's line took, it took
+        // above.
+        case Skipped() || ImageSources() || Dequeued():
       }
     }
     flush();
@@ -823,13 +899,49 @@ final class ChatTail {
       ? item
       : item.copyWith(threadId: threadId);
 
-  /// Takes from the queue the message of [text], the first queued of it, or
-  /// the oldest for none; null when none is there.
-  QueuedMessage? _take(String? text) {
-    final index = text == null
-        ? 0
-        : _queued.indexWhere((queued) => queued.text == text);
-    if (index < 0 || index >= _queued.length) return null;
+  /// Takes from the queue what [entry]'s line took from it (SPEC §9.4,
+  /// S220), live and read back alike, and returns each message that left,
+  /// oldest first, with what took it:
+  ///
+  /// - the line a message went in as ([sentAsOf]), by its text;
+  /// - a `remove` or a `popAll`, by the text it names;
+  /// - a `dequeue` names none: once Claude took as many by it as the queue
+  ///   holds, the queue is empty, and every message in it left;
+  /// - by its turn's end, Claude took its whole queue: the line of each, if
+  ///   any, comes after it.
+  List<(QueuedMessage, Dequeued)> _leftBy(TranscriptEntry entry) {
+    final gone = <(QueuedMessage, Dequeued)>[];
+    if (sentAsOf(entry) case final sent?) {
+      if (_take((queued) => sent.takes(queued.text)) case final message?) {
+        gone.add((message, const Dequeued()));
+        // It went in by the dequeue that took it.
+        if (_dequeued > 0) _dequeued--;
+      }
+    }
+    switch (entry) {
+      case final Dequeued named when named.text != null:
+        if (_take((queued) => queued.text == named.text) case final message?) {
+          gone.add((message, named));
+        }
+      case Dequeued():
+        _dequeued++;
+      case TurnFinished():
+        _dequeued = _queued.length;
+      default:
+    }
+    if (_dequeued >= _queued.length) {
+      gone.addAll([for (final message in _queued) (message, const Dequeued())]);
+      _queued.clear();
+      _dequeued = 0;
+    }
+    return gone;
+  }
+
+  /// Takes from the queue the first message [its] tells, by its text;
+  /// null when none is there.
+  QueuedMessage? _take(bool Function(QueuedMessage queued) its) {
+    final index = _queued.indexWhere(its);
+    if (index < 0) return null;
     return _queued.removeAt(index);
   }
 

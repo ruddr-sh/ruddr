@@ -272,7 +272,10 @@ String sanitizeLine(AgentKind kind, String line) {
       'message': {'content': summaryRemoved},
     });
   }
-  final drawn = adapterFor(kind).parse(line) is! Skipped;
+  // A line the chat draws, or one the tail's queue reads, as the server's
+  // typed note, whose words take its queued message (S220).
+  final entry = adapterFor(kind).parse(line);
+  final drawn = entry is! Skipped || entry.sentAs != null;
   final goal = switch (json['attachment']) {
     {'type': 'goal_status'} => claudeGoals,
     _ => const <String>{},

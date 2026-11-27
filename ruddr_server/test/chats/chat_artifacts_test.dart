@@ -335,7 +335,11 @@ void main() {
           late String path;
 
           setUpAll(() async {
-            world = await ChatWorld.start(builder, readsArtifacts: true);
+            world = await ChatWorld.start(
+              builder,
+              readsArtifacts: true,
+              typedByRuddr: typedThroughHcIn,
+            );
             (chatId, path) = await chatWith(world, 'queued', [
               claudePrompt('ask', 'Chart the sync times', at(9, 0)),
               claudeReply('plan', 'On it.', at(9, 1), tokens: 30000),

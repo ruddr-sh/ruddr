@@ -42,7 +42,9 @@ final png = ByteData.sublistView(
 );
 
 /// A chat world whose images are kept in a scratch folder's `images`, by a
-/// store whose clock reads [now]: returns it and that folder.
+/// store whose clock reads [now]: returns it and that folder. Each message
+/// queued in it is one Ruddr typed (S220), as each test's own message is,
+/// though the probes' lines it writes after date them by the probe's clock.
 Future<(ChatWorld, String)> imagesWorld(
   TestSessionBuilder builder, {
   DateTime Function()? now,
@@ -51,6 +53,7 @@ Future<(ChatWorld, String)> imagesWorld(
   final world = await ChatWorld.start(
     builder,
     images: ChatImages(directory: images, now: now),
+    typedByRuddr: typedThroughHcIn,
   );
   return (world, images);
 }

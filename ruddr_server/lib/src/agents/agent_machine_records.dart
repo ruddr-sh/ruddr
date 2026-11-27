@@ -513,8 +513,8 @@ enum AskPhase { asked, typed, answered, refused, lost, superseded, pulled }
 /// A typing asked of the lane (A1), by its id: asked, typed once the lane
 /// told it went in, closed by its final report or with its terminal. A turn
 /// ask closes once its own turn is proven over (S207, [AgentMachine]'s
-/// rule): its transcript's evidence, [form], [waiting] and [takenAt], is
-/// kept with it.
+/// rule): its transcript's evidence, [form], [waiting], [queuedAt] and
+/// [takenAt], is kept with it.
 final class AskRec extends AgentRec {
   const AskRec(
     super.id, {
@@ -529,6 +529,7 @@ final class AskRec extends AgentRec {
     this.ended = false,
     this.form,
     this.waiting = false,
+    this.queuedAt,
     this.takenAt,
   });
 
@@ -543,6 +544,10 @@ final class AskRec extends AgentRec {
   /// Whether its transcript shows it waiting in Claude's own queue (S207):
   /// not taken, and never superseded while it waits.
   final bool waiting;
+
+  /// When its enqueue put it in Claude's own queue, as its transcript dates
+  /// it (S220): a turn begun after it began with it gone.
+  final DateTime? queuedAt;
 
   /// When its transcript shows the agent took it into a turn (S207), at a
   /// prompt's start or into the turn under way.
@@ -584,6 +589,7 @@ final class AskRec extends AgentRec {
     bool? ended,
     String? form,
     bool? waiting,
+    DateTime? queuedAt,
     DateTime? takenAt,
   }) => AskRec(
     id,
@@ -598,6 +604,7 @@ final class AskRec extends AgentRec {
     ended: ended ?? this.ended,
     form: form ?? this.form,
     waiting: waiting ?? this.waiting,
+    queuedAt: queuedAt ?? this.queuedAt,
     takenAt: takenAt ?? this.takenAt,
   );
 
@@ -615,6 +622,7 @@ final class AskRec extends AgentRec {
     if (ended) 'ended': true,
     'form': ?form,
     if (waiting) 'waiting': true,
+    'queuedAt': ?queuedAt?.toUtc().toIso8601String(),
     'takenAt': ?takenAt?.toUtc().toIso8601String(),
   };
 
@@ -631,6 +639,7 @@ final class AskRec extends AgentRec {
     ended: json['ended'] == true,
     form: json['form'] as String?,
     waiting: json['waiting'] == true,
+    queuedAt: _time(json['queuedAt']),
     takenAt: _time(json['takenAt']),
   );
 }

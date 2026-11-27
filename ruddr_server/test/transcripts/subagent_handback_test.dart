@@ -37,7 +37,12 @@ void main() {
       setUpAll(() async {
         path = '${(await scratchFolder()).path}/handback.jsonl';
         await File(path).writeAsString('');
-        tail = ChatTail(adapter: claude, key: 'handback', path: path);
+        tail = ChatTail(
+          adapter: claude,
+          key: 'handback',
+          path: path,
+          typedByRuddr: typedThroughHc,
+        );
         events = <TailEvent>[];
         final subscription = tail.events.listen(events.add);
         addTearDown(() async {
@@ -149,6 +154,7 @@ void main() {
             adapter: claude,
             key: 'handback',
             path: path,
+            typedByRuddr: typedThroughHc,
           );
           final subscription = tail.events.listen((_) {});
           addTearDown(() async {

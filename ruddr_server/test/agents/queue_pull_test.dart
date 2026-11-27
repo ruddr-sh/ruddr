@@ -27,7 +27,10 @@ void main() {
         late PullWorld world;
 
         setUpAll(() async {
-          world = await PullWorld.start(sessionBuilder);
+          world = await PullWorld.start(
+            sessionBuilder,
+            typedByRuddr: typedThroughHcIn,
+          );
           await appendLines(world.path, [
             claudeEnqueue('Fix the typo.', second(1)),
             claudeEnqueue(claudePasted('Colours:\nred\ngreen'), second(2)),
@@ -73,7 +76,10 @@ void main() {
         late PullWorld world;
 
         setUpAll(() async {
-          world = await PullWorld.start(sessionBuilder);
+          world = await PullWorld.start(
+            sessionBuilder,
+            typedByRuddr: typedThroughHcIn,
+          );
           await appendLines(world.path, [
             claudeEnqueue('Fix the typo.', second(1)),
             claudeEnqueue(
@@ -115,12 +121,57 @@ void main() {
     );
 
     group(
+      'Given a working Claude chat with your "Fix the typo." queued, followed by Claude\'s own "/rate-limit-options", Ruddr typing yours alone, its box empty,',
+      () {
+        late PullWorld world;
+
+        setUpAll(() async {
+          world = await PullWorld.start(
+            sessionBuilder,
+            typedByRuddr: typedByRuddrIn({'Fix the typo.'}),
+          );
+          await appendLines(world.path, [
+            claudeEnqueue('Fix the typo.', second(1)),
+            claudeEnqueue('/rate-limit-options', second(2)),
+          ]);
+          world.showBox('Press up to edit queued messages');
+        });
+
+        group('when you pull its queue, and Up pulls both back,', () {
+          late PulledMessages? answer;
+
+          setUpAll(() async {
+            world.onUp([
+              claudePopAll('Fix the typo.', second(3)),
+              claudePopAll('/rate-limit-options', second(3)),
+            ]);
+            answer = await world.pulls.pull(world.agent.chatId);
+          });
+
+          test('then it answers yours alone.', () {
+            expect(answer?.text, 'Fix the typo.');
+          });
+
+          test(
+            'then nothing is typed back: Claude\'s own command goes with Up.',
+            () {
+              expect(world.typed, isEmpty);
+            },
+          );
+        });
+      },
+    );
+
+    group(
       'Given a working Claude chat with your "Fix the typo." queued, followed by Claude\'s notice that a background task ended, its box empty,',
       () {
         late PullWorld world;
 
         setUpAll(() async {
-          world = await PullWorld.start(sessionBuilder);
+          world = await PullWorld.start(
+            sessionBuilder,
+            typedByRuddr: typedThroughHcIn,
+          );
           await appendLines(world.path, [
             claudeEnqueue('Fix the typo.', second(1)),
             claudeEnqueue(
@@ -162,7 +213,10 @@ void main() {
         late PullWorld world;
 
         setUpAll(() async {
-          world = await PullWorld.start(sessionBuilder);
+          world = await PullWorld.start(
+            sessionBuilder,
+            typedByRuddr: typedThroughHcIn,
+          );
           await appendLines(world.path, [
             claudeEnqueue('First.', second(1)),
             claudeEnqueue('Second.', second(2)),
@@ -196,6 +250,7 @@ void main() {
           world = await PullWorld.start(
             sessionBuilder,
             accountWait: const Duration(milliseconds: 100),
+            typedByRuddr: typedThroughHcIn,
           );
           await appendLines(world.path, [claudeEnqueue('Only.', second(1))]);
           world.showBox('Press up to edit queued messages');
@@ -221,7 +276,10 @@ void main() {
         late PullWorld world;
 
         setUpAll(() async {
-          world = await PullWorld.start(sessionBuilder);
+          world = await PullWorld.start(
+            sessionBuilder,
+            typedByRuddr: typedThroughHcIn,
+          );
           await appendLines(world.path, [
             claudeEnqueue('Fix the typo.', second(1)),
           ]);
@@ -319,7 +377,10 @@ void main() {
         late PullWorld world;
 
         setUpAll(() async {
-          world = await PullWorld.start(sessionBuilder);
+          world = await PullWorld.start(
+            sessionBuilder,
+            typedByRuddr: typedThroughHcIn,
+          );
           await appendLines(world.path, [
             claudeEnqueue('Fix the typo.', second(1)),
           ]);
@@ -368,7 +429,10 @@ void main() {
         late PullWorld world;
 
         setUpAll(() async {
-          world = await PullWorld.start(sessionBuilder);
+          world = await PullWorld.start(
+            sessionBuilder,
+            typedByRuddr: typedThroughHcIn,
+          );
           await appendLines(world.path, [
             claudeEnqueue('Fix the typo.', second(1)),
           ]);
@@ -407,7 +471,10 @@ void main() {
         late PullWorld world;
 
         setUpAll(() async {
-          world = await PullWorld.start(sessionBuilder);
+          world = await PullWorld.start(
+            sessionBuilder,
+            typedByRuddr: typedThroughHcIn,
+          );
           await appendLines(world.path, [
             claudeEnqueue('Fix the typo.', second(1)),
           ]);
@@ -438,7 +505,10 @@ void main() {
         late PullWorld world;
 
         setUpAll(() async {
-          world = await PullWorld.start(sessionBuilder);
+          world = await PullWorld.start(
+            sessionBuilder,
+            typedByRuddr: typedThroughHcIn,
+          );
           await appendLines(world.path, [
             claudeEnqueue('Fix the typo.', second(1)),
             claudeEnqueue(
@@ -498,7 +568,10 @@ void main() {
         late PullWorld world;
 
         setUpAll(() async {
-          world = await PullWorld.start(sessionBuilder);
+          world = await PullWorld.start(
+            sessionBuilder,
+            typedByRuddr: typedThroughHcIn,
+          );
           await appendLines(world.path, [
             claudeEnqueue('Fix the typo.', second(1)),
             claudeEnqueue(
@@ -550,6 +623,7 @@ void main() {
               directory: '${(await scratchFolder()).path}/images',
               now: () => at,
             ),
+            now: () => at,
           );
           await world.chats.agents.sendToChat(
             world.agent.chatId,

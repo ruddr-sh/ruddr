@@ -503,11 +503,16 @@ void main() {
           late ({String agentId, int chatId, String path}) agent;
 
           setUpAll(() async {
+            final clock = FakeClock(
+              limitAt.subtract(const Duration(minutes: 2)),
+            );
             (:world, :second, :agent) = await onMain(
               's204-queued',
               main: [weekWindow(used: 100, resetsAt: mainReset)],
+              clock: clock,
             );
             await world.status(agent.agentId, 'working');
+            await world.chats.agents.sendToChat(agent.chatId, queued);
             await world.writes(agent.path, [
               claudeEnqueue(
                 queued,
@@ -524,6 +529,7 @@ void main() {
                       false),
               what: 'your message in Claude\'s queue',
             );
+            clock.moveTo(limitAt);
           });
 
           group(
@@ -594,6 +600,101 @@ void main() {
                   expect(
                     world.chats.transcripts.queuedOf(agent.chatId),
                     isEmpty,
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second kept, and a Claude chat on Main at work, whose account reads its week all used until Nov 27 at 09:00, with Claude\'s own "/rate-limit-options" and then your message "Please go on with the next point." in Claude\'s own queue,',
+        () {
+          const limitMenu = '/rate-limit-options';
+          const queued = 'Please go on with the next point.';
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            final clock = FakeClock(
+              limitAt.subtract(const Duration(minutes: 2)),
+            );
+            (:world, second: _, :agent) = await onMain(
+              's220-limit-menu',
+              main: [weekWindow(used: 100, resetsAt: mainReset)],
+              clock: clock,
+            );
+            await world.status(agent.agentId, 'working');
+            await world.chats.agents.sendToChat(agent.chatId, queued);
+            await world.writes(agent.path, [
+              claudeEnqueue(
+                limitMenu,
+                limitAt.subtract(const Duration(seconds: 70)),
+              ),
+              claudeEnqueue(
+                queued,
+                limitAt.subtract(const Duration(minutes: 1)),
+              ),
+            ]);
+            await until(
+              () => world.chats.transcripts.queuedOf(agent.chatId).isNotEmpty,
+              what: 'your message in Claude\'s queue',
+            );
+            clock.moveTo(limitAt);
+          });
+
+          group(
+            'when Claude\'s limit question holds its queue as its turn stops at 17:00 on Main\'s usage limit, and its new process reports in and goes to work,',
+            () {
+              late String back;
+
+              setUpAll(() async {
+                world.chats.terminals.status(
+                  agent.agentId,
+                  'blocked',
+                  kind: 'question',
+                );
+                await world.chats.agents.until(
+                  agent.chatId,
+                  (record) => record.liveTerminal?.status == AgentState.blocked,
+                );
+                await world.writes(agent.path, [
+                  usageLimit('limit', limitAt, mainReset),
+                ]);
+                await until(
+                  () => runsFor(world, agent.chatId).length == 2,
+                  what: 'the restart\'s run',
+                );
+                back = latestTerminalOf(world, agent.chatId);
+                await world.status(back, 'idle');
+                await until(
+                  () => world.typedInto(back).contains(resumeNote),
+                  what: 'the resume note on its new process',
+                );
+                await world.status(back, 'working');
+                await until(
+                  () => world
+                      .typedInto(back)
+                      .any((text) => text.contains(queued)),
+                  what: 'your queued message on its new process',
+                );
+              });
+
+              test(
+                'then only your queued message goes into its new process after "Continue where you stopped.", never Claude\'s own "/rate-limit-options".',
+                () {
+                  expect(
+                    [
+                      for (final text in world.typedInto(back))
+                        if (text.contains(resumeNote))
+                          'note'
+                        else if (text.contains(queued))
+                          'queued'
+                        else if (text.contains(limitMenu))
+                          'limit menu',
+                    ],
+                    ['note', 'queued'],
                   );
                 },
               );

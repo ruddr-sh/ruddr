@@ -93,6 +93,8 @@ final class CompactionWorld {
       compactionLine: log.lineAt,
       // Its compactions not seen, as the server's (compaction-path/p2 A).
       recordedLines: log.notSeenLinesOf,
+      // Only a message Ruddr typed shows queued as yours (S220).
+      typedByRuddr: agents.typedQueued,
     );
     final list = ChatList(
       agents: agents,

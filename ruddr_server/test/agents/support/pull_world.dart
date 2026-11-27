@@ -18,18 +18,24 @@ final class PullWorld {
   /// transcript labelled; its pulls count a message unaccounted for
   /// [accountWait] after Up as pulled. Your messages' images are kept by
   /// [images], and one with images holds the agent's lane for [pasteHold]
-  /// at most (L103).
+  /// at most (L103). What Ruddr typed is what its service typed, or
+  /// [typedByRuddr] when given (S220); its service's clock is [now], else
+  /// the system's.
   static Future<PullWorld> start(
     TestSessionBuilder sessionBuilder, {
     AgentKind kind = AgentKind.claude,
     Duration accountWait = const Duration(seconds: 2),
     ChatImages? images,
     Duration pasteHold = const Duration(seconds: 10),
+    bool Function(int chatId, String words, DateTime at)? typedByRuddr,
+    DateTime Function()? now,
   }) async {
     final chats = await ChatWorld.start(
       sessionBuilder,
       images: images,
       pasteHold: pasteHold,
+      typedByRuddr: typedByRuddr,
+      now: now,
     );
     final agent = await chats.launch(kind: kind);
     await statusShown(chats.agents, chats.terminals, agent.id, 'working');

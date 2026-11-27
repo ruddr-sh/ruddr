@@ -22,7 +22,10 @@ void main() {
           final at = DateTime.utc(2026, 11, 13, 18);
 
           setUpAll(() async {
-            world = await PullWorld.start(builder);
+            world = await PullWorld.start(
+              builder,
+              typedByRuddr: typedThroughHcIn,
+            );
             await appendLines(world.path, [claudeEnqueue('Look$mail', at)]);
             world.showBox('Press up to edit queued messages');
           });

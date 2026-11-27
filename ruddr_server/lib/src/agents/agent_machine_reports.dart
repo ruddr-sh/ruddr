@@ -330,14 +330,16 @@ abstract final class _Reports {
 
   /// Its turns end, and with an end its transcript marked [at], each turn
   /// typing asked before it that hc hasn't answered yet: the turn it began
-  /// ended first. Each ask taken before [at] closes, its turn over, and [t]
-  /// keeps [at] as its newest end ([_took]).
+  /// ended first. Each ask taken before [at] closes, its turn over, and so
+  /// does each still waiting in Claude's queue that a turn begun since went
+  /// without ([_leftUnread]); [t] keeps [at] as its newest end ([_took]).
   static _Found _turnsEnded(
     AgentRecord record,
     TerminalRec t,
     DateTime? at, {
     bool read = false,
   }) {
+    final gone = at == null ? const <AskRec>[] : _leftUnread(record, t, at);
     // A turn begun after the end its transcript marked is a later one; one
     // read with its history ends only those it knows began before it.
     final turns = [
@@ -356,19 +358,47 @@ abstract final class _Reports {
                   it.phase == AskPhase.asked &&
                   it.takenAt == null &&
                   !it.ended &&
-                  (it.at?.isBefore(at) ?? false))
+                  (it.at?.isBefore(at) ?? false) &&
+                  !gone.contains(it))
                 it,
           ];
     final over = at == null ? const <AskRec>[] : _takenBefore(record, t, at);
     return _Own(
-      [...turns, ...asks, ...over, if (at != null) t],
+      [...turns, ...asks, ...over, ...gone, if (at != null) t],
       (_) => [
         ..._Handle.turnsEnded(turns),
         for (final it in asks) it.copyWith(ended: true),
         for (final it in over) _Handle.answered(it),
+        for (final it in gone) _Handle.taken(it, at!, over: true),
         if (at != null) _Handle.turnOver(t, at),
       ],
     );
+  }
+
+  /// The open turn asks on [t] its transcript shows waiting in Claude's
+  /// own queue that left it with no line of theirs, as its turn's end at
+  /// [at] proves (S220): Claude takes its whole queue by a turn's end, so
+  /// the turn [t] began after one was queued, and that ends by [at], began
+  /// with it gone. Its line would have come by then, and none did: it ran
+  /// as a command, as Claude's `/rate-limit-options` does. One queued
+  /// before S220, undated, is dated by its ask.
+  static List<AskRec> _leftUnread(
+    AgentRecord record,
+    TerminalRec t,
+    DateTime at,
+  ) {
+    final begun = t.begunAt;
+    if (begun == null || _msBefore(at, begun)) return const [];
+    return [
+      for (final it in record.liveAsks)
+        if (it.terminal == t.address &&
+            it.isTurn &&
+            it.waiting &&
+            it.takenAt == null)
+          if (it.queuedAt ?? it.at case final queued?
+              when _msBefore(queued, begun))
+            it,
+    ];
   }
 
   /// Its turns fail, and each turn typing asked on it by the time its
@@ -441,12 +471,21 @@ abstract final class _Reports {
   // live and at a start's read back. Supersession still closes it too.
   // (The coordinator's ruling, S207 round 1.) A pull proves nothing of it:
   // only an ask with a form is known by what Up pulled back.
+  //
+  // An ask its transcript shows waiting in Claude's queue that leaves it
+  // with no line of its own, as a command Claude runs, closes as taken at
+  // the end of a turn begun after it was queued (S220): Claude takes its
+  // whole queue by a turn's end, so that turn began with it gone, and its
+  // line, had there been one, came by then. It is known by its own
+  // enqueue, never by an empty queue alone.
 
   /// A message [t]'s transcript holds, whose line reads as [form], written
   /// [at] ([Took]), its item [line]: the oldest open turn ask on [t] known
   /// by [form], asked by then and not taken yet, is its own, else the
   /// oldest such ask from before S207, which carries no form ([_lineOwn]).
-  /// Queued, it waits in Claude's queue. Taken, it closes at once when a
+  /// Queued, it waits in Claude's queue: each enqueue is a typing of its
+  /// own, so one waiting already is another's (S220), as a command typed
+  /// again while the first still waits. Taken, it closes at once when a
   /// turn on [t] ended by [at]'s millisecond or after it ([_byEnd]): the
   /// turn it was taken into is over. Each ask before it in its lane,
   /// neither taken nor waiting, closes as superseded. A line that took or
@@ -461,9 +500,8 @@ abstract final class _Reports {
   }) {
     if (line != null && t.proven.containsKey(line)) return _Own.none;
     final lane = _untaken(record, t, null, null);
-    final ask = _lineOwn(record, t, form, at);
+    final ask = _lineOwn(record, t, form, at, queued: queued);
     if (ask == null) return _Own.none;
-    if (queued && ask.waiting) return _Own.none;
     final ended = t.endedAt;
     final over = !queued && ended != null && _byEnd(at, ended);
     final before = [
@@ -482,7 +520,7 @@ abstract final class _Reports {
       [ask, ...before, t],
       (_) => [
         if (queued)
-          ask.copyWith(waiting: true)
+          ask.copyWith(waiting: true, queuedAt: at)
         else
           _Handle.taken(ask, at, over: over),
         for (final it in before) _Handle.superseded(it),
@@ -497,18 +535,22 @@ abstract final class _Reports {
   /// The open turn ask on [t] not taken yet that a message line reading as
   /// [form], written [at], is: the oldest known by [form] and asked by
   /// then, else the oldest from before S207, which carries no form, asked
-  /// by then (the coordinator's ruling, S207 round 1).
+  /// by then (the coordinator's ruling, S207 round 1). A [queued] line is
+  /// one not waiting yet (S220).
   static AskRec? _lineOwn(
     AgentRecord record,
     TerminalRec t,
     String form,
-    DateTime at,
-  ) =>
-      _untaken(record, t, form, at).firstOrNull ??
-      [
-        for (final it in _untaken(record, t, null, at))
-          if (it.form == null) it,
-      ].firstOrNull;
+    DateTime at, {
+    bool queued = false,
+  }) {
+    bool free(AskRec it) => !queued || !it.waiting;
+    return _untaken(record, t, form, at).where(free).firstOrNull ??
+        [
+          for (final it in _untaken(record, t, null, at))
+            if (it.form == null && free(it)) it,
+        ].firstOrNull;
+  }
 
   /// A message whose line reads as [form] pulled back out of [t]'s queue
   /// ([Pulled]), queued [at] when dated, by its transcript's [line]: the

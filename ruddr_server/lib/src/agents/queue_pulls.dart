@@ -53,8 +53,9 @@ final class QueuePulls {
   ///
   /// Another agent's message, the server's typed note or hc's notice that
   /// Up pulled back with yours is typed back at once, in order
-  /// ([AgentService.typeBack]). One pull at a time: a second waits for the
-  /// first, then takes what of yours was queued since.
+  /// ([AgentService.typeBack]); one Ruddr didn't type, as Claude's own,
+  /// isn't (S220). One pull at a time: a second waits for the first, then
+  /// takes what of yours was queued since.
   ///
   /// Throws [AgentException]: `notFound` for a chat this server doesn't
   /// have; `invalid` for a chat whose agent's queue isn't verified, as
@@ -154,10 +155,14 @@ final class QueuePulls {
         for (final message in pulled) ?message.item,
       ];
       // Another agent's, and what Claude's box joined to yours of another
-      // agent's or the server's (L103), go back into the agent.
+      // agent's or the server's (L103), go back into the agent; one Ruddr
+      // didn't type, as Claude's own, goes with Up (S220).
       await agents.typeBack(chatId, agentId, [
         for (final message in pulled)
-          if (message.item == null) message.text else ?message.joined,
+          if (message.item != null)
+            ?message.joined
+          else if (message.typedAgain)
+            message.text,
       ]);
       return yours.isEmpty
           ? null

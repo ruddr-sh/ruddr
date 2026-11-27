@@ -193,3 +193,14 @@ Interruption interruptionOf(InterruptionCause cause, DateTime at) =>
       attempt: 0,
       nextTryAt: at.add(const Duration(minutes: 1)),
     );
+
+/// [record] as a server before S220 stored it: its asks waiting in
+/// Claude's queue with no time of their queueing (AskRec.queuedAt).
+AgentRecord storedBeforeS220(AgentRecord record) {
+  final json = (jsonDecode(jsonEncode(record.toJson())) as Map)
+      .cast<String, Object?>();
+  for (final ask in (json['asks'] as List? ?? const []).cast<Map>()) {
+    ask.remove('queuedAt');
+  }
+  return AgentRecord.fromJson(json);
+}

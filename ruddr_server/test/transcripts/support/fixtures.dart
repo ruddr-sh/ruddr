@@ -71,3 +71,28 @@ List<TailEvent> tailEventsOf(ChatTail tail) {
 Future<File> appendLines(String path, Iterable<String> lines) => File(
   path,
 ).writeAsString(lines.map((line) => '$line\n').join(), mode: FileMode.append);
+
+/// Ruddr's typings as a tail asks of them (S220; ChatTail.typedByRuddr),
+/// when Ruddr typed each message queued: as the probes typed theirs,
+/// through hc, the server's way.
+bool typedThroughHc(String words, DateTime at) => true;
+
+/// Ruddr's typings as a tail asks of them (S220; ChatTail.typedByRuddr),
+/// when Ruddr typed [typed] alone, each by its words as Claude's queue
+/// records them.
+bool Function(String words, DateTime at) typedByRuddr(Set<String> typed) =>
+    (words, at) => typed.contains(words);
+
+/// Ruddr's typings as the transcript service asks of them (S220;
+/// TranscriptService.typedByRuddr), when Ruddr typed each message queued in
+/// every chat: as these tests' messages of yours went in through hc, the
+/// server's way, though the test wrote their lines itself.
+bool typedThroughHcIn(int chatId, String words, DateTime at) => true;
+
+/// Ruddr's typings as the transcript service asks of them (S220;
+/// TranscriptService.typedByRuddr), when Ruddr typed [typed] alone, in any
+/// chat, each by its words as Claude's queue records them.
+bool Function(int chatId, String words, DateTime at) typedByRuddrIn(
+  Set<String> typed,
+) =>
+    (chatId, words, at) => typed.contains(words);

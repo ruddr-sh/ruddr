@@ -793,6 +793,9 @@ final class ChatList {
             if (identical(_tails[chatId], tail)) _tails.remove(chatId);
           },
         );
+        // Its agent's own queue as the tail read it back, which its record
+        // may hold otherwise as it stood before a restart (S220).
+        agents.tellQueue(chatId, queued: !tail.queueEmpty);
         // What it left running before, a restart's included.
         _readBackground(chatId);
         // Its record's artifacts up to where the tail starts, which a tail
@@ -818,8 +821,11 @@ final class ChatList {
   /// Proves chat [chatId]'s record's open asks against its transcript's
   /// lines dated [since] or later that came before [tail] started (S207):
   /// the messages its agent took or queued, and those pulled back, told as
-  /// the tail tells them ([_tellRecord]). Its newest turn's end, or the
-  /// failure that ends it, its summary tells ([_summarize]).
+  /// the tail tells them ([_tellRecord]), and the turns that began and
+  /// ended among them, each end as read with its history, so a message
+  /// that left Claude's queue with no line of its own is proven by the
+  /// turn begun after it (S220). Its newest turn's end, or the failure that
+  /// ends it, its summary tells ([_summarize]).
   Future<void> _proveBack(int chatId, ChatTail tail, DateTime since) async {
     try {
       final events = await transcripts.replay(chatId, tail, since: since);
@@ -829,6 +835,16 @@ final class ChatList {
             agents.transcriptTakes(chatId, items);
           case TailDequeued(pulled: true, :final message, :final line):
             agents.transcriptPulls(chatId, message, line: line);
+          case TailTurnBegan(:final at):
+            agents.tellTurn(
+              chatId,
+              (terminal) => m.TurnBegan(terminal, at: at),
+            );
+          case TailTurnFinished(failed: false, :final at):
+            agents.tellTurn(
+              chatId,
+              (terminal) => m.TurnEnded(terminal, at: at, read: true),
+            );
           default:
         }
       }
