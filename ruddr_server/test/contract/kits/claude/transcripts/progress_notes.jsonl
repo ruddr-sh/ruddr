@@ -1,0 +1,48 @@
+{"type":"session-owner"}
+{"type":"derived-from"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-11-26T22:44:26.055Z","content":"First write one short sentence saying you will count the lines of words.txt. Then run `wc -l words.txt` with your Bash tool. Then reply with the count in one short sentence."}
+{"type":"queue-operation","operation":"dequeue","timestamp":"2026-11-26T22:44:26.059Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"79d87b95-7e99-4c89-ac4d-38e70430da7f","timestamp":"2026-11-26T22:44:26.018Z"}
+{"isSidechain":false,"promptId":"3fd27eac-fbca-46d6-a024-057164d3453e","type":"user","message":{"content":"First write one short sentence saying you will count the lines of words.txt. Then run `wc -l words.txt` with your Bash tool. Then reply with the count in one short sentence."},"uuid":"21c3a30b-6dff-4c95-8061-37413eed2935","timestamp":"2026-11-26T22:44:28.109Z"}
+{"isSidechain":false,"attachment":{"type":"environment"},"type":"attachment","uuid":"50c6827e-c412-460e-8633-0eb08eaa9244","timestamp":"2026-11-26T22:44:28.107Z"}
+{"isSidechain":false,"attachment":{"type":"model"},"type":"attachment","uuid":"4693d051-9265-43e0-940e-6fc93d86c694","timestamp":"2026-11-26T22:44:28.107Z"}
+{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"b644ae15-c5eb-4733-a2be-fde949241923","timestamp":"2026-11-26T22:44:28.108Z"}
+{"isSidechain":false,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"b3616177-0c0d-4336-8a23-4541a02d08c4","timestamp":"2026-11-26T22:44:28.108Z"}
+{"isSidechain":false,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"b9489463-eb3a-48ca-b21d-4eec9171cc59","timestamp":"2026-11-26T22:44:28.108Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"d48c2701-6fbd-4d35-927f-8dbe928c898e","timestamp":"2026-11-26T22:44:28.108Z"}
+{"type":"data-flow-records"}
+{"type":"atis-latch"}
+{"isSidechain":false,"attachment":{"type":"instructions"},"type":"attachment","uuid":"6ee799b5-7263-4457-b892-39e8e7a289e6","timestamp":"2026-11-26T22:44:28.147Z"}
+{"isSidechain":false,"attachment":{"type":"session_context"},"type":"attachment","uuid":"4cf14c1d-fb00-49d4-9a45-ab1f9f35be57","timestamp":"2026-11-26T22:44:28.147Z"}
+{"isSidechain":false,"attachment":{"type":"date"},"type":"attachment","uuid":"90b78627-0721-4dc7-96a4-270ddb673db2","timestamp":"2026-11-26T22:44:28.147Z"}
+{"isSidechain":false,"attachment":{"type":"credential_org"},"type":"attachment","uuid":"718361dc-0d51-4f6d-ae8c-c71108c85d57","timestamp":"2026-11-26T22:44:28.149Z"}
+{"isSidechain":false,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"e38b9ebe-142e-4393-a376-d25b0bfb2d4b","timestamp":"2026-11-26T22:44:28.150Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"7ff79a6b-cd67-40ff-8d2d-7f8db0080319","timestamp":"2026-11-26T22:44:28.153Z"}
+{"type":"api-request-shape","timestamp":"2026-11-26T22:44:28.221Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-11-26T22:44:28.221Z"}
+{"type":"last-prompt"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"tools-used"}
+{"type":"data-flow-records"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011ChSMEHVYLQSgN6RbdG3jR","content":[{"type":"text","text":"I will count the lines of words.txt."}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":12484,"cache_read_input_tokens":11837}},"type":"assistant","uuid":"4207f937-6fc7-4b7f-85f6-8006aefab511","timestamp":"2026-11-26T22:44:29.373Z"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011ChSMEHVYLQSgN6RbdG3jR","content":[{"type":"tool_use","id":"toolu_01Kr5uZa36vXVzyECBXStTBo","name":"Bash","input":{"command":"wc -l words.txt","description":"Count lines in words.txt"}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":12484,"cache_read_input_tokens":11837}},"type":"assistant","uuid":"2235dfab-4fe6-452d-a69d-31770a8e6f1f","timestamp":"2026-11-26T22:44:29.404Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"9bb7e575-84fa-486d-ac48-c359fa64e1d4","timestamp":"2026-11-26T22:44:29.429Z"}
+{"isSidechain":false,"promptId":"3fd27eac-fbca-46d6-a024-057164d3453e","type":"user","message":{"content":[{"tool_use_id":"toolu_01Kr5uZa36vXVzyECBXStTBo","type":"tool_result","content":"3 words.txt"}]},"uuid":"66343c9b-7d31-402c-801f-00f9da3ed776","timestamp":"2026-11-26T22:44:29.534Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"5ef9f088-4bfd-4545-8f28-9f90b8faedb1","timestamp":"2026-11-26T22:44:29.532Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"d14a05dd-849e-4367-9cfe-765e59ddaee3","timestamp":"2026-11-26T22:44:29.926Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"b1a0136a-699c-4447-bfab-979a13812be2","timestamp":"2026-11-26T22:44:29.933Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"9813a414-e36a-4984-a540-3add4d961f50","timestamp":"2026-11-26T22:44:29.948Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-11-26T22:44:30.014Z"}
+{"type":"last-prompt"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"data-flow-records"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011ChSMER4CgvVtG5Sn7wpFD","content":[{"type":"text","text":"words.txt has 3 lines."}],"stop_reason":"end_turn","usage":{"input_tokens":2,"cache_creation_input_tokens":131,"cache_read_input_tokens":24321}},"type":"assistant","uuid":"b0978853-78b5-4592-a733-22f11f959fe1","timestamp":"2026-11-26T22:44:30.787Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"16046fe2-62c8-44e0-9a80-9bcb21456529","timestamp":"2026-11-26T22:44:30.808Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-26T22:44:30.809Z","uuid":"b446fd90-15b2-4df8-a233-5aec46655a57"}
+{"type":"last-prompt"}
+{"type":"cost-state"}

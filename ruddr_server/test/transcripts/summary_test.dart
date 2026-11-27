@@ -126,6 +126,58 @@ void main() {
     },
   );
 
+  group(
+    'Given L233\'s Claude probe transcript, cut before its reply, after its progress note and its call,',
+    () {
+      late List<TranscriptFile> files;
+
+      setUpAll(() async {
+        final folder = (await scratchFolder()).path;
+        files = [TranscriptFile(key: 'c-1', path: '$folder/c-1.jsonl')];
+        final lines = fixtureLines('claude/progress_notes.jsonl');
+        final reply = lines.indexWhere(
+          (line) => line.contains('"stop_reason":"end_turn"'),
+        );
+        await writeLines(files[0].path, lines.take(reply));
+      });
+
+      test(
+        'when its end is summarized, '
+        'then its latest message is your prompt, never its progress note.',
+        () async {
+          final summary = await summarize(files, const ClaudeAdapter());
+
+          expect(
+            summary.latestMessage?.text,
+            'First write one short sentence saying you will count the lines '
+            'of words.txt. Then run `wc -l words.txt` with your Bash tool. '
+            'Then reply with the count in one short sentence.',
+          );
+        },
+      );
+    },
+  );
+
+  group('Given L233\'s whole Claude probe transcript,', () {
+    late List<TranscriptFile> files;
+
+    setUpAll(() async {
+      final folder = (await scratchFolder()).path;
+      files = [TranscriptFile(key: 'c-1', path: '$folder/c-1.jsonl')];
+      await File(fixture('claude/progress_notes.jsonl')).copy(files[0].path);
+    });
+
+    test(
+      'when its end is summarized, '
+      'then its latest message is its reply.',
+      () async {
+        final summary = await summarize(files, const ClaudeAdapter());
+
+        expect(summary.latestMessage?.text, 'words.txt has 3 lines.');
+      },
+    );
+  });
+
   group('Given L220\'s whole Codex probe transcript,', () {
     late List<TranscriptFile> files;
 

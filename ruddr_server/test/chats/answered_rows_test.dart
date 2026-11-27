@@ -510,6 +510,81 @@ void main() {
     );
 
     group(
+      'Given a live Claude chat whose turn is L233\'s probe\'s, its reply left out and its turn ended at 22:44:31,',
+      () {
+        late CompactionWorld world;
+        late AgentView agent;
+
+        setUp(() async {
+          world = await CompactionWorld.start(sessionBuilder);
+          (agent, _) = await chatIn(
+            world,
+            [
+              for (final line in fixtureLines('claude/progress_notes.jsonl'))
+                if (!line.contains('"stop_reason":"end_turn"')) line,
+              claudeTurnEnd('end', DateTime.utc(2026, 11, 26, 22, 44, 31)),
+            ],
+            readTo: DateTime.utc(2026, 11, 26, 22, 44, 31),
+          );
+        });
+
+        test(
+          'when its row is read, '
+          'then it has no answeredAt and its latest line is your prompt, never its progress note.',
+          () {
+            final row = world.rowOf(agent.chatId);
+
+            expect(
+              (row.answeredAt, row.latestMessage),
+              (
+                null,
+                'First write one short sentence saying you will count the '
+                    'lines of words.txt. Then run `wc -l words.txt` with your '
+                    'Bash tool. Then reply with the count in one short sentence.',
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a live Claude chat whose turn is L233\'s whole probe\'s, ended at 22:44:31,',
+      () {
+        late CompactionWorld world;
+        late AgentView agent;
+
+        setUp(() async {
+          world = await CompactionWorld.start(sessionBuilder);
+          (agent, _) = await chatIn(
+            world,
+            [
+              ...fixtureLines('claude/progress_notes.jsonl'),
+              claudeTurnEnd('end', DateTime.utc(2026, 11, 26, 22, 44, 31)),
+            ],
+            readTo: DateTime.utc(2026, 11, 26, 22, 44, 31),
+          );
+        });
+
+        test(
+          'when its row is read, '
+          'then it answered you at 22:44:31 and its latest line is its reply.',
+          () {
+            final row = world.rowOf(agent.chatId);
+
+            expect(
+              (row.answeredAt, row.latestMessage),
+              (
+                DateTime.utc(2026, 11, 26, 22, 44, 31),
+                'words.txt has 3 lines.',
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    group(
       'Given a live Codex chat whose turn is L220\'s probe\'s, ended at 17:45:46.482 with its progress notes and its final answer left out,',
       () {
         late CompactionWorld world;

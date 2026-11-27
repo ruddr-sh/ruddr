@@ -109,12 +109,15 @@ void contract(Kit kit) {
 
       test(
         'when its transcript is read, '
-        'then its words read as its own, each as it wrote them, in order.',
+        'then its words read as its own, each as it wrote them, in order, its progress notes among them.',
         () {
           expect(
             [
-              for (final item in itemsOf(entries, ChatItemKind.assistantText))
-                item.text,
+              for (final entry in entries)
+                if (entry case ItemEntry(:final item)
+                    when item.kind == ChatItemKind.assistantText ||
+                        item.kind == ChatItemKind.progressNote)
+                  item.text,
             ],
             allOf(equals(holds.words), isNotEmpty),
           );

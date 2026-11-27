@@ -39,8 +39,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are fifty-two of them.', () {
-      expect(fixtures.length, 52);
+        'then there are fifty-three of them.', () {
+      expect(fixtures.length, 53);
     });
 
     test(
@@ -125,6 +125,8 @@ void main() {
           'content',
           'message.id',
           'message.model',
+          // Why the API stopped a message: a call's, a progress note's (L233).
+          'message.stop_reason',
           'message.usage.input_tokens',
           'message.usage.cache_creation_input_tokens',
           'message.usage.cache_read_input_tokens',

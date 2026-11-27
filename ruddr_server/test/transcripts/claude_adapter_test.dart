@@ -224,6 +224,87 @@ void main() {
   );
 
   group(
+    'Given L233\'s Claude probe transcript, a line, a command, then the reply (test/contract/kits/README.md),',
+    () {
+      group('when its lines are read,', () {
+        late List<ChatItem> items;
+
+        setUpAll(() {
+          items = itemsOf(entriesOf(adapter, 'claude/progress_notes.jsonl'));
+        });
+
+        test(
+          'then the line before its call is a progress note, in the run before the call.',
+          () {
+            expect(
+              [
+                for (final item in items)
+                  if (item.kind != ChatItemKind.userText) item.kind,
+              ],
+              [
+                ChatItemKind.progressNote,
+                ChatItemKind.toolCall,
+                ChatItemKind.toolResult,
+                ChatItemKind.assistantText,
+              ],
+            );
+          },
+        );
+
+        test('then the note says what it will do.', () {
+          expect(
+            [
+              for (final item in items)
+                if (item.kind == ChatItemKind.progressNote) item.text,
+            ],
+            ['I will count the lines of words.txt.'],
+          );
+        });
+
+        test('then its reply, which ends the turn, is its one reply.', () {
+          expect(
+            [
+              for (final item in items)
+                if (item.kind == ChatItemKind.assistantText) item.text,
+            ],
+            ['words.txt has 3 lines.'],
+          );
+        });
+      });
+
+      test(
+        'when its note\'s line is read with no stop written, '
+        'then it is a reply, as drawn.',
+        () {
+          final note =
+              fixtureLines(
+                'claude/progress_notes.jsonl',
+              ).singleWhere(
+                (line) =>
+                    line.contains('"stop_reason":"tool_use"') &&
+                    line.contains('"type":"text"'),
+              );
+          final json = jsonDecode(note) as Map<String, Object?>;
+          (json['message']! as Map<String, Object?>).remove('stop_reason');
+
+          final entry = adapter.parse(jsonEncode(json));
+
+          expect(
+            switch (entry) {
+              ItemEntry(:final item) => (item.kind, item.text),
+              _ => entry,
+            },
+            (
+              ChatItemKind.assistantText,
+              'I will count the lines of words.txt.',
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  group(
     'Given the Claude probe transcript with a message read mid-turn,',
     () {
       group('when its lines are read,', () {

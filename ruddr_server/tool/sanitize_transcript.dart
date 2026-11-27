@@ -41,6 +41,7 @@ const claudeDrawn = {
   'content',
   'message.id',
   'message.model',
+  'message.stop_reason',
   'message.usage.input_tokens',
   'message.usage.cache_creation_input_tokens',
   'message.usage.cache_read_input_tokens',

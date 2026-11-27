@@ -248,6 +248,19 @@ final class ClaudeAdapter implements TranscriptAdapter {
     return switch (type) {
       'text' => switch ('${block['text'] ?? ''}') {
         final text when isQuietEnd(text) => const Skipped(),
+        // Its words in a message its API stopped for a call, a progress
+        // note: a line of the run, never its reply, as Codex's commentary
+        // (L233; other-agents.md, part 3). Every entry of a message carries
+        // its stop (L233's probe). Words that end the turn, or whose stop
+        // isn't written, are its reply.
+        final text when message['stop_reason'] == 'tool_use' => ItemEntry(
+          chatItem(
+            id: id,
+            kind: ChatItemKind.progressNote,
+            at: at,
+            text: text,
+          ),
+        ),
         final text => ItemEntry(item(ChatItemKind.assistantText, text: text)),
       },
       'thinking' => ItemEntry(
