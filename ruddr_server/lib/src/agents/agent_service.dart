@@ -2426,32 +2426,80 @@ final class AgentService {
     DateTime? answeredAt,
   }) => _keepRead(chatId, readTo: readTo, answeredAt: answeredAt);
 
-  /// When chat [chat] last had something for you (S89;
-  /// ChatListRow.newsAt): its newsAt, else, for a chat from before it,
-  /// when its agent last answered you, else when it was made.
-  static DateTime newsOf(Chat chat) =>
-      (chat.newsAt ?? chat.answeredAt ?? chat.createdAt).toUtc();
+  /// When chat [chat] last had something for you (S89, S211;
+  /// ChatListRow.newsAt): the later of its own newsAt, your message's or
+  /// its start's, and [forYouAt], its newest event for you as its record
+  /// keeps it ([forYouAtOf]), which nothing writes a second time. A chat
+  /// from before newsAt reads when its agent last answered you, else when
+  /// it was made, for its own.
+  static DateTime newsOf(Chat chat, {DateTime? forYouAt}) {
+    final own = (chat.newsAt ?? chat.answeredAt ?? chat.createdAt).toUtc();
+    return forYouAt != null && forYouAt.isAfter(own) ? forYouAt.toUtc() : own;
+  }
 
-  /// Tells that chat [chatId] has something for you at [at], now when
-  /// none is given (S89; ChatListRow.newsAt): the one way its newsAt
-  /// moves, called where news comes. Its agent answered you (ChatList);
-  /// a decision or a check of it opened, its agent replied in its thread,
-  /// or patched it while it waits on you (DecisionService); a page of it
-  /// was opened, published or brought back, or its agent replied to your
-  /// note on one (PageService); an Allow? or a stop that needs you came
-  /// (ChatList); you sent it a message, typed, queued or held, as the
-  /// server took it (_tookYours; L101). The chat's made with it (_launch).
+  /// [newsOf] chat [chatId], with its record's event; null for a chat that
+  /// isn't this server's.
+  DateTime? newsAtOf(int chatId) => switch (_chats[chatId]) {
+    final chat? => newsOf(chat, forYouAt: forYouAtOf(chatId)),
+    null => null,
+  };
+
+  /// Writes that an event for you came to chat [chatId] at [at], of
+  /// [kind] (S211; shell.md, One event for you): the one way one is
+  /// written. Its agent's record keeps it, the newest alone, its time
+  /// written once, which its row's newsAt reads ([newsOf]) and its dot
+  /// reads ([ChatListRow.forYouAt]), so neither is written apart. What calls
+  /// you writes it as its call is kept, shown or not (CallService): your
+  /// turn's end with its answer, an Allow? or a question, a stop that
+  /// needs you, a decision or a check that came to wait on you, a reply
+  /// on one. What calls nothing writes it where it comes: a decision
+  /// patched while it waits on you, or its agent's reply in its thread
+  /// (DecisionService); a page opened, published or brought back, or its
+  /// agent's reply to your note on one (PageService); its agent's reply
+  /// in a thread (ThreadService).
+  ///
+  /// One no newer than the event the record holds writes nothing, as one
+  /// told twice, by its site and its call, or read again at a start. A
+  /// chat that isn't this server's, or has no record, is passed over.
+  /// Completes once it's stored, or kept in memory as a report whose store
+  /// failed is, or written nothing.
+  Future<void> forYou(int chatId, m.ForYouKind kind, DateTime at) async {
+    final record = _moves.recordOf(chatId);
+    final when = at.toUtc();
+    if (_chats[chatId] == null || record == null) return;
+    if (record.forYou case final kept? when !when.isAfter(kept.at)) return;
+    try {
+      await _moves.ask(chatId, m.ForYouCame(kind, when));
+    } on Object catch (error) {
+      _log('chat $chatId\'s event for you wasn\'t kept: $error');
+    }
+  }
+
+  /// When chat [chatId]'s newest event for you came ([forYou]), as its
+  /// record keeps it; null for none, or no record.
+  DateTime? forYouAtOf(int chatId) => _moves.recordOf(chatId)?.forYou?.at;
+
+  /// Whether chat [chatId]'s agent is at work, its own turn as its record
+  /// knows it ([m.AgentRecord.atWork]; S211); false with no record.
+  bool atWorkOf(int chatId) => _moves.recordOf(chatId)?.atWork ?? false;
+
+  /// Moves chat [chatId]'s own newsAt to [at], now when none is given
+  /// (S89; ChatListRow.newsAt), with no event for you: you sent it a
+  /// message, typed, queued or held, as the server took it (_tookYours;
+  /// L101), so its row moves once, with no dot and no call. The chat's
+  /// made with it (_launch), which is only where it begins in the order.
+  /// Its events for you are its record's, which [newsOf] reads with it.
   ///
   /// It moves only forward, from [newsOf]: news older than the chat's
-  /// last tells nothing. The chat row takes it at once, and every device's
+  /// last, its event's included, tells nothing. The chat row takes it at once, and every device's
   /// rail is told; its column is written after, with the chat's answers
   /// (answersRead), one write at a time. A chat that isn't this server's
   /// is passed over.
-  void news(int chatId, [DateTime? at]) {
+  void _news(int chatId, [DateTime? at]) {
     final chat = _chats[chatId];
     if (chat == null) return;
     final when = (at ?? _now()).toUtc();
-    if (!when.isAfter(newsOf(chat))) return;
+    if (!when.isAfter(newsOf(chat, forYouAt: forYouAtOf(chatId)))) return;
     _announce(_chats[chatId] = chat.copyWith(newsAt: when));
     unawaited(
       _keepRead(chatId, news: true).catchError((Object error) {
@@ -2461,7 +2509,7 @@ final class AgentService {
   }
 
   /// Writes on chat [chatId]'s row what came of its answers, as
-  /// [answersRead] says, and its newsAt, as [news] moved it, when [news].
+  /// [answersRead] says, and its newsAt, as [_news] moved it, when [news].
   Future<void> _keepRead(
     int chatId, {
     DateTime? readTo,
@@ -2768,7 +2816,7 @@ final class AgentService {
   /// thread's box [keepsDraft], the chat's box's (S94).
   void _tookYours(int chatId, {bool keepsDraft = false}) {
     if (!keepsDraft) _clearDraftFor(chatId);
-    news(chatId);
+    _news(chatId);
     if (!_yoursIn.isClosed) _yoursIn.add(chatId);
   }
 

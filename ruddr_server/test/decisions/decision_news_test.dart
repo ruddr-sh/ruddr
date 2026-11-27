@@ -1,6 +1,7 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
@@ -17,10 +18,13 @@ const window =
 /// A check that asks leave to merge.
 const merge = '# Can I merge the picker branch into main?';
 
-/// A chat's decisions are news for its row (S89; ChatListRow.newsAt): one
-/// that opens, a check included, one its agent's reply puts back to you,
-/// and one patched while it waits on you. Your answer and your note leave
-/// it, and nothing takes it back.
+/// A chat's decisions are events for you on its row (S89, S211;
+/// ChatListRow.newsAt and forYouAt): one its agent's reply puts back to
+/// you, and one patched while it waits on you, each moving its news with
+/// it. Its open is none, a check's included: a decision comes to wait on
+/// you, and calls, only as its agent's turn ends (S211's Q1; the calls'
+/// tests). Your answer and your note leave both, and nothing takes them
+/// back.
 void main() {
   withServerpod(
     'A chat\'s decisions as its news',
@@ -47,7 +51,7 @@ void main() {
 
         test(
           'when its agent opens shell/p1 "Where does the live app\'s window go?", waiting, at 09:05, '
-          'then its row says it last had something for you at 09:05.',
+          'then its row still says it last had something for you at 09:00, with no event for you: its open waits on its agent\'s turn.',
           () async {
             clock = DateTime.utc(2026, 11, 12, 9, 5);
             await world.decisions.open(
@@ -58,16 +62,17 @@ void main() {
               markdown: window,
             );
 
+            final row = rowOf(world, coordinator);
             expect(
-              rowOf(world, coordinator).newsAt,
-              DateTime.utc(2026, 11, 12, 9, 5),
+              (row.newsAt, row.forYouAt),
+              (DateTime.utc(2026, 11, 12, 9), null),
             );
           },
         );
 
         test(
           'when its agent opens the check merge/c1 "Can I merge the picker branch into main?" at 09:05, '
-          'then its row says it last had something for you at 09:05.',
+          'then its row still says it last had something for you at 09:00, with no event for you: its open waits on its agent\'s turn.',
           () async {
             clock = DateTime.utc(2026, 11, 12, 9, 5);
             await world.decisions.open(
@@ -79,9 +84,10 @@ void main() {
               checkAnswer: 'Approve',
             );
 
+            final row = rowOf(world, coordinator);
             expect(
-              rowOf(world, coordinator).newsAt,
-              DateTime.utc(2026, 11, 12, 9, 5),
+              (row.newsAt, row.forYouAt),
+              (DateTime.utc(2026, 11, 12, 9), null),
             );
           },
         );
@@ -89,7 +95,7 @@ void main() {
 
       group(
         'Given a coordinator\'s chat made at 09:00, '
-        'and its decision shell/p1 "Where does the live app\'s window go?", waiting, opened at 09:05,',
+        'and its decision shell/p1 "Where does the live app\'s window go?", waiting, opened at 09:05 in its agent\'s turn,',
         () {
           var clock = DateTime.utc(2026, 11, 12, 9);
           late DecisionWorld world;
@@ -118,7 +124,7 @@ void main() {
 
           test(
             'when you answer A at 09:10, '
-            'then its row still says it last had something for you at 09:05.',
+            'then its row still says it last had something for you at 09:00, with no event for you.',
             () async {
               clock = DateTime.utc(2026, 11, 12, 9, 10);
               await world.decisions.answer(
@@ -127,16 +133,17 @@ void main() {
                 options: ['A'],
               );
 
+              final row = rowOf(world, coordinator);
               expect(
-                rowOf(world, coordinator).newsAt,
-                DateTime.utc(2026, 11, 12, 9, 5),
+                (row.newsAt, row.forYouAt),
+                (DateTime.utc(2026, 11, 12, 9), null),
               );
             },
           );
 
           test(
             'when you write the note "Does Pop out remember its size?" on A at 09:10, '
-            'then its row still says it last had something for you at 09:05.',
+            'then its row still says it last had something for you at 09:00, with no event for you.',
             () async {
               clock = DateTime.utc(2026, 11, 12, 9, 10);
               await world.decisions.note(
@@ -146,16 +153,17 @@ void main() {
                 text: 'Does Pop out remember its size?',
               );
 
+              final row = rowOf(world, coordinator);
               expect(
-                rowOf(world, coordinator).newsAt,
-                DateTime.utc(2026, 11, 12, 9, 5),
+                (row.newsAt, row.forYouAt),
+                (DateTime.utc(2026, 11, 12, 9), null),
               );
             },
           );
 
           test(
             'when you answer A at 09:10, and its agent replies at 09:20, '
-            'then its row says it last had something for you at 09:20.',
+            'then its row says it last had something for you at 09:20, its event for you then.',
             () async {
               clock = DateTime.utc(2026, 11, 12, 9, 10);
               final answer = await world.decisions.answer(
@@ -170,17 +178,22 @@ void main() {
                 answer.id!,
                 'Docked it is. Should Pop out keep its size?',
               );
+              await until(() => rowOf(world, coordinator).forYouAt != null);
 
+              final row = rowOf(world, coordinator);
               expect(
-                rowOf(world, coordinator).newsAt,
-                DateTime.utc(2026, 11, 12, 9, 20),
+                (row.newsAt, row.forYouAt),
+                (
+                  DateTime.utc(2026, 11, 12, 9, 20),
+                  DateTime.utc(2026, 11, 12, 9, 20),
+                ),
               );
             },
           );
 
           test(
             'when its agent patches block A at 09:10, '
-            'then its row says it last had something for you at 09:10.',
+            'then its row says it last had something for you at 09:10, its event for you then.',
             () async {
               clock = DateTime.utc(2026, 11, 12, 9, 10);
               await world.decisions.patch(
@@ -190,17 +203,22 @@ void main() {
                 '## A. Docked, with Expand {rec}\n'
                     'In the side panel, scaled to fit.\n',
               );
+              await until(() => rowOf(world, coordinator).forYouAt != null);
 
+              final row = rowOf(world, coordinator);
               expect(
-                rowOf(world, coordinator).newsAt,
-                DateTime.utc(2026, 11, 12, 9, 10),
+                (row.newsAt, row.forYouAt),
+                (
+                  DateTime.utc(2026, 11, 12, 9, 10),
+                  DateTime.utc(2026, 11, 12, 9, 10),
+                ),
               );
             },
           );
 
           test(
             'when you answer A at 09:10, and its agent patches block A at 09:20, '
-            'then its row still says it last had something for you at 09:05.',
+            'then its row still says it last had something for you at 09:00, with no event for you: it waits on its agent.',
             () async {
               clock = DateTime.utc(2026, 11, 12, 9, 10);
               await world.decisions.answer(
@@ -217,9 +235,10 @@ void main() {
                     'In the side panel, scaled to fit.\n',
               );
 
+              final row = rowOf(world, coordinator);
               expect(
-                rowOf(world, coordinator).newsAt,
-                DateTime.utc(2026, 11, 12, 9, 5),
+                (row.newsAt, row.forYouAt),
+                (DateTime.utc(2026, 11, 12, 9), null),
               );
             },
           );

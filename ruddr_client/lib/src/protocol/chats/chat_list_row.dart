@@ -78,6 +78,8 @@ abstract class ChatListRow
     this.agentVersion,
     this.newVersion,
     this.moveFailure,
+    this.forYouAt,
+    this.atWork,
   });
 
   factory ChatListRow({
@@ -131,6 +133,8 @@ abstract class ChatListRow
     String? agentVersion,
     String? newVersion,
     String? moveFailure,
+    DateTime? forYouAt,
+    bool? atWork,
   }) = _ChatListRowImpl;
 
   factory ChatListRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -290,6 +294,12 @@ abstract class ChatListRow
       agentVersion: jsonSerialization['agentVersion'] as String?,
       newVersion: jsonSerialization['newVersion'] as String?,
       moveFailure: jsonSerialization['moveFailure'] as String?,
+      forYouAt: jsonSerialization['forYouAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['forYouAt']),
+      atWork: jsonSerialization['atWork'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['atWork']),
     );
   }
 
@@ -430,16 +440,15 @@ abstract class ChatListRow
   /// it as it was. Null for none.
   DateTime? answeredAt;
 
-  /// When it last had something for you (S89; Chat.newsAt), in UTC, never
-  /// going back: its agent answered you; a decision or a check of it
-  /// opened, came to wait on you again or was patched while it waits on
-  /// you; an Allow? or a stop of its agent came; a page of it was opened,
-  /// published or brought back, or its agent replied in a page's or a
-  /// decision's thread; it was made or brought in. A line, a call, a
-  /// status, a headline, a turn you didn't start, your own message,
-  /// answer or note, a pause, a resume or a compaction never moves it.
-  /// A chat from before it reads answeredAt, else createdAt. A member's
-  /// row has its own. Null from a server before it.
+  /// When it last had something for you (S89, S211; Chat.newsAt), in
+  /// UTC, never going back: the time the list orders by. Each event for
+  /// you moves it ([forYouAt]); so does your message, typed, queued or
+  /// held, once, with no event (L101); it was made or brought in, where
+  /// it begins in the order. A line, a status, a headline, a progress
+  /// note, a turn you didn't start, your answer or note, a pause, a
+  /// resume or a compaction, at rest or in a run, never moves it. A chat
+  /// from before it reads answeredAt, else createdAt. A member's row has
+  /// its own. Null from a server before it.
   DateTime? newsAt;
 
   /// The role its agent started in, as `coordinator` (S85; picker.md, its
@@ -513,6 +522,29 @@ abstract class ChatListRow
   /// otherwise.
   String? moveFailure;
 
+  /// When its newest event for you came (S211; shell.md, One event for
+  /// you), in UTC, as its agent's record keeps it, written once: your
+  /// turn ended with its answer, none of its members at work; an Allow?
+  /// or a question; a stop that needs you; a decision or a check came to
+  /// wait on you, or its agent patched it; a reply to you in a thread or
+  /// a note; a page opened, published or brought back. What calls you
+  /// writes it as its call is kept, shown or not, so newsAt moves with
+  /// it; the app's dot is it after seenAt. Null for none since the chat
+  /// was made, as a chat's start is no event, and from a server before
+  /// it.
+  DateTime? forYouAt;
+
+  /// Whether its agent is at work (S211; chat-list/p2 A), live and after
+  /// a restart alike: Starting and Moving from their stands; Running or
+  /// Compacting while its turn is open in its current session's
+  /// transcript, from a line that starts one (a message that went in,
+  /// yours, a mail, the server's watch line or note, or a background
+  /// job's notice) to its own end, interrupt or failure. Shells, running
+  /// or not, never decide it (runningCommand names them); a compaction at
+  /// rest, a block on you, an interruption, a stop and a pause aren't.
+  /// Null from a server before it.
+  bool? atWork;
+
   /// Returns a shallow copy of this [ChatListRow]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -569,6 +601,8 @@ abstract class ChatListRow
     String? agentVersion,
     String? newVersion,
     String? moveFailure,
+    DateTime? forYouAt = const _isc.$UndefinedDateTime(),
+    bool? atWork,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -627,6 +661,8 @@ abstract class ChatListRow
       if (agentVersion != null) 'agentVersion': agentVersion,
       if (newVersion != null) 'newVersion': newVersion,
       if (moveFailure != null) 'moveFailure': moveFailure,
+      if (forYouAt != null) 'forYouAt': forYouAt?.toJson(),
+      if (atWork != null) 'atWork': atWork,
     };
   }
 
@@ -688,6 +724,8 @@ abstract class ChatListRow
       if (agentVersion != null) 'agentVersion': agentVersion,
       if (newVersion != null) 'newVersion': newVersion,
       if (moveFailure != null) 'moveFailure': moveFailure,
+      if (forYouAt != null) 'forYouAt': forYouAt?.toJson(),
+      if (atWork != null) 'atWork': atWork,
     };
   }
 
@@ -776,6 +814,8 @@ class _ChatListRowImpl extends ChatListRow {
     String? agentVersion,
     String? newVersion,
     String? moveFailure,
+    DateTime? forYouAt,
+    bool? atWork,
   }) : super._(
          chatId: chatId,
          name: name,
@@ -827,6 +867,8 @@ class _ChatListRowImpl extends ChatListRow {
          agentVersion: agentVersion,
          newVersion: newVersion,
          moveFailure: moveFailure,
+         forYouAt: forYouAt,
+         atWork: atWork,
        );
 
   /// Returns a shallow copy of this [ChatListRow]
@@ -886,6 +928,8 @@ class _ChatListRowImpl extends ChatListRow {
     Object? agentVersion = _Undefined,
     Object? newVersion = _Undefined,
     Object? moveFailure = _Undefined,
+    DateTime? forYouAt = const _isc.$UndefinedDateTime(),
+    Object? atWork = _Undefined,
   }) {
     return ChatListRow(
       chatId: chatId ?? this.chatId,
@@ -980,6 +1024,8 @@ class _ChatListRowImpl extends ChatListRow {
       agentVersion: agentVersion is String? ? agentVersion : this.agentVersion,
       newVersion: newVersion is String? ? newVersion : this.newVersion,
       moveFailure: moveFailure is String? ? moveFailure : this.moveFailure,
+      forYouAt: forYouAt is _isc.UndefinedSentinel ? this.forYouAt : forYouAt,
+      atWork: atWork is bool? ? atWork : this.atWork,
     );
   }
 }

@@ -271,6 +271,22 @@ final class Pulled extends TerminalMove {
   String get name => 'pulled';
 }
 
+/// Its transcript read a line that starts its turn at [at] (S211;
+/// AgentRecord.atWork, rule 1): a message that went in, or a background
+/// job's notice. Its newest is kept, which at work reads against its
+/// newest end ([TerminalRec.endedAt]).
+final class TurnBegan extends TerminalMove {
+  const TurnBegan(super.terminal, {required this.at});
+
+  final DateTime at;
+
+  @override
+  Cause get cause => const Cause(Asker.agent, 'turn began');
+
+  @override
+  String get name => 'turnBegan';
+}
+
 /// Whether Claude's own queue holds something, as its transcript tells.
 final class Queued extends TerminalMove {
   const Queued(super.terminal, {required this.queued});
@@ -832,6 +848,46 @@ final class HeldGone extends AgentMove {
 
   @override
   String get name => 'heldGone';
+}
+
+/// What an event for you is (S211; shell.md, One event for you): what
+/// calls you, by the calls' kinds, and what dots and moves its row alone.
+enum ForYouKind {
+  /// Your turn ended, with its answer, none of its chat's members at work.
+  answer,
+
+  /// An Allow? or a question.
+  allow,
+
+  /// A stop that needs you.
+  stop,
+
+  /// A decision or a check came to wait on you, or its agent patched it.
+  decision,
+
+  /// A reply to you in a thread or a note.
+  reply,
+
+  /// A page opened, published or brought back.
+  page,
+}
+
+/// An event for you came at [at] (S211; shell.md, One event for you): the
+/// record keeps the newest, its time written once, which its row's news
+/// and its dot read, and the call that made it, if any, came with. One no
+/// newer than the record's is stale. A report: what happened, which a
+/// failed write can't take back.
+final class ForYouCame extends AgentMove {
+  const ForYouCame(this.kind, this.at);
+
+  final ForYouKind kind;
+  final DateTime at;
+
+  @override
+  Cause get cause => Cause(Asker.server, 'for you: ${kind.name}');
+
+  @override
+  String get name => 'forYou';
 }
 
 /// Its team moved (S168): a member's pause went on, which its

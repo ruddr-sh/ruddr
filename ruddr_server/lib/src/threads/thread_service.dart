@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../agents/agent_machine.dart' show ForYouKind;
 import '../agents/agent_service.dart';
 import '../chats/chat_list.dart';
 import '../decisions/code_lines.dart' show linesShown;
@@ -771,10 +772,13 @@ final class ThreadService implements ThreadIndex {
     }
   }
 
-  /// [row]'s agent wrote in it at [at]: news for its chat, in a thread you
-  /// wrote in or one it started (p4 B), and its row's thread with news.
+  /// [row]'s agent wrote in it at [at]: an event for you, in a thread you
+  /// wrote in or one it started (p4 B; S211), and its row's thread with
+  /// news.
   void _agentWrote(ChatThread row, DateTime at) {
-    if (row.yoursIn || row.byAgent) agents.news(row.chatId, at);
+    if (row.yoursIn || row.byAgent) {
+      unawaited(agents.forYou(row.chatId, ForYouKind.reply, at));
+    }
     _tellNews(row.chatId);
   }
 

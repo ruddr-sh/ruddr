@@ -370,8 +370,8 @@ final class PageService {
     _lastYours[inserted.id!] = _lastYoursIn(await _threadOf(inserted));
     final row = await _told(inserted);
     _tellChat(row, _cardOf(row));
-    // A page opened on a chat is news for it (S89).
-    _decisions.agents?.news(row.chatId, now);
+    // A page opened on a chat is an event for you (S89, S211).
+    unawaited(_decisions.agents?.forYou(row.chatId, ForYouKind.page, now));
     return '$topic · page · v${version.version}${_missingOf(version.missing)}';
   }
 
@@ -408,7 +408,7 @@ final class PageService {
     _lastYours[inserted.id!] = _lastYoursIn(await _threadOf(inserted));
     final row = await _told(inserted);
     _tellChat(row, _cardOf(row));
-    _decisions.agents?.news(row.chatId, now);
+    unawaited(_decisions.agents?.forYou(row.chatId, ForYouKind.page, now));
     return row;
   }
 
@@ -463,8 +463,10 @@ final class PageService {
       'heldSince': row.heldSince.toUtc().toIso8601String(),
     });
     _decisions._noteCame(chatId);
-    // Opened on that chat, it's news for it (S89).
-    _decisions.agents?.news(chatId, moved.heldSince);
+    // Opened on that chat, it's an event for you there (S89, S211).
+    unawaited(
+      _decisions.agents?.forYou(chatId, ForYouKind.page, moved.heldSince),
+    );
     return moved;
   }
 
@@ -476,8 +478,8 @@ final class PageService {
   Future<void> _bringBack(Page row) async {
     final back = await _addToThread(row, {'kind': 'back'});
     await _update(row.copyWith(droppedAt: null), (t) => [t.droppedAt]);
-    // Back on its chat, it's news for it (S89).
-    _decisions.agents?.news(row.chatId, back.at);
+    // Back on its chat, it's an event for you (S89, S211).
+    unawaited(_decisions.agents?.forYou(row.chatId, ForYouKind.page, back.at));
     // A review's head is followed again (S115).
     if (row.kind == PageKind.review) _decisions.reviews._follow(row.id!);
   }
@@ -616,8 +618,10 @@ final class PageService {
         row.copyWith(latestVersion: version.version),
         (t) => [t.latestVersion],
       );
-      // A new version is news for its chat (S89).
-      _decisions.agents?.news(published.chatId, entry.at);
+      // A new version is an event for you (S89, S211).
+      unawaited(
+        _decisions.agents?.forYou(published.chatId, ForYouKind.page, entry.at),
+      );
       _tell(
         published,
         PageViewEvent(
@@ -754,8 +758,10 @@ final class PageService {
       if (!row.replyUnseen) {
         await _update(row.copyWith(replyUnseen: true), (t) => [t.replyUnseen]);
       }
-      // Its agent's reply to your note is news for its chat (S89).
-      _decisions.agents?.news(row.chatId, added.at);
+      // Its agent's reply to your note is an event for you (S89, S211).
+      unawaited(
+        _decisions.agents?.forYou(row.chatId, ForYouKind.reply, added.at),
+      );
       return '$topic/${added.id}';
     });
   }

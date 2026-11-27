@@ -71,6 +71,31 @@ bool isInterrupt(ChatItem item) =>
     item.kind == ChatItemKind.notice &&
     (item.text?.startsWith(interruptLine) ?? false);
 
+/// When [entry]'s line starts its agent's turn, as at work reads it (S211;
+/// AgentRecord.atWork, rule 1): a message that went in, yours, a mail, or
+/// the server's watch line or note ([ItemEntry.typedIn],
+/// [Skipped.typedAt]), or a background job's completion notice
+/// ([ItemEntry.startsTurn]). Null for every other line: Claude's local
+/// commands, a compaction's summary, a message Claude takes into the turn
+/// under way, and what the agent does in it.
+DateTime? turnStartOf(TranscriptEntry entry) => switch (entry) {
+  Skipped(:final typedAt?) => typedAt,
+  ItemEntry(:final item, failure: null, :final startsTurn, :final typedIn)
+      when (startsTurn || typedIn) && !isInterrupt(item) =>
+    item.at,
+  _ => null,
+};
+
+/// Whether [entry]'s line ends its agent's turn, as at work reads it
+/// (S211; AgentRecord.atWork, rule 1): the turn's end line, an interrupt,
+/// Claude's or Codex's, or a failure's line.
+bool endsTurn(TranscriptEntry entry) => switch (entry) {
+  TurnFinished() || TurnAborted() => true,
+  ItemEntry(failure: _?) => true,
+  ItemEntry(:final item) => isInterrupt(item),
+  _ => false,
+};
+
 /// Decodes [line] as a JSON object, or null.
 Map<String, Object?>? jsonObject(String line) {
   try {
@@ -341,18 +366,19 @@ TranscriptEntry messageEntry({
 }) {
   if (!joins) {
     return isTypedNote(text)
-        ? const Skipped()
-        : ItemEntry(messageItem(id: id, at: at, text: text));
+        ? Skipped(typedAt: at)
+        : ItemEntry(messageItem(id: id, at: at, text: text), typedIn: true);
   }
   if (joinedNote(text) case (:final words, :final note)) {
     return ItemEntry(
       chatItem(id: id, kind: ChatItemKind.userText, at: at, text: words),
       after: [?joinedItem(id: id, at: at, note: note)],
+      typedIn: true,
     );
   }
   return isTypedNote(text)
-      ? const Skipped()
-      : ItemEntry(messageItem(id: id, at: at, text: text));
+      ? Skipped(typedAt: at)
+      : ItemEntry(messageItem(id: id, at: at, text: text), typedIn: true);
 }
 
 /// Your words and what hc or the server typed into Claude's box while it

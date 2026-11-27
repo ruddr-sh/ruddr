@@ -86,6 +86,7 @@ void main() {
         late List<Call> calls;
         late String watched;
         late List<(String, String?)> approvals;
+        late DateTime? forYou;
 
         setUpAll(() async {
           id = await world.ask(member.agent, 'git push origin main');
@@ -96,11 +97,19 @@ void main() {
                 in world.chats.list.rowOf(member.chatId)!.pendingApprovals)
               (approval.id, approval.forward),
           ];
+          forYou = world.chats.list.rowOf(member.chatId)!.forYouAt;
         });
 
         test('then no call is made for it.', () {
           expect(calls, isEmpty);
         });
+
+        test(
+          'then the member\'s row has no event for you: its Allow? is its coordinator\'s (S211).',
+          () {
+            expect(forYou, isNull);
+          },
+        );
 
         test(
           'then the coordinator is typed its line, with the commands that answer it.',
@@ -184,6 +193,8 @@ void main() {
             late String line;
             late List<Call> calls;
             late List<(String, String?)> approvals;
+            late ChatListRow row;
+            late DateTime? forwarded;
 
             setUpAll(() async {
               line = await answers.forward(
@@ -198,6 +209,11 @@ void main() {
                     in world.chats.list.rowOf(member.chatId)!.pendingApprovals)
                   (approval.id, approval.forward),
               ];
+              row = world.chats.list.rowOf(member.chatId)!;
+              forwarded = world.chats.asks
+                  .of(CallType.approval, id)
+                  ?.forwardedAt
+                  ?.toUtc();
             });
 
             test('then it prints that it forwarded it.', () {
@@ -207,6 +223,13 @@ void main() {
             test('then one approval call is made, naming the Allow?.', () {
               expect([for (final call in calls) call.approvalId], [id]);
             });
+
+            test(
+              'then the member\'s row\'s news and its event for you are both when it was forwarded: it came to you then (S211).',
+              () {
+                expect((row.newsAt, row.forYouAt), (forwarded, forwarded));
+              },
+            );
 
             test(
               'then the member\'s row shows the Allow? with the coordinator\'s note.',

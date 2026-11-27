@@ -149,7 +149,8 @@ final class CodexAdapter implements TranscriptAdapter {
   /// itself, as from a path pasted alone (S72, probe 17), are its
   /// `local_image` parts, each with its path, and a placeholder,
   /// `[Image #1]`, among its words: each image is drawn `[image]` after the
-  /// words until the server finds it, its placeholder gone.
+  /// words until the server finds it, its placeholder gone. Either went in,
+  /// and starts its turn as a message does (S211; [ItemEntry.typedIn]).
   static TranscriptEntry _userMessage(String id, Object? content, DateTime at) {
     final paths = [
       if (content is List)
@@ -168,6 +169,7 @@ final class CodexAdapter implements TranscriptAdapter {
         text: withImageMarks(words, paths.length),
       ),
       images: MessageImages(words: words, paths: paths),
+      typedIn: true,
     );
   }
 

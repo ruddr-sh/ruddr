@@ -115,6 +115,33 @@ void main() {
           );
 
           test(
+            'when hc says it works beside its shell, "1 shell still running", '
+            'then its row reads at rest, the command and its time still on it: a command left running is no work (S211).',
+            () async {
+              world.terminals.status(
+                agent.id,
+                'working',
+                msg: '1 shell still running',
+              );
+              await until(
+                () =>
+                    world.agents.recordOf(agent.chatId)?.liveTerminal?.shells ??
+                    false,
+              );
+
+              final row = rowOf(world, agent.chatId);
+              expect(
+                (row.atWork, row.runningCommand, row.runningSince),
+                (
+                  false,
+                  'Run a 20-second background sleep probe',
+                  DateTime.parse('2026-11-10T20:59:38.954Z'),
+                ),
+              );
+            },
+          );
+
+          test(
             'when the agent takes the task\'s notice at rest (lines 57 to 59), '
             'then nothing shows running.',
             () async {

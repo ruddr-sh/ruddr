@@ -129,6 +129,16 @@ final class TailTurnStarted extends TailEvent {
   final DateTime at;
 }
 
+/// A line that starts its agent's turn was read at [at] ([turnStartOf];
+/// S211, AgentRecord.atWork): each such line as the tail reads it, and,
+/// as it follows a transcript, the turn under way's newest when one is
+/// open there, as after a restart.
+final class TailTurnBegan extends TailEvent {
+  const TailTurnBegan({required this.at});
+
+  final DateTime at;
+}
+
 /// Codex's interrupt stopped its turn, with no turn's end of its own
 /// ([TurnAborted]): it ends there, as Claude's interrupt line ends its own
 /// (compaction.md, At rest).
@@ -508,14 +518,24 @@ final class ChatTail {
         final entry = adapter.parse(text);
         if (entry is TurnFinished) break;
         if (entry is Enqueued || entry is Dequeued) operations.add(entry);
-        if (entry is ItemEntry || entry is TurnAborted) {
+        if (entry is ItemEntry ||
+            entry is TurnAborted ||
+            turnStartOf(entry) != null) {
           answers.add((offset: line.offset, entry: entry));
         }
       }
     } finally {
       await raf.close();
     }
+    // The turn under way's newest start, when it's open (S211;
+    // AgentRecord.atWork, rule 4): its lines read as they came.
+    DateTime? begun;
     for (final (:offset, :entry) in answers.reversed) {
+      if (turnStartOf(entry) case final at?) {
+        begun = at;
+      } else if (endsTurn(entry)) {
+        begun = null;
+      }
       _turn.takeEntry(entry);
       // The thread whose run the turn under way is, if any (S94).
       switch (entry) {
@@ -526,6 +546,7 @@ final class ChatTail {
         default:
       }
     }
+    if (begun != null) _tell(TailTurnBegan(at: begun));
     if (_routing.run case (:final threadId, start: final from, :final at)) {
       _tell(
         TailThreadSpan(
@@ -688,11 +709,17 @@ final class ChatTail {
         );
         continue;
       }
-      switch (withWholeAt(
+      final entry = withWholeAt(
         placedAt(adapter.parse(text), _key, line.offset),
         _key,
         line.offset,
-      )) {
+      );
+      // A line that starts its turn, before what it draws (S211).
+      if (turnStartOf(entry) case final at?) {
+        flush();
+        _tell(TailTurnBegan(at: at));
+      }
+      switch (entry) {
         case ItemEntry(
           :final item,
           :final after,

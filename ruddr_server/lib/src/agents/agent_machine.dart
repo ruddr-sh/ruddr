@@ -232,11 +232,12 @@ abstract final class AgentMachine {
   /// or a wait's end, or the records squared with hc, rather than a
   /// command: what happened, which a failed write can't take back.
   static bool reports(AgentMove move) =>
-      _Reports.reports(move) || move is Recovered;
+      _Reports.reports(move) || move is Recovered || move is ForYouCame;
 
   /// Asks [move] of [record]: one step (A2).
   static Asked ask(AgentRecord record, AgentMove move, AgentWorld world) {
     if (record.deleted) return const Refused('deleted');
+    if (move case final ForYouCame came) return _forYou(record, came, world);
     final step = _Step(record, move, world);
     AgentRecord? reported;
     if (_Reports.reports(move)) {
@@ -251,6 +252,23 @@ abstract final class AgentMachine {
     }
     _Rules.run(step);
     return step.finish(reported);
+  }
+
+  /// [came] on [record] (S211): kept when it's newer than the event the
+  /// record holds, its time as it came; else stale, as an event's time is
+  /// written once and the newest stands. It moves nothing the rules read,
+  /// so they don't run.
+  static Asked _forYou(AgentRecord record, ForYouCame came, AgentWorld world) {
+    final at = came.at.toUtc();
+    if (record.forYou case final kept? when !at.isAfter(kept.at)) {
+      return const Refused(
+        'an event for you as new came before',
+        kind: Refusal.stale,
+      );
+    }
+    final step = _Step(record, came, world);
+    step.record = record.copyWith(forYou: ForYou(came.kind, at));
+    return step.finish(null);
   }
 
   /// The record a chat row's state columns made (S167; the migration, by

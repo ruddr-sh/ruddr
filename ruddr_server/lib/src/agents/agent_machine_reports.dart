@@ -223,6 +223,7 @@ abstract final class _Reports {
         (it, _) => it.copyWith(typedAt: at, handed: true, reportsAt: t.reports),
       ),
       Queued(:final queued) => _Own([t], (_) => [_Handle.queued(t, queued)]),
+      TurnBegan(:final at) => _Own([t], (_) => [_Handle.turnBegan(t, at)]),
       TurnEnded(:final at, :final read) => _turnsEnded(
         record,
         t,
@@ -963,6 +964,13 @@ abstract final class _Handle {
 
   static TerminalRec queued(TerminalRec t, bool queued) =>
       t.copyWith(queued: queued);
+
+  /// Its transcript read a line that starts a turn on [t] at [at] (S211):
+  /// its newest, kept.
+  static TerminalRec turnBegan(TerminalRec t, DateTime at) =>
+      t.begunAt != null && !at.isAfter(t.begunAt!)
+      ? t
+      : t.copyWith(begunAt: at);
 
   static List<TurnRec> turnsEnded(List<TurnRec> turns) => [
     for (final it in turns) it.copyWith(phase: TurnPhase.ended),

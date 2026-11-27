@@ -742,6 +742,7 @@ final class AgentRecord {
     this.pauses = const [],
     this.interruptions = const [],
     this.versionMoves = const [],
+    this.forYou,
   });
 
   /// When it entered its stand.
@@ -781,6 +782,11 @@ final class AgentRecord {
   final List<MoveRec> moves;
   final List<PauseRec> pauses;
   final List<InterruptionRec> interruptions;
+
+  /// The newest event for you (S211; shell.md, One event for you): what
+  /// its row's news and dot read, as the call that made it, if any, came
+  /// with. Null for none since it was made.
+  final ForYou? forYou;
 
   /// Its moves onto a newer Claude Code or Codex (S147).
   final List<VersionRec> versionMoves;
@@ -1230,6 +1236,42 @@ final class AgentRecord {
   /// Whether it's archived.
   bool get archived => archivedAt != null;
 
+  /// Whether it's at work (S211; chat-list/p2 A; the ruling on round 3),
+  /// one rule, live and on a restart alike:
+  ///
+  /// 1. Its turn is read from its transcript alone. A turn starts at a
+  ///    line that starts one: a message that goes in (yours, a mail, the
+  ///    server's watch line or note) or a background job's completion
+  ///    notice. It stays open until its own end is read: the turn's end
+  ///    line, an interrupt, or a failure's line (`turnStartOf` and
+  ///    `endsTurn`; [TerminalRec.begunAt] after [TerminalRec.endedAt]).
+  /// 2. Starting and Moving count as at work from their machine stands.
+  ///    For a live agent in Running or Compacting, at work requires an open
+  ///    turn in the current session's transcript. Blocked reads as waiting
+  ///    on you.
+  /// 3. Shells, running or not, never decide at work or rest. The row
+  ///    shows them, with their command and time, and that's all.
+  /// 4. A restart reads the transcript's last turn by rule 1: one that
+  ///    started after its newest end is open, whatever shells still run
+  ///    (the tail's read back, TailTurnBegan).
+  bool get atWork => switch (stand) {
+    Starting() || Moving() => true,
+    Running() || Compacting() => _turnOpen,
+    _ => false,
+  };
+
+  /// Whether its live terminal's turn is open, as its transcript reads it
+  /// ([atWork], rule 1), and not blocked on you.
+  bool get _turnOpen {
+    final live = liveTerminal;
+    if (live == null || live.status == AgentState.blocked || live.asks) {
+      return false;
+    }
+    final begun = live.begunAt;
+    final ended = live.endedAt;
+    return begun != null && (ended == null || begun.isAfter(ended));
+  }
+
   AgentRecord copyWith({
     DateTime? since,
     Cause? cause,
@@ -1250,6 +1292,7 @@ final class AgentRecord {
     List<PauseRec>? pauses,
     List<InterruptionRec>? interruptions,
     List<VersionRec>? versionMoves,
+    Object? forYou = _keep,
   }) => AgentRecord(
     since: since ?? this.since,
     cause: cause ?? this.cause,
@@ -1275,6 +1318,7 @@ final class AgentRecord {
     pauses: pauses ?? this.pauses,
     interruptions: interruptions ?? this.interruptions,
     versionMoves: versionMoves ?? this.versionMoves,
+    forYou: identical(forYou, _keep) ? this.forYou : forYou as ForYou?,
   );
 
   /// Every record it holds, of every kind.
@@ -1318,6 +1362,7 @@ final class AgentRecord {
       'interruptions': [for (final it in interruptions) it.toJson()],
     if (versionMoves.isNotEmpty)
       'versionMoves': [for (final it in versionMoves) it.toJson()],
+    'forYou': ?forYou?.toJson(),
   };
 
   /// The record [json] stored, as a restart restores it: its records and
@@ -1353,6 +1398,10 @@ final class AgentRecord {
       pauses: list('pauses', PauseRec.fromJson),
       interruptions: list('interruptions', InterruptionRec.fromJson),
       versionMoves: list('versionMoves', VersionRec.fromJson),
+      forYou: switch (json['forYou']) {
+        final Map<Object?, Object?> forYou => ForYou.fromJson(forYou.cast()),
+        _ => null,
+      },
     );
   }
 
@@ -1373,6 +1422,34 @@ final class AgentRecord {
 
   @override
   String toString() => jsonEncode(toFullJson());
+}
+
+/// An event for you (S211): its kind, and its time, written once.
+final class ForYou {
+  const ForYou(this.kind, this.at);
+
+  final ForYouKind kind;
+  final DateTime at;
+
+  Map<String, Object?> toJson() => {
+    'kind': kind.name,
+    'at': at.toUtc().toIso8601String(),
+  };
+
+  static ForYou fromJson(Map<String, Object?> json) => ForYou(
+    ForYouKind.values.byName(json['kind']! as String),
+    DateTime.parse(json['at']! as String),
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is ForYou && other.kind == kind && other.at.isAtSameMomentAs(at);
+
+  @override
+  int get hashCode => Object.hash(kind, at.microsecondsSinceEpoch);
+
+  @override
+  String toString() => jsonEncode(toJson());
 }
 
 DateTime? _time(Object? value) => switch (value) {

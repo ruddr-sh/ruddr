@@ -569,6 +569,7 @@ final class ChatStreams {
                 // turn nothing typed, its notice's line and the row's work; its
                 // agent's version, its record's (S147).
                 TailTurnStarted() ||
+                TailTurnBegan() ||
                 TailTurnFailed() ||
                 TailTurnInterrupted() ||
                 TailVersion() ||

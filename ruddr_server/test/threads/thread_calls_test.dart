@@ -216,6 +216,9 @@ void main() {
               thread = world.threadOf(chat, 1);
               inThread = await world.threadItems(thread.id!);
               inChat = await world.chatItems(chat);
+              await until(
+                () => world.chats.list.rowOf(chat.chatId)?.forYouAt != null,
+              );
               row = world.chats.list.rowOf(chat.chatId)!;
             });
 
@@ -236,9 +239,12 @@ void main() {
             });
 
             test(
-              'then the chat\'s row has news at 09:10, naming the thread.',
+              'then the chat\'s row has news at 09:10, its event for you then, naming the thread.',
               () {
-                expect((row.newsAt, row.newsThread?.id), (at(10), thread.id));
+                expect(
+                  (row.newsAt, row.forYouAt, row.newsThread?.id),
+                  (at(10), at(10), thread.id),
+                );
               },
             );
 
@@ -349,6 +355,9 @@ void main() {
                 'Fixed are listed.',
               );
               replied = world.threadOf(chat, 1);
+              await until(
+                () => world.chats.list.rowOf(chat.chatId)?.forYouAt != null,
+              );
               row = world.chats.list.rowOf(chat.chatId)!;
               inThread = await world.threadItems(thread.id!);
             });
@@ -374,9 +383,12 @@ void main() {
             );
 
             test(
-              'then the chat\'s row has news at 09:10, naming the thread.',
+              'then the chat\'s row has news at 09:10, its event for you then, naming the thread.',
               () {
-                expect((row.newsAt, row.newsThread?.id), (at(10), thread.id));
+                expect(
+                  (row.newsAt, row.forYouAt, row.newsThread?.id),
+                  (at(10), at(10), thread.id),
+                );
               },
             );
           });

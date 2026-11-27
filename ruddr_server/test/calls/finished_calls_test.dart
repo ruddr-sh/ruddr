@@ -4,7 +4,13 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'
-    show claudeEnqueue, claudePrompt, claudeReply, claudeTurnEnd;
+    show
+        claudeEnqueue,
+        claudePrompt,
+        claudeRemove,
+        claudeReply,
+        claudeTakenMidTurn,
+        claudeTurnEnd;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/call_world.dart';
@@ -96,8 +102,7 @@ void main() {
       );
 
       group(
-        'when the turn of another agent\'s message ends, '
-        'your "Also check the tests" put in while it worked, ',
+        'when the turn of another agent\'s message ends, your "Also check the tests" put in while it worked and taken into it, ',
         () {
           late List<Call> made;
 
@@ -112,6 +117,18 @@ void main() {
               claudeEnqueue(
                 'Also check the tests',
                 at.add(const Duration(seconds: 2)),
+              ),
+              // Claude takes it mid-turn, as it writes that (S56): the turn
+              // answers it (S211; a message still queued at the turn's
+              // end is the next turn's prompt).
+              claudeRemove(
+                'Also check the tests',
+                at.add(const Duration(milliseconds: 2500)),
+              ),
+              claudeTakenMidTurn(
+                't1',
+                'Also check the tests',
+                at.add(const Duration(milliseconds: 2500)),
               ),
               claudeReply(
                 'r1',
@@ -227,7 +244,7 @@ void main() {
     });
 
     group(
-      'Given a working coordinator with its transcript, and its implementer working,',
+      'Given a working coordinator with its transcript, and its implementer working on its coordinator\'s mail "Fix the lexer",',
       () {
         late CallWorld world;
         late Teammate coordinator;
@@ -246,7 +263,16 @@ void main() {
             coordinator,
             'implementer',
           );
-          await world.statusOf(implementer.agent, 'working');
+          final at = DateTime.now().toUtc();
+          await world.beginTurnOf(
+            implementer.agent,
+            claudePrompt(
+              'task',
+              '<hc from="${coordinator.agent.id} coordinator">Fix the lexer</hc>',
+              at,
+            ),
+            at: at,
+          );
         });
 
         group(

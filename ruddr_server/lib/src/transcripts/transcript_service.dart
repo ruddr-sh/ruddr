@@ -2933,19 +2933,16 @@ final class _WithSenderChats implements TranscriptAdapter {
 
   @override
   TranscriptEntry parse(String line) => switch (inner.parse(line)) {
-    ItemEntry(:final item, :final transient, :final context, :final peer?) =>
-      ItemEntry(
-        _withPeer(item, peer),
-        transient: transient,
-        context: context,
-        peer: peer,
-      ),
-    ItemEntry(:final item, :final transient, :final context)
-        when item.kind == ChatItemKind.fromAgent && item.fromTerminal != null =>
-      ItemEntry(
-        item.copyWith(fromChatId: senderChat(item.fromTerminal!, item.at)),
-        transient: transient,
-        context: context,
+    final ItemEntry entry when entry.peer != null => entry.drawing(
+      _withPeer(entry.item, entry.peer!),
+    ),
+    final ItemEntry entry
+        when entry.item.kind == ChatItemKind.fromAgent &&
+            entry.item.fromTerminal != null =>
+      entry.drawing(
+        entry.item.copyWith(
+          fromChatId: senderChat(entry.item.fromTerminal!, entry.item.at),
+        ),
       ),
     // Another agent's message joined to your words (L103).
     final ItemEntry entry

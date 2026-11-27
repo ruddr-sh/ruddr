@@ -144,7 +144,9 @@ final class CallWorld {
   }
 
   /// Reports [agent]'s status [state], with its [kind] and [msg], as hc
-  /// does, and waits for its row to say so.
+  /// does, and waits for its row to say so, and for its record to take it,
+  /// as the calls read whether it's at work (S211): each move asked of the
+  /// record before it is in by then.
   Future<void> statusOf(
     AgentView agent,
     String state, {
@@ -152,11 +154,14 @@ final class CallWorld {
     String? msg,
   }) async {
     chats.terminals.status(agent.id, state, kind: kind, msg: msg);
-    await until(
-      () =>
-          chats.list.rowOf(agent.chatId)?.status?.word == state &&
-          chats.list.rowOf(agent.chatId)?.status?.blockKind == kind,
-    );
+    await until(() {
+      final terminal = chats.agents
+          .recordOf(agent.chatId)
+          ?.terminalAt(agent.id);
+      return chats.list.rowOf(agent.chatId)?.status?.word == state &&
+          chats.list.rowOf(agent.chatId)?.status?.blockKind == kind &&
+          (terminal == null || terminal.status.name == state);
+    });
   }
 
   /// Puts an Allow? for [what] on [agent], as its PermissionRequest hook
@@ -230,6 +235,26 @@ final class CallWorld {
     await write(agent, transcript, [
       claudeTurnEnd('end-${end.microsecondsSinceEpoch}', end),
     ], end: end);
+  }
+
+  /// Begins [agent]'s turn at [at] on [line], the line that starts it, as
+  /// its transcript reads it (S211): hc says it works, and [line] goes at
+  /// the end of its transcript; waits until its record read the line.
+  Future<void> beginTurnOf(
+    AgentView agent,
+    String line, {
+    required DateTime at,
+  }) async {
+    final transcript = await transcriptOf(agent);
+    await statusOf(agent, 'working');
+    await transcript.writeAsString('$line\n', mode: FileMode.append);
+    await until(() {
+      final begun = chats.agents
+          .recordOf(agent.chatId)
+          ?.terminalAt(agent.id)
+          ?.begunAt;
+      return begun != null && !begun.isBefore(at);
+    });
   }
 
   /// Writes [lines] at the end of [transcript], and waits for [agent]'s

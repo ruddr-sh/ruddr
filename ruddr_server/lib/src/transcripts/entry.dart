@@ -9,9 +9,15 @@ sealed class TranscriptEntry {
   const TranscriptEntry();
 }
 
-/// A line with nothing for the chat.
+/// A line with nothing for the chat. The server's typed note is one, with
+/// [typedAt]: a message that went in, which starts its agent's turn
+/// ([turnStartOf]).
 final class Skipped extends TranscriptEntry {
-  const Skipped();
+  const Skipped({this.typedAt});
+
+  /// When the server's typed note it is went in (S211), a watch line, a
+  /// mail's or a unit's step; null for any other line.
+  final DateTime? typedAt;
 }
 
 /// A line drawn as [item].
@@ -27,9 +33,16 @@ final class ItemEntry extends TranscriptEntry {
     this.placed = false,
     this.failure,
     this.startsTurn = false,
+    this.typedIn = false,
   });
 
   final ChatItem item;
+
+  /// Whether its line is a message that went into its agent (S211): yours,
+  /// another agent's, or a note hc or the server typed, which starts its
+  /// turn ([turnStartOf]). A message Claude takes into the turn under way,
+  /// its queued command's attachment, isn't one: it goes on in that turn.
+  final bool typedIn;
 
   /// Whether its line begins a turn nothing typed, as Claude's background
   /// task's notice does once Claude takes it at its prompt, labelled
@@ -59,8 +72,9 @@ final class ItemEntry extends TranscriptEntry {
   /// chat's own among them.
   final MessageImages? images;
 
-  /// This entry, drawing [item] instead.
-  ItemEntry drawing(ChatItem item) => ItemEntry(
+  /// This entry, drawing [item] instead, and a message that went in or not
+  /// as [typedIn] says, when it says.
+  ItemEntry drawing(ChatItem item, {bool? typedIn}) => ItemEntry(
     item,
     transient: transient,
     context: context,
@@ -71,6 +85,7 @@ final class ItemEntry extends TranscriptEntry {
     placed: placed,
     failure: failure,
     startsTurn: startsTurn,
+    typedIn: typedIn ?? this.typedIn,
   );
 
   /// This entry, drawing [after] after its item.
@@ -85,6 +100,7 @@ final class ItemEntry extends TranscriptEntry {
     placed: placed,
     failure: failure,
     startsTurn: startsTurn,
+    typedIn: typedIn,
   );
 
   /// A call that runs no command of its own, as a Codex `exec` script that

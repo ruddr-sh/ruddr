@@ -145,7 +145,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
     // typed note (L103): your words, their placeholders before them when
     // the note came first, or your images alone, with no words.
     final joined = joinedNote(sent, withImages: images > 0);
-    if (joined == null && isTypedNote(sent)) return const Skipped();
+    if (joined == null && isTypedNote(sent)) return Skipped(typedAt: at);
     final words =
         joined?.words.replaceFirst(leadingImagePlaceholders, '') ?? sent;
     return ItemEntry(
@@ -163,6 +163,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
       after: [
         if (joined != null) ?joinedItem(id: id, at: at, note: joined.note),
       ],
+      typedIn: true,
     );
   }
 
@@ -499,20 +500,33 @@ final class ClaudeAdapter implements TranscriptAdapter {
     // Another Claude session's message, taken while it worked (S88).
     if (attachment['origin'] case final Map origin
         when _originKind(attachment) == _peer) {
-      return _peerMessage(id, origin, _promptText(prompt), at);
+      return _takenIn(_peerMessage(id, origin, _promptText(prompt), at));
     }
     final images = prompt is List
         ? prompt.whereType<Map>().where((b) => b['type'] == 'image').length
         : 0;
     // Taken mid-turn: its images' paths are named nowhere.
-    if (images > 0) return _withImages(id, at, _promptText(prompt), images);
-    return messageEntry(
-      id: id,
-      at: at,
-      text: sentText(_promptText(prompt)),
-      joins: true,
+    if (images > 0) {
+      return _takenIn(_withImages(id, at, _promptText(prompt), images));
+    }
+    return _takenIn(
+      messageEntry(
+        id: id,
+        at: at,
+        text: sentText(_promptText(prompt)),
+        joins: true,
+      ),
     );
   }
+
+  /// [entry], a message Claude took into the turn under way: it goes on in
+  /// that turn, never one that went in on its own, as at work reads it
+  /// (S211; [turnStartOf]).
+  static TranscriptEntry _takenIn(TranscriptEntry entry) => switch (entry) {
+    ItemEntry(:final item) => entry.drawing(item, typedIn: false),
+    Skipped() => const Skipped(),
+    _ => entry,
+  };
 
   /// An artifact Claude linked to the chat (SPEC §11), as its chip, where
   /// the link went by (S105). Claude writes a frame-link at each publish,
@@ -645,6 +659,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
         },
         socket: socket,
       ),
+      typedIn: true,
     );
   }
 

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../agents/agent_machine.dart' as m;
+import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
 import '../keyed_reads.dart';
@@ -32,6 +33,7 @@ import 'claude_windows.dart';
 /// A row is read from its transcripts once, then kept current by its tail.
 /// A snapshot reads again only the chats whose transcripts changed since
 /// (a path, a length or a modification time), and an ended chat is read
+/// once per server start. Its headline comes from the chat's state.
 /// once per server start. Its headline comes from the chat's state.
 final class ChatList {
   ChatList({
@@ -159,6 +161,7 @@ final class ChatList {
   StreamSubscription<ChatChange>? _chatChanges;
   StreamSubscription<int>? _headlines;
   StreamSubscription<int>? _asked;
+  StreamSubscription<AgentMovedEvent>? _moved;
   var _summarizing = false;
   var _summarizeAgain = false;
   var _closed = false;
@@ -182,6 +185,7 @@ final class ChatList {
     artifacts.start();
     _fleet = agents.watchFleet().listen(_onFleet);
     _chatChanges = agents.chatChanges.listen(_onChat);
+    _moved = agents.moved.listen(_onMoved);
     _headlines = state?.headlineChanges.listen(_onHeadline);
     _asked = asks?.changes.listen(_onAsk);
     for (final kind in AgentKind.values) {
@@ -237,6 +241,7 @@ final class ChatList {
     await artifacts.close();
     await _fleet?.cancel();
     await _chatChanges?.cancel();
+    await _moved?.cancel();
     await _headlines?.cancel();
     await _asked?.cancel();
     for (final changes in _titleChanges) {
@@ -373,13 +378,9 @@ final class ChatList {
         final chat = agents.chat(agent.chatId);
         if (chat == null) return;
         if (!_rows.containsKey(chat.id)) {
-          final made = _rows[chat.id!] = _emptyRow(
-            chat,
-            _membersOf(chat.id!),
-          );
+          _rows[chat.id!] = _emptyRow(chat, _membersOf(chat.id!));
           _setAgent(chat.id!, agent, announce: false);
           _emit(ChatListEventKind.added, _rows[chat.id]!);
-          _agentNews(chat.id!, made);
           _setMembers(chat.coordinatorChatId);
           unawaited(_summarize(chat));
           _readArtifactsOf(chat.id!);
@@ -431,7 +432,10 @@ final class ChatList {
         coordinatorChatId: chat.coordinatorChatId,
         memberName: chat.memberName,
         seenAt: chat.seenAt,
-        newsAt: AgentService.newsOf(chat),
+        newsAt: AgentService.newsOf(
+          chat,
+          forYouAt: agents.forYouAtOf(chatId),
+        ),
         role: chat.role,
         runsOn: agents.runsOnOf(chatId),
         pick: agents.pickOf(chatId),
@@ -441,6 +445,8 @@ final class ChatList {
         agentVersion: agents.recordOf(chatId)?.runningVersion,
         newVersion: agents.recordOf(chatId)?.movingTo,
         moveFailure: agents.recordOf(chatId)?.moveFailure,
+        forYouAt: agents.forYouAtOf(chatId),
+        atWork: agents.atWorkOf(chatId),
       ),
     );
     // A row with an agent hears of its stop from the fleet.
@@ -450,13 +456,6 @@ final class ChatList {
           ? named
           : named.copyWith(stopped: _stopWithoutAgent(chat)),
     );
-    // Its stop's news, told once this change is: never within it; an
-    // interruption's too, once it comes to wait for you (S146).
-    if (row.agentId == null ||
-        row.interruption?.waitsForYouSince !=
-            columns.interruption?.waitsForYouSince) {
-      scheduleMicrotask(() => _agentNews(chatId, row));
-    }
     // Detached (S67): it leaves its coordinator's team.
     if (row.coordinatorChatId != chat.coordinatorChatId) {
       _setMembers(row.coordinatorChatId);
@@ -580,8 +579,6 @@ final class ChatList {
       ),
       announce: announce,
     );
-    // A row not told yet tells its news once it's added.
-    if (announce) _agentNews(chatId, row);
     if (live) {
       _follow(chatId);
     } else {
@@ -622,25 +619,29 @@ final class ChatList {
     );
   }
 
-  /// Tells chat [chatId]'s news that came to its row since it was [before]
-  /// (S89; AgentService.news): each Allow? that wasn't on it, as it was
-  /// asked, and a stop that needs you that wasn't ([stopNeedingYou]), as
-  /// it began. A row read again, as at a start, tells nothing older.
-  void _agentNews(int chatId, ChatListRow before) {
+  /// Puts on chat [event]'s row where its record stands now, as it moved
+  /// (S211): whether its agent is at work, as its own turn moves it, and
+  /// its newest event for you with the news it moves, in one change
+  /// ([AgentService.forYou]).
+  void _onMoved(AgentMovedEvent event) {
+    final chatId = event.chatId;
     final row = _rows[chatId];
     if (row == null) return;
-    for (final approval in row.pendingApprovals) {
-      if (!before.pendingApprovals.any((known) => known.id == approval.id)) {
-        agents.news(chatId, approval.requestedAt);
-      }
+    final atWork = agents.atWorkOf(chatId);
+    final forYouAt = agents.forYouAtOf(chatId);
+    final newsAt = agents.newsAtOf(chatId) ?? row.newsAt;
+    if (row.atWork == atWork &&
+        row.forYouAt == forYouAt &&
+        row.newsAt == newsAt) {
+      return;
     }
-    if (stopNeedingYou(row) case final stop?
-        when stop.item != stopNeedingYou(before)?.item) {
-      agents.news(chatId, stop.at);
-    }
+    _update(
+      chatId,
+      row.copyWith(atWork: atWork, forYouAt: forYouAt, newsAt: newsAt),
+    );
   }
 
-  /// [row]'s stop when it's one that needs you (S51's calls, S89's news),
+  /// [row]'s stop when it's one that needs you (S51's calls, S211's event),
   /// each episode its own item, and when it began, null when nothing
   /// tells: an error, and a block no Allow? answers, as the app's rail
   /// derives it, by when its status began; no status after its launch,
@@ -897,13 +898,14 @@ final class ChatList {
       // The queue's moves come as items; the threads keep their lines
       // (S94; ThreadService); a turn that ended short is AutoResume's
       // (S146), which writes its chat's interruption; an interrupt's end,
-      // a turn nothing typed, and its program's version (S147), are its
-      // record's ([_tellRecord]).
+      // a turn nothing typed, a line that starts a turn (S211), and its
+      // program's version (S147), are its record's ([_tellRecord]).
       case TailDequeued() ||
           TailThreadSpan() ||
           TailTurnFailed() ||
           TailTurnInterrupted() ||
           TailTurnStarted() ||
+          TailTurnBegan() ||
           TailVersion():
     }
   }
@@ -945,6 +947,9 @@ final class ChatList {
       // At rest).
       case TailTurnStarted(:final at):
         agents.tellTurn(chatId, (terminal) => m.Typed(terminal, at: at));
+      // A line that starts its turn, as at work reads it (S211).
+      case TailTurnBegan(:final at):
+        agents.tellTurn(chatId, (terminal) => m.TurnBegan(terminal, at: at));
       case TailTurnFinished(failed: false, :final at):
         agents.tellTurn(chatId, (terminal) => m.TurnEnded(terminal, at: at));
       case TailTurnInterrupted(:final at):
@@ -1265,9 +1270,9 @@ final class ChatList {
 
   /// Keeps on [chatId]'s chat row what its transcripts told of its answers
   /// to you (S82): read up to the turn ended at [readTo], and [answeredAt],
-  /// so a start reads only the turns after them. An answer is news (S89).
+  /// so a start reads only the turns after them. Your turn's end is news
+  /// as its call writes it (S211; CallService), never apart from it.
   void _answersRead(int chatId, {DateTime? readTo, DateTime? answeredAt}) {
-    if (answeredAt != null) agents.news(chatId, answeredAt);
     if (readTo == null && answeredAt == null) return;
     unawaited(
       agents
@@ -1403,7 +1408,7 @@ final class ChatList {
       headlineAt: state?.headlineOf(chat.id!)?.at,
       seenAt: chat.seenAt,
       answeredAt: chat.answeredAt,
-      newsAt: AgentService.newsOf(chat),
+      newsAt: AgentService.newsOf(chat, forYouAt: agents.forYouAtOf(chat.id!)),
       role: chat.role,
       runsOn: agents.runsOnOf(chat.id!),
       pick: agents.pickOf(chat.id!),
@@ -1414,6 +1419,8 @@ final class ChatList {
       agentVersion: agents.recordOf(chat.id!)?.runningVersion,
       newVersion: agents.recordOf(chat.id!)?.movingTo,
       moveFailure: agents.recordOf(chat.id!)?.moveFailure,
+      forYouAt: agents.forYouAtOf(chat.id!),
+      atWork: agents.atWorkOf(chat.id!),
     );
   }
 

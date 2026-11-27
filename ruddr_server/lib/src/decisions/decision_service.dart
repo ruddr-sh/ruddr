@@ -8,6 +8,7 @@ import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart';
 import 'package:serverpod/serverpod.dart' show Column;
 
+import '../agents/agent_machine.dart' show ForYouKind;
 import '../agents/agent_service.dart'
     show AgentService, ChatChange, WithSession;
 import '../agents/owner_voice.dart';
@@ -133,7 +134,8 @@ final class DecisionService {
   Future<ChatWork> Function(int chatId)? chatWork;
 
   /// The agents your notes and answers are typed into, and whose chats
-  /// are told their decisions' and pages' news (S89; AgentService.news);
+  /// are told their decisions' and pages' events for you (S89, S211;
+  /// AgentService.forYou);
   /// without it, none is typed, and none is told.
   final AgentService? agents;
 
@@ -842,8 +844,8 @@ final class DecisionService {
     _lastNoted[inserted.id!] = inserted.watchedUpTo;
     final row = await _told(inserted);
     if (_cardOf(row) case final card?) _tellChat(row, card);
-    // A decision or a check that opens is news for its chat (S89).
-    agents?.news(row.chatId, row.openedAt);
+    // Its open is no event for you: it comes to wait on you, and calls,
+    // once its agent's turn ends (S211; CallService).
     return row;
   }
 
@@ -1110,9 +1112,11 @@ final class DecisionService {
         row.copyWith(latestVersion: version),
         (t) => [t.latestVersion],
       );
-      // Patched while it waits on you, it's news for its chat (S89).
+      // Patched while it waits on you, it's an event for you (S89, S211).
       if (row.waitsOn == DecisionWaitsOn.you) {
-        agents?.news(row.chatId, added.at);
+        unawaited(
+          agents?.forYou(row.chatId, ForYouKind.decision, added.at),
+        );
       }
       return '${_idOf(row)} · v$version · block $block';
     });
@@ -1411,8 +1415,9 @@ final class DecisionService {
       } else {
         await _toldIfMoved(row);
       }
-      // Its agent's reply, which puts it back to you, is news (S89).
-      agents?.news(row.chatId, added.at);
+      // Its agent's reply, which puts it back to you, is an event for you
+      // (S89, S211), as its call is when it calls.
+      unawaited(agents?.forYou(row.chatId, ForYouKind.reply, added.at));
       return added.id!;
     });
   }

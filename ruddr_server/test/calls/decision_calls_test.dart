@@ -1,6 +1,7 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../chats/support/compaction_world.dart' show claudePrompt;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/call_world.dart';
@@ -187,7 +188,7 @@ void main() {
     });
 
     group(
-      'Given a coordinator whose decision it goes on without opened in a turn that ended,',
+      'Given a coordinator whose decision it goes on without opened in a turn that ended, and whose next turn began on a mail "Check the window",',
       () {
         late CallWorld world;
         late Teammate caller;
@@ -207,7 +208,16 @@ void main() {
             markdown: '# Where does the window go?\n## A. Beside the chat',
           );
           await world.endTurnOf(caller.agent);
-          await world.statusOf(caller.agent, 'working');
+          final at = DateTime.now().toUtc();
+          await world.beginTurnOf(
+            caller.agent,
+            claudePrompt(
+              'mail',
+              '<hc from="t9 reviewer">Check the window</hc>',
+              at,
+            ),
+            at: at,
+          );
         });
 
         test(

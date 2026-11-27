@@ -578,6 +578,24 @@ String codexReply(String id, String text, DateTime at) => jsonEncode({
   },
 });
 
+/// Codex's progress note [text] (L220): its words between its steps, as
+/// Codex labels them, `phase: commentary`, never its reply.
+String codexNote(String id, String text, DateTime at) => jsonEncode({
+  'timestamp': at.toUtc().toIso8601String(),
+  'type': 'event_msg',
+  'payload': {
+    'type': 'item_completed',
+    'item': {
+      'type': 'AgentMessage',
+      'id': id,
+      'content': [
+        {'text': text},
+      ],
+      'phase': 'commentary',
+    },
+  },
+});
+
 /// Codex's call [callId] of `exec_command` running [command], as its
 /// function call tells it: a running call the chat shows until its output.
 String codexCommandCall(String callId, String command, DateTime at) =>

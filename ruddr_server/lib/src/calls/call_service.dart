@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:serverpod/serverpod.dart' show ColumnOrderingOperations;
 
+import '../agents/agent_machine.dart' show ForYouKind;
 import '../agents/agent_service.dart';
 import '../chats/chat_list.dart';
 import '../decisions/decision_service.dart';
@@ -16,7 +17,8 @@ import 'fcm_sender.dart';
 import 'your_turn.dart';
 
 /// What calls once (S51's rule): an item of its [type] in chat [chatId],
-/// named by [item] within the type, and its [moment], when it began. What
+/// named by [item] within the type, its [moment], when it began, and [at],
+/// when it came to wait on you, its event for you's time (S211). What
 /// began before the server first made calls never calls.
 typedef CallItem = ({
   CallType type,
@@ -25,6 +27,7 @@ typedef CallItem = ({
   int? decisionId,
   String? approvalId,
   DateTime moment,
+  DateTime at,
 });
 
 /// The calls (S51; SPEC §24): what needs you, told once per item, to the
@@ -54,12 +57,20 @@ typedef CallItem = ({
 ///   a reply already called for: one move calls you once (S76).
 /// - `reply`: a reply to your note on a decision that waits (its entry
 ///   marked `calls`).
-/// - `finished`: a turn you started or wrote into, ended while none of its
-///   chat's members works, judged when the server reads its end; only a
-///   chat's newest end counts. Your words are kept as they come in: what
-///   you send through the server, and, outside a team's members, your
-///   lines as the chat's tail reads them; a member's first task is its
-///   coordinator's.
+/// - `finished`: a turn you started or wrote into, ended with its answer
+///   while none of its chat's members is at work (S211: your turn's event),
+///   judged when the server reads its end; only a chat's newest end
+///   counts. Your words are kept as they come in: what you send through
+///   the server, and, outside a team's members, your lines as the chat's
+///   tail reads them; a member's first task is its coordinator's. Its
+///   answer is the agent's words after yours in that turn, as the row's
+///   answeredAt reads it (S82), which an interrupt ends unanswered: a turn
+///   with none, or a progress note alone, calls nothing.
+///
+/// Each call writes its event for you as its row is kept, whether or not
+/// it rings, and wherever it shows (S211; shell.md, One event for you):
+/// its chat's record keeps it, its row's news moves to it and its dot
+/// reads it, so a call never comes from a row left where it stood.
 ///
 /// Where it goes is decided once for all the apps, from the places they
 /// report ([watch]): nowhere when one in front reads its chat; else, with
@@ -299,7 +310,17 @@ final class CallService {
       final first = !_seenEnd.containsKey(chatId);
       _seenEnd[chatId] = end;
       final yours = _yours.remove(chatId);
-      _queue(() => _judgeTurn(chatId, end, yours: yours, first: first));
+      // Read with its end, in the same change of the row (S82).
+      final answered = row.answeredAt?.isAtSameMomentAs(end) ?? false;
+      _queue(
+        () => _judgeTurn(
+          chatId,
+          end,
+          yours: yours,
+          first: first,
+          answered: answered,
+        ),
+      );
     }
   }
 
@@ -380,6 +401,7 @@ final class CallService {
             decisionId: null,
             approvalId: approval.id,
             moment: approval.requestedAt,
+            at: approval.requestedAt,
           ),
           what: approval.summary.isEmpty
               ? approval.tool
@@ -428,7 +450,24 @@ final class CallService {
       if (ask.forward == null && ask.toldAt == null && away != null) {
         await asks.forward(ask, away);
       }
-      if (asks.of(item.type, item.item)?.forward != null) await _call(item);
+      // Forwarded, it comes to you then (S211).
+      if (asks.of(item.type, item.item) case MemberAsk(
+        forward: _?,
+        :final forwardedAt,
+      )) {
+        await _call(switch (forwardedAt) {
+          final forwarded? when forwarded.isAfter(item.at) => (
+            type: item.type,
+            item: item.item,
+            chatId: item.chatId,
+            decisionId: item.decisionId,
+            approvalId: item.approvalId,
+            moment: item.moment,
+            at: forwarded.toUtc(),
+          ),
+          _ => item,
+        });
+      }
     }
   }
 
@@ -467,17 +506,21 @@ final class CallService {
   /// [row]'s stop as an item, when it's one that calls: one that needs
   /// you, each episode its own (ChatList.stopNeedingYou), from when it
   /// began, else now.
-  CallItem? _stopOf(ChatListRow row) => switch (list.stopNeedingYou(row)) {
-    (:final item, :final at) => (
-      type: CallType.stopped,
-      item: '${row.chatId}:$item',
-      chatId: row.chatId,
-      decisionId: null,
-      approvalId: null,
-      moment: at ?? _now().toUtc(),
-    ),
-    null => null,
-  };
+  CallItem? _stopOf(ChatListRow row) {
+    if (list.stopNeedingYou(row) case (:final item, :final at)) {
+      final began = at ?? _now().toUtc();
+      return (
+        type: CallType.stopped,
+        item: '${row.chatId}:$item',
+        chatId: row.chatId,
+        decisionId: null,
+        approvalId: null,
+        moment: began,
+        at: began,
+      );
+    }
+    return null;
+  }
 
   Future<void> _checkDecisionsOf(int chatId) => _callAll([
     for (final row in _decisions.values.toList())
@@ -487,7 +530,9 @@ final class CallService {
   /// Decision [decisionId]'s call once its agent waits on it, when it
   /// waits for you or is a check; null before then, while it waits on its
   /// agent, as one you answered or wrote on does, and once a reply on it
-  /// called, which stands for it: one move calls you once (S76).
+  /// called, which stands for it: one move calls you once (S76). It came
+  /// to wait on you as its agent's turn ended (S211; decision/Q1 of S211:
+  /// its event, the one, is then, never at its open).
   CallItem? _decisionDue(int decisionId) {
     final row = _decisions[decisionId];
     final opened = row?.openedAt;
@@ -504,7 +549,8 @@ final class CallService {
         _replied.contains(decisionId)) {
       return null;
     }
-    if (!_endedSince(row.chatId, opened)) return null;
+    final ended = _endedSince(row.chatId, opened);
+    if (ended == null) return null;
     return (
       type: CallType.decision,
       item: '$decisionId',
@@ -512,20 +558,21 @@ final class CallService {
       decisionId: decisionId,
       approvalId: null,
       moment: opened,
+      at: ended,
     );
   }
 
-  /// Whether chat [chatId]'s agent isn't working now, its transcript
-  /// marking a turn's end at [at] or after.
-  bool _endedSince(int chatId, DateTime at) {
+  /// The turn's end of chat [chatId]'s agent at [at] or after, its
+  /// transcript's mark, while its agent isn't at work now; else null.
+  DateTime? _endedSince(int chatId, DateTime at) {
     final row = list.rowOf(chatId);
-    if (row == null) return false;
-    // A turn under way goes on, as one that ran `ruddr decision wait`.
-    final live = agents.agents[row.agentId]?.live ?? false;
-    if (live && !AgentService.turnEnded(row.status?.state)) return false;
+    if (row == null) return null;
+    // A turn under way goes on, as one that ran `ruddr decision wait`: at
+    // work as its machine knows it, a command left running aside (S211).
+    if (agents.atWorkOf(chatId)) return null;
     // Its transcript's end marker, never hc's done or idle alone (§9.6).
     final ended = row.lastTurnEndedAt;
-    return ended != null && !ended.isBefore(at);
+    return ended != null && !ended.isBefore(at) ? ended : null;
   }
 
   /// [entry] of decision [decisionId]'s thread's call, when it's a reply
@@ -544,30 +591,33 @@ final class CallService {
       decisionId: decisionId,
       approvalId: null,
       moment: entry.at,
+      at: entry.at,
     );
   }
 
   /// Judges chat [chatId]'s newest turn end, [end], once each: it calls
   /// when it was [yours], your words having come in since the end before,
-  /// and none of the chat's members works now. The [first] end a start
-  /// sees is read back for them too.
+  /// it [answered] you, and none of the chat's members is at work now, as
+  /// its machine knows it (S211). The [first] end a start sees is read
+  /// back for your words too.
   Future<void> _judgeTurn(
     int chatId,
     DateTime end, {
     required bool yours,
     required bool first,
+    required bool answered,
   }) async {
     final row = list.rowOf(chatId);
     final item = '$chatId:${end.microsecondsSinceEpoch}';
     if (row == null ||
+        !answered ||
         _made.contains(_key(CallType.finished, item)) ||
         end.isBefore(_since)) {
       return;
     }
     final working = [
       for (final member in row.members ?? const <TeamMember>[])
-        if (list.rowOf(member.chatId)?.status?.state == AgentState.working)
-          member,
+        if (agents.atWorkOf(member.chatId)) member,
     ];
     if (working.isNotEmpty) return;
     if (!yours && !(first && await _readYoursBack(row, end))) return;
@@ -578,6 +628,7 @@ final class CallService {
       decisionId: null,
       approvalId: null,
       moment: end,
+      at: end,
     ));
   }
 
@@ -645,11 +696,16 @@ final class CallService {
   }
 
   /// Keeps [item]'s call row unless it was made, or came before the first
-  /// start; returns the row, or null for none.
+  /// start; returns the row, or null for none. Its event for you is
+  /// written first, at [CallItem.at], however its call shows after
+  /// (S211).
   Future<Call?> _keep(CallItem item) async {
     final key = _key(item.type, item.item);
     if (_made.contains(key) || item.moment.isBefore(_since)) return null;
     _made.add(key);
+    if (_eventOf(item.type) case final kind?) {
+      await agents.forYou(item.chatId, kind, item.at);
+    }
     if (item.type == CallType.reply) _replied.add(item.decisionId!);
     final Call row;
     try {
@@ -882,6 +938,17 @@ final class CallService {
   }
 
   static String _key(CallType type, String item) => '${type.name} $item';
+
+  /// The event for you a call of [type] writes (S211); none for a kind
+  /// these checks never make.
+  static ForYouKind? _eventOf(CallType type) => switch (type) {
+    CallType.finished => ForYouKind.answer,
+    CallType.approval => ForYouKind.allow,
+    CallType.stopped => ForYouKind.stop,
+    CallType.decision => ForYouKind.decision,
+    CallType.reply => ForYouKind.reply,
+    CallType.review || CallType.github || CallType.unknown => null,
+  };
 }
 
 /// An app watching the calls, and where it said it is.

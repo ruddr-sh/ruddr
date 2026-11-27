@@ -275,6 +275,7 @@ final class _Generator {
         at: chance(50) ? agent.now : null,
       ),
       Queued(terminal, queued: chance(30)),
+      TurnBegan(terminal, at: agent.now),
       TurnEnded(terminal),
       TurnEnded(terminal, at: agent.now),
       VersionRead(
@@ -339,6 +340,12 @@ final class _Generator {
         interruption,
       ),
       HeldGone(id),
+      // An event for you, now or a moment before: one no newer than the
+      // record's is stale (S211).
+      ForYouCame(
+        pick(ForYouKind.values),
+        agent.now.subtract(Duration(seconds: random.nextInt(3))),
+      ),
       if (chance(10)) const Delete(),
       Launched(attempt, _terminal()),
       LaunchRefused(attempt, 'refused'),
@@ -615,6 +622,7 @@ abstract final class _Rules {
       _stored(after) ??
       _shape(after) ??
       _wire(after) ??
+      (before == null ? null : _forYou(before, after)) ??
       (before == null || move == null || moved == null
           ? null
           : _reportOwn(before, move, moved) ??
@@ -865,6 +873,36 @@ abstract final class _Rules {
     return wired.isEmpty ? null : 'the wire\'s ${wired.join(', ')}';
   }
 
+  /// Its event for you never goes back, nor goes, across every move and
+  /// restart; and it's at work only in its turn's stands, never blocked
+  /// on you, and in Running or Compacting only with a turn its transcript
+  /// read begun after its newest end, whatever hc says (S211).
+  static String? _forYou(AgentRecord before, AgentRecord after) {
+    final stand = after.stand;
+    if (after.atWork &&
+        stand is! Starting &&
+        stand is! Moving &&
+        stand is! Running &&
+        stand is! Compacting) {
+      return 'at work while ${after.phase.name}';
+    }
+    if (after.atWork && after.phase == AgentPhase.blocked) {
+      return 'at work while blocked';
+    }
+    final live = after.liveTerminal;
+    final begun = live?.begunAt;
+    final ended = live?.endedAt;
+    final open = begun != null && (ended == null || begun.isAfter(ended));
+    if (after.atWork && (stand is Running || stand is Compacting) && !open) {
+      return 'at work in ${after.phase.name} with no turn open';
+    }
+    final was = before.forYou;
+    if (was == null) return null;
+    final now = after.forYou;
+    if (now == null) return 'its event for you went';
+    return now.at.isBefore(was.at) ? 'its event for you went back' : null;
+  }
+
   /// A report's part of the step changed no record but its own: the ones
   /// it may open aside, every other record, and the agent's own facts, as
   /// they were.
@@ -920,7 +958,9 @@ abstract final class _Rules {
             // Its version, and its latest turn's end by its transcript's time
             // (S147).
             move is VersionRead ||
-            move is TurnEnded)
+            move is TurnEnded ||
+            // Its latest turn's start by its transcript's time (S211).
+            move is TurnBegan)
           for (final it in before.terminals)
             if (it.live && it.address == terminal) key(it),
         if (move is TurnEnded || move is TurnFailed)
@@ -1150,6 +1190,7 @@ String _describe(AgentMove move) => switch (move) {
   Pulled(:final terminal, :final form) => 'pulled($terminal, $form)',
   TurnEnded(:final terminal, at: _?) => 'turnEnded($terminal, dated)',
   Queued(:final terminal, :final queued) => 'queued($terminal, $queued)',
+  TurnBegan(:final terminal) => 'turnBegan($terminal)',
   TurnFailed(:final terminal, :final interruption) =>
     'turnFailed($terminal, ${interruption.cause?.name})',
   BackgroundStarted(:final terminal, :final task) =>

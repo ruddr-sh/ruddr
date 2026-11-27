@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../chats/support/compaction_world.dart' show codexReply;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/call_world.dart';
@@ -22,7 +23,7 @@ void main() {
         transcript = await world.transcriptOf(agent);
       });
 
-      group('when Codex records the completed turn,', () {
+      group('when Codex records the completed turn, with its answer,', () {
         late List<Call> made;
 
         setUpAll(() async {
@@ -30,6 +31,11 @@ void main() {
           final end = at.add(const Duration(seconds: 2));
           await world.write(agent, transcript, [
             codexPrompt('owner-task', 'Check the parser.', at),
+            codexReply(
+              'owner-answer',
+              'The parser is fine.',
+              at.add(const Duration(seconds: 1)),
+            ),
             codexEnd(end),
           ], end: end);
           made = await world.made();

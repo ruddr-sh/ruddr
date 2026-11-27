@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
 import 'package:ruddr_server/src/transcripts/entry.dart';
+import 'package:ruddr_server/src/transcripts/chat_tail.dart';
 import 'package:test/test.dart';
 
 import '../../contract/support/kit.dart';
@@ -53,6 +54,18 @@ Future<Directory> scratchFolder() async {
 /// Writes [lines] to [path], each ended by a newline.
 Future<File> writeLines(String path, Iterable<String> lines) =>
     File(path).writeAsString(lines.map((line) => '$line\n').join());
+
+/// [tail]'s events as they come, from its read back on; the tail closes
+/// after the test or group that made it.
+List<TailEvent> tailEventsOf(ChatTail tail) {
+  final events = <TailEvent>[];
+  final subscription = tail.events.listen(events.add);
+  addTearDown(() async {
+    await subscription.cancel();
+    await tail.close();
+  });
+  return events;
+}
 
 /// Appends [lines] to [path], each ended by a newline.
 Future<File> appendLines(String path, Iterable<String> lines) => File(

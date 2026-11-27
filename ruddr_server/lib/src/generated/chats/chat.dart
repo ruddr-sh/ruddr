@@ -315,10 +315,12 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// after it. Null for none yet.
   DateTime? answersReadTo;
 
-  /// When it last had something for you (S89; ChatListRow.newsAt), in
-  /// UTC: set as it's made, and moved only forward, by
-  /// AgentService.news. Null for a chat from before it, which reads
-  /// [answeredAt], else [createdAt], until its first news.
+  /// Its own news time (S89, S211; ChatListRow.newsAt), in UTC: set as
+  /// it's made, and moved only forward by your message, typed, queued or
+  /// held (AgentService). Its events for you are its record's
+  /// ([agentRecord]), written once there: the row's newsAt is the later
+  /// of the two (AgentService.newsOf). Null for a chat from before it,
+  /// which reads [answeredAt], else [createdAt], until your first message.
   DateTime? newsAt;
 
   /// The links you removed from its Pages (S103; live.md, The chat's
@@ -1209,10 +1211,12 @@ class ChatTable extends _is.Table<int?> {
   /// after it. Null for none yet.
   late final _is.ColumnDateTime answersReadTo;
 
-  /// When it last had something for you (S89; ChatListRow.newsAt), in
-  /// UTC: set as it's made, and moved only forward, by
-  /// AgentService.news. Null for a chat from before it, which reads
-  /// [answeredAt], else [createdAt], until its first news.
+  /// Its own news time (S89, S211; ChatListRow.newsAt), in UTC: set as
+  /// it's made, and moved only forward by your message, typed, queued or
+  /// held (AgentService). Its events for you are its record's
+  /// ([agentRecord]), written once there: the row's newsAt is the later
+  /// of the two (AgentService.newsOf). Null for a chat from before it,
+  /// which reads [answeredAt], else [createdAt], until your first message.
   late final _is.ColumnDateTime newsAt;
 
   /// The links you removed from its Pages (S103; live.md, The chat's

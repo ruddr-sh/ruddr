@@ -182,9 +182,15 @@ final class TerminalRec extends AgentRec {
     this.proven = const {},
     this.version,
     this.exitCode,
+    this.begunAt,
   });
 
   final String address;
+
+  /// When its transcript read the newest line that starts a turn on it
+  /// (S211; AgentRecord.atWork, rule 1): its turn is open while it's after
+  /// [endedAt], the newest end.
+  final DateTime? begunAt;
 
   /// When its transcript marked the newest end or failure of a turn on it
   /// (S207): an ask taken before it was taken into a turn that is over; a
@@ -274,10 +280,12 @@ final class TerminalRec extends AgentRec {
     Map<String, DateTime>? proven,
     String? version,
     int? exitCode,
+    DateTime? begunAt,
   }) => TerminalRec(
     id,
     address: address,
     label: label,
+    begunAt: begunAt ?? this.begunAt,
     endedAt: endedAt ?? this.endedAt,
     proven: proven ?? this.proven,
     version: version ?? this.version,
@@ -318,6 +326,7 @@ final class TerminalRec extends AgentRec {
     'errorSeq': ?errorSeq,
     if (firstStatus) 'firstStatus': true,
     'closedSeq': ?closedSeq,
+    'begunAt': ?begunAt?.toUtc().toIso8601String(),
     'endedAt': ?endedAt?.toUtc().toIso8601String(),
     if (proven.isNotEmpty)
       'proven': {
@@ -353,6 +362,7 @@ final class TerminalRec extends AgentRec {
     errorSeq: json['errorSeq'] as int?,
     firstStatus: json['firstStatus'] == true,
     closedSeq: json['closedSeq'] as int?,
+    begunAt: _time(json['begunAt']),
     endedAt: _time(json['endedAt']),
     proven: {
       for (final MapEntry(:key, :value)
