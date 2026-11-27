@@ -1379,7 +1379,8 @@ ProviderReading? providerReadingOf(wire.ProviderReading reading) =>
         readAt: reading.readAt,
         resetsLeft: reading.resetsLeft,
       ),
-      wire.AgentKind.unknown || null => null,
+      // Cursor's own look is A147's: until then, read as an unknown one.
+      wire.AgentKind.cursor || wire.AgentKind.unknown || null => null,
     };
 
 /// Claude's [subscription] as Providers shows it (S203), or null for one
@@ -1409,7 +1410,8 @@ UsageWindow? usageWindowOf(wire.UsageWindow window) {
   final vendor = switch (window.vendor) {
     wire.AgentKind.claude => AgentKind.claude,
     wire.AgentKind.codex => AgentKind.codex,
-    wire.AgentKind.unknown || null => null,
+    // Cursor's own look is A147's: until then, read as an unknown one.
+    wire.AgentKind.cursor || wire.AgentKind.unknown || null => null,
   };
   final kind = switch (window.kind) {
     wire.UsageWindowKind.fiveHours => UsageWindowKind.fiveHours,
@@ -1434,7 +1436,10 @@ UsageWindow? usageWindowOf(wire.UsageWindow window) {
 /// The program [kind] names; one the app doesn't know yet runs as Claude.
 AgentKind kindOf(wire.AgentKind kind) => switch (kind) {
   wire.AgentKind.codex => AgentKind.codex,
-  wire.AgentKind.claude || wire.AgentKind.unknown => AgentKind.claude,
+  // Cursor's own look is A147's: until then, it runs as an unknown one.
+  wire.AgentKind.claude ||
+  wire.AgentKind.cursor ||
+  wire.AgentKind.unknown => AgentKind.claude,
 };
 
 /// The server's name for [kind].

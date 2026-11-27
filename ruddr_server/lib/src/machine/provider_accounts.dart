@@ -72,6 +72,15 @@ abstract base class AccountPart {
   /// The flags after its program for an account's read.
   List<String> get flags;
 
+  /// The command line of an account's read, after the login shell: its
+  /// [program], as the machine finds it, then its [flags]; for a part whose
+  /// read is a script of the server's, as Cursor's, that script in
+  /// [serverFolder]. Null for none.
+  List<String>? commandOf(String program, String serverFolder) => [
+    program,
+    ...flags,
+  ];
+
   /// The flags after its program for a token's check; null for an agent
   /// without subscriptions.
   List<String>? get checkFlags => null;

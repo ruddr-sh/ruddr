@@ -1,0 +1,5 @@
+{
+  "name": "ruddr-cursor",
+  "version": "1.0.0",
+  "description": "Ruddr's hooks for the Cursor agents it launches: each reports its status to hc."
+}

@@ -1,14 +1,16 @@
 import 'dart:convert';
 import 'dart:io';
 
-/// What `claude --version` and `codex --version` print as a test sets them
-/// (S147), each run as hc's login shell would run it: [claude] and [codex],
+/// What `claude --version`, `codex --version` and `cursor-agent --version`
+/// print as a test sets them (S147, S187), each run as hc's login shell
+/// would run it: [claude], [codex] and [cursor],
 /// or, for null, a program the shell can't find.
 final class InstalledPrograms {
-  InstalledPrograms({required this.claude, required this.codex});
+  InstalledPrograms({required this.claude, required this.codex, this.cursor});
 
   String? claude;
   String? codex;
+  String? cursor;
 
   /// Each command asked, in order, as `claude --version`.
   final asked = <String>[];
@@ -18,6 +20,7 @@ final class InstalledPrograms {
     final printed = switch (program) {
       'claude' => claude,
       'codex' => codex,
+      'cursor-agent' => cursor,
       _ => null,
     };
     return printed == null

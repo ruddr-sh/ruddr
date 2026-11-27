@@ -20,3 +20,13 @@ codex:
     sol: gpt-6.2-sol
     astra: gpt-6.2-astra
   efforts: [low, medium, high, xhigh]
+# Cursor's, as `cursor-agent models` lists them on this account (S187): each
+# model's slug without its effort, which its launch puts after it, as
+# gpt-5.6-luna-low (CursorModels.slugOf).
+cursor:
+  models:
+    Luna: gpt-5.6-luna
+    Sol: gpt-5.6-sol
+    Sonnet: claude-sonnet-5-5
+    Opus: claude-opus-5-5
+  efforts: [low, medium, high, xhigh, max]

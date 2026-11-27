@@ -77,10 +77,67 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   Run it only with the owner's OK. The entry runs `on-session-start.sh` from
   `RUDDR_HOOKS` too, so it names no folder, and in a Codex without it, one
   the server didn't launch, it reads the hook's input and does nothing.
+- `cursor/` is Cursor's (S187; other-agents.md): its launch, `launch.sh`,
+  which every Cursor terminal runs in place of `cursor-agent`, and its
+  plugin, which the launch loads with `--plugin-dir` beside `plugin/` and,
+  for the agent you talk to, `quiet/`. The launch makes a new chat's id
+  and has Cursor resume it, which Cursor takes as a new chat's, so its id
+  is known before it starts; labels its terminal with the chat's
+  transcript as `on-session-start.sh` does, the lines file in
+  `$XDG_STATE_HOME/ruddr/cursor/<id>.jsonl` that it starts the server's
+  reader, `../cursor/reader.mjs`, to follow Cursor's store into, until
+  Cursor ends; and gives its hooks its terminal in `RUDDR_TTY`, as they
+  run with none, and `<id>.hooks.jsonl` beside it in
+  `RUDDR_CURSOR_HOOK_LINES`, where they write their own lines, which the
+  follower puts into the transcript where their times fall among the
+  store's, so a turn's end follows its reply. The transcript has one
+  writer at a time: before Cursor starts, the launch, which catches a
+  resume's transcript up with a read of its own, then writes the model it
+  runs on, so a pick its relaunch takes reads as what the chat runs on
+  whenever a handover reads it; then the follower. A logged-out Cursor
+  (`cursor-agent status` says `Not logged in`) ends its turn on the login
+  in the transcript, hc's status `error`, and starts once Cursor's
+  `auth.json` changes. As Cursor
+  starts, `ready.sh` follows hc's events for its terminal, and Cursor's
+  first title, set as its input is ready, writes hc's status `idle`:
+  none of its hooks runs then. The plugin's `hooks/hooks.json` runs
+  `on-event.sh` on each event it names: your message and each tool write
+  hc's status `working`, as an OSC 7501 record to that terminal, and its
+  turn's stop `idle`, as Cursor reports none to hc, writing to its lines
+  what the turn ran on, then its end, which Cursor's store tells only
+  once a later turn follows, with the turn's model and tokens, summed
+  over its model's calls; before a summary, it labels
+  `ruddr.summarized` with the time, so the server gives its chat's role
+  again (other-agents/p8 B). As a shell command is about to run, it
+  marks it, by its call's id, in the agent's folder in
+  `$XDG_RUNTIME_DIR`, and starts `allow.sh`, one for the agent at a time,
+  which reads hc's screen of the terminal every half second while a
+  marked command hasn't ended: Cursor asks on its own screen, with no hook
+  as it asks, for what your allowlist and approval mode don't let run,
+  and its exact words, "Run this command?", write hc's status blocked on
+  a permission, `approve Shell: <what the question shows>`, so the
+  Allow? card shows the command Cursor asks about, of those running at
+  once, your answer going in as Cursor's keys, `y`, or `n` with your
+  reason (other-agents/p12 A); once they've gone, `working`. The question
+  holds the agent's state until it goes: meanwhile no hook's event tells
+  hc anything, a command's running beside it included, and after it the
+  next event's state stands. Words Cursor changes read as running, never
+  as asking with no card.
+- Cursor runs the plugin's prompt and stop hooks only when your own
+  `~/.cursor/hooks.json` names the same events (other-agents/p11 A):
+  `dart run bin/install_cursor_hooks.dart` adds an entry for each there,
+  answering as no hook would, beside the others' entries. Run it only
+  with the owner's OK.
+
+Each hook acts only in the agent it is for: Cursor runs the hooks of the
+Claude plugins it loads too. Claude and Codex name no agent in
+`RUDDR_AGENT_KIND`, so their hooks act when it is unset or theirs, and an
+agent launched before it came runs them as before; Cursor's launch names
+`cursor`, which its own hooks ask for and the others' skip.
 
 An agent the server launched before the rename to Ruddr carries
 `COMMAND_AGENT` and `COMMAND_HOOKS` instead, and runs these hooks through the
 former service folder's `hooks`, a link here: each hook reads the `COMMAND_*`
 one when the `RUDDR_*` one is missing, and so does the Codex entry.
 
-Dependencies: `sh`, `jq` and `hc`.
+Dependencies: `sh`, `jq` and `hc`; Cursor's launch also Node, the one Cursor's CLI carries.

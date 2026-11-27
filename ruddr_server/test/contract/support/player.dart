@@ -110,18 +110,32 @@ final class Player {
 
   /// Appends the transcript [recording] to the one at [path], byte for
   /// byte, as its agent wrote it; with [through], only its lines up to the
-  /// first [through] holds for, as the agent had written them by then.
+  /// first [through] holds for, as the agent had written them by then;
+  /// with [later], each of its times, a whole JSON string in ISO 8601 UTC,
+  /// that much later, as its agent writes it once the server typed what
+  /// it answers, which the server knows by its time (S207).
   Future<void> transcript(
     String recording,
     String path, {
     bool Function(String line)? through,
+    Duration? later,
   }) async {
     final bytes = kit.bytes(recording);
-    if (through == null) {
+    if (through == null && later == null) {
       await File(path).writeAsBytes(bytes, mode: FileMode.append);
       return;
     }
-    final lines = const LineSplitter().convert(utf8.decode(bytes));
+    final lines = [
+      for (final line in const LineSplitter().convert(utf8.decode(bytes)))
+        later == null ? line : _later(line, later),
+    ];
+    if (through == null) {
+      await File(path).writeAsString(
+        [for (final line in lines) '$line\n'].join(),
+        mode: FileMode.append,
+      );
+      return;
+    }
     final last = lines.indexWhere(through);
     if (last < 0) {
       throw KitException('${kit.folder}/$recording holds no such line');
@@ -130,6 +144,17 @@ final class Player {
       [for (final line in lines.take(last + 1)) '$line\n'].join(),
       mode: FileMode.append,
     );
+  }
+
+  /// The first time the transcript [recording] names, a whole JSON string
+  /// in ISO 8601 UTC, as [transcript] moves them; null for none.
+  DateTime? firstAt(String recording) {
+    for (final line in kit.lines(recording)) {
+      if (_time.firstMatch(line) case final match?) {
+        return DateTime.parse(match[1]!);
+      }
+    }
+    return null;
   }
 
   /// The command line of a program that answers as the program
@@ -269,4 +294,18 @@ final class Player {
     final file = File('$home/typed');
     return file.existsSync() ? file.readAsLinesSync().length : 0;
   }
+}
+
+/// A time a transcript's line names, a whole JSON string in ISO 8601 UTC.
+final _time = RegExp(r'"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)"');
+
+/// [line] with each time it names ([_time]) [later], to the millisecond,
+/// as a transcript writes it, and nothing else of it changed.
+String _later(String line, Duration later) {
+  final by = Duration(milliseconds: later.inMilliseconds);
+  return line.replaceAllMapped(
+    _time,
+    (match) =>
+        '"${DateTime.parse(match[1]!).add(by).toUtc().toIso8601String()}"',
+  );
 }

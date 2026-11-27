@@ -18,10 +18,13 @@ import '../roles/roles.dart';
 import '../team/tokens.dart';
 import '../transcripts/adapter.dart'
     show
+        isRoleNote,
         leadingImagePlaceholders,
         messageItem,
         resumeLine,
         resumeNote,
+        roleLine,
+        roleNote,
         skillsNote,
         typedNote,
         withImageMarks;
@@ -3726,11 +3729,14 @@ final class AgentService {
     model: model,
     effort: effort,
     launchKept: true,
-    // A Codex session's skills (S45), and what its launch leaves out
-    // (S121, S124).
-    skillsHash: session == null && skills != null
+    // A Codex session's skills (S45), a new Cursor session's role, held as
+    // its first message (other-agents/p8 B), and what its launch leaves
+    // out (S121, S124).
+    skillsHash: session != null
+        ? null
+        : skills != null
         ? TaughtSkills.hashOf(skills)
-        : null,
+        : _roleHashAtStart(request.kind, roleBody),
     leftOutHash: leaving.leftOut.hash,
     subscriptionId: subscription,
   );
@@ -3789,6 +3795,17 @@ final class AgentService {
       hooksSettings: leaving.hooksSettings,
       cliVersion: installedVersion?.call(request.kind),
     );
+    // A new session of an agent that takes its role as text is given it as
+    // its first message, ahead of its task (other-agents/p8 B), held as a
+    // first task is, its hash on its row from the insert.
+    if (_heldRoleOf(kept, session: session) case final note?) {
+      try {
+        await _hold(chatId, note);
+      } on Object {
+        await _forgetNew(chat);
+        rethrow;
+      }
+    }
     // The first task goes in once the agent is ready, not in argv (§8.3),
     // kept on disk until then (§6), its images saved in the chat's folder,
     // each path on a line of its own after its words (S72); a coordinator's
@@ -5468,20 +5485,84 @@ final class AgentService {
       ? taughtSkills?.textFor(quiet: coordinatorChatId == null)
       : null;
 
-  /// Whether [chatId]'s session lacks its skills as they are now: a Codex
-  /// chat whose hash isn't theirs.
+  /// What [chat]'s session is typed when it lacks it, and the hash its chat
+  /// keeps once it went in: an agent's that takes Ruddr's skills as text,
+  /// as Codex's, those skills ([skillsNote], S45); one's that takes its
+  /// role as text, as Cursor's, its role's body ([roleNote]; other-agents
+  /// /p8 B), which goes again once its session is summarized
+  /// ([summarized]); none for any other agent, or a chat in no role.
+  ({String note, String hash})? _typedOf(Chat chat) {
+    final program = programOf(chat.agentKind);
+    if (program?.takesRoleAsText ?? false) {
+      final body = chat.roleBody;
+      if (body == null || body.trim().isEmpty) return null;
+      return (note: roleNote(body), hash: TaughtSkills.hashOf(body));
+    }
+    final skills = _skillsFor(chat.agentKind, chat.coordinatorChatId);
+    if (skills == null) return null;
+    return (note: skillsNote(skills), hash: TaughtSkills.hashOf(skills));
+  }
+
+  /// The hash a new session of [kind] in a role whose body is [body] keeps
+  /// from its start: its role's, for an agent that takes its role as text,
+  /// whose role is held as its first message ([_heldRoleOf]); null for any
+  /// other agent, or a chat in no role.
+  String? _roleHashAtStart(AgentKind kind, String? body) =>
+      (programOf(kind)?.takesRoleAsText ?? false) &&
+          body != null &&
+          body.trim().isNotEmpty
+      ? TaughtSkills.hashOf(body)
+      : null;
+
+  /// The role [chat]'s new session is given as its first message, ahead of
+  /// what else is held for it (other-agents/p8 B): its body in a
+  /// [roleNote], for an agent that takes its role as text, starting a new
+  /// session, as [session], the one it resumes, is null; else none.
+  String? _heldRoleOf(Chat chat, {required String? session}) =>
+      session == null && _roleHashAtStart(chat.agentKind, chat.roleBody) != null
+      ? roleNote(chat.roleBody!)
+      : null;
+
+  /// Whether [chatId]'s session lacks what it's typed ([_typedOf]) as it
+  /// is now: a Codex chat whose hash isn't its skills', a Cursor one whose
+  /// hash isn't its role's, or whose session was summarized since its role
+  /// last went in ([_summarizedSince]).
   bool _owesSkills(int chatId) {
     final chat = _chats[chatId];
     if (chat == null) return false;
-    final skills = _skillsFor(chat.agentKind, chat.coordinatorChatId);
-    return skills != null && chat.skillsHash != TaughtSkills.hashOf(skills);
+    final typed = _typedOf(chat);
+    return typed != null &&
+        (chat.skillsHash != typed.hash || _summarizedSince(chatId) != null);
   }
 
-  /// Types into [chatId]'s agent the skills its session lacks (S45), in
-  /// one message ([skillsNote]), as a note is typed ([typeFor]): at once
-  /// and through its lane, never resuming a paused agent. Once hc takes
-  /// them, the chat keeps their hash; what hc doesn't take stays owed, and
-  /// goes in once its agent is ready again, as it may have been meanwhile.
+  /// The summary [chatId]'s live agent had since its role last went in,
+  /// for an agent that takes its role as text (other-agents/p8 B): its
+  /// hook's [LaunchRecipe.summarizedLabel], newer than the
+  /// [LaunchRecipe.roleAfterLabel] its role's typing left; null for none.
+  /// Both are its terminal's, so a summary while the server was away
+  /// counts once it's back.
+  String? _summarizedSince(int chatId) {
+    final chat = _chats[chatId];
+    if (chat == null ||
+        !(programOf(chat.agentKind)?.takesRoleAsText ?? false)) {
+      return null;
+    }
+    final view = _liveAgentOf(chatId);
+    if (view == null) return null;
+    final labels = gateway.terminals[view.id]?.labels ?? const {};
+    final summarized = labels[LaunchRecipe.summarizedLabel];
+    final at = int.tryParse(summarized ?? '');
+    if (at == null) return null;
+    final answered = int.tryParse(labels[LaunchRecipe.roleAfterLabel] ?? '');
+    return answered != null && answered >= at ? null : summarized;
+  }
+
+  /// Types into [chatId]'s agent what its session lacks ([_typedOf]):
+  /// its skills (S45) or its role, in one message, as a note is typed
+  /// ([typeFor]): at once and through its lane, never resuming a paused
+  /// agent. Once hc takes it, the chat keeps its hash; what hc doesn't
+  /// take stays owed, and goes in once its agent is ready again, as it may
+  /// have been meanwhile.
   Future<void> _teachSkills(int chatId) async {
     final chat = _chats[chatId];
     if (chat == null) return;
@@ -5490,16 +5571,30 @@ final class AgentService {
       return;
     }
     try {
-      final skills = _skillsFor(chat.agentKind, chat.coordinatorChatId)!;
+      final typed = _typedOf(chat);
+      if (typed == null) return;
+      // The summary it answers, read before it goes, so one that comes
+      // meanwhile is answered again.
+      final summarized = _summarizedSince(chatId);
       final bool taken;
       try {
-        taken = await typeFor(chatId, skillsNote(skills));
+        taken = await typeFor(chatId, typed.note);
       } on Object catch (error) {
-        _log('chat $chatId\'s agent didn\'t take its skills: $error');
+        _log('chat $chatId\'s agent didn\'t take what it lacks: $error');
         return;
       }
       if (!taken) return;
-      final hash = TaughtSkills.hashOf(skills);
+      if (summarized != null) {
+        final view = _liveAgentOf(chatId);
+        if (view != null) {
+          await _hc(
+            () => gateway.label(view.id, {
+              LaunchRecipe.roleAfterLabel: summarized,
+            }),
+          );
+        }
+      }
+      final hash = typed.hash;
       await withSession(
         (db) => Chat.db.updateRow(
           db,
@@ -7505,10 +7600,22 @@ final class AgentService {
           ? 'starting chat $chatId fresh'
           : 'resuming chat $chatId\'s session $session',
     );
+    // Started fresh, a Cursor session is given its role as its first
+    // message, ahead of all its line holds (other-agents/p8 B).
+    final roleHash = fresh ? _roleHashAtStart(chat.agentKind, body) : null;
+    if (roleHash != null) {
+      final note = roleNote(body!);
+      await _hold(
+        chatId,
+        note,
+        place: _takePlace(chatId, note, first: true),
+      );
+    }
     // What it runs on and as from here, in its terminal's own write: on
     // your pick, kept as its launch's (S85); started fresh, a Codex
-    // session holds its skills (S101); what it left out (S121, S124); a
-    // role it was given since it was made is its own (S133).
+    // session holds its skills (S101), a Cursor one its role, held; what
+    // it left out (S121, S124); a role it was given since it was made is
+    // its own (S133).
     _launchRows[(chatId, attempt)] = (
       row: (chat) => chat.copyWith(
         model: pick?.model ?? chat.model,
@@ -7516,8 +7623,8 @@ final class AgentService {
         launchKept: pick != null || chat.launchKept,
         roleBody: body,
         tokenHash: tokenHashOf(token),
-        skillsHash: fresh && skills != null
-            ? TaughtSkills.hashOf(skills)
+        skillsHash: fresh
+            ? (skills == null ? roleHash : TaughtSkills.hashOf(skills))
             : chat.skillsHash,
         leftOutHash: leaving.leftOut.hash,
         role: taking == null ? chat.role : taking.role,
@@ -8793,9 +8900,10 @@ final class AgentService {
 
   /// Lets go what [chatId] held for its agent once its transcript holds
   /// it (§21, §9.4): each message of yours or from another agent among
-  /// [items], its line or its enqueue, takes the oldest typed or going one
-  /// with its words and as many images (S72), sent no later than it, so
-  /// two with one text stay two.
+  /// [items], or the role the server typed, as its line reads
+  /// ([_takenLine]), its line or its enqueue, takes the oldest typed or
+  /// going one with its words and as many images (S72), sent no later
+  /// than it, so two with one text stay two.
   /// A message taken by its enqueue is read again when it is dequeued:
   /// that line takes nothing. Each line takes one, in the order they were
   /// typed: a line up to the last that took one, its chat's mark, read
@@ -8812,15 +8920,8 @@ final class AgentService {
         : items.indexWhere((item) => item.id == markId);
     for (final (index, item) in items.indexed) {
       if (index <= mark) continue;
-      if (item.kind != ChatItemKind.userText &&
-          item.kind != ChatItemKind.fromAgent) {
-        continue;
-      }
-      if (item.text == null) continue;
-      final text = withImageMarks(
-        untagged(item.text!),
-        item.images?.length ?? 0,
-      ).trim();
+      final text = _takenLine(item);
+      if (text == null) continue;
       if (!item.queued && _dequeued(chatId, text, item)) continue;
       final match = _held[chatId]
           ?.where(
@@ -8891,12 +8992,15 @@ final class AgentService {
     }
   }
 
-  /// [item]'s message as its line reads, for its record's proof (S207):
-  /// yours or another agent's, as [transcriptHolds] reads them, or the
+  /// [item]'s message as its line reads, for its record's proof (S207) and
+  /// what it held ([transcriptHolds]): yours or another agent's, the
   /// server's resume as it was typed ([resumeNote]), whose line reads
-  /// [resumeLine]; null for any other line.
+  /// [resumeLine], or the role it typed (other-agents/p8 B), whose line
+  /// reads [roleLine], as [_lineOf] reads it typed; null for any other
+  /// line.
   static String? _takenLine(ChatItem item) => switch (item) {
     ChatItem(kind: ChatItemKind.notice, text: resumeLine) => resumeNote,
+    ChatItem(kind: ChatItemKind.notice, text: roleLine) => roleLine,
     ChatItem(
       kind: ChatItemKind.userText || ChatItemKind.fromAgent,
       :final text?,
@@ -8992,15 +9096,18 @@ final class AgentService {
 
   /// [text], typed into chat [chatId]'s agent, as its line reads (S72):
   /// its words, then `[image]` for each of the chat's images it names, as
-  /// its line's are, whether the server shows them or not.
-  String _lineOf(int chatId, String text) =>
-      switch (images?.readBack(chatId, text)) {
-        (text: final words, :final ids) => withImageMarks(
-          untagged(words),
-          ids.length,
-        ).trim(),
-        null => untagged(text).trim(),
-      };
+  /// its line's are, whether the server shows them or not; the role it's
+  /// typed (other-agents/p8 B) as [roleLine], the line its block reads
+  /// as, whatever its body ([_takenLine]).
+  String _lineOf(int chatId, String text) => isRoleNote(text)
+      ? roleLine
+      : switch (images?.readBack(chatId, text)) {
+          (text: final words, :final ids) => withImageMarks(
+            untagged(words),
+            ids.length,
+          ).trim(),
+          null => untagged(text).trim(),
+        };
 
   /// Whether [line], of [text], is what Claude's queue gives back of a
   /// message its enqueue let go (HeldDequeue): it lets none go, and the

@@ -335,6 +335,26 @@ bool isSkillsNote(String text) => _skillsNote.hasMatch(text);
 /// information line, never your bubble.
 const skillsLine = "Ruddr's skills, taught at its relaunch";
 
+/// The server's typed role (other-agents/p8 B): the role's body an agent
+/// that takes it as text is given, its session's first message and again
+/// after each summary (AgentProgram.takesRoleAsText), typed in as one
+/// message, `<ruddr-role>`, then the body, then `</ruddr-role>`, each on a
+/// line of its own.
+String roleNote(String body) => '<ruddr-role>\n${body.trim()}\n</ruddr-role>';
+
+/// [roleNote]'s block, the whole message, with no such tag inside it.
+final _roleNote = RegExp(
+  r'^<ruddr-role>\n(?:(?!</?ruddr-role>)[\s\S])*\n</ruddr-role>$',
+);
+
+/// Whether [text] is the server's typed role ([roleNote]): one whole
+/// block. One that goes on after it, or holds a second block, stays yours.
+bool isRoleNote(String text) => _roleNote.hasMatch(text);
+
+/// The line the server's typed role reads as in its chat: an information
+/// line, never your bubble.
+const roleLine = 'Its role, given in a message';
+
 /// What the server's resume asks of an agent whose turn ended short
 /// (S146; agents.md, Auto resume), and the line it reads as in its chat:
 /// Ruddr's information line, never your bubble.
@@ -463,6 +483,9 @@ ChatItem messageItem({
       at: at,
       text: skillsLine,
     );
+  }
+  if (isRoleNote(text)) {
+    return chatItem(id: id, kind: ChatItemKind.notice, at: at, text: roleLine);
   }
   if (isResumeNote(text)) {
     return chatItem(

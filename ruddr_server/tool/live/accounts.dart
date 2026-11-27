@@ -13,7 +13,6 @@ import 'dart:io';
 import 'package:ruddr_server/src/agents/agent_programs.dart';
 import 'package:ruddr_server/src/claude/claude_program.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
-import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
 
 import '../../test/contract/support/kit.dart';
@@ -30,10 +29,10 @@ Future<void> recordAccounts(
   await Directory(out).create(recursive: true);
   final recorder = '${Directory.current.path}/tool/live/record_process.dart';
   final dart = Platform.resolvedExecutable;
-  final program = [
-    cli,
-    ...programOf(agent.kind)!.account!.flags,
-  ];
+  // As the server runs it, beside its sources: Cursor's on its own Node.
+  final program = programOf(
+    agent.kind,
+  )!.account!.commandOf(cli, Directory.current.path)!;
   final empty = await Directory.systemTemp.createTemp('ruddr-live-nologin.');
   try {
     Future<void> read(String name, List<String> through) async {
@@ -57,21 +56,17 @@ Future<void> recordAccounts(
 
     await read('usage_logged_in', clean());
     final home = await Directory('${empty.path}/${agent.name}').create();
-    await read(
-      'usage_logged_out',
-      clean({
-        agent.kind == AgentKind.claude ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME':
-            home.path,
-      }),
-    );
-    await _models(agent, [
-      ...clean(),
-      dart,
-      recorder,
-      '$out/models.jsonl',
-      ...program,
-    ]);
-    note('${agent.name}: its models list');
+    await read('usage_logged_out', clean(agent.loggedOutEnv(home.path)));
+    if (agent.modelsTalk.isNotEmpty) {
+      await _models(agent, [
+        ...clean(),
+        dart,
+        recorder,
+        '$out/models.jsonl',
+        ...program,
+      ]);
+      note('${agent.name}: its models list');
+    }
     if (LaunchRecipe.takesCredential(agent.kind)) {
       await recordTokenRefused(agent, out, cli: cli, note: note);
       await recordTokenTaken(agent, out, cli: cli, note: note);

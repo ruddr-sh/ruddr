@@ -9,18 +9,18 @@ import '../../contract/support/kit.dart';
 import '../../hc/support/waits.dart' as waits;
 
 /// Cursor's own Node, which the reader runs on: beside the CLI Cursor's
-/// kit names, `agent`, found as a live run finds a CLI ([Kit.resolve]:
+/// kit names, `cursor-agent`, found as a live run finds a CLI ([Kit.resolve]:
 /// your PATH, then your `~/.local/bin` and the usual places), through its
 /// link ([CursorReader.nodeOf]).
 ///
 /// Throws [StateError] where there's none, so the tests of Cursor's
 /// history fail, never skip, without it.
 String cursorNode() {
-  final cli = Kit.resolve(Kit.named('cursor').versionCommand.first);
+  final cli = Kit.resolve(Kit.named('cursor').program);
   final node = cli == null ? null : CursorReader.nodeOf(cli);
   if (node == null) {
     throw StateError(
-      'Cursor\'s own Node isn\'t found beside its CLI, agent, on your PATH '
+      'Cursor\'s own Node isn\'t found beside its CLI, cursor-agent, on your PATH '
       'or in ~/.local/bin: install Cursor\'s CLI',
     );
   }

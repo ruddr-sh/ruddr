@@ -10,9 +10,11 @@
 input=$(cat; printf .)
 input=${input%.}
 
-# What its terminal is labelled with, each `key=value` an argument.
+# What its terminal is labelled with, each `key=value` an argument: in
+# Claude's alone, which names no RUDDR_AGENT_KIND (S187).
 set --
-if [ "${RUDDR_AGENT:-${COMMAND_AGENT:-}}" = 1 ] && [ -n "${HC_TERMINAL_ID:-}" ]; then
+if [ "${RUDDR_AGENT:-${COMMAND_AGENT:-}}" = 1 ] && [ -n "${HC_TERMINAL_ID:-}" ] &&
+  [ "${RUDDR_AGENT_KIND:-claude}" = claude ]; then
   now=$(date +%s)
   stamp="${XDG_RUNTIME_DIR:-/tmp}/ruddr-limits.${HC_SESSION:-}.$HC_TERMINAL_ID"
   last=$(cat "$stamp" 2>/dev/null)

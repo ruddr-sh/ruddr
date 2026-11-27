@@ -19,23 +19,28 @@ import '../../test/contract/support/kit.dart';
 /// A scratch core, its connection, and a folder beside it for the agent
 /// to work in.
 final class ProbeCore {
-  ProbeCore._(this.core, this.hc, this.work, this.cli);
+  ProbeCore._(this.core, this.hc, this.work, this.cli, this.flags);
 
   /// Starts a scratch core whose launches run [cli], the run's resolved
-  /// CLI, and whose login shells export [exports] besides.
+  /// CLI, with [flags] after the server's, and whose login shells export
+  /// [exports] besides; their home [home] when given, else the owner's.
   static Future<ProbeCore> start({
     required String cli,
     Map<String, String> exports = const {},
+    List<String> flags = const [],
+    String? home,
   }) => startIn(
-    owner: Platform.environment['HOME']!,
+    owner: home ?? Platform.environment['HOME']!,
     cli: cli,
     exports: exports,
+    flags: flags,
   );
 
   static Future<ProbeCore> startIn({
     required String owner,
     required String cli,
     Map<String, String> exports = const {},
+    List<String> flags = const [],
   }) async {
     final core = await ScratchCore.start();
     try {
@@ -54,7 +59,7 @@ final class ProbeCore {
         '${Directory(core.home).parent.path}/work',
       ).create();
       final hc = await HcConnection.open(core.socketPath);
-      return ProbeCore._(core, hc, work.path, cli);
+      return ProbeCore._(core, hc, work.path, cli, flags);
     } catch (_) {
       await core.stop();
       rethrow;
@@ -66,6 +71,10 @@ final class ProbeCore {
 
   /// The CLI each launch runs, by its absolute path.
   final String cli;
+
+  /// What each launch adds after the server's command line: the run's
+  /// own, which no recording holds ([launchedArgv]).
+  final List<String> flags;
 
   /// The folder the agent works in: a scratch folder of the core's.
   final String work;
@@ -80,9 +89,13 @@ final class ProbeCore {
     String? cwd,
     List<String> Function(String program)? wrap,
   }) async {
-    final program = _run(
-      recipe.argv.skip(LaunchRecipe.loginShell.length).toList(),
-    );
+    final program = [
+      ..._run(
+        recipe.argv.skip(LaunchRecipe.loginShell.length).toList(),
+        hooks: recipe.env['RUDDR_HOOKS'],
+      ),
+      ...flags,
+    ];
     final argv = [
       ...LaunchRecipe.loginShell,
       ...wrap == null ? program : wrap(_quoted(program)),
@@ -96,9 +109,12 @@ final class ProbeCore {
     return (result as Map)['address'] as String;
   }
 
-  /// [program], a launch's, running [cli] in place of the CLI it names.
-  List<String> _run(List<String> program) {
+  /// [program], a launch's, running [cli] in place of the CLI it names; a
+  /// launch through a script of its [hooks], as Cursor's, as it is, its
+  /// CLI the one its environment names (LiveAgent.launchEnv).
+  List<String> _run(List<String> program, {String? hooks}) {
     final named = program.first;
+    if (hooks != null && named.startsWith('$hooks/')) return program;
     if (named != File(cli).uri.pathSegments.last) {
       throw StateError('the launch runs $named, where the run\'s CLI is $cli');
     }
@@ -107,13 +123,21 @@ final class ProbeCore {
 
   /// The argv hc ran [terminal]'s launch with, its CLI named as the
   /// server's recipe names it, as a kit records it: the run's resolved
-  /// path is only where the run found it.
+  /// path is only where the run found it, and the run's own [flags] none
+  /// of the server's.
   Future<List<Object?>> launchedArgv(String terminal) async {
     final name = File(cli).uri.pathSegments.last;
-    return [
+    final argv = [
       for (final word in (await get(terminal))['argv']! as List)
         word == cli ? name : word,
     ];
+    final own = argv.length - flags.length;
+    final endsWithFlags =
+        own >= 0 &&
+        Iterable<int>.generate(
+          flags.length,
+        ).every((i) => argv[own + i] == flags[i]);
+    return endsWithFlags ? argv.sublist(0, own) : argv;
   }
 
   Future<Map<String, Object?>> get(String terminal) async =>

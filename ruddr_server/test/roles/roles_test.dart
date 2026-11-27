@@ -84,7 +84,7 @@ Members write to you with `ruddr agent send coordinator`.
                 'a-z 0-9 - _',
             'left out README.txt: a role is <name>.md, its name 1 to 32 of '
                 'a-z 0-9 - _',
-            'left out gemini.md: its agent is claude or codex, not gemini',
+            'left out gemini.md: its agent is claude, codex or cursor, not gemini',
             'left out nameless.md: it names no agent',
             'left out no-frontmatter.md: no frontmatter: the file starts with '
                 '---',
@@ -126,7 +126,7 @@ Members write to you with `ruddr agent send coordinator`.
             roles.read('gemini'),
             throwsA(
               _invalid(
-                'role gemini can\'t be read: its agent is claude or codex, '
+                'role gemini can\'t be read: its agent is claude, codex or cursor, '
                 'not gemini',
               ),
             ),

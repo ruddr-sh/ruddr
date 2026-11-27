@@ -420,10 +420,22 @@ Future<Serverpod> run(List<String> args) async {
         ],
         _ => null,
       };
+  // A read's command line as its part says it (Cursor's is a script of
+  // the server's, beside its hooks).
+  List<String>? readOf(AgentProgram program) =>
+      switch ((thisMachine.commandOf(program), program.account)) {
+        (final command?, final part?) => switch (part.commandOf(
+          command,
+          pod.serverDirectory.path,
+        )) {
+          final read? => [...LaunchRecipe.loginShell, ...read],
+          null => null,
+        },
+        _ => null,
+      };
   final accounts = ProviderAccounts(
     reads: {
-      for (final program in agentPrograms)
-        program.kind: ?accountOf(program, program.account?.flags),
+      for (final program in agentPrograms) program.kind: ?readOf(program),
     },
     checks: {
       for (final program in agentPrograms)

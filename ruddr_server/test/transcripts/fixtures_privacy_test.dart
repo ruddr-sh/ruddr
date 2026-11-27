@@ -39,8 +39,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are fifty-three of them.', () {
-      expect(fixtures.length, 53);
+        'then there are fifty-seven of them.', () {
+      expect(fixtures.length, 57);
     });
 
     test(
@@ -232,6 +232,21 @@ void main() {
           'payload.item.arguments.*',
           'payload.item.changes{}.type',
         };
+        // Cursor's lines, its reader's and its hooks' (S187): none of a
+        // tool's result, which is what a command printed.
+        const cursor = {
+          'type',
+          'id',
+          'at',
+          'title',
+          'model',
+          'text',
+          'callId',
+          'tool',
+          'args.*',
+          'status',
+          'failure',
+        };
         // The maps whose keys are values, as a patch's paths: each key
         // reads as `{}`.
         const keyed = {'payload.item.changes'};
@@ -275,7 +290,14 @@ void main() {
             for (final MapEntry(key: file, value: lines) in fixtures.entries)
               for (var i = 0; i < lines.length; i++)
                 for (final path in fields(lines[i], ''))
-                  if (!allowed(file.contains('/codex/') ? codex : claude, path))
+                  if (!allowed(
+                    file.contains('/codex/')
+                        ? codex
+                        : file.contains('/cursor/')
+                        ? cursor
+                        : claude,
+                    path,
+                  ))
                     '$file:${i + 1} $path',
           ],
           isEmpty,

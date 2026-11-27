@@ -19,6 +19,7 @@ import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/agents/agent_programs.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart' show roleNote;
 
 import '../../test/contract/support/kit.dart';
 import 'agents.dart';
@@ -47,7 +48,16 @@ Future<void> recordSession(
   OwnerSettings? settings,
 }) async {
   await Directory(out).create(recursive: true);
-  final probe = await ProbeCore.start(cli: cli);
+  // Its home, where it can't run in the owner's: raw, as the run's other
+  // recordings are, gone with them.
+  final owner = Platform.environment['HOME']!;
+  final home = await agent.home?.call(out, owner);
+  final probe = await ProbeCore.start(
+    cli: cli,
+    home: home,
+    exports: agent.launchEnv(cli, home ?? owner),
+    flags: agent.runFlags,
+  );
   var phase = 'launch';
   final events = <Map<String, Object?>>[];
   try {
@@ -56,6 +66,12 @@ Future<void> recordSession(
       '${probe.root}/hooks',
       '$out/hooks',
     );
+    // What its hooks reach beside them, as the bundle lays them out:
+    // Cursor's reader, which its launch starts.
+    final beside = Directory('${Directory(repoHooks).parent.path}/cursor');
+    if (beside.existsSync()) {
+      await Link('${probe.root}/cursor').create(beside.path);
+    }
     final subscription = await probe.hc.subscribe({'app': 'ruddr'});
     subscription.notifications.listen(
       (notification) {
@@ -128,10 +144,23 @@ Future<void> recordSession(
       await mark('launch');
     }
 
+    // Its role, for an agent that takes it as text, as its first message,
+    // as the server types it once it's ready (AgentProgram.takesRoleAsText):
+    // a phase of its own, which the suite plays as the server types it.
+    var turn = await probe.turnOf(terminal);
+    if (programOf(agent.kind)!.takesRoleAsText) {
+      phase = 'role';
+      await probe.send(terminal, roleNote(role));
+      await probe.rested(terminal, since: turn);
+      await transcriptNamed();
+      await mark('role');
+      note('${agent.name}: its role');
+    }
+
     // A first turn with a call of its shell tool: words, a call and its
     // end.
     phase = 'turn';
-    var turn = await probe.turnOf(terminal);
+    turn = await probe.turnOf(terminal);
     await probe.send(
       terminal,
       'Run `ls` with ${agent.shell}, then reply with how many entries it '
@@ -263,7 +292,13 @@ Future<void> recordSession(
     await write('marks.json', marks);
     await File('$out/transcript.txt').writeAsString(transcript!);
 
-    // Allow? in a session of its own, from its launch, which asks you.
+    // Allow? in a session of its own, from its launch, which asks you,
+    // where its kit records it.
+    if (kit.skipOf('allow') case final skipped?) {
+      note('${agent.name}: no Allow?, as $skipped');
+      phase = 'done';
+      return;
+    }
     phase = 'permission';
     if (kit.way('allow') == 'hook') {
       // Outside the owner's own mode, which may ask nothing.
@@ -308,6 +343,27 @@ Future<void> recordSession(
         await probe.rested(terminal);
         note('${agent.name}: its question answered');
       }
+    } else if (kit.way('allow') == 'dialog') {
+      // Its own dialog, which its hooks tell hc as a permission it's
+      // blocked on, answered by the keys its program names, as the server
+      // answers its card (AgentProgram.dialogAnswer): its home's own
+      // allowlist holds no `touch`.
+      terminal = await probe.run(recipeOf(agent.model, 'low'));
+      await probe.settle(terminal);
+      await probe.send(
+        terminal,
+        'Run `touch notes.txt` with ${agent.shell}, then reply done.',
+      );
+      await until(
+        () async => await probe.stateOf(terminal) == 'blocked' ? true : null,
+        'its ask',
+      );
+      await write('screen-permission.json', await probe.read(terminal));
+      final keys = programOf(agent.kind)!.dialogAnswer(allow: true).keys;
+      await probe.keys(terminal, keys);
+      await write('permission_keys.json', keys);
+      await probe.rested(terminal);
+      note('${agent.name}: Allow? answered');
     } else {
       // Its escalations reviewed by you, rather than by itself.
       final recipe = recipeOf(agent.model, 'low');

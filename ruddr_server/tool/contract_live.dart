@@ -73,7 +73,7 @@ export 'live/shape.dart' show groupOf;
 final liveRecording = RegExp(
   r'^(launch|resume|pick)\.json$|^models\.jsonl$'
   r'|^(events|hooks|screens|keys|usage|terminal)/'
-  r'|^transcripts/(launch|turn|image|pick-\d+|resume|login|connection)\.jsonl$',
+  r'|^transcripts/(launch|role|turn|image|pick-\d+|resume|login|connection)\.jsonl$',
 );
 
 Future<void> main(List<String> args) async {
@@ -395,14 +395,16 @@ Future<bool> _record(
         note: note,
         settings: settings,
       );
-      await recordTerminals(
-        live,
-        kit,
-        '$raw/terminal',
-        hooks,
-        cli: cli,
-        note: note,
-      );
+      if (live.recordsTerminals) {
+        await recordTerminals(
+          live,
+          kit,
+          '$raw/terminal',
+          hooks,
+          cli: cli,
+          note: note,
+        );
+      }
       await recordAccounts(live, '$raw/accounts', cli: cli, note: note);
       if (kit.unsupported['login'] == null) {
         await recordLogin(live, '$raw/stops', cli: cli, note: note);

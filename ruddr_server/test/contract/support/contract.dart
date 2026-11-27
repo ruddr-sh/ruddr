@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:ruddr_server/src/agents/agent_programs.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/agents/limit_questions.dart';
 import 'package:ruddr_server/src/agents/model_lists.dart';
@@ -210,7 +211,7 @@ void contract(Kit kit) {
 
       setUpAll(() async {
         final program = player.program('usage/logged_in.jsonl');
-        final accounts = ProviderAccounts(claude: program, codex: program);
+        final accounts = ProviderAccounts(reads: {kit.kind: program});
         addTearDown(accounts.close);
         answered = usageAnswered(kit.lines('usage/logged_in.jsonl'));
         reading = await accounts.read(kit.kind);
@@ -275,8 +276,9 @@ void contract(Kit kit) {
         PauseWorld world,
         String agentId,
         String phase,
-        String transcript,
-      ) async {
+        String transcript, {
+        Duration? later,
+      }) async {
         if (kit.holds('events/$phase.jsonl')) {
           player.events(
             world.terminals,
@@ -287,14 +289,20 @@ void contract(Kit kit) {
           );
         }
         if (kit.holds('transcripts/$phase.jsonl')) {
-          await player.transcript('transcripts/$phase.jsonl', transcript);
+          await player.transcript(
+            'transcripts/$phase.jsonl',
+            transcript,
+            later: later,
+          );
         }
       }
 
       /// A chat of the agent the server launches on its recorded launch's
       /// model, effort and role, in a folder of its own, its hooks the
-      /// recorded run's; its launch and its first turn played, as the
-      /// replay's session, once it runs on them.
+      /// recorded run's; its launch, its role's turn where its kit holds
+      /// one, played as the server types its role (AgentProgram
+      /// .takesRoleAsText), and its first turn played, as the replay's
+      /// session, once it runs on them.
       Future<
         ({PauseWorld world, AgentView agent, String folder, String transcript})
       >
@@ -327,13 +335,34 @@ void contract(Kit kit) {
         await until(() => world.agents.agents.containsKey(agent.id));
         final transcript = '${(await scratchFolder()).path}/session.jsonl';
         await File(transcript).writeAsString('');
+        // Its role's turn, as the agent wrote it once the server typed its
+        // role, its times from then on, and the turns after it too, so its
+        // transcript keeps their order.
+        Duration? later;
+        world.terminals.answeringSend = (terminal, text) async {
+          if (isRoleNote(text)) {
+            final typed = DateTime.now().toUtc();
+            final recorded = player.firstAt('transcripts/role.jsonl') ?? typed;
+            await play(
+              world,
+              terminal,
+              'role',
+              transcript,
+              later: typed.difference(recorded),
+            );
+            later = typed.difference(recorded);
+          }
+        };
         await play(world, agent.id, 'launch', transcript);
         await world.labelSession(
           agent.id,
           sessionId: replaySession,
           path: transcript,
         );
-        await play(world, agent.id, 'turn', transcript);
+        if (kit.holds('events/role.jsonl')) {
+          await until(() => later != null, what: 'its role\'s turn');
+        }
+        await play(world, agent.id, 'turn', transcript, later: later);
         await until(
           () => runsOn(world, agent.chatId) == named('launch.json'),
           what: 'its chat to run on its launch',
@@ -348,9 +377,12 @@ void contract(Kit kit) {
 
       /// Has [session]'s agent answer each command its recorded pick typed
       /// with what that command's phase recorded, and picks what it
-      /// picked, as you pick it; returns once the chat's line says how the
-      /// pick went.
-      Future<void> pickAsRecorded(
+      /// picked, as you pick it; for an agent whose pick relaunches it
+      /// (AgentProgram.picksByRelaunch), its relaunch plays as its recorded
+      /// resume, which relaunched it on the pick. Returns once the chat's
+      /// line says how the pick went, with what the server typed into its
+      /// agent from the pick on.
+      Future<List<String>> pickAsRecorded(
         ({PauseWorld world, AgentView agent, String folder, String transcript})
         session,
       ) async {
@@ -363,12 +395,31 @@ void contract(Kit kit) {
             await play(world, terminal, 'pick-${at + 1}', transcript);
           }
         };
+        final before = world.typedInto(agent.id).length;
+        final runs = world.runsOf(agent.chatId).length;
         final (model, effort) = named('pick.json');
         await world.picks!.pick(agent.chatId, model: model, effort: effort);
+        if (programOf(kit.kind)!.picksByRelaunch) {
+          await until(
+            () => world.runsOf(agent.chatId).length > runs,
+            what: 'its relaunch',
+          );
+          await until(
+            () => (world.agentOf(agent.chatId)?.id ?? agent.id) != agent.id,
+            what: 'its relaunched agent',
+          );
+          await play(
+            world,
+            world.agentOf(agent.chatId)!.id,
+            'resume',
+            transcript,
+          );
+        }
         await until(
           () => world.agents.pickLinesOf(agent.chatId).isNotEmpty,
           what: 'its pick\'s line',
         );
+        return world.typedInto(agent.id).sublist(before);
       }
 
       /// [argv], a command line the server had hc run in [folder], with the
@@ -590,18 +641,38 @@ void contract(Kit kit) {
           });
 
           group('when you pick what it picked,', () {
+            late List<String> typed;
+
             setUpAll(() async {
-              await pickAsRecorded(session);
+              typed = await pickAsRecorded(session);
             });
 
             test(
               'then the server typed each command it recorded, in order.',
               () {
+                expect(typed, kit.json('pick.json')['typed']);
+              },
+            );
+
+            test(
+              'then hc ran the command line its recorded resume came back with on the pick.',
+              () {
+                final resume = kit.json('resume.json');
+
                 expect(
-                  session.world.typedInto(session.agent.id),
-                  kit.json('pick.json')['typed'],
+                  normalized(
+                    session.world.runsOf(session.agent.chatId).last,
+                    session.folder,
+                    resume,
+                  ),
+                  resume['argv'],
                 );
               },
+              skip:
+                  kit.skipOf('pick', needs: const ['launch']) ??
+                  (programOf(kit.kind)!.picksByRelaunch
+                      ? null
+                      : 'its pick goes into its session, which goes on'),
             );
 
             test('then the chat runs on the pick.', () {
@@ -886,9 +957,86 @@ void contract(Kit kit) {
         },
         skip:
             kit.skipOf('allow') ??
-            (kit.way('allow') == 'screen'
+            switch (kit.way('allow')) {
+              'screen' => null,
+              'dialog' => 'its kit\'s own dialog comes as Allow?\'s card',
+              _ => 'its kit asks through its hook',
+            },
+      );
+
+      // An agent whose own dialog its hooks tell hc as a permission it's
+      // blocked on, as Cursor's (other-agents/p12 A): its card, and its
+      // keys, which its live run pressed and saw take (AgentProgram
+      // .dialogAnswer).
+      group(
+        'Given a watched chat of the agent, whose Allow? is its own dialog\'s card, and its recorded turn that asked to run a command,',
+        () {
+          late ApprovalWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            world = await ApprovalWorld.start(builder);
+            agent = await world.launch(kind: kit.kind);
+          });
+
+          group('when its block plays, and you allow its card,', () {
+            late ApprovalRequest card;
+            late List<String> pressed;
+
+            setUpAll(() async {
+              player.events(
+                world.terminals,
+                agent.id,
+                'events/permission.jsonl',
+                through: _blocks,
+              );
+              await until(
+                () => world.pendingIds(agent.id).isNotEmpty,
+                what: 'its card',
+              );
+              card = world.agents.agents[agent.id]!.pendingApprovals.single;
+              await world.approvals.answer(card.id, allow: true);
+              pressed = [...world.terminals.pressed];
+            });
+
+            test('then its card names the tool and the command it asked.', () {
+              final asked = RegExp(r'^approve ([^:]+):\s*(.*)$').firstMatch(
+                [
+                  for (final line in kit.lines('events/permission.jsonl'))
+                    if (jsonDecode(line) case final Map<String, Object?> event
+                        when _blocks(event))
+                      ((event['data']! as Map)['status']! as Map)['msg']
+                          as String,
+                ].first,
+              );
+
+              expect(
+                (card.kind, card.tool, card.summary),
+                (
+                  ApprovalKind.dialog,
+                  asked?[1],
+                  asked?[2],
+                ),
+              );
+            });
+
+            test('then the keys its run pressed reach its terminal.', () {
+              expect(pressed, [
+                for (final key
+                    in jsonDecode(
+                          utf8.decode(kit.bytes('keys/permission.json')),
+                        )
+                        as List)
+                  '${agent.id} $key',
+              ]);
+            });
+          });
+        },
+        skip:
+            kit.skipOf('allow') ??
+            (kit.way('allow') == 'dialog'
                 ? null
-                : 'its kit asks through its hook'),
+                : 'its kit asks no dialog of its own as a card'),
       );
 
       group(

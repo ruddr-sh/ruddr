@@ -1,5 +1,6 @@
 import '../claude/claude_program.dart';
 import '../codex/codex_program.dart';
+import '../cursor/cursor_program.dart';
 import '../generated/protocol.dart';
 import 'agent_program.dart';
 
@@ -7,7 +8,11 @@ export 'agent_program.dart';
 
 /// The agents Ruddr runs, one row each (S180; other-agents.md, *The
 /// contract*): adding an agent adds its folder, its kit and its row here.
-const List<AgentProgram> agentPrograms = [ClaudeProgram(), CodexProgram()];
+const List<AgentProgram> agentPrograms = [
+  ClaudeProgram(),
+  CodexProgram(),
+  CursorProgram(),
+];
 
 /// [kind]'s program, its row in [agentPrograms]; null for a kind the
 /// server doesn't know, which no piece runs. The registry is the agents'

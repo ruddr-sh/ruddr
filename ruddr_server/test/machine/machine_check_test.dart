@@ -81,6 +81,7 @@ void main() {
                 for (final tool in [
                   Tool.hc,
                   Tool.named('codex'),
+                  Tool.named('cursor-agent'),
                   Tool.gh,
                   Tool.orca,
                   Tool.chromium,

@@ -4,8 +4,11 @@
 # gave up, after which Claude shows its own dialog (§10). A deny may carry its
 # reason in ruddr.why.<id>, a coordinator's (S55), which Claude reads in place
 # of the hook's own words. An agent started before the rename to Ruddr carries
-# COMMAND_AGENT instead.
+# COMMAND_AGENT instead. Claude's alone, which names no RUDDR_AGENT_KIND: an
+# agent that names another, as Cursor does, asks through hooks of its own
+# (S187).
 [ "${RUDDR_AGENT:-${COMMAND_AGENT:-}}" = 1 ] && [ -n "${HC_TERMINAL_ID:-}" ] || { cat >/dev/null; exit 0; }
+[ "${RUDDR_AGENT_KIND:-claude}" = claude ] || { cat >/dev/null; exit 0; }
 j=$(cat)
 id="a$(date +%s%N)"
 ask=$(printf '%s' "$j" | jq -c '{tool: (.tool_name // "?"),

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -92,6 +93,57 @@ Future<AgentView> codexIn(
     codexPrompt('prompt-$session', 'Ready?', at),
     codexReply('reply-$session', 'Ready.', at),
     codexTurnEnd(at),
+  ]);
+  await world.labelSession(agent.id, sessionId: session, path: path);
+  await world.status(agent.id, state);
+  await _turnRead(world, agent, at);
+  return agent;
+}
+
+/// Launches Cursor with [model] and [effort], in a folder of its own,
+/// reporting chat [session], its transcript's one turn that ended, which
+/// its stop's hook said ran on [model] at [effort], hc saying [state];
+/// returns its agent once its chat's row has read that turn's end.
+Future<AgentView> cursorIn(
+  PauseWorld world, {
+  required String session,
+  required String model,
+  required String effort,
+  required String state,
+}) async {
+  final folder = await Directory.systemTemp.createTemp('work.');
+  addTearDown(() => folder.delete(recursive: true));
+  final agent = await world.agents.launch(
+    LaunchRequest(
+      kind: AgentKind.cursor,
+      cwd: folder.path,
+      model: model,
+      effort: effort,
+    ),
+  );
+  await until(() => world.agents.agents.containsKey(agent.id));
+  final path = '${(await scratchFolder()).path}/$session.jsonl';
+  final at = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
+  final time = at.toIso8601String();
+  await writeLines(path, [
+    jsonEncode({
+      'type': 'userText',
+      'id': 'prompt-$session',
+      'at': time,
+      'text': 'Ready?',
+    }),
+    jsonEncode({
+      'type': 'assistantText',
+      'id': 'reply-$session',
+      'at': time,
+      'text': 'Ready.',
+    }),
+    jsonEncode({
+      'type': 'runsOn',
+      'id': 'runsOn:g-$session',
+      'model': '$model-$effort',
+    }),
+    jsonEncode({'type': 'turnEnded', 'id': 'end-$session', 'at': time}),
   ]);
   await world.labelSession(agent.id, sessionId: session, path: path);
   await world.status(agent.id, state);

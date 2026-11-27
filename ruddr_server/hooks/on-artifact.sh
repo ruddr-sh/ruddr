@@ -8,7 +8,9 @@
 # per session id in Ruddr's data folder, the hooks folder's parent, so a
 # resume keeps it. Anything it can't read or keep lets the call through.
 # An agent started before the rename to Ruddr carries COMMAND_AGENT instead.
+# Claude's alone, which names no RUDDR_AGENT_KIND (S187).
 [ "${RUDDR_AGENT:-${COMMAND_AGENT:-}}" = 1 ] || { cat >/dev/null; exit 0; }
+[ "${RUDDR_AGENT_KIND:-claude}" = claude ] || { cat >/dev/null; exit 0; }
 j=$(cat)
 [ "$(printf '%s' "$j" | jq -r '.tool_name // empty' 2>/dev/null)" = Artifact ] || exit 0
 [ "$(printf '%s' "$j" | jq -r '.tool_input.action // "publish"' 2>/dev/null)" = publish ] || exit 0

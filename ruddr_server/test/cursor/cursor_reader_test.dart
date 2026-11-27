@@ -1,10 +1,16 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/cursor/cursor_adapter.dart';
 import 'package:ruddr_server/src/cursor/cursor_reader.dart';
+import 'package:ruddr_server/src/transcripts/pager.dart';
+import 'package:ruddr_server/src/transcripts/summary.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
 import 'support/cursor_kit.dart';
+import 'support/hook_run.dart';
 
 /// Cursor's history, read through Cursor's own SDK by the reader beside the
 /// server (S186; other-agents.md, What each agent offers), on Cursor's own
@@ -270,6 +276,236 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  test(
+    'Given the conversation as its resume left it, and the chat\'s transcript holding its title already, '
+    'when the reader reads it into that transcript, as Cursor\'s launch has it, '
+    'then the transcript gains each of its other lines, in order, but its turns\' ends, which its hooks write at each stop.',
+    () async {
+      final chats = await chatsAt('resume', id);
+      final folder = await Directory.systemTemp.createTemp('cursor-into.');
+      addTearDown(() => folder.delete(recursive: true));
+      final transcript = File('${folder.path}/transcript.jsonl');
+      await transcript.writeAsString(
+        '${jsonEncode({'type': 'title', 'id': 'title', 'title': 'List Files Count'})}\n',
+      );
+
+      final ran = await Process.run(cursorNode(), [
+        '--no-warnings',
+        CursorReader.scriptHere(),
+        id,
+        '--chats',
+        chats,
+        '--into',
+        transcript.path,
+      ]);
+
+      expect(ran.exitCode, 0, reason: '${ran.stderr}');
+      expect(
+        said([
+          for (final line in transcript.readAsLinesSync())
+            (jsonDecode(line) as Map).cast<String, Object?>(),
+        ]),
+        [
+          'title: List Files Count',
+          'runsOn: gpt-5.6-luna',
+          'userText: $first',
+          'toolCall: ls',
+          'toolResult: README.md\nnotes.txt\n',
+          'assistantText: The command lists 2 files.',
+          'userText: $second',
+          'toolCall: wc -l notes.txt',
+          'toolResult: 2 notes.txt\n',
+          'assistantText: `notes.txt` has 2 lines.',
+          'userText: $resumed',
+          'toolCall: echo resumed',
+          'toolResult: resumed\n',
+          'assistantText: It printed `resumed`.',
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given the conversation as its first turn left it, and Cursor\'s stop at 10:00 having told its lines before the reader read the store, '
+    'when the reader reads it into the chat\'s transcript with its hooks\' lines, '
+    'then the chat knows Cursor answered you at 10:00.',
+    () async {
+      final hooks = await HookRun.create();
+      final transcript = '${hooks.root}/chat.jsonl';
+      final hookLines = '${hooks.root}/chat.hooks.jsonl';
+      await hooks.run(
+        'cursor/on-event.sh',
+        arguments: ['stop'],
+        environment: {
+          'RUDDR_AGENT': '1',
+          'RUDDR_AGENT_KIND': 'cursor',
+          'RUDDR_CURSOR_HOOK_LINES': hookLines,
+        },
+        input: {'generation_id': 'g1', 'model': 'gpt-5.6-luna-low'},
+        at: '2026-11-27T10:00:00.000Z',
+      );
+
+      final ran = await Process.run(cursorNode(), [
+        '--no-warnings',
+        CursorReader.scriptHere(),
+        id,
+        '--chats',
+        await chatsAt('turn', id),
+        '--into',
+        transcript,
+        '--hook-lines',
+        hookLines,
+      ]);
+      final summary = await summarize([
+        TranscriptFile(key: id, path: transcript),
+      ], const CursorAdapter());
+
+      expect(ran.exitCode, 0, reason: '${ran.stderr}');
+      expect(
+        (summary.latestMessage?.text, summary.answeredAt),
+        (
+          'The command lists 2 files.',
+          DateTime.utc(2026, 11, 27, 10),
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given the conversation with its two turns, and both their stops told in its hooks\' lines, the first just before your second message, the second a second after its reply, '
+    'when the reader catches both up into the chat\'s transcript in one read, '
+    'then the chat knows Cursor answered you at the second stop.',
+    () async {
+      final hooks = await HookRun.create();
+      final chats = await chatsAt('live', id);
+      final store = await CursorReader(
+        node: cursorNode(),
+        chats: chats,
+      ).read(id);
+      final secondMessage = DateTime.parse(
+        store.where((line) => line['type'] == 'userText').last['at']! as String,
+      );
+      final secondReply = DateTime.parse(
+        store.where((line) => line['type'] == 'assistantText').last['at']!
+            as String,
+      );
+      final firstStop = secondMessage.subtract(const Duration(milliseconds: 1));
+      final secondStop = secondReply.add(const Duration(seconds: 1));
+      for (final (generation, at) in [('g1', firstStop), ('g2', secondStop)]) {
+        await hooks.run(
+          'cursor/on-event.sh',
+          arguments: ['stop'],
+          environment: {
+            'RUDDR_AGENT': '1',
+            'RUDDR_AGENT_KIND': 'cursor',
+            'RUDDR_CURSOR_HOOK_LINES': '${hooks.root}/chat.hooks.jsonl',
+          },
+          input: {'generation_id': generation, 'model': 'gpt-5.6-luna-low'},
+          at: at.toIso8601String(),
+        );
+      }
+
+      final ran = await Process.run(cursorNode(), [
+        '--no-warnings',
+        CursorReader.scriptHere(),
+        id,
+        '--chats',
+        chats,
+        '--into',
+        '${hooks.root}/chat.jsonl',
+        '--hook-lines',
+        '${hooks.root}/chat.hooks.jsonl',
+      ]);
+      final summary = await summarize([
+        TranscriptFile(key: id, path: '${hooks.root}/chat.jsonl'),
+      ], const CursorAdapter());
+
+      expect(ran.exitCode, 0, reason: '${ran.stderr}');
+      expect(
+        (summary.lastTurnEndedAt, summary.answeredAt),
+        (secondStop, secondStop),
+      );
+    },
+  );
+
+  group(
+    'Given a reader following the conversation as its first turn left it into the chat\'s transcript, while its agent runs, its six lines given,',
+    () {
+      late HookRun hooks;
+      late Process agent;
+      late Process follower;
+      late File transcript;
+
+      setUpAll(() async {
+        hooks = await HookRun.create();
+        transcript = File('${hooks.root}/chat.jsonl');
+        await File('${hooks.root}/chat.hooks.jsonl').create();
+        agent = await Process.start('sleep', ['300']);
+        addTearDown(() => agent.kill(ProcessSignal.sigkill));
+        follower = await Process.start(cursorNode(), [
+          '--no-warnings',
+          CursorReader.scriptHere(),
+          id,
+          '--chats',
+          await chatsAt('turn', id),
+          '--follow',
+          '--into',
+          transcript.path,
+          '--hook-lines',
+          '${hooks.root}/chat.hooks.jsonl',
+          '--while',
+          '${agent.pid}',
+        ]);
+        addTearDown(follower.kill);
+        await until(
+          () =>
+              transcript.existsSync() &&
+              transcript.readAsLinesSync().length == 6,
+          what: 'its six lines',
+        );
+      });
+
+      group('when Cursor\'s stop at 10:00 tells its lines,', () {
+        setUpAll(() async {
+          await hooks.run(
+            'cursor/on-event.sh',
+            arguments: ['stop'],
+            environment: {
+              'RUDDR_AGENT': '1',
+              'RUDDR_AGENT_KIND': 'cursor',
+              'RUDDR_CURSOR_HOOK_LINES': '${hooks.root}/chat.hooks.jsonl',
+            },
+            input: {'generation_id': 'g1', 'model': 'gpt-5.6-luna-low'},
+            at: '2026-11-27T10:00:00.000Z',
+          );
+          await until(
+            () => transcript.readAsStringSync().contains('"turnEnded"'),
+            what: 'the turn\'s end',
+          );
+          agent.kill(ProcessSignal.sigkill);
+          await follower.exitCode.timeout(hangAfter);
+        });
+
+        test(
+          'then the transcript gains what the turn ran on, then its end, after the turn\'s own lines.',
+          () {
+            expect(
+              said([
+                for (final line in transcript.readAsLinesSync())
+                  (jsonDecode(line) as Map).cast<String, Object?>(),
+              ]).skip(5),
+              [
+                'assistantText: The command lists 2 files.',
+                'runsOn: gpt-5.6-luna-low',
+                'turnEnded',
+              ],
+            );
+          },
+        );
+      });
     },
   );
 

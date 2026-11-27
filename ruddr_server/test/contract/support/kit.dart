@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:hc_client/testing.dart' show ScratchCore;
+import 'package:ruddr_server/src/agents/agent_programs.dart' show programOf;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/programs.dart' show isRunnable;
 import 'package:ruddr_server/src/machine/this_machine.dart'
@@ -189,9 +190,9 @@ final class Kit {
       if (line.isNotEmpty) line,
   ];
 
-  /// The program the agent's CLI is, as its launch names it: `claude`,
-  /// `codex`.
-  String get program => kind.name;
+  /// The program the agent's CLI is, as its program names it
+  /// (AgentProgram.command): `claude`, `codex`, `cursor-agent`.
+  String get program => programOf(kind)?.command ?? kind.name;
 
   /// The CLI [program] is, resolved once for a whole live run, which
   /// launches it, reads its version and stamps its kit by it: the first
@@ -285,9 +286,12 @@ final class Kit {
   }
 
   /// The variable a live run gives the suite it runs [program]'s resolved
-  /// CLI in, so the suite reads the version of the CLI the run ran.
+  /// CLI in, so the suite reads the version of the CLI the run ran: its
+  /// name's letters and digits, each other character an underscore, as
+  /// `RUDDR_CONTRACT_CLI_CURSOR_AGENT`.
   static String cliVariable(String program) =>
-      'RUDDR_CONTRACT_CLI_${program.toUpperCase()}';
+      'RUDDR_CONTRACT_CLI_'
+      '${program.toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '_')}';
 
   /// Whether the live run is due, and why: the installed CLI ([installed])
   /// is newer than [cli]; null when it isn't, or names no version.

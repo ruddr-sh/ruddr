@@ -15,7 +15,7 @@ import '../transcripts/support/fixtures.dart';
 /// was first read as it is.
 void main() {
   group(
-    'Given claude printing "2.1.330 (Claude Code)" and codex printing "codex-cli 0.169.0",',
+    'Given claude printing "2.1.330 (Claude Code)", codex printing "codex-cli 0.169.0" and cursor-agent printing "2026.11.22-e9042b2",',
     () {
       late InstalledPrograms programs;
 
@@ -23,6 +23,7 @@ void main() {
         programs = InstalledPrograms(
           claude: '2.1.330 (Claude Code)',
           codex: 'codex-cli 0.169.0',
+          cursor: '2026.11.22-e9042b2',
         );
       });
 
@@ -39,7 +40,7 @@ void main() {
         });
 
         test(
-          'then Claude Code\'s is 2.1.330 and Codex\'s 0.169.0, both found at 17:00.',
+          'then Claude Code\'s is 2.1.330, Codex\'s 0.169.0 and Cursor\'s 2026.11.22, each found at 17:00.',
           () {
             expect(
               [
@@ -51,17 +52,26 @@ void main() {
                   versions.installed(AgentKind.codex),
                   versions.foundAt(AgentKind.codex),
                 ),
+                (
+                  versions.installed(AgentKind.cursor),
+                  versions.foundAt(AgentKind.cursor),
+                ),
               ],
               [
                 ('2.1.330', DateTime.utc(2026, 11, 21, 17)),
                 ('0.169.0', DateTime.utc(2026, 11, 21, 17)),
+                ('2026.11.22', DateTime.utc(2026, 11, 21, 17)),
               ],
             );
           },
         );
 
         test('then each program was asked for its version.', () {
-          expect(programs.asked, ['claude --version', 'codex --version']);
+          expect(programs.asked, [
+            'claude --version',
+            'codex --version',
+            'cursor-agent --version',
+          ]);
         });
       });
     },

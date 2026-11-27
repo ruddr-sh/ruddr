@@ -258,6 +258,14 @@ final class LaunchRecipe {
   static const modelLabel = 'ruddr.model';
   static const effortLabel = 'ruddr.effort';
 
+  /// The label an agent that takes its role as text has its hook set as
+  /// its session is summarized (other-agents/p8 B; Cursor's `preCompact`,
+  /// `hooks/cursor/on-event.sh`): when, in milliseconds since the epoch;
+  /// and the one the server sets once its role went in again after it,
+  /// to that summary's time.
+  static const summarizedLabel = 'ruddr.summarized';
+  static const roleAfterLabel = 'ruddr.role-after';
+
   /// The version a terminal with [labels] was launched under: its label's,
   /// else, from before the label, 1 when its launch gave it a token
   /// ([hasToken]: its chat keeps the token's hash), else 0.

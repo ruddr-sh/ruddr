@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:hc_client/hc_client.dart';
 import 'package:meta/meta.dart';
 
+import '../agents/agent_programs.dart';
 import '../agents/agent_service.dart';
 import '../agents/agent_views.dart';
 import '../generated/protocol.dart';
@@ -35,6 +36,7 @@ final class ApprovalService {
     required this.agents,
     this.lines,
     this.ackWait = const Duration(seconds: 10),
+    this.wordsWithin = const Duration(seconds: 10),
     DateTime Function()? now,
     void Function(String message)? log,
   }) : _now = now ?? DateTime.now,
@@ -50,6 +52,12 @@ final class ApprovalService {
   /// How long an answer waits for the hook's ack before it says
   /// `answering`. The hook reads replies every 300 ms.
   final Duration ackWait;
+
+  /// How long a deny's reason, the words an agent's own dialog takes after
+  /// its keys (AgentProgram.dialogAnswer), waits for hc to report the agent
+  /// out of its block, as hc refuses words to a blocked program: Cursor's
+  /// watcher reads its screen every half second (`hooks/cursor/allow.sh`).
+  final Duration wordsWithin;
   final DateTime Function() _now;
   final void Function(String message) _log;
 
@@ -127,7 +135,8 @@ final class ApprovalService {
   ///
   /// A deny's [reason] (S55) goes to a hook's ask with it, as what Claude
   /// reads, under the same gate: only the answer that counts carries one.
-  /// Claude's own dialog takes no words.
+  /// An agent's own dialog takes it where its keys take words, as Cursor's
+  /// does (AgentProgram.dialogAnswer); Claude's takes none.
   Future<ApprovalAnswer> answer(
     String approvalId, {
     required bool allow,
@@ -156,7 +165,13 @@ final class ApprovalService {
     try {
       return dialog == null
           ? await _answerHook(approvalId, open!, allow, reason)
-          : await _answerDialog(approvalId, dialog.address, dialog.turn, allow);
+          : await _answerDialog(
+              approvalId,
+              dialog.address,
+              dialog.turn,
+              allow,
+              reason,
+            );
     } on HcUnavailableException catch (error) {
       throw AgentException(
         kind: AgentErrorKind.unavailable,
@@ -261,6 +276,7 @@ final class ApprovalService {
     String address,
     int turn,
     bool allow,
+    String? reason,
   ) async {
     // What hc says now: whose terminal it is, and whether the same dialog
     // still shows, before any key.
@@ -300,8 +316,32 @@ final class ApprovalService {
         _settle(id, null);
         return _expired;
       }
+      // Its dialog's own keys, as its program names them, then the words
+      // it takes after them: a deny's reason, or an empty line for none
+      // (AgentProgram.dialogAnswer). Only an agent with an Allow? hook has
+      // a dialog card (dialogFrom), so its program is known.
+      final (keys: pressing, :words) = programLabelled(
+        now.labels,
+      )!.dialogAnswer(allow: allow, reason: reason);
       _settle(id, allow);
-      final keys = await gateway.keys(address, [allow ? 'enter' : 'esc']);
+      final keys = await gateway.keys(address, pressing);
+      switch (words) {
+        case null:
+          break;
+        case '':
+          await gateway.keys(address, const ['enter']);
+        // hc refuses words to a program it reports blocked: they go once
+        // its question has gone, as its hooks tell hc; else an empty line
+        // skips it, with no reason, rather than leave it asking for one.
+        case final words when await _leftBlock(address):
+          await gateway.send(address, words);
+        case _:
+          _log(
+            '$address: still blocked $wordsWithin after its dialog\'s '
+            'keys, so it was skipped with no reason',
+          );
+          await gateway.keys(address, const ['enter']);
+      }
       lines?.keyed(id, allow: allow);
       if (keys.turn != turn) {
         _log(
@@ -316,6 +356,22 @@ final class ApprovalService {
       throw AgentException(kind: AgentErrorKind.failed, message: error.message);
     }
     return ApprovalAnswer(outcome: ApprovalOutcome.done, allow: allow);
+  }
+
+  /// Whether hc reports [address] out of `blocked`, now or within
+  /// [wordsWithin], as hc's mirror tells each change.
+  Future<bool> _leftBlock(String address) async {
+    bool left() => gateway.terminals[address]?.status?.state != 'blocked';
+    if (left()) return true;
+    final done = Completer<bool>();
+    final listening = gateway.changes.listen((_) {
+      if (left() && !done.isCompleted) done.complete(true);
+    });
+    try {
+      return await done.future.timeout(wordsWithin, onTimeout: left);
+    } finally {
+      await listening.cancel();
+    }
   }
 
   void _onChange(HcChange change) {

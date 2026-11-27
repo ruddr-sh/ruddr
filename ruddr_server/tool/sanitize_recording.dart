@@ -206,6 +206,16 @@ Object? answer(Object? message, Map<String, String> asked) => switch (message) {
     },
   },
   {'method': final String method} => {'method': method},
+  // Cursor's dashboard answer, as its reader prints it, its one key
+  // (cursor/usage.mjs): its period, a month from the made-up reset on, and
+  // each pool's share used, made up; its error's words, which are its
+  // reader's. Claude's turn holds a usage and an error among others.
+  final Map cursor && {'usage': final Map usage} when cursor.length == 1 => {
+    'usage': _cursorUsage(usage),
+  },
+  final Map cursor && {'error': final String error} when cursor.length == 1 => {
+    'error': error,
+  },
   // The account's windows a turn reports, as a token's check reads them
   // (L222): each of `unifiedWindows`' five hours and week, its share used
   // and its reset made up.
@@ -351,6 +361,30 @@ Object? _codexLimits(Object? limits) {
   return {
     for (final key in const ['primary', 'secondary'])
       if (limits.containsKey(key)) key: window(limits[key]),
+  };
+}
+
+/// Cursor's usage, its figures made up and only what it holds of what its
+/// reader reads: its period, starting a month before the next made-up
+/// reset and ending there, in milliseconds as text, and its auto and named
+/// models' pools' shares used, each the next made-up figure.
+Map<String, Object?> _cursorUsage(Map usage) {
+  final plan = usage['planUsage'];
+  final next = _nextWindow();
+  final end = next.resetsAt * 1000;
+  return {
+    if (usage.containsKey('billingCycleStart'))
+      'billingCycleStart': '${end - 30 * 24 * 3600 * 1000}',
+    if (usage.containsKey('billingCycleEnd')) 'billingCycleEnd': '$end',
+    if (plan is Map)
+      'planUsage': {
+        for (final (index, key) in const [
+          'autoPercentUsed',
+          'apiPercentUsed',
+        ].indexed)
+          if (plan.containsKey(key))
+            key: _likeIt(plan[key], number: next.used + index),
+      },
   };
 }
 

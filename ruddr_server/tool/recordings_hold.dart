@@ -16,7 +16,7 @@ typedef TranscriptHolds = ({
 
 /// The transcript formats [transcriptHolds] reads, by the name a kit gives
 /// its own.
-const transcriptFormats = {'claude-code', 'codex-rollout'};
+const transcriptFormats = {'claude-code', 'codex-rollout', 'cursor-lines'};
 
 /// What [lines], a transcript in [format], hold.
 ///
@@ -88,6 +88,22 @@ TranscriptHolds transcriptHolds(String? format, Iterable<String> lines) {
         },
       ):
         calls.add(id);
+      // Cursor's lines, its reader's and its hooks' (cursor/
+      // transcript_lines.mjs): a turn's end is its `turnEnded`; its words,
+      // each `assistantText` line's, a step that grew given again as it is
+      // then; its calls, each `toolCall` by its call's id, once.
+      case ('cursor-lines', {'type': 'turnEnded'}):
+        turnEnds++;
+      case (
+        'cursor-lines',
+        {'type': 'assistantText', 'text': final String text},
+      ):
+        words.add(text);
+      case (
+        'cursor-lines',
+        {'type': 'toolCall', 'callId': final String id},
+      ):
+        if (!calls.contains(id)) calls.add(id);
     }
   }
   return (turnEnds: turnEnds, words: words, calls: calls);
@@ -195,6 +211,39 @@ int? refusedStatus(Iterable<String> lines) {
           'availableCount': final int count,
         }) {
           resetsLeft = count;
+        }
+      // Cursor's dashboard answer, as its reader prints it (cursor/
+      // usage.mjs): its plan's auto pool, then its named models' pool,
+      // each its share used, over its billing period, from start to end in
+      // milliseconds since the epoch, written as text.
+      case {
+        'usage': {
+          'billingCycleStart': final String start,
+          'billingCycleEnd': final String end,
+          'planUsage': final Map plan,
+        },
+      }:
+        final from = DateTime.fromMillisecondsSinceEpoch(
+          int.parse(start),
+          isUtc: true,
+        );
+        final to = DateTime.fromMillisecondsSinceEpoch(
+          int.parse(end),
+          isUtc: true,
+        );
+        for (final (key, name) in const [
+          ('autoPercentUsed', 'Auto'),
+          ('apiPercentUsed', 'API'),
+        ]) {
+          if (plan[key] case final num used) {
+            windows.add((
+              used: used.toDouble(),
+              resetsAt: to,
+              minutes: to.difference(from).inMinutes,
+              kind: 'model',
+              name: name,
+            ));
+          }
         }
     }
   }

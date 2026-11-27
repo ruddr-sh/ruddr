@@ -355,6 +355,19 @@ final class ChatWorld {
     return agent;
   }
 
+  /// What the server typed into [agentId], in order.
+  List<String> typedInto(String agentId) => [
+    for (final (method, params) in core.calls)
+      if (method == 'terminal.send' && params['terminal'] == agentId)
+        params['text']! as String,
+  ];
+
+  /// Reports [agentId] [state] in hc, and waits for the fleet to show it.
+  Future<void> report(String agentId, String state) async {
+    terminals.status(agentId, state);
+    await until(() => agents.agents[agentId]?.status?.state.name == state);
+  }
+
   /// Pauses chat [chatId]'s agent as Pause does once it is ready (SPEC
   /// §21), as its record's pause: its terminal labelled with its [session]
   /// and idle, each turn ended as its transcript tells it, what came for it

@@ -118,6 +118,12 @@ abstract base class AgentProgram {
   /// (StartsFresh.onSkillsChange). Claude's plugins teach it.
   bool get takesSkillsAsText => false;
 
+  /// Whether its role's body reaches it as text typed into its session,
+  /// its first message, and again after each summary, its own or Ruddr's
+  /// (other-agents/p8 B), as Cursor's, which takes no instructions of its
+  /// own at launch; Claude's and Codex's launches give it them.
+  bool get takesRoleAsText => false;
+
   /// Whether a relaunch onto a changed role compacts it once it's in
   /// (S133), as Codex's, whose resume keeps a session's first developer
   /// instructions.
@@ -220,10 +226,22 @@ abstract base class AgentProgram {
 
   // 5. Its asks, and whether its limit asks a question.
 
-  /// Whether its permission hook asks Allow? and holds it until you answer
-  /// (S31), as Claude's does; else a permission it's blocked on is its
-  /// screen, forwarded to you.
+  /// Whether a permission it's blocked on comes to you as Allow?'s card:
+  /// its hook's ask, which holds it until you answer (S31), as Claude's
+  /// does, or its own dialog's, answered by its keys ([dialogAnswer]), as
+  /// Cursor's (other-agents/p12 A); else a permission it's blocked on is
+  /// its screen, forwarded to you.
   bool get hasAllowHook => false;
+
+  /// What answers its own Allow? dialog, which its card shows (S31;
+  /// other-agents/p12 A): the keys that [allow] what it asks, or deny it,
+  /// by hc's names, then, for a deny where its dialog takes them, the
+  /// words typed after them, [reason]'s, or none to skip; Claude's Enter
+  /// or Esc, whose dialog takes no words.
+  ({List<String> keys, String? words}) dialogAnswer({
+    required bool allow,
+    String? reason,
+  }) => (keys: [allow ? 'enter' : 'esc'], words: null);
 
   /// Whether its ask tool's hook makes its question a decision, as
   /// Claude's does.
@@ -255,6 +273,12 @@ abstract base class AgentProgram {
   /// while its session names it; Codex's one
   /// `/model <id> --reasoning=<level>`, for its session only.
   List<PickStep> pickSteps(({String model, String effort}) pick);
+
+  /// Whether a pick goes in as a relaunch at its rest, its session resumed
+  /// on the pick, rather than typed ([pickSteps]) (S187): Cursor's, whose
+  /// `/model` takes no effort, and whose launch names both. False for
+  /// Claude's and Codex's, which switch in their session.
+  bool get picksByRelaunch => false;
 
   /// Whether [screen], its own as hc reads it, asks to confirm a switch of
   /// its model or effort at its foot, which Enter, its first choice,

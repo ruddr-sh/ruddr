@@ -28,9 +28,9 @@ typedef RoleFile = ({AgentRole role, String body});
 /// You coordinate this chat's work…
 /// ```
 ///
-/// `agent` is `claude` or `codex`; `model` and `effort` may be left out, and
-/// other keys are ignored. Four more say what its agents leave out (S121,
-/// S124), and a role without them leaves out nothing:
+/// `agent` is `claude`, `codex` or `cursor`; `model` and `effort` may be
+/// left out, and other keys are ignored. Four more say what its agents
+/// leave out (S121, S124), and a role without them leaves out nothing:
 ///
 /// ```md
 /// skills-off: dataviz, pdf, xlsx
@@ -165,7 +165,7 @@ final class Roles {
   /// on [written]. Returns it as its file holds it now.
   ///
   /// Throws [AgentException] `invalid` for a name that isn't a role's, an
-  /// agent that's neither Claude nor Codex, a place that's neither, or the
+  /// agent the server doesn't run, a place that's neither, or the
   /// project's own with no [project].
   Future<RoleTemplate> write(RoleTemplate template, {String? project}) async {
     final role = template.role;

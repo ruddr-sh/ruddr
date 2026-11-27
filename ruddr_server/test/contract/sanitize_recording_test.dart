@@ -135,6 +135,38 @@ void main() {
   );
 
   test(
+    'Given Cursor\'s usage answer, its period from 1792612800000 to 1795204800000 ms and its auto and named models\' pools 38% and 12% used (S187), '
+    'when it is sanitized, '
+    'then its period ends at the first made-up reset, a month after it starts, and its pools\' shares are the first made-up figures, in order.',
+    () {
+      final sanitized = sanitizer.conversation(
+        jsonEncode({
+          'out': jsonEncode({
+            'usage': {
+              'billingCycleStart': '1792612800000',
+              'billingCycleEnd': '1795204800000',
+              'planUsage': {'autoPercentUsed': 38, 'apiPercentUsed': 12},
+            },
+          }),
+        }),
+        const {},
+      );
+
+      expect(jsonDecode((jsonDecode(sanitized) as Map)['out'] as String), {
+        'usage': {
+          'billingCycleStart':
+              '${(sanitizer.madeUpResetEpoch - 30 * 24 * 3600) * 1000}',
+          'billingCycleEnd': '${sanitizer.madeUpResetEpoch * 1000}',
+          'planUsage': {
+            'autoPercentUsed': sanitizer.madeUpUsed,
+            'apiPercentUsed': sanitizer.madeUpUsed + 1,
+          },
+        },
+      });
+    },
+  );
+
+  test(
     'Given Claude\'s usage reading whose five hours\' window holds no reset, '
     'when it is sanitized, '
     'then its made-up window holds none either.',

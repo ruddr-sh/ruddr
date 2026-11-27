@@ -16,15 +16,22 @@ void main() {
         descriptors = await endpoints.agents.descriptors(sessionBuilder);
       });
 
-      test('then they name Claude and Codex, in the registry\'s order.', () {
-        expect(
-          [
-            for (final descriptor in descriptors)
-              (descriptor.kind, descriptor.name),
-          ],
-          [(AgentKind.claude, 'Claude'), (AgentKind.codex, 'Codex')],
-        );
-      });
+      test(
+        'then they name Claude, Codex and Cursor, in the registry\'s order.',
+        () {
+          expect(
+            [
+              for (final descriptor in descriptors)
+                (descriptor.kind, descriptor.name),
+            ],
+            [
+              (AgentKind.claude, 'Claude'),
+              (AgentKind.codex, 'Codex'),
+              (AgentKind.cursor, 'Cursor'),
+            ],
+          );
+        },
+      );
 
       test(
         'then Claude can do all an agent may lack but reset its usage.',
@@ -42,8 +49,15 @@ void main() {
       );
 
       test('then Codex can only reset its usage.', () {
-        expect(descriptors.last.can, [AgentCan.resets]);
+        expect(descriptors[1].can, [AgentCan.resets]);
       });
+
+      test(
+        'then Cursor can only bring its own asking to Allow?\'s card (other-agents/p12 A).',
+        () {
+          expect(descriptors.last.can, [AgentCan.allowHook]);
+        },
+      );
 
       test(
         'then Claude\'s names its program "Claude Code", and it compacts when idle.',
@@ -59,8 +73,18 @@ void main() {
         'then Codex\'s names its program "Codex", and it doesn\'t compact when idle.',
         () {
           expect(
-            (descriptors.last.program, descriptors.last.compactsWhenIdle),
+            (descriptors[1].program, descriptors[1].compactsWhenIdle),
             ('Codex', false),
+          );
+        },
+      );
+
+      test(
+        'then Cursor\'s names its program "Cursor Agent", and it doesn\'t compact when idle.',
+        () {
+          expect(
+            (descriptors.last.program, descriptors.last.compactsWhenIdle),
+            ('Cursor Agent', false),
           );
         },
       );
@@ -76,9 +100,11 @@ void main() {
                   descriptor.mark.contains('viewBox="0 0 24 24"'),
                 ),
             ],
-            [(true, true), (true, true)],
+            [(true, true), (true, true), (true, true)],
           );
-          expect(descriptors.first.mark, isNot(descriptors.last.mark));
+          expect({
+            for (final descriptor in descriptors) descriptor.mark,
+          }, hasLength(3));
         },
       );
     });

@@ -16,6 +16,7 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 enum AgentKind implements _isc.SerializableModel {
   claude,
   codex,
+  cursor,
   unknown;
 
   static AgentKind fromJson(String name) {
@@ -24,6 +25,8 @@ enum AgentKind implements _isc.SerializableModel {
         return AgentKind.claude;
       case 'codex':
         return AgentKind.codex;
+      case 'cursor':
+        return AgentKind.cursor;
       case 'unknown':
         return AgentKind.unknown;
       default:

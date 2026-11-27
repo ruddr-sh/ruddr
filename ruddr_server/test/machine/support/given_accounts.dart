@@ -30,9 +30,13 @@ final class GivenAccounts implements AccountReads {
   Future<UsageReading?> read(AgentKind vendor) async {
     reads.add(vendor);
     final now = (at?.call() ?? DateTime.now()).toUtc();
-    final (windows, resets) = vendor == AgentKind.claude
-        ? (claude, null)
-        : (codex, codexResets);
+    // Each vendor its own, any other none, as no account read gives one
+    // vendor's windows for another.
+    final (windows, resets) = switch (vendor) {
+      AgentKind.claude => (claude, null),
+      AgentKind.codex => (codex, codexResets),
+      _ => (null, null),
+    };
     if (windows == null && resets == null) return null;
     return UsageReading(now, [
       for (final window in windows ?? const <UsageWindow>[])

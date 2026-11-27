@@ -16,6 +16,7 @@ import 'hooks.dart';
 /// they run, each cut where the one before it ended.
 const sessionPhases = [
   'launch',
+  'role',
   'turn',
   'image',
   'pick-1',

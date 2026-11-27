@@ -31,14 +31,18 @@ Future<void> recordLogin(
   try {
     final home = await Directory('${scratch.path}/home').create();
     final work = await Directory('${scratch.path}/work').create();
-    final run = agent.refusedLogin(home.path, 'Reply with one word: hello.');
+    final run = agent.refusedLogin(
+      home.path,
+      'Reply with one word: hello.',
+      cli,
+    );
     for (final MapEntry(:key, :value) in run.files.entries) {
       await File('${home.path}/$key').writeAsString(value);
     }
-    if (run.argv.first != agent.name) {
-      throw StateError('its login runs ${run.argv.first}, not ${agent.name}');
+    if (!run.argv.contains(cli) && !run.env.values.contains(cli)) {
+      throw StateError('its login runs ${run.argv.first}, not $cli');
     }
-    final command = [...clean(run.env), cli, ...run.argv.skip(1)];
+    final command = [...clean(run.env), ...run.argv];
     final process = await Process.start(
       command.first,
       command.skip(1).toList(),
@@ -47,26 +51,43 @@ Future<void> recordLogin(
     await process.stdin.close();
     unawaited(process.stdout.drain<void>());
     unawaited(process.stderr.drain<void>());
-    await process.exitCode.timeout(
-      const Duration(minutes: 5),
-      onTimeout: () {
-        process.kill();
-        return -1;
-      },
-    );
-    final written = [
+    List<File> written() => [
       if (Directory(run.transcripts).existsSync())
         for (final file in Directory(
           run.transcripts,
         ).listSync(recursive: true).whereType<File>())
           if (file.path.endsWith('.jsonl')) file,
     ];
-    if (written.length != 1) {
-      throw StateError(
-        'its refused login wrote ${written.length} transcripts, not one',
+    if (run.waitsForLogin) {
+      // It waits for a login once its transcript says it stopped on one:
+      // ended then.
+      try {
+        await until(
+          () async =>
+              written().any((file) => file.lengthSync() > 0) ? true : null,
+          'its transcript of the login',
+          within: const Duration(minutes: 1),
+        );
+      } finally {
+        process.kill();
+        await process.exitCode;
+      }
+    } else {
+      await process.exitCode.timeout(
+        const Duration(minutes: 5),
+        onTimeout: () {
+          process.kill();
+          return -1;
+        },
       );
     }
-    await written.single.copy('$out/login.jsonl');
+    final transcripts = written();
+    if (transcripts.length != 1) {
+      throw StateError(
+        'its refused login wrote ${transcripts.length} transcripts, not one',
+      );
+    }
+    await transcripts.single.copy('$out/login.jsonl');
     note('${agent.name}: its refused login');
   } finally {
     await scratch.delete(recursive: true);

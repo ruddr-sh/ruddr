@@ -183,12 +183,13 @@ final class ApprovalWorld {
     return next;
   }
 
-  /// Launches Claude in a scratch folder and waits for it in the fleet.
-  Future<AgentView> launch() async {
+  /// Launches Claude, or the agent [kind], in a scratch folder and waits
+  /// for it in the fleet.
+  Future<AgentView> launch({AgentKind kind = AgentKind.claude}) async {
     final folder = await Directory.systemTemp.createTemp('work.');
     addTearDown(() => folder.delete(recursive: true));
     final agent = await agents.launch(
-      LaunchRequest(kind: AgentKind.claude, cwd: folder.path),
+      LaunchRequest(kind: kind, cwd: folder.path),
     );
     await until(() => agents.agents.containsKey(agent.id));
     return agent;

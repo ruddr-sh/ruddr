@@ -127,6 +127,10 @@ WantedBy=default.target
               'bundle/lib/libsqlite3.so',
               'config/models.yaml',
               'config/production.yaml',
+              'cursor/node_modules/.ruddr-lock',
+              'cursor/node_modules/@cursor/sdk/package.json',
+              'cursor/package-lock.json',
+              'cursor/reader.mjs',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
               'migrations/20261107054943678/migration.sql',
@@ -197,6 +201,10 @@ WantedBy=default.target
               'config/changes.json',
               'config/models.yaml',
               'config/production.yaml',
+              'cursor/node_modules/.ruddr-lock',
+              'cursor/node_modules/@cursor/sdk/package.json',
+              'cursor/package-lock.json',
+              'cursor/reader.mjs',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
               'migrations/20261107054943678/migration.sql',
@@ -1700,6 +1708,10 @@ exec /usr/bin/mv "$@"
               'bundle/lib/libsqlite3.so',
               'config/models.yaml',
               'config/production.yaml',
+              'cursor/node_modules/.ruddr-lock',
+              'cursor/node_modules/@cursor/sdk/package.json',
+              'cursor/package-lock.json',
+              'cursor/reader.mjs',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
               'install.sh',
@@ -1805,6 +1817,10 @@ exec /usr/bin/mv "$@"
               'bundle/lib/libsqlite3.so',
               'config/models.yaml',
               'config/production.yaml',
+              'cursor/node_modules/.ruddr-lock',
+              'cursor/node_modules/@cursor/sdk/package.json',
+              'cursor/package-lock.json',
+              'cursor/reader.mjs',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
               'migrations/20261107054943678/migration.sql',
@@ -3544,6 +3560,7 @@ final class _Scripts {
       '$source/config',
       '$source/migrations/20261107054943678',
       '$source/hooks',
+      '$source/cursor',
       '$root/bin',
       '$root/$dataFolder',
       '$root/config home',
@@ -3560,6 +3577,7 @@ final class _Scripts {
       'restore.sh',
       'install_service.sh',
       'remove_service.sh',
+      'cursor_sdk.sh',
     ]) {
       await File('tool/$script').copy('$source/tool/$script');
       await Process.run('chmod', ['755', '$source/tool/$script']);
@@ -3582,6 +3600,16 @@ final class _Scripts {
       '$source/hooks/on-permission.sh',
     ).writeAsString('#!/bin/sh\nexit 0\n');
     await Process.run('chmod', ['755', '$source/hooks/on-permission.sh']);
+    // Cursor's reader and the lock of the SDK it runs on, which the fake
+    // npm installs as `npm ci` does.
+    await File('$source/cursor/reader.mjs').writeAsString('// reads\n');
+    await File('$source/cursor/package-lock.json').writeAsString('{}\n');
+    await _script('$root/bin/npm', r'''
+#!/bin/sh
+printf '%s | %s\n' "$PWD" "$*" >> "$LOGS/npm.log"
+mkdir -p node_modules/@cursor/sdk
+printf '{}\n' > node_modules/@cursor/sdk/package.json
+''');
     await _script('$root/bin/dart', r'''
 #!/bin/sh
 printf '%s | %s\n' "$PWD" "$*" >> "$LOGS/dart.log"
