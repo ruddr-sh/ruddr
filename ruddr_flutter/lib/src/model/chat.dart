@@ -870,27 +870,32 @@ class Chat {
   };
 
   /// Whether its agent left a command running in the background that
-  /// hasn't reported back, while hc says it's done or idle (S58; shell.md,
-  /// *Quiet marks, never calls*). One paused, pausing or resuming, stopped
-  /// or waiting on an Allow? runs none. Its row's line, its thread's live
-  /// line and its step in the team's strip name the command, but it holds
-  /// no place in the list and moves no avatar: it isn't work
-  /// (chat-list/p2 A).
+  /// hasn't reported back, once its turn ended (S58; shell.md, *Quiet marks,
+  /// never calls*): as its machine tells it ([machineAtWork]; chat-list/p2
+  /// A), at rest, whatever hc says, its working the command's (A162); from
+  /// a server before it, while hc says it's done or idle. One paused,
+  /// pausing or resuming, stopped or waiting on an Allow? runs none. Its
+  /// row's line, its thread's live line and its step in the team's strip
+  /// name the command, but it holds no place in the list and moves no
+  /// avatar: it isn't work.
   bool get runsInBackground => switch (this) {
     Chat(paused: true) || Chat(pausing: true) || Chat(resuming: true) => false,
-    Chat(
-      running: true,
-      state: AgentState.idle,
-      approvals: [],
-      word: 'done' || 'idle',
-    ) =>
-      true,
+    Chat(running: false) ||
+    Chat(approvals: [_, ...]) ||
+    Chat(state: AgentState.stopped) => false,
+    Chat(machineAtWork: final atWork?) => !atWork,
+    Chat(state: AgentState.idle, word: 'done' || 'idle') => true,
     _ => false,
   };
 
-  /// Whether its agent is at work, as its machine tells it
-  /// ([machineAtWork]; chat-list/p2 A), or as hc says from a server before
-  /// it: its avatar moves, and its row stands among the chats at work.
+  /// Whether its agent is at work: on a turn of its own, as its machine
+  /// tells it ([machineAtWork]; chat-list/p2 A), whatever hc says, or as hc
+  /// says from a server before it, which tells none. The one test of it
+  /// (A162): its avatar moves, its row stands among the chats at work, and
+  /// its thread's live line says what it does, with its Stop and its stop
+  /// key; never once its turn ended, whatever it left running in the
+  /// background, nor through a move begun at rest, which its machine
+  /// counts at rest (L237).
   bool get atWork => machineAtWork ?? state == AgentState.working;
 
   /// This chat with what [state], [approvals], [latest], [latestAt],

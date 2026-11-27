@@ -969,11 +969,11 @@ class ChatBody extends ConsumerWidget {
                 .read(newChatProvider.notifier)
                 .send(draft.key, text, images: images),
       ready: draft == null ? null : ref.read(newChatProvider.notifier).ready,
-      // Ctrl+Enter's stop key goes only to an agent at work, and never cuts
-      // the turn end a pause waits on.
+      // Ctrl+Enter's stop key goes only to an agent at work, as its Stop
+      // does ([Chat.atWork]; A162), and never cuts the turn end a pause
+      // waits on.
       interrupt: switch (chat) {
-        Chat(state: AgentState.working, pausing: false, paused: false)
-            when draft == null =>
+        Chat(atWork: true, pausing: false, paused: false) when draft == null =>
           () => pressStopKey(ref, chat.id),
         _ => null,
       },

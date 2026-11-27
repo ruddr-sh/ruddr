@@ -110,12 +110,11 @@ class LiveLine extends HookConsumerWidget {
           ? interruptionWordsChange(interruption, now)
           : elapsedLabelChanges(since, now),
     );
-    // Its Stop, while the agent works on a turn: not while a pause or a
-    // compaction is underway, nor for a command left in the background once
-    // the turn ended.
+    // Its Stop, while the agent is at work ([Chat.atWork]; A162): not while
+    // a pause or a compaction is underway, nor for a command left in the
+    // background once the turn ended, whatever hc says.
     final stop = onStop;
-    final stops =
-        stop != null && underway == null && chat.state == AgentState.working;
+    final stops = stop != null && underway == null && chat.atWork;
     final style = TextStyle(fontSize: FontSizes.s, color: palette.ink2);
     Widget words(String text) => Text(
       text,

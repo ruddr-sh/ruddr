@@ -57,7 +57,7 @@ class UnreachableDrafts extends FakeBackend {
 /// slow connection's do, and which keeps what reached it, drafts and
 /// messages alike, in order.
 class HeldSends extends FakeBackend {
-  HeldSends({super.chats});
+  HeldSends({super.chats, super.threads});
 
   final _gate = Completer<void>();
 

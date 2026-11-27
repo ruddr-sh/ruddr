@@ -205,11 +205,12 @@ class ThreadView extends HookConsumerWidget {
           _callsYou(item) &&
           shows(item),
     );
-    // What the agent does now ends the thread while it works, above what you
-    // queued for it (chat.md, *Thinking*). While you read further up, it
-    // comes and goes as what arrives does, once you're back at the end.
-    final working = useRef(chat.state == AgentState.working);
-    if (atEnd()) working.value = chat.state == AgentState.working;
+    // What the agent does now ends the thread while it works on a turn, as
+    // its machine tells it (chat-list/p2 A; A162), above what you queued for
+    // it (chat.md, *Thinking*). While you read further up, it comes and goes
+    // as what arrives does, once you're back at the end.
+    final working = useRef(chat.atWork);
+    if (atEnd()) working.value = chat.atWork;
     // So does a command its agent left running in the background, once its
     // turn ended, until it reports back (S58).
     final background = useRef(chat.runsInBackground);

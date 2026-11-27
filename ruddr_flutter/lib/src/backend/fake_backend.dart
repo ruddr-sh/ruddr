@@ -1678,9 +1678,8 @@ class FakeBackend implements Backend {
       }
       return;
     }
-    final working = _chats.any(
-      (each) => each.id == chat && each.state == AgentState.working,
-    );
+    // Queued behind a turn its agent is at, as its machine tells it.
+    final working = _chats.any((each) => each.id == chat && each.atWork);
     write(chat, [
       YourMessage(
         id: working ? 'live:q:${_made++}' : 'm:${_made++}',

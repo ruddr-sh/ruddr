@@ -1302,9 +1302,11 @@ List<ThreadEntry> entriesOf(
       const NowLine()
     else if (working || background)
       NowLine(
-        // Its latest step, with only your queued messages, those the server
-        // keeps and those on their way, after it.
+        // Its latest step, while it works on a turn, with only your queued
+        // messages, those the server keeps and those on their way, after
+        // it; never once that turn ended, whatever it left running (A162).
         thinking:
+            working &&
             items
                     .where(
                       (item) =>

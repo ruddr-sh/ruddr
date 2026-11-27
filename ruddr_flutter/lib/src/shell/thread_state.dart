@@ -1607,13 +1607,13 @@ class ThreadNotifier extends Notifier<Thread> {
       return ref.read(draftSyncProvider).send(chat, text, images: images);
     }
     final id = 'sending:${_sent++}';
+    // Behind the turn its agent is at, as its machine tells it (chat-list/
+    // p2 A; A162): a command left in the background keeps none.
     final working =
         ref
             .read(chatsProvider)
             .value
-            ?.any(
-              (each) => each.id == chat && each.state == AgentState.working,
-            ) ??
+            ?.any((each) => each.id == chat && each.atWork) ??
         false;
     final message = YourMessage(
       id: id,
