@@ -11,7 +11,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
-import '../widgets/glide_column.dart';
+import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
@@ -630,54 +630,58 @@ class ReviewList extends HookConsumerWidget {
     return Semantics(
       container: true,
       label: "The review's list",
-      child: GlideScrollView(
+      // It builds only the rows that show, however many files and commits
+      // it holds (L236).
+      child: GlideScrollView.slivers(
         padding: const EdgeInsets.fromLTRB(8, 6, 8, 12),
-        child: GlideColumn(
-          children: [
-            if (progress.all > 0)
-              ReviewProgress(
-                key: const ValueKey(ReviewProgress),
-                left: progress.left,
-                all: progress.all,
-                cause: progressCause,
-              ),
-            Padding(
-              key: const ValueKey('keys'),
-              padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Tabs<ReviewKey>(
-                  values: reviewKeysOf(review),
-                  chosen: keyed,
-                  labelOf: (key) => key.label,
-                  // How many threads wait on you, as the bar's Threads
-                  // counted them.
-                  countOf: (key) => key == ReviewKey.threads
-                      ? standing[Standing.waiting]?.length
-                      : null,
-                  onChosen: onKey,
-                  compact: true,
+        slivers: [
+          GlideList(
+            children: [
+              if (progress.all > 0)
+                ReviewProgress(
+                  key: const ValueKey(ReviewProgress),
+                  left: progress.left,
+                  all: progress.all,
+                  cause: progressCause,
+                ),
+              Padding(
+                key: const ValueKey('keys'),
+                padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Tabs<ReviewKey>(
+                    values: reviewKeysOf(review),
+                    chosen: keyed,
+                    labelOf: (key) => key.label,
+                    // How many threads wait on you, as the bar's Threads
+                    // counted them.
+                    countOf: (key) => key == ReviewKey.threads
+                        ? standing[Standing.waiting]?.length
+                        : null,
+                    onChosen: onKey,
+                    compact: true,
+                  ),
                 ),
               ),
-            ),
-            // History's head and its radios (round 4's `.hs-h`, `.rds`).
-            if (keyed == ReviewKey.commits) ...[
-              HistoryListHead(
-                key: const ValueKey(('history', 'head')),
-                onTap: onHistory,
-              ),
-              HistoryRadios(
-                key: const ValueKey(('history', 'radios')),
-                all: progress.all,
-                sinceCount: sinceCountOf(review),
-                since: shows is ReviewSinceShows,
-                onAll: onAll,
-                onSince: onSince,
-              ),
+              // History's head and its radios (round 4's `.hs-h`, `.rds`).
+              if (keyed == ReviewKey.commits) ...[
+                HistoryListHead(
+                  key: const ValueKey(('history', 'head')),
+                  onTap: onHistory,
+                ),
+                HistoryRadios(
+                  key: const ValueKey(('history', 'radios')),
+                  all: progress.all,
+                  sinceCount: sinceCountOf(review),
+                  since: shows is ReviewSinceShows,
+                  onAll: onAll,
+                  onSince: onSince,
+                ),
+              ],
+              ...parts,
             ],
-            ...parts,
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -11,7 +13,7 @@ import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/chips.dart';
-import '../widgets/glide_column.dart';
+import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
@@ -294,62 +296,72 @@ class ProjectWork extends HookConsumerWidget {
       builder: (context) => Semantics(
         container: true,
         label: "The project's work",
-        child: GlideScrollView(
-          padding: phone
-              ? const EdgeInsets.fromLTRB(8, 6, 8, 16)
-              : const EdgeInsets.fromLTRB(24, 14, 24, 24),
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: reading),
-              child: GlideColumn(
-                children: [
-                  if (phone && chat == null) codeSwitch,
-                  if (chat == null)
-                    KeyedSubtree(
-                      key: const ValueKey('find'),
-                      child: WorkFind(project: project.id),
-                    ),
-                  for (final group in ReviewGroup.values)
-                    if (groups[group] case final shown?
-                        when shown.isNotEmpty) ...[
-                      if (group == ReviewGroup.reviewed)
-                        FoldingSection(
-                          key: ValueKey(group),
-                          name: group.label,
-                          count: shown.length,
-                          open: finding || reviewedOpen.value,
-                          padding: heading,
-                          onTap: () => reviewedOpen.value = !reviewedOpen.value,
-                        )
-                      else
-                        ListSection(
-                          group.label,
-                          shown.length,
-                          key: ValueKey(group),
-                          padding: heading,
-                        ),
-                      if (group != ReviewGroup.reviewed ||
-                          finding ||
-                          reviewedOpen.value)
-                        for (final row in shown)
-                          WorkRowTile(
-                            key: ValueKey(row.key),
-                            row: row,
-                            now: now,
-                            onTap: () => ref
-                                .read(chatActionsProvider)
-                                .reviewWork(
-                                  row.chat,
-                                  page: row.page,
-                                  expand: chat == null,
-                                ),
-                          ),
-                    ],
-                ],
+        // [reading] wide at the most, at the left, its padding measured
+        // outside the scroll, as Notes' is; it builds only the rows that
+        // show, however many it holds (L236).
+        child: LayoutBuilder(
+          builder: (context, room) {
+            final (side, top, foot) = phone
+                ? (8.0, 6.0, 16.0)
+                : (24.0, 14.0, 24.0);
+            return GlideScrollView.slivers(
+              padding: EdgeInsets.fromLTRB(
+                side,
+                top,
+                math.max(side, room.maxWidth - side - reading),
+                foot,
               ),
-            ),
-          ),
+              slivers: [
+                GlideList(
+                  children: [
+                    if (phone && chat == null) codeSwitch,
+                    if (chat == null)
+                      KeyedSubtree(
+                        key: const ValueKey('find'),
+                        child: WorkFind(project: project.id),
+                      ),
+                    for (final group in ReviewGroup.values)
+                      if (groups[group] case final shown?
+                          when shown.isNotEmpty) ...[
+                        if (group == ReviewGroup.reviewed)
+                          FoldingSection(
+                            key: ValueKey(group),
+                            name: group.label,
+                            count: shown.length,
+                            open: finding || reviewedOpen.value,
+                            padding: heading,
+                            onTap: () =>
+                                reviewedOpen.value = !reviewedOpen.value,
+                          )
+                        else
+                          ListSection(
+                            group.label,
+                            shown.length,
+                            key: ValueKey(group),
+                            padding: heading,
+                          ),
+                        if (group != ReviewGroup.reviewed ||
+                            finding ||
+                            reviewedOpen.value)
+                          for (final row in shown)
+                            WorkRowTile(
+                              key: ValueKey(row.key),
+                              row: row,
+                              now: now,
+                              onTap: () => ref
+                                  .read(chatActionsProvider)
+                                  .reviewWork(
+                                    row.chat,
+                                    page: row.page,
+                                    expand: chat == null,
+                                  ),
+                            ),
+                      ],
+                  ],
+                ),
+              ],
+            );
+          },
         ),
       ),
     );

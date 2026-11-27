@@ -12,7 +12,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/chips.dart';
-import '../widgets/glide_column.dart';
+import '../widgets/glide_list.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
@@ -342,20 +342,25 @@ class ProjectDecisions extends HookConsumerWidget {
                   key: ValueKey((shown.tab, shown.finding, shown.everywhere)),
                   child: _DecisionsIn(
                     waits: !shown.finding,
-                    child: GlideScrollView(
+                    // It builds only the rows that show, however many
+                    // decisions it holds (L236).
+                    child: GlideScrollView.slivers(
                       padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
-                      child: shown.finding
-                          ? _FoundList(
-                              found: found,
-                              find: shown.find.trim(),
-                              look: look,
-                            )
-                          : _DecisionList(
-                              decisions: decisions,
-                              shown: shown,
-                              views: views,
-                              look: look,
-                            ),
+                      slivers: [
+                        if (shown.finding)
+                          _FoundList(
+                            found: found,
+                            find: shown.find.trim(),
+                            look: look,
+                          )
+                        else
+                          _DecisionList(
+                            decisions: decisions,
+                            shown: shown,
+                            views: views,
+                            look: look,
+                          ),
+                      ],
                     ),
                   ),
                 ),
@@ -453,20 +458,23 @@ class ChatDecisions extends HookConsumerWidget {
               key: ValueKey(shown.finding),
               child: _DecisionsIn(
                 waits: !shown.finding,
-                child: GlideScrollView(
+                child: GlideScrollView.slivers(
                   padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
-                  child: shown.finding
-                      ? _FoundList(
-                          found: found,
-                          find: shown.find.trim(),
-                          look: look,
-                        )
-                      : _DecisionList(
-                          decisions: decisions,
-                          shown: shown,
-                          views: views,
-                          look: look,
-                        ),
+                  slivers: [
+                    if (shown.finding)
+                      _FoundList(
+                        found: found,
+                        find: shown.find.trim(),
+                        look: look,
+                      )
+                    else
+                      _DecisionList(
+                        decisions: decisions,
+                        shown: shown,
+                        views: views,
+                        look: look,
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -577,7 +585,7 @@ class _DecisionList extends ConsumerWidget {
       look: look,
       indent: indent,
     );
-    return GlideColumn(
+    return GlideList(
       children: [
         if (listed.isEmpty)
           ?switch (tab) {
@@ -812,7 +820,7 @@ class _FoundList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final found = this.found;
-    if (found == null) return const SizedBox.shrink();
+    if (found == null) return const SliverToBoxAdapter();
     final matches = {for (final (decision, match) in found) decision.id: match};
     Widget row(Decision decision, {double indent = 0}) => _DecisionRow(
       key: ValueKey(decision.id),
@@ -821,7 +829,7 @@ class _FoundList extends ConsumerWidget {
       match: matches[decision.id],
       indent: indent,
     );
-    return GlideColumn(
+    return GlideList(
       children: [
         if (found.isEmpty)
           _None(

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +12,7 @@ import 'package:ruddr_flutter/src/widgets/glide_list.dart';
 import '../support/app.dart' show notesPlus;
 import '../support/captures.dart' show paintWindow;
 import '../support/fixtures.dart';
+import '../support/long_lists.dart' show builtNear, positionIn;
 import '../support/motion.dart';
 import '../support/notes_fixtures.dart';
 import '../support/system.dart';
@@ -50,31 +50,16 @@ Finder get notesScroll => find.descendant(
 );
 
 /// Where [notesScroll] stands.
-ScrollPosition notesPosition(WidgetTester tester) => tester
-    .state<ScrollableState>(
-      find.descendant(of: notesScroll, matching: find.byType(Scrollable)).first,
-    )
-    .position;
+ScrollPosition notesPosition(WidgetTester tester) =>
+    positionIn(tester, notesScroll);
 
 /// How many note cards Notes has built, and whether each stands on its
 /// screen or within the list's cache past it.
-({int built, bool nearScreen}) builtCards(WidgetTester tester) {
-  final near = tester
-      .getRect(notesScroll)
-      .inflate(RenderAbstractViewport.defaultCacheExtent);
-  final cards = find.byType(NoteCard, skipOffstage: false).evaluate();
-  return (
-    built: cards.length,
-    nearScreen: cards.every((card) {
-      final box = card.renderObject! as RenderBox;
-      final drawn = MatrixUtils.transformRect(
-        box.getTransformTo(null),
-        Offset.zero & box.size,
-      );
-      return near.overlaps(drawn);
-    }),
-  );
-}
+({int built, bool nearScreen}) builtCards(WidgetTester tester) => builtNear(
+  tester,
+  scroll: notesScroll,
+  rows: find.byType(NoteCard, skipOffstage: false),
+);
 
 /// Takes Notes to its foot, its list learning its height as it builds what
 /// it comes to, and waits out what that moves.

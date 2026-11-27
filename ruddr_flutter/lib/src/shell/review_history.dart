@@ -11,7 +11,7 @@ import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
-import '../widgets/glide_column.dart';
+import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
@@ -1323,9 +1323,10 @@ class ReviewHistory extends HookConsumerWidget {
       label: 'History',
       child: ColoredBox(
         color: palette.page,
-        child: GlideScrollView(
+        // It builds only the rows that show, however long the line (L236).
+        child: GlideScrollView.slivers(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-          child: GlideColumn(children: children),
+          slivers: [GlideList(children: children)],
         ),
       ),
     );

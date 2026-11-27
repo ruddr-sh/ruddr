@@ -393,3 +393,32 @@ abstract final class DecisionsView {
     clock: clock,
   );
 }
+
+/// A project's many decisions, as a long list's tests hold them (L236),
+/// every word made up.
+abstract final class ManyDecisions {
+  /// The project that holds them: herdr.
+  static final project = Projects.herdr.id;
+
+  /// The question of decision [n].
+  static String questionOf(int n) => 'Decision $n of the long list?';
+
+  /// [count] decisions of herdr's Brief waiting on you, Brief's p1 to its
+  /// p[count], each asked a minute after the one before it, from 09:00 on
+  /// 6 November.
+  static List<Decision> waiting(int count) => [
+    for (var n = 1; n <= count; n++)
+      Decision(
+        id: DecisionId(5000 + n),
+        project: project,
+        topic: 'brief',
+        code: 'p$n',
+        chat: DecisionsView.brief.id,
+        state: DecisionState.waiting,
+        kind: DecisionKind.one,
+        latestVersion: 1,
+        openedAt: DateTime(2026, 11, 6, 9).add(Duration(minutes: n)),
+        question: questionOf(n),
+      ),
+  ];
+}

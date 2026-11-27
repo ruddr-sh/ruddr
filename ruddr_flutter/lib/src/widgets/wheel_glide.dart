@@ -54,6 +54,9 @@ WheelGlideController useWheelGlideController({bool opensAtEnd = false}) {
 /// with none on one of its own. Every list, panel and sheet the wheel
 /// scrolls scrolls in one. In a selection, what it holds is copied as the
 /// thread's is, a line break between its lines ([SelectionLines]; L144).
+///
+/// A long list scrolls in its sliver form, [GlideScrollView.slivers], which
+/// builds only what shows, as a [GlideList] in it does (L236).
 class GlideScrollView extends HookWidget {
   const GlideScrollView({
     super.key,
@@ -64,7 +67,22 @@ class GlideScrollView extends HookWidget {
     this.opensAtEnd = false,
     this.scrollbar = true,
     this.child,
-  });
+  }) : slivers = null;
+
+  /// The same scroll down [slivers], one after another, inside [padding]:
+  /// a [CustomScrollView], whose [GlideList] builds the rows on screen and a
+  /// little past it, and nothing else. In a selection, each of the list's
+  /// rows is copied as the thread's pieces are ([GlideList]).
+  const GlideScrollView.slivers({
+    super.key,
+    this.padding,
+    this.controller,
+    this.physics,
+    this.opensAtEnd = false,
+    this.scrollbar = true,
+    required List<Widget> this.slivers,
+  }) : scrollDirection = Axis.vertical,
+       child = null;
 
   /// Whether it shows the app's scrollbar as it scrolls; a list with no
   /// need of one, as Machine's under its totals, shows none (L211).
@@ -80,19 +98,39 @@ class GlideScrollView extends HookWidget {
 
   final Widget? child;
 
+  /// What its sliver form scrolls down.
+  final List<Widget>? slivers;
+
   @override
   Widget build(BuildContext context) {
     final own = useWheelGlideController(opensAtEnd: opensAtEnd);
     final child = this.child;
-    final view = SingleChildScrollView(
-      scrollDirection: scrollDirection,
-      padding: padding,
-      controller: controller ?? own,
-      physics: physics,
-      child: child != null && SelectionContainer.maybeOf(context) != null
-          ? SelectionLines(child: child)
-          : child,
-    );
+    final view = switch ((slivers, padding)) {
+      (final slivers?, final padding?) => CustomScrollView(
+        controller: controller ?? own,
+        physics: physics,
+        slivers: [
+          SliverPadding(
+            padding: padding,
+            sliver: SliverMainAxisGroup(slivers: slivers),
+          ),
+        ],
+      ),
+      (final slivers?, null) => CustomScrollView(
+        controller: controller ?? own,
+        physics: physics,
+        slivers: slivers,
+      ),
+      (null, _) => SingleChildScrollView(
+        scrollDirection: scrollDirection,
+        padding: padding,
+        controller: controller ?? own,
+        physics: physics,
+        child: child != null && SelectionContainer.maybeOf(context) != null
+            ? SelectionLines(child: child)
+            : child,
+      ),
+    };
     if (scrollbar) return view;
     return ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),

@@ -17,13 +17,13 @@ import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart'
     show BackButtonGhost;
 import 'package:ruddr_flutter/src/widgets/count_pill.dart';
-import 'package:ruddr_flutter/src/widgets/glide_column.dart';
 
 import '../support/app.dart' show deliver;
 import '../support/calls.dart' show containerOf;
 import '../support/chat_menu.dart' show railRowOf;
 import '../support/decision_panel.dart' show foldShown;
 import '../support/fixtures.dart';
+import '../support/long_lists.dart' show listExtentIn;
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
@@ -724,10 +724,8 @@ void main() {
           setReducedMotion(tester);
           await startOnHerdr(tester, backend);
           await openCode(tester);
-          final column = find
-              .descendant(of: codeWork, matching: find.byType(GlideColumn))
-              .first;
-          final folded = tester.getSize(column).height;
+          double tall() => listExtentIn(tester, codeWork);
+          final folded = tall();
 
           await tester.tap(
             find.descendant(
@@ -738,12 +736,12 @@ void main() {
           await tester.pump();
           final shown = (
             row: workRow('app-implementer-2').evaluate().length,
-            grew: tester.getSize(column).height > folded,
-            height: tester.getSize(column).height,
+            grew: tall() > folded,
+            height: tall(),
             moving: moving(tester),
           );
           await letPageSettle(tester);
-          final settled = tester.getSize(column).height;
+          final settled = tall();
 
           expect(shown, (row: 1, grew: true, height: settled, moving: false));
         },

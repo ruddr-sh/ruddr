@@ -282,3 +282,25 @@ abstract final class CodeWork {
     );
   }
 }
+
+/// A project's much work, as a long list's tests hold it (L236), every word
+/// made up.
+abstract final class ManyWork {
+  /// [count] PRs of Optimizer's to review, "Work 1" the newest, at 15:00 on
+  /// Code's day, each after it a minute older.
+  static List<WorkRow> toReview(int count) => [
+    for (var n = 1; n <= count; n++)
+      WorkRow(
+        key: 'pr:${1000 + n}',
+        kind: WorkKind.chat,
+        chat: CodeWork.optimizer.id,
+        faces: [CodeWork.optimizer.id],
+        title: 'Work $n',
+        files: 3,
+        added: 20,
+        removed: 2,
+        at: DateTime(2026, 11, 19, 15).subtract(Duration(minutes: n - 1)),
+        group: ReviewGroup.toReview,
+      ),
+  ];
+}

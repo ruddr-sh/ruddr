@@ -1299,3 +1299,43 @@ class RecoveringPages extends FakeBackend {
     ).asyncExpand((_) => super.watchAgentPages());
   });
 }
+
+/// The picker's review on a long branch, as a long list's tests hold it
+/// (L236), every word made up.
+abstract final class LongBranch {
+  /// Commit [n]'s sha: its number, then e's.
+  static String shaOf(int n) => n.toString().padLeft(7, '0').padRight(40, 'e');
+
+  /// The picker's review on a branch of [count] commits over its base, each
+  /// a minute after the one before it, every one reviewed.
+  static Review of(int count) {
+    final commits = [
+      for (var n = 1; n <= count; n++)
+        ReviewCommit(
+          sha: shaOf(n),
+          subject: 'feat: Commit $n of the long branch',
+          author: 'app-implementer',
+          at: DateTime.utc(2026, 11, 1).add(Duration(minutes: n)),
+          files: const [ReviewPage.picker],
+          parents: [n == 1 ? ReviewPage.base : shaOf(n - 1)],
+        ),
+    ];
+    final short = ReviewPage.reviewOf();
+    return Review(
+      page: short.page,
+      branch: short.branch,
+      baseBranch: short.baseBranch,
+      base: short.base,
+      head: shaOf(count),
+      files: short.files,
+      commits: commits,
+      state: ReviewState(
+        head: shaOf(count),
+        commits: [
+          for (final commit in commits)
+            ReviewRow(key: commit.sha, group: ReviewGroup.reviewed),
+        ],
+      ),
+    );
+  }
+}

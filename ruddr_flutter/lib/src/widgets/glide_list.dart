@@ -8,6 +8,7 @@ import 'package:positioned_sliver_list/positioned_sliver_list.dart'
 import '../theme/motion.dart';
 import 'fold.dart';
 import 'glide_items.dart';
+import 'selection_lines.dart';
 
 /// A list whose children move as a [GlideColumn]'s do (motion.md, *Lists*),
 /// built only as far as it shows (A161): a sliver, on positioned_sliver_list's
@@ -30,6 +31,10 @@ import 'glide_items.dart';
 /// [selection] is drawn under the child [selected] names, at its size less
 /// that gap, and glides from child to child as that changes, fading in from
 /// none and out to none.
+///
+/// In a selection, what each child holds is copied apart from the next
+/// one's, a line break between them, as the thread's pieces are
+/// ([SelectionLines]; L144), since the list's own joins them with nothing.
 class GlideList extends StatefulWidget {
   const GlideList({
     super.key,
@@ -112,6 +117,7 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
         ? widget.selection
         : null;
     final alignment = RestsOnFoot.alignmentOf(context);
+    final selecting = SelectionContainer.maybeOf(context) != null;
     return _GlideSliver(
       gap: widget.gap,
       glide: _motion.gliding,
@@ -145,7 +151,9 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
                     alignment: alignment,
                     child: Padding(
                       padding: EdgeInsets.only(top: widget.gap),
-                      child: item.child,
+                      child: selecting
+                          ? SelectionLines(child: item.child)
+                          : item.child,
                     ),
                   ),
                 ),
