@@ -1546,9 +1546,12 @@ final class ReviewService {
       final heads = await _git.refsOf(path);
       final branch = heads.branch;
       final baseBranch = await heads.defaultBranch();
-      final against = heads.commitOf('refs/heads/$baseBranch') != null
-          ? 'refs/heads/$baseBranch'
-          : 'refs/remotes/origin/$baseBranch';
+      // The copy of its default branch its base is read from (L240).
+      final head = heads.head;
+      final against =
+          (head == null ? null : await heads.baseRefOf(head, baseBranch)) ??
+          heads.defaultRefs(baseBranch).firstOrNull ??
+          'refs/remotes/origin/$baseBranch';
       final index = watched.index;
       files.add(index);
       refs.add(
@@ -1949,12 +1952,9 @@ final class ReviewService {
       final (branch, head) = (refs.branch, refs.head);
       if (branch == null || head == null) return null;
       final baseBranch = await refs.defaultBranch();
-      final against = branch == baseBranch
+      final base = branch == baseBranch
           ? head
-          : refs.branchCommitOf(baseBranch);
-      final base = against == null
-          ? head
-          : await _git.mergeBase(top, against, head) ?? head;
+          : (await refs.baseOf(head, baseBranch))?.base ?? head;
       return (branch: branch, baseBranch: baseBranch, base: base, head: head);
     } on ReviewGitException catch (error) {
       _decisions._log('$top can\'t be read for its team\'s review: $error');
@@ -2583,12 +2583,9 @@ final class ReviewService {
         final (branch, head) = (refs.branch, refs.head);
         if (branch == null || head == null) continue;
         final baseBranch = await refs.defaultBranch();
-        final against = branch == baseBranch
+        final base = branch == baseBranch
             ? head
-            : refs.branchCommitOf(baseBranch);
-        final base = against == null
-            ? null
-            : await _git.mergeBase(top, against, head);
+            : (await refs.baseOf(head, baseBranch))?.base;
         if (base == null) continue;
         final leftOut = await _leftOutIn(
           chatId,
@@ -2800,14 +2797,18 @@ final class ReviewService {
   Future<void> _headIs(int pageId, String head, {String? baseBranch}) async {
     final row = _rows[pageId]!;
     final sourcesBefore = _sourcesOf(pageId);
-    final against = row.source == ReviewSource.pr
-        ? _baseRef(_addressOf(row.url!)!)
-        : (await _git.refsOf(row.folder)).branchCommitOf(row.baseBranch);
-    final base =
-        (against == null
-            ? null
-            : await _git.mergeBase(row.folder, against, head)) ??
-        row.base;
+    final String? metAt;
+    if (row.source == ReviewSource.pr) {
+      metAt = await _git.mergeBase(
+        row.folder,
+        _baseRef(_addressOf(row.url!)!),
+        head,
+      );
+    } else {
+      final refs = await _git.refsOf(row.folder);
+      metAt = (await refs.baseOf(head, row.baseBranch))?.base;
+    }
+    final base = metAt ?? row.base;
     if (row.worktree != null && head != row.head) {
       final page = _pages._rows[pageId]!;
       await _inClone(

@@ -14,33 +14,35 @@ final class _Held {
 }
 
 /// A folder's refs as [ReviewGit.refsOf] read them (S205): its branches'
-/// and `origin`'s commits, and its HEAD's branch.
+/// and every remote's commits, and its HEAD's branch.
 final class GitRefs {
   GitRefs._(
     this._git,
     this._folder,
     this.commits,
     this.branch,
-    this._originHead,
-    this._origin,
+    this._remoteHeads,
   );
 
   final ReviewGit _git;
   final String _folder;
 
-  /// The commit each of its branches is at, and each of `origin`'s, by its
-  /// ref, as `refs/heads/main`.
+  /// The commit each of its branches is at, and each of every remote's,
+  /// by its ref, as `refs/heads/main` or `refs/remotes/upstream/main`.
   final Map<String, String> commits;
 
   /// The branch its HEAD has checked out, as [ReviewGit.branchOf] gives
   /// it; null for a detached HEAD.
   final String? branch;
 
-  /// What `origin`'s HEAD names, as listed; null for none listed.
-  final String? _originHead;
+  /// What each remote's HEAD names, as listed, as
+  /// `refs/remotes/origin/main`, by the remote's name; those whose HEAD
+  /// isn't listed aren't here.
+  final Map<String, String> _remoteHeads;
 
   /// Whether `origin` has any ref listed.
-  final bool _origin;
+  bool get _origin =>
+      commits.keys.any((ref) => ref.startsWith('refs/remotes/origin/'));
 
   Future<String>? _default;
 
@@ -52,18 +54,13 @@ final class GitRefs {
   /// The commit [ref], a branch's full name, is at; null for none.
   String? commitOf(String ref) => commits[ref];
 
-  /// The commit branch [name] is at: its own, else `origin`'s; null for
-  /// neither.
-  String? branchCommitOf(String name) =>
-      commits['refs/heads/$name'] ?? commits['refs/remotes/origin/$name'];
-
   /// Its repository's default branch: the one `origin`'s HEAD names, else
   /// `main` or `master` where it has one, else git's
   /// `init.defaultBranch`, else `main`. An `origin` with refs whose HEAD
   /// isn't listed is asked by a git of its own, as a HEAD naming a branch
   /// that's gone isn't listed.
   Future<String> defaultBranch() => _default ??= () async {
-    final named = switch (_originHead) {
+    final named = switch (_remoteHeads['origin']) {
       final symref? when symref.startsWith('refs/remotes/origin/') =>
         symref.substring('refs/remotes/origin/'.length),
       null when _origin => await _git._originHeadOf(_folder),
@@ -75,6 +72,68 @@ final class GitRefs {
     }
     return _git._configuredDefault(_folder);
   }();
+
+  /// Where [head] last met the default branch [baseBranch] (L240;
+  /// review.md, A group holds its branch's commits beyond its base), in
+  /// any copy the repository holds: its own branch, `origin`'s, and every
+  /// other remote's default branch. Of their merge bases with [head], the
+  /// one nearest it, as a fork's branch made from its upstream's main left
+  /// that one, however far behind it your own main and `origin`'s stand;
+  /// with the ref it was read from, the first of [defaultRefs] that gives
+  /// it. Null for none, or no common commit.
+  Future<({String base, String ref})?> baseOf(
+    String head,
+    String baseBranch,
+  ) async {
+    final refs = defaultRefs(baseBranch);
+    final met = await Future.wait([
+      for (final ref in refs) _git.mergeBase(_folder, commits[ref]!, head),
+    ]);
+    final refOf = <String, String>{};
+    for (final (index, base) in met.indexed) {
+      if (base != null) refOf.putIfAbsent(base, () => refs[index]);
+    }
+    if (refOf.isEmpty) return null;
+    final base = await _git._nearest(_folder, head, [...refOf.keys]);
+    return (base: base, ref: refOf[base]!);
+  }
+
+  /// The ref [baseOf] reads [head]'s base from, of the default branch
+  /// [baseBranch]: where one ref alone holds it, that one, with no git
+  /// asked; null for none.
+  Future<String?> baseRefOf(String head, String baseBranch) async {
+    final refs = defaultRefs(baseBranch);
+    if (refs.length < 2) return refs.firstOrNull;
+    return (await baseOf(head, baseBranch))?.ref;
+  }
+
+  /// The refs that hold the default branch [name], each with a commit:
+  /// its own branch first, then each remote's default branch, `origin`'s
+  /// first and the rest by the remote's name: the branch its HEAD names,
+  /// else, as for a HEAD naming a branch that's gone, its [name].
+  List<String> defaultRefs(String name) {
+    final remotes = {
+      for (final ref in commits.keys)
+        if (ref.startsWith(_remotes))
+          ref.substring(_remotes.length).split('/')[0],
+      ..._remoteHeads.keys,
+    };
+    final ordered = [
+      if (remotes.contains('origin')) 'origin',
+      ...[...remotes.where((remote) => remote != 'origin')]..sort(),
+    ];
+    bool held(String? ref) => ref != null && commits[ref] != null;
+    return [
+      if (held('refs/heads/$name')) 'refs/heads/$name',
+      for (final remote in ordered)
+        ?[
+          _remoteHeads[remote],
+          '$_remotes$remote/$name',
+        ].firstWhere(held, orElse: () => null),
+    ];
+  }
+
+  static const _remotes = 'refs/remotes/';
 }
 
 /// What git said when a review's read failed.
@@ -263,10 +322,10 @@ final class ReviewGit {
     throw ReviewGitException('git rev-parse: ${said.join(' ')}');
   }
 
-  /// [folder]'s branches and `origin`'s, where they are, and its HEAD's
-  /// branch, as one `git for-each-ref` lists them (S205), read again at
-  /// each call: what [branchOf] and [commitOf] of `HEAD` and of each
-  /// branch read with a git of their own each. Empty for a folder git
+  /// [folder]'s branches and every remote's, where they are, and its
+  /// HEAD's branch, as one `git for-each-ref` lists them (S205), read
+  /// again at each call: what [branchOf] and [commitOf] of `HEAD` and of
+  /// each branch read with a git of their own each. Empty for a folder git
   /// can't read, as those say none.
   Future<GitRefs> refsOf(String folder) async {
     final result = await _run(folder, [
@@ -274,17 +333,25 @@ final class ReviewGit {
       '--format=%(HEAD)%00%(refname)%00%(objecttype)%00%(objectname)'
           '%00%(*objectname)%00%(symref)',
       'refs/heads',
-      'refs/remotes/origin',
+      'refs/remotes',
     ]);
     final commits = <String, String>{};
     String? current;
-    String? originHead;
+    final remoteHeads = <String, String>{};
     if (result.exitCode == 0) {
       for (final line in '${result.stdout}'.split('\n')) {
         final fields = line.split('\x00');
         if (fields.length != 6) continue;
         final [mark, ref, type, id, peeled, symref] = fields;
-        if (ref == 'refs/remotes/origin/HEAD') originHead = symref;
+        if (ref.startsWith('refs/remotes/') &&
+            ref.endsWith('/HEAD') &&
+            symref.isNotEmpty) {
+          remoteHeads[ref.substring(
+                'refs/remotes/'.length,
+                ref.length - '/HEAD'.length,
+              )] =
+              symref;
+        }
         // As `^{commit}` takes it: a tag's commit.
         final commit = switch (type) {
           'commit' => id,
@@ -304,8 +371,7 @@ final class ReviewGit {
       current != null && current.startsWith('refs/heads/')
           ? current.substring('refs/heads/'.length)
           : await branchOf(folder),
-      originHead,
-      commits.keys.any((ref) => ref.startsWith('refs/remotes/origin/')),
+      remoteHeads,
     );
   }
 
@@ -360,6 +426,40 @@ final class ReviewGit {
     final configured = await _run(folder, ['config', 'init.defaultBranch']);
     final name = '${configured.stdout}'.trim();
     return configured.exitCode == 0 && name.isNotEmpty ? name : 'main';
+  }
+
+  /// Of [bases], each an ancestor of [head], the one nearest it (L240):
+  /// the one none of the others descends from, else, of those, the one the
+  /// fewest commits from it; the first of [bases] for a tie.
+  Future<String> _nearest(
+    String folder,
+    String head,
+    List<String> bases,
+  ) async {
+    if (bases.length == 1) return bases.single;
+    final independent = await _run(folder, [
+      'merge-base',
+      '--independent',
+      ...bases,
+    ]);
+    final tips = '${independent.stdout}'.split('\n').toSet();
+    final nearest = independent.exitCode == 0
+        ? [...bases.where(tips.contains)]
+        : bases;
+    if (nearest.length < 2) return nearest.firstOrNull ?? bases.first;
+    final counts = await Future.wait([
+      for (final base in nearest)
+        _run(folder, ['rev-list', '--count', '$base..$head']).then(
+          (result) => int.tryParse('${result.stdout}'.trim()),
+        ),
+    ]);
+    var best = 0;
+    for (final (index, count) in counts.indexed) {
+      if (count != null && (counts[best] == null || count < counts[best]!)) {
+        best = index;
+      }
+    }
+    return nearest[best];
   }
 
   /// Where [a] and [b] last met; null for no common commit.
