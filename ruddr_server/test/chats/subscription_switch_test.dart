@@ -474,11 +474,12 @@ void main() {
                       for (final line in world.chats.agents.switchLinesOf(
                         agent.chatId,
                       ))
-                        (
-                          line.kind,
-                          line.subscriptionLine?.subscription,
-                          line.subscriptionLine?.resetsAt,
-                        ),
+                        if (line.kind != ChatItemKind.limitWait)
+                          (
+                            line.kind,
+                            line.subscriptionLine?.subscription,
+                            line.subscriptionLine?.resetsAt,
+                          ),
                     ],
                     [
                       (
@@ -980,6 +981,7 @@ void main() {
                 [
                   world.chats.agents
                       .switchLinesOf(agent.chatId)
+                      .where((line) => line.kind == ChatItemKind.limitReached)
                       .single
                       .subscriptionLine
                       ?.resetsAt,
@@ -1193,6 +1195,7 @@ void main() {
                 [
                   world.chats.agents
                       .switchLinesOf(agent.chatId)
+                      .where((line) => line.kind == ChatItemKind.limitReached)
                       .single
                       .subscriptionLine
                       ?.resetsAt,

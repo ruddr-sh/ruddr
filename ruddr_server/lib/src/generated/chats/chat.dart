@@ -59,6 +59,9 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.agentRecord,
     this.columnsBefore,
     this.subscriptionId,
+    this.pinnedAt,
+    this.pinnedBy,
+    this.subscriptionPickedAt,
   }) : avatarSeed = avatarSeed ?? 'chat',
        draftVersion = draftVersion ?? 0,
        launchKept = launchKept ?? false;
@@ -101,6 +104,9 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? agentRecord,
     String? columnsBefore,
     int? subscriptionId,
+    DateTime? pinnedAt,
+    String? pinnedBy,
+    DateTime? subscriptionPickedAt,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -176,6 +182,15 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       agentRecord: jsonSerialization['agentRecord'] as String?,
       columnsBefore: jsonSerialization['columnsBefore'] as String?,
       subscriptionId: jsonSerialization['subscriptionId'] as int?,
+      pinnedAt: jsonSerialization['pinnedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['pinnedAt']),
+      pinnedBy: jsonSerialization['pinnedBy'] as String?,
+      subscriptionPickedAt: jsonSerialization['subscriptionPickedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['subscriptionPickedAt'],
+            ),
     );
   }
 
@@ -377,6 +392,24 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// Last, as a migration adds its column.
   int? subscriptionId;
 
+  /// When you pinned it to the subscription it runs on (S221;
+  /// subscriptions.md, Pin a subscription): the pin holds it there through
+  /// every limit, each waiting for its reset, and no rule moves it; your
+  /// own pick still does, and the pin holds it on the new one. Null while
+  /// unpinned. Last, as a migration adds its column.
+  DateTime? pinnedAt;
+
+  /// Who pinned it, by name; null for you.
+  String? pinnedBy;
+
+  /// When you, or its coordinator, picked [subscriptionId] for it (S221;
+  /// subscriptions.md, Pin a subscription): the pick waits for the launch
+  /// that takes it, its next rest's relaunch, its resume, or the move a
+  /// usage limit that holds it makes there at once, and no rule decides
+  /// its move meanwhile. Null for none: once its new process runs there,
+  /// or the pick was taken back. Last, as a migration adds its column.
+  DateTime? subscriptionPickedAt;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -424,6 +457,9 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? agentRecord,
     String? columnsBefore,
     int? subscriptionId,
+    DateTime? pinnedAt = const _is.$UndefinedDateTime(),
+    String? pinnedBy,
+    DateTime? subscriptionPickedAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -469,6 +505,10 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (agentRecord != null) 'agentRecord': agentRecord,
       if (columnsBefore != null) 'columnsBefore': columnsBefore,
       if (subscriptionId != null) 'subscriptionId': subscriptionId,
+      if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
+      if (pinnedBy != null) 'pinnedBy': pinnedBy,
+      if (subscriptionPickedAt != null)
+        'subscriptionPickedAt': subscriptionPickedAt?.toJson(),
     };
   }
 
@@ -500,6 +540,10 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (staged != null)
         'staged': staged?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (subscriptionId != null) 'subscriptionId': subscriptionId,
+      if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
+      if (pinnedBy != null) 'pinnedBy': pinnedBy,
+      if (subscriptionPickedAt != null)
+        'subscriptionPickedAt': subscriptionPickedAt?.toJson(),
     };
   }
 
@@ -572,6 +616,9 @@ class _ChatImpl extends Chat {
     String? agentRecord,
     String? columnsBefore,
     int? subscriptionId,
+    DateTime? pinnedAt,
+    String? pinnedBy,
+    DateTime? subscriptionPickedAt,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -610,6 +657,9 @@ class _ChatImpl extends Chat {
          agentRecord: agentRecord,
          columnsBefore: columnsBefore,
          subscriptionId: subscriptionId,
+         pinnedAt: pinnedAt,
+         pinnedBy: pinnedBy,
+         subscriptionPickedAt: subscriptionPickedAt,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -657,6 +707,9 @@ class _ChatImpl extends Chat {
     Object? agentRecord = _Undefined,
     Object? columnsBefore = _Undefined,
     Object? subscriptionId = _Undefined,
+    DateTime? pinnedAt = const _is.$UndefinedDateTime(),
+    Object? pinnedBy = _Undefined,
+    DateTime? subscriptionPickedAt = const _is.$UndefinedDateTime(),
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -724,6 +777,11 @@ class _ChatImpl extends Chat {
       subscriptionId: subscriptionId is int?
           ? subscriptionId
           : this.subscriptionId,
+      pinnedAt: pinnedAt is _is.UndefinedSentinel ? this.pinnedAt : pinnedAt,
+      pinnedBy: pinnedBy is String? ? pinnedBy : this.pinnedBy,
+      subscriptionPickedAt: subscriptionPickedAt is _is.UndefinedSentinel
+          ? this.subscriptionPickedAt
+          : subscriptionPickedAt,
     );
   }
 }
@@ -925,6 +983,23 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     table.subscriptionId,
     value,
   );
+
+  _is.ColumnValue<DateTime, DateTime> pinnedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.pinnedAt,
+        value,
+      );
+
+  _is.ColumnValue<String, String> pinnedBy(String? value) => _is.ColumnValue(
+    table.pinnedBy,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> subscriptionPickedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.subscriptionPickedAt,
+        value,
+      );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -1076,6 +1151,18 @@ class ChatTable extends _is.Table<int?> {
     );
     subscriptionId = _is.ColumnInt(
       'subscriptionId',
+      this,
+    );
+    pinnedAt = _is.ColumnDateTime(
+      'pinnedAt',
+      this,
+    );
+    pinnedBy = _is.ColumnString(
+      'pinnedBy',
+      this,
+    );
+    subscriptionPickedAt = _is.ColumnDateTime(
+      'subscriptionPickedAt',
       this,
     );
   }
@@ -1273,6 +1360,24 @@ class ChatTable extends _is.Table<int?> {
   /// Last, as a migration adds its column.
   late final _is.ColumnInt subscriptionId;
 
+  /// When you pinned it to the subscription it runs on (S221;
+  /// subscriptions.md, Pin a subscription): the pin holds it there through
+  /// every limit, each waiting for its reset, and no rule moves it; your
+  /// own pick still does, and the pin holds it on the new one. Null while
+  /// unpinned. Last, as a migration adds its column.
+  late final _is.ColumnDateTime pinnedAt;
+
+  /// Who pinned it, by name; null for you.
+  late final _is.ColumnString pinnedBy;
+
+  /// When you, or its coordinator, picked [subscriptionId] for it (S221;
+  /// subscriptions.md, Pin a subscription): the pick waits for the launch
+  /// that takes it, its next rest's relaunch, its resume, or the move a
+  /// usage limit that holds it makes there at once, and no rule decides
+  /// its move meanwhile. Null for none: once its new process runs there,
+  /// or the pick was taken back. Last, as a migration adds its column.
+  late final _is.ColumnDateTime subscriptionPickedAt;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -1312,6 +1417,9 @@ class ChatTable extends _is.Table<int?> {
     agentRecord,
     columnsBefore,
     subscriptionId,
+    pinnedAt,
+    pinnedBy,
+    subscriptionPickedAt,
   ];
 }
 

@@ -12,6 +12,7 @@ import 'package:serverpod/serverpod.dart';
 import '../approvals/pending_approvals.dart';
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
+import '../machine/subscription_room.dart';
 import '../machine/subscriptions.dart';
 import '../projects/repositories.dart';
 import '../roles/roles.dart';
@@ -839,10 +840,12 @@ final class AgentService {
   /// the list's, set once it's made. All are without it.
   bool Function(int chatId)? turnsRead;
 
-  /// Whether subscription `id`, Main's for null, has no room now (S219;
-  /// SubscriptionRoom): Ruddr types nothing of its own into a chat whose
-  /// process runs on it. None is out without it.
-  bool Function(int? id)? subscriptionOut;
+  /// The room each of the agent's subscriptions has (S219, S221;
+  /// SubscriptionRoom), the machine's: Ruddr types nothing of its own into
+  /// a chat whose process runs on one with no room, and a pick of one
+  /// with no week left is refused. None is out, and every pick is taken,
+  /// without it.
+  SubscriptionRoom? room;
 
   /// The subscription chat [chatId]'s process runs on (S219): as its live
   /// terminal was launched, by its `ruddr.subscription` label, Main's for
@@ -863,14 +866,14 @@ final class AgentService {
   /// Whether chat [chatId]'s process runs on a subscription with no room
   /// now (S219).
   bool _subscriptionOut(int chatId) {
-    final out = subscriptionOut;
+    final room = this.room;
     final chat = _chats[chatId];
-    if (out == null ||
+    if (room == null ||
         chat == null ||
         !LaunchRecipe.takesCredential(chat.agentKind)) {
       return false;
     }
-    return out(subscriptionRunning(chatId));
+    return !room.roomOf(subscriptionRunning(chatId)).hasRoom;
   }
 
   /// Tells each live chat of an agent that takes a subscription that room
@@ -1389,7 +1392,20 @@ final class AgentService {
     if (launched?.phase == m.LaunchPhase.launched &&
         then?.phase != m.LaunchPhase.launched) {
       _backing[chatId] = _backNow(chatId, move);
+      // Its new process runs on the subscription picked for it, its
+      // relaunch's or its resume's (S221): the switch's line, as a limit's
+      // switch has it (S204).
+      _pickedIn(chatId);
     }
+  }
+
+  /// Records chat [chatId]'s switch line once its process runs on the
+  /// subscription picked for it that waits (S221), which it no longer
+  /// waits for then.
+  void _pickedIn(int chatId) {
+    final pick = subscriptionPickWaiting(chatId);
+    if (pick == null || pick.id != subscriptionRunning(chatId)) return;
+    unawaited(_recordSwitch(chatId, at: _now().toUtc()));
   }
 
   /// Whether [record]'s agent rests ready for the server's typing: its
@@ -1801,6 +1817,8 @@ final class AgentService {
     await _fleet.close();
     await _liveLines.close();
     await _limitMenus.close();
+    await _subscriptionPicks.close();
+    await _pins.close();
     await _heldGone.close();
     await _freshOwed.close();
     await _linesGone.close();
@@ -7085,6 +7103,239 @@ final class AgentService {
     );
   }
 
+  /// The chats whose subscription was picked, as each is (S221): a usage
+  /// limit that holds one moves it there at once (AutoResume).
+  Stream<int> get subscriptionPicks => _subscriptionPicks.stream;
+  final _subscriptionPicks = StreamController<int>.broadcast(sync: true);
+
+  /// The chats whose pin changed, as each does (S221): a usage limit that
+  /// holds one is decided again (AutoResume).
+  Stream<int> get pins => _pins.stream;
+  final _pins = StreamController<int>.broadcast(sync: true);
+
+  /// The subscription picked for chat [chatId] that waits for the launch
+  /// that takes it (S221; Chat.subscriptionPickedAt): its row's, from the
+  /// pick until its new process runs there, its relaunch between its
+  /// terminals included; null for none, as for a move a limit's rules
+  /// make, and for an agent that takes no subscription.
+  ({int? id, String name})? subscriptionPickWaiting(int chatId) {
+    final chat = _chats[chatId];
+    if (chat == null ||
+        chat.subscriptionPickedAt == null ||
+        !LaunchRecipe.takesCredential(chat.agentKind)) {
+      return null;
+    }
+    final id = room?.keptOf(chat.subscriptionId) ?? chat.subscriptionId;
+    return (id: id, name: _subscriptionName(id));
+  }
+
+  /// The name of the subscription chat [chatId]'s process runs on (S221;
+  /// ChatListRow.subscription); null for an agent that takes none.
+  String? subscriptionNameOf(int chatId) {
+    final chat = _chats[chatId];
+    if (chat == null || !LaunchRecipe.takesCredential(chat.agentKind)) {
+      return null;
+    }
+    return _subscriptionName(subscriptionRunning(chatId));
+  }
+
+  /// The name of the subscription picked for chat [chatId] that waits
+  /// (S221; ChatListRow.subscriptionPick); null for none.
+  String? subscriptionPickOf(int chatId) =>
+      subscriptionPickWaiting(chatId)?.name;
+
+  /// Subscription [id]'s name, Main's for null.
+  String _subscriptionName(int? id) =>
+      room?.nameOf(id) ?? subscriptions?.byId(id)?.name ?? Subscriptions.main;
+
+  /// Records what chat [chatId]'s usage limit's hold waits for, as its
+  /// rules decided it now (S221; the limits page's `#desk`): [waitsFor],
+  /// the subscription it names, [waitsOn], none for room, the [window] it
+  /// waits for there, none for room or while not known, and when it goes
+  /// on, [goesOnAt]. Its line stays in its run once it goes on or moves:
+  /// "Waits for `Second`'s 5 hours · goes on at 11:00". Tells its watchers
+  /// its line.
+  Future<void> limitWaits(
+    int chatId, {
+    required LimitWait waitsFor,
+    required String? waitsOn,
+    required DateTime? goesOnAt,
+    required UsageWindowKind? window,
+  }) async {
+    final subscription =
+        waitsOn ?? subscriptionNameOf(chatId) ?? Subscriptions.main;
+    await _keepSwitch(
+      ChatSwitch(
+        chatId: chatId,
+        at: _now().toUtc(),
+        ranOut: false,
+        subscription: subscription,
+        window: window,
+        waitsFor: waitsFor,
+        goesOnAt: goesOnAt?.toUtc(),
+      ),
+    );
+  }
+
+  /// Has chat [chatId]'s agent move to subscription [id], Main's for null,
+  /// at its next rest (S221; subscriptions.md, Pin a subscription), its
+  /// session, model and effort as they ran: its row names it for its next
+  /// launch, as a pick that waits ([subscriptionPickWaiting]) until its
+  /// new process runs there, and its record relaunches it at its next rest
+  /// through the same launch a limit's switch restarts it with (S204). One
+  /// a usage limit holds moves at once, its hold ended as a limit's switch
+  /// ends it ([subscriptionPicks]); one paused moves as it resumes. No rule
+  /// decides it again: you chose it, and a pin holds it on its new one. A
+  /// pick of the one it runs on takes away the one waiting; the same pick
+  /// again changes nothing. [by] names who picked
+  /// it, `coordinator` for its member's; null for you. Its line says it:
+  /// "Moves to `Main` subscription at its next rest · by you, 11:12".
+  ///
+  /// Throws [AgentException]: `notFound` for a chat this server doesn't
+  /// have, or a subscription it doesn't keep; `invalid` for an agent that
+  /// takes no subscription, and for a subscription with no week left,
+  /// with when it resets; `stopped` for a chat that ended.
+  Future<void> pickSubscription(int chatId, int? id, {String? by}) async {
+    await loaded;
+    final chat = _chats[chatId];
+    if (chat == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    if (!LaunchRecipe.takesCredential(chat.agentKind)) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: '${programNameOf(chat.agentKind)} takes no subscription',
+      );
+    }
+    if (_stateOf(chatId).endedAt != null) {
+      throw AgentException(
+        kind: AgentErrorKind.stopped,
+        message: 'chat $chatId ended: it runs on nothing now',
+      );
+    }
+    if (id != null && subscriptions?.byId(id) == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no subscription $id',
+      );
+    }
+    final name = _subscriptionName(id);
+    final waiting = subscriptionPickWaiting(chatId);
+    // The same pick again: its move may be under way already.
+    if (waiting != null && waiting.id == id) return;
+    if (id == subscriptionRunning(chatId)) {
+      // Back to where it runs: the one waiting goes, and so does its
+      // relaunch.
+      if (waiting == null) return;
+      await _writeRow(
+        chatId,
+        (chat) => chat.copyWith(subscriptionId: id, subscriptionPickedAt: null),
+        (t) => [t.subscriptionId, t.subscriptionPickedAt],
+      );
+      if (_chats[chatId] case final now?) _announce(now);
+      await _moves.ask(chatId, const m.DropRelaunch());
+      _log('chat $chatId\'s subscription pick taken away: it runs on $name');
+      return;
+    }
+    final week = room?.roomOf(id);
+    if (week != null && !week.hasWeek) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: switch (week.weekBack) {
+          final back? => '$name has no week left until ${_weekBackOf(back)}',
+          null => '$name has no week left',
+        },
+      );
+    }
+    final at = _now().toUtc();
+    await _keepSwitch(
+      ChatSwitch(
+        chatId: chatId,
+        at: at,
+        ranOut: false,
+        subscription: name,
+        picked: true,
+        by: by,
+      ),
+    );
+    await _writeRow(
+      chatId,
+      (chat) => chat.copyWith(subscriptionId: id, subscriptionPickedAt: at),
+      (t) => [t.subscriptionId, t.subscriptionPickedAt],
+    );
+    if (_chats[chatId] case final now?) _announce(now);
+    _log('chat $chatId moves to $name at its next rest, as picked');
+    // At its next rest its record relaunches it on its session, which
+    // takes the row's subscription; one paused or held takes it otherwise.
+    await _moves.ask(chatId, const m.Relaunch(m.RelaunchCause.subscription));
+    if (!_subscriptionPicks.isClosed) _subscriptionPicks.add(chatId);
+  }
+
+  /// When a week back at [at] resets, as a refusal says it: its UTC time.
+  static String _weekBackOf(DateTime at) => at.toUtc().toIso8601String();
+
+  /// Pins chat [chatId] to the subscription its process runs on, or, with
+  /// [pinned] false, unpins it (S221; subscriptions.md, Pin a
+  /// subscription): the pin holds it there through every limit, each
+  /// waiting for its reset, and no rule moves it; an unpin lets the rules
+  /// decide again at once ([pins]). Its row keeps when and by whom; its
+  /// line says it: "Pinned to `Second` subscription · by you, 11:12",
+  /// "Unpinned from `Second` subscription · by you, 11:14". A pin of a
+  /// pinned chat, or an unpin of an unpinned one, changes nothing.
+  ///
+  /// Throws [AgentException]: `notFound` for a chat this server doesn't
+  /// have; `invalid` for an agent that takes no subscription.
+  Future<void> pinSubscription(
+    int chatId, {
+    required bool pinned,
+    String? by,
+  }) async {
+    await loaded;
+    final chat = _chats[chatId];
+    if (chat == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    if (!LaunchRecipe.takesCredential(chat.agentKind)) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: '${programNameOf(chat.agentKind)} takes no subscription',
+      );
+    }
+    if ((chat.pinnedAt != null) == pinned) return;
+    final at = _now().toUtc();
+    await _writeRow(
+      chatId,
+      (row) => row.copyWith(
+        pinnedAt: pinned ? at : null,
+        pinnedBy: pinned ? by : null,
+      ),
+      (t) => [t.pinnedAt, t.pinnedBy],
+    );
+    if (_chats[chatId] case final now?) _announce(now);
+    await _keepSwitch(
+      ChatSwitch(
+        chatId: chatId,
+        at: at,
+        ranOut: false,
+        subscription: subscriptionNameOf(chatId) ?? Subscriptions.main,
+        pinned: pinned,
+        by: by,
+      ),
+    );
+    _log(
+      pinned
+          ? 'chat $chatId pinned to ${subscriptionNameOf(chatId)}'
+          : 'chat $chatId unpinned',
+    );
+    if (!_pins.isClosed) _pins.add(chatId);
+  }
+
   /// Keeps what Claude's own queue holds for [chatId]'s agent as its
   /// process ends for its restart on another subscription (S204), where its
   /// limit's question held it: yours, another agent's and the server's
@@ -7144,7 +7395,8 @@ final class AgentService {
   }
 
   /// Records that [chatId]'s agent came back at [at] on the subscription its
-  /// row names, on what it runs on (S204): the switch's line.
+  /// row names, on what it runs on (S204): the switch's line. A pick that
+  /// waited for it is taken then (S221).
   Future<void> _recordSwitch(int chatId, {required DateTime at}) async {
     final chat = _chats[chatId];
     if (chat == null) return;
@@ -7161,6 +7413,13 @@ final class AgentService {
         effort: runsOn?.effort,
       ),
     );
+    if (_chats[chatId]?.subscriptionPickedAt == null) return;
+    await _writeRow(
+      chatId,
+      (row) => row.copyWith(subscriptionPickedAt: null),
+      (t) => [t.subscriptionPickedAt],
+    );
+    if (_chats[chatId] case final now?) _announce(now);
   }
 
   /// Keeps [record], one of its chat's switch lines, and tells its
@@ -7204,6 +7463,10 @@ final class AgentService {
         : 'switch:${record.id}',
     kind: record.ranOut
         ? ChatItemKind.limitReached
+        : record.waitsFor != null
+        ? ChatItemKind.limitWait
+        : record.pinned != null || (record.picked ?? false)
+        ? ChatItemKind.subscriptionChoice
         : ChatItemKind.switchedSubscription,
     subscriptionLine: SubscriptionLine(
       subscription: record.subscription,
@@ -7213,6 +7476,11 @@ final class AgentService {
         (final model?, final effort?) => RunsOn(model: model, effort: effort),
         _ => null,
       },
+      pinned: record.pinned,
+      picked: record.picked,
+      by: record.by,
+      waitsFor: record.waitsFor,
+      goesOnAt: record.goesOnAt,
     ),
     truncated: false,
     running: false,

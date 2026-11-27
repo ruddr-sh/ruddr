@@ -1369,6 +1369,76 @@ class _AgentsEndpoint {
     });
   }
 
+  _ida.Future<void> pickSubscription(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+    int? subscriptionId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'agents',
+            method: 'pickSubscription',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'agents',
+          methodName: 'pickSubscription',
+          parameters: _ist.testObjectToJson({
+            'chatId': chatId,
+            'subscriptionId': subscriptionId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> pinSubscription(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+    bool pinned,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'agents',
+            method: 'pinSubscription',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'agents',
+          methodName: 'pinSubscription',
+          parameters: _ist.testObjectToJson({
+            'chatId': chatId,
+            'pinned': pinned,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<bool> sendToChat(
     _ist.TestSessionBuilder sessionBuilder,
     int chatId,
@@ -7776,6 +7846,43 @@ class _TeamEndpoint {
             'name': name,
             'model': model,
             'effort': effort,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<String> pickSubscription(
+    _ist.TestSessionBuilder sessionBuilder,
+    String token,
+    String name,
+    String subscription,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'team',
+            method: 'pickSubscription',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'team',
+          methodName: 'pickSubscription',
+          parameters: _ist.testObjectToJson({
+            'token': token,
+            'name': name,
+            'subscription': subscription,
           }),
           serializationManager: _serializationManager,
         );

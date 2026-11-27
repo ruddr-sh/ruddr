@@ -74,7 +74,10 @@ void main() {
               expect(
                 [
                   stops.whereType<AgentStop>(),
-                  world.chats.chats.agents.switchLinesOf(agent.chatId).length,
+                  world.chats.chats.agents
+                      .switchLinesOf(agent.chatId)
+                      .where((line) => line.kind == ChatItemKind.limitReached)
+                      .length,
                 ],
                 [isEmpty, 1],
               );
@@ -99,7 +102,10 @@ void main() {
               expect(
                 [
                   stops.whereType<AgentStop>(),
-                  world.chats.chats.agents.switchLinesOf(agent.chatId).length,
+                  world.chats.chats.agents
+                      .switchLinesOf(agent.chatId)
+                      .where((line) => line.kind == ChatItemKind.limitReached)
+                      .length,
                 ],
                 [isEmpty, 1],
               );

@@ -12,9 +12,10 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../chats/limit_wait.dart' as _izyc8b3z;
 import '../machine/usage_window_kind.dart' as _i5itut1t;
 
-/// One line of a chat's switch at a limit (S204; subscriptions.md, The
+/// One line of a chat's subscription (S204, S221; subscriptions.md, The
 /// switch, at the limit), from the server's records as its pauses', picks'
 /// and Start freshes' are: a usage limit that stopped its turn on the
 /// subscription it ran on ([ranOut]), drawn in place of Claude's own line
@@ -38,6 +39,11 @@ abstract class ChatSwitch
     this.model,
     this.effort,
     this.answer,
+    this.pinned,
+    this.picked,
+    this.by,
+    this.waitsFor,
+    this.goesOnAt,
   });
 
   factory ChatSwitch({
@@ -52,6 +58,11 @@ abstract class ChatSwitch
     String? model,
     String? effort,
     String? answer,
+    bool? pinned,
+    bool? picked,
+    String? by,
+    _izyc8b3z.LimitWait? waitsFor,
+    DateTime? goesOnAt,
   }) = _ChatSwitchImpl;
 
   factory ChatSwitch.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -73,6 +84,21 @@ abstract class ChatSwitch
       model: jsonSerialization['model'] as String?,
       effort: jsonSerialization['effort'] as String?,
       answer: jsonSerialization['answer'] as String?,
+      pinned: jsonSerialization['pinned'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['pinned']),
+      picked: jsonSerialization['picked'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['picked']),
+      by: jsonSerialization['by'] as String?,
+      waitsFor: jsonSerialization['waitsFor'] == null
+          ? null
+          : _izyc8b3z.LimitWait.fromJson(
+              (jsonSerialization['waitsFor'] as String),
+            ),
+      goesOnAt: jsonSerialization['goesOnAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['goesOnAt']),
     );
   }
 
@@ -102,7 +128,9 @@ abstract class ChatSwitch
   String? line;
 
   /// The limit's: which of its windows ran out, as the subscription's
-  /// windows read then; null when none matched, a usage limit alone.
+  /// windows read then; null when none matched, a usage limit alone. A
+  /// wait's (S221): the window it waits for, of [subscription]; null for
+  /// room, or while not known.
   _i5itut1t.UsageWindowKind? window;
 
   /// The limit's: when it resets, as the agent named it or its windows
@@ -119,6 +147,30 @@ abstract class ChatSwitch
   /// in the agent's own words as its screen showed them (S182); null for
   /// the limit's and the switch's lines.
   String? answer;
+
+  /// A pin's (S221; subscriptions.md, Pin a subscription): true where you
+  /// pinned its chat to [subscription], false where you unpinned it; null
+  /// for every other line.
+  bool? pinned;
+
+  /// A pick's (S221): true where its chat was picked to move to
+  /// [subscription] at its next rest; null for every other line. Its
+  /// move's own line, once it came back there, is a switch's.
+  bool? picked;
+
+  /// A pin's or a pick's: who chose it, `coordinator` for a member's
+  /// coordinator; null for you.
+  String? by;
+
+  /// A wait's (S221; the limits page's `#desk`): what a usage limit's
+  /// hold waits for, as its rules decided it then, the subscription it
+  /// names in [subscription], the one it runs on for room: "Waits for
+  /// `Second`'s 5 hours · goes on at 11:00", "No subscription has room ·
+  /// waits until Sun 01:00". Null for every other line.
+  _izyc8b3z.LimitWait? waitsFor;
+
+  /// A wait's: when it goes on, or moves; null for none known.
+  DateTime? goesOnAt;
 
   @override
   _is.Table<int?> get table => t;
@@ -138,6 +190,11 @@ abstract class ChatSwitch
     String? model,
     String? effort,
     String? answer,
+    bool? pinned,
+    bool? picked,
+    String? by,
+    _izyc8b3z.LimitWait? waitsFor,
+    DateTime? goesOnAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -154,6 +211,11 @@ abstract class ChatSwitch
       if (model != null) 'model': model,
       if (effort != null) 'effort': effort,
       if (answer != null) 'answer': answer,
+      if (pinned != null) 'pinned': pinned,
+      if (picked != null) 'picked': picked,
+      if (by != null) 'by': by,
+      if (waitsFor != null) 'waitsFor': waitsFor?.toJson(),
+      if (goesOnAt != null) 'goesOnAt': goesOnAt?.toJson(),
     };
   }
 
@@ -205,6 +267,11 @@ class _ChatSwitchImpl extends ChatSwitch {
     String? model,
     String? effort,
     String? answer,
+    bool? pinned,
+    bool? picked,
+    String? by,
+    _izyc8b3z.LimitWait? waitsFor,
+    DateTime? goesOnAt,
   }) : super._(
          id: id,
          chatId: chatId,
@@ -217,6 +284,11 @@ class _ChatSwitchImpl extends ChatSwitch {
          model: model,
          effort: effort,
          answer: answer,
+         pinned: pinned,
+         picked: picked,
+         by: by,
+         waitsFor: waitsFor,
+         goesOnAt: goesOnAt,
        );
 
   /// Returns a shallow copy of this [ChatSwitch]
@@ -235,6 +307,11 @@ class _ChatSwitchImpl extends ChatSwitch {
     Object? model = _Undefined,
     Object? effort = _Undefined,
     Object? answer = _Undefined,
+    Object? pinned = _Undefined,
+    Object? picked = _Undefined,
+    Object? by = _Undefined,
+    Object? waitsFor = _Undefined,
+    DateTime? goesOnAt = const _is.$UndefinedDateTime(),
   }) {
     return ChatSwitch(
       id: id is int? ? id : this.id,
@@ -248,6 +325,11 @@ class _ChatSwitchImpl extends ChatSwitch {
       model: model is String? ? model : this.model,
       effort: effort is String? ? effort : this.effort,
       answer: answer is String? ? answer : this.answer,
+      pinned: pinned is bool? ? pinned : this.pinned,
+      picked: picked is bool? ? picked : this.picked,
+      by: by is String? ? by : this.by,
+      waitsFor: waitsFor is _izyc8b3z.LimitWait? ? waitsFor : this.waitsFor,
+      goesOnAt: goesOnAt is _is.UndefinedSentinel ? this.goesOnAt : goesOnAt,
     );
   }
 }
@@ -307,6 +389,34 @@ class ChatSwitchUpdateTable extends _is.UpdateTable<ChatSwitchTable> {
     table.answer,
     value,
   );
+
+  _is.ColumnValue<bool, bool> pinned(bool? value) => _is.ColumnValue(
+    table.pinned,
+    value,
+  );
+
+  _is.ColumnValue<bool, bool> picked(bool? value) => _is.ColumnValue(
+    table.picked,
+    value,
+  );
+
+  _is.ColumnValue<String, String> by(String? value) => _is.ColumnValue(
+    table.by,
+    value,
+  );
+
+  _is.ColumnValue<_izyc8b3z.LimitWait, _izyc8b3z.LimitWait> waitsFor(
+    _izyc8b3z.LimitWait? value,
+  ) => _is.ColumnValue(
+    table.waitsFor,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> goesOnAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.goesOnAt,
+        value,
+      );
 }
 
 class ChatSwitchTable extends _is.Table<int?> {
@@ -353,6 +463,27 @@ class ChatSwitchTable extends _is.Table<int?> {
       'answer',
       this,
     );
+    pinned = _is.ColumnBool(
+      'pinned',
+      this,
+    );
+    picked = _is.ColumnBool(
+      'picked',
+      this,
+    );
+    by = _is.ColumnString(
+      'by',
+      this,
+    );
+    waitsFor = _is.ColumnEnum(
+      'waitsFor',
+      this,
+      _is.EnumSerialization.byName,
+    );
+    goesOnAt = _is.ColumnDateTime(
+      'goesOnAt',
+      this,
+    );
   }
 
   late final ChatSwitchUpdateTable updateTable;
@@ -376,7 +507,9 @@ class ChatSwitchTable extends _is.Table<int?> {
   late final _is.ColumnString line;
 
   /// The limit's: which of its windows ran out, as the subscription's
-  /// windows read then; null when none matched, a usage limit alone.
+  /// windows read then; null when none matched, a usage limit alone. A
+  /// wait's (S221): the window it waits for, of [subscription]; null for
+  /// room, or while not known.
   late final _is.ColumnEnum<_i5itut1t.UsageWindowKind> window;
 
   /// The limit's: when it resets, as the agent named it or its windows
@@ -394,6 +527,30 @@ class ChatSwitchTable extends _is.Table<int?> {
   /// the limit's and the switch's lines.
   late final _is.ColumnString answer;
 
+  /// A pin's (S221; subscriptions.md, Pin a subscription): true where you
+  /// pinned its chat to [subscription], false where you unpinned it; null
+  /// for every other line.
+  late final _is.ColumnBool pinned;
+
+  /// A pick's (S221): true where its chat was picked to move to
+  /// [subscription] at its next rest; null for every other line. Its
+  /// move's own line, once it came back there, is a switch's.
+  late final _is.ColumnBool picked;
+
+  /// A pin's or a pick's: who chose it, `coordinator` for a member's
+  /// coordinator; null for you.
+  late final _is.ColumnString by;
+
+  /// A wait's (S221; the limits page's `#desk`): what a usage limit's
+  /// hold waits for, as its rules decided it then, the subscription it
+  /// names in [subscription], the one it runs on for room: "Waits for
+  /// `Second`'s 5 hours · goes on at 11:00", "No subscription has room ·
+  /// waits until Sun 01:00". Null for every other line.
+  late final _is.ColumnEnum<_izyc8b3z.LimitWait> waitsFor;
+
+  /// A wait's: when it goes on, or moves; null for none known.
+  late final _is.ColumnDateTime goesOnAt;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -407,6 +564,11 @@ class ChatSwitchTable extends _is.Table<int?> {
     model,
     effort,
     answer,
+    pinned,
+    picked,
+    by,
+    waitsFor,
+    goesOnAt,
   ];
 }
 

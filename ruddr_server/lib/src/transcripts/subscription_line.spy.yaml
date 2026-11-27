@@ -9,10 +9,29 @@ fields:
   ### The subscription by its name: the one that ran out, or the one the
   ### chat runs on from here.
   subscription: String?
-  ### The limit's: which window ran out; null for a usage limit alone.
+  ### The limit's: which window ran out; null for a usage limit alone. A
+  ### wait's ([ChatItemKind.limitWait]; S221): the window it waits for, of
+  ### [subscription]; null for room, or while not known.
   window: UsageWindowKind?
   ### The limit's: when it resets; null for none known.
   resetsAt: DateTime?
   ### The switch's: the model, by its card's name, and the effort the
   ### session came back on.
   runsOn: RunsOn?
+  ### A pin's ([ChatItemKind.subscriptionChoice]; S221): true where you
+  ### pinned the chat to [subscription], false where you unpinned it; null
+  ### for every other line.
+  pinned: bool?
+  ### A pick's ([ChatItemKind.subscriptionChoice]; S221): true where the
+  ### chat was picked to move to [subscription] at its next rest.
+  picked: bool?
+  ### A pin's or a pick's: who chose it, `coordinator` for a member's
+  ### coordinator; null for you.
+  by: String?
+  ### A wait's ([ChatItemKind.limitWait]; S221): what a usage limit's hold
+  ### waits for, the subscription it names in [subscription]: its own for
+  ### its reset, the one it moves to as its 5 hours reset, and the one it
+  ### runs on for room.
+  waitsFor: LimitWait?
+  ### A wait's: when it goes on, or moves; null for none known.
+  goesOnAt: DateTime?

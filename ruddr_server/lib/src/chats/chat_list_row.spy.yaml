@@ -197,3 +197,15 @@ fields:
   ### rest, a block on you, an interruption, a stop and a pause aren't.
   ### Null from a server before it.
   atWork: bool?
+  ### The subscription its agent's process runs on, by its name (S221;
+  ### subscriptions.md, Pin a subscription): its card's Subscription row.
+  ### Null for an agent that takes no subscription, and from a server
+  ### before it.
+  subscription: String?
+  ### The subscription you, or its coordinator, picked for it to move to
+  ### at its next rest, by its name: "Switching session to `Main`
+  ### subscription…" while its relaunch runs; null with none waiting.
+  subscriptionPick: String?
+  ### When you pinned it to its subscription (Chat.pinnedAt); null while
+  ### unpinned.
+  pinnedAt: DateTime?

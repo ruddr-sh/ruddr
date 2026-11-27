@@ -273,6 +273,35 @@ class AgentsEndpoint extends Endpoint {
     await RuddrServices.picks.pick(chatId, model: model, effort: effort);
   });
 
+  /// Has chat [chatId]'s agent move to subscription [subscriptionId],
+  /// Main's for null, at its next rest (S221; subscriptions.md, Pin a
+  /// subscription), its session, model and effort as they ran; one a usage
+  /// limit holds moves now, one paused at its resume. A pick of the one it
+  /// runs on takes away the one waiting. Its line says it, by you. Your
+  /// voice: an agent's process is refused (§20). A subscription with no
+  /// week left is refused as invalid, with when it resets.
+  Future<void> pickSubscription(
+    Session session,
+    int chatId,
+    int? subscriptionId,
+  ) => RuddrServices.ownerVoice.speak(session, () async {
+    await RuddrServices.agents.pickSubscription(chatId, subscriptionId);
+  });
+
+  /// Pins chat [chatId] to the subscription its agent runs on, or, with
+  /// [pinned] false, unpins it (S221; subscriptions.md, Pin a
+  /// subscription): the pin holds it there through every limit, each
+  /// waiting for its reset, and no rule moves it; an unpin lets the rules
+  /// decide again at once. Its line says it, by you. Your voice: an
+  /// agent's process is refused (§20).
+  Future<void> pinSubscription(
+    Session session,
+    int chatId,
+    bool pinned,
+  ) => RuddrServices.ownerVoice.speak(session, () async {
+    await RuddrServices.agents.pinSubscription(chatId, pinned: pinned);
+  });
+
   /// Gives [text] to chat [chatId]'s agent (§21): straight in while it is
   /// live and nothing waits, as [send]; else kept until it takes it, after
   /// what waits, and a paused agent resumes for it; so does an ended one

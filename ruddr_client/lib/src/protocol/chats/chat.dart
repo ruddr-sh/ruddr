@@ -44,6 +44,9 @@ abstract class Chat
     this.seenAt,
     this.staged,
     this.subscriptionId,
+    this.pinnedAt,
+    this.pinnedBy,
+    this.subscriptionPickedAt,
   }) : avatarSeed = avatarSeed ?? 'chat',
        draftVersion = draftVersion ?? 0,
        launchKept = launchKept ?? false;
@@ -72,6 +75,9 @@ abstract class Chat
     DateTime? seenAt,
     List<_ib7n3y56.StagedMessage>? staged,
     int? subscriptionId,
+    DateTime? pinnedAt,
+    String? pinnedBy,
+    DateTime? subscriptionPickedAt,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -115,6 +121,15 @@ abstract class Chat
               jsonSerialization['staged'],
             ),
       subscriptionId: jsonSerialization['subscriptionId'] as int?,
+      pinnedAt: jsonSerialization['pinnedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['pinnedAt']),
+      pinnedBy: jsonSerialization['pinnedBy'] as String?,
+      subscriptionPickedAt: jsonSerialization['subscriptionPickedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['subscriptionPickedAt'],
+            ),
     );
   }
 
@@ -233,6 +248,24 @@ abstract class Chat
   /// Last, as a migration adds its column.
   int? subscriptionId;
 
+  /// When you pinned it to the subscription it runs on (S221;
+  /// subscriptions.md, Pin a subscription): the pin holds it there through
+  /// every limit, each waiting for its reset, and no rule moves it; your
+  /// own pick still does, and the pin holds it on the new one. Null while
+  /// unpinned. Last, as a migration adds its column.
+  DateTime? pinnedAt;
+
+  /// Who pinned it, by name; null for you.
+  String? pinnedBy;
+
+  /// When you, or its coordinator, picked [subscriptionId] for it (S221;
+  /// subscriptions.md, Pin a subscription): the pick waits for the launch
+  /// that takes it, its next rest's relaunch, its resume, or the move a
+  /// usage limit that holds it makes there at once, and no rule decides
+  /// its move meanwhile. Null for none: once its new process runs there,
+  /// or the pick was taken back. Last, as a migration adds its column.
+  DateTime? subscriptionPickedAt;
+
   /// Returns a shallow copy of this [Chat]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -261,6 +294,9 @@ abstract class Chat
     List<_ib7n3y56.StagedMessage>? staged =
         const _isc.$UndefinedList<_ib7n3y56.StagedMessage>(),
     int? subscriptionId,
+    DateTime? pinnedAt = const _isc.$UndefinedDateTime(),
+    String? pinnedBy,
+    DateTime? subscriptionPickedAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -290,6 +326,10 @@ abstract class Chat
       if (staged != null)
         'staged': staged?.toJson(valueToJson: (v) => v.toJson()),
       if (subscriptionId != null) 'subscriptionId': subscriptionId,
+      if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
+      if (pinnedBy != null) 'pinnedBy': pinnedBy,
+      if (subscriptionPickedAt != null)
+        'subscriptionPickedAt': subscriptionPickedAt?.toJson(),
     };
   }
 
@@ -321,6 +361,10 @@ abstract class Chat
       if (staged != null)
         'staged': staged?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (subscriptionId != null) 'subscriptionId': subscriptionId,
+      if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
+      if (pinnedBy != null) 'pinnedBy': pinnedBy,
+      if (subscriptionPickedAt != null)
+        'subscriptionPickedAt': subscriptionPickedAt?.toJson(),
     };
   }
 
@@ -357,6 +401,9 @@ class _ChatImpl extends Chat {
     DateTime? seenAt,
     List<_ib7n3y56.StagedMessage>? staged,
     int? subscriptionId,
+    DateTime? pinnedAt,
+    String? pinnedBy,
+    DateTime? subscriptionPickedAt,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -381,6 +428,9 @@ class _ChatImpl extends Chat {
          seenAt: seenAt,
          staged: staged,
          subscriptionId: subscriptionId,
+         pinnedAt: pinnedAt,
+         pinnedBy: pinnedBy,
+         subscriptionPickedAt: subscriptionPickedAt,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -412,6 +462,9 @@ class _ChatImpl extends Chat {
     List<_ib7n3y56.StagedMessage>? staged =
         const _isc.$UndefinedList<_ib7n3y56.StagedMessage>(),
     Object? subscriptionId = _Undefined,
+    DateTime? pinnedAt = const _isc.$UndefinedDateTime(),
+    Object? pinnedBy = _Undefined,
+    DateTime? subscriptionPickedAt = const _isc.$UndefinedDateTime(),
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -445,6 +498,11 @@ class _ChatImpl extends Chat {
       subscriptionId: subscriptionId is int?
           ? subscriptionId
           : this.subscriptionId,
+      pinnedAt: pinnedAt is _isc.UndefinedSentinel ? this.pinnedAt : pinnedAt,
+      pinnedBy: pinnedBy is String? ? pinnedBy : this.pinnedBy,
+      subscriptionPickedAt: subscriptionPickedAt is _isc.UndefinedSentinel
+          ? this.subscriptionPickedAt
+          : subscriptionPickedAt,
     );
   }
 }

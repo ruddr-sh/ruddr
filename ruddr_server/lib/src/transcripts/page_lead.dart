@@ -256,6 +256,8 @@ _Step _stepOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.runsOn ||
   ChatItemKind.limitReached ||
   ChatItemKind.switchedSubscription ||
+  ChatItemKind.subscriptionChoice ||
+  ChatItemKind.limitWait ||
   ChatItemKind.runsOn ||
   ChatItemKind.newVersion ||
   ChatItemKind.threadLine ||
@@ -508,7 +510,10 @@ _Drawn _drawnOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.resumed ||
   ChatItemKind.startedFresh => _Drawn.alone,
   ChatItemKind.runsOn => item.runsOn == null ? _Drawn.none : _Drawn.alone,
-  ChatItemKind.limitReached || ChatItemKind.switchedSubscription =>
+  ChatItemKind.limitReached ||
+  ChatItemKind.switchedSubscription ||
+  ChatItemKind.subscriptionChoice ||
+  ChatItemKind.limitWait =>
     item.subscriptionLine == null ? _Drawn.none : _Drawn.alone,
   // A move's line (S147), as the app draws it where a pick's goes.
   ChatItemKind.newVersion => item.text == null ? _Drawn.none : _Drawn.alone,

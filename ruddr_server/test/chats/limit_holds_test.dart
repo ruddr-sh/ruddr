@@ -895,6 +895,7 @@ void main() {
               expect(
                 world.chats.chats.agents
                     .switchLinesOf(agent.chatId)
+                    .where((line) => line.kind == ChatItemKind.limitReached)
                     .single
                     .subscriptionLine
                     ?.resetsAt,

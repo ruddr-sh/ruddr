@@ -542,6 +542,43 @@ class EndpointAgents extends _isc.EndpointRef {
     },
   );
 
+  /// Has chat [chatId]'s agent move to subscription [subscriptionId],
+  /// Main's for null, at its next rest (S221; subscriptions.md, Pin a
+  /// subscription), its session, model and effort as they ran; one a usage
+  /// limit holds moves now, one paused at its resume. A pick of the one it
+  /// runs on takes away the one waiting. Its line says it, by you. Your
+  /// voice: an agent's process is refused (§20). A subscription with no
+  /// week left is refused as invalid, with when it resets.
+  _ida.Future<void> pickSubscription(
+    int chatId,
+    int? subscriptionId,
+  ) => caller.callServerEndpoint<void>(
+    'agents',
+    'pickSubscription',
+    {
+      'chatId': chatId,
+      'subscriptionId': subscriptionId,
+    },
+  );
+
+  /// Pins chat [chatId] to the subscription its agent runs on, or, with
+  /// [pinned] false, unpins it (S221; subscriptions.md, Pin a
+  /// subscription): the pin holds it there through every limit, each
+  /// waiting for its reset, and no rule moves it; an unpin lets the rules
+  /// decide again at once. Its line says it, by you. Your voice: an
+  /// agent's process is refused (§20).
+  _ida.Future<void> pinSubscription(
+    int chatId,
+    bool pinned,
+  ) => caller.callServerEndpoint<void>(
+    'agents',
+    'pinSubscription',
+    {
+      'chatId': chatId,
+      'pinned': pinned,
+    },
+  );
+
   /// Gives [text] to chat [chatId]'s agent (§21): straight in while it is
   /// live and nothing waits, as [send]; else kept until it takes it, after
   /// what waits, and a paused agent resumes for it; so does an ended one
@@ -3616,6 +3653,24 @@ class EndpointTeam extends _isc.EndpointRef {
       'name': name,
       'model': model,
       'effort': effort,
+    },
+  );
+
+  /// `ruddr agent pick --subscription`: moves the caller's member [name]
+  /// to [subscription], by its name as Machine lists it, at its next rest
+  /// (S221), as the owner's pick on its card does. Returns the CLI's line,
+  /// as `reviewer moves to Second at its next rest, chat 18`.
+  _ida.Future<String> pickSubscription(
+    String token,
+    String name,
+    String subscription,
+  ) => caller.callServerEndpoint<String>(
+    'team',
+    'pickSubscription',
+    {
+      'token': token,
+      'name': name,
+      'subscription': subscription,
     },
   );
 

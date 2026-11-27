@@ -145,6 +145,25 @@ enum ChatItemKind implements _isc.SerializableModel {
   /// 2.1.330". One that couldn't come back has why in failure, at when
   /// it couldn't.
   newVersion,
+
+  /// Where you pinned its chat to its subscription, or unpinned it, or
+  /// picked another for it to move to at its next rest (S221;
+  /// subscriptions.md, Pin a subscription): from the server's records
+  /// (ChatSwitch), at `at`, with id `switch:<id>`; the subscription, whether
+  /// it pinned or unpinned, whether it picked, and who, in
+  /// subscriptionLine. "Pinned to `Second` subscription · by you, 11:12",
+  /// "Unpinned from `Second` subscription · by you, 11:14", "Moves to
+  /// `Main` subscription at its next rest · by you, 11:12".
+  subscriptionChoice,
+
+  /// What a usage limit's hold waits for, each time its rules decide it
+  /// (S221; the limits page's `#desk`): from the server's records
+  /// (ChatSwitch), at `at`, with id `switch:<id>`; what it waits for, the
+  /// subscription it names and when it goes on, in subscriptionLine.
+  /// "Waits for `Second`'s 5 hours · goes on at 11:00", "No subscription
+  /// has room · waits until Sun 01:00". It stays once the chat goes on or
+  /// moves.
+  limitWait,
   unknown;
 
   static ChatItemKind fromJson(String name) {
@@ -209,6 +228,10 @@ enum ChatItemKind implements _isc.SerializableModel {
         return ChatItemKind.switchedSubscription;
       case 'newVersion':
         return ChatItemKind.newVersion;
+      case 'subscriptionChoice':
+        return ChatItemKind.subscriptionChoice;
+      case 'limitWait':
+        return ChatItemKind.limitWait;
       case 'unknown':
         return ChatItemKind.unknown;
       default:

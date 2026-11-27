@@ -346,6 +346,7 @@ final class _Generator {
       const Stop(),
       const Detach(),
       Relaunch(pick(RelaunchCause.values)),
+      const DropRelaunch(),
       MoveTo(
         pick(const ['2.1.330', '2.1.340']),
         foundAt: agent.now.subtract(Duration(seconds: random.nextInt(120))),

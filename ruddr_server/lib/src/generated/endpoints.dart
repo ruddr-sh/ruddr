@@ -682,6 +682,56 @@ class Endpoints extends _is.EndpointDispatch {
                 params['effort'],
               ),
         ),
+        'pickSubscription': _is.MethodConnector(
+          name: 'pickSubscription',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'subscriptionId': _is.ParameterDescription(
+              name: 'subscriptionId',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint)
+                  .pickSubscription(
+                    session,
+                    params['chatId'],
+                    params['subscriptionId'],
+                  ),
+        ),
+        'pinSubscription': _is.MethodConnector(
+          name: 'pinSubscription',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'pinned': _is.ParameterDescription(
+              name: 'pinned',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint)
+                  .pinSubscription(
+                    session,
+                    params['chatId'],
+                    params['pinned'],
+                  ),
+        ),
         'sendToChat': _is.MethodConnector(
           name: 'sendToChat',
           params: {
@@ -5733,6 +5783,37 @@ class Endpoints extends _is.EndpointDispatch {
                 params['model'],
                 params['effort'],
               ),
+        ),
+        'pickSubscription': _is.MethodConnector(
+          name: 'pickSubscription',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'subscription': _is.ParameterDescription(
+              name: 'subscription',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['team'] as _i0haph79.TeamEndpoint)
+                  .pickSubscription(
+                    session,
+                    params['token'],
+                    params['name'],
+                    params['subscription'],
+                  ),
         ),
         'addWorktree': _is.MethodConnector(
           name: 'addWorktree',

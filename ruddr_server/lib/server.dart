@@ -821,7 +821,7 @@ Future<Serverpod> run(List<String> args) async {
   // A new chat starts on the subscription with room (S203; p1 A).
   agents.startsOn = machine.startsOn;
   // Ruddr types nothing of its own into a chat on one out of room (S219).
-  agents.subscriptionOut = (id) => !machine.roomOf(id).hasRoom;
+  agents.room = machine;
   // Before the gateway starts, so its first snapshot's labels count.
   await machine.start();
   // Where the disk goes, by project (S144): each project's folders, what

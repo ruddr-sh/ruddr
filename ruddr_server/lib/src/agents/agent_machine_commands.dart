@@ -45,6 +45,7 @@ abstract final class _Commands {
     final UndoFresh _ => _fresh(s, MoveKind.undo),
     final Pick move => _pick(s, move),
     final DropPick _ => _dropPick(s),
+    final DropRelaunch _ => _dropRelaunch(s),
     final TakeRole move => _takeRole(s, move),
     final Stop _ => _stop(s),
     final Delete _ => _delete(s),
@@ -980,6 +981,19 @@ abstract final class _Commands {
       choices: s.record.choices.copyWith(pick: null, pickWaitsOn: null),
     );
     _picksSuperseded(s);
+    return null;
+  }
+
+  static Refused? _dropRelaunch(_Step s) {
+    if (s.record.choices.relaunch != RelaunchCause.subscription) {
+      return const Refused(
+        'no subscription\'s relaunch waits',
+        kind: Refusal.shares,
+      );
+    }
+    s.record = s.record.copyWith(
+      choices: s.record.choices.copyWith(relaunch: null, relaunchWhy: null),
+    );
     return null;
   }
 

@@ -1979,7 +1979,12 @@ ThreadItem? itemOf(wire.ChatItem item) {
       final thread? => ThreadLine(id: id, at: at, thread: ChatThreadId(thread)),
       null => null,
     },
-    wire.ChatItemKind.toolResult || wire.ChatItemKind.unknown => null,
+    // A subscription's pin, unpin and pick, and a limit's wait (S221), drawn
+    // by A166.
+    wire.ChatItemKind.toolResult ||
+    wire.ChatItemKind.subscriptionChoice ||
+    wire.ChatItemKind.limitWait ||
+    wire.ChatItemKind.unknown => null,
   };
 }
 

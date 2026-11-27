@@ -13,6 +13,7 @@
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../agents/runs_on.dart' as _iqoq7scq;
+import '../chats/limit_wait.dart' as _izyc8b3z;
 import '../machine/usage_window_kind.dart' as _i5itut1t;
 
 /// A chat's line of its switch at a limit (S204; subscriptions.md, The
@@ -28,6 +29,11 @@ abstract class SubscriptionLine
     this.window,
     this.resetsAt,
     this.runsOn,
+    this.pinned,
+    this.picked,
+    this.by,
+    this.waitsFor,
+    this.goesOnAt,
   });
 
   factory SubscriptionLine({
@@ -35,6 +41,11 @@ abstract class SubscriptionLine
     _i5itut1t.UsageWindowKind? window,
     DateTime? resetsAt,
     _iqoq7scq.RunsOn? runsOn,
+    bool? pinned,
+    bool? picked,
+    String? by,
+    _izyc8b3z.LimitWait? waitsFor,
+    DateTime? goesOnAt,
   }) = _SubscriptionLineImpl;
 
   factory SubscriptionLine.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -53,6 +64,21 @@ abstract class SubscriptionLine
           : _iiuo4gst.Protocol().deserialize<_iqoq7scq.RunsOn>(
               jsonSerialization['runsOn'],
             ),
+      pinned: jsonSerialization['pinned'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['pinned']),
+      picked: jsonSerialization['picked'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['picked']),
+      by: jsonSerialization['by'] as String?,
+      waitsFor: jsonSerialization['waitsFor'] == null
+          ? null
+          : _izyc8b3z.LimitWait.fromJson(
+              (jsonSerialization['waitsFor'] as String),
+            ),
+      goesOnAt: jsonSerialization['goesOnAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['goesOnAt']),
     );
   }
 
@@ -60,7 +86,9 @@ abstract class SubscriptionLine
   /// chat runs on from here.
   String? subscription;
 
-  /// The limit's: which window ran out; null for a usage limit alone.
+  /// The limit's: which window ran out; null for a usage limit alone. A
+  /// wait's ([ChatItemKind.limitWait]; S221): the window it waits for, of
+  /// [subscription]; null for room, or while not known.
   _i5itut1t.UsageWindowKind? window;
 
   /// The limit's: when it resets; null for none known.
@@ -70,6 +98,28 @@ abstract class SubscriptionLine
   /// session came back on.
   _iqoq7scq.RunsOn? runsOn;
 
+  /// A pin's ([ChatItemKind.subscriptionChoice]; S221): true where you
+  /// pinned the chat to [subscription], false where you unpinned it; null
+  /// for every other line.
+  bool? pinned;
+
+  /// A pick's ([ChatItemKind.subscriptionChoice]; S221): true where the
+  /// chat was picked to move to [subscription] at its next rest.
+  bool? picked;
+
+  /// A pin's or a pick's: who chose it, `coordinator` for a member's
+  /// coordinator; null for you.
+  String? by;
+
+  /// A wait's ([ChatItemKind.limitWait]; S221): what a usage limit's hold
+  /// waits for, the subscription it names in [subscription]: its own for
+  /// its reset, the one it moves to as its 5 hours reset, and the one it
+  /// runs on for room.
+  _izyc8b3z.LimitWait? waitsFor;
+
+  /// A wait's: when it goes on, or moves; null for none known.
+  DateTime? goesOnAt;
+
   /// Returns a shallow copy of this [SubscriptionLine]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -78,6 +128,11 @@ abstract class SubscriptionLine
     _i5itut1t.UsageWindowKind? window,
     DateTime? resetsAt = const _isc.$UndefinedDateTime(),
     _iqoq7scq.RunsOn? runsOn = const _UndefinedSubscriptionLine$runsOn(),
+    bool? pinned,
+    bool? picked,
+    String? by,
+    _izyc8b3z.LimitWait? waitsFor,
+    DateTime? goesOnAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -87,6 +142,11 @@ abstract class SubscriptionLine
       if (window != null) 'window': window?.toJson(),
       if (resetsAt != null) 'resetsAt': resetsAt?.toJson(),
       if (runsOn != null) 'runsOn': runsOn?.toJson(),
+      if (pinned != null) 'pinned': pinned,
+      if (picked != null) 'picked': picked,
+      if (by != null) 'by': by,
+      if (waitsFor != null) 'waitsFor': waitsFor?.toJson(),
+      if (goesOnAt != null) 'goesOnAt': goesOnAt?.toJson(),
     };
   }
 
@@ -98,6 +158,11 @@ abstract class SubscriptionLine
       if (window != null) 'window': window?.toJson(),
       if (resetsAt != null) 'resetsAt': resetsAt?.toJson(),
       if (runsOn != null) 'runsOn': runsOn?.toJsonForProtocol(),
+      if (pinned != null) 'pinned': pinned,
+      if (picked != null) 'picked': picked,
+      if (by != null) 'by': by,
+      if (waitsFor != null) 'waitsFor': waitsFor?.toJson(),
+      if (goesOnAt != null) 'goesOnAt': goesOnAt?.toJson(),
     };
   }
 
@@ -120,11 +185,21 @@ class _SubscriptionLineImpl extends SubscriptionLine {
     _i5itut1t.UsageWindowKind? window,
     DateTime? resetsAt,
     _iqoq7scq.RunsOn? runsOn,
+    bool? pinned,
+    bool? picked,
+    String? by,
+    _izyc8b3z.LimitWait? waitsFor,
+    DateTime? goesOnAt,
   }) : super._(
          subscription: subscription,
          window: window,
          resetsAt: resetsAt,
          runsOn: runsOn,
+         pinned: pinned,
+         picked: picked,
+         by: by,
+         waitsFor: waitsFor,
+         goesOnAt: goesOnAt,
        );
 
   /// Returns a shallow copy of this [SubscriptionLine]
@@ -136,6 +211,11 @@ class _SubscriptionLineImpl extends SubscriptionLine {
     Object? window = _Undefined,
     DateTime? resetsAt = const _isc.$UndefinedDateTime(),
     _iqoq7scq.RunsOn? runsOn = const _UndefinedSubscriptionLine$runsOn(),
+    Object? pinned = _Undefined,
+    Object? picked = _Undefined,
+    Object? by = _Undefined,
+    Object? waitsFor = _Undefined,
+    DateTime? goesOnAt = const _isc.$UndefinedDateTime(),
   }) {
     return SubscriptionLine(
       subscription: subscription is String? ? subscription : this.subscription,
@@ -144,6 +224,11 @@ class _SubscriptionLineImpl extends SubscriptionLine {
       runsOn: runsOn is _isc.UndefinedSentinel
           ? this.runsOn?.copyWith()
           : runsOn,
+      pinned: pinned is bool? ? pinned : this.pinned,
+      picked: picked is bool? ? picked : this.picked,
+      by: by is String? ? by : this.by,
+      waitsFor: waitsFor is _izyc8b3z.LimitWait? ? waitsFor : this.waitsFor,
+      goesOnAt: goesOnAt is _isc.UndefinedSentinel ? this.goesOnAt : goesOnAt,
     );
   }
 }

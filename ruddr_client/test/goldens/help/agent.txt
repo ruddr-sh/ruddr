@@ -86,6 +86,13 @@ Usage:
       effort its agent's lists don't have is refused with the lists:
       `<name> runs on <model> · <effort> from its next idle moment, chat
       <id>`. Only a coordinator picks for its members.
+  ruddr agent pick <name> --subscription <subscription>
+      Moves a member of yours to the subscription, by its name as Machine
+      lists it, such as Main, at its next rest, its session, model and
+      effort as they ran, as the owner's pick on its card does; one a
+      usage limit holds moves at once. A pin holds it on its new one. A
+      subscription with no week left is refused with when it resets:
+      `<name> moves to <subscription> at its next rest, chat <id>`.
   ruddr agent compact <name> [<<'MD']
   ruddr agent compact <name> --file <focus>
       Compacts your member <name> at the end of its turn, keeping the focus

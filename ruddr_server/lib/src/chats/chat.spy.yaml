@@ -159,3 +159,18 @@ fields:
   ### the chat is made: Main while it has room, else the next with room.
   ### Last, as a migration adds its column.
   subscriptionId: int?
+  ### When you pinned it to the subscription it runs on (S221;
+  ### subscriptions.md, Pin a subscription): the pin holds it there through
+  ### every limit, each waiting for its reset, and no rule moves it; your
+  ### own pick still does, and the pin holds it on the new one. Null while
+  ### unpinned. Last, as a migration adds its column.
+  pinnedAt: DateTime?
+  ### Who pinned it, by name; null for you.
+  pinnedBy: String?
+  ### When you, or its coordinator, picked [subscriptionId] for it (S221;
+  ### subscriptions.md, Pin a subscription): the pick waits for the launch
+  ### that takes it, its next rest's relaunch, its resume, or the move a
+  ### usage limit that holds it makes there at once, and no rule decides
+  ### its move meanwhile. Null for none: once its new process runs there,
+  ### or the pick was taken back. Last, as a migration adds its column.
+  subscriptionPickedAt: DateTime?

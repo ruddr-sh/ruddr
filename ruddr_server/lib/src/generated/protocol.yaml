@@ -28,6 +28,8 @@ agents:
   - updateAll:
   - models:
   - pick:
+  - pickSubscription:
+  - pinSubscription:
   - sendToChat:
   - cancel:
 approvals:
@@ -219,6 +221,7 @@ team:
   - compact:
   - role:
   - pick:
+  - pickSubscription:
   - addWorktree:
 threads:
   - watch:

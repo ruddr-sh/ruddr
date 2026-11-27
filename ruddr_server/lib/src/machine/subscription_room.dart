@@ -49,6 +49,16 @@ final class Room {
   /// The reset of its week it knows: its week's, else an unknown window's.
   DateTime? get weekBack => weekOutUntil ?? outUntil;
 
+  /// The window that holds it out until [until] (S221): its week while
+  /// that's the latest, else its five hours while they are; null while it
+  /// has room, or while a limit of no known window holds all of it longest.
+  UsageWindowKind? get untilWindow => switch (until) {
+    null => null,
+    final at when at == weekOutUntil => UsageWindowKind.week,
+    final at when at == fiveHoursOutUntil => UsageWindowKind.fiveHours,
+    _ => null,
+  };
+
   @override
   String toString() =>
       'Room($name, week $weekOutUntil, 5h $fiveHoursOutUntil, '

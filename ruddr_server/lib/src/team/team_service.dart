@@ -6,6 +6,7 @@ import '../agents/agent_service.dart';
 import '../chats/compactions.dart';
 import '../chats/picks.dart';
 import '../generated/protocol.dart';
+import '../machine/subscriptions.dart' show Subscriptions;
 import '../roles/roles.dart';
 import '../transcripts/team_calls.dart' show chatNumberOf, freshLine;
 import 'worktrees.dart';
@@ -572,6 +573,52 @@ final class TeamService {
     return '$name runs on $model · $at from its next idle moment, '
         'chat $chatId';
   }
+
+  /// `ruddr agent pick --subscription`: moves the caller's member [name]
+  /// to [subscription], by its name as Machine lists it, at its next rest
+  /// (S221; subscriptions.md, Pin a subscription: "A team member's
+  /// subscription is the coordinator's to move"), through the same pick
+  /// as the owner's on its card ([AgentService.pickSubscription]), its
+  /// line saying it was the coordinator's. Returns the CLI's line, as
+  /// `reviewer moves to Second at its next rest, chat 18`.
+  ///
+  /// Throws [AgentException]: `invalid` for a caller that's a member;
+  /// `notFound` for no member [name], or no subscription so named, naming
+  /// those there are; and what [AgentService.pickSubscription] throws,
+  /// `invalid` for one with no week left, with when it resets.
+  Future<String> pickSubscription(
+    String token,
+    String name,
+    String subscription,
+  ) async {
+    final caller = await _caller(token);
+    if (caller.chat.coordinatorChatId != null) {
+      throw _invalid('only your coordinator picks what members run on');
+    }
+    final member = _memberNamed(caller.chat.id!, name);
+    if (member == null) throw _notFound(name);
+    final chatId = member.id!;
+    final others = agents.subscriptions?.all ?? const <ClaudeSubscription>[];
+    final int? id;
+    if (subscription == Subscriptions.main) {
+      id = null;
+    } else {
+      final named = others.where((other) => other.name == subscription);
+      if (named.isEmpty) {
+        final names = [Subscriptions.main, for (final o in others) o.name];
+        throw _notFound(
+          subscription,
+          why: 'no subscription $subscription: there are ${names.join(', ')}',
+        );
+      }
+      id = named.single.id;
+    }
+    await agents.pickSubscription(chatId, id, by: coordinatorBy);
+    return '$name moves to $subscription at its next rest, chat $chatId';
+  }
+
+  /// Who a coordinator's pick for its member was by, as its line names it.
+  static const coordinatorBy = 'coordinator';
 
   /// Starts [template]'s team in [cwd] (S101; agents.md, Templates), as
   /// New team does: its coordinator, then each member as its member, all

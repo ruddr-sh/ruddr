@@ -68,3 +68,8 @@ fields:
   ### five hours' reset, or the first week known to reset; null for none
   ### known.
   goesOnAt: DateTime?
+  ### The window it waits for (S221), of [waitsOn]: for `itsReset`, the one
+  ### that holds it out where it runs until [goesOnAt], its week before its
+  ### five hours, whichever the limit named; for `moveAt`, the other one's
+  ### five hours; null for `room`, and while none is known.
+  waitsWindow: UsageWindowKind?

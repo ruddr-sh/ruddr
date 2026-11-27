@@ -61,7 +61,10 @@ void main() {
         rooms: rooms,
       );
 
-      expect(hold, WaitsForItsReset(fiveHoursBack));
+      expect(
+        hold,
+        WaitsForItsReset(fiveHoursBack, UsageWindowKind.fiveHours),
+      );
     },
   );
 
@@ -119,7 +122,10 @@ void main() {
         rooms: rooms,
       );
 
-      expect(hold, WaitsForItsReset(fiveHoursBack));
+      expect(
+        hold,
+        WaitsForItsReset(fiveHoursBack, UsageWindowKind.fiveHours),
+      );
     },
   );
 
@@ -256,7 +262,10 @@ void main() {
         rooms: rooms,
       );
 
-      expect(hold, WaitsForItsReset(fiveHoursBack));
+      expect(
+        hold,
+        WaitsForItsReset(fiveHoursBack, UsageWindowKind.fiveHours),
+      );
     },
   );
 
@@ -282,7 +291,10 @@ void main() {
         rooms: rooms,
       );
 
-      expect(hold, WaitsForItsReset(fiveHoursBack));
+      expect(
+        hold,
+        WaitsForItsReset(fiveHoursBack, UsageWindowKind.fiveHours),
+      );
     },
   );
 
@@ -352,6 +364,63 @@ void main() {
       },
     );
   });
+
+  test(
+    'Given Second, its five hours out until 14:00 and its week out until Nov 29 at 04:00, and Main with room and no five-hour window, '
+    'when a chat pinned to Second meets its five hours, '
+    'then it waits where it runs until Nov 29 at 04:00, for Second\'s week, which holds it out longest.',
+    () {
+      final rooms = [
+        const Room(id: null, name: 'Main', fiveHourWindow: false),
+        Room(
+          id: 2,
+          name: 'Second',
+          fiveHoursOutUntil: fiveHoursBack,
+          weekOutUntil: secondWeekBack,
+          fiveHourWindow: true,
+        ),
+      ];
+
+      final hold = decideLimit(
+        on: 2,
+        window: UsageWindowKind.fiveHours,
+        reset: fiveHoursBack,
+        rooms: rooms,
+        pinned: true,
+      );
+
+      expect(hold, WaitsForItsReset(secondWeekBack, UsageWindowKind.week));
+    },
+  );
+
+  test(
+    'Given Second, its week out, Main with room, and Third with room, picked for the chat, '
+    'when a chat on Second meets its week, '
+    'then it moves to Third now, as picked, not to Main, which its rules would take.',
+    () {
+      const third = Room(id: 3, name: 'Third', fiveHourWindow: true);
+      final rooms = [
+        const Room(id: null, name: 'Main', fiveHourWindow: false),
+        Room(
+          id: 2,
+          name: 'Second',
+          weekOutUntil: secondWeekBack,
+          fiveHourWindow: true,
+        ),
+        third,
+      ];
+
+      final hold = decideLimit(
+        on: 2,
+        window: UsageWindowKind.week,
+        reset: secondWeekBack,
+        rooms: rooms,
+        picked: third,
+      );
+
+      expect(hold, MovesNow(third));
+    },
+  );
 }
 
 /// A subscription's room whose windows read no reset: none matches a

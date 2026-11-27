@@ -37,6 +37,7 @@ abstract class Interruption
     this.waitsFor,
     this.waitsOn,
     this.goesOnAt,
+    this.waitsWindow,
   });
 
   factory Interruption({
@@ -53,6 +54,7 @@ abstract class Interruption
     _izyc8b3z.LimitWait? waitsFor,
     String? waitsOn,
     DateTime? goesOnAt,
+    _i5itut1t.UsageWindowKind? waitsWindow,
   }) = _InterruptionImpl;
 
   factory Interruption.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -100,6 +102,11 @@ abstract class Interruption
       goesOnAt: jsonSerialization['goesOnAt'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['goesOnAt']),
+      waitsWindow: jsonSerialization['waitsWindow'] == null
+          ? null
+          : _i5itut1t.UsageWindowKind.fromJson(
+              (jsonSerialization['waitsWindow'] as String),
+            ),
     );
   }
 
@@ -168,6 +175,12 @@ abstract class Interruption
   /// known.
   DateTime? goesOnAt;
 
+  /// The window it waits for (S221), of [waitsOn]: for `itsReset`, the one
+  /// that holds it out where it runs until [goesOnAt], its week before its
+  /// five hours, whichever the limit named; for `moveAt`, the other one's
+  /// five hours; null for `room`, and while none is known.
+  _i5itut1t.UsageWindowKind? waitsWindow;
+
   /// Returns a shallow copy of this [Interruption]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -185,6 +198,7 @@ abstract class Interruption
     _izyc8b3z.LimitWait? waitsFor,
     String? waitsOn,
     DateTime? goesOnAt = const _isc.$UndefinedDateTime(),
+    _i5itut1t.UsageWindowKind? waitsWindow,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -204,6 +218,7 @@ abstract class Interruption
       if (waitsFor != null) 'waitsFor': waitsFor?.toJson(),
       if (waitsOn != null) 'waitsOn': waitsOn,
       if (goesOnAt != null) 'goesOnAt': goesOnAt?.toJson(),
+      if (waitsWindow != null) 'waitsWindow': waitsWindow?.toJson(),
     };
   }
 
@@ -225,6 +240,7 @@ abstract class Interruption
       if (waitsFor != null) 'waitsFor': waitsFor?.toJson(),
       if (waitsOn != null) 'waitsOn': waitsOn,
       if (goesOnAt != null) 'goesOnAt': goesOnAt?.toJson(),
+      if (waitsWindow != null) 'waitsWindow': waitsWindow?.toJson(),
     };
   }
 
@@ -251,6 +267,7 @@ class _InterruptionImpl extends Interruption {
     _izyc8b3z.LimitWait? waitsFor,
     String? waitsOn,
     DateTime? goesOnAt,
+    _i5itut1t.UsageWindowKind? waitsWindow,
   }) : super._(
          cause: cause,
          since: since,
@@ -265,6 +282,7 @@ class _InterruptionImpl extends Interruption {
          waitsFor: waitsFor,
          waitsOn: waitsOn,
          goesOnAt: goesOnAt,
+         waitsWindow: waitsWindow,
        );
 
   /// Returns a shallow copy of this [Interruption]
@@ -285,6 +303,7 @@ class _InterruptionImpl extends Interruption {
     Object? waitsFor = _Undefined,
     Object? waitsOn = _Undefined,
     DateTime? goesOnAt = const _isc.$UndefinedDateTime(),
+    Object? waitsWindow = _Undefined,
   }) {
     return Interruption(
       cause: cause is _ip0x67ji.InterruptionCause? ? cause : this.cause,
@@ -306,6 +325,9 @@ class _InterruptionImpl extends Interruption {
       waitsFor: waitsFor is _izyc8b3z.LimitWait? ? waitsFor : this.waitsFor,
       waitsOn: waitsOn is String? ? waitsOn : this.waitsOn,
       goesOnAt: goesOnAt is _isc.UndefinedSentinel ? this.goesOnAt : goesOnAt,
+      waitsWindow: waitsWindow is _i5itut1t.UsageWindowKind?
+          ? waitsWindow
+          : this.waitsWindow,
     );
   }
 }

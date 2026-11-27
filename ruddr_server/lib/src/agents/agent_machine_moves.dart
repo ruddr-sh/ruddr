@@ -86,6 +86,10 @@ enum RelaunchCause {
 
   /// Its role's file leaves out other than it did (S121).
   leftOut,
+
+  /// Another subscription was picked for it (S221): its next launch runs
+  /// on that one.
+  subscription,
 }
 
 /// A move asked of an agent's record (S156): each is applied whole, or
@@ -744,6 +748,7 @@ final class Relaunch extends AgentMove {
         RelaunchCause.newCli => 'new CLI',
         RelaunchCause.behind => 'its launch is behind',
         RelaunchCause.leftOut => 'its role leaves out other than it did',
+        RelaunchCause.subscription => 'its subscription picked',
       },
       ?detail,
     ].join(' '),
@@ -751,6 +756,18 @@ final class Relaunch extends AgentMove {
 
   @override
   String get name => 'relaunch';
+}
+
+/// The relaunch a subscription's pick asked taken away (S221), its pick
+/// back on the one its process runs on: nothing relaunches for it.
+final class DropRelaunch extends AgentMove {
+  const DropRelaunch();
+
+  @override
+  Cause get cause => const Cause(Asker.you, 'subscription pick dropped');
+
+  @override
+  String get name => 'dropRelaunch';
 }
 
 /// A move onto [target], the newer Claude Code or Codex found installed at

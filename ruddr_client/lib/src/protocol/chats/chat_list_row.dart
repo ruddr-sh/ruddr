@@ -80,6 +80,9 @@ abstract class ChatListRow
     this.moveFailure,
     this.forYouAt,
     this.atWork,
+    this.subscription,
+    this.subscriptionPick,
+    this.pinnedAt,
   });
 
   factory ChatListRow({
@@ -135,6 +138,9 @@ abstract class ChatListRow
     String? moveFailure,
     DateTime? forYouAt,
     bool? atWork,
+    String? subscription,
+    String? subscriptionPick,
+    DateTime? pinnedAt,
   }) = _ChatListRowImpl;
 
   factory ChatListRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -300,6 +306,11 @@ abstract class ChatListRow
       atWork: jsonSerialization['atWork'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['atWork']),
+      subscription: jsonSerialization['subscription'] as String?,
+      subscriptionPick: jsonSerialization['subscriptionPick'] as String?,
+      pinnedAt: jsonSerialization['pinnedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['pinnedAt']),
     );
   }
 
@@ -550,6 +561,21 @@ abstract class ChatListRow
   /// Null from a server before it.
   bool? atWork;
 
+  /// The subscription its agent's process runs on, by its name (S221;
+  /// subscriptions.md, Pin a subscription): its card's Subscription row.
+  /// Null for an agent that takes no subscription, and from a server
+  /// before it.
+  String? subscription;
+
+  /// The subscription you, or its coordinator, picked for it to move to
+  /// at its next rest, by its name: "Switching session to `Main`
+  /// subscription…" while its relaunch runs; null with none waiting.
+  String? subscriptionPick;
+
+  /// When you pinned it to its subscription (Chat.pinnedAt); null while
+  /// unpinned.
+  DateTime? pinnedAt;
+
   /// Returns a shallow copy of this [ChatListRow]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -608,6 +634,9 @@ abstract class ChatListRow
     String? moveFailure,
     DateTime? forYouAt = const _isc.$UndefinedDateTime(),
     bool? atWork,
+    String? subscription,
+    String? subscriptionPick,
+    DateTime? pinnedAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -668,6 +697,9 @@ abstract class ChatListRow
       if (moveFailure != null) 'moveFailure': moveFailure,
       if (forYouAt != null) 'forYouAt': forYouAt?.toJson(),
       if (atWork != null) 'atWork': atWork,
+      if (subscription != null) 'subscription': subscription,
+      if (subscriptionPick != null) 'subscriptionPick': subscriptionPick,
+      if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
     };
   }
 
@@ -731,6 +763,9 @@ abstract class ChatListRow
       if (moveFailure != null) 'moveFailure': moveFailure,
       if (forYouAt != null) 'forYouAt': forYouAt?.toJson(),
       if (atWork != null) 'atWork': atWork,
+      if (subscription != null) 'subscription': subscription,
+      if (subscriptionPick != null) 'subscriptionPick': subscriptionPick,
+      if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
     };
   }
 
@@ -821,6 +856,9 @@ class _ChatListRowImpl extends ChatListRow {
     String? moveFailure,
     DateTime? forYouAt,
     bool? atWork,
+    String? subscription,
+    String? subscriptionPick,
+    DateTime? pinnedAt,
   }) : super._(
          chatId: chatId,
          name: name,
@@ -874,6 +912,9 @@ class _ChatListRowImpl extends ChatListRow {
          moveFailure: moveFailure,
          forYouAt: forYouAt,
          atWork: atWork,
+         subscription: subscription,
+         subscriptionPick: subscriptionPick,
+         pinnedAt: pinnedAt,
        );
 
   /// Returns a shallow copy of this [ChatListRow]
@@ -935,6 +976,9 @@ class _ChatListRowImpl extends ChatListRow {
     Object? moveFailure = _Undefined,
     DateTime? forYouAt = const _isc.$UndefinedDateTime(),
     Object? atWork = _Undefined,
+    Object? subscription = _Undefined,
+    Object? subscriptionPick = _Undefined,
+    DateTime? pinnedAt = const _isc.$UndefinedDateTime(),
   }) {
     return ChatListRow(
       chatId: chatId ?? this.chatId,
@@ -1031,6 +1075,11 @@ class _ChatListRowImpl extends ChatListRow {
       moveFailure: moveFailure is String? ? moveFailure : this.moveFailure,
       forYouAt: forYouAt is _isc.UndefinedSentinel ? this.forYouAt : forYouAt,
       atWork: atWork is bool? ? atWork : this.atWork,
+      subscription: subscription is String? ? subscription : this.subscription,
+      subscriptionPick: subscriptionPick is String?
+          ? subscriptionPick
+          : this.subscriptionPick,
+      pinnedAt: pinnedAt is _isc.UndefinedSentinel ? this.pinnedAt : pinnedAt,
     );
   }
 }

@@ -250,7 +250,7 @@ const commandHelps = [
   CommandHelp(
     'agent',
     'pick',
-    'Has a member of yours run on another model and effort.',
+    'Has a member of yours run on another model or subscription.',
     '''
   $cliName agent pick <name> <model> [<effort>]
       Has a member of yours run on the model, by its name in its agent's
@@ -260,7 +260,14 @@ const commandHelps = [
       a paused one at its resume, and every resume keeps it. A model or
       effort its agent's lists don't have is refused with the lists:
       `<name> runs on <model> · <effort> from its next idle moment, chat
-      <id>`. Only a coordinator picks for its members.''',
+      <id>`. Only a coordinator picks for its members.
+  $cliName agent pick <name> --subscription <subscription>
+      Moves a member of yours to the subscription, by its name as Machine
+      lists it, such as Main, at its next rest, its session, model and
+      effort as they ran, as the owner's pick on its card does; one a
+      usage limit holds moves at once. A pin holds it on its new one. A
+      subscription with no week left is refused with when it resets:
+      `<name> moves to <subscription> at its next rest, chat <id>`.''',
   ),
   CommandHelp(
     'agent',

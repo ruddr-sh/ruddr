@@ -22,22 +22,26 @@ final class GoesOnHere extends LimitHold {
   String toString() => 'GoesOnHere()';
 }
 
-/// It waits for the window that ran out where it runs to reset, [until],
-/// when known.
+/// It waits where it runs until [until], when known, for [window] to
+/// reset there: the window that holds it out that long, which may be
+/// another than the one its limit named (S221); null for none known.
 final class WaitsForItsReset extends LimitHold {
-  const WaitsForItsReset(this.until);
+  const WaitsForItsReset(this.until, [this.window]);
 
   final DateTime? until;
+  final UsageWindowKind? window;
 
   @override
   bool operator ==(Object other) =>
-      other is WaitsForItsReset && other.until == until;
+      other is WaitsForItsReset &&
+      other.until == until &&
+      other.window == window;
 
   @override
-  int get hashCode => until.hashCode;
+  int get hashCode => Object.hash(until, window);
 
   @override
-  String toString() => 'WaitsForItsReset($until)';
+  String toString() => 'WaitsForItsReset($until, $window)';
 }
 
 /// It moves to [to] now.
@@ -97,8 +101,15 @@ final class WaitsForRoom extends LimitHold {
 /// in Providers' order (S219; the limits page's `#rules`, limits/p1 B). Y
 /// is the first other subscription that takes it:
 ///
+/// - **A subscription [picked] for it that waits** (S221; subscriptions.md,
+///   Pin a subscription): it moves there now, as you or its coordinator
+///   chose; no rule decides it, nor its pin, and if that one's limit holds
+///   it there too, its rules hold it there as for any limit.
 /// - **It has room again where it runs:** it goes on there, as a reset of
 ///   its own, or yours, gives it.
+/// - **[pinned]:** every limit waits for its own reset where it runs, its
+///   five hours or its week; no rule moves it (S221; subscriptions.md,
+///   Pin a subscription).
 /// - **What holds it out where it runs now decides,** its week before its
 ///   five hours, whichever window the limit named: a week that reset
 ///   leaves five hours still out a limit of their own.
@@ -122,14 +133,22 @@ LimitHold decideLimit({
   required UsageWindowKind? window,
   required DateTime? reset,
   required List<Room> rooms,
+  bool pinned = false,
+  Room? picked,
 }) {
+  if (picked != null && picked.id != on) return MovesNow(picked);
   final here = rooms.where((room) => room.id == on).firstOrNull;
   if (here != null && here.hasRoom) return const GoesOnHere();
   // A wait where it runs lasts until it has room there again, as its room
   // reads it now, its limit's own reset among what it read: a reading
   // that says its window is out longer outlasts the reset the limit named.
   final back = here?.until ?? reset;
-  if (window == null) return WaitsForItsReset(back);
+  // The window that holds it out that long: the latest of what its room
+  // reads, else its limit's own (S221).
+  final backWindow = here?.until == null ? window : here!.untilWindow;
+  // A pinned chat waits for its own reset at every limit, its five hours
+  // or its week: no rule moves it (S221).
+  if (window == null || pinned) return WaitsForItsReset(back, backWindow);
   // Its week as its readings and the limits of a known window keep it: a
   // hold of no known window, as its question gave before its line said
   // it, is this same limit.
@@ -146,7 +165,7 @@ LimitHold decideLimit({
     for (final room in others) {
       if (room.hasRoom && room.fiveHourWindow == false) return MovesNow(room);
     }
-    return WaitsForItsReset(back);
+    return WaitsForItsReset(back, backWindow);
   }
   for (final room in others) {
     if (room.hasRoom) return MovesNow(room);

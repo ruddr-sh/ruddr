@@ -1,4 +1,4 @@
-### One line of a chat's switch at a limit (S204; subscriptions.md, The
+### One line of a chat's subscription (S204, S221; subscriptions.md, The
 ### switch, at the limit), from the server's records as its pauses', picks'
 ### and Start freshes' are: a usage limit that stopped its turn on the
 ### subscription it ran on ([ranOut]), drawn in place of Claude's own line
@@ -26,7 +26,9 @@ fields:
   ### Claude's own words of its limit; null for none.
   line: String?
   ### The limit's: which of its windows ran out, as the subscription's
-  ### windows read then; null when none matched, a usage limit alone.
+  ### windows read then; null when none matched, a usage limit alone. A
+  ### wait's (S221): the window it waits for, of [subscription]; null for
+  ### room, or while not known.
   window: UsageWindowKind?
   ### The limit's: when it resets, as the agent named it or its windows
   ### read; null for none known.
@@ -39,6 +41,25 @@ fields:
   ### in the agent's own words as its screen showed them (S182); null for
   ### the limit's and the switch's lines.
   answer: String?
+  ### A pin's (S221; subscriptions.md, Pin a subscription): true where you
+  ### pinned its chat to [subscription], false where you unpinned it; null
+  ### for every other line.
+  pinned: bool?
+  ### A pick's (S221): true where its chat was picked to move to
+  ### [subscription] at its next rest; null for every other line. Its
+  ### move's own line, once it came back there, is a switch's.
+  picked: bool?
+  ### A pin's or a pick's: who chose it, `coordinator` for a member's
+  ### coordinator; null for you.
+  by: String?
+  ### A wait's (S221; the limits page's `#desk`): what a usage limit's
+  ### hold waits for, as its rules decided it then, the subscription it
+  ### names in [subscription], the one it runs on for room: "Waits for
+  ### `Second`'s 5 hours · goes on at 11:00", "No subscription has room ·
+  ### waits until Sun 01:00". Null for every other line.
+  waitsFor: LimitWait?
+  ### A wait's: when it goes on, or moves; null for none known.
+  goesOnAt: DateTime?
 indexes:
   chat_switch_chat_idx:
     fields: chatId

@@ -115,7 +115,7 @@ final class ResumeWorld {
     // Ruddr types nothing of its own into a chat out of room (S219), as
     // `run` wires it.
     if (room != null) {
-      chats.agents.subscriptionOut = (id) => !room.roomOf(id).hasRoom;
+      chats.agents.room = room;
     }
     await resume.start();
     addTearDown(resume.close);

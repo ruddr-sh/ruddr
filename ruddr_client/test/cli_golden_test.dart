@@ -1063,6 +1063,83 @@ void main() {
   );
 
   test(
+    "Given a member to move to the Second subscription, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "pick", "reviewer", "--subscription", "Second"],
+        replies: ["reviewer moves to Second at its next rest, chat 12"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "reviewer moves to Second at its next rest, chat 12\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/pickSubscription",
+            "body": {
+              "token": "test-token",
+              "name": "reviewer",
+              "subscription": "Second",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given agent pick with a model and a subscription, when the command line is invalid, then the help of agent pick is printed with exit code 2.",
+    () async {
+      final result = await cli.run(
+        ["agent", "pick", "reviewer", "sol", "--subscription", "Second"],
+        replies: [],
+      );
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "pick"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given a pick of a subscription with no week left, when the server refuses it, then the refusal, with when it resets, is printed with exit code 1.",
+    () async {
+      final result = await cli.run(
+        ["agent", "pick", "reviewer", "--subscription", "Second"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Second has no week left until 2026-11-30T09:00:00.000Z",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out":
+            "refused: Second has no week left until 2026-11-30T09:00:00.000Z\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/pickSubscription",
+            "body": {
+              "token": "test-token",
+              "name": "reviewer",
+              "subscription": "Second",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
     "Given a worktree branch, when its command succeeds, then its request and printed result match the golden.",
     () async {
       final result = await cli.run(

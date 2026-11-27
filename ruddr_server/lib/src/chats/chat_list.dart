@@ -446,6 +446,9 @@ final class ChatList {
         role: chat.role,
         runsOn: agents.runsOnOf(chatId),
         pick: agents.pickOf(chatId),
+        subscription: agents.subscriptionNameOf(chatId),
+        subscriptionPick: agents.subscriptionPickOf(chatId),
+        pinnedAt: chat.pinnedAt,
         takesRole: _taken(columns.takesRole),
         archivedAt: columns.archivedAt,
         interruption: columns.interruption,
@@ -621,10 +624,16 @@ final class ChatList {
     final forYouAt = agents.forYouAtOf(chatId);
     final newsAt = agents.newsAtOf(chatId) ?? row.newsAt;
     final stopped = _stopOf(chatId, hasAgent: row.agentId != null);
+    // Where its process runs, and what was picked, as a relaunch moves it
+    // (S221).
+    final subscription = agents.subscriptionNameOf(chatId);
+    final subscriptionPick = agents.subscriptionPickOf(chatId);
     if (row.atWork == atWork &&
         row.forYouAt == forYouAt &&
         row.newsAt == newsAt &&
-        row.stopped == stopped) {
+        row.stopped == stopped &&
+        row.subscription == subscription &&
+        row.subscriptionPick == subscriptionPick) {
       return;
     }
     _update(
@@ -634,6 +643,8 @@ final class ChatList {
         forYouAt: forYouAt,
         newsAt: newsAt,
         stopped: stopped,
+        subscription: subscription,
+        subscriptionPick: subscriptionPick,
       ),
     );
   }
@@ -1512,6 +1523,9 @@ final class ChatList {
       role: chat.role,
       runsOn: agents.runsOnOf(chat.id!),
       pick: agents.pickOf(chat.id!),
+      subscription: agents.subscriptionNameOf(chat.id!),
+      subscriptionPick: agents.subscriptionPickOf(chat.id!),
+      pinnedAt: chat.pinnedAt,
       takesRole: _taken(columns.takesRole),
       newsThread: _newsThreads[chat.id],
       archivedAt: columns.archivedAt,

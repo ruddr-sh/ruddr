@@ -144,19 +144,37 @@ final class AgentCommand extends RuddrFamily {
       const ArgumentShape(positional: ['name', 'role']),
       (client, token, args) => client.team.role(token, args[0], args[1]),
     );
+    // pick takes a model and its effort, or a subscription alone (S221),
+    // one at a time.
     action(
       'pick',
       ArgumentShape(
-        positional: const ['name', 'model'],
-        rest: 'effort',
-        validate: (raw, args) => requireArguments(args.tail(2).length <= 1),
+        positional: const ['name'],
+        rest: 'model',
+        intermixed: true,
+        options: const {'subscription': CliOption.value},
+        validate: (raw, args) {
+          final rest = args.tail(1).length;
+          requireArguments(
+            args.value('subscription') == null
+                ? rest == 1 || rest == 2
+                : rest == 0,
+          );
+        },
       ),
-      (client, token, args) => client.team.pick(
-        token,
-        args[0],
-        args[1],
-        args.tail(2).firstOrNull,
-      ),
+      (client, token, args) => switch (args.value('subscription')) {
+        final subscription? => client.team.pickSubscription(
+          token,
+          args[0],
+          subscription,
+        ),
+        null => client.team.pick(
+          token,
+          args[0],
+          args[1],
+          args.tail(2).firstOrNull,
+        ),
+      },
     );
     // compact names the member it compacts, and takes its focus piped in,
     // if any, or from --file, as send takes its message (S165). A call

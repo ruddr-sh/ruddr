@@ -265,7 +265,15 @@ final class AutoResume {
         agents.limitMenus.listen(
           (chatId) => unawaited(_inTurn(() => _menuShows(chatId))),
         ),
-      );
+      )
+      // A subscription picked, and a pin or an unpin (S221): each hold is
+      // decided again, one picked moving there now.
+      ..add(
+        agents.subscriptionPicks.listen(
+          (_) => unawaited(_inTurn(_roomChanged)),
+        ),
+      )
+      ..add(agents.pins.listen((_) => unawaited(_inTurn(_roomChanged))));
     if (room?.changes case final changes?) {
       _subscriptions.add(
         changes.listen((_) => unawaited(_inTurn(_roomChanged))),
@@ -512,6 +520,8 @@ final class AutoResume {
           nextTryAt: _slot(cause, chatId, at.add(_wait(next.attempt ?? 0))),
         );
     }
+    // Its wait's line first, so its row's wait reads it as it changes.
+    await _waitLine(chatId, before, next);
     await agents.turnFailed(chatId, next);
     _arm(chatId);
     // Its question is answered for you, in a wait and in a move alike
@@ -683,6 +693,18 @@ final class AutoResume {
   DateTime _heldUntil(DateTime? reset, DateTime at) =>
       reset != null && reset.isAfter(at) ? reset : at.add(tries.last);
 
+  /// Whether chat [chatId] is pinned to its subscription (S221): its
+  /// limits wait for their own resets, and no rule moves it.
+  bool _pinned(int chatId) => agents.chat(chatId)?.pinnedAt != null;
+
+  /// The room of the subscription picked for chat [chatId] that waits
+  /// for its next launch (S221), among [rooms]; null for none.
+  Room? _pickedOf(int chatId, List<Room> rooms) {
+    final pick = agents.subscriptionPickWaiting(chatId);
+    if (pick == null) return null;
+    return rooms.where((room) => room.id == pick.id).firstOrNull;
+  }
+
   /// [held], chat [chatId]'s usage limit, as the rules decide it now
   /// ([decideLimit]), against each subscription's room.
   Future<Interruption> _decided(
@@ -691,11 +713,14 @@ final class AutoResume {
     required SubscriptionRoom room,
   }) async {
     final on = agents.subscriptionRunning(chatId);
+    final rooms = await room.rooms();
     final hold = decideLimit(
       on: on,
       window: held.window,
       reset: held.resetsAt,
-      rooms: await room.rooms(),
+      rooms: rooms,
+      pinned: _pinned(chatId),
+      picked: _pickedOf(chatId, rooms),
     );
     return _holding(chatId, held, hold, on: on, room: room);
   }
@@ -722,6 +747,7 @@ final class AutoResume {
         waitsFor: null,
         waitsOn: null,
         goesOnAt: null,
+        waitsWindow: null,
         nextTryAt: now,
       ),
       GoesOnHere() => held.copyWith(
@@ -729,13 +755,15 @@ final class AutoResume {
         waitsFor: null,
         waitsOn: null,
         goesOnAt: null,
+        waitsWindow: null,
         nextTryAt: _slot(cause, chatId, now),
       ),
-      WaitsForItsReset(:final until) => held.copyWith(
+      WaitsForItsReset(:final until, :final window) => held.copyWith(
         switchingTo: null,
         waitsFor: LimitWait.itsReset,
         waitsOn: room.nameOf(on),
         goesOnAt: until,
+        waitsWindow: window,
         nextTryAt: _slot(
           cause,
           chatId,
@@ -747,6 +775,7 @@ final class AutoResume {
         waitsFor: LimitWait.moveAt,
         waitsOn: to.name,
         goesOnAt: at,
+        waitsWindow: UsageWindowKind.fiveHours,
         nextTryAt: _slot(cause, chatId, at.add(afterReset)),
       ),
       WaitsForRoom(:final until) => held.copyWith(
@@ -754,6 +783,7 @@ final class AutoResume {
         waitsFor: LimitWait.room,
         waitsOn: null,
         goesOnAt: until,
+        waitsWindow: null,
         nextTryAt: _slot(
           cause,
           chatId,
@@ -786,11 +816,14 @@ final class AutoResume {
         continue;
       }
       final on = agents.subscriptionRunning(chatId);
+      final read = rooms ??= await room.rooms();
       final hold = decideLimit(
         on: on,
         window: held.window,
         reset: held.resetsAt,
-        rooms: rooms ??= await room.rooms(),
+        rooms: read,
+        pinned: _pinned(chatId),
+        picked: _pickedOf(chatId, read),
       );
       if (hold is GoesOnHere) continue;
       final next = _holding(chatId, held, hold, on: on, room: room);
@@ -1310,15 +1343,18 @@ final class AutoResume {
     if (room == null || !(agents.agentOf(chatId)?.live ?? false)) {
       return current;
     }
+    final answer = _answerInMove.remove(chatId);
     final on = agents.subscriptionRunning(chatId);
+    final rooms = await room.rooms();
     final hold = decideLimit(
       on: on,
       window: current.window,
       reset: current.resetsAt,
-      rooms: await room.rooms(),
+      rooms: rooms,
+      pinned: _pinned(chatId),
+      picked: _pickedOf(chatId, rooms),
     );
     final next = _holding(chatId, current, hold, on: on, room: room);
-    final answer = _answerInMove.remove(chatId);
     if (hold case MovesNow(:final to)) {
       // The process that took its question's answer ends: its new one took
       // none.
@@ -1489,7 +1525,8 @@ final class AutoResume {
       a.window == b.window &&
       a.waitsFor == b.waitsFor &&
       a.waitsOn == b.waitsOn &&
-      a.goesOnAt == b.goesOnAt;
+      a.goesOnAt == b.goesOnAt &&
+      a.waitsWindow == b.waitsWindow;
 
   /// Whether [interruption], a lost connection's or capacity's, has had its
   /// 6 hours by [now].
@@ -1527,8 +1564,38 @@ final class AutoResume {
     Interruption interruption, {
     bool lifts = false,
   }) async {
+    // Its wait's line first, so its row's wait reads it as it changes.
+    await _waitLine(chatId, _interruptionOf(chatId), interruption);
     await agents.setInterruption(chatId, interruption, lifts: lifts);
     _arm(chatId);
+  }
+
+  /// Records the line of what chat [chatId]'s usage limit's hold waits
+  /// for, once its rules decided a wait other than [before]'s (S221; the
+  /// limits page's `#desk`): what it waits for, the subscription it names
+  /// and when it goes on. A move at once, or going on where it runs,
+  /// waits for nothing.
+  Future<void> _waitLine(
+    int chatId,
+    Interruption? before,
+    Interruption next,
+  ) async {
+    final waitsFor = next.waitsFor;
+    if (next.cause != InterruptionCause.usageLimit ||
+        waitsFor == null ||
+        (before?.waitsFor == waitsFor &&
+            before?.waitsOn == next.waitsOn &&
+            before?.goesOnAt == next.goesOnAt &&
+            before?.waitsWindow == next.waitsWindow)) {
+      return;
+    }
+    await agents.limitWaits(
+      chatId,
+      waitsFor: waitsFor,
+      waitsOn: next.waitsOn,
+      goesOnAt: next.goesOnAt,
+      window: next.waitsWindow,
+    );
   }
 
   /// Clears chat [chatId]'s interruption, and settles its login's check

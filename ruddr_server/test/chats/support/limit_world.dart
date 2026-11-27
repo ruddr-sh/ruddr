@@ -152,13 +152,16 @@ final class LimitWorld {
     await machine.machine.readProviders();
   }
 
-  /// An idle Claude chat of [session] on subscription [on], by its name.
+  /// An idle Claude chat of [session] on subscription [on], by its name,
+  /// on [model] and [effort] when given.
   Future<({String agentId, int chatId, String path})> chatOn(
     String on,
-    String session,
-  ) {
+    String session, {
+    String? model,
+    String? effort,
+  }) {
     _startsOn = idOf(on);
-    return chats.idleAgent(session);
+    return chats.idleAgent(session, model: model, effort: effort);
   }
 
   /// Ends [agent]'s turn on its usage limit at [at], resetting at [resetsAt],
