@@ -503,7 +503,8 @@ void main() {
               null,
               UsageWindowKind.week,
               DateTime.utc(2026, 11, 25, 12),
-              report: (chatId: null, at: DateTime.utc(2026, 11, 25, 9)),
+              chatId: null,
+              at: DateTime.utc(2026, 11, 25, 9),
             );
           });
 

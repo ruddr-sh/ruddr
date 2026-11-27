@@ -13,11 +13,11 @@ import 'support/subscriptions.dart';
 
 /// What ran out is kept with the subscription (S219; subscriptions.md, The
 /// switch, at the limit; server-reviewer's point 2; the coordinator's
-/// ruling on round 3): each limit a report of its own, found by its
-/// identity alone, written as it's read and read back by the machine's
-/// next start, so a restart decides room as before it, whatever the
-/// windows still read. The reports here name no chat: each is told by its
-/// own time.
+/// ruling on round 3; L239, team/p21 A): each limit a report of its own
+/// row, corrected by that row alone, written as it's read and read back by
+/// the machine's next start as it is, so a restart decides room as before
+/// it, whatever the windows still read. The reports here name no chat, as
+/// a deleted chat's report doesn't.
 void main() {
   final now = DateTime.utc(2026, 11, 27, 9, 26);
   final mainWeekBack = DateTime.utc(2026, 11, 30, 14);
@@ -60,13 +60,15 @@ void main() {
               null,
               UsageWindowKind.week,
               mainWeekBack,
-              report: (chatId: null, at: DateTime.utc(2026, 11, 27, 9, 7)),
+              chatId: null,
+              at: DateTime.utc(2026, 11, 27, 9, 7),
             );
             await before.machine.ranOut(
               second,
               null,
               DateTime.utc(2026, 11, 27, 9, 41),
-              report: (chatId: null, at: DateTime.utc(2026, 11, 27, 9, 11)),
+              chatId: null,
+              at: DateTime.utc(2026, 11, 27, 9, 11),
             );
             await before.machine.close();
           });
@@ -114,13 +116,74 @@ void main() {
       );
 
       group(
+        'Given a machine whose two reports of limits both met at 09:00, their chats since deleted, kept Second\'s five hours out until 13:00 and its week until Nov 29 at 04:00, then stopped,',
+        () {
+          late SubscriptionLimits limits;
+          late Subscriptions subscriptions;
+          late int second;
+
+          setUpAll(() async {
+            limits = await keptLimits();
+            subscriptions = await keptSubscriptions(builder, now: () => now);
+            second = (await subscriptions.add('Second', 'second-token')).id!;
+            final before = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+              limits: limits,
+            );
+            await before.machine.ranOut(
+              second,
+              UsageWindowKind.fiveHours,
+              DateTime.utc(2026, 11, 27, 13),
+              chatId: null,
+              at: DateTime.utc(2026, 11, 27, 9),
+            );
+            await before.machine.ranOut(
+              second,
+              UsageWindowKind.week,
+              DateTime.utc(2026, 11, 29, 4),
+              chatId: null,
+              at: DateTime.utc(2026, 11, 27, 9),
+            );
+            await before.machine.close();
+          });
+
+          group('when a machine starts again,', () {
+            late Room again;
+
+            setUpAll(() async {
+              final restarted = await MachineWorld.start(
+                now: () => now,
+                subscriptions: subscriptions,
+                limits: limits,
+              );
+              again = restarted.machine.roomOf(second);
+            });
+
+            test(
+              'then Second reads its five hours out until 13:00 and its week until Nov 29 at 04:00, each report kept (server-reviewer\'s probe, S219 round 4).',
+              () {
+                expect(
+                  [again.fiveHoursOutUntil, again.weekOutUntil],
+                  [
+                    DateTime.utc(2026, 11, 27, 13),
+                    DateTime.utc(2026, 11, 29, 4),
+                  ],
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
         'Given a machine whose report of a limit naming no window, met at 09:11, kept Second out, all of it, until 09:41,',
         () {
           late SubscriptionLimits limits;
           late Subscriptions subscriptions;
           late int second;
           late MachineWorld before;
-          final report = (chatId: null, at: DateTime.utc(2026, 11, 27, 9, 11));
+          late LimitReport report;
 
           setUpAll(() async {
             limits = await keptLimits();
@@ -131,11 +194,12 @@ void main() {
               subscriptions: subscriptions,
               limits: limits,
             );
-            await before.machine.ranOut(
+            report = await before.machine.ranOut(
               second,
               null,
               DateTime.utc(2026, 11, 27, 9, 41),
-              report: report,
+              chatId: null,
+              at: DateTime.utc(2026, 11, 27, 9, 11),
             );
           });
 
@@ -150,6 +214,8 @@ void main() {
                   second,
                   UsageWindowKind.fiveHours,
                   DateTime.utc(2026, 11, 27, 9, 30),
+                  chatId: null,
+                  at: DateTime.utc(2026, 11, 27, 9, 11),
                   report: report,
                 );
                 corrected = before.machine.roomOf(second);
@@ -193,6 +259,7 @@ void main() {
           late Subscriptions subscriptions;
           late int second;
           late MachineWorld before;
+          late LimitReport later;
 
           setUpAll(() async {
             limits = await keptLimits();
@@ -207,13 +274,15 @@ void main() {
               second,
               null,
               DateTime.utc(2026, 11, 27, 9, 41),
-              report: (chatId: null, at: DateTime.utc(2026, 11, 27, 9, 11)),
+              chatId: null,
+              at: DateTime.utc(2026, 11, 27, 9, 11),
             );
-            await before.machine.ranOut(
+            later = await before.machine.ranOut(
               second,
               null,
               DateTime.utc(2026, 11, 27, 9, 42),
-              report: (chatId: null, at: DateTime.utc(2026, 11, 27, 9, 12)),
+              chatId: null,
+              at: DateTime.utc(2026, 11, 27, 9, 12),
             );
           });
 
@@ -228,7 +297,9 @@ void main() {
                   second,
                   UsageWindowKind.fiveHours,
                   DateTime.utc(2026, 11, 27, 9, 30),
-                  report: (chatId: null, at: DateTime.utc(2026, 11, 27, 9, 12)),
+                  chatId: null,
+                  at: DateTime.utc(2026, 11, 27, 9, 12),
+                  report: later,
                 );
                 corrected = before.machine.roomOf(second);
                 await before.machine.close();
@@ -263,6 +334,7 @@ void main() {
           late int second;
           late MachineWorld before;
           late FakeClock clock;
+          late LimitReport later;
 
           setUpAll(() async {
             clock = FakeClock(DateTime.utc(2026, 11, 27, 9));
@@ -278,14 +350,16 @@ void main() {
               second,
               UsageWindowKind.fiveHours,
               DateTime.utc(2026, 11, 27, 13),
-              report: (chatId: null, at: DateTime.utc(2026, 11, 27, 9)),
+              chatId: null,
+              at: DateTime.utc(2026, 11, 27, 9),
             );
             clock.moveTo(DateTime.utc(2026, 11, 27, 9, 1));
-            await before.machine.ranOut(
+            later = await before.machine.ranOut(
               second,
               UsageWindowKind.fiveHours,
               DateTime.utc(2026, 11, 27, 13),
-              report: (chatId: null, at: DateTime.utc(2026, 11, 27, 9, 1)),
+              chatId: null,
+              at: DateTime.utc(2026, 11, 27, 9, 1),
             );
           });
 
@@ -300,7 +374,9 @@ void main() {
                   second,
                   UsageWindowKind.fiveHours,
                   DateTime.utc(2026, 11, 27, 11),
-                  report: (chatId: null, at: DateTime.utc(2026, 11, 27, 9, 1)),
+                  chatId: null,
+                  at: DateTime.utc(2026, 11, 27, 9, 1),
+                  report: later,
                 );
                 clock.moveTo(DateTime.utc(2026, 11, 27, 11, 1));
                 corrected = before.machine.roomOf(second);

@@ -414,11 +414,15 @@ $out.Flush()
   final _accountReads = <AgentKind, Future<void>>{};
 
   /// The usage limits the chats of the agent that has subscriptions
-  /// reported ([ranOut]), each by its own identity, as the database keeps
-  /// them: which subscription, which window, until when (S219; the
-  /// coordinator's ruling on round 3). A subscription's window is out
-  /// until the latest of its reports still ahead.
+  /// reported ([ranOut]), each by its own row, as the database keeps them:
+  /// which subscription, which window, until when (S219, L239; team/p21
+  /// A). A subscription's window is out until the latest of its reports
+  /// still ahead.
   final _reports = <LimitReport, SubscriptionLimit>{};
+
+  /// The last report no store kept was given, counting down from 0: its
+  /// own, this run's alone.
+  var _unkept = 0;
 
   /// Tells that room may have changed ([changes]).
   final _roomChanges = StreamController<void>.broadcast();
@@ -441,7 +445,7 @@ $out.Flush()
     try {
       for (final kept in await limits?.load(_now()) ?? <SubscriptionLimit>[]) {
         if (kept.vendor != subscribedAgent) continue;
-        _keepOut(kept);
+        _keepOut(kept.id!, kept);
       }
     } on Object catch (error) {
       _log('could not read back what ran out: $error');
@@ -799,37 +803,57 @@ $out.Flush()
   String nameOf(int? id) => subscriptions?.byId(id)?.name ?? Subscriptions.main;
 
   @override
-  Future<void> ranOut(
+  Future<LimitReport> ranOut(
     int? id,
     UsageWindowKind? window,
     DateTime until, {
-    required LimitReport report,
+    required int? chatId,
+    required DateTime at,
+    LimitReport? report,
   }) async {
     final limit = SubscriptionLimit(
+      id: report != null && report > 0 ? report : null,
       vendor: subscribedAgent,
       subscriptionId: id,
-      chatId: report.chatId,
+      chatId: chatId,
       window: window,
       until: until.toUtc(),
-      at: report.at.toUtc(),
+      at: at.toUtc(),
     );
-    try {
-      await limits?.keep(limit);
-    } on Object catch (error) {
-      _log('could not keep what ran out of ${nameOf(id)}: $error');
-    }
-    _keepOut(limit);
+    final kept = await _kept(limit, report);
+    final key = kept?.id ?? report ?? --_unkept;
+    _keepOut(key, kept ?? limit);
     _tellRoom();
     unawaited(_tick());
+    return key;
   }
 
-  /// Keeps [limit] as its report, in place of what that report kept
-  /// before; those past go.
-  void _keepOut(SubscriptionLimit limit) {
+  /// [limit] as [limits] kept it, its row's id given; null when there's
+  /// no store, when it couldn't keep it, or for [report], one it never
+  /// kept.
+  Future<SubscriptionLimit?> _kept(
+    SubscriptionLimit limit,
+    LimitReport? report,
+  ) async {
+    final store = limits;
+    if (store == null || (report != null && report < 0)) return null;
+    try {
+      return await store.keep(limit);
+    } on Object catch (error) {
+      _log(
+        'could not keep what ran out of ${nameOf(limit.subscriptionId)}: $error',
+      );
+      return null;
+    }
+  }
+
+  /// Keeps [limit] as report [report], in place of what it kept before;
+  /// those past go.
+  void _keepOut(LimitReport report, SubscriptionLimit limit) {
     final now = _now().toUtc();
     _reports
       ..removeWhere((_, kept) => !now.isBefore(kept.until))
-      ..[(chatId: limit.chatId, at: limit.at.toUtc())] = limit;
+      ..[report] = limit;
   }
 
   @override

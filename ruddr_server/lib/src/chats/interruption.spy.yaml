@@ -48,6 +48,12 @@ fields:
   ### the agent's limit named it, else as that subscription's windows
   ### read; null for the other causes, or none known.
   window: UsageWindowKind?
+  ### A usage limit's (L239; team/p21 A): its report of what ran out, by
+  ### that report's own row (SubscriptionLimit), as its first evidence
+  ### wrote it. Later evidence of the limit corrects that report alone,
+  ### never one another limit wrote. Below 0 for a report no store kept,
+  ### this run's alone; null for the other causes.
+  limitReport: int?, scope=serverOnly
   ### A usage limit's, while it holds the chat and no move is under way
   ### (S219; subscriptions.md, The switch, at the limit): what it waits
   ### for, the window's reset where it runs, another subscription's five

@@ -8,6 +8,8 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../machine/support/given_accounts.dart';
+import 'support/compaction_world.dart'
+    show claudePrompt, claudeReply, claudeTurnEnd;
 import 'support/fake_clock.dart';
 import 'support/limit_screens.dart';
 import 'support/limit_world.dart';
@@ -652,8 +654,8 @@ void main() {
           );
 
           test(
-            'when the other\'s line then says its five hours reset at 11:00, the other chat is deleted, and the server starts again at 11:01, '
-            'then Second\'s five hours read out until 13:00, the first chat\'s limit still holding them.',
+            'when the other\'s line then says its five hours reset at 13:30, the other chat is deleted, and the server starts again at 11:01, '
+            'then Second\'s five hours read out until 13:30, the deleted chat\'s corrected report still holding them.',
             () async {
               await world.chats.writes(other.path, [
                 claudeApiError(
@@ -662,14 +664,14 @@ void main() {
                   at,
                   error: 'rate_limit',
                   apiError: 'usage_limit_reached',
-                  resetsAt: DateTime.utc(2026, 11, 27, 11),
+                  resetsAt: DateTime.utc(2026, 11, 27, 13, 30),
                   rateLimitType: 'five_hour',
                 ),
               ]);
               await until(
                 () =>
                     world.chats.interruptionOf(other.chatId)?.resetsAt ==
-                    DateTime.utc(2026, 11, 27, 11),
+                    DateTime.utc(2026, 11, 27, 13, 30),
                 what: 'the other\'s line correcting its limit',
               );
               await world.chats.chats.agents.forget([other.chatId]);
@@ -678,7 +680,7 @@ void main() {
 
               expect(
                 again.machine.roomOf(world.idOf('Second')).fiveHoursOutUntil,
-                DateTime.utc(2026, 11, 27, 13),
+                DateTime.utc(2026, 11, 27, 13, 30),
               );
             },
           );
@@ -806,7 +808,8 @@ void main() {
                   world.idOf('Second'),
                   UsageWindowKind.week,
                   secondWeekBack,
-                  report: (chatId: null, at: at),
+                  chatId: null,
+                  at: at,
                 );
                 keyTakes.complete();
                 await until(
@@ -1059,6 +1062,169 @@ void main() {
               );
 
               expect(world.chats.typedInto(agent.agentId), [resumeNote]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main with a five-hour window of its own, and a Claude chat on Second whose turn stopped at 09:00 on a line of Second\'s five hours resetting at 11:00, its question answered,',
+        () {
+          late LimitWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+          final firstReset = DateTime.utc(2026, 11, 27, 11);
+          var run = 0;
+
+          /// The first limit's line, as Claude wrote it at 09:00.
+          String firstLine() => claudeApiError(
+            'limit',
+            'You\'ve hit your limit · resets ${firstReset.toIso8601String()}',
+            at,
+            error: 'rate_limit',
+            apiError: 'usage_limit_reached',
+            resetsAt: firstReset,
+            rateLimitType: 'five_hour',
+          );
+
+          /// Whether chat [chatId]'s limit took an earlier limit's line read
+          /// again, or its reset was rewritten from [reset].
+          bool earlierRead(int chatId, DateTime reset) =>
+              world.chats.logLines.any(
+                (line) => line.contains('reads an earlier usage limit again'),
+              ) ||
+              world.chats.interruptionOf(chatId)?.resetsAt != reset;
+
+          setUp(() async {
+            run++;
+            world = await LimitWorld.start(
+              builder,
+              clock: FakeClock(at),
+              main: bothWithRoom,
+              others: {'Second': bothWithRoom},
+            );
+            agent = await world.chatOn('Second', 'l239-replay-$run');
+            final terminals = world.chats.chats.terminals;
+            terminals.onKeys = (terminal, keys) {
+              if (terminal == agent.agentId && keys.single == '2') {
+                terminals.screens[terminal] = claudeHeldScreen();
+              }
+            };
+            terminals.screens[agent.agentId] = claudeLimitScreen([
+              stopAndWait,
+              waitHere,
+            ]);
+            await world.chats.writes(agent.path, [firstLine()]);
+            await world.chats.status(agent.agentId, 'error');
+            await until(
+              () => world.chats.chats.agents
+                  .switchLinesOf(agent.chatId)
+                  .any((line) => line.id.startsWith('answer:')),
+              what: 'its answer',
+            );
+            await world.chats.status(agent.agentId, 'idle');
+          });
+
+          test(
+            'when you resume it at 10:00, its turn stops again at 10:01 on a line of Second\'s five hours resetting at 13:00, and its first line is read again, '
+            'then it holds its limit of 10:01 still, and Second\'s five hours read out until 13:00 (server-reviewer\'s probe, S219 round 4).',
+            () async {
+              final terminals = world.chats.chats.terminals;
+              world.clock.moveTo(DateTime.utc(2026, 11, 27, 10));
+              await world.chats.resume.resumeNow(agent.chatId);
+              await until(
+                () => world.chats.typedInto(agent.agentId).isNotEmpty,
+                what: 'its resume',
+              );
+              world.clock.moveTo(DateTime.utc(2026, 11, 27, 10, 1));
+              terminals.screens[agent.agentId] = claudeLimitScreen([
+                stopAndWait,
+                waitHere,
+              ]);
+              await world.limitOf(
+                agent,
+                id: 'limit-again',
+                at: DateTime.utc(2026, 11, 27, 10, 1),
+                resetsAt: DateTime.utc(2026, 11, 27, 13),
+                rateLimitType: 'five_hour',
+              );
+              await world.chats.writes(agent.path, [firstLine()]);
+              await until(
+                () => earlierRead(agent.chatId, DateTime.utc(2026, 11, 27, 13)),
+                what: 'its first line read again',
+              );
+
+              final held = world.chats.interruptionOf(agent.chatId)!;
+              expect(
+                [
+                  held.lastAt,
+                  held.resetsAt,
+                  world.machine.machine
+                      .roomOf(world.idOf('Second'))
+                      .fiveHoursOutUntil,
+                ],
+                [
+                  DateTime.utc(2026, 11, 27, 10, 1),
+                  DateTime.utc(2026, 11, 27, 13),
+                  DateTime.utc(2026, 11, 27, 13),
+                ],
+              );
+            },
+          );
+
+          test(
+            'when you resume it at 10:00 and its turn gets through, its question then shows at 12:00 naming its 5-hour limit, and its first line is read again, '
+            'then it holds its limit of 12:00 still, and Second\'s five hours read out until 14:00, as their reading resets.',
+            () async {
+              final terminals = world.chats.chats.terminals;
+              world.clock.moveTo(DateTime.utc(2026, 11, 27, 10));
+              await world.chats.resume.resumeNow(agent.chatId);
+              await until(
+                () => world.chats.typedInto(agent.agentId).isNotEmpty,
+                what: 'its resume',
+              );
+              await world.chats.writes(agent.path, [
+                claudePrompt('p2', resumeNote, DateTime.utc(2026, 11, 27, 10)),
+                claudeReply(
+                  'r2',
+                  'Done.',
+                  DateTime.utc(2026, 11, 27, 10, 0, 5),
+                  tokens: 10,
+                ),
+                claudeTurnEnd('e2', DateTime.utc(2026, 11, 27, 10, 0, 6)),
+              ]);
+              await until(
+                () => world.chats.interruptionOf(agent.chatId) == null,
+                what: 'its turn through',
+              );
+              world.clock.moveTo(DateTime.utc(2026, 11, 27, 12));
+              terminals.screens[agent.agentId] = claudeLimitScreen(
+                [stopAndWait, waitHere],
+                said: '● You\'ve hit your 5-hour limit · resets 2pm',
+              );
+              await world.chats.status(agent.agentId, 'blocked');
+              await until(
+                () =>
+                    world.chats.interruptionOf(agent.chatId)?.lastAt ==
+                    DateTime.utc(2026, 11, 27, 12),
+                what: 'its limit from its question',
+              );
+              await world.chats.writes(agent.path, [firstLine()]);
+              await until(
+                () => earlierRead(agent.chatId, fiveHoursBack),
+                what: 'its first line read again',
+              );
+
+              final held = world.chats.interruptionOf(agent.chatId)!;
+              expect(
+                [
+                  held.lastAt,
+                  held.resetsAt,
+                  world.machine.machine
+                      .roomOf(world.idOf('Second'))
+                      .fiveHoursOutUntil,
+                ],
+                [DateTime.utc(2026, 11, 27, 12), fiveHoursBack, fiveHoursBack],
+              );
             },
           );
         },

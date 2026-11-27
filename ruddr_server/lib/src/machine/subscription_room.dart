@@ -55,12 +55,13 @@ final class Room {
       'all $outUntil, has 5h $fiveHourWindow)';
 }
 
-/// A chat's report of a usage limit it met ([SubscriptionRoom.ranOut]),
-/// by its identity, set by the limit's first evidence and kept: the chat,
-/// and the limit's own time, as its interruption keeps it (its line's, or
-/// when its question showed for a command's limit). A later turn's or
-/// command's limit is a report of its own.
-typedef LimitReport = ({int? chatId, DateTime at});
+/// A chat's report of a usage limit it met ([SubscriptionRoom.ranOut]), by
+/// its own row (L239; team/p21 A), from when its limit's first evidence
+/// writes it: never by values it shares with other reports, not its chat,
+/// not its time. Its limit's interruption keeps it
+/// (Interruption.limitReport), so later evidence of that limit corrects
+/// it alone. Below 0 for one no store kept, this run's alone.
+typedef LimitReport = int;
 
 /// Where a chat a usage limit stopped goes on (S204, S219; subscriptions.md,
 /// The switch, at the limit): the room each of an agent's subscriptions
@@ -76,20 +77,21 @@ abstract interface class SubscriptionRoom {
   /// The name of subscription [id]: Main's for null.
   String nameOf(int? id);
 
-  /// Keeps [report], a chat's usage limit on subscription [id], which
-  /// holds its [window] out until [until], all of it when that's unknown:
-  /// written with the subscription before it returns (S219), so a restart
-  /// reads it back, and no chat moves before it's kept. A report is found
-  /// by its own identity alone, its chat and the limit's own time, never
-  /// by what other reports share (the coordinator's ruling on round 3):
-  /// the same report kept again, as a later line of its limit corrects
-  /// it, rewrites it alone, and another chat's report of that window
-  /// stands.
-  Future<void> ranOut(
+  /// Keeps chat [chatId]'s report of a usage limit it met at [at] on
+  /// subscription [id], which holds its [window] out until [until], all
+  /// of it when that's unknown: written with the subscription before it
+  /// returns (S219), so a restart reads it back, and no chat moves before
+  /// it's kept. Its [report] when the limit has one, as a later line of
+  /// it corrects it: that report alone is rewritten (L239; team/p21 A).
+  /// Without, the limit's first evidence writes a report of its own.
+  /// Gives back the report kept.
+  Future<LimitReport> ranOut(
     int? id,
     UsageWindowKind? window,
     DateTime until, {
-    required LimitReport report,
+    required int? chatId,
+    required DateTime at,
+    LimitReport? report,
   });
 
   /// When subscription [id]'s usage comes back, as its own windows read

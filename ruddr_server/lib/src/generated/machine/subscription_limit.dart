@@ -20,11 +20,14 @@ import '../machine/usage_window_kind.dart' as _i5itut1t;
 /// subscriptions.md, The switch, at the limit; the coordinator's ruling
 /// on round 3): written as the limit stops the chat, before it moves
 /// anywhere, and read back at the server's start, so a restart decides
-/// room as before it. A report is its chat's limit, found by its chat and
-/// the limit's own time, never by what other chats' reports share: a
-/// correction rewrites it alone. It lives with the subscription: it
-/// outlives its chat's deletion, its chat cleared, and goes only once its
-/// time passes. A window is out until the latest of its reports.
+/// room as before it. A report is its own row, from when its limit's
+/// first evidence writes it (L239; team/p21 A): its identity is that row,
+/// never values it shares with other reports, not its chat, not its
+/// time. Its limit's interruption keeps its row
+/// (Interruption.limitReport), so a correction rewrites it alone, and
+/// nothing re-keys it. It lives with the subscription: it outlives its
+/// chat's deletion, its chat cleared, and goes only once its time
+/// passes. A window is out until the latest of its reports.
 abstract class SubscriptionLimit
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
   SubscriptionLimit._({
@@ -91,7 +94,7 @@ abstract class SubscriptionLimit
 
   /// When the limit was met, as its chat's interruption keeps it: its
   /// line's time, or when its question showed for a command's limit, in
-  /// UTC. With its chat, the report's identity.
+  /// UTC.
   DateTime at;
 
   @override
@@ -296,7 +299,7 @@ class SubscriptionLimitTable extends _is.Table<int?> {
 
   /// When the limit was met, as its chat's interruption keeps it: its
   /// line's time, or when its question showed for a command's limit, in
-  /// UTC. With its chat, the report's identity.
+  /// UTC.
   late final _is.ColumnDateTime at;
 
   @override

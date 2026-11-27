@@ -487,15 +487,25 @@ final class AutoResume {
               _limitTry(ahead, at, answered: answered != null),
             ),
           );
-        } else if (held != null &&
-            held.lastAt != null &&
-            _sameLimit(chatId, held, failure)) {
-          // The limit it holds already, told again or by its line after
-          // its question showed (S219): it corrects that limit, its line,
-          // its report and its rules, and adds none.
-          next = await _corrected(chat, held, failure, room: room);
         } else {
-          next = await _limitOf(chat, next, failure, room: room);
+          next = switch (held == null || held.lastAt == null
+              ? _Evidence.newer
+              : _evidenceOf(chatId, held, failure)) {
+            // The limit it holds already, told again or by its line after
+            // its question showed (S219): it corrects that limit, its
+            // line, its report and its rules, and adds none.
+            _Evidence.held => await _corrected(
+              chat,
+              held!,
+              failure,
+              room: room,
+            ),
+            // An earlier limit's, read again, as a resumed session's
+            // transcript holds it (L239; team/p21 A): it never reaches the
+            // limit held now.
+            _Evidence.earlier => _earlier(chatId, held!),
+            _Evidence.newer => await _limitOf(chat, next, failure, room: room),
+          };
         }
       default:
         next = next.copyWith(
@@ -555,11 +565,12 @@ final class AutoResume {
       reset: reset,
       at: at,
     );
-    await room.ranOut(
+    final report = await room.ranOut(
       on,
       window,
       _heldUntil(reset, at),
-      report: (chatId: chatId, at: at),
+      chatId: chatId,
+      at: at,
     );
     await agents.limitReached(
       chatId,
@@ -571,25 +582,45 @@ final class AutoResume {
     );
     return _decided(
       chatId,
-      next.copyWith(resetsAt: reset, window: window),
+      next.copyWith(resetsAt: reset, window: window, limitReport: report),
       room: room,
     );
   }
 
-  /// Whether [failure], read while chat [chatId]'s usage limit [held]
-  /// holds it, tells that same limit (S219; the coordinator's ruling on
-  /// round 3): a limit's identity is set by its first evidence and kept,
-  /// so its own line read again, a line dated no later than it, or the
-  /// line of a limit its question told first, before any turn began since
-  /// on its process, whatever that line's time, all correct it. Any other
-  /// is a later turn's or command's limit, a report of its own.
-  bool _sameLimit(int chatId, Interruption held, TurnFailure failure) {
+  /// Which limit [failure], read while chat [chatId]'s usage limit [held]
+  /// holds it, is evidence of (S219, L239; team/p21 A): evidence finds its
+  /// limit by the limit's own time and line. Its own time or its own line
+  /// read again is the held limit's; so is, while only its question told
+  /// it, a line dated no later than it, or one read before any turn began
+  /// since on its process, whatever its time, once no earlier limit of the
+  /// chat has that time or line. Another earlier one is an earlier
+  /// limit's; any other a later turn's or command's limit, a report of its
+  /// own.
+  _Evidence _evidenceOf(int chatId, Interruption held, TurnFailure failure) {
     final heldAt = held.lastAt!;
-    if (!failure.at.toUtc().isAfter(heldAt)) return true;
+    final at = failure.at.toUtc();
     final line = agents.limitLineOf(chatId);
-    if (line != null) return failure.line == line;
+    if (at.isAtSameMomentAs(heldAt) || (line != null && failure.line == line)) {
+      return _Evidence.held;
+    }
+    if (agents.isEarlierLimit(chatId, at: at, line: failure.line)) {
+      return _Evidence.earlier;
+    }
+    if (!at.isAfter(heldAt)) {
+      return line == null ? _Evidence.held : _Evidence.earlier;
+    }
+    if (line != null) return _Evidence.newer;
     final begun = agents.recordOf(chatId)?.liveTerminal?.begunAt;
-    return begun == null || !begun.isAfter(heldAt);
+    return begun == null || !begun.isAfter(heldAt)
+        ? _Evidence.held
+        : _Evidence.newer;
+  }
+
+  /// [held], chat [chatId]'s usage limit, as it stands when an earlier
+  /// limit's evidence is read again: unchanged.
+  Interruption _earlier(int chatId, Interruption held) {
+    _log('chat $chatId reads an earlier usage limit again: it holds its own');
+    return held;
   }
 
   /// The limit [held] holds, told again by [failure], dated by then (S219;
@@ -619,13 +650,16 @@ final class AutoResume {
       return held;
     }
     final at = held.lastAt!;
+    var report = held.limitReport;
     if (window != held.window || reset != held.resetsAt) {
-      // Its own report, as its first evidence keyed it, rewritten alone.
-      await room.ranOut(
+      // Its own report, as its first evidence wrote it, rewritten alone.
+      report = await room.ranOut(
         on,
         window,
         _heldUntil(reset, at),
-        report: (chatId: chatId, at: at),
+        chatId: chatId,
+        at: at,
+        report: report,
       );
     }
     await agents.limitCorrected(
@@ -634,7 +668,11 @@ final class AutoResume {
       resetsAt: reset,
       line: failure.line,
     );
-    final corrected = held.copyWith(resetsAt: reset, window: window);
+    final corrected = held.copyWith(
+      resetsAt: reset,
+      window: window,
+      limitReport: report,
+    );
     return held.switchingTo != null
         ? corrected
         : _decided(chatId, corrected, room: room);
@@ -1605,4 +1643,17 @@ DateTime? usageResetOf(List<UsageWindow> windows, AgentKind vendor) {
     if (latest == null || reset.isAfter(latest)) latest = reset;
   }
   return latest;
+}
+
+/// Which limit a usage limit's evidence is of, read while one holds its
+/// chat (AutoResume._evidenceOf).
+enum _Evidence {
+  /// The limit held.
+  held,
+
+  /// An earlier limit of the chat's, read again.
+  earlier,
+
+  /// A later turn's or command's limit.
+  newer,
 }

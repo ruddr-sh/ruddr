@@ -27,33 +27,13 @@ final class SubscriptionLimits {
         return SubscriptionLimit.db.find(session, orderBy: (t) => t.id);
       });
 
-  /// Keeps [limit] as its report, found by its chat and its own time
-  /// alone (S219; the coordinator's ruling on round 3): the same report
-  /// kept again rewrites its row in place; any other report's row stands.
-  Future<void> keep(SubscriptionLimit limit) => withSession(
-    (session) => session.db.transaction((transaction) async {
-      final chatId = limit.chatId;
-      final at = limit.at.toUtc();
-      final kept = await SubscriptionLimit.db.findFirstRow(
-        session,
-        where: (t) =>
-            (chatId == null ? t.chatId.equals(null) : t.chatId.equals(chatId)) &
-            t.at.equals(at),
-        transaction: transaction,
-      );
-      if (kept == null) {
-        await SubscriptionLimit.db.insertRow(
-          session,
-          limit,
-          transaction: transaction,
-        );
-      } else {
-        await SubscriptionLimit.db.updateRow(
-          session,
-          limit.copyWith(id: kept.id),
-          transaction: transaction,
-        );
-      }
-    }),
+  /// Keeps [limit] as its report, and gives it back as kept (L239;
+  /// team/p21 A): a report with no id yet is a row of its own, written
+  /// now; one with its id rewrites that row alone. Nothing finds a report
+  /// by its chat or its time.
+  Future<SubscriptionLimit> keep(SubscriptionLimit limit) => withSession(
+    (session) => limit.id == null
+        ? SubscriptionLimit.db.insertRow(session, limit)
+        : SubscriptionLimit.db.updateRow(session, limit),
   );
 }

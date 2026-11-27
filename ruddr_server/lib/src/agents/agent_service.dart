@@ -6899,6 +6899,25 @@ final class AgentService {
   String? limitLineOf(int chatId) =>
       _switches[chatId]?.where((each) => each.ranOut).lastOrNull?.line;
 
+  /// Whether a usage limit of chat [chatId]'s before its latest was met at
+  /// [at] or stands for the transcript's [line] (L239; team/p21 A): that
+  /// limit's evidence, read again, as a resumed session's transcript holds
+  /// it.
+  bool isEarlierLimit(int chatId, {required DateTime at, String? line}) {
+    final limits = [
+      for (final each in _switches[chatId] ?? const <ChatSwitch>[])
+        if (each.ranOut) each,
+    ];
+    if (limits.isEmpty) return false;
+    return limits
+        .take(limits.length - 1)
+        .any(
+          (each) =>
+              each.at.isAtSameMomentAs(at) ||
+              (line != null && each.line == line),
+        );
+  }
+
   /// Corrects chat [chatId]'s latest limit line with what a later line of
   /// the same limit tells (S219; server-reviewer's point 1): which [window]
   /// ran out, when it [resetsAt], and the transcript's [line] it takes the

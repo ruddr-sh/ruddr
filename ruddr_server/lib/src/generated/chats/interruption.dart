@@ -35,6 +35,7 @@ abstract class Interruption
     this.switchingTo,
     this.answeredAt,
     this.window,
+    this.limitReport,
     this.waitsFor,
     this.waitsOn,
     this.goesOnAt,
@@ -52,6 +53,7 @@ abstract class Interruption
     String? switchingTo,
     DateTime? answeredAt,
     _i5itut1t.UsageWindowKind? window,
+    int? limitReport,
     _izyc8b3z.LimitWait? waitsFor,
     String? waitsOn,
     DateTime? goesOnAt,
@@ -92,6 +94,7 @@ abstract class Interruption
           : _i5itut1t.UsageWindowKind.fromJson(
               (jsonSerialization['window'] as String),
             ),
+      limitReport: jsonSerialization['limitReport'] as int?,
       waitsFor: jsonSerialization['waitsFor'] == null
           ? null
           : _izyc8b3z.LimitWait.fromJson(
@@ -157,6 +160,13 @@ abstract class Interruption
   /// read; null for the other causes, or none known.
   _i5itut1t.UsageWindowKind? window;
 
+  /// A usage limit's (L239; team/p21 A): its report of what ran out, by
+  /// that report's own row (SubscriptionLimit), as its first evidence
+  /// wrote it. Later evidence of the limit corrects that report alone,
+  /// never one another limit wrote. Below 0 for a report no store kept,
+  /// this run's alone; null for the other causes.
+  int? limitReport;
+
   /// A usage limit's, while it holds the chat and no move is under way
   /// (S219; subscriptions.md, The switch, at the limit): what it waits
   /// for, the window's reset where it runs, another subscription's five
@@ -189,6 +199,7 @@ abstract class Interruption
     String? switchingTo,
     DateTime? answeredAt = const _is.$UndefinedDateTime(),
     _i5itut1t.UsageWindowKind? window,
+    int? limitReport,
     _izyc8b3z.LimitWait? waitsFor,
     String? waitsOn,
     DateTime? goesOnAt = const _is.$UndefinedDateTime(),
@@ -209,6 +220,7 @@ abstract class Interruption
       if (switchingTo != null) 'switchingTo': switchingTo,
       if (answeredAt != null) 'answeredAt': answeredAt?.toJson(),
       if (window != null) 'window': window?.toJson(),
+      if (limitReport != null) 'limitReport': limitReport,
       if (waitsFor != null) 'waitsFor': waitsFor?.toJson(),
       if (waitsOn != null) 'waitsOn': waitsOn,
       if (goesOnAt != null) 'goesOnAt': goesOnAt?.toJson(),
@@ -257,6 +269,7 @@ class _InterruptionImpl extends Interruption {
     String? switchingTo,
     DateTime? answeredAt,
     _i5itut1t.UsageWindowKind? window,
+    int? limitReport,
     _izyc8b3z.LimitWait? waitsFor,
     String? waitsOn,
     DateTime? goesOnAt,
@@ -272,6 +285,7 @@ class _InterruptionImpl extends Interruption {
          switchingTo: switchingTo,
          answeredAt: answeredAt,
          window: window,
+         limitReport: limitReport,
          waitsFor: waitsFor,
          waitsOn: waitsOn,
          goesOnAt: goesOnAt,
@@ -293,6 +307,7 @@ class _InterruptionImpl extends Interruption {
     Object? switchingTo = _Undefined,
     DateTime? answeredAt = const _is.$UndefinedDateTime(),
     Object? window = _Undefined,
+    Object? limitReport = _Undefined,
     Object? waitsFor = _Undefined,
     Object? waitsOn = _Undefined,
     DateTime? goesOnAt = const _is.$UndefinedDateTime(),
@@ -315,6 +330,7 @@ class _InterruptionImpl extends Interruption {
           ? this.answeredAt
           : answeredAt,
       window: window is _i5itut1t.UsageWindowKind? ? window : this.window,
+      limitReport: limitReport is int? ? limitReport : this.limitReport,
       waitsFor: waitsFor is _izyc8b3z.LimitWait? ? waitsFor : this.waitsFor,
       waitsOn: waitsOn is String? ? waitsOn : this.waitsOn,
       goesOnAt: goesOnAt is _is.UndefinedSentinel ? this.goesOnAt : goesOnAt,
