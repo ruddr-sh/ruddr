@@ -295,9 +295,20 @@ void main() {
             setUpAll(() async {
               await turnEnds(world, agent, replyModel: 'claude-opus-5-5');
               await held.ran;
+              // Its record's, which lasts: hc's mirror drops the terminal as
+              // the server removes it, at once, before hc answers (L234).
               await until(
-                () => world.agents.gateway.terminals[resumed]?.live == false,
-                what: 'the server to hear the new terminal ended',
+                () =>
+                    world.agents
+                        .recordOf(agent.chatId)
+                        ?.terminals
+                        .any(
+                          (terminal) =>
+                              terminal.address == resumed &&
+                              terminal.phase == m.TerminalPhase.ended,
+                        ) ??
+                    false,
+                what: 'its record to hold the new terminal ended',
               );
               held.release();
               await until(

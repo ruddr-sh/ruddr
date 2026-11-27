@@ -757,11 +757,14 @@ void contract(Kit kit) {
             late Map<String, String> labels;
 
             setUpAll(() async {
+              // Through hc's block, which follows the ask in the recording:
+              // an ask whose agent works on is one it moved past, two
+              // seconds on (L234).
               player.events(
                 world.terminals,
                 agent.id,
                 'events/permission.jsonl',
-                through: (event) => _asks(event),
+                through: (event) => _blocks(event),
               );
               ApprovalRequest? pending() => world
                   .agents
@@ -1227,14 +1230,6 @@ bool _endsWith(List<AgentState> states, List<AgentState> tail) =>
       for (var i = 0; i < tail.length; i++)
         states[states.length - tail.length + i] == tail[i],
     ].every((same) => same);
-
-/// Whether hc [event] is the labels that carry a hook's ask.
-bool _asks(Map<String, Object?> event) => switch (event) {
-  {'type': 'labels', 'data': {'labels': final Map labels}} => labels.keys.any(
-    (key) => '$key'.startsWith('ruddr.ask.'),
-  ),
-  _ => false,
-};
 
 /// Whether hc [event] is a status that blocks on a permission.
 bool _blocks(Map<String, Object?> event) => switch (event) {

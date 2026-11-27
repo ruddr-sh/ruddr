@@ -7,15 +7,10 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart'
-    show
-        claudePrompt,
-        claudeReply,
-        claudeTurnEnd,
-        codexPrompt,
-        codexReply,
-        codexTurnEnd;
+    show claudeReply, claudeTurnEnd, codexPrompt, codexReply, codexTurnEnd;
 import 'support/installed_programs.dart';
 import 'support/pause_world.dart';
+import 'support/version_moves.dart' show turnNaming;
 
 /// What a row tells of its agent's version (S147; agents.md, Onto a new
 /// Claude Code or Codex): what its transcript's newest line names once its
@@ -288,18 +283,18 @@ void main() {
         });
 
         test(
-          'when its next turn\'s lines, written now, name 2.1.330, '
-          'then its row tells it runs 2.1.330 as it reads that turn\'s end.',
+          'when its next turn\'s lines, written now, name 2.1.330, and its record takes them, '
+          'then its row tells it runs 2.1.330.',
           () async {
-            final now = DateTime.now().toUtc();
-
-            await appendLines(path, [
-              claudePrompt('next-ask', 'Go on.', now),
-              claudeReply('next-reply', 'Done.', now, tokens: 41000),
-              claudeTurnEndOn('next-end', now, '2.1.330'),
-            ]);
-            await until(
-              () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == now,
+            // Its row reads the turn's end as its tail does, and the version
+            // once its record stored it, after: what's waited on is the
+            // record (L234).
+            await turnNaming(
+              world,
+              agent,
+              path,
+              version: '2.1.330',
+              at: DateTime.now().toUtc(),
             );
 
             expect(world.list.rowOf(agent.chatId)!.agentVersion, '2.1.330');
