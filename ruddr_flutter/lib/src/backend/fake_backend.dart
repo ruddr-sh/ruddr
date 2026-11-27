@@ -2748,11 +2748,21 @@ class FakeBackend implements Backend {
   }
 
   /// The sessions Bring in finds, by repository, as they were set: those
-  /// brought in since leave [found]'s answer, as no chat holds them then.
-  final List<FoundRepository> _found;
+  /// brought in since leave its list, as no chat holds them then.
+  List<FoundRepository> _found;
 
-  /// How many times Bring in's list was read.
-  var foundReads = 0;
+  /// Sets what the server finds, as a newer read finds it: each watch of
+  /// Bring in's list is told it (S174).
+  set found(List<FoundRepository> found) {
+    _found = List.unmodifiable(found);
+    _foundChanges.add(null);
+  }
+
+  /// Each change of what the server finds, as it tells Bring in's watches.
+  final _foundChanges = StreamController<void>.broadcast(sync: true);
+
+  /// How many times Bring in's list was watched: a look each.
+  var foundLooks = 0;
 
   /// Each session asked to come in, in order: its id, the name it was
   /// given and the chat it was dropped onto.
@@ -2762,29 +2772,64 @@ class FakeBackend implements Backend {
   /// bringing it in.
   Object? bringInRefusal;
 
-  /// What the next readings of what the server finds wait for, one each
-  /// in turn, each read as it was when asked; none once it's spent.
+  /// What the next watches of Bring in's list wait for before their first
+  /// list, one each in turn, as the server's first read is waited for;
+  /// none once it's spent.
   final foundWait = <Future<void>>[];
 
-  @override
-  Future<List<FoundRepository>> found() async {
-    foundReads++;
+  /// When the read each watch of Bring in's list starts ends, after its
+  /// first list, which the watch then tells, read; null, at once after
+  /// that list.
+  Future<void>? foundRead;
+
+  /// Bring in's list as the server keeps it now: what it finds, without the
+  /// sessions asked to come in.
+  List<FoundRepository> _foundNow() {
     final held = {for (final (session, _, _) in bringIns) session};
-    final found = [
+    return List.unmodifiable([
       for (final repository in _found)
         FoundRepository(
           name: repository.name,
           folder: repository.folder,
           projectId: repository.projectId,
-          agents: [
+          agents: List.unmodifiable([
             for (final agent in repository.agents)
               if (!held.contains(agent.session)) agent,
-          ],
+          ]),
         ),
-    ];
-    if (foundWait.isNotEmpty) await foundWait.removeAt(0);
-    return found;
+    ]);
   }
+
+  /// Bring in's list now, once [foundWait]'s next wait ends, then all of it
+  /// again as it changes: as [found] sets it, and as a session asked to
+  /// come in leaves it; and once more, read, as [foundRead] ends.
+  @override
+  Stream<FoundList> watchFound() => Stream.multi((listener) {
+    foundLooks++;
+    StreamSubscription<void>? changes;
+    var cancelled = false;
+    var read = false;
+    listener.onCancel = () {
+      cancelled = true;
+      return changes?.cancel();
+    };
+    void tell() => listener.add(FoundList(_foundNow(), read: read));
+    void start() {
+      if (cancelled) return;
+      tell();
+      changes = _foundChanges.stream.listen((_) => tell());
+      unawaited(
+        (foundRead ?? Future<void>.value()).then((_) {
+          if (cancelled) return;
+          read = true;
+          tell();
+        }),
+      );
+    }
+
+    if (foundWait.isEmpty) return start();
+    unawaited(foundWait.removeAt(0).then((_) => start()));
+  });
 
   /// Brings [agent] in as the server does: its chat stands at once, in its
   /// repository's project, named [name] or after its title, with its face,
@@ -2798,6 +2843,7 @@ class FakeBackend implements Backend {
     ChatId? coordinator,
   }) async {
     bringIns.add((agent.session, name, coordinator));
+    _foundChanges.add(null);
     if (bringInRefusal case final refusal?) throw refusal;
     final repository = _found.firstWhere(
       (each) => each.agents.any((found) => found.session == agent.session),

@@ -75,6 +75,8 @@ import 'agents/coming_in.dart' as _if6fjrzg;
 import 'agents/fleet_event.dart' as _i05vqdbu;
 import 'agents/fleet_event_kind.dart' as _ibwbjfb4;
 import 'agents/found_agent.dart' as _iz8imw26;
+import 'agents/found_event.dart' as _ie1wktu8;
+import 'agents/found_event_kind.dart' as _i64l1ltz;
 import 'agents/found_place.dart' as _if64mspp;
 import 'agents/found_repository.dart' as _iy34ghes;
 import 'agents/found_via.dart' as _i3bp1x15;
@@ -327,6 +329,8 @@ export 'agents/coming_in.dart';
 export 'agents/fleet_event.dart';
 export 'agents/fleet_event_kind.dart';
 export 'agents/found_agent.dart';
+export 'agents/found_event.dart';
+export 'agents/found_event_kind.dart';
 export 'agents/found_place.dart';
 export 'agents/found_repository.dart';
 export 'agents/found_via.dart';
@@ -593,6 +597,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i05vqdbu.FleetEvent>,
           _is.getType<_ibwbjfb4.FleetEventKind>,
           _is.getType<_iz8imw26.FoundAgent>,
+          _is.getType<_ie1wktu8.FoundEvent>,
+          _is.getType<_i64l1ltz.FoundEventKind>,
           _is.getType<_if64mspp.FoundPlace>,
           _is.getType<_iy34ghes.FoundRepository>,
           _is.getType<_i3bp1x15.FoundVia>,
@@ -845,6 +851,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i05vqdbu.FleetEvent?>,
           _is.getType<_ibwbjfb4.FleetEventKind?>,
           _is.getType<_iz8imw26.FoundAgent?>,
+          _is.getType<_ie1wktu8.FoundEvent?>,
+          _is.getType<_i64l1ltz.FoundEventKind?>,
           _is.getType<_if64mspp.FoundPlace?>,
           _is.getType<_iy34ghes.FoundRepository?>,
           _is.getType<_i3bp1x15.FoundVia?>,
@@ -1077,6 +1085,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ivp3ei8d.ApprovalRequest>>,
           _is.getType<List<_i7toboks.AgentView>>,
           _is.getType<List<_i7toboks.AgentView>?>,
+          _is.getType<List<_iy34ghes.FoundRepository>>,
+          _is.getType<List<_iy34ghes.FoundRepository>?>,
           _is.getType<List<_iz8imw26.FoundAgent>>,
           _is.getType<List<_i1ptz1t8.ChatImage>>,
           _is.getType<List<_i1ptz1t8.ChatImage>?>,
@@ -1232,6 +1242,8 @@ class Protocol extends _is.DatabaseSerializationManager
           'FleetEvent',
           'FleetEventKind',
           'FoundAgent',
+          'FoundEvent',
+          'FoundEventKind',
           'FoundPlace',
           'FoundRepository',
           'FoundVia',
@@ -5246,6 +5258,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iz8imw26.FoundAgent) {
       return _iz8imw26.FoundAgent.fromJson(data) as T;
     }
+    if (t == _ie1wktu8.FoundEvent) {
+      return _ie1wktu8.FoundEvent.fromJson(data) as T;
+    }
+    if (t == _i64l1ltz.FoundEventKind) {
+      return _i64l1ltz.FoundEventKind.fromJson(data) as T;
+    }
     if (t == _if64mspp.FoundPlace) {
       return _if64mspp.FoundPlace.fromJson(data) as T;
     }
@@ -6010,6 +6028,13 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_iz8imw26.FoundAgent?>()) {
       return (data != null ? _iz8imw26.FoundAgent.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ie1wktu8.FoundEvent?>()) {
+      return (data != null ? _ie1wktu8.FoundEvent.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i64l1ltz.FoundEventKind?>()) {
+      return (data != null ? _i64l1ltz.FoundEventKind.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_if64mspp.FoundPlace?>()) {
       return (data != null ? _if64mspp.FoundPlace.fromJson(data) : null) as T;
@@ -6805,6 +6830,20 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null
               ? (data as List)
                     .map((e) => deserialize<_i7toboks.AgentView>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_iy34ghes.FoundRepository>) {
+      return (data as List)
+              .map((e) => deserialize<_iy34ghes.FoundRepository>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_iy34ghes.FoundRepository>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_iy34ghes.FoundRepository>(e))
                     .toList()
               : null)
           as T;
@@ -7684,6 +7723,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _i05vqdbu.FleetEvent => 'FleetEvent',
       _ibwbjfb4.FleetEventKind => 'FleetEventKind',
       _iz8imw26.FoundAgent => 'FoundAgent',
+      _ie1wktu8.FoundEvent => 'FoundEvent',
+      _i64l1ltz.FoundEventKind => 'FoundEventKind',
       _if64mspp.FoundPlace => 'FoundPlace',
       _iy34ghes.FoundRepository => 'FoundRepository',
       _i3bp1x15.FoundVia => 'FoundVia',
@@ -7975,6 +8016,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'FleetEventKind';
       case _iz8imw26.FoundAgent():
         return 'FoundAgent';
+      case _ie1wktu8.FoundEvent():
+        return 'FoundEvent';
+      case _i64l1ltz.FoundEventKind():
+        return 'FoundEventKind';
       case _if64mspp.FoundPlace():
         return 'FoundPlace';
       case _iy34ghes.FoundRepository():
@@ -8517,6 +8562,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'FoundAgent') {
       return deserialize<_iz8imw26.FoundAgent>(data['data']);
+    }
+    if (dataClassName == 'FoundEvent') {
+      return deserialize<_ie1wktu8.FoundEvent>(data['data']);
+    }
+    if (dataClassName == 'FoundEventKind') {
+      return deserialize<_i64l1ltz.FoundEventKind>(data['data']);
     }
     if (dataClassName == 'FoundPlace') {
       return deserialize<_if64mspp.FoundPlace>(data['data']);

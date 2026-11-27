@@ -758,6 +758,20 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
               ),
         ),
+        'watchFound': _is.MethodStreamConnector(
+          name: 'watchFound',
+          params: {},
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).watchFound(
+                session,
+              ),
+        ),
         'terminal': _is.MethodStreamConnector(
           name: 'terminal',
           params: {

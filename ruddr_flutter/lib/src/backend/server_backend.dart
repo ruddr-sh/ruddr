@@ -1032,9 +1032,40 @@ final class ServerBackend implements Backend {
   @override
   Future<void> deleteChat(ChatId chat) => _api.deleteChat(chat.value);
 
+  /// Each list the server tells, its snapshot's and each change's alike,
+  /// all of it each time, and the last again once the read the watch
+  /// started ended, read; a snapshot, as the watch opens again, is unread
+  /// again. An event of a kind this app doesn't know tells nothing.
   @override
-  Future<List<FoundRepository>> found() async =>
-      List.unmodifiable((await _api.found()).map(foundRepositoryOf));
+  Stream<FoundList> watchFound() => Stream.multi((listener) {
+    var told = const <FoundRepository>[];
+    var read = false;
+    final changes = _watched(_api.watchFound).listen(
+      (event) {
+        switch (event) {
+          case wire.FoundEvent(
+            kind: wire.FoundEventKind.snapshot,
+            :final repositories?,
+          ):
+            read = false;
+            told = List.unmodifiable(repositories.map(foundRepositoryOf));
+          case wire.FoundEvent(
+            kind: wire.FoundEventKind.changed,
+            :final repositories?,
+          ):
+            told = List.unmodifiable(repositories.map(foundRepositoryOf));
+          case wire.FoundEvent(kind: wire.FoundEventKind.read):
+            read = true;
+          default:
+            return;
+        }
+        listener.add(FoundList(told, read: read));
+      },
+      onError: listener.addError,
+      onDone: listener.close,
+    );
+    listener.onCancel = changes.cancel;
+  });
 
   /// Answered once its chat stands: its row tells the rest.
   @override

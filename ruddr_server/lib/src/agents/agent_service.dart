@@ -441,6 +441,13 @@ final class AgentService {
   /// the row holds each, on disk (§8.5).
   final _bringing = <String>{};
 
+  /// Each session as it starts coming in, for [comingIn].
+  final _comingIn = StreamController<String>.broadcast(sync: true);
+
+  /// Each session as it starts coming in (§8.5), held from then on, by its
+  /// bring-in, then by its chat: Bring in's list leaves it (S174).
+  Stream<String> get comingIn => _comingIn.stream;
+
   /// The line each chat coming in shows while its session stops outside.
   final _waiting = <int, ChatItem>{};
 
@@ -1679,6 +1686,7 @@ final class AgentService {
     await _yoursIn.close();
     await _chatChanges.close();
     await _draftChanges.close();
+    await _comingIn.close();
   }
 
   /// The fleet now, then every change, and a fresh snapshot after each hc
@@ -4108,6 +4116,7 @@ final class AgentService {
       );
     }
     _bringing.add(session);
+    if (!_comingIn.isClosed) _comingIn.add(session);
     try {
       if (await _heldBy(session, kind, cwd) case final held?) return held;
       final found = await outside.find(kind, cwd, session);

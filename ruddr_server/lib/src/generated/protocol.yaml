@@ -4,6 +4,7 @@ agents:
   - bringIn:
   - descriptors:
   - found:
+  - watchFound:
   - bringInFound:
   - sessions:
   - send:

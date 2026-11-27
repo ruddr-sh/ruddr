@@ -1,10 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
-import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 import '../model/found.dart';
 import 'chat_name.dart';
@@ -33,7 +33,9 @@ class BringInState {
     this.unfolded = const {},
   });
 
-  /// What it found, by repository; null while it reads them.
+  /// What it found, by repository, as the server's newest list has it,
+  /// with each session you asked to come in that a newer one leaves kept
+  /// in place; null until the server's first list comes.
   final List<FoundRepository>? found;
 
   /// Why the server couldn't be asked what it finds, until it is: Bring in
@@ -115,92 +117,125 @@ class BringIn extends Notifier<BringInState?> {
   /// once, with none.
   var _launched = false;
 
-  /// Its reads of what the server finds (SPEC §12.5), launch's too: only
-  /// the newest lands, while the Bring in it was read for is still open,
-  /// or, launch's, while none opened or left since.
-  final _reads = KeyedReads<Symbol>();
+  /// Its follow of what the server finds (S174), launch's too: one at a
+  /// time, ended as it leaves, so that nothing lands once it's gone.
+  StreamSubscription<FoundList>? _following;
+
+  /// The sessions asked to come in since it opened, whose rows stay in
+  /// place, coming or in, when a newer list leaves them.
+  final _asked = <String>{};
 
   @override
   BringInState? build() {
+    ref.onDispose(_unfollow);
     ref.listen(chatsProvider, (_, chats) {
       if (_launched) return;
       final listed = chats.value;
       if (listed == null) return;
       _launched = true;
-      if (listed.isEmpty) unawaited(_openAtLaunch());
+      if (listed.isEmpty) _follow(atLaunch: true);
     }, fireImmediately: true);
     return null;
   }
 
   /// Opens it as + → Bring in… does, in the chat area's place, leaving a
-  /// new chat, the open chat and a project's view, and reads what it finds
-  /// afresh.
+  /// new chat, the open chat and a project's view, and follows what it
+  /// finds afresh.
   void open() {
     ref.read(newChatProvider.notifier).leave();
     ref.read(openChatIdProvider.notifier).close();
     ref.read(railProvider.notifier).leavePage();
     ref.read(rolesViewProvider.notifier).leave();
+    _asked.clear();
     state = const BringInState();
-    unawaited(_read());
+    _follow();
   }
 
   /// Leaves it, as Not now, Done or Back do. What is coming in goes on;
-  /// what it was reading lands nowhere.
+  /// what it was following lands nowhere.
   void leave() {
-    _reads.drop(#found);
+    _unfollow();
     state = null;
   }
 
-  /// Opens it at launch, with no chat, once it found one running, unless
-  /// something else opened meanwhile.
-  Future<void> _openAtLaunch() async {
-    final read = _reads.begin(#found);
-    final found = await _found();
-    if (!ref.mounted || found == null || !read.lands || state != null) return;
-    if (!found.any((each) => each.agents.any((agent) => agent.running))) {
-      return;
-    }
-    if (ref.read(newChatProvider) != null ||
-        ref.read(openChatIdProvider) != null ||
-        ref.read(openPageProvider) != null) {
-      return;
-    }
-    state = BringInState(found: found);
+  /// Follows what the server finds (S174): its first list, then each newer
+  /// one, which the view shows in place, keeping the rows of the sessions
+  /// you asked to come in. An error stands only while no list came; what
+  /// came stays meanwhile. [atLaunch], it opens by itself with the list the
+  /// read its watch started finds, once that read ended, when one of them
+  /// runs and nothing else opened meanwhile, and else follows no more: the
+  /// server's last list may hold a session that stopped since (agents.md,
+  /// *A first start shows your running agents*, not an empty list).
+  void _follow({bool atLaunch = false}) {
+    _unfollow();
+    var waiting = atLaunch;
+    _following = ref
+        .read(backendProvider)
+        .watchFound()
+        .listen(
+          (told) {
+            if (!ref.mounted) return;
+            final found = told.repositories;
+            if (waiting) {
+              if (state != null || _elseOpen()) {
+                _unfollow();
+              } else if (told.read) {
+                waiting = false;
+                if (found.any(
+                  (each) => each.agents.any((agent) => agent.running),
+                )) {
+                  _asked.clear();
+                  state = BringInState(found: found);
+                } else {
+                  _unfollow();
+                }
+              }
+              return;
+            }
+            final shown = state;
+            if (shown == null) return;
+            final kept = _keptInPlace(found, shown.found ?? const [], _asked);
+            final listed = {
+              for (final repository in kept)
+                for (final agent in repository.agents) agent.session,
+            };
+            state = shown.copyWith(
+              found: kept,
+              failure: null,
+              drops: {
+                for (final MapEntry(:key, :value) in shown.drops.entries)
+                  if (listed.contains(key) && listed.contains(value))
+                    key: value,
+              },
+            );
+          },
+          onError: (Object error, StackTrace stack) {
+            _report(error, stack, 'reading what Bring in finds');
+            final shown = state;
+            if (!ref.mounted || waiting || shown == null) return;
+            if (shown.found == null) state = shown.copyWith(failure: error);
+          },
+        );
   }
 
-  Future<void> _read() async {
-    final read = _reads.begin(#found);
-    final List<FoundRepository> found;
-    try {
-      found = await ref.read(backendProvider).found();
-    } catch (error, stack) {
-      _report(error, stack, 'reading what Bring in finds');
-      final shown = state;
-      if (!ref.mounted || shown == null || !read.lands) return;
-      state = shown.copyWith(failure: error);
-      return;
-    }
-    final shown = state;
-    if (!ref.mounted || shown == null || !read.lands) return;
-    state = shown.copyWith(found: found, failure: null);
+  /// Whether a new chat, a chat or a page opened, which launch's Bring in
+  /// gives way to.
+  bool _elseOpen() =>
+      ref.read(newChatProvider) != null ||
+      ref.read(openChatIdProvider) != null ||
+      ref.read(openPageProvider) != null;
+
+  void _unfollow() {
+    unawaited(_following?.cancel());
+    _following = null;
   }
 
-  /// Asks the server again what it finds, after it couldn't be asked.
+  /// Follows what the server finds again, after it couldn't be asked.
   void reread() {
     final shown = state;
     if (shown == null) return;
     state = shown.copyWith(failure: null);
-    unawaited(_read());
-  }
-
-  /// What the server finds, or null when it can't be asked, which is told.
-  Future<List<FoundRepository>?> _found() async {
-    try {
-      return await ref.read(backendProvider).found();
-    } catch (error, stack) {
-      _report(error, stack, 'reading what Bring in finds');
-      return null;
-    }
+    _follow();
   }
 
   /// Names [session] [name], folded, or gives it back its title when blank.
@@ -336,6 +371,7 @@ class BringIn extends Notifier<BringInState?> {
       return null;
     }
     final agent = found.agent;
+    _asked.add(session);
     state = shown.copyWith(bringing: {...shown.bringing, session});
     try {
       final start = await ref
@@ -375,6 +411,51 @@ class BringIn extends Notifier<BringInState?> {
       ),
     );
   }
+}
+
+/// [fresh], a newer list of what the server finds, with each session of
+/// [shown] that you asked to come in, [asked], and that [fresh] leaves,
+/// kept in place: at its place in its repository, and its repository, gone
+/// from [fresh], at its own place, so that its row goes on saying how it's
+/// coming, and turns to In in place (agents.md, *No form*; motion.md).
+List<FoundRepository> _keptInPlace(
+  List<FoundRepository> fresh,
+  List<FoundRepository> shown,
+  Set<String> asked,
+) {
+  final listed = {
+    for (final repository in fresh)
+      for (final agent in repository.agents) agent.session,
+  };
+  bool kept(FoundAgent agent) =>
+      asked.contains(agent.session) && !listed.contains(agent.session);
+  if (!shown.any((repository) => repository.agents.any(kept))) return fresh;
+  final merged = [...fresh];
+  for (final (at, repository) in shown.indexed) {
+    final keep = [
+      for (final (place, agent) in repository.agents.indexed)
+        if (kept(agent)) (place, agent),
+    ];
+    if (keep.isEmpty) continue;
+    final into = merged.indexWhere((each) => each.folder == repository.folder);
+    final base = into < 0 ? repository : merged[into];
+    final agents = into < 0 ? <FoundAgent>[] : [...base.agents];
+    for (final (place, agent) in keep) {
+      agents.insert(math.min(place, agents.length), agent);
+    }
+    final joined = FoundRepository(
+      name: base.name,
+      folder: base.folder,
+      projectId: base.projectId,
+      agents: List.unmodifiable(agents),
+    );
+    if (into < 0) {
+      merged.insert(math.min(at, merged.length), joined);
+    } else {
+      merged[into] = joined;
+    }
+  }
+  return List.unmodifiable(merged);
 }
 
 /// The sessions brought in while the window lasts, by their chats, so that

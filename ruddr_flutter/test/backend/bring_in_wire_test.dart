@@ -244,28 +244,118 @@ void main() {
     );
   });
 
-  test("Given the server finding herdr's Design pages, "
-      'when you ask what Bring in finds, '
-      'then herdr comes with Design pages.', () async {
-    final api = FakeApi()
-      ..foundRepositories = [
-        wire.FoundRepository(
-          name: 'herdr',
-          folder: '~/code/herdr',
-          agents: [designPagesOnTheWire()],
-        ),
-      ];
+  test(
+    "Given the server finding herdr's Design pages, "
+    "when the app follows Bring in's list, "
+    'then its first list is herdr with Design pages, its read not ended yet.',
+    () async {
+      final api = FakeApi()
+        ..foundRepositories = [
+          wire.FoundRepository(
+            name: 'herdr',
+            folder: '~/code/herdr',
+            agents: [designPagesOnTheWire()],
+          ),
+        ];
 
-    final found = await backendOver(api).found();
+      final found = await backendOver(api).watchFound().first;
 
-    expect(
-      found
-          .map(
-            (each) =>
-                '${each.name}: ${each.agents.map((agent) => agent.title).join()}',
-          )
-          .join(),
-      'herdr: Design pages',
-    );
-  });
+      expect(_said(found), 'herdr: Design pages');
+    },
+  );
+
+  group(
+    "Given Bring in's list followed, the server finding herdr's Design pages, the read the watch started under way,",
+    () {
+      late FakeApi api;
+      late List<FoundList> told;
+
+      setUp(() async {
+        api = FakeApi()
+          ..foundReadAtOnce = false
+          ..foundRepositories = [
+            wire.FoundRepository(
+              name: 'herdr',
+              folder: '~/code/herdr',
+              agents: [designPagesOnTheWire()],
+            ),
+          ];
+        told = [];
+        final following = backendOver(api).watchFound().listen(told.add);
+        addTearDown(following.cancel);
+        await pumpEventQueue();
+      });
+
+      test('when the server tells a change, pebble_sync with Design pages, '
+          'then the next list is pebble_sync with Design pages.', () async {
+        api.foundStreams.single.add(
+          wire.FoundEvent(
+            kind: wire.FoundEventKind.changed,
+            repositories: [
+              wire.FoundRepository(
+                name: 'pebble_sync',
+                folder: '~/code/pebble_sync',
+                agents: [designPagesOnTheWire()],
+              ),
+            ],
+          ),
+        );
+        await pumpEventQueue();
+
+        expect(
+          [for (final found in told) _said(found)],
+          ['herdr: Design pages', 'pebble_sync: Design pages'],
+        );
+      });
+
+      test(
+        'when the server tells that the read the watch started ended, '
+        'then the next list is herdr with Design pages again, read.',
+        () async {
+          api.foundStreams.single.add(
+            wire.FoundEvent(kind: wire.FoundEventKind.read),
+          );
+          await pumpEventQueue();
+
+          expect(
+            [for (final found in told) _said(found)],
+            ['herdr: Design pages', 'herdr: Design pages, read'],
+          );
+        },
+      );
+
+      test(
+        'when the server tells an event of a kind the app does not know, pebble_sync with Design pages in it, '
+        'then no list comes for it.',
+        () async {
+          api.foundStreams.single.add(
+            wire.FoundEvent(
+              kind: wire.FoundEventKind.unknown,
+              repositories: [
+                wire.FoundRepository(
+                  name: 'pebble_sync',
+                  folder: '~/code/pebble_sync',
+                  agents: [designPagesOnTheWire()],
+                ),
+              ],
+            ),
+          );
+          await pumpEventQueue();
+
+          expect(
+            [for (final found in told) _said(found)],
+            ['herdr: Design pages'],
+          );
+        },
+      );
+    },
+  );
 }
+
+/// [found]'s repositories, each with the titles of its sessions, and
+/// whether its read ended.
+String _said(FoundList found) => [
+  for (final each in found.repositories)
+    '${each.name}: ${each.agents.map((agent) => agent.title).join()}',
+  if (found.read) 'read',
+].join(', ');

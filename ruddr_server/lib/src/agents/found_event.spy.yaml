@@ -1,0 +1,11 @@
+### What `agents.watchFound` streams of Bring in's list (S174; SPEC
+### §12.1): all of it as the server keeps it first, as last read, then all
+### of it again each time it changes: a newer read finds it otherwise, or a
+### session that starts coming in leaves it; and once the read the watch
+### started ended, that it did.
+class: FoundEvent
+fields:
+  kind: FoundEventKind
+  ### A snapshot's and a change's: every repository and its sessions no
+  ### chat holds, as `agents.found` answers them.
+  repositories: List<FoundRepository>?

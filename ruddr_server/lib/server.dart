@@ -298,7 +298,8 @@ Future<Serverpod> run(List<String> args) async {
   // the agents' homes, git and Orca's CLI, never written. Orca's worktrees
   // are read in the background from the start, so that Bring in never
   // waits on its CLI (S123), and so are New project's folders, so that the
-  // first New project rarely waits on them (S126).
+  // first New project rarely waits on them (S126), and Bring in's list, so
+  // that the first look rarely does (S174).
   if (agents.outside case final outside?) {
     final found = RuddrServices.found = FoundAgents(
       agents: agents,
@@ -311,6 +312,7 @@ Future<Serverpod> run(List<String> args) async {
     );
     found.readWorktrees().ignore();
     found.readFolders().ignore();
+    found.readFound().ignore();
   }
   // The coordinators' units (S79): their briefs and queues in the data
   // directory's units/, and the team's workflow in its team.yaml, beside

@@ -1,15 +1,8 @@
-import 'dart:async';
-
-import 'package:ruddr_server/src/agents/found_agents.dart';
-import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/projects/project_service.dart';
-import 'package:ruddr_server/src/projects/repositories.dart';
 import 'package:ruddr_server/src/team/worktrees.dart';
 import 'package:test/test.dart';
 
-import '../agents/support/fake_proc.dart';
-import '../agents/support/outside_homes.dart';
+import '../agents/support/found_world.dart';
 import '../chats/support/chat_world.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
@@ -26,10 +19,10 @@ void main() {
     group(
       'Given sessions found in the repositories "weather_app" and "sketchbook", and New project\'s folders never read, their first read, as the server starts, held on git,',
       () {
-        late _World world;
+        late FoundWorld world;
 
         setUp(() async {
-          world = await _World.start(sessionBuilder);
+          world = await FoundWorld.start(sessionBuilder);
           await world.session(
             '5126a000-0000-4a1a-8a1a-000000000001',
             'weather_app',
@@ -72,10 +65,10 @@ void main() {
     group(
       'Given sessions found in the repositories "weather_app" and "sketchbook", New project\'s folders listed once, a session found in the repository "radar" since, written last, and git\'s answers to the next read held,',
       () {
-        late _World world;
+        late FoundWorld world;
 
         setUp(() async {
-          world = await _World.start(sessionBuilder);
+          world = await FoundWorld.start(sessionBuilder);
           await world.session(
             '5126a000-0000-4a1a-8a1a-000000000011',
             'weather_app',
@@ -126,12 +119,12 @@ void main() {
     group(
       'Given sessions found in the repository "weather_app" and its worktree "forecast", in "sketchbook", and in "herdr" and its clone "herdr-copy", which stand as one, as "herdr-copy", whose folder sorts first, New project\'s folders listed once, and git\'s answers to the next read held,',
       () {
-        late _World world;
+        late FoundWorld world;
         late String forecast;
         late String herdr;
 
         setUp(() async {
-          world = await _World.start(sessionBuilder);
+          world = await FoundWorld.start(sessionBuilder);
           final weather = await world.session(
             '5126a000-0000-4a1a-8a1a-000000000021',
             'weather_app',
@@ -218,11 +211,11 @@ void main() {
     group(
       'Given sessions found in "weather-copy", a clone of the repository "weather", which has none, both of one origin, and in "sketchbook", New project\'s folders listed once, and git\'s answers to the next read held,',
       () {
-        late _World world;
+        late FoundWorld world;
         late String weather;
 
         setUp(() async {
-          world = await _World.start(sessionBuilder);
+          world = await FoundWorld.start(sessionBuilder);
           weather = await gitRepository(name: 'weather');
           await gitOrigin(weather, 'https://github.com/example/weather.git');
           final clone = await gitClone(weather, name: 'weather-copy');
@@ -259,109 +252,3 @@ void main() {
 List<String> _names(List<ProjectFolder> folders) => [
   for (final folder in folders) folder.name,
 ];
-
-/// The scratch homes, the projects, the chats, and the found sessions,
-/// whose git answers can be held.
-final class _World {
-  _World._(this.homes, this.projects, this.git, this.found);
-
-  static Future<_World> start(TestSessionBuilder sessionBuilder) async {
-    final proc = await FakeProc.create();
-    final homes = await OutsideHomes.create();
-    final outside = OutsideSessions(
-      homes: {AgentKind.claude: homes.claude, AgentKind.codex: homes.codex},
-      procRoot: proc.root,
-    );
-    final projects = ProjectService(
-      withSession: <T>(action) => action(sessionBuilder.build()),
-      environment: scratchGit,
-    );
-    final chats = await ChatWorld.start(
-      sessionBuilder,
-      projects: projects,
-      outside: outside,
-    );
-    final git = _HeldGit(projects.repositories);
-    final found = FoundAgents(
-      agents: chats.agents,
-      outside: outside,
-      projects: projects,
-      repositories: git,
-    );
-    // Before the folders and the chats go: the reads that run end.
-    addTearDown(() async {
-      git.release();
-      await found.readFolders().catchError((Object _) {});
-    });
-    return _World._(homes, projects, git, found);
-  }
-
-  final OutsideHomes homes;
-  final ProjectService projects;
-  final _HeldGit git;
-  final FoundAgents found;
-  final _folders = <String, String>{};
-
-  /// A new git repository named [name], with a Claude session [id] in it
-  /// written at [hour] on 2026-11-19; its folder.
-  Future<String> session(String id, String name, {required int hour}) async {
-    final folder = _folders[name] = await gitRepository(name: name);
-    await homes.claudeSession(
-      id,
-      cwd: folder,
-      at: DateTime.utc(2026, 11, 19, hour),
-    );
-    return folder;
-  }
-
-  /// The folder of the repository [session] made named [name].
-  String folder(String name) => _folders[name]!;
-}
-
-/// What git says of the found sessions' folders, as [Repositories] reads
-/// it, its answers on remotes waiting while the test holds them: a read
-/// asks for the remotes of the repositories of no project once it knows
-/// which have one, and ends after.
-final class _HeldGit implements Repositories {
-  _HeldGit(this._git);
-
-  final Repositories _git;
-  Completer<void>? _held;
-  var _asked = Completer<void>();
-
-  /// Holds every answer on remotes from now on, until [release].
-  void hold() {
-    _held ??= Completer<void>();
-    _asked = Completer<void>();
-  }
-
-  /// When a read first asked for remotes since [hold].
-  Future<void> get asked => _asked.future;
-
-  /// Lets every answer held go, and those after it.
-  void release() {
-    _held?.complete();
-    _held = null;
-  }
-
-  @override
-  String get git => _git.git;
-
-  @override
-  Map<String, String>? get environment => _git.environment;
-
-  @override
-  Future<Repository?> of(String folder) => _git.of(folder);
-
-  @override
-  Future<Set<String>> remotesOf(String folder) async {
-    if (_held case final held?) {
-      if (!_asked.isCompleted) _asked.complete();
-      await held.future;
-    }
-    return _git.remotesOf(folder);
-  }
-
-  @override
-  Future<String?> gitHubOf(String folder) => _git.gitHubOf(folder);
-}

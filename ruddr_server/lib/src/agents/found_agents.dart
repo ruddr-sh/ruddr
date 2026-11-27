@@ -35,7 +35,9 @@ import 'outside_sessions.dart';
 /// from the server's start ([readWorktrees]), and again when a listing
 /// finds them more than [worktreesFor] old. New project's folders are kept
 /// so too (S126), read from the start ([readFolders]) and again at each
-/// listing.
+/// listing, and so is Bring in's list (S174): from the start ([readFound]),
+/// again at each look ([list], [watch]) and at each session that starts
+/// coming in, which leaves it at once.
 final class FoundAgents {
   FoundAgents({
     required this.agents,
@@ -51,6 +53,16 @@ final class FoundAgents {
       maxAge: worktreesFor,
     );
     _folders = LastRead(_readFolders, initial: const [], maxAge: Duration.zero);
+    _found = LastRead(
+      _readFound,
+      initial: const [],
+      maxAge: Duration.zero,
+      same: (a, b) => jsonEncode(a) == jsonEncode(b),
+    );
+    agents.comingIn.listen((session) {
+      _found.edit((kept) => _without(kept, session));
+      _found.read().ignore();
+    });
     projects?.made.listen(
       (made) => _folders.edit(
         (kept) => [
@@ -80,6 +92,9 @@ final class FoundAgents {
   /// ends.
   late final LastRead<List<_Folder>> _folders;
 
+  /// Bring in's list as last read; none before the first read ends.
+  late final LastRead<List<FoundRepository>> _found;
+
   /// How long Orca's worktrees as read stand before a listing reads them
   /// again.
   static const worktreesFor = Duration(minutes: 1);
@@ -88,12 +103,58 @@ final class FoundAgents {
   static const _gitAtOnce = 8;
 
   /// The repositories and their sessions, those with a running one first,
-  /// then the latest written. While the server starts, it waits for the
-  /// chat rows and hc's first snapshot, as [AgentService.sessions] does.
-  /// Orca's worktrees are as last read, and never waited on.
-  Future<List<FoundRepository>> list() async => [
+  /// then the latest written. Orca's worktrees are as last read, and never
+  /// waited on.
+  ///
+  /// They come at once (S174): as the last read found them, while each
+  /// look starts a read in the background, one at a time, whose list
+  /// replaces them as it ends. Before the first read ended, a look waits
+  /// for it, which, while the server starts, waits for the chat rows and
+  /// hc's first snapshot, as [AgentService.sessions] does. A session that
+  /// starts coming in leaves them at once, and the read that runs then
+  /// leaves it out too.
+  Future<List<FoundRepository>> list() => _found.kept();
+
+  /// [list], then each list a read finds after it that isn't the same,
+  /// and each session coming in leaving it, as `agents.watchFound` streams
+  /// them (S174): a look, which reads them from now on, the read after the
+  /// one that runs when that one began before; and once that read ended,
+  /// that it did, which a launch waits for, as the list it found is told
+  /// before it when it changed.
+  Stream<FoundEvent> watch() => _found.watch(
+    snapshot: (repositories) =>
+        FoundEvent(kind: FoundEventKind.snapshot, repositories: repositories),
+    change: (repositories) =>
+        FoundEvent(kind: FoundEventKind.changed, repositories: repositories),
+    fresh: () => FoundEvent(kind: FoundEventKind.read),
+  );
+
+  /// Reads Bring in's list again, or joins the read that runs, and ends
+  /// with it: the server's start reads it in the background.
+  Future<void> readFound() => _found.read();
+
+  /// Bring in's list as [_list] finds it now.
+  Future<List<FoundRepository>> _readFound() async => [
     for (final (:repository, tops: _, remotes: _) in await _list(places: true))
       repository,
+  ];
+
+  /// [repositories] without [session], and without a repository it leaves
+  /// empty.
+  static List<FoundRepository> _without(
+    List<FoundRepository> repositories,
+    String session,
+  ) => [
+    for (final repository in repositories)
+      if (!repository.agents.any((agent) => agent.session == session))
+        repository
+      else if (repository.agents.length > 1)
+        repository.copyWith(
+          agents: [
+            for (final agent in repository.agents)
+              if (agent.session != session) agent,
+          ],
+        ),
   ];
 
   /// Reads Orca's worktrees again, or joins the read that runs, and ends
@@ -163,19 +224,24 @@ final class FoundAgents {
       }
     }
 
-    // What git and the projects say of each folder, a few at a time.
+    // What git says of each folder, and of each repository's remotes, a few
+    // at a time, once each; then the project holding each folder, from
+    // those (S174).
     final folders = {for (final session in sessions) session.folder}.toList();
-    final repositoryOf = <String, Repository?>{};
-    final projectOf = <String, int?>{};
-    for (var at = 0; at < folders.length; at += _gitAtOnce) {
-      await Future.wait([
-        for (final folder in folders.skip(at).take(_gitAtOnce))
-          repositories.of(folder).then((found) => repositoryOf[folder] = found),
-      ]);
-    }
+    final repositoryOf = await _atOnce(folders, repositories.of);
+    final readAt = <String, String>{};
     for (final folder in folders) {
-      projectOf[folder] = await projects?.projectHolding(folder);
+      if (repositoryOf[folder] case final repository?) {
+        readAt.putIfAbsent(repository.gitDir, () => repository.top);
+      }
     }
+    final remotesOf = await _atOnce(
+      readAt.keys.toList(),
+      (gitDir) => repositories.remotesOf(readAt[gitDir]!),
+    );
+    final projectOf =
+        await projects?.projectsHolding(repositoryOf, remotesOf) ??
+        const <String, int?>{};
     final projectViews = {
       for (final project in await projects?.list() ?? const <ProjectView>[])
         project.id: project,
@@ -192,7 +258,7 @@ final class FoundAgents {
       if (repository == null || projectOf[folder] != null) continue;
       final gitDir = repository.gitDir;
       if (keysOf.containsKey(gitDir)) continue;
-      final remotes = await repositories.remotesOf(repository.top);
+      final remotes = remotesOf[gitDir] ?? const <String>{};
       remotesFor[gitDir] = remotes;
       keysOf[gitDir] = {repository.top, ...remotes};
       joined.add(gitDir);
@@ -289,6 +355,23 @@ final class FoundAgents {
       return second.lastActivityAt.compareTo(first.lastActivityAt);
     });
     return listed;
+  }
+
+  /// What [read] answers of each of [keys], in their order, [_gitAtOnce]
+  /// at a time.
+  static Future<Map<K, V>> _atOnce<K, V>(
+    List<K> keys,
+    Future<V> Function(K key) read,
+  ) async {
+    final answers = <V>[];
+    for (var at = 0; at < keys.length; at += _gitAtOnce) {
+      answers.addAll(
+        await Future.wait([
+          for (final key in keys.skip(at).take(_gitAtOnce)) read(key),
+        ]),
+      );
+    }
+    return {for (var at = 0; at < keys.length; at++) keys[at]: answers[at]};
   }
 
   FoundAgent _agentOf(

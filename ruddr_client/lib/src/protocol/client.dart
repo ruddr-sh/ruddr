@@ -26,6 +26,7 @@ import 'package:ruddr_client/src/protocol/agents/bring_in_result.dart'
 import 'package:ruddr_client/src/protocol/agents/bring_in_start.dart'
     as _ifgnkg5f;
 import 'package:ruddr_client/src/protocol/agents/fleet_event.dart' as _iqv2yey6;
+import 'package:ruddr_client/src/protocol/agents/found_event.dart' as _iwgrmt4k;
 import 'package:ruddr_client/src/protocol/agents/found_repository.dart'
     as _iqhy79nf;
 import 'package:ruddr_client/src/protocol/agents/launch_request.dart'
@@ -210,11 +211,26 @@ class EndpointAgents extends _isc.EndpointRef {
 
   /// Your sessions no chat holds, by repository, running or not (S100;
   /// agents.md, A first start shows your running agents): each with its
-  /// title, how it stands, where it runs and its face's seed.
+  /// title, how it stands, where it runs and its face's seed. At once, as
+  /// the server last read them, while it reads them again (S174).
   _ida.Future<List<_iqhy79nf.FoundRepository>> found() =>
       caller.callServerEndpoint<List<_iqhy79nf.FoundRepository>>(
         'agents',
         'found',
+        {},
+      );
+
+  /// [found]'s list, then all of it again each time it changes, as a
+  /// newer read finds it or a session coming in leaves it (S174), for
+  /// Bring in while it's open.
+  _ida.Stream<_iwgrmt4k.FoundEvent> watchFound() =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_iwgrmt4k.FoundEvent>,
+        _iwgrmt4k.FoundEvent
+      >(
+        'agents',
+        'watchFound',
+        {},
         {},
       );
 

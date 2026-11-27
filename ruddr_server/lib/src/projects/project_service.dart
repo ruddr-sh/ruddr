@@ -178,6 +178,36 @@ final class ProjectService {
   Future<int?> projectHolding(String cwd) =>
       _find(() => _projectFor(cwd, make: false));
 
+  /// The project each folder of [repositories] would be in, as
+  /// [projectHolding] finds it, from what git said of it (S174: Bring in's
+  /// read asks git once of each folder and each repository): its
+  /// repository, null for a folder in none, and [remotes], each
+  /// repository's by its git folder, none for one not given, a project's
+  /// own too. Null for a folder no project holds yet.
+  Future<Map<String, int?>> projectsHolding(
+    Map<String, Repository?> repositories,
+    Map<String, Set<String>> remotes,
+  ) => _find(() async {
+    await _read.future;
+    final byRepository = <String, int?>{};
+    final holding = <String, int?>{};
+    for (final MapEntry(key: folder, value: repository)
+        in repositories.entries) {
+      if (repository == null) {
+        holding[folder] = _holderOf(await Repositories.realPath(folder))?.id;
+        continue;
+      }
+      final gitDir = repository.gitDir;
+      if (!byRepository.containsKey(gitDir)) {
+        byRepository[gitDir] =
+            _ownerOf(repository)?.id ??
+            (await _cloneOf(remotes[gitDir] ?? const {}, read: remotes))?.id;
+      }
+      holding[folder] = byRepository[gitDir];
+    }
+    return holding;
+  });
+
   /// New project (S106; agents.md, A project of your own): the project of
   /// [folder], absolute or under `~`, before any agent runs there. One
   /// that holds it already, as [projectFor] finds it, its repository's, a
@@ -422,11 +452,7 @@ final class ProjectService {
     final folder = await Repositories.realPath(cwd);
     final repository = await repositories.of(folder);
     if (repository case (:final gitDir, :final top, worktree: _)) {
-      for (final project in _projects) {
-        if (project.gitDir == gitDir || project.folder == top) {
-          return project.id!;
-        }
-      }
+      if (_ownerOf(repository) case final project?) return project.id!;
       // A clone, where its remote's repository is (S100; agents.md, By
       // repository): the project whose repository it was cloned from.
       final remotes = await repositories.remotesOf(top);
@@ -441,6 +467,25 @@ final class ProjectService {
             )
           : null;
     }
+    return _holderOf(folder)?.id ??
+        (make ? await _make(folder, name: name, color: color) : null);
+  }
+
+  /// The project of [repository] itself: by its git folder, or its main
+  /// worktree's top as the project's folder; null for none.
+  Project? _ownerOf(Repository repository) {
+    for (final project in _projects) {
+      if (project.gitDir == repository.gitDir ||
+          project.folder == repository.top) {
+        return project;
+      }
+    }
+    return null;
+  }
+
+  /// The project whose folder holds [folder], in no repository, the
+  /// deepest; null for none.
+  Project? _holderOf(String folder) {
     Project? holder;
     for (final project in _projects) {
       if (_holds(project.folder, folder) &&
@@ -448,8 +493,7 @@ final class ProjectService {
         holder = project;
       }
     }
-    return holder?.id ??
-        (make ? await _make(folder, name: name, color: color) : null);
+    return holder;
   }
 
   /// The project whose repository a repository of [remotes] was cloned
@@ -457,13 +501,22 @@ final class ProjectService {
   /// the project's folder, or one of its remotes. The earliest project
   /// first; none for a repository with no remote. A project made of a
   /// folder in no repository counts once its folder is a repository's top
-  /// (S106), which it then keeps as its own.
-  Future<Project?> _cloneOf(Set<String> remotes) async {
+  /// (S106), which it then keeps as its own. A project's own remotes are
+  /// [read]'s, by its git folder, when a read just found them (S174).
+  Future<Project?> _cloneOf(
+    Set<String> remotes, {
+    Map<String, Set<String>> read = const {},
+  }) async {
     if (remotes.isEmpty) return null;
     for (final each in [..._projects]) {
       final project = await _repositoryOf(each);
-      if (project.gitDir == null) continue;
-      if ((await _keysOf(project)).any(remotes.contains)) return project;
+      final gitDir = project.gitDir;
+      if (gitDir == null) continue;
+      final keys = switch (read[gitDir]) {
+        final remotes? => {project.folder, ...remotes},
+        null => await _keysOf(project),
+      };
+      if (keys.any(remotes.contains)) return project;
     }
     return null;
   }

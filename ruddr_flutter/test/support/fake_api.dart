@@ -489,13 +489,34 @@ class FakeApi implements ServerApi {
   Future<void> deleteChat(int chatId) async =>
       calls.add(['deleteChat', chatId]);
 
-  /// What [found] answers: Bring in's list.
+  /// What [watchFound]'s snapshot holds: Bring in's list.
   var foundRepositories = <wire.FoundRepository>[];
 
+  /// Each watch of Bring in's list, in order, its snapshot of
+  /// [foundRepositories] sent: what a test adds to one is the server's
+  /// next event on it.
+  final foundStreams = <StreamController<wire.FoundEvent>>[];
+
+  /// Whether each watch of Bring in's list tells, after its snapshot, that
+  /// the read it started ended, as one that found the same; else a test
+  /// tells it on [foundStreams].
+  var foundReadAtOnce = true;
+
   @override
-  Future<List<wire.FoundRepository>> found() async {
-    calls.add(['found']);
-    return foundRepositories;
+  Stream<wire.FoundEvent> watchFound() {
+    calls.add(['watchFound']);
+    final stream = StreamController<wire.FoundEvent>()
+      ..add(
+        wire.FoundEvent(
+          kind: wire.FoundEventKind.snapshot,
+          repositories: foundRepositories,
+        ),
+      );
+    if (foundReadAtOnce) {
+      stream.add(wire.FoundEvent(kind: wire.FoundEventKind.read));
+    }
+    foundStreams.add(stream);
+    return stream.stream;
   }
 
   /// What [bringInFound] answers.

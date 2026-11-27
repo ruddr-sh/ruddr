@@ -125,6 +125,17 @@ class FoundRepository {
   final List<FoundAgent> agents;
 }
 
+/// Bring in's list as the server tells it (S174): its repositories, and
+/// whether the read its watch started ended since, so that a list with no
+/// running session at launch is known to be one.
+@immutable
+class FoundList {
+  const FoundList(this.repositories, {this.read = false});
+
+  final List<FoundRepository> repositories;
+  final bool read;
+}
+
 /// What bringing a session in started: its chat, at once, and how its
 /// session is coming, null once it's in.
 @immutable

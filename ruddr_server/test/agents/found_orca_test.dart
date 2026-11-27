@@ -237,11 +237,12 @@ void main() {
         });
 
         test(
-          'when that read ends and it is listed again, '
-          'then it says Orca, by the worktree\'s name.',
+          'when that read ends and Bring in\'s list is read again, '
+          'then it is listed as Orca\'s, by the worktree\'s name.',
           () async {
             await orca.open();
             await reading;
+            await found.readFound();
             final agent = (await found.list()).single.agents.single;
 
             expect(

@@ -274,10 +274,14 @@ abstract interface class Backend {
   Future<void> deleteChat(ChatId chat);
 
   /// Bring in's list (S100; agents.md, *A first start shows your running
-  /// agents*): every Claude and Codex session of yours no chat holds, by
-  /// repository, each with where it runs, how it stands, its title and its
-  /// face.
-  Future<List<FoundRepository>> found();
+  /// agents*): every session of yours no chat holds, by repository, each
+  /// with where it runs, how it stands, its title and its face. Followed
+  /// while it's read (S174): at once as the server last read it, then all
+  /// of it again each time a newer read finds it otherwise, or a session
+  /// coming in leaves it, and once more as the read the watch started
+  /// ended, [FoundList.read]; before the server's first read ends, it waits
+  /// for it.
+  Stream<FoundList> watchFound();
 
   /// Brings [agent] in (S100; agents.md, *No form*), named [name] when you
   /// gave it one; else its chat follows its agent's title, or takes its

@@ -28,6 +28,8 @@ import 'package:ruddr_server/src/generated/agents/bring_in_start.dart'
     as _izing8zq;
 import 'package:ruddr_server/src/generated/agents/fleet_event.dart'
     as _ibu35xy6;
+import 'package:ruddr_server/src/generated/agents/found_event.dart'
+    as _ig295a7w;
 import 'package:ruddr_server/src/generated/agents/found_repository.dart'
     as _iozmkkfm;
 import 'package:ruddr_server/src/generated/agents/launch_request.dart'
@@ -591,6 +593,38 @@ class _AgentsEndpoint {
         await _localUniqueSession.close();
       }
     });
+  }
+
+  _ida.Stream<_ig295a7w.FoundEvent> watchFound(
+    _ist.TestSessionBuilder sessionBuilder,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_ig295a7w.FoundEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'agents',
+              method: 'watchFound',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'agents',
+              methodName: 'watchFound',
+              arguments: {},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
   }
 
   _ida.Future<_izing8zq.BringInStart> bringInFound(

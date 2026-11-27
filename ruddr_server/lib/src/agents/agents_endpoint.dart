@@ -40,9 +40,15 @@ class AgentsEndpoint extends Endpoint {
 
   /// Your sessions no chat holds, by repository, running or not (S100;
   /// agents.md, A first start shows your running agents): each with its
-  /// title, how it stands, where it runs and its face's seed.
+  /// title, how it stands, where it runs and its face's seed. At once, as
+  /// the server last read them, while it reads them again (S174).
   Future<List<FoundRepository>> found(Session session) =>
       RuddrServices.found.list();
+
+  /// [found]'s list, then all of it again each time it changes, as a
+  /// newer read finds it or a session coming in leaves it (S174), for
+  /// Bring in while it's open.
+  Stream<FoundEvent> watchFound(Session session) => RuddrServices.found.watch();
 
   /// Brings a found session in, the app's way (S100; agents.md, No form):
   /// answers once its chat stands, with how it's coming, and the rest goes

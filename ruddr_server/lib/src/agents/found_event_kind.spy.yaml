@@ -1,0 +1,11 @@
+### What an event of Bring in's list tells (S174): all of it, first or as
+### it changed, or that the read the watch started ended, whose list, when
+### it changed, came before it.
+enum: FoundEventKind
+serialized: byName
+default: unknown
+values:
+  - snapshot
+  - changed
+  - read
+  - unknown

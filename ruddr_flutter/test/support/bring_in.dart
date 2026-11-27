@@ -77,6 +77,19 @@ abstract final class BringInPage {
     seed: 'a9fl',
   );
 
+  /// Claude in a terminal of your own in herdr, idle, started after the
+  /// page was drawn: what a newer read finds (S174).
+  static final flakyTest = FoundAgent(
+    kind: AgentKind.claude,
+    session: 'flaky-test',
+    folder: '~/code/herdr',
+    title: 'Fix the flaky test',
+    lastActivityAt: DateTime(2026, 11, 14, 1, 12),
+    state: FoundState.idle,
+    place: FoundPlace.terminal,
+    seed: 'a7fk',
+  );
+
   /// [count] sessions of [folder] that aren't running, titled
   /// `[name]'s session 1` on, each written a day before the one before.
   static List<FoundAgent> resting(String name, String folder, int count) => [

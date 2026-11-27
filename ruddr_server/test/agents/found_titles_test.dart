@@ -138,7 +138,7 @@ void main() {
       });
 
       test(
-        'when the index gains the line naming it "Reply with blue" and Bring in lists it again, '
+        'when the index gains the line naming it "Reply with blue" and Bring in\'s list is read again, '
         'then it is listed as "Reply with blue".',
         () async {
           final named = index.titled.first;
@@ -146,6 +146,7 @@ void main() {
             codexIndexLine('Reply with blue', thread: blue),
           ]);
           await named.timeout(hangAfter);
+          await found.readFound();
           final listed = await titlesListed(found);
 
           expect(listed[blue], 'Reply with blue');

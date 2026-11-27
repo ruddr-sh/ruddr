@@ -69,8 +69,8 @@ abstract interface class ServerApi {
   /// `chats.delete(chatId)`.
   Future<void> deleteChat(int chatId);
 
-  /// `agents.found()`.
-  Future<List<wire.FoundRepository>> found();
+  /// `agents.watchFound()`.
+  Stream<wire.FoundEvent> watchFound();
 
   /// `agents.bringInFound(request)`.
   Future<wire.BringInStart> bringInFound(wire.LaunchRequest request);
@@ -878,7 +878,8 @@ class ClientApi implements ServerApi {
   Future<void> deleteChat(int chatId) => client.chats.delete(chatId);
 
   @override
-  Future<List<wire.FoundRepository>> found() => client.agents.found();
+  Stream<wire.FoundEvent> watchFound() =>
+      _watched(() => client.agents.watchFound());
 
   @override
   Future<wire.BringInStart> bringInFound(wire.LaunchRequest request) =>

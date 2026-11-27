@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -955,6 +957,81 @@ void main() {
   });
 
   testWidgets(
+    "Given a first start, no chat, and the server's last read finding no session, "
+    "when the app starts and the read its look started finds page 17's sessions, "
+    'then Bring in opens by itself with them.',
+    (tester) async {
+      final read = Completer<void>();
+      final backend = BringInPage.backend(found: [])..foundRead = read.future;
+      await showBringInPage(tester, backend);
+
+      backend.found = BringInPage.found;
+      read.complete();
+      await letBringInCome(tester);
+
+      expect(foundRows(tester).join(', '), running);
+    },
+  );
+
+  testWidgets(
+    "Given a first start, no chat, and the server's last read finding Design pages running, alone, "
+    'when the app starts and the read its look started finds it stopped, '
+    'then Bring in stays closed.',
+    (tester) async {
+      final read = Completer<void>();
+      final backend = BringInPage.backend(
+        found: [
+          FoundRepository(
+            name: BringInPage.herdr.name,
+            folder: BringInPage.herdr.folder,
+            projectId: BringInPage.herdr.projectId,
+            agents: [BringInPage.designPages],
+          ),
+        ],
+      )..foundRead = read.future;
+      await showBringInPage(tester, backend);
+
+      backend.found = [
+        FoundRepository(
+          name: BringInPage.herdr.name,
+          folder: BringInPage.herdr.folder,
+          projectId: BringInPage.herdr.projectId,
+          agents: [
+            FoundAgent(
+              kind: AgentKind.claude,
+              session: BringInPage.designPages.session,
+              folder: BringInPage.designPages.folder,
+              title: BringInPage.designPages.title,
+              lastActivityAt: BringInPage.designPages.lastActivityAt,
+              state: FoundState.notRunning,
+              seed: BringInPage.designPages.seed,
+            ),
+          ],
+        ),
+      ];
+      read.complete();
+      await letBringInCome(tester);
+
+      expect(bringInShown, findsNothing);
+    },
+  );
+
+  testWidgets('Given a first start, no chat, and no session found, '
+      "when the app starts, the read its look started ends finding none, and a later read finds page 17's sessions, "
+      'then Bring in stays closed.', (tester) async {
+    final read = Completer<void>();
+    final backend = BringInPage.backend(found: [])..foundRead = read.future;
+    await showBringInPage(tester, backend);
+
+    read.complete();
+    await letBringInCome(tester);
+    backend.found = BringInPage.found;
+    await letBringInCome(tester);
+
+    expect(bringInShown, findsNothing);
+  });
+
+  testWidgets(
     "Given a first start, pebble_sync's Sync v2 running and one of its sessions not running in Orca's worktree radar, "
     "when you click pebble_sync's 1 more, "
     'then the one not running says Orca, worktree radar, and when it was last written.',
@@ -1040,9 +1117,9 @@ void main() {
         expect(
           (
             heading: heading('Your running agents').evaluate().length,
-            reads: backend.foundReads,
+            looks: backend.foundLooks,
           ),
-          (heading: 1, reads: 1),
+          (heading: 1, looks: 1),
         );
       },
     );
@@ -1285,6 +1362,89 @@ void main() {
         expect(foundRows(tester).join(', '), running);
       },
     );
+
+    testWidgets(
+      'when a newer read finds Fix the flaky test, started since in herdr, idle in a terminal of yours, '
+      'then its row shows first under herdr, with no second look.',
+      (tester) async {
+        await showBringInPage(tester, backend);
+
+        backend.found = [
+          FoundRepository(
+            name: BringInPage.herdr.name,
+            folder: BringInPage.herdr.folder,
+            projectId: BringInPage.herdr.projectId,
+            agents: [BringInPage.flakyTest, ...BringInPage.herdr.agents],
+          ),
+          BringInPage.pebbleSync,
+          BringInPage.serverpod,
+        ];
+        await letBringInCome(tester);
+
+        expect(
+          (rows: foundRows(tester).join(', '), looks: backend.foundLooks),
+          (rows: 'Fix the flaky test, $running', looks: 1),
+        );
+      },
+    );
+
+    testWidgets(
+      'when a newer read finds Fix the flaky test, started since in herdr, and half a short motion passes, '
+      'then its row is opening in at its place as Design pages glides down.',
+      (tester) async {
+        await showBringInPage(tester, backend);
+        final before = topOf(tester, 'Design pages');
+
+        backend.found = [
+          FoundRepository(
+            name: BringInPage.herdr.name,
+            folder: BringInPage.herdr.folder,
+            projectId: BringInPage.herdr.projectId,
+            agents: [BringInPage.flakyTest, ...BringInPage.herdr.agents],
+          ),
+          BringInPage.pebbleSync,
+          BringInPage.serverpod,
+        ];
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(midMotion);
+        final opening = shownOf(tester, 'Fix the flaky test');
+        final midway = topOf(tester, 'Design pages');
+        await letBringInCome(tester);
+        final after = topOf(tester, 'Design pages');
+
+        expect(
+          (
+            opening: opening > 0 && opening < 1,
+            between: midway > before && midway < after,
+          ),
+          (opening: true, between: true),
+        );
+      },
+    );
+
+    testWidgets(
+      'when you click Bring in on Design pages and a newer read leaves it, as it is coming in, '
+      'then its row stays at its place, saying how it is coming.',
+      (tester) async {
+        await showBringInPage(tester, backend);
+
+        await bringInRow(tester, 'Design pages');
+        backend.found = BringInPage.found;
+        await letBringInCome(tester);
+
+        expect(
+          (
+            rows: foundRows(tester).join(', '),
+            said: inFoundRow(
+              'Design pages',
+              find.text('Stopping in herdr, then in'),
+            ).evaluate().length,
+          ),
+          (rows: running, said: 1),
+        );
+      },
+    );
   });
 
   group('Given reduced motion and a first start, Bring in shown,', () {
@@ -1393,5 +1553,95 @@ void main() {
         (moved: true, still: true),
       );
     });
+
+    testWidgets(
+      'when a newer read finds Fix the flaky test, started since in herdr, and a frame passes, '
+      'then its row stands whole at its place at once.',
+      (tester) async {
+        setReducedMotion(tester);
+        await showBringInPage(tester, backend);
+
+        backend.found = [
+          FoundRepository(
+            name: BringInPage.herdr.name,
+            folder: BringInPage.herdr.folder,
+            projectId: BringInPage.herdr.projectId,
+            agents: [BringInPage.flakyTest, ...BringInPage.herdr.agents],
+          ),
+          BringInPage.pebbleSync,
+          BringInPage.serverpod,
+        ];
+        await tester.pump();
+        await tester.pump();
+
+        expect(shownOf(tester, 'Fix the flaky test'), 1);
+      },
+    );
   });
+
+  testWidgets(
+    'Given a first start, Design pages brought in, and Bring in left with Done, '
+    'when you choose Bring in… in +, '
+    'then Design pages is no longer listed.',
+    (tester) async {
+      final backend = BringInPage.backend();
+      await showBringInPage(tester, backend);
+      await bringInRow(tester, 'Design pages');
+      await tester.tap(bringInButton('Done'));
+      await letBringInCome(tester);
+
+      await chooseInPlus(tester, 'Bring in…');
+      await letBringInCome(tester);
+
+      expect(
+        foundRows(tester).join(', '),
+        "Review the server's pages, Sync v2: conflict resolution, "
+        'Why the pool test flakes',
+      );
+    },
+  );
+
+  testWidgets(
+    "Given chats at rest, page 17's sessions found, and the server's first read of them slow, "
+    'when you choose Bring in… in + and a minute passes, '
+    "then it reads Looking for your agents, and not that it couldn't look.",
+    (tester) async {
+      final firstRead = Completer<void>();
+      final backend = BringInPage.backend(chats: ChatState.atRest)
+        ..foundWait.add(firstRead.future);
+      await showBringInPage(tester, backend);
+
+      await chooseInPlus(tester, 'Bring in…');
+      await tester.pump();
+      await tester.pump(const Duration(minutes: 1));
+
+      expect(
+        (
+          reading: find.text('Looking for your agents').evaluate().length,
+          failed: find.text("Couldn't look for your agents").evaluate().length,
+        ),
+        (reading: 1, failed: 0),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given chats at rest, page 17's sessions found, and the server's first read of them slow, "
+    'when you choose Bring in… in +, a minute passes and the first read then ends, '
+    "then it lists page 17's running sessions.",
+    (tester) async {
+      final firstRead = Completer<void>();
+      final backend = BringInPage.backend(chats: ChatState.atRest)
+        ..foundWait.add(firstRead.future);
+      await showBringInPage(tester, backend);
+
+      await chooseInPlus(tester, 'Bring in…');
+      await tester.pump();
+      await tester.pump(const Duration(minutes: 1));
+      firstRead.complete();
+      await letBringInCome(tester);
+
+      expect(foundRows(tester).join(', '), running);
+    },
+  );
 }
