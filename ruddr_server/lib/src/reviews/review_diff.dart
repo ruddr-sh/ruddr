@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -95,8 +96,15 @@ List<DiffFile> parseDiff(String raw, String patch) =>
 /// The files of a diff, as [parseDiff] reads them, from [raw] and the lines
 /// of each of its patch's [blocks], in order; a block null for one cut
 /// ([PatchBlocks]), whose file comes [DiffFile.cut], with no hunks.
-List<DiffFile> parseDiffBlocks(String raw, List<List<String>?> blocks) {
-  final records = _rawRecordsOf(raw);
+List<DiffFile> parseDiffBlocks(String raw, List<List<String>?> blocks) =>
+    _filesOf(_rawRecordsOf(raw), blocks);
+
+/// The files of [records], each with its blocks from [blocks], in order,
+/// as [parseDiffBlocks] reads them.
+List<DiffFile> _filesOf(
+  List<_RawRecord> records,
+  List<List<String>?> blocks,
+) {
   final files = <DiffFile>[];
   var next = 0;
   for (final record in records) {
@@ -258,20 +266,49 @@ typedef _RawRecord = ({
 
 /// git's raw records in [raw]: `:<mode> <mode> <blob> <blob> <status>`,
 /// then its path, or a rename's or a copy's two, each ended by a NUL.
-List<_RawRecord> _rawRecordsOf(String raw) {
-  final fields = raw.split('\x00');
+List<_RawRecord> _rawRecordsOf(String raw) => _rawRecordsAt(raw).records;
+
+/// The files of a diff, as [parseDiff] reads them with no patch, from
+/// [out], git's `--raw -z --no-abbrev` records of it first, then what else
+/// git gave with them, as `--numstat`'s counts (S205): its files, its
+/// records' part of [out], which [parseDiff] takes for their hunks, and
+/// what follows it.
+({List<DiffFile> files, String raw, String rest}) parseRawLeading(
+  String out,
+) {
+  final (:records, :end) = _rawRecordsAt(out);
+  return (
+    files: _filesOf(records, const []),
+    raw: out.substring(0, end),
+    rest: out.substring(end),
+  );
+}
+
+/// git's raw records at the start of [out], as [_rawRecordsOf] reads
+/// them, up to its first field that starts none, and where in [out] they
+/// end: past the NUL of the last one's last path.
+({List<_RawRecord> records, int end}) _rawRecordsAt(String out) {
+  final fields = out.split('\x00');
   final records = <_RawRecord>[];
   var at = 0;
+  // Where in [out] the fields read end, past each one's NUL.
+  var read = 0;
+  var end = 0;
+  String next() {
+    final field = fields[at++];
+    read += field.length + 1;
+    return field;
+  }
+
   while (at < fields.length) {
-    final head = fields[at++];
-    if (!head.startsWith(':')) continue;
-    final parts = head.substring(1).split(' ');
+    if (!fields[at].startsWith(':')) break;
+    final parts = next().substring(1).split(' ');
     if (parts.length < 5 || at >= fields.length) break;
     final status = parts[4].substring(0, 1);
-    final first = fields[at++];
+    final first = next();
     String? second;
     if ((status == 'R' || status == 'C') && at < fields.length) {
-      second = fields[at++];
+      second = next();
     }
     records.add((
       status: status,
@@ -280,8 +317,9 @@ List<_RawRecord> _rawRecordsOf(String raw) {
       oldBlob: parts[2],
       newBlob: parts[3],
     ));
+    end = min(read, out.length);
   }
-  return records;
+  return (records: records, end: end);
 }
 
 /// [patch]'s blocks, a file's each, from its `diff --git` line: split at

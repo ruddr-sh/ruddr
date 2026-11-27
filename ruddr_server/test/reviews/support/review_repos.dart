@@ -86,7 +86,11 @@ String numberedLines(int count, {Map<int, String> replaced = const {}}) => [
 /// script in a scratch folder gone after the test, run with
 /// [environment], is git's own, except that the first
 /// `git cat-file blob <commit>:<path>` naming what [hold] names waits
-/// until [release], [held] once it does.
+/// until [release], [held] once it does. A `git cat-file --batch` reads
+/// its objects as they're asked, each noted in [calls] as
+/// `cat-file --batch <name>`, and the first one a hold names, or the next
+/// one when the hold names `--batch`, waits so too, before git reads it
+/// (S205): as a review reads its objects through one long-lived batch.
 final class HeldGit {
   HeldGit._(this._folder);
 
@@ -111,6 +115,28 @@ final class HeldGit {
       '# read.\n'
       'printf "%s\\n" "\$*" >> "\$RUDDR_HOLD/calls"\n'
       'for last; do :; done\n'
+      '# A batch: each object asked, noted, waits when a hold names it, or\n'
+      '# names --batch, before git reads it.\n'
+      'case " \$* " in\n'
+      '  *" cat-file --batch "*)\n'
+      '    while IFS= read -r name; do\n'
+      '      printf "cat-file --batch %s\\n" "\$name" >> "\$RUDDR_HOLD/calls"\n'
+      '      for hold in armed answered; do\n'
+      '        named=\$(cat "\$RUDDR_HOLD/\$hold" 2>/dev/null)\n'
+      '        if [ -n "\$named" ] &&\n'
+      '            { [ "\$named" = "\$name" ] || [ "\$named" = --batch ]; } &&\n'
+      '            mv "\$RUDDR_HOLD/\$hold" "\$RUDDR_HOLD/taken" 2>/dev/null; then\n'
+      '          : > "\$RUDDR_HOLD/held"\n'
+      '          while [ -d "\$RUDDR_HOLD" ] && [ ! -e "\$RUDDR_HOLD/go" ]; do\n'
+      '            sleep 0.01\n'
+      '          done\n'
+      '        fi\n'
+      '      done\n'
+      '      printf "%s\\n" "\$name"\n'
+      '    done | git "\$@"\n'
+      '    exit \$?\n'
+      '    ;;\n'
+      'esac\n'
       'after=\$(cat "\$RUDDR_HOLD/answered" 2>/dev/null)\n'
       'if [ -n "\$after" ] && [ "\$last" = "\$after" ] &&\n'
       '    mv "\$RUDDR_HOLD/answered" "\$RUDDR_HOLD/taken" 2>/dev/null; then\n'
@@ -151,7 +177,7 @@ final class HeldGit {
   Map<String, String> get environment => {'RUDDR_HOLD': _folder};
 
   /// Holds the next read of [path]'s text at [commit], as `git show`
-  /// reads it.
+  /// reads it, or a batch.
   Future<void> hold(String commit, String path) =>
       File('$_folder/armed').writeAsString('$commit:$path');
 
@@ -166,14 +192,17 @@ final class HeldGit {
       File('$_folder/armed').writeAsString(commit);
 
   /// Holds the next call whose last argument is [last], as `index` names
-  /// a working tree's index when its follow asks git for its path (S130).
+  /// a working tree's index when its follow asks git for its path (S130);
+  /// for `--batch`, the next object a batch reads, and for an object's
+  /// name, as a blob's id, its next read by a batch (S205).
   Future<void> holdLast(String last) =>
       File('$_folder/armed').writeAsString(last);
 
   /// Holds what the next call whose last argument is [last] answers, git
   /// run already: it's given once [release]d, as a read of a state that
   /// has moved on since (S185), such as a listing of the worktrees with
-  /// `-z`.
+  /// `-z`. For `--batch`, the next object a batch reads waits before git
+  /// reads it (S205): an object read by its id reads the same either way.
   Future<void> holdAnswer(String last) =>
       File('$_folder/answered').writeAsString(last);
 
@@ -185,6 +214,12 @@ final class HeldGit {
     final noted = File('$_folder/calls');
     return await noted.exists() ? noted.readAsLines() : const <String>[];
   }
+
+  /// How many `git cat-file --batch` were started through it (S205).
+  Future<int> batchesStarted() async => [
+    for (final call in await calls())
+      if (call.endsWith(' cat-file --batch')) call,
+  ].length;
 
   /// Lets the read held go on.
   Future<void> release() async {

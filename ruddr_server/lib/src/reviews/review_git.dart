@@ -1,9 +1,81 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'git_batch.dart';
 import 'review_diff.dart';
+
+/// A repository's batches ([ReviewGit.hold]) and how many hold them.
+final class _Held {
+  _Held(this.batches);
+
+  final GitBatches batches;
+  var holders = 0;
+}
+
+/// A folder's refs as [ReviewGit.refsOf] read them (S205): its branches'
+/// and `origin`'s commits, and its HEAD's branch.
+final class GitRefs {
+  GitRefs._(
+    this._git,
+    this._folder,
+    this.commits,
+    this.branch,
+    this._originHead,
+    this._origin,
+  );
+
+  final ReviewGit _git;
+  final String _folder;
+
+  /// The commit each of its branches is at, and each of `origin`'s, by its
+  /// ref, as `refs/heads/main`.
+  final Map<String, String> commits;
+
+  /// The branch its HEAD has checked out, as [ReviewGit.branchOf] gives
+  /// it; null for a detached HEAD.
+  final String? branch;
+
+  /// What `origin`'s HEAD names, as listed; null for none listed.
+  final String? _originHead;
+
+  /// Whether `origin` has any ref listed.
+  final bool _origin;
+
+  Future<String>? _default;
+
+  /// The commit its HEAD is at, as [ReviewGit.commitOf] of `HEAD` gives
+  /// it, on [branch]; null for none, as a branch with no commit yet, or a
+  /// detached HEAD, whose commit [ReviewGit.commitOf] reads.
+  String? get head => branch == null ? null : commits['refs/heads/$branch'];
+
+  /// The commit [ref], a branch's full name, is at; null for none.
+  String? commitOf(String ref) => commits[ref];
+
+  /// The commit branch [name] is at: its own, else `origin`'s; null for
+  /// neither.
+  String? branchCommitOf(String name) =>
+      commits['refs/heads/$name'] ?? commits['refs/remotes/origin/$name'];
+
+  /// Its repository's default branch: the one `origin`'s HEAD names, else
+  /// `main` or `master` where it has one, else git's
+  /// `init.defaultBranch`, else `main`. An `origin` with refs whose HEAD
+  /// isn't listed is asked by a git of its own, as a HEAD naming a branch
+  /// that's gone isn't listed.
+  Future<String> defaultBranch() => _default ??= () async {
+    final named = switch (_originHead) {
+      final symref? when symref.startsWith('refs/remotes/origin/') =>
+        symref.substring('refs/remotes/origin/'.length),
+      null when _origin => await _git._originHeadOf(_folder),
+      _ => null,
+    };
+    if (named != null) return named;
+    for (final name in ['main', 'master']) {
+      if (commits['refs/heads/$name'] != null) return name;
+    }
+    return _git._configuredDefault(_folder);
+  }();
+}
 
 /// What git said when a review's read failed.
 final class ReviewGitException implements Exception {
@@ -41,10 +113,24 @@ typedef GitBlame = ({
   Map<String, GitBlamed> commits,
 });
 
+/// Where a working tree's git keeps what it reads (S205), as one
+/// `git rev-parse` gives them, each an absolute path: its top, its
+/// repository's common git folder, where its refs and objects are, its
+/// index, and its object folder.
+typedef GitPaths = ({String common, String index, String objects});
+
 /// The git a review reads (S115): a chat's branch in its own folder, where
 /// nothing is written (no optional locks either), or a PR's code in the
 /// server's clone. Every read takes its text as UTF-8, a malformed byte
 /// read as U+FFFD, and paths as written (`core.quotePath` off).
+///
+/// While a review follows a folder it holds its repository's batches
+/// ([hold]; S205): a few `git cat-file --batch` ([GitBatches]) that read
+/// the objects named from a commit's id, a file's text at a commit, a
+/// commit's tree, its dates and its author, for every review holding them,
+/// so those reads start no process each. Names of refs, as `HEAD` and
+/// branches, are read by a git of their own each time, as they move, and
+/// so is what no review holds.
 final class ReviewGit {
   ReviewGit({this.git = 'git', this.environment});
 
@@ -56,6 +142,172 @@ final class ReviewGit {
   final Map<String, String>? environment;
 
   static const _text = Utf8Codec(allowMalformed: true);
+
+  /// The batches the reviews hold, by their repository's common git
+  /// folder.
+  final _batches = <String, _Held>{};
+
+  /// The common git folder of each folder a review read or holds, as git
+  /// last said it: where a read in that folder finds its batch.
+  final _commonOf = <String, String>{};
+
+  /// A name from a commit's own id, as `<id>`, `<id>^`, `<id>^{tree}` or
+  /// `<id>:<path>`: what the batch reads, as no ref moves it.
+  static final _fromId = RegExp(r'^[0-9a-f]{40}(?:[0-9a-f]{24})?(?![0-9a-f])');
+
+  /// Holds the batches of [folder]'s repository open (S205) until the
+  /// returned release is called: the first hold starts the first batch,
+  /// and the last release ends them all, so a repository no review follows
+  /// keeps no git running. Their gits read from the repository's common
+  /// git folder, whichever of its working trees asked, and see what's
+  /// written there after they started: git looks again for an object it
+  /// doesn't find.
+  ///
+  /// Throws [ReviewGitException] for a folder in no repository.
+  Future<Future<void> Function()> hold(String folder) async {
+    final common = _commonOf[folder] ??= await commonDirOf(folder);
+    final held = _batches[common] ??= _Held(
+      GitBatches(() => _startBatch(common)),
+    );
+    held.holders++;
+    var released = false;
+    return () async {
+      if (released) return;
+      released = true;
+      if (--held.holders > 0) return;
+      if (identical(_batches[common], held)) _batches.remove(common);
+      await held.batches.close();
+    };
+  }
+
+  Future<Process> _startBatch(String common) async {
+    // What it reads as alternates there before it starts, so it finds
+    // what's written in them later.
+    final alternates = environment?['GIT_ALTERNATE_OBJECT_DIRECTORIES'];
+    for (final path in (alternates ?? '').split(':')) {
+      if (path.isNotEmpty) await Directory(path).create(recursive: true);
+    }
+    return Process.start(
+      git,
+      ['--git-dir=$common', 'cat-file', '--batch'],
+      environment: {
+        ...?environment,
+        'GIT_TERMINAL_PROMPT': '0',
+        'GIT_OPTIONAL_LOCKS': '0',
+      },
+    );
+  }
+
+  /// The object [name] names, read by the batches [folder]'s repository's
+  /// reviews hold ([hold]); [alone] when none holds them, they were closed
+  /// as it read, as the last review following the repository stops, or
+  /// [name] is no name from a commit's id.
+  ///
+  /// Throws [ReviewGitException] when the batch can't read it.
+  Future<T> _byBatch<T>(
+    String folder,
+    String name,
+    T Function(GitObject? object) take,
+    Future<T> Function() alone,
+  ) async {
+    final common = _commonOf[folder];
+    final batches = common == null ? null : _batches[common]?.batches;
+    if (batches == null || !_fromId.hasMatch(name) || name.contains('\n')) {
+      return alone();
+    }
+    try {
+      return take(await batches.read(name));
+    } on GitBatchClosed {
+      return alone();
+    } on GitBatchException catch (error) {
+      throw ReviewGitException(error.message);
+    }
+  }
+
+  /// Where [folder]'s git keeps what it reads ([GitPaths]), as one
+  /// `git rev-parse` says them; null for a folder in no repository.
+  Future<GitPaths?> pathsOf(String folder) async {
+    final result = await _run(folder, [
+      'rev-parse',
+      '--path-format=absolute',
+      '--git-common-dir',
+      '--git-path',
+      'index',
+      '--git-path',
+      'objects',
+    ]);
+    final lines = '${result.stdout}'.trim().split('\n');
+    if (result.exitCode != 0 || lines.length != 3) return null;
+    final [common, index, objects] = lines;
+    _commonOf[folder] = common;
+    return (common: common, index: index, objects: objects);
+  }
+
+  /// [folder]'s repository's common git folder, where its refs are, and
+  /// its working tree's index, each an absolute path, as one `git
+  /// rev-parse` says them (S205): what a follow of the folder watches.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<({String common, String index})> watchedOf(String folder) async {
+    final said = (await _out(folder, [
+      'rev-parse',
+      '--path-format=absolute',
+      '--git-common-dir',
+      '--git-path',
+      'index',
+    ])).trim().split('\n');
+    if (said case [final common, final index]) {
+      _commonOf[folder] = common;
+      return (common: common, index: index);
+    }
+    throw ReviewGitException('git rev-parse: ${said.join(' ')}');
+  }
+
+  /// [folder]'s branches and `origin`'s, where they are, and its HEAD's
+  /// branch, as one `git for-each-ref` lists them (S205), read again at
+  /// each call: what [branchOf] and [commitOf] of `HEAD` and of each
+  /// branch read with a git of their own each. Empty for a folder git
+  /// can't read, as those say none.
+  Future<GitRefs> refsOf(String folder) async {
+    final result = await _run(folder, [
+      'for-each-ref',
+      '--format=%(HEAD)%00%(refname)%00%(objecttype)%00%(objectname)'
+          '%00%(*objectname)%00%(symref)',
+      'refs/heads',
+      'refs/remotes/origin',
+    ]);
+    final commits = <String, String>{};
+    String? current;
+    String? originHead;
+    if (result.exitCode == 0) {
+      for (final line in '${result.stdout}'.split('\n')) {
+        final fields = line.split('\x00');
+        if (fields.length != 6) continue;
+        final [mark, ref, type, id, peeled, symref] = fields;
+        if (ref == 'refs/remotes/origin/HEAD') originHead = symref;
+        // As `^{commit}` takes it: a tag's commit.
+        final commit = switch (type) {
+          'commit' => id,
+          'tag' when peeled.isNotEmpty => peeled,
+          _ => null,
+        };
+        if (commit != null) commits[ref] = commit;
+        if (mark == '*') current = ref;
+      }
+    }
+    return GitRefs._(
+      this,
+      folder,
+      commits,
+      // A HEAD on no branch listed, detached or on one with no commit yet,
+      // or on another kind of ref, is asked as [branchOf] asks it.
+      current != null && current.startsWith('refs/heads/')
+          ? current.substring('refs/heads/'.length)
+          : await branchOf(folder),
+      originHead,
+      commits.keys.any((ref) => ref.startsWith('refs/remotes/origin/')),
+    );
+  }
 
   /// The branch [folder] has checked out; null for a detached HEAD.
   Future<String?> branchOf(String folder) async {
@@ -69,22 +321,28 @@ final class ReviewGit {
     return result.exitCode == 0 && branch.isNotEmpty ? branch : null;
   }
 
-  /// The commit [rev] names in [folder]'s repository; null for none.
-  Future<String?> commitOf(String folder, String rev) async {
-    final result = await _run(folder, [
-      'rev-parse',
-      '-q',
-      '--verify',
-      '$rev^{commit}',
-    ]);
-    final sha = '${result.stdout}'.trim();
-    return result.exitCode == 0 && sha.isNotEmpty ? sha : null;
-  }
+  /// The commit [rev] names in [folder]'s repository; null for none. One
+  /// from a commit's id, as `<id>^`, is read by its batch when a review
+  /// holds it ([hold]).
+  Future<String?> commitOf(String folder, String rev) => _byBatch(
+    folder,
+    '$rev^{commit}',
+    (object) => object?.type == 'commit' ? object!.id : null,
+    () async {
+      final result = await _run(folder, [
+        'rev-parse',
+        '-q',
+        '--verify',
+        '$rev^{commit}',
+      ]);
+      final sha = '${result.stdout}'.trim();
+      return result.exitCode == 0 && sha.isNotEmpty ? sha : null;
+    },
+  );
 
-  /// The default branch of [folder]'s repository: the one its `origin`'s
-  /// HEAD names, else `main` or `master` where it has one, else git's
-  /// `init.defaultBranch`, else `main`.
-  Future<String> defaultBranchOf(String folder) async {
+  /// The branch `origin`'s HEAD names in [folder]'s repository, by its
+  /// name there, as `main`; null for none.
+  Future<String?> _originHeadOf(String folder) async {
     final origin = await _run(folder, [
       'symbolic-ref',
       '-q',
@@ -92,22 +350,17 @@ final class ReviewGit {
       'refs/remotes/origin/HEAD',
     ]);
     final named = '${origin.stdout}'.trim();
-    if (origin.exitCode == 0 && named.startsWith('origin/')) {
-      return named.substring('origin/'.length);
-    }
-    for (final name in ['main', 'master']) {
-      if (await commitOf(folder, 'refs/heads/$name') != null) return name;
-    }
+    return origin.exitCode == 0 && named.startsWith('origin/')
+        ? named.substring('origin/'.length)
+        : null;
+  }
+
+  /// git's `init.defaultBranch` in [folder], else `main`.
+  Future<String> _configuredDefault(String folder) async {
     final configured = await _run(folder, ['config', 'init.defaultBranch']);
     final name = '${configured.stdout}'.trim();
     return configured.exitCode == 0 && name.isNotEmpty ? name : 'main';
   }
-
-  /// The commit branch [name] is at in [folder]'s repository: its own
-  /// branch, else `origin`'s; null for neither.
-  Future<String?> branchCommitOf(String folder, String name) async =>
-      await commitOf(folder, 'refs/heads/$name') ??
-      await commitOf(folder, 'refs/remotes/origin/$name');
 
   /// Where [a] and [b] last met; null for no common commit.
   Future<String?> mergeBase(String folder, String a, String b) async {
@@ -223,7 +476,9 @@ final class ReviewGit {
   /// its files alone, their statuses, paths and blobs, none of their lines
   /// read (S160). With [fileMost], no more than that many bytes of one
   /// file's lines' text are held as it's read ([PatchBlocks]): a file's
-  /// past them comes [DiffFile.cut], with no hunks (S202).
+  /// past them comes [DiffFile.cut], with no hunks (S202). Given [raw],
+  /// the raw records [listed] gave of the same ends, its files aren't
+  /// listed again (S205).
   Future<List<DiffFile>> diff(
     String folder,
     String from,
@@ -232,6 +487,7 @@ final class ReviewGit {
     int context = 3,
     bool hunks = true,
     int? fileMost,
+    String? raw,
   }) async {
     final args = [
       ...diffArguments.where((arg) => !arg.startsWith('--unified=')),
@@ -240,7 +496,7 @@ final class ReviewGit {
       to,
       if (paths != null) ...['--', ...paths],
     ];
-    final raw = await _out(folder, [
+    raw ??= await _out(folder, [
       'diff',
       '--raw',
       '-z',
@@ -257,6 +513,42 @@ final class ReviewGit {
       for (final block in blocks.close())
         block == null ? null : blockLinesOf(_text.decode(block)),
     ]);
+  }
+
+  /// The diff from [from] to [to], whole, as one `git diff` lists it
+  /// (S205): its files, as [diff] with no hunks gives them, the lines each
+  /// adds and removes, as [numstat] counts them, by its path, and their raw
+  /// records, which [diff] takes to read their hunks with no list again.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<
+    ({
+      List<DiffFile> files,
+      Map<String, ({int added, int removed})> counted,
+      String raw,
+    })
+  >
+  listed(String folder, String from, String to) async {
+    final out = await _out(folder, [
+      'diff',
+      '--raw',
+      '--numstat',
+      '-z',
+      '--no-abbrev',
+      ...diffArguments,
+      from,
+      to,
+    ]);
+    // Its raw records first, then its counts.
+    final (:files, :raw, :rest) = parseRawLeading(out);
+    return (
+      files: files,
+      counted: {
+        for (final file in _countsOf(rest))
+          file.path: (added: file.added, removed: file.removed),
+      },
+      raw: raw,
+    );
   }
 
   /// The commits [range] holds that changed each of [paths], each from
@@ -609,10 +901,11 @@ final class ReviewGit {
     return blobs;
   }
 
-  /// The texts of [blobs] (S172), by their ids, read at once
-  /// (`git cat-file --batch`), each as UTF-8, a malformed byte read as
-  /// U+FFFD, as [show] reads one; one [folder]'s repository lacks, or
-  /// that isn't a blob, is left out.
+  /// The texts of [blobs] (S172), by their ids, read by the batches a
+  /// review holds for [folder]'s repository (S205; [hold]), else together
+  /// by one `git cat-file --batch` of their own, each as UTF-8, a
+  /// malformed byte read as U+FFFD, as [show] reads one; one [folder]'s
+  /// repository lacks, or that isn't a blob, is left out.
   ///
   /// Throws [ReviewGitException] when git can't read them.
   Future<Map<String, String>> blobTexts(
@@ -620,9 +913,18 @@ final class ReviewGit {
     List<String> blobs,
   ) async {
     if (blobs.isEmpty) return const {};
-    final Process process;
-    try {
-      process = await Process.start(
+    final common = _commonOf[folder];
+    final held = common == null ? null : _batches[common]?.batches;
+    if (held != null) {
+      try {
+        return await _textsBy(held.read, blobs);
+      } on GitBatchClosed {
+        // Closed as it read: read by a batch of their own.
+      }
+    }
+    // A batch of their own, for these alone, as a review holds none here.
+    final own = GitBatch(
+      () => Process.start(
         git,
         ['-C', folder, 'cat-file', '--batch'],
         environment: {
@@ -630,54 +932,54 @@ final class ReviewGit {
           'GIT_TERMINAL_PROMPT': '0',
           'GIT_OPTIONAL_LOCKS': '0',
         },
-      );
-    } on ProcessException catch (error) {
-      throw ReviewGitException('git cat-file: ${error.message}');
+      ),
+    );
+    try {
+      return await _textsBy(own.read, blobs);
+    } finally {
+      await own.close();
     }
-    final out = BytesBuilder(copy: false);
-    final err = BytesBuilder(copy: false);
-    final read = Future.wait([
-      process.stdout.forEach(out.add),
-      process.stderr.forEach(err.add),
-    ]);
-    process.stdin.write(blobs.map((blob) => '$blob\n').join());
-    await process.stdin.close();
-    await read;
-    final code = await process.exitCode;
-    if (code != 0) {
-      throw ReviewGitException(
-        'git cat-file: ${_text.decode(err.takeBytes()).trim()}',
-      );
+  }
+
+  /// The texts of [blobs], each a blob's id, as [read], a batch's, reads
+  /// them, as [blobTexts] gives them.
+  ///
+  /// Throws [ReviewGitException] when it can't read them.
+  static Future<Map<String, String>> _textsBy(
+    Future<GitObject?> Function(String name) read,
+    List<String> blobs,
+  ) async {
+    try {
+      return {
+        for (final blob in blobs)
+          if (_fromId.hasMatch(blob) && !blob.contains('\n'))
+            if (await read(blob) case (
+              id: _,
+              type: 'blob',
+              :final bytes,
+            ))
+              blob: _text.decode(bytes),
+      };
+    } on GitBatchException catch (error) {
+      throw ReviewGitException(error.message);
     }
-    final bytes = out.takeBytes();
-    final texts = <String, String>{};
-    var at = 0;
-    // Each object: <id> SP <type> SP <size> LF <its bytes> LF, or
-    // <name> SP missing LF.
-    while (at < bytes.length) {
-      var end = at;
-      while (end < bytes.length && bytes[end] != 10) {
-        end++;
-      }
-      final header = _text.decode(bytes.sublist(at, end)).split(' ');
-      at = end + 1;
-      if (header.length != 3) continue;
-      final size = int.tryParse(header[2]);
-      if (size == null || at + size > bytes.length) break;
-      if (header[1] == 'blob') {
-        texts[header[0]] = _text.decode(bytes.sublist(at, at + size));
-      }
-      at += size + 1;
-    }
-    return texts;
   }
 
   /// [path]'s text at [commit]; null for a commit or file it lacks, and
   /// for a folder's path, whose listing `git show` would print.
-  Future<String?> show(String folder, String commit, String path) async {
-    final result = await _run(folder, ['cat-file', 'blob', '$commit:$path']);
-    return result.exitCode == 0 ? '${result.stdout}' : null;
-  }
+  Future<String?> show(String folder, String commit, String path) => _byBatch(
+    folder,
+    '$commit:$path',
+    (object) => object?.type == 'blob' ? _text.decode(object!.bytes) : null,
+    () async {
+      final result = await _run(folder, [
+        'cat-file',
+        'blob',
+        '$commit:$path',
+      ]);
+      return result.exitCode == 0 ? '${result.stdout}' : null;
+    },
+  );
 
   /// The absolute path of [folder]'s repository's common git folder, where
   /// its refs are.
@@ -1090,20 +1392,30 @@ final class ReviewGit {
   /// (`GIT_ALTERNATE_OBJECT_DIRECTORIES`).
   ///
   /// Throws [ReviewGitException] with what git said.
+  ///
+  /// Given [paths], [folder]'s as [pathsOf] read them, they aren't read
+  /// again (S205); [head]'s tree, dates and author are read by its batch
+  /// when a review holds it.
   Future<String?> notCommitted(
     String folder,
     String head, {
     required String store,
+    GitPaths? paths,
   }) async {
-    final paths = (await _out(folder, [
-      'rev-parse',
-      '--path-format=absolute',
-      '--git-path',
-      'index',
-      '--git-path',
-      'objects',
-    ])).trim().split('\n');
-    final (index, objects) = (paths.first, paths.last);
+    final (index, objects) = switch (paths) {
+      (:final index, :final objects, common: _) => (index, objects),
+      null => await () async {
+        final read = (await _out(folder, [
+          'rev-parse',
+          '--path-format=absolute',
+          '--git-path',
+          'index',
+          '--git-path',
+          'objects',
+        ])).trim().split('\n');
+        return (read.first, read.last);
+      }(),
+    };
     for (final made in ['info', 'pack']) {
       await Directory('$store/$made').create(recursive: true);
     }
@@ -1140,17 +1452,45 @@ final class ReviewGit {
       final tree = (await _out(folder, [
         'write-tree',
       ], adding: writing)).trim();
-      final headTree = (await _out(folder, [
-        'rev-parse',
+      final headTree = await _byBatch(
+        folder,
         '$head^{tree}',
-      ])).trim();
+        (object) => object?.id,
+        () async => (await _out(folder, ['rev-parse', '$head^{tree}'])).trim(),
+      );
       if (tree == headTree) return null;
-      final when = (await _out(folder, [
+      // As git's log gives them, its names in UTF-8.
+      Future<List<String>> logged() async => (await _out(folder, [
         'log',
         '-1',
         '--format=%aI%x1f%cI%x1f%an%x1f%ae',
         head,
       ])).trim().split('\x1f');
+      final when =
+          await _byBatch<List<String>?>(
+            folder,
+            '$head^{commit}',
+            (object) => switch ((
+              _signedOf(object, 'author'),
+              _signedOf(object, 'committer'),
+            )) {
+              // Its names in an encoding its header names, as ISO-8859-1:
+              // as git's log gives them.
+              _ when !_inUtf8(object) => null,
+              // As git's own format gives a date: `<seconds> <zone>`.
+              (final author?, final committer?) => [
+                '${author.seconds} ${author.zone}',
+                '${committer.seconds} ${committer.zone}',
+                author.name,
+                author.email,
+              ],
+              _ => throw ReviewGitException(
+                'git cat-file: $head is no commit',
+              ),
+            },
+            logged,
+          ) ??
+          await logged();
       return (await _out(
         folder,
         ['commit-tree', tree, '-p', head, '-m', 'Not committed'],
@@ -1251,6 +1591,14 @@ final class ReviewGit {
       to,
       if (paths != null) ...['--', ...paths],
     ]);
+    return _countsOf(out);
+  }
+
+  /// The files `git diff --numstat -z` lists in [out], as [numstat] gives
+  /// them.
+  static List<({String path, String? from, int added, int removed})> _countsOf(
+    String out,
+  ) {
     final parts = out.split('\x00');
     final files = <({String path, String? from, int added, int removed})>[];
     for (var at = 0; at < parts.length; at++) {
@@ -1282,11 +1630,62 @@ final class ReviewGit {
   }
 
   /// When [commit] was committed; null for one the repository lacks.
-  Future<DateTime?> committedAt(String folder, String commit) async {
-    final result = await _run(folder, ['log', '-1', '--format=%cI', commit]);
-    if (result.exitCode != 0) return null;
-    return DateTime.tryParse('${result.stdout}'.trim())?.toUtc();
+  Future<DateTime?> committedAt(String folder, String commit) => _byBatch(
+    folder,
+    '$commit^{commit}',
+    (object) => switch (_signedOf(object, 'committer')) {
+      (:final seconds, zone: _, name: _, email: _) =>
+        DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true),
+      null => null,
+    },
+    () async {
+      final result = await _run(folder, ['log', '-1', '--format=%cI', commit]);
+      if (result.exitCode != 0) return null;
+      return DateTime.tryParse('${result.stdout}'.trim())?.toUtc();
+    },
+  );
+
+  /// Who [object], a commit, names on its [line], `author` or
+  /// `committer`, and when, as its header holds them:
+  /// `<name> <<email>> <seconds> <zone>`; null for no commit.
+  static ({String name, String email, int seconds, String zone})? _signedOf(
+    GitObject? object,
+    String line,
+  ) {
+    final match = switch (_headerOf(object, line)) {
+      final signed? => _signed.firstMatch(signed),
+      null => null,
+    };
+    if (match == null) return null;
+    return (
+      name: match[1]!,
+      email: match[2]!,
+      seconds: int.parse(match[3]!),
+      zone: match[4]!,
+    );
   }
+
+  /// What [object], a commit, holds on its first header [name], as
+  /// `author`'s; null for none, or no commit.
+  static String? _headerOf(GitObject? object, String name) {
+    if (object == null || object.type != 'commit') return null;
+    for (final header in _text.decode(object.bytes).split('\n')) {
+      // Its headers end at its first empty line, its message after.
+      if (header.isEmpty) break;
+      if (header.startsWith('$name ')) return header.substring(name.length + 1);
+    }
+    return null;
+  }
+
+  /// Whether [object]'s text, a commit's, is UTF-8, as a commit is unless
+  /// its `encoding` header names another, as git tells them.
+  static bool _inUtf8(GitObject? object) =>
+      switch (_headerOf(object, 'encoding')?.toLowerCase()) {
+        null || 'utf-8' || 'utf8' => true,
+        _ => false,
+      };
+
+  static final _signed = RegExp(r'^(.*) <([^>]*)> (-?[0-9]+) ([+-][0-9]{4})$');
 
   /// Writes [commit]'s files, as `git archive` gives them, into the folder
   /// [into], made for them (S116): nothing is written in [folder]'s

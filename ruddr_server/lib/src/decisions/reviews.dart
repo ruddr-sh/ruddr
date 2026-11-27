@@ -1467,6 +1467,13 @@ final class ReviewService {
         await ref.stop();
       }
     }
+    // Its batches of folders it no longer reads go too (S205).
+    for (final gone in [
+      for (final path in follow.holds.keys)
+        if (!folders.contains(path)) path,
+    ]) {
+      await follow.release(gone);
+    }
     for (final path in folders) {
       if (follow.byFolder.containsKey(path)) continue;
       final refs = follow.byFolder[path] = await _followOne(
@@ -1481,6 +1488,30 @@ final class ReviewService {
         }
         return;
       }
+    }
+  }
+
+  /// Holds the batch of [folder]'s repository for review [pageId] while
+  /// its head is followed (S205; [ReviewGit.hold]): its reads there start
+  /// no git each, and its unfollow lets it go. Nothing for a review not
+  /// followed, as one only opened, or a folder it holds already.
+  Future<void> _holdFor(int pageId, String folder) async {
+    final follow = _follows[pageId];
+    if (follow == null || follow.stopped || follow.holds.containsKey(folder)) {
+      return;
+    }
+    follow.holds[folder] = null;
+    try {
+      final release = await _git.hold(folder);
+      // Stopped, or let go, as it was asked.
+      if (follow.stopped || !follow.holds.containsKey(folder)) {
+        await release();
+        return;
+      }
+      follow.holds[folder] = release;
+    } on ReviewGitException catch (error) {
+      follow.holds.remove(folder);
+      _decisions._log('review $pageId reads $folder with no batch: $error');
     }
   }
 
@@ -1508,14 +1539,17 @@ final class ReviewService {
     }
 
     try {
-      gitDir = await _git.commonDirOf(path);
-      final branch = await _git.branchOf(path);
-      final baseBranch = await _git.defaultBranchOf(path);
-      final against =
-          await _git.commitOf(path, 'refs/heads/$baseBranch') != null
+      // Its common git folder and its index, then its refs, each in one
+      // read (S205).
+      final watched = await _git.watchedOf(path);
+      gitDir = watched.common;
+      final heads = await _git.refsOf(path);
+      final branch = heads.branch;
+      final baseBranch = await heads.defaultBranch();
+      final against = heads.commitOf('refs/heads/$baseBranch') != null
           ? 'refs/heads/$baseBranch'
           : 'refs/remotes/origin/$baseBranch';
-      final index = await _git.indexOf(path);
+      final index = watched.index;
       files.add(index);
       refs.add(
         await RefFollow.file(
@@ -1636,6 +1670,7 @@ final class ReviewService {
     }
     if (row.source == ReviewSource.team) return _readTeam(pageId);
     if (row.source != ReviewSource.pr) return _readFolders(pageId);
+    await _holdFor(pageId, row.folder);
     final read = await _pullHead(row);
     if (read == null ||
         (read.head == row.head &&
@@ -1833,6 +1868,7 @@ final class ReviewService {
       );
       moved = true;
     }
+    await _holdFor(pageId, row.folder);
     if (await _landedIn(row.folder) case final landed?
         when landed.branch != row.branch ||
             landed.baseBranch != row.baseBranch ||
@@ -1908,13 +1944,14 @@ final class ReviewService {
   Future<({String branch, String baseBranch, String base, String head})?>
   _landedIn(String top) async {
     try {
-      final branch = await _git.branchOf(top);
-      final head = await _git.commitOf(top, 'HEAD');
+      // Its branches and its HEAD's, in one read (S205).
+      final refs = await _git.refsOf(top);
+      final (branch, head) = (refs.branch, refs.head);
       if (branch == null || head == null) return null;
-      final baseBranch = await _git.defaultBranchOf(top);
+      final baseBranch = await refs.defaultBranch();
       final against = branch == baseBranch
           ? head
-          : await _git.branchCommitOf(top, baseBranch);
+          : refs.branchCommitOf(baseBranch);
       final base = against == null
           ? head
           : await _git.mergeBase(top, against, head) ?? head;
@@ -2499,7 +2536,12 @@ final class ReviewService {
         );
     if (chat == null) return const [];
     final work = await _decisions.chatWork?.call(chatId) ?? ChatWork.none();
-    final common = await _commonOf(chat, anchor);
+    // Each folder's paths read once in this read, its project's folder's
+    // among them (S205).
+    final pathsAt = <String, Future<GitPaths?>>{};
+    Future<GitPaths?> pathsOf(String folder) =>
+        pathsAt[folder] ??= _git.pathsOf(folder);
+    final common = await _commonOf(chat, anchor, pathsOf);
     if (common == null) return const [];
     final tops = <String>{};
     for (final folder in {
@@ -2526,20 +2568,24 @@ final class ReviewService {
     };
     final folders = <ReviewFolder>[];
     for (final top in tops) {
-      if (top.split('/').contains('.ruddr') ||
-          !await _inRepository(top, common) ||
-          await _ignoredIn(top)) {
+      if (top.split('/').contains('.ruddr')) continue;
+      // Where its git keeps its refs, its index and its objects, read once
+      // for the folder (S205).
+      final paths = await pathsOf(top);
+      if (paths == null || paths.common != common || await _ignoredIn(top)) {
         continue;
       }
       read?.followed.add(top);
+      if (pageId != null) await _holdFor(pageId, top);
       try {
-        final branch = await _git.branchOf(top);
-        final head = await _git.commitOf(top, 'HEAD');
+        // Its branches and its HEAD's, in one read (S205).
+        final refs = await _git.refsOf(top);
+        final (branch, head) = (refs.branch, refs.head);
         if (branch == null || head == null) continue;
-        final baseBranch = await _git.defaultBranchOf(top);
+        final baseBranch = await refs.defaultBranch();
         final against = branch == baseBranch
             ? head
-            : await _git.branchCommitOf(top, baseBranch);
+            : refs.branchCommitOf(baseBranch);
         final base = against == null
             ? null
             : await _git.mergeBase(top, against, head);
@@ -2555,7 +2601,12 @@ final class ReviewService {
           (_leftOut[pageId] ??= {})[top] = (base: base, files: leftOut);
         }
         // What isn't committed counts only where some of it is its own.
-        var uncommitted = await _git.notCommitted(top, head, store: _store);
+        var uncommitted = await _git.notCommitted(
+          top,
+          head,
+          store: _store,
+          paths: paths,
+        );
         if (uncommitted != null &&
             !await _ownIn(top, head, uncommitted, leftOut)) {
           uncommitted = null;
@@ -2583,8 +2634,13 @@ final class ReviewService {
   }
 
   /// The common git folder of [chat]'s project's repository: its project's
-  /// folder's, else [anchor]'s; null for neither in a repository.
-  Future<String?> _commonOf(Chat chat, String anchor) async {
+  /// folder's, else [anchor]'s; null for neither in a repository. Each
+  /// folder's read by [pathsOf], which a read of the folders shares.
+  Future<String?> _commonOf(
+    Chat chat,
+    String anchor,
+    Future<GitPaths?> Function(String folder) pathsOf,
+  ) async {
     final projectId = chat.projectId;
     final project = projectId == null
         ? null
@@ -2592,11 +2648,8 @@ final class ReviewService {
             (session) => Project.db.findById(session, projectId),
           );
     for (final folder in [?project?.folder, anchor]) {
-      try {
-        if (await _topOf(folder) != null) return await _git.commonDirOf(folder);
-      } on ReviewGitException {
-        continue;
-      }
+      if (await _topOf(folder) == null) continue;
+      if (await pathsOf(folder) case final paths?) return paths.common;
     }
     return null;
   }
@@ -2749,7 +2802,7 @@ final class ReviewService {
     final sourcesBefore = _sourcesOf(pageId);
     final against = row.source == ReviewSource.pr
         ? _baseRef(_addressOf(row.url!)!)
-        : await _git.branchCommitOf(row.folder, row.baseBranch);
+        : (await _git.refsOf(row.folder)).branchCommitOf(row.baseBranch);
     final base =
         (against == null
             ? null
@@ -5099,13 +5152,10 @@ final class ReviewService {
         (file.from == null || !leftOut.contains(file.from));
     // Its files first, none of their lines: a folded one's diff is read
     // only as it opens ([foldedChange]).
+    // Its files and their counts, in one read (S205).
+    final whole = await _git.listed(folder, source.base, source.at);
     final listed = [
-      for (final file in await _git.diff(
-        folder,
-        source.base,
-        source.at,
-        hunks: false,
-      ))
+      for (final file in whole.files)
         if (kept(file)) file,
     ];
     final (:generated, :apart) = await _apartIn(
@@ -5115,10 +5165,7 @@ final class ReviewService {
       paths: [for (final file in listed) file.path],
       others: [for (final file in listed) ?file.from],
     );
-    final counted = {
-      for (final file in await _git.numstat(folder, source.base, source.at))
-        file.path: (added: file.added, removed: file.removed),
-    };
+    final counted = whole.counted;
     ({int added, int removed}) countOf(DiffFile file) =>
         counted[file.path] ?? (added: 0, removed: 0);
     // Generated code's, and a change past [foldPastLines], are never read.
@@ -5143,6 +5190,8 @@ final class ReviewService {
                     ':(exclude,top,literal)$path',
               ],
         fileMost: foldPastBytes,
+        // The same files as listed, with none left out.
+        raw: unread.isEmpty ? whole.raw : null,
       ))
         file.path: file,
     };
@@ -5819,16 +5868,6 @@ final class ReviewService {
     return done;
   }
 
-  /// Whether [folder] is in the repository whose common git folder is
-  /// [common].
-  Future<bool> _inRepository(String folder, String common) async {
-    try {
-      return await _git.commonDirOf(folder) == common;
-    } on ReviewGitException {
-      return false;
-    }
-  }
-
   /// [name] as a topic's words: lowercase letters and digits, each run of
   /// anything else one `-`, as `feature-picker-2` for `feature/Picker_2`.
   static String _slugOf(String name) {
@@ -6175,17 +6214,35 @@ typedef _CodeAt = ({String base, String head, bool exported});
 final class _HeadFollow {
   /// A chat's work's folders' refs and indexes (S130), by the folder.
   final byFolder = <String, List<RefFollow>>{};
+
+  /// The releases of the batches its folders' repositories are held by
+  /// (S205; [ReviewGit.hold]), by the folder: null while one is asked.
+  final holds = <String, Future<void> Function()?>{};
+
   Timer? timer;
   var queued = false;
 
+  /// Whether it was stopped: what starts after holds nothing.
+  var stopped = false;
+
   /// Stops its refs, those of the folders it follows as it's called: one
   /// starting meanwhile stops its own, its review no longer followed
-  /// ([ReviewService._followFolders]).
+  /// ([ReviewService._followFolders]); and lets its batches go, so a
+  /// review no longer followed keeps no git running.
   Future<void> stop() async {
+    stopped = true;
     timer?.cancel();
     for (final ref in [for (final refs in byFolder.values) ...refs]) {
       await ref.stop();
     }
+    for (final folder in [...holds.keys]) {
+      await release(folder);
+    }
+  }
+
+  /// Lets go of [folder]'s batch, if it holds it.
+  Future<void> release(String folder) async {
+    if (holds.remove(folder) case final release?) await release();
   }
 }
 

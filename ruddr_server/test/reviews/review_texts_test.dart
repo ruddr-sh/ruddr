@@ -138,28 +138,26 @@ void main() {
     );
 
     group(
-      'Given the review of the branch "bleed", whose commit "feat: Bleed the brakes" makes "slow" in lib/sled.sled return "bled" rather than 1, LICENSE left as it was, git\'s commands traced,',
+      'Given the review of the branch "bleed", whose commit "feat: Bleed the brakes" makes "slow" in lib/sled.sled return "bled" rather than 1, LICENSE left as it was, git\'s calls noted, each object a batch reads among them,',
       () {
-        late File trace;
+        late HeldGit git;
         late String licenseBlob;
         late ReviewView view;
         late int pageId;
 
-        /// How many batch reads of blobs git ran so far.
-        int batchReads() => trace.existsSync()
-            ? trace
-                  .readAsLinesSync()
-                  .where((line) => line.contains('cat-file --batch'))
-                  .length
-            : 0;
+        /// How many times git read [blob] so far, by the review's batch or
+        /// a batch of its own (S205).
+        Future<int> readsOf(String blob) async => [
+          for (final call in await git.calls())
+            if (call == 'cat-file --batch $blob') call,
+        ].length;
 
         setUpAll(() async {
-          final scratch = await Directory.systemTemp.createTemp('sled.');
-          addTearDown(() => scratch.delete(recursive: true));
-          trace = File('${scratch.path}/git.trace');
+          git = await HeldGit.make();
           final world = await DecisionWorld.start(
             sessionBuilder,
-            gitEnvironment: {'GIT_TRACE': trace.path},
+            git: git.git,
+            gitEnvironment: git.environment,
           );
           RuddrServices.decisions = world.decisions;
           addTearDown(() => RuddrServices.decisions = null);
@@ -201,13 +199,13 @@ void main() {
                 ))
                   text.text,
               ];
-              final before = batchReads();
+              final before = await readsOf(blob);
               answers = await Future.wait([
                 textsOf([blob]),
                 textsOf([blob]),
               ]);
               answers.add(await textsOf([blob]));
-              reads = batchReads() - before;
+              reads = await readsOf(blob) - before;
             });
 
             test('then each answer is its text, "slow" returning "bled".', () {
