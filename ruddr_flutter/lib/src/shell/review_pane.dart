@@ -526,7 +526,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       last: where.line,
       side: where.side,
     );
-    if (!reachedIn(where.file, lines)) return _peekWhere(where);
+    if (!reachedIn(_heldOf(where.file), lines)) return _peekWhere(where);
     void go() {
       _goToLines(lines, again: go);
       final row = _layout.rows.where((row) => isIn(row, lines)).firstOrNull;
@@ -1264,10 +1264,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Generated code's never, as it stands apart.
   bool _inDiff(ReviewFile file, ReviewDefinition place) {
     if (file.generated) return false;
-    final changes = [
-      for (final change in file.changes)
-        _folded[change.id]?.changes.single ?? change,
-    ];
+    final changes = _heldOf(file).changes;
     if (file.folded && changes.every((change) => change.lines.isEmpty)) {
       return switch (file.status) {
         ReviewFileStatus.added => place.side == CodeSide.head,
@@ -1738,15 +1735,26 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// (S160, S202), in place of its change, which carries none.
   List<ReviewSection> _withFolded(List<ReviewSection> sections) => [
     for (final section in sections)
-      switch (section.file.changes.firstOrNull?.id) {
-        final id? when section.file.folded && _folded.containsKey(id) =>
-          ReviewSection(_folded[id]!, [
-            for (final change in section.changes)
-              if (change.id == id) _folded[id]!.changes.single else change,
-          ], round: section.round),
+      switch (_heldOf(section.file)) {
+        final held when !identical(held, section.file) => ReviewSection(held, [
+          for (final change in section.changes)
+            if (change.id == section.file.changes.first.id)
+              held.changes.single
+            else
+              change,
+        ], round: section.round),
         _ => section,
       },
   ];
+
+  /// [file] as the code holds it: a folded file's with its lines that were
+  /// read as it opened (S160, S202), in its one change, once they were;
+  /// any other as the review has it. What the code shows, and what Go to
+  /// and a definition reach in it, read it so (A163).
+  ReviewFile _heldOf(ReviewFile file) => switch (file.changes.firstOrNull?.id) {
+    final id? when file.folded => _folded[id] ?? file,
+    _ => file,
+  };
 
   /// Opens [fold]: at once from its file's text, once the review holds
   /// it (S172), its colours after; else once its lines are read, the fold
@@ -2097,10 +2105,54 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         reading: _reading,
         failed: _failed,
         same: same,
+        inView: _linesInView(),
+        aboveView: _aboveView(folding.keys),
       ),
       settled: settled,
     );
   }
+
+  /// How many of the removed lines of each of [changes], by its id, stand
+  /// above the code's view now, as they begin to fold away or open back:
+  /// where those that fold as rows of their own stand from ([codeRowsOf]).
+  /// None of a change that shows none of them, as one that opens back from
+  /// its one row.
+  Map<String, int> _aboveView(Iterable<String> changes) {
+    if (changes.isEmpty || !_scroll.hasClients) return const {};
+    final ids = changes.toSet();
+    final top = _scroll.offset;
+    final above = <String, int>{};
+    final rows = _layout.rows;
+    for (var at = 0; at < rows.length; at++) {
+      final (id, lines) = switch (rows[at]) {
+        CodeLine(
+          change: ReviewChange(:final id),
+          line: ReviewLine(kind: ReviewLineKind.removed),
+        ) =>
+          (id, 1),
+        CodeFolding(change: ReviewChange(:final id), :final lines) => (
+          id,
+          lines.length,
+        ),
+        _ => (null, 0),
+      };
+      if (id == null || !ids.contains(id)) continue;
+      final from = _layout.offsetOf(at);
+      final tall = _layout.offsetOf(at + 1) - from;
+      // A row the view's top cuts stands above it as far as it reaches.
+      final over = tall <= 0
+          ? (from < top ? lines : 0)
+          : (((top - from) / tall).clamp(0.0, 1.0) * lines).floor();
+      above[id] = (above[id] ?? 0) + over;
+    }
+    return above;
+  }
+
+  /// How many of the code's lines its view can show at once: as many as
+  /// the window is tall, the code's view no taller, a line of the code's
+  /// as its layout has it each, and one more cut at either end.
+  int _linesInView() =>
+      (MediaQuery.sizeOf(context).height / _layout.metrics.line).ceil() + 2;
 
   /// [_quietly], for a mark of yours: what moves the review's progress
   /// next is yours (A135's ruling).

@@ -330,6 +330,8 @@ class CodeLayout extends ChangeNotifier {
   /// How tall [row] stands at rest, a line as many rows as it wraps into.
   double restOf(CodeRow row) => switch (row) {
     final CodeLine line => rowsAt(line).count * _metrics.line,
+    CodeFolding(:final lines) =>
+      lines.fold(0, (rows, line) => rows + rowsOf(line).count) * _metrics.line,
     _ => _heightOf(row),
   };
 
@@ -504,6 +506,11 @@ class CodeLayout extends ChangeNotifier {
     var from = 0;
     var sum = 0.0;
     for (final (at, row) in rows.indexed) {
+      // A change's removed lines folding together, as tall as their rows.
+      if (row is CodeFolding) {
+        own[at] = restOf(row);
+        continue;
+      }
       if (row is! CodeLine) {
         own[at] = _heightOf(row);
         continue;
@@ -597,7 +604,8 @@ class CodeLayout extends ChangeNotifier {
       CodeLine(folding: null) => own,
       CodeLine(divider: true, :final folded) =>
         own + (_metrics.fold - own) * folded,
-      CodeLine(:final folded) => own * (1 - folded),
+      CodeLine(:final folded) ||
+      CodeFolding(:final folded) => own * (1 - folded),
       _ => _heightOf(row),
     };
   }

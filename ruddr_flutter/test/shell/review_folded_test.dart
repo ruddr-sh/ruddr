@@ -25,12 +25,17 @@ import 'review_language_test.dart' show line42, modelAt, openPicker;
 // its box marks it, checking the file.
 
 /// A review of the branch "bench" holding [files], in one commit, made up,
-/// the changes [marked] names marked.
+/// the changes [marked] names marked; with what its language's server
+/// read of its files, [code], by their paths, git's blames of them,
+/// [blames], and the symbols Go to finds, [symbols].
 FakeBackend benchReview(
   List<ReviewFile> files, {
   Set<String> marked = const {},
-}) => ReviewPage.backend(
-  review: reviewInFolders(
+  Map<String, ReviewFileCode> code = const {},
+  Map<String, CodeBlame> blames = const {},
+  List<CodeFound> symbols = const [],
+}) {
+  var review = reviewInFolders(
     page: ReviewPage.id,
     marked: marked,
     folders: const [
@@ -56,8 +61,12 @@ FakeBackend benchReview(
         ],
       ),
     ],
-  ),
-);
+  );
+  for (final MapEntry(key: path, value: read) in code.entries) {
+    review = review.withCode(path, read);
+  }
+  return ReviewPage.backend(review: review, blames: blames, symbols: symbols);
+}
 
 /// Lines of [kind] reading [texts], numbered from 1.
 List<ReviewLine> linesOf(ReviewLineKind kind, List<String> texts) => [

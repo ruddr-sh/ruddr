@@ -208,7 +208,8 @@ final class CodeFold extends CodeRow {
 /// [growth] goes (motion.md, *The review*: lines shown from a divider open
 /// downward from it), a fold's, a reviewed change's or a folded file's:
 /// the [at]th of [count], from 0. Each is a row of its own, so that only
-/// those in view are built as they grow (A134): together as tall as the
+/// those in view are built as they grow (A134), and no more of them grow
+/// than the view shows (A163; [codeRowsOf]): together as tall as the
 /// divider at first and as all of them at last, they show from their top,
 /// each cut where the whole stands.
 typedef CodeOpens = ({Animation<double> growth, int at, int count});
@@ -269,6 +270,50 @@ final class CodeReviewed extends CodeRow {
   @override
   Object get id => ('reviewed', change.id);
 }
+
+/// A change's removed lines folding away together, or opening back, past
+/// those the code's view can come to show while they're over a quarter of
+/// their height (A163; [codeRowsOf]): one row as tall as they stand
+/// together as [folding] goes, too thin to read by the time it comes into
+/// the view, drawn as their ground, the band's tint with none of their
+/// words ([ReviewFoldingGround]).
+final class CodeFolding extends CodeRow {
+  const CodeFolding(
+    super.file,
+    this.change,
+    this.lines, {
+    required this.folding,
+  }) : assert(lines.length > 0);
+
+  final ReviewChange change;
+
+  /// Its lines, in their order.
+  final List<ReviewLine> lines;
+  final Animation<double> folding;
+
+  /// How far they have folded.
+  double get folded => folding.value;
+
+  /// How tall it stands, a line each; as many rows as each wraps into, as
+  /// its pane's layout has it ([CodeLayout.heightAt]).
+  @override
+  double get height => codeLineHeight * lines.length * (1 - folded);
+
+  @override
+  Iterable<Animation<double>> get motions => [folding];
+
+  /// Its first line as a row of its own, whose look it takes ([lookOf]).
+  CodeLine get first => CodeLine(file, change, lines.first, first: false);
+
+  @override
+  Object get id => ('folding', file.path, change.id, lines.first.oldLine);
+}
+
+/// How many views of a change's removed lines, above those the code's view
+/// shows as they begin to fold away or open back and below them, fold as
+/// rows of their own ([codeRowsOf]): those past them come into the view
+/// only once they stand under a quarter of their height.
+const codeViewsBeyond = 3;
 
 /// A folded file in one divider ([ReviewFile.folded]; S160, S202),
 /// generated code's or a change too long to show whole: how many lines
@@ -746,6 +791,21 @@ const _endsRoomed = AlwaysStoppedAnimation<double>(1);
 /// its mark has gone, by its id ([markedOf]), the room show diff and hide
 /// diff take moves with it too ([CodeLine.endsRoom]).
 ///
+/// A run of lines that moves together stands as rows of its own only
+/// where the code's view, [inView] lines tall, can show them (A163): each
+/// row of it in the list's view is built, and as the run stands thin, all
+/// of them are. A fold's or a folded file's lines growing open from their
+/// divider stand as their first [inView] lines, those past them, below the
+/// view's foot by the time the first fill it, standing once the run comes
+/// to rest, as its rows at rest do. A change's removed lines folding away
+/// or opening back stand as rows of their own from [aboveView] of them, by
+/// its id, those that stood above the view as they began, and as many as
+/// [codeViewsBeyond] views of them more above and below; those past them
+/// stand as a few rows each side ([CodeFolding]), each of twice the lines
+/// of the one nearer, as tall as they stand, so that the code around them
+/// moves as it would. With no [inView], all of them move as rows of their
+/// own.
+///
 /// A fold whose lines [reading] names, by its key, says it reads them; one
 /// [failed] holds, why their reading failed. Each of [threads] stands
 /// inline under its lines ([withThreads]), a definition's [peek] right
@@ -764,23 +824,26 @@ List<CodeRow> codeRowsOf(
   Set<String> reading = const {},
   Map<String, ViewFailed> failed = const {},
   Map<String, int> same = const {},
+  int? inView,
+  Map<String, int> aboveView = const {},
 }) {
   final rows = <CodeRow>[];
   // [lines] of [file] growing open from their divider as [growth] goes,
-  // each a row.
+  // each a row, as many of them as the view shows.
   void opening(
     ReviewFile file,
     List<ReviewLine> lines,
     Animation<double> growth,
   ) {
-    for (final (at, line) in lines.indexed) {
+    final count = math.min(lines.length, inView ?? lines.length);
+    for (var at = 0; at < count; at++) {
       rows.add(
         CodeLine(
           file,
           null,
-          line,
+          lines[at],
           first: false,
-          opens: (growth: growth, at: at, count: lines.length),
+          opens: (growth: growth, at: at, count: count),
         ),
       );
     }
@@ -862,6 +925,39 @@ List<CodeRow> codeRowsOf(
     var run = 0;
     int? lastOld;
     int? lastNew;
+    // Which of its removed lines fold as rows of their own, counted from
+    // its first: those the view can show while they stand over a quarter
+    // of their height.
+    final rowsOwn = switch ((folding, inView)) {
+      (_?, final inView?) => (
+        from: (aboveView[change.id] ?? 0) - codeViewsBeyond * inView,
+        to: (aboveView[change.id] ?? 0) + (1 + codeViewsBeyond) * inView,
+      ),
+      _ => null,
+    };
+    var removed = 0;
+    // Its removed lines past them, as rows of a few of them each, each
+    // row twice the lines of the one nearer them: the list keeps what it
+    // shows in place by the first row it lays out above the view, which
+    // must move as the lines it stands for would (motion.md, *The review*:
+    // its removed lines fold away in place). One row for all of them,
+    // whose top stands still, left the view past the code's foot as they
+    // folded under it.
+    final together = <ReviewLine>[];
+    int? piece;
+    void standTogether() {
+      if (together.isEmpty) return;
+      rows.add(CodeFolding(file, change, [...together], folding: folding!));
+      together.clear();
+    }
+
+    int pieceOf(int removed, ({int from, int to}) own, int inView) {
+      final above = removed < own.from;
+      final away = above ? own.from - 1 - removed : removed - own.to;
+      final piece = (away ~/ inView + 1).bitLength;
+      return above ? -piece : piece;
+    }
+
     for (final (at, line) in lines.indexed) {
       // A folded file's one change holds all its hunks (S160): where their
       // lines' numbers jump, the lines between them fold.
@@ -879,6 +975,7 @@ List<CodeRow> codeRowsOf(
               ReviewChange(id: change.id, lines: lines.sublist(at)),
             )
             case final fold?) {
+          standTogether();
           foldOf(fold);
         }
         run = at;
@@ -886,6 +983,7 @@ List<CodeRow> codeRowsOf(
       lastOld = line.oldLine ?? lastOld;
       lastNew = line.newLine ?? lastNew;
       if (line.kind != ReviewLineKind.removed) {
+        standTogether();
         rows.add(
           CodeLine(
             file,
@@ -907,6 +1005,24 @@ List<CodeRow> codeRowsOf(
         divided = true;
         continue;
       }
+      // Its divider, its box's line and those that say show diff or hide
+      // diff stand on their own wherever they are.
+      final own =
+          rowsOwn == null ||
+          (!adds && !divided) ||
+          at == box ||
+          at == saysShow ||
+          at == saysHide ||
+          (removed >= rowsOwn.from && removed < rowsOwn.to);
+      if (!own) {
+        final of = pieceOf(removed++, rowsOwn, inView!);
+        if (of != piece) standTogether();
+        piece = of;
+        together.add(line);
+        continue;
+      }
+      removed++;
+      standTogether();
       rows.add(
         CodeLine(
           file,
@@ -923,6 +1039,7 @@ List<CodeRow> codeRowsOf(
       );
       divided = true;
     }
+    standTogether();
   }
 
   for (final ReviewSection(:file, :changes, :round) in sections) {
@@ -2795,6 +2912,23 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
   Widget _drawnRow(CodeRow row, CodeLines? taken, Palette palette) =>
       switch (row) {
         CodeThread() => const SizedBox.shrink(),
+        // A change's removed lines too thin to read as they fold, past
+        // those the view can show, drawn as their ground (A163).
+        final CodeFolding folding => CodeRealSize(
+          child: ReviewFoldingGround(
+            row: folding,
+            stands: (widget.layout.restOf(folding) / widget.layout.metrics.line)
+                .round(),
+            light: lookOf(
+              folding.first,
+              marked: widget.marked.contains(folding.change.id),
+              lightOf: widget.lightOf,
+              diffOf: widget.diffOf,
+            ).light,
+            faded: fadedIn(widget.bright, folding.first),
+            front: widget.front == folding.change.id,
+          ),
+        ),
         // Growing from under its line, cut at its foot, as tall as it
         // stands as it settles shorter into what it read, and as tall as
         // what it read as it settles taller; a click outside it closes it,
@@ -3462,6 +3596,58 @@ class ReviewLineRow extends StatelessWidget {
   }
 }
 
+/// A change's removed lines too thin to read as they fold away or open
+/// back, past those the code's view can show ([CodeFolding]; A163), drawn
+/// down all of them as their first line's ground: the band's tint, fading
+/// with their [light] as a changed line's does, the change in front of you
+/// edged as its lines are, with none of their words, numbers or signs.
+/// Lines too thin to read are each drawn whole from where they stand, over
+/// each other, so their grounds lie as deep at each point as cover it: its
+/// ground lies so too ([LinePaint.stands]).
+class ReviewFoldingGround extends StatelessWidget {
+  const ReviewFoldingGround({
+    super.key,
+    required this.row,
+    required this.stands,
+    required this.light,
+    required this.faded,
+    this.front = false,
+    this.gutter = CodeGutter.desktop,
+  });
+
+  final CodeFolding row;
+
+  /// How many rows its lines stand in at rest, as they wrap.
+  final int stands;
+  final Animation<double> light;
+  final bool faded;
+  final bool front;
+  final CodeGutter gutter;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final line = row.lines.first;
+    return LinePaint(
+      stands: stands,
+      gutter: gutter,
+      ground: lineGroundOf(line, palette, taken: false),
+      fadesGround: true,
+      band: bandOf(line, palette, taken: false),
+      number: const TextSpan(),
+      sign: const TextSpan(),
+      style: DefaultTextStyle.of(context).style,
+      textScaler: MediaQuery.textScalerOf(context),
+      edge: null,
+      front: front ? palette.accent : null,
+      light: light,
+      faded: faded,
+      texts: 0,
+      children: const [],
+    );
+  }
+}
+
 /// [span] with [ends] after it, each where its text ends, in the middle of
 /// its line (round 4's `.tx .sd`); [span] itself for none.
 InlineSpan withEnds(InlineSpan span, List<Widget> ends) => ends.isEmpty
@@ -3617,6 +3803,7 @@ class LinePaint extends MultiChildRenderObjectWidget {
     this.gutter = CodeGutter.desktop,
     this.bar,
     this.cursorEdge,
+    this.stands = 0,
   });
 
   final Color? ground;
@@ -3659,6 +3846,11 @@ class LinePaint extends MultiChildRenderObjectWidget {
   /// round 4's `.cl.cur`); none for none.
   final Color? cursorEdge;
 
+  /// How many rows of lines too thin to read it stands for, its height
+  /// apart in all, each drawn whole from where it stands, over each other,
+  /// as such lines are ([ReviewFoldingGround]); none for a line's own.
+  final int stands;
+
   @override
   RenderCodeLine createRenderObject(BuildContext context) => RenderCodeLine(
     ground: ground,
@@ -3679,11 +3871,13 @@ class LinePaint extends MultiChildRenderObjectWidget {
     gutter: gutter,
     bar: bar,
     cursorEdge: cursorEdge,
+    stands: stands,
   );
 
   @override
   void updateRenderObject(BuildContext context, RenderCodeLine renderObject) =>
       renderObject
+        ..stands = stands
         ..texts = texts
         ..hang = hang
         ..lead = lead
@@ -3789,6 +3983,7 @@ class RenderCodeLine extends RenderBox
     this._gutter = CodeGutter.desktop,
     this._bar,
     this._cursorEdge,
+    this._stands = 0,
   }) : _style = style,
        _number = TextPainter(
          text: TextSpan(style: style, children: [number]),
@@ -3886,6 +4081,7 @@ class RenderCodeLine extends RenderBox
     if (ground != null && _fadesGround) {
       ground = ground.withValues(alpha: ground.a * reviewedGroundOf(light));
     }
+
     final band = _band;
     if (band == null || accepted <= 0) return ground;
     return Color.lerp(ground ?? band.withValues(alpha: 0), band, accepted);
@@ -3998,6 +4194,13 @@ class RenderCodeLine extends RenderBox
     markNeedsPaint();
   }
 
+  int _stands;
+  set stands(int value) {
+    if (value == _stands) return;
+    _stands = value;
+    markNeedsPaint();
+  }
+
   /// Where a desktop line's text starts across it, and the room after it.
   static const textStart = _boxColumn + _numberColumn + _signColumn;
   static const textEnd = 12.0;
@@ -4098,7 +4301,11 @@ class RenderCodeLine extends RenderBox
     final light = _light.value;
     final accepted = _accepted.value;
     if (_groundAt(light, accepted) case final ground?) {
-      context.canvas.drawRect(offset & size, Paint()..color = ground);
+      if (_stands > 0) {
+        _paintStood(context.canvas, offset, ground);
+      } else {
+        context.canvas.drawRect(offset & size, Paint()..color = ground);
+      }
     }
     // The cursor's line, edged over and under (`.cl.cur`).
     if (_cursorEdge case final edge?) {
@@ -4159,6 +4366,50 @@ class RenderCodeLine extends RenderBox
     }
     if (_box case final box?) {
       context.paintChild(box, offset + (box.parentData! as _LineSlot).offset);
+    }
+  }
+
+  /// [ground] as the [_stands] rows it stands for lay it, its height
+  /// apart in all, each a row tall from where it stands, over each other:
+  /// at each point, as many deep as cover it, through a pixel, so coming in
+  /// over a row's height from its top, and going out over a row's height
+  /// past its foot, where the last of them still lie.
+  void _paintStood(Canvas canvas, Offset offset, Color ground) {
+    final row = _gutter.row;
+    final tall = size.height;
+    final apart = tall / _stands;
+    if (apart <= 0) return;
+    final most = _stands.toDouble();
+    double deep(double y) =>
+        (y / apart + .5).clamp(0.0, most) -
+        ((y - row) / apart + .5).clamp(0.0, most);
+    final paint = Paint();
+    void lay(double from, double to, double deep) {
+      if (to <= from || deep <= 0) return;
+      paint.color = ground.withValues(
+        alpha: 1 - math.pow(1 - ground.a, deep).toDouble(),
+      );
+      canvas.drawRect(
+        Rect.fromLTRB(
+          offset.dx,
+          offset.dy + from,
+          offset.dx + size.width,
+          offset.dy + to,
+        ),
+        paint,
+      );
+    }
+
+    // In over its first row's height, as deep through the rest, and out
+    // over a row's height past its foot, a pixel at a time where it moves.
+    final steady = math.min(row, tall);
+    final out = math.max(row, tall);
+    for (var y = 0.0; y < steady; y++) {
+      lay(y, math.min(y + 1, steady), deep(y + .5));
+    }
+    lay(steady, out, deep((steady + out) / 2));
+    for (var y = out; y < tall + row; y++) {
+      lay(y, math.min(y + 1, tall + row), deep(y + .5));
     }
   }
 
@@ -5674,6 +5925,21 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
     return switch (row) {
       // The phone's threads stand in its sheet (A103).
       CodePeek() || CodeThread() => const SizedBox.shrink(),
+      // A change's removed lines too thin to read as they fold, past those
+      // the view can show, drawn as their ground, as the desktop's (A163).
+      final CodeFolding folding => ReviewFoldingGround(
+        row: folding,
+        stands: (widget.layout.restOf(folding) / widget.layout.metrics.line)
+            .round(),
+        light: lookOf(
+          folding.first,
+          marked: widget.marked.contains(folding.change.id),
+          lightOf: widget.lightOf,
+          diffOf: widget.diffOf,
+        ).light,
+        faded: fadedIn(widget.bright, folding.first),
+        gutter: CodeGutter.phone,
+      ),
       final CodeHead head => ReviewHeadRow(
         head,
         symbol: language.symbolOf(head.file, head.first),

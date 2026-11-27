@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -6,10 +8,12 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show PageBar;
+import 'package:ruddr_flutter/src/shell/code_layout.dart' show CodeRowBox;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/shell/review_list.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart' show ChoiceMark;
+import 'package:ruddr_flutter/src/theme/motion.dart' show Motion;
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
@@ -17,6 +21,7 @@ import 'package:ruddr_flutter/src/widgets/middle_cut.dart';
 
 import 'app.dart' show showChat;
 import 'captures.dart';
+import 'motion.dart' show motionLimit;
 import 'pages.dart';
 import 'review_fixtures.dart';
 
@@ -82,6 +87,115 @@ Finder get reviewCode => inReview(find.byType(ReviewCode));
 Finder get threadsKey => inReviewList(find.textContaining(RegExp('^Threads')));
 Finder inReviewCode(Finder finder) =>
     find.descendant(of: reviewCode, matching: finder);
+
+/// The review's code's view, where its rows show.
+Finder get _codeView => inReviewCode(
+  find.byWidgetPredicate(
+    (widget) =>
+        widget is Scrollable && widget.axisDirection == AxisDirection.down,
+  ),
+).first;
+
+/// The scroll of the review's code, down its lines.
+ScrollPosition codeScrollOf(WidgetTester tester) =>
+    tester.state<ScrollableState>(_codeView).position;
+
+/// How many of its rows the review's code has built, whether they show or
+/// not, and how many of its lines its view and the list's cache past it at
+/// either end hold.
+({int built, int holds}) codeRowsBuilt(WidgetTester tester) => (
+  built: find
+      .descendant(
+        of: reviewCode,
+        matching: find.byType(CodeRowBox, skipOffstage: false),
+        skipOffstage: false,
+      )
+      .evaluate()
+      .length,
+  holds:
+      ((codeScrollOf(tester).viewportDimension +
+                  2 * RenderAbstractViewport.defaultCacheExtent) /
+              codeLineHeight)
+          .ceil(),
+);
+
+/// How much of the review's code's view its rows stand in drawing nothing
+/// there: neither a line's words, a ground that shows, a fold, a reviewed
+/// change's row nor a file's head, as a row standing for lines it draws
+/// no ground of would. A line's ground is read as it's painted now, its
+/// colour's opacity ([RenderCodeLine.groundShown]).
+double codeBlankIn(WidgetTester tester) {
+  final view = tester.getRect(_codeView);
+  var blank = 0.0;
+  for (final row
+      in find
+          .descendant(
+            of: reviewCode,
+            matching: find.byType(CodeRowBox, skipOffstage: false),
+            skipOffstage: false,
+          )
+          .evaluate()) {
+    final box = row.renderObject! as RenderBox;
+    final shown = (box.localToGlobal(Offset.zero) & box.size).intersect(view);
+    if (shown.height <= 0 || shown.width <= 0) continue;
+    Finder inRow(Finder finder) => find.descendant(
+      of: find.byElementPredicate((element) => element == row),
+      matching: finder,
+      skipOffstage: false,
+    );
+    final drawsRow = inRow(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is ReviewRemovedRow ||
+            widget is ReviewFoldRow ||
+            widget is ReviewHeadRow,
+        skipOffstage: false,
+      ),
+    ).evaluate().isNotEmpty;
+    final drawsLine = inRow(find.byType(LinePaint, skipOffstage: false))
+        .evaluate()
+        .any(
+          (paint) =>
+              (paint.widget as LinePaint).texts > 0 ||
+              ((paint.renderObject! as RenderCodeLine).groundShown?.a ?? 0) > 0,
+        );
+    if (!drawsRow && !drawsLine) blank += shown.height;
+  }
+  return blank;
+}
+
+/// What the review's code shows at its worst in the frames of what moves it
+/// now: the most rows it built in any of them ([codeRowsBuilt]), and the
+/// most of its view its rows stood in drawing nothing ([codeBlankIn]); this
+/// frame's, then each as a frame of the screen's passes, until motion.md's
+/// limit has.
+Future<({int built, double blank})> codeAsItMoves(WidgetTester tester) async {
+  final step = Motion.full.short ~/ 10;
+  await tester.pump();
+  var built = codeRowsBuilt(tester).built;
+  var blank = codeBlankIn(tester);
+  for (var passed = Duration.zero; passed <= motionLimit; passed += step) {
+    await tester.pump(step);
+    built = math.max(built, codeRowsBuilt(tester).built);
+    blank = math.max(blank, codeBlankIn(tester));
+  }
+  return (built: built, blank: blank);
+}
+
+/// Takes the review's code to its foot, its list learning its height as it
+/// builds what it comes to, and waits out what that moves.
+Future<void> takeCodeToFoot(WidgetTester tester) async {
+  final scroll = codeScrollOf(tester);
+  for (
+    var jumps = 0;
+    jumps < 10 && scroll.pixels < scroll.maxScrollExtent;
+    jumps++
+  ) {
+    scroll.jumpTo(scroll.maxScrollExtent);
+    await tester.pump();
+  }
+  await letPageSettle(tester);
+}
 
 /// Every text of the review's list, in its order: its keys, then each
 /// group's heading and count, each row's name and count; not a file's
