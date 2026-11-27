@@ -38,7 +38,7 @@ Future<(AgentView, String)> idleChat(PauseWorld world, String session) async {
     claudeTurnEnd('end', at),
   ]);
   await world.labelSession(agent.id, sessionId: session, path: path);
-  await until(() => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == at);
+  await rowRead(world.list, agent.chatId, (row) => row.lastTurnEndedAt == at);
   await world.status(agent.id, 'idle');
   return (agent, path);
 }
@@ -97,7 +97,7 @@ Future<void> turnEnded(
     claudeReply('reply', 'Done.', at, tokens: 40000),
     claudeTurnEnd('end', at),
   ]);
-  await until(() => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == at);
+  await rowRead(world.list, agent.chatId, (row) => row.lastTurnEndedAt == at);
 }
 
 /// A coordinator in [world] reporting `[prefix]-c` and its Claude member
@@ -180,7 +180,7 @@ Future<Chat> idleMember(
     claudeReply('reviewed', 'Reviewed.', ended, tokens: 40000),
     claudeTurnEnd('reviewed-end', ended),
   ]);
-  await until(() => world.list.rowOf(chatId)?.lastTurnEndedAt == ended);
+  await rowRead(world.list, chatId, (row) => row.lastTurnEndedAt == ended);
   // Its task went in: its transcript holds it.
   await until(() => world.agents.heldOf(chatId).isEmpty);
   return world.chatOf(chatId);

@@ -287,6 +287,174 @@ void main() {
     },
   );
 
+  test(
+    'Given a test file changed since projects whose wait reads hc\'s mirror for an ended terminal, '
+    'when the changes are checked, '
+    'then the check reports the ended terminal read where it fades, exiting 1.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when its agent ends, '
+      'then its row shows it ended.', () async {
+    await until(() => world.agents.gateway.terminals[id]?.live == false);
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (
+          1,
+          'test/a_test.dart:5: an ended terminal read where it fades — hc\'s '
+              'mirror and the fleet drop a terminal once the server removes '
+              'it: wait on its chat\'s record with terminalEnded '
+              '(test/hc/support/waits.dart)\n',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects whose wait reads the fleet\'s view as not live, or gone, '
+    'when the changes are checked, '
+    'then the check reports the ended terminal read where it fades, exiting 1.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when its agent ends, '
+      'then its row shows it ended.', () async {
+    await until(() => !(world.agents.agents[id]?.live ?? true));
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (
+          1,
+          'test/a_test.dart:5: an ended terminal read where it fades — hc\'s '
+              'mirror and the fleet drop a terminal once the server removes '
+              'it: wait on its chat\'s record with terminalEnded '
+              '(test/hc/support/waits.dart)\n',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects whose wait reads whether hc\'s mirror holds a terminal, '
+    'when the changes are checked, '
+    'then the check reports hc\'s mirror read in a wait, exiting 1.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when hc runs its agent, '
+      'then its row shows it.', () async {
+    await until(() => world.agents.gateway.terminals.containsKey(id));
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (
+          1,
+          'test/a_test.dart:5: hc\'s mirror read in a wait — wait with hcHolds '
+              'for what only hc tells, or on the chat\'s record with '
+              'terminalEnded or rowRead (test/hc/support/waits.dart)\n',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects whose wait reads that hc\'s mirror no longer holds a terminal, '
+    'when the changes are checked, '
+    'then the check reports nothing, exiting 0.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when hc removes its agent, '
+      'then its row shows none.', () async {
+    await until(() => !world.agents.gateway.terminals.containsKey(id));
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (0, 'test_style: 1 changed test file, no misses.\n'),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects whose wait reads a row\'s turn\'s end, '
+    'when the changes are checked, '
+    'then the check reports the row\'s turn\'s end in a wait, exiting 1.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when its turn ends, '
+      'then its row shows it.', () async {
+    await until(() => world.list.rowOf(chatId)?.lastTurnEndedAt == at);
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (
+          1,
+          'test/a_test.dart:5: a row\'s turn\'s end in a wait — its record '
+              'takes that end after its row: wait with rowRead '
+              '(test/hc/support/waits.dart), which waits for both\n',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects whose waits are terminalEnded, hcHolds and rowRead, '
+    'when the changes are checked, '
+    'then the check reports nothing, exiting 0.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when its turn ends, '
+      'then its row shows it.', () async {
+    await terminalEnded(world.agents, chatId, id);
+    await hcHolds(world.agents.gateway, address: id);
+    await rowRead(world.list, chatId, (row) => row.lastTurnEndedAt == at);
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (0, 'test_style: 1 changed test file, no misses.\n'),
+      );
+    },
+  );
+
   test('Given the repository with no change since projects, '
       'when the check is run with no command, '
       'then it prints its usage and nothing else, exiting 2.', () async {

@@ -289,8 +289,10 @@ final class RenameWorld {
     await File(path).parent.create(recursive: true);
     await writeLines(path, lines);
     await chats.labelSession(agent.id, sessionId: session, path: path);
-    await until(
-      () => chats.list.rowOf(agent.chatId)?.lastTurnEndedAt != null,
+    await rowRead(
+      chats.list,
+      agent.chatId,
+      (row) => row.lastTurnEndedAt != null,
     );
     await chats.status(agent.id, 'idle');
     return agent;
@@ -332,7 +334,7 @@ final class RenameWorld {
       claudeReply('reply-$session', 'Done.', at, tokens: 40000),
       claudeTurnEnd('end-$session', at),
     ]);
-    await until(() => chats.list.rowOf(chat.id!)?.lastTurnEndedAt == at);
+    await rowRead(chats.list, chat.id!, (row) => row.lastTurnEndedAt == at);
     await until(() => chats.agents.heldOf(chat.id!).isEmpty);
     return member;
   }

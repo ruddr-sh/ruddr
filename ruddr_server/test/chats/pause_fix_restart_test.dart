@@ -53,8 +53,10 @@ void main() {
                 source: 'resume',
               );
               await before.status(member.id, 'idle');
-              await until(
-                () => before.list.rowOf(member.chatId)?.lastTurnEndedAt != null,
+              await rowRead(
+                before.list,
+                member.chatId,
+                (row) => row.lastTurnEndedAt != null,
               );
             }
             final answer = before.core.onCall;

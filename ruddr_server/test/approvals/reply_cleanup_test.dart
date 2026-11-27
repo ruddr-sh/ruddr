@@ -111,9 +111,7 @@ void main() {
         'then the server keeps no reply of it.',
         () async {
           await world.agents.gateway.kill(agent.id);
-          await until(
-            () => !(world.agents.gateway.terminals[agent.id]?.live ?? true),
-          );
+          await terminalEnded(world.agents, agent.chatId, agent.id);
 
           expect(world.approvals.unconfirmedReplies, 0);
         },

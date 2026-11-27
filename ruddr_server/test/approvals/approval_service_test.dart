@@ -485,9 +485,7 @@ void main() {
           world.terminals.records['t90'] = record;
           world.core.terminals = world.terminals.records.values.toList();
           world.terminals.push('t90', 'created', record);
-          await until(
-            () => world.agents.gateway.terminals.containsKey('t90'),
-          );
+          await hcHolds(world.agents.gateway, address: 't90');
         });
 
         test(

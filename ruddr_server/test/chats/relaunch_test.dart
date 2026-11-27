@@ -399,8 +399,10 @@ void main() {
             claudePrompt('task-member', 'Fix the parser', ended),
             claudeTurnEnd('task-end-member', ended),
           ]);
-          await until(
-            () => before.list.rowOf(chat.id!)?.lastTurnEndedAt == ended,
+          await rowRead(
+            before.list,
+            chat.id!,
+            (row) => row.lastTurnEndedAt == ended,
           );
           await asLaunchedBefore(builder, before, coordinator);
           await asLaunchedBefore(builder, before, member);
@@ -501,8 +503,10 @@ void main() {
             claudePrompt('task-away', 'Fix the parser', ended),
             claudeTurnEnd('task-end-away', ended),
           ]);
-          await until(
-            () => before.list.rowOf(chat.id!)?.lastTurnEndedAt == ended,
+          await rowRead(
+            before.list,
+            chat.id!,
+            (row) => row.lastTurnEndedAt == ended,
           );
           await asLaunchedBefore(builder, before, coordinator);
           await asLaunchedBefore(builder, before, member);

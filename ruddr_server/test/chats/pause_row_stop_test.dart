@@ -35,8 +35,10 @@ void main() {
               claudeTurnEnd('end', at),
             ]);
             await world.labelSession(agent.id, sessionId: 's-rail', path: path);
-            await until(
-              () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == at,
+            await rowRead(
+              world.list,
+              agent.chatId,
+              (row) => row.lastTurnEndedAt == at,
             );
             await world.status(agent.id, 'idle');
             told = [];
@@ -163,9 +165,7 @@ void main() {
               if (method == 'terminal.run') {
                 // Its exit is in before hc's answer names it.
                 final address = (result as Map)['address'] as String;
-                await until(
-                  () => world.agents.agents[address]?.live == false,
-                );
+                await terminalEnded(world.agents, old.chatId, address);
               }
               return result;
             };

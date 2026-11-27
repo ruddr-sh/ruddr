@@ -278,10 +278,11 @@ void main() {
               claudeReply('plan', 'On it.', at(9, 1), tokens: 30000),
               claudeTurnEnd('end', at(9, 2)),
             ]);
-            await until(
-              () =>
-                  world.list.rowOf(chatId)?.hasArtifacts == false &&
-                  world.list.rowOf(chatId)?.lastTurnEndedAt == at(9, 2),
+            await rowRead(
+              world.list,
+              chatId,
+              (row) =>
+                  row.hasArtifacts == false && row.lastTurnEndedAt == at(9, 2),
               within: readBack,
             );
             changes = [];

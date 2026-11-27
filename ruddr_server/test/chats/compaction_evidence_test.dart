@@ -28,8 +28,10 @@ void main() {
       final path = '${(await scratchFolder()).path}/transcript.jsonl';
       await writeLines(path, lines);
       await world.labelSession(agent.id, path);
-      await until(
-        () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt != null,
+      await rowRead(
+        world.list,
+        agent.chatId,
+        (row) => row.lastTurnEndedAt != null,
       );
       await world.status(agent.id, 'idle');
       return (agent, path);

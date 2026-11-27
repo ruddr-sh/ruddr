@@ -91,6 +91,12 @@ void main() {
 
           setUp(() async {
             world = await ChatWorld.start(sessionBuilder);
+            // Its turn's end as its tail reads it, after the transcript's
+            // end told its row the command, and its record taking it: what
+            // its row reads of its work is its record's (L235).
+            final tailEnded = world.list.tailEvents
+                .where((told) => told.event is TailTurnFinished)
+                .first;
             (agent, path) = await withTranscript(
               world,
               AgentKind.claude,
@@ -100,6 +106,11 @@ void main() {
               world,
               agent.chatId,
               'Run a 20-second background sleep probe',
+            );
+            await untilDone(tailEnded, 'its tail to read its turn\'s end');
+            await untilDone(
+              world.agents.versionLinesWritten(agent.chatId),
+              'its record to take its turn\'s end',
             );
           });
 

@@ -190,9 +190,10 @@ final class CompactionWorld {
     };
     record['labels'] = labels;
     terminals.push(agentId, 'labels', {'labels': labels});
-    await until(
-      () =>
-          agents.gateway.terminals[agentId]?.labels['ruddr.transcript'] == path,
+    await hcHolds(
+      agents.gateway,
+      address: agentId,
+      shows: (terminal) => terminal.labels['ruddr.transcript'] == path,
     );
   }
 

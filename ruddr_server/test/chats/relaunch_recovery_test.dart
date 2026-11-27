@@ -173,8 +173,10 @@ void main() {
             terminals: before.terminals,
             relaunching: true,
           );
-          await until(
-            () => world.list.rowOf(old.chatId)?.lastTurnEndedAt != null,
+          await rowRead(
+            world.list,
+            old.chatId,
+            (row) => row.lastTurnEndedAt != null,
           );
           await world.agents.sendToChat(old.chatId, 'Review the parser');
         });
@@ -194,8 +196,10 @@ void main() {
                 claudeReply('new-reply', 'Reviewed.', at, tokens: 40000),
                 claudeTurnEnd('new-end', at),
               ]);
-              await until(
-                () => world.list.rowOf(old.chatId)?.lastTurnEndedAt == at,
+              await rowRead(
+                world.list,
+                old.chatId,
+                (row) => row.lastTurnEndedAt == at,
               );
               try {
                 await until(() => world.resumedAgentOf(old) != null);

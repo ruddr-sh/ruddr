@@ -35,8 +35,10 @@ void main() {
         ]);
         if (session != null) {
           await world.labelSession(agent.id, sessionId: session, path: path);
-          await until(
-            () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == at,
+          await rowRead(
+            world.list,
+            agent.chatId,
+            (row) => row.lastTurnEndedAt == at,
           );
         }
         await world.status(agent.id, state);
@@ -929,8 +931,10 @@ void main() {
               path: path,
               source: 'clear',
             );
-            await until(
-              () => world.list.rowOf(back.chatId)?.lastTurnEndedAt == at,
+            await rowRead(
+              world.list,
+              back.chatId,
+              (row) => row.lastTurnEndedAt == at,
             );
           });
 

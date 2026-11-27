@@ -28,8 +28,10 @@ void main() {
           claudeTurnEnd('end', at),
         ]);
         await world.labelSession(agent.id, path);
-        await until(
-          () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == at,
+        await rowRead(
+          world.list,
+          agent.chatId,
+          (row) => row.lastTurnEndedAt == at,
         );
         return (agent, path);
       }

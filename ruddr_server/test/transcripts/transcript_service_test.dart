@@ -152,10 +152,11 @@ void main() {
                 core.push(
                   event(++core.seq, 'labels', 't1', {'labels': labels}),
                 );
-                await until(
-                  () =>
-                      service.gateway.terminals['t1']?.labels['ruddr.source'] ==
-                      'compact',
+                await hcHolds(
+                  service.gateway,
+                  address: 't1',
+                  shows: (terminal) =>
+                      terminal.labels['ruddr.source'] == 'compact',
                 );
                 afterCompact = await service.transcriptsOf(chat.id!);
                 final cleared = (
@@ -169,10 +170,11 @@ void main() {
                     'labels': labelsOf(chat, [compact, cleared]),
                   }),
                 );
-                await until(
-                  () =>
-                      service.gateway.terminals['t1']?.labels['ruddr.source'] ==
-                      'clear',
+                await hcHolds(
+                  service.gateway,
+                  address: 't1',
+                  shows: (terminal) =>
+                      terminal.labels['ruddr.source'] == 'clear',
                 );
                 afterClear = await service.transcriptsOf(chat.id!);
               });
@@ -659,13 +661,11 @@ void main() {
                     ]),
                   }),
                 );
-                await until(
-                  () =>
-                      service
-                          .gateway
-                          .terminals['t8']
-                          ?.labels['ruddr.session'] ==
-                      'old',
+                await hcHolds(
+                  service.gateway,
+                  address: 't8',
+                  shows: (terminal) =>
+                      terminal.labels['ruddr.session'] == 'old',
                 );
                 await service.transcriptsOf(chat.id!);
                 final pages = <ChatPage>[newest];

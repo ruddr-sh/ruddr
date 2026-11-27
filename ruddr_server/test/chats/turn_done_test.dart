@@ -88,8 +88,10 @@ void main() {
             claudeReply('reviewed', 'Reviewed.', ended, tokens: 40000),
             claudeTurnEnd('reviewed-end', ended),
           ]);
-          await until(
-            () => world.list.rowOf(reviewer.id!)?.lastTurnEndedAt == ended,
+          await rowRead(
+            world.list,
+            reviewer.id!,
+            (row) => row.lastTurnEndedAt == ended,
           );
           await until(() => world.agents.heldOf(reviewer.id!).isEmpty);
           await world.pauses.pause(reviewer.id!);

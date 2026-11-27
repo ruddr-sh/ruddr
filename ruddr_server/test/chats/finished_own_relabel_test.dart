@@ -30,9 +30,7 @@ void main() {
             addTearDown(watching.cancel);
             await until(() => events.isNotEmpty);
             await world.agents.gateway.kill(own.id);
-            await until(
-              () => world.agents.gateway.terminals[own.id]?.live == false,
-            );
+            await terminalEnded(world.agents, own.chatId, own.id);
           });
 
           group(

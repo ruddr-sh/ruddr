@@ -240,7 +240,7 @@ Future<(String, DateTime)> answeredIn(
     sessionId: 'session-${agent.chatId}',
     path: path,
   );
-  await until(() => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == end);
+  await rowRead(world.list, agent.chatId, (row) => row.lastTurnEndedAt == end);
   return (path, end);
 }
 
@@ -266,6 +266,6 @@ Future<DateTime> answeredAfter(
     ),
     claudeTurnEnd('e2', end),
   ]);
-  await until(() => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == end);
+  await rowRead(world.list, agent.chatId, (row) => row.lastTurnEndedAt == end);
   return end;
 }

@@ -65,12 +65,12 @@ void main() {
                     AgentState.idle,
               );
               ready = agents.agents[launched.id]!;
-              await until(
-                () =>
-                    agents.gateway.terminals[launched.id]?.labels.containsKey(
-                      'ruddr.transcript',
-                    ) ??
-                    false,
+              await hcHolds(
+                agents.gateway,
+                address: launched.id,
+                shows: (terminal) => terminal.labels.containsKey(
+                  'ruddr.transcript',
+                ),
               );
               labels = agents.gateway.terminals[launched.id]!.labels;
               arguments = Player.argsIn(core.home);
@@ -190,9 +190,11 @@ void main() {
           setUpAll(() async {
             turnBefore = agents.gateway.terminals[launched.id]!.turn;
             await agents.send(launched.id, 'second line please');
-            await until(
-              () =>
-                  agents.gateway.terminals[launched.id]!.turn > turnBefore &&
+            await hcHolds(
+              agents.gateway,
+              address: launched.id,
+              shows: (terminal) =>
+                  terminal.turn > turnBefore &&
                   agents.agents[launched.id]!.status?.state == AgentState.done,
             );
             typed = Player.typedIn(core.home);
@@ -415,9 +417,11 @@ Future<String> _typedThroughItsTurn(
   String agentId,
   String home,
 ) async {
-  await until(
-    () =>
-        (agents.gateway.terminals[agentId]?.turn ?? 0) > 0 &&
+  await hcHolds(
+    agents.gateway,
+    address: agentId,
+    shows: (terminal) =>
+        terminal.turn > 0 &&
         agents.agents[agentId]?.status?.state == AgentState.done,
     what: 'the end of the turn its task started',
   );

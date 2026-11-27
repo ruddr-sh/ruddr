@@ -627,7 +627,11 @@ final class UnitWorld {
       sessionId: 'session-${teammate.chatId}',
       path: path,
     );
-    await until(() => chats.list.rowOf(teammate.chatId)?.lastTurnEndedAt == at);
+    await rowRead(
+      chats.list,
+      teammate.chatId,
+      (row) => row.lastTurnEndedAt == at,
+    );
   }
 
   /// Whether [teammate]'s agent runs on Codex, as its role says.
@@ -659,10 +663,11 @@ final class UnitWorld {
         claudeTurnEnd('end-$n', at),
       ],
     ]);
-    await until(() {
-      final row = chats.list.rowOf(teammate.chatId);
-      return row?.lastTurnEndedAt == at && row?.contextTokens == tokens;
-    });
+    await rowRead(
+      chats.list,
+      teammate.chatId,
+      (row) => row.lastTurnEndedAt == at && row.contextTokens == tokens,
+    );
     return at;
   }
 

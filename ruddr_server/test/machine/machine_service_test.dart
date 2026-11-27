@@ -587,10 +587,11 @@ void main() {
             '${world.codexSessions}/2026/10/20/'
             'rollout-2026-10-20T10-00-00-resumed.jsonl';
         world.terminals.label(agent, {'ruddr.transcript': transcript});
-        await until(
-          () =>
-              world.gateway.terminals[agent]?.labels['ruddr.transcript'] ==
-              transcript,
+        await hcHolds(
+          world.gateway,
+          address: agent,
+          shows: (terminal) =>
+              terminal.labels['ruddr.transcript'] == transcript,
         );
       });
 

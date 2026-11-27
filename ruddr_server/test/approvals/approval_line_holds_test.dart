@@ -97,8 +97,10 @@ void main() {
             setUp(() async {
               world.terminals.status(agent.id, 'working');
               world.terminals.status(agent.id, 'idle', turn: 6);
-              await until(
-                () => world.agents.gateway.terminals[agent.id]?.turn == 6,
+              await hcHolds(
+                world.agents.gateway,
+                address: agent.id,
+                shows: (terminal) => terminal.turn == 6,
               );
               // A call after any the tidy made, which hc takes in order.
               await world.agents.gateway.get(agent.id);

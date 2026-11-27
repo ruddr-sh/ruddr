@@ -27,7 +27,11 @@ void main() {
       ]);
       await world.labelSession(agent.id, path);
       await world.status(agent.id, 'idle');
-      await until(() => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == end);
+      await rowRead(
+        world.list,
+        agent.chatId,
+        (row) => row.lastTurnEndedAt == end,
+      );
       return (agent, path);
     }
 
@@ -108,8 +112,10 @@ void main() {
               claudeReply('next', 'Written again.', next, tokens: 161000),
               claudeTurnEnd('next-end', next),
             ]);
-            await until(
-              () => world.rowOf(agent.chatId).lastTurnEndedAt == next,
+            await rowRead(
+              world.list,
+              agent.chatId,
+              (row) => row.lastTurnEndedAt == next,
             );
             compactsAt = world.rowOf(agent.chatId).compactsAt;
           });
@@ -383,8 +389,10 @@ void main() {
               claudeReply('done', 'Done.', next, tokens: 162000),
               claudeTurnEnd('done-end', next),
             ]);
-            await until(
-              () => world.rowOf(agent.chatId).lastTurnEndedAt == next,
+            await rowRead(
+              world.list,
+              agent.chatId,
+              (row) => row.lastTurnEndedAt == next,
             );
             await world.status(agent.id, 'idle');
             compactsAt = world.rowOf(agent.chatId).compactsAt;

@@ -1007,9 +1007,10 @@ void main() {
             await appendLines(transcriptOf(world, agent), [
               claudeTurnEnd('s85-compacted', compacted),
             ]);
-            await until(
-              () =>
-                  world.list.rowOf(agent.chatId)?.lastTurnEndedAt == compacted,
+            await rowRead(
+              world.list,
+              agent.chatId,
+              (row) => row.lastTurnEndedAt == compacted,
             );
           });
 

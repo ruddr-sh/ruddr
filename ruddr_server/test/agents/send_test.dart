@@ -240,7 +240,7 @@ void main() {
           'exit_code': 0,
           'finished_ms': DateTime.now().millisecondsSinceEpoch,
         });
-        await until(() => agents.agents[agent.id]?.live == false);
+        await terminalEnded(agents, agent.chatId, agent.id);
         terminals.refuseSend = 'finished';
       });
 
@@ -332,7 +332,7 @@ void main() {
             'exit_code': 1,
             'finished_ms': DateTime.now().millisecondsSinceEpoch,
           });
-          await until(() => agents.agents[agent.id]?.live == false);
+          await terminalEnded(agents, agent.chatId, agent.id);
           terminals.status(agent.id, 'idle');
           await Future<void>.delayed(const Duration(milliseconds: 200));
 

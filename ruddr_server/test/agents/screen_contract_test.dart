@@ -177,7 +177,7 @@ void main() {
           agent = await world.launch();
           world.terminals.screens[agent.id] = text;
           await world.agents.gateway.kill(agent.id);
-          await until(() => world.agents.agents[agent.id]?.live == false);
+          await terminalEnded(world.agents, agent.chatId, agent.id);
         });
 
         test(

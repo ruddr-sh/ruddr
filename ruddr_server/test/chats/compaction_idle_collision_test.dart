@@ -36,8 +36,10 @@ void main() {
             ]);
             await before.labelSession(agent.id, path);
             await before.status(agent.id, 'idle');
-            await until(
-              () => before.list.rowOf(agent.chatId)?.lastTurnEndedAt == ended,
+            await rowRead(
+              before.list,
+              agent.chatId,
+              (row) => row.lastTurnEndedAt == ended,
             );
             await before.compactor.compact(agent.chatId);
             await until(() => before.typedInto(agent.id).contains('/compact'));
@@ -74,8 +76,10 @@ void main() {
                   core: before.core,
                   terminals: before.terminals,
                 );
-                await until(
-                  () => after.list.rowOf(agent.chatId)?.lastTurnEndedAt != null,
+                await rowRead(
+                  after.list,
+                  agent.chatId,
+                  (row) => row.lastTurnEndedAt != null,
                 );
                 try {
                   await until(

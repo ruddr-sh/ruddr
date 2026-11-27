@@ -134,14 +134,10 @@ void main() {
             'ruddr.model': 'claude-sonnet-5-5',
             'ruddr.effort': 'high',
           });
-          await until(
-            () =>
-                world
-                    .agents
-                    .gateway
-                    .terminals[agent.id]
-                    ?.labels['ruddr.effort'] ==
-                'high',
+          await hcHolds(
+            world.agents.gateway,
+            address: agent.id,
+            shows: (terminal) => terminal.labels['ruddr.effort'] == 'high',
           );
           addTearDown(() {
             if (!release.isCompleted) release.complete();

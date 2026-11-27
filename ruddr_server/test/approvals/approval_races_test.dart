@@ -159,14 +159,10 @@ void main() {
               const Duration(seconds: 2),
             );
             world.terminals.label(agent.id, {'ruddr.source': 'startup'});
-            await until(
-              () =>
-                  world
-                      .agents
-                      .gateway
-                      .terminals[agent.id]!
-                      .labels['ruddr.source'] ==
-                  'startup',
+            await hcHolds(
+              world.agents.gateway,
+              address: agent.id,
+              shows: (terminal) => terminal.labels['ruddr.source'] == 'startup',
             );
 
             expect(world.pendingIds(agent.id), [id]);
@@ -400,22 +396,20 @@ void main() {
               'ruddr.ask.$id': '',
               'ruddr.reply.$id': '',
             });
-            await until(
-              () => !world.agents.gateway.terminals[agent.id]!.labels
-                  .containsKey('ruddr.ask.$id'),
+            await hcHolds(
+              world.agents.gateway,
+              address: agent.id,
+              shows: (terminal) =>
+                  !terminal.labels.containsKey('ruddr.ask.$id'),
             );
             now = DateTime.fromMillisecondsSinceEpoch(workedAt).add(
               const Duration(seconds: 2),
             );
             world.terminals.label(agent.id, {'ruddr.source': 'startup'});
-            await until(
-              () =>
-                  world
-                      .agents
-                      .gateway
-                      .terminals[agent.id]!
-                      .labels['ruddr.source'] ==
-                  'startup',
+            await hcHolds(
+              world.agents.gateway,
+              address: agent.id,
+              shows: (terminal) => terminal.labels['ruddr.source'] == 'startup',
             );
             final later = await world.approvals.answer(id, allow: false);
 
@@ -441,14 +435,10 @@ void main() {
         world.block(agent.id, turn: 1);
         id = await world.ask(agent.id);
         pending = world.approvals.answer(id, allow: true);
-        await until(
-          () =>
-              world
-                  .agents
-                  .gateway
-                  .terminals[agent.id]
-                  ?.labels['ruddr.reply.$id'] ==
-              'allow',
+        await hcHolds(
+          world.agents.gateway,
+          address: agent.id,
+          shows: (terminal) => terminal.labels['ruddr.reply.$id'] == 'allow',
         );
         await world.core.down();
         await until(() => !world.agents.gateway.connected);

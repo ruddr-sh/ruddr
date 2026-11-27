@@ -473,8 +473,10 @@ void main() {
             'ruddr.s.$session':
                 '{"path":"/scratch/$session.jsonl","source":"resume","at":1}',
           });
-          await until(
-            () => world.agents.gateway.terminals[agent.id]!.labels.containsKey(
+          await hcHolds(
+            world.agents.gateway,
+            address: agent.id,
+            shows: (terminal) => terminal.labels.containsKey(
               'ruddr.s.$session',
             ),
           );
@@ -540,9 +542,7 @@ void main() {
           world.terminals.records['t90'] = record;
           world.core.terminals = world.terminals.records.values.toList();
           world.terminals.push('t90', 'created', record);
-          await until(
-            () => world.agents.gateway.terminals.containsKey('t90'),
-          );
+          await hcHolds(world.agents.gateway, address: 't90');
         });
 
         test(
@@ -1711,8 +1711,9 @@ void main() {
                   session: session,
                 ),
               );
-              await until(
-                () => world.agents.gateway.terminals.containsKey(ran),
+              await hcHolds(
+                world.agents.gateway,
+                shows: (terminal) => terminal.address == ran,
               );
               await pumpEventQueue();
               railBeforeLoad = List.of(rail);
@@ -1818,8 +1819,9 @@ void main() {
                   session: thread,
                 ),
               );
-              await until(
-                () => world.agents.gateway.terminals.containsKey(ran),
+              await hcHolds(
+                world.agents.gateway,
+                shows: (terminal) => terminal.address == ran,
               );
               await pumpEventQueue();
               railBeforeLoad = List.of(rail);

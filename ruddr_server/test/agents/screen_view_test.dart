@@ -179,7 +179,7 @@ void main() {
           'reason': 'exited',
           'signal': null,
         });
-        await until(() => world.agents.agents[agent.id]?.live == false);
+        await terminalEnded(world.agents, agent.chatId, agent.id);
       });
 
       test(
@@ -209,7 +209,7 @@ void main() {
         world.terminals.screens['t90'] = 'Another server\'s screen';
         world.core.terminals = world.terminals.records.values.toList();
         world.terminals.push('t90', 'created', record);
-        await until(() => world.agents.gateway.terminals.containsKey('t90'));
+        await hcHolds(world.agents.gateway, address: 't90');
       });
 
       test(

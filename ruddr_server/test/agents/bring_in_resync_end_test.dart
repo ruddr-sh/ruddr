@@ -84,7 +84,7 @@ void main() {
         );
         await entered.future;
         address = terminals.records.keys.single;
-        await until(() => agents.gateway.terminals.containsKey(address));
+        await hcHolds(agents.gateway, address: address);
       });
 
       group(

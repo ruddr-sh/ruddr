@@ -177,11 +177,9 @@ final class ApprovalWorld {
       now,
       _LineWrites(),
     );
-    await until(
-      () => terminals.records.keys.every(
-        next.agents.gateway.terminals.containsKey,
-      ),
-    );
+    for (final address in terminals.records.keys) {
+      await hcHolds(next.agents.gateway, address: address);
+    }
     return next;
   }
 
@@ -244,10 +242,10 @@ final class ApprovalWorld {
         'at': DateTime.now().millisecondsSinceEpoch,
       }),
     });
-    await until(
-      () =>
-          agents.gateway.terminals[agent.id]?.labels['ruddr.transcript'] ==
-          file.path,
+    await hcHolds(
+      agents.gateway,
+      address: agent.id,
+      shows: (terminal) => terminal.labels['ruddr.transcript'] == file.path,
     );
     return file;
   }

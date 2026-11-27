@@ -27,8 +27,10 @@ void main() {
       ]);
       await world.labelSession(agent.id, path);
       await world.status(agent.id, 'idle');
-      await until(
-        () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt != null,
+      await rowRead(
+        world.list,
+        agent.chatId,
+        (row) => row.lastTurnEndedAt != null,
       );
       return (agent, path);
     }

@@ -51,7 +51,11 @@ void main() {
         claudeReply('reply-$session', 'Reviewed.', ended, tokens: 40000),
         claudeTurnEnd('end-$session', ended),
       ]);
-      await until(() => world.list.rowOf(member.id!)?.lastTurnEndedAt == ended);
+      await rowRead(
+        world.list,
+        member.id!,
+        (row) => row.lastTurnEndedAt == ended,
+      );
       await until(() => world.agents.heldOf(member.id!).isEmpty);
       return member;
     }

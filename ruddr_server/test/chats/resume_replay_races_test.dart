@@ -47,8 +47,9 @@ void main() {
           };
           resuming = world.agents.resume(paused.chatId);
           await writing.future;
-          await until(
-            () => world.agents.gateway.terminals.containsKey(resumed),
+          await hcHolds(
+            world.agents.gateway,
+            shows: (terminal) => terminal.address == resumed,
           );
         });
 
@@ -68,9 +69,7 @@ void main() {
             world.terminals.records['t99'] = record;
             world.core.terminals = world.terminals.records.values.toList();
             world.terminals.push('t99', 'created', record);
-            await until(
-              () => world.agents.gateway.terminals.containsKey('t99'),
-            );
+            await hcHolds(world.agents.gateway, address: 't99');
             release.complete();
             await resuming;
             await pumpEventQueue();
@@ -132,8 +131,9 @@ void main() {
           };
           resuming = world.agents.resume(paused.chatId);
           await writing.future;
-          await until(
-            () => world.agents.gateway.terminals.containsKey(resumed),
+          await hcHolds(
+            world.agents.gateway,
+            shows: (terminal) => terminal.address == resumed,
           );
         });
 

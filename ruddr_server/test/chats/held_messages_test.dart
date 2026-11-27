@@ -545,8 +545,10 @@ Future<(AgentView, Chat)> teamOf(PauseWorld world, String session) async {
     claudeReply('reviewed', 'Reviewed.', ended, tokens: 40000),
     claudeTurnEnd('reviewed-end', ended),
   ]);
-  await until(
-    () => world.list.rowOf(reviewer.id!)?.lastTurnEndedAt == ended,
+  await rowRead(
+    world.list,
+    reviewer.id!,
+    (row) => row.lastTurnEndedAt == ended,
   );
   // Its task went in: its transcript holds it.
   await until(() => world.agents.heldOf(reviewer.id!).isEmpty);

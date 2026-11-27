@@ -507,13 +507,9 @@ void main() {
               await until(() => world.heldCall);
               final calls = world.databaseCalls;
               answering.complete();
-              await until(
-                () => world.agents.gateway.terminals.values.any(
-                  (terminal) => terminal.labels['ruddr.chat'] == '$chatId',
-                ),
-              );
-              final terminal = world.agents.gateway.terminals.values.firstWhere(
-                (terminal) => terminal.labels['ruddr.chat'] == '$chatId',
+              final terminal = await hcHolds(
+                world.agents.gateway,
+                shows: (terminal) => terminal.labels['ruddr.chat'] == '$chatId',
               );
               // Its run answer precedes this round trip. Let its continuations
               // reach the held end, without depending on a wall-clock delay.
@@ -851,14 +847,16 @@ void main() {
             'ruddr.s.$session':
                 '{"path":"/scratch/$session.jsonl","source":"resume","at":1}',
           });
-          await world.agents.gateway.kill(other.id);
-          await until(
-            () =>
-                world.agents.gateway.terminals[other.id]?.live == false &&
-                world.agents.gateway.terminals[other.id]!.labels.containsKey(
-                  'ruddr.s.$session',
-                ),
+          // The label while hc holds the terminal, then its end on its
+          // record, which lasts once the terminal goes (L235).
+          await hcHolds(
+            world.agents.gateway,
+            address: other.id,
+            shows: (terminal) =>
+                terminal.labels.containsKey('ruddr.s.$session'),
           );
+          await world.agents.gateway.kill(other.id);
+          await terminalEnded(world.agents, other.chatId, other.id);
         });
 
         test(

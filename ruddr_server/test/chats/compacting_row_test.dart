@@ -39,8 +39,10 @@ void main() {
         ]);
         await world.labelSession(agent.id, path);
         await world.status(agent.id, 'idle');
-        await until(
-          () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == end,
+        await rowRead(
+          world.list,
+          agent.chatId,
+          (row) => row.lastTurnEndedAt == end,
         );
         return (agent, path);
       }
@@ -406,8 +408,10 @@ void main() {
           claudeTurnEnd('end', at),
         ]);
         await world.labelSession(agent.id, sessionId: session, path: path);
-        await until(
-          () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == at,
+        await rowRead(
+          world.list,
+          agent.chatId,
+          (row) => row.lastTurnEndedAt == at,
         );
         await world.status(agent.id, 'idle');
         return (agent, path);

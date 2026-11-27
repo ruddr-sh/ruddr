@@ -269,8 +269,10 @@ final class CallWorld {
       '${lines.join('\n')}\n',
       mode: FileMode.append,
     );
-    await until(
-      () => chats.list.rowOf(agent.chatId)?.lastTurnEndedAt == end.toUtc(),
+    await rowRead(
+      chats.list,
+      agent.chatId,
+      (row) => row.lastTurnEndedAt == end.toUtc(),
     );
   }
 }

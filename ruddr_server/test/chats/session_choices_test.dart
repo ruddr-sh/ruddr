@@ -43,8 +43,10 @@ void main() {
         await writeLines(path, lines);
         await world.labelSession(agent.id, sessionId: session, path: path);
         if (request.kind == AgentKind.claude) {
-          await until(
-            () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == ended,
+          await rowRead(
+            world.list,
+            agent.chatId,
+            (row) => row.lastTurnEndedAt == ended,
           );
         }
         await world.status(agent.id, 'idle');
@@ -108,14 +110,10 @@ void main() {
               'ruddr.model': 'claude-haiku-4-5',
               'ruddr.effort': 'high',
             });
-            await until(
-              () =>
-                  world
-                      .agents
-                      .gateway
-                      .terminals[agent.id]
-                      ?.labels['ruddr.effort'] ==
-                  'high',
+            await hcHolds(
+              world.agents.gateway,
+              address: agent.id,
+              shows: (terminal) => terminal.labels['ruddr.effort'] == 'high',
             );
             await world.pauses.pause(agent.chatId);
           });

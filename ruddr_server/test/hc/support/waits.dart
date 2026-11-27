@@ -1,6 +1,10 @@
 import 'dart:async';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
+import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/chats/chat_list.dart';
+import 'package:ruddr_server/src/generated/protocol.dart' show ChatListRow;
 
 /// How long a test waits for what it expects before it fails. A wait
 /// detects a hang and measures no speed: a passing test takes no longer for
@@ -51,3 +55,76 @@ Future<T> untilDone<T>(
   within,
   onTimeout: () => throw TimeoutException('waited for $what', within),
 );
+
+/// Waits until chat [chatId]'s record, in [agents], holds its terminal
+/// [address] ended: the server heard hc tell it ended, or lost. Its record
+/// keeps it, where hc's mirror and the fleet drop the terminal once the
+/// server removes it, which it may do at once (L234, L235).
+Future<void> terminalEnded(
+  AgentService agents,
+  int chatId,
+  String address,
+) => until(
+  () =>
+      agents
+          .recordOf(chatId)
+          ?.terminals
+          .any(
+            (terminal) =>
+                terminal.address == address &&
+                terminal.phase != m.TerminalPhase.live,
+          ) ??
+      false,
+  what: 'chat $chatId\'s record to hold $address ended',
+);
+
+/// Waits until hc's mirror on [gateway] holds a terminal as [shows] wants,
+/// terminal [address] when given, and returns it: what only hc tells, as a
+/// terminal's labels and its turn, or a terminal before any record took
+/// it. The mirror drops a terminal once the server removes it, so a
+/// terminal's end is waited on its chat's record instead ([terminalEnded])
+/// (L235).
+Future<HcTerminal> hcHolds(
+  HcGateway gateway, {
+  String? address,
+  bool Function(HcTerminal terminal)? shows,
+  String? what,
+}) async {
+  HcTerminal? held() => [
+    if (address == null)
+      ...gateway.terminals.values
+    else
+      ?gateway.terminals[address],
+  ].where((terminal) => shows?.call(terminal) ?? true).firstOrNull;
+  HcTerminal? found;
+  await until(
+    () => (found = held()) != null,
+    what: what ?? 'hc\'s mirror to hold ${address ?? 'the terminal'}',
+  );
+  return found!;
+}
+
+/// Waits until [list]'s row of chat [chatId] reads as [reads] wants, then
+/// until its record has taken what was told it by then: a row reads a
+/// turn's end as its transcript tells it, and its record takes that end
+/// after, so what the record decides next reads it too (L235).
+Future<void> rowRead(
+  ChatList list,
+  int chatId,
+  bool Function(ChatListRow row) reads, {
+  Duration within = hangAfter,
+  String? what,
+}) async {
+  await until(
+    () {
+      final row = list.rowOf(chatId);
+      return row != null && reads(row);
+    },
+    within: within,
+    what: what ?? 'chat $chatId\'s row',
+  );
+  await untilDone(
+    list.agents.versionLinesWritten(chatId),
+    'chat $chatId\'s record to take what its row read',
+  );
+}

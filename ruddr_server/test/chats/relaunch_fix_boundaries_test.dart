@@ -151,9 +151,7 @@ void main() {
             },
           );
           await writing.future;
-          await until(
-            () => world.agents.gateway.terminals.containsKey(replacement),
-          );
+          await hcHolds(world.agents.gateway, address: replacement);
         });
 
         group('when the device watches while the revival is written,', () {

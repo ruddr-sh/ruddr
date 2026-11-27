@@ -331,9 +331,10 @@ final class PauseWorld {
     String source = 'startup',
   }) async {
     reportSession(agentId, sessionId: sessionId, path: path, source: source);
-    await until(
-      () =>
-          agents.gateway.terminals[agentId]?.labels['ruddr.transcript'] == path,
+    await hcHolds(
+      agents.gateway,
+      address: agentId,
+      shows: (terminal) => terminal.labels['ruddr.transcript'] == path,
     );
   }
 
@@ -455,7 +456,7 @@ final class PauseWorld {
       claudeReply('reviewed', 'Reviewed.', ended, tokens: 40000),
       claudeTurnEnd('reviewed-end', ended),
     ]);
-    await until(() => list.rowOf(member.id!)?.lastTurnEndedAt == ended);
+    await rowRead(list, member.id!, (row) => row.lastTurnEndedAt == ended);
     await until(() => agents.heldOf(member.id!).isEmpty);
     await pauses.pause(member.id!);
     return member;

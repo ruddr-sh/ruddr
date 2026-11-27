@@ -49,8 +49,11 @@ void main() {
     }
 
     /// Waits until [chatId]'s row tells a turn's end.
-    Future<void> untilTurnEnded(CompactionWorld world, int chatId) =>
-        until(() => world.list.rowOf(chatId)?.lastTurnEndedAt != null);
+    Future<void> untilTurnEnded(CompactionWorld world, int chatId) => rowRead(
+      world.list,
+      chatId,
+      (row) => row.lastTurnEndedAt != null,
+    );
 
     /// The server's records of `/compact`s sent to chat [chatId].
     Future<List<CompactionCause>> recordsOf(int chatId) async => [
@@ -213,8 +216,10 @@ void main() {
             claudeReply('r2', 'Gone on.', end, tokens: 41000),
             claudeTurnEnd('e2', end),
           ]);
-          await until(
-            () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == end,
+          await rowRead(
+            world.list,
+            agent.chatId,
+            (row) => row.lastTurnEndedAt == end,
           );
         });
 

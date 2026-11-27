@@ -141,8 +141,10 @@ void main() {
             await written.future;
             world.terminals.status(agent.id, 'working', turn: 6);
             world.block(agent.id, turn: 7, what: 'a different command');
-            await until(
-              () => world.agents.gateway.terminals[agent.id]?.turn == 7,
+            await hcHolds(
+              world.agents.gateway,
+              address: agent.id,
+              shows: (terminal) => terminal.turn == 7,
             );
             answered.complete();
             answer = await allowing;

@@ -255,9 +255,7 @@ void main() {
           );
           await world.writeEntered.future;
           terminal = world.terminals.records.keys.single;
-          await until(
-            () => world.agents.gateway.terminals.containsKey(terminal),
-          );
+          await hcHolds(world.agents.gateway, address: terminal);
         });
 
         group(

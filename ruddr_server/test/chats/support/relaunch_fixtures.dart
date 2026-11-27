@@ -101,11 +101,13 @@ Future<AgentView> codexIn(
 
 /// Waits until [agent]'s chat's row has read its transcript's turn that
 /// ended at [at], or a later one.
-Future<void> _turnRead(PauseWorld world, AgentView agent, DateTime at) => until(
-  () =>
-      !(world.list.rowOf(agent.chatId)?.lastTurnEndedAt?.isBefore(at) ?? true),
-  what: 'chat ${agent.chatId}\'s row to read its turn\'s end',
-);
+Future<void> _turnRead(PauseWorld world, AgentView agent, DateTime at) =>
+    rowRead(
+      world.list,
+      agent.chatId,
+      (row) => !(row.lastTurnEndedAt?.isBefore(at) ?? true),
+      what: 'chat ${agent.chatId}\'s row to read its turn\'s end',
+    );
 
 /// The transcript [agent]'s terminal is labelled with.
 String transcriptOf(PauseWorld world, AgentView agent) =>
@@ -184,7 +186,7 @@ Future<AgentView> memberIn(
     claudeReply('reply-$session', 'Done.', at, tokens: 40000),
     claudeTurnEnd('end-$session', at),
   ]);
-  await until(() => world.list.rowOf(chat.id!)?.lastTurnEndedAt == at);
+  await rowRead(world.list, chat.id!, (row) => row.lastTurnEndedAt == at);
   await until(() => world.agents.heldOf(chat.id!).isEmpty);
   return member;
 }

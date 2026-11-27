@@ -262,9 +262,7 @@ void main() {
                   terminals.records['existing'] = record;
                   core.terminals = [record];
                   terminals.push('existing', 'created', record);
-                  await until(
-                    () => agents.gateway.terminals.containsKey('existing'),
-                  );
+                  await hcHolds(agents.gateway, address: 'existing');
                 }
                 return result;
               },

@@ -29,8 +29,10 @@ void main() {
       final path = '${(await scratchFolder()).path}/transcript.jsonl';
       await writeLines(path, lines);
       await world.labelSession(agent.id, path);
-      await until(
-        () => world.rowOf(agent.chatId).lastTurnEndedAt == readTo,
+      await rowRead(
+        world.list,
+        agent.chatId,
+        (row) => row.lastTurnEndedAt == readTo,
       );
       return (agent, path);
     }
@@ -45,7 +47,7 @@ void main() {
       required DateTime end,
     }) async {
       await appendLines(path, lines);
-      await until(() => world.rowOf(chatId).lastTurnEndedAt == end);
+      await rowRead(world.list, chatId, (row) => row.lastTurnEndedAt == end);
       return world.rowOf(chatId);
     }
 
@@ -694,10 +696,11 @@ void main() {
               core: before.core,
               terminals: before.terminals,
             );
-            await until(
-              () =>
-                  after.list.rowOf(agent.chatId)?.lastTurnEndedAt ==
-                  DateTime.utc(2026, 11, 12, 10, 10, 6),
+            await rowRead(
+              after.list,
+              agent.chatId,
+              (row) =>
+                  row.lastTurnEndedAt == DateTime.utc(2026, 11, 12, 10, 10, 6),
             );
 
             expect(
@@ -758,10 +761,11 @@ void main() {
               core: before.core,
               terminals: before.terminals,
             );
-            await until(
-              () =>
-                  after.list.rowOf(agent.chatId)?.lastTurnEndedAt ==
-                  DateTime.utc(2026, 11, 12, 10, 10, 6),
+            await rowRead(
+              after.list,
+              agent.chatId,
+              (row) =>
+                  row.lastTurnEndedAt == DateTime.utc(2026, 11, 12, 10, 10, 6),
             );
 
             expect(
@@ -880,10 +884,10 @@ void main() {
               core: before.core,
               terminals: before.terminals,
             );
-            await until(
-              () =>
-                  after.list.rowOf(agent.chatId)?.lastTurnEndedAt ==
-                  DateTime.utc(2026, 11, 12, 10, 2),
+            await rowRead(
+              after.list,
+              agent.chatId,
+              (row) => row.lastTurnEndedAt == DateTime.utc(2026, 11, 12, 10, 2),
             );
 
             expect(
@@ -936,10 +940,11 @@ void main() {
               core: before.core,
               terminals: before.terminals,
             );
-            await until(
-              () =>
-                  after.list.rowOf(agent.chatId)?.lastTurnEndedAt ==
-                  DateTime.utc(2026, 11, 12, 10, 30),
+            await rowRead(
+              after.list,
+              agent.chatId,
+              (row) =>
+                  row.lastTurnEndedAt == DateTime.utc(2026, 11, 12, 10, 30),
             );
 
             expect(
@@ -985,8 +990,10 @@ void main() {
             core: before.core,
             terminals: before.terminals,
           );
-          await until(
-            () => after.list.rowOf(agent.chatId)?.lastTurnEndedAt == end,
+          await rowRead(
+            after.list,
+            agent.chatId,
+            (row) => row.lastTurnEndedAt == end,
           );
           return after.rowOf(agent.chatId);
         }
@@ -1130,10 +1137,10 @@ void main() {
               core: before.core,
               terminals: before.terminals,
             );
-            await until(
-              () =>
-                  after.list.rowOf(agent.chatId)?.lastTurnEndedAt ==
-                  DateTime.utc(2026, 11, 12, 10, 5),
+            await rowRead(
+              after.list,
+              agent.chatId,
+              (row) => row.lastTurnEndedAt == DateTime.utc(2026, 11, 12, 10, 5),
             );
 
             expect(after.rowOf(agent.chatId).answeredAt, isNull);

@@ -93,8 +93,10 @@ final class MachineWorld {
     for (final (index, (kind, limits)) in labelled.indexed) {
       final agent = await world.agent(kind, chatId: index + 1);
       world.limits(agent, limits);
-      await until(
-        () => gateway.terminals[agent]?.labels['ruddr.limits'] != null,
+      await hcHolds(
+        gateway,
+        address: agent,
+        shows: (terminal) => terminal.labels['ruddr.limits'] != null,
       );
     }
     for (final MapEntry(key: chatId, value: pid) in agents.entries) {
@@ -205,7 +207,7 @@ final class MachineWorld {
           LaunchRecipe.subscriptionLabel: '$subscription',
       },
     );
-    await until(() => gateway.terminals.containsKey(terminal.address));
+    await hcHolds(gateway, address: terminal.address);
     return terminal.address;
   }
 

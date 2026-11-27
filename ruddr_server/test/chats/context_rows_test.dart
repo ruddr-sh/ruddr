@@ -118,10 +118,11 @@ void main() {
                 ),
                 claudeTurnEnd('e9', DateTime.utc(2026, 11, 8, 7, 30, 2)),
               ]);
-              await until(
-                () =>
-                    world.rowOf(agent.chatId).lastTurnEndedAt ==
-                    DateTime.utc(2026, 11, 8, 7, 30, 2),
+              await rowRead(
+                world.list,
+                agent.chatId,
+                (row) =>
+                    row.lastTurnEndedAt == DateTime.utc(2026, 11, 8, 7, 30, 2),
               );
               row = world.rowOf(agent.chatId);
             });
@@ -276,8 +277,10 @@ void main() {
             ),
           );
           world = await CompactionWorld.start(sessionBuilder);
-          await until(
-            () => world.list.rowOf(ended.id!)?.lastTurnEndedAt != null,
+          await rowRead(
+            world.list,
+            ended.id!,
+            (row) => row.lastTurnEndedAt != null,
           );
         });
 

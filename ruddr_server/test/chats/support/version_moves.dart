@@ -44,8 +44,10 @@ Future<DateTime> turnEnds(
     claudeReply('$id-reply', 'Done.', at, tokens: 41000, model: replyModel),
     claudeTurnEnd('$id-end', at),
   ]);
-  await until(
-    () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == at,
+  await rowRead(
+    world.list,
+    agent.chatId,
+    (row) => row.lastTurnEndedAt == at,
     what: 'chat ${agent.chatId}\'s row to read its turn\'s end',
   );
   world.terminals.status(agent.id, state);

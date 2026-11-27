@@ -91,9 +91,7 @@ void main() {
           );
           await world.writeEntered.future;
           terminal = world.terminals.records.keys.single;
-          await until(
-            () => world.agents.gateway.terminals.containsKey(terminal),
-          );
+          await hcHolds(world.agents.gateway, address: terminal);
         });
 
         group(
@@ -163,7 +161,7 @@ void main() {
           world.terminals.records['t900'] = stranger;
           world.core.terminals = world.terminals.records.values.toList();
           world.terminals.push('t900', 'created', stranger);
-          await until(() => world.agents.gateway.terminals.containsKey('t900'));
+          await hcHolds(world.agents.gateway, address: 't900');
         });
 
         group('when another chat launches and duplicates are checked,', () {
@@ -206,14 +204,10 @@ void main() {
             LaunchRequest(kind: AgentKind.claude, cwd: folder),
           );
           world.terminals.label(first.id, {'ruddr.session': session});
-          await until(
-            () =>
-                world
-                    .agents
-                    .gateway
-                    .terminals[first.id]
-                    ?.labels['ruddr.session'] ==
-                session,
+          await hcHolds(
+            world.agents.gateway,
+            address: first.id,
+            shows: (terminal) => terminal.labels['ruddr.session'] == session,
           );
         });
 
@@ -225,14 +219,11 @@ void main() {
 
             setUpAll(() async {
               world.terminals.label(second.id, {'ruddr.session': session});
-              await until(
-                () =>
-                    world
-                        .agents
-                        .gateway
-                        .terminals[second.id]
-                        ?.labels['ruddr.session'] ==
-                    session,
+              await hcHolds(
+                world.agents.gateway,
+                address: second.id,
+                shows: (terminal) =>
+                    terminal.labels['ruddr.session'] == session,
               );
               await world.agents.gateway.get(first.id);
               stopped = world.stops(second.id);

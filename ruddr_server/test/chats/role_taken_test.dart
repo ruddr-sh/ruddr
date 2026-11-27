@@ -657,10 +657,12 @@ void main() {
                   source: 'resume',
                 );
                 await after.status(back.id, 'idle');
-                await until(
-                  () =>
+                await rowRead(
+                  after.list,
+                  old.chatId,
+                  (row) =>
                       after.list.transcriptsRead(old.chatId) &&
-                      after.list.rowOf(old.chatId)?.lastTurnEndedAt != null,
+                      row.lastTurnEndedAt != null,
                 );
                 await after.agents.sendToChat(
                   old.chatId,

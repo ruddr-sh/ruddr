@@ -44,10 +44,10 @@ void main() {
           await until(
             () => events.any((event) => event.kind == ChatEventKind.resync),
           );
-          await until(
-            () =>
-                world.list.rowOf(agent.chatId)?.lastTurnEndedAt ==
-                at.add(const Duration(seconds: 6)),
+          await rowRead(
+            world.list,
+            agent.chatId,
+            (row) => row.lastTurnEndedAt == at.add(const Duration(seconds: 6)),
           );
         });
 
@@ -80,10 +80,11 @@ void main() {
                     .skip(known)
                     .any((event) => event.kind == ChatEventKind.turnFinished),
               );
-              await until(
-                () =>
-                    world.list.rowOf(agent.chatId)?.lastTurnEndedAt ==
-                    at.add(const Duration(seconds: 6)),
+              await rowRead(
+                world.list,
+                agent.chatId,
+                (row) =>
+                    row.lastTurnEndedAt == at.add(const Duration(seconds: 6)),
               );
               streamed = [
                 for (final event in events.skip(known)) ...?event.items,

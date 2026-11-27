@@ -52,8 +52,10 @@ void main() {
         claudeReply('r1', 'Written.', at, tokens: 40000),
         claudeTurnEnd('e1', at.add(const Duration(milliseconds: 1))),
       ]);
-      await until(
-        () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt != null,
+      await rowRead(
+        world.list,
+        agent.chatId,
+        (row) => row.lastTurnEndedAt != null,
       );
       await world.status(agent.id, 'idle');
     }
@@ -239,8 +241,10 @@ void main() {
             claudeTurnEnd('e1', end),
           ]);
           await world.status(agent.id, 'idle');
-          await until(
-            () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt != null,
+          await rowRead(
+            world.list,
+            agent.chatId,
+            (row) => row.lastTurnEndedAt != null,
           );
         });
 
@@ -458,8 +462,10 @@ void main() {
             claudeTurnEnd('e1', end),
           ]);
           await world.status(agent.id, 'idle');
-          await until(
-            () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt != null,
+          await rowRead(
+            world.list,
+            agent.chatId,
+            (row) => row.lastTurnEndedAt != null,
           );
           answers = Completer<void>();
           addTearDown(() {
@@ -520,8 +526,10 @@ void main() {
             claudeTurnEnd('e1', end),
           ]);
           await world.status(agent.id, 'idle');
-          await until(
-            () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt != null,
+          await rowRead(
+            world.list,
+            agent.chatId,
+            (row) => row.lastTurnEndedAt != null,
           );
           await world.compactor.compactMember(
             agent.chatId,
@@ -621,8 +629,10 @@ void main() {
             claudeTurnEnd('e1', end),
           ]);
           await world.status(agent.id, 'idle');
-          await until(
-            () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt != null,
+          await rowRead(
+            world.list,
+            agent.chatId,
+            (row) => row.lastTurnEndedAt != null,
           );
           answer = Completer<void>();
           addTearDown(() {
@@ -818,8 +828,10 @@ void main() {
           ]);
           other = await world.launch();
           await world.status(agent.id, 'idle');
-          await until(
-            () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt != null,
+          await rowRead(
+            world.list,
+            agent.chatId,
+            (row) => row.lastTurnEndedAt != null,
           );
           losesFirstCompactAnswer(world, agent);
         });
@@ -895,8 +907,10 @@ void main() {
           ]);
           other = await world.launch();
           await world.status(agent.id, 'idle');
-          await until(
-            () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt != null,
+          await rowRead(
+            world.list,
+            agent.chatId,
+            (row) => row.lastTurnEndedAt != null,
           );
           losesFirstCompactAnswer(world, agent);
         });
@@ -960,8 +974,10 @@ void main() {
             claudeTurnEnd('e1', end),
           ]);
           await world.status(agent.id, 'idle');
-          await until(
-            () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt != null,
+          await rowRead(
+            world.list,
+            agent.chatId,
+            (row) => row.lastTurnEndedAt != null,
           );
           losesFirstCompactAnswer(world, agent);
         });
@@ -1037,8 +1053,10 @@ void main() {
             claudeTurnEnd('e1', clock),
           ]);
           await world.status(agent.id, 'idle');
-          await until(
-            () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt != null,
+          await rowRead(
+            world.list,
+            agent.chatId,
+            (row) => row.lastTurnEndedAt != null,
           );
         });
 
@@ -1180,8 +1198,10 @@ void main() {
           ]);
           other = await world.launch();
           await world.status(agent.id, 'idle');
-          await until(
-            () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt != null,
+          await rowRead(
+            world.list,
+            agent.chatId,
+            (row) => row.lastTurnEndedAt != null,
           );
         });
 

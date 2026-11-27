@@ -33,8 +33,10 @@ void main() {
       await writeLines(path, lines);
       await world.labelSession(agent.id, sessionId: session, path: path);
       await world.status(agent.id, 'idle');
-      await until(
-        () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == endedAt,
+      await rowRead(
+        world.list,
+        agent.chatId,
+        (row) => row.lastTurnEndedAt == endedAt,
         what: 'chat ${agent.chatId}\'s row to read its turn\'s end',
       );
     }
@@ -277,8 +279,10 @@ void main() {
             path: path,
           );
           await world.status(agent.id, 'idle');
-          await until(
-            () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == before,
+          await rowRead(
+            world.list,
+            agent.chatId,
+            (row) => row.lastTurnEndedAt == before,
           );
         });
 

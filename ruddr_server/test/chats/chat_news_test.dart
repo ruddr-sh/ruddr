@@ -71,8 +71,10 @@ void main() {
           sessionId: 'session-${agent.chatId}',
           path: path,
         );
-        await until(
-          () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == readTo,
+        await rowRead(
+          world.list,
+          agent.chatId,
+          (row) => row.lastTurnEndedAt == readTo,
         );
         return (agent, path);
       }

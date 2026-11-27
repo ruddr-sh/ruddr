@@ -51,10 +51,10 @@ void main() {
             };
             terminals.records[agent.id]!['labels'] = labels;
             terminals.push(agent.id, 'labels', {'labels': labels});
-            await until(
-              () =>
-                  agents.gateway.terminals[agent.id]?.labels['ruddr.chat'] ==
-                  '999999',
+            await hcHolds(
+              agents.gateway,
+              address: agent.id,
+              shows: (terminal) => terminal.labels['ruddr.chat'] == '999999',
             );
             remainedInFleet = agents.agents.containsKey(agent.id);
             try {

@@ -31,8 +31,10 @@ void main() {
       final path = '${(await scratchFolder()).path}/transcript.jsonl';
       await writeLines(path, lines);
       await world.labelSession(agent.id, path);
-      await until(
-        () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt != null,
+      await rowRead(
+        world.list,
+        agent.chatId,
+        (row) => row.lastTurnEndedAt != null,
       );
       await world.status(agent.id, state);
       return (agent, path);
@@ -857,8 +859,10 @@ void main() {
           ]);
           await world.labelSession(agent.id, path);
           await world.status(agent.id, 'idle');
-          await until(
-            () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == ended,
+          await rowRead(
+            world.list,
+            agent.chatId,
+            (row) => row.lastTurnEndedAt == ended,
           );
           await world.agents.send(agent.id, 'Start the next task.');
           await world.status(agent.id, 'working');
@@ -893,8 +897,10 @@ void main() {
               claudeTurnEnd('e2', now),
             ]);
             await world.status(agent.id, 'idle');
-            await until(
-              () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == now,
+            await rowRead(
+              world.list,
+              agent.chatId,
+              (row) => row.lastTurnEndedAt == now,
             );
             final rested = await world.agents.until(
               agent.chatId,

@@ -34,8 +34,10 @@ void main() {
         ]);
         await world.labelSession(agent.id, sessionId: session, path: path);
         await world.status(agent.id, 'idle');
-        await until(
-          () => world.list.rowOf(agent.chatId)?.lastTurnEndedAt == at,
+        await rowRead(
+          world.list,
+          agent.chatId,
+          (row) => row.lastTurnEndedAt == at,
         );
         return agent;
       }
@@ -261,8 +263,10 @@ void main() {
               claudeTurnEnd('reviewed-end', at),
             ]);
             await until(() => world.agents.heldOf(reviewer.id!).isEmpty);
-            await until(
-              () => world.list.rowOf(reviewer.id!)?.lastTurnEndedAt == at,
+            await rowRead(
+              world.list,
+              reviewer.id!,
+              (row) => row.lastTurnEndedAt == at,
             );
             await world.pauses.pause(reviewer.id!);
             world.terminals.refuseRun = 'spawn_failed';
