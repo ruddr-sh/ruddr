@@ -6,8 +6,15 @@ fields:
   kind: AgentKind
   ### Its name, as the app shows it: Claude, Codex.
   name: String
+  ### Its program's name, as a version line names it and Pause all's
+  ### "On an older version" heads its group: Claude Code, Codex (L238).
+  program: String
   ### Its own mark, an SVG on a 24-unit grid (p2 n2).
   mark: String
   ### What it can do of what an agent may lack ([AgentCan]); what it
   ### lacks isn't listed.
   can: List<AgentCan>
+  ### Whether the idle rule compacts it unless its chat says otherwise
+  ### (SPEC §22, compaction-path/p3 A): on for Claude, off for Codex
+  ### (L238).
+  compactsWhenIdle: bool

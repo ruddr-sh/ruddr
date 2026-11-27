@@ -4,8 +4,9 @@ import 'package:test/test.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 
 /// The server's descriptor of each agent (S180; other-agents.md, *The
-/// contract*): its kind, its name, its own mark and what it can do of what
-/// an agent may lack, which the app reads once as it starts (A147).
+/// contract*): its kind, its name, its program's, its own mark, what it can
+/// do of what an agent may lack and whether it compacts when idle (L238),
+/// which the app reads once as it starts (A147).
 void main() {
   withServerpod('The agents\' descriptors', (sessionBuilder, endpoints) {
     group('Given the server, when the app reads the agents\' descriptors,', () {
@@ -43,6 +44,26 @@ void main() {
       test('then Codex can only reset its usage.', () {
         expect(descriptors.last.can, [AgentCan.resets]);
       });
+
+      test(
+        'then Claude\'s names its program "Claude Code", and it compacts when idle.',
+        () {
+          expect(
+            (descriptors.first.program, descriptors.first.compactsWhenIdle),
+            ('Claude Code', true),
+          );
+        },
+      );
+
+      test(
+        'then Codex\'s names its program "Codex", and it doesn\'t compact when idle.',
+        () {
+          expect(
+            (descriptors.last.program, descriptors.last.compactsWhenIdle),
+            ('Codex', false),
+          );
+        },
+      );
 
       test(
         'then each carries a mark of its own, an SVG on a 24-unit grid.',

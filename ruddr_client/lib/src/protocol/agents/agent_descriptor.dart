@@ -23,24 +23,32 @@ abstract class AgentDescriptor
   AgentDescriptor._({
     required this.kind,
     required this.name,
+    required this.program,
     required this.mark,
     required this.can,
+    required this.compactsWhenIdle,
   });
 
   factory AgentDescriptor({
     required _i36msw6e.AgentKind kind,
     required String name,
+    required String program,
     required String mark,
     required List<_ivup3avb.AgentCan> can,
+    required bool compactsWhenIdle,
   }) = _AgentDescriptorImpl;
 
   factory AgentDescriptor.fromJson(Map<String, dynamic> jsonSerialization) {
     return AgentDescriptor(
       kind: _i36msw6e.AgentKind.fromJson((jsonSerialization['kind'] as String)),
       name: jsonSerialization['name'] as String,
+      program: jsonSerialization['program'] as String,
       mark: jsonSerialization['mark'] as String,
       can: _iiuo4gst.Protocol().deserialize<List<_ivup3avb.AgentCan>>(
         jsonSerialization['can'],
+      ),
+      compactsWhenIdle: _isc.BoolJsonExtension.fromJson(
+        jsonSerialization['compactsWhenIdle'],
       ),
     );
   }
@@ -50,6 +58,10 @@ abstract class AgentDescriptor
   /// Its name, as the app shows it: Claude, Codex.
   String name;
 
+  /// Its program's name, as a version line names it and Pause all's
+  /// "On an older version" heads its group: Claude Code, Codex (L238).
+  String program;
+
   /// Its own mark, an SVG on a 24-unit grid (p2 n2).
   String mark;
 
@@ -57,14 +69,21 @@ abstract class AgentDescriptor
   /// lacks isn't listed.
   List<_ivup3avb.AgentCan> can;
 
+  /// Whether the idle rule compacts it unless its chat says otherwise
+  /// (SPEC §22, compaction-path/p3 A): on for Claude, off for Codex
+  /// (L238).
+  bool compactsWhenIdle;
+
   /// Returns a shallow copy of this [AgentDescriptor]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
   AgentDescriptor copyWith({
     _i36msw6e.AgentKind? kind,
     String? name,
+    String? program,
     String? mark,
     List<_ivup3avb.AgentCan>? can,
+    bool? compactsWhenIdle,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -72,8 +91,10 @@ abstract class AgentDescriptor
       '__className__': 'AgentDescriptor',
       'kind': kind.toJson(),
       'name': name,
+      'program': program,
       'mark': mark,
       'can': can.toJson(valueToJson: (v) => v.toJson()),
+      'compactsWhenIdle': compactsWhenIdle,
     };
   }
 
@@ -83,8 +104,10 @@ abstract class AgentDescriptor
       '__className__': 'AgentDescriptor',
       'kind': kind.toJson(),
       'name': name,
+      'program': program,
       'mark': mark,
       'can': can.toJson(valueToJson: (v) => v.toJson()),
+      'compactsWhenIdle': compactsWhenIdle,
     };
   }
 
@@ -98,13 +121,17 @@ class _AgentDescriptorImpl extends AgentDescriptor {
   _AgentDescriptorImpl({
     required _i36msw6e.AgentKind kind,
     required String name,
+    required String program,
     required String mark,
     required List<_ivup3avb.AgentCan> can,
+    required bool compactsWhenIdle,
   }) : super._(
          kind: kind,
          name: name,
+         program: program,
          mark: mark,
          can: can,
+         compactsWhenIdle: compactsWhenIdle,
        );
 
   /// Returns a shallow copy of this [AgentDescriptor]
@@ -114,14 +141,18 @@ class _AgentDescriptorImpl extends AgentDescriptor {
   AgentDescriptor copyWith({
     _i36msw6e.AgentKind? kind,
     String? name,
+    String? program,
     String? mark,
     List<_ivup3avb.AgentCan>? can,
+    bool? compactsWhenIdle,
   }) {
     return AgentDescriptor(
       kind: kind ?? this.kind,
       name: name ?? this.name,
+      program: program ?? this.program,
       mark: mark ?? this.mark,
       can: can ?? this.can.map((e0) => e0).toList(),
+      compactsWhenIdle: compactsWhenIdle ?? this.compactsWhenIdle,
     );
   }
 }

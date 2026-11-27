@@ -63,11 +63,13 @@ abstract base class AgentProgram {
   AgentDescriptor get descriptor => AgentDescriptor(
     kind: kind,
     name: name,
+    program: productName,
     mark: mark,
     can: [
       for (final each in AgentCan.values)
         if (can.contains(each)) each,
     ],
+    compactsWhenIdle: compactsWhenIdle,
   );
 
   // 1. Launch and resume.
