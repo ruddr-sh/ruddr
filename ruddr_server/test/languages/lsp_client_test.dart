@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/languages/language_server.dart';
+import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:ruddr_server/src/languages/lsp_client.dart';
 import 'package:test/test.dart';
 
@@ -416,4 +417,67 @@ void main() {
       );
     },
   );
+
+  group('Given a scratch folder, its servers the fake one,', () {
+    late Directory folder;
+    late String log;
+
+    setUp(() async {
+      folder = await Directory.systemTemp.createTemp('lsp.');
+      addTearDown(() => folder.delete(recursive: true));
+      log = '${folder.path}/server.log';
+    });
+
+    /// The settings the server was told, each as its JSON, in their order.
+    List<String> settingsTold() => [
+      for (final line in serverLines(log))
+        if (line.startsWith('settings '))
+          line.substring(line.indexOf(' ', 'settings '.length) + 1),
+    ];
+
+    test(
+      'when a language server of JSON reads the symbols of data.json, '
+      'then its server is told once, as it starts, that a file\'s symbols stop at 5,000, and that it checks files, as it does told nothing.',
+      () async {
+        final server = LspLanguageServer(
+          Languages.json.copyWith(command: fakeServerCommand(log)),
+          root: folder.path,
+        );
+        addTearDown(server.stop);
+
+        final uri = Uri.file('${folder.path}/data.json').toString();
+        // The server answers in the order it's told: what it was told
+        // before the symbols' ask has reached it.
+        await server.reading(uri, '{"sled": 1}\n', () => server.symbolsOf(uri));
+
+        expect(settingsTold(), [
+          '{"json":{"resultLimit":5000,"validate":{"enable":true}}}',
+        ]);
+      },
+    );
+
+    test(
+      'when a language server of sled reads the symbols of lib/sled.sled, '
+      'then its server is told no settings.',
+      () async {
+        final server = LspLanguageServer(sledLanguage(log), root: folder.path);
+        addTearDown(server.stop);
+
+        final uri = Uri.file('${folder.path}/lib/sled.sled').toString();
+        final symbols = await server.reading(
+          uri,
+          'fn slow(grip) {\n  return 1\n}\n',
+          () => server.symbolsOf(uri),
+        );
+
+        expect(
+          [symbols?.map((symbol) => symbol.name), settingsTold()],
+          [
+            ['slow'],
+            isEmpty,
+          ],
+        );
+      },
+    );
+  });
 }

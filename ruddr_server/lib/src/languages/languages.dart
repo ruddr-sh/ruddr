@@ -41,7 +41,8 @@ final class Configuring {
 /// A language a review's code may be in (S116; SPEC §27, D15): its id, as
 /// LSP names it to its server, its files' extensions, and its server: the
 /// command that starts it, spoken to over its stdin and stdout, the
-/// variables it starts with, and the options its `initialize` carries.
+/// variables it starts with, the options its `initialize` carries, and
+/// the settings it's told once it started.
 /// What one server needs of its own stays in its entry, so the client is
 /// the same for every one (S149).
 final class Language {
@@ -52,6 +53,7 @@ final class Language {
     this.documentIds = const {},
     this.environment = const {},
     this.initializationOptions = const {},
+    this.settings = const {},
     this.untracked = const {},
     this.configuration = const [],
     this.configuring,
@@ -76,6 +78,11 @@ final class Language {
   final Map<String, String> environment;
 
   final Map<String, Object?> initializationOptions;
+
+  /// What its server is told of its settings once it's initialized, by
+  /// `workspace/didChangeConfiguration`, as an editor tells it its own
+  /// (S217); a server told none, as most are, runs on its defaults.
+  final Map<String, Object?> settings;
 
   /// What its server reads in a file's folder, or one above it, that git
   /// keeps none of, as Dart's `.dart_tool/package_config.json`, by its
@@ -117,6 +124,7 @@ final class Language {
     documentIds: documentIds,
     environment: environment ?? this.environment,
     initializationOptions: initializationOptions,
+    settings: settings,
     untracked: untracked,
     configuration: configuration ?? this.configuration,
     configuring: configuring,
@@ -222,12 +230,21 @@ final class Languages {
   );
 
   /// JSON, by VS Code's server, as `vscode-langservers-extracted` installs
-  /// it.
+  /// it. A file's symbols stop at 5,000, as VS Code's `json.maxItemsComputed`
+  /// stops them (S217): its server gives one for every property, and a long
+  /// file's run to tens of thousands. Told any settings, the server checks a
+  /// file only while they say so, so they say so, as it did told none.
   static const json = Language(
     id: 'json',
     extensions: ['.json', '.jsonc'],
     command: ['vscode-json-language-server', '--stdio'],
     documentIds: {'.jsonc': 'jsonc'},
+    settings: {
+      'json': {
+        'resultLimit': 5000,
+        'validate': {'enable': true},
+      },
+    },
   );
 
   /// TypeScript and JavaScript, by one server, which reads each by its id.

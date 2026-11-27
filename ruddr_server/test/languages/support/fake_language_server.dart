@@ -15,8 +15,9 @@
 // configuration and answers once the client did. Each answer goes in one
 // write with a log notification before it. With `--log`, it writes a line
 // to that file for each start, document opened or changed, shutdown and
-// exit: `start <pid> <root>`, `open <pid> <uri> <version>`,
-// `shutdown <pid>`, `exit <pid>`; with `--log-closes`, each document
+// exit, and the settings it's told: `start <pid> <root>`,
+// `open <pid> <uri> <version>`, `shutdown <pid>`, `exit <pid>`,
+// `settings <pid> <json>` (S217); with `--log-closes`, each document
 // closed too, `close <pid> <uri>`; with `--log-asks`, each document's
 // call, request or notification, as it comes, `asked <pid> <method> <uri>`
 // (S160). With `--deaf-to-shutdown`, it never
@@ -225,6 +226,8 @@ Future<void> _handle(Map<String, Object?> message) async {
           if (_symbols) 'workspaceSymbolProvider': true,
         },
       });
+    case 'workspace/didChangeConfiguration':
+      _logged('settings $pid ${jsonEncode(params!['settings'])}');
     case 'shutdown':
       _logged('shutdown $pid');
       if (!_deafToShutdown) _answer(id, null);

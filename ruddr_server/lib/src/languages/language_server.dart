@@ -669,6 +669,7 @@ final class LspLanguageServer implements LanguageServer {
       folders: served,
       environment: language.environment,
       initializationOptions: language.initializationOptions,
+      settings: language.settings,
       deadline: deadline,
     );
     if (_stopped) {

@@ -174,8 +174,8 @@ final class LspClient {
 
   /// Starts [command] in [root], the folder it serves, with [folders] its
   /// workspace's too, [environment] over the server's own variables, and
-  /// initializes it with [initializationOptions]; each call waits for
-  /// [deadline] unless it says.
+  /// initializes it with [initializationOptions], then tells it [settings],
+  /// when there are any; each call waits for [deadline] unless it says.
   ///
   /// Throws [LspUnstarted] for a command that can't start, or a server
   /// that doesn't initialize.
@@ -185,6 +185,7 @@ final class LspClient {
     List<String> folders = const [],
     Map<String, String> environment = const {},
     Map<String, Object?> initializationOptions = const {},
+    Map<String, Object?> settings = const {},
     Duration deadline = const Duration(seconds: 60),
   }) async {
     final Process process;
@@ -218,6 +219,11 @@ final class LspClient {
         client.capabilities = can;
       }
       client.notify('initialized', const <String, Object?>{});
+      if (settings.isNotEmpty) {
+        client.notify('workspace/didChangeConfiguration', {
+          'settings': settings,
+        });
+      }
     } on LspException catch (error) {
       await client.stop();
       throw LspUnstarted('${command.first} didn\'t start: ${error.message}');
