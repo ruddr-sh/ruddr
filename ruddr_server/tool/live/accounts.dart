@@ -10,6 +10,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_programs.dart';
+import 'package:ruddr_server/src/claude/claude_program.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
@@ -30,9 +32,7 @@ Future<void> recordAccounts(
   final dart = Platform.resolvedExecutable;
   final program = [
     cli,
-    ...(agent.kind == AgentKind.claude
-        ? ProviderAccounts.claudeFlags
-        : ProviderAccounts.codexFlags),
+    ...programOf(agent.kind)!.account!.flags,
   ];
   final empty = await Directory.systemTemp.createTemp('ruddr-live-nologin.');
   try {
@@ -44,10 +44,7 @@ Future<void> recordAccounts(
         '$out/$name.jsonl',
         ...program,
       ];
-      final accounts = ProviderAccounts(
-        claude: agent.kind == AgentKind.claude ? command : null,
-        codex: agent.kind == AgentKind.codex ? command : null,
-      );
+      final accounts = ProviderAccounts(reads: {agent.kind: command});
       try {
         final reading = await accounts.read(agent.kind);
         note('${agent.name}: $name, ${reading?.windows.length} windows');
@@ -103,7 +100,7 @@ Future<void> recordTokenRefused(
   agent,
   out,
   'usage_token_refused',
-  clean({LaunchRecipe.credentialVariable: refusedToken}),
+  clean({ClaudeProgram.tokenVariable: refusedToken}),
   cli: cli,
   note: note,
 );
@@ -141,17 +138,19 @@ Future<void> _recordCheck(
 }) async {
   await Directory(out).create(recursive: true);
   final accounts = ProviderAccounts(
-    claudeCheck: [
-      ...through,
-      Platform.resolvedExecutable,
-      '${Directory.current.path}/tool/live/record_process.dart',
-      '$out/$name.jsonl',
-      cli,
-      ...ProviderAccounts.claudeCheckFlags,
-    ],
+    checks: {
+      agent.kind: [
+        ...through,
+        Platform.resolvedExecutable,
+        '${Directory.current.path}/tool/live/record_process.dart',
+        '$out/$name.jsonl',
+        cli,
+        ...programOf(agent.kind)!.account!.checkFlags!,
+      ],
+    },
   );
   try {
-    final checked = await accounts.checkClaudeToken(refusedToken);
+    final checked = await accounts.checkToken(agent.kind, refusedToken);
     note(
       '${agent.name}: $name, ${checked.refused ?? 'taken'}, '
       '${checked.reading?.windows.length ?? 0} windows',

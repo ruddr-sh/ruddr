@@ -1,11 +1,12 @@
 import 'dart:convert';
 
 import '../generated/protocol.dart';
-import 'adapter.dart';
-import 'entry.dart';
-import 'state_calls.dart';
-import 'team_calls.dart';
-import 'turn_failures.dart';
+import '../transcripts/adapter.dart';
+import '../transcripts/entry.dart';
+import '../transcripts/launch_reads.dart' show VersionNamed, jsonTimeOf;
+import '../transcripts/state_calls.dart';
+import '../transcripts/team_calls.dart';
+import 'codex_failures.dart';
 
 /// Codex's rollout lines (SPEC §9.5), as Codex 0.167 writes them. The chat
 /// comes from the typed items of `event_msg/item_completed`; `response_item`
@@ -30,6 +31,18 @@ final class CodexAdapter implements TranscriptAdapter {
       line.contains('"turn_aborted"') ||
       line.contains('"UserMessage"') ||
       line.contains('"AgentMessage"');
+
+  /// Its session's `session_meta` `cli_version`, the only line that names
+  /// it, which a resume doesn't write again (S147's probe).
+  @override
+  VersionNamed? versionOf(String line) {
+    if (!line.contains('"session_meta"')) return null;
+    final json = jsonObject(line);
+    final payload = json?['payload'];
+    if (json?['type'] != 'session_meta' || payload is! Map) return null;
+    final version = stringOf(payload['cli_version']);
+    return version == null ? null : (version: version, at: jsonTimeOf(json));
+  }
 
   @override
   List<ChatItem> settle(List<ChatItem> items) => items;

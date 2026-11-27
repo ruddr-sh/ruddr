@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/chat_tail.dart';
-import 'package:ruddr_server/src/transcripts/claude_adapter.dart';
+import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';

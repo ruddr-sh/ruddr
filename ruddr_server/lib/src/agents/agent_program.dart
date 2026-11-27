@@ -1,0 +1,398 @@
+import 'package:meta/meta.dart';
+
+import '../generated/protocol.dart';
+import '../machine/provider_accounts.dart' show AccountPart;
+import '../machine/usage_reading.dart';
+import '../transcripts/adapter.dart';
+import '../transcripts/chat_work.dart';
+import '../transcripts/launch_reads.dart';
+import '../transcripts/session_titles.dart';
+import 'left_out.dart';
+import 'limit_questions.dart';
+import 'outside_sessions.dart';
+import '../projects/agent_keeps.dart';
+import 'settings_file.dart';
+
+/// The agents' contract (S180; other-agents.md, *The contract*): the eleven
+/// parts any agent offers, which Ruddr's pieces speak to, never naming an
+/// agent. Each agent's folder implements it, `lib/src/<agent>/`, with its
+/// launch, its transcript reader, its hooks' writers, its usage and models
+/// readers; the registry lists them ([programOf], agent_programs.dart).
+/// Adding an agent adds a folder, its kit and a row in the registry, and
+/// nothing above them changes.
+///
+/// What an agent lacks it says once, by the part that would do it, which
+/// [can] reads, and each piece shows the absence its own way: with no
+/// Allow? hook, its screen is forwarded.
+abstract base class AgentProgram {
+  const AgentProgram();
+
+  // Who it is: the descriptor the app draws it from.
+
+  /// Its kind on the wire.
+  AgentKind get kind;
+
+  /// Its name, as the app and Ruddr's lines name it: Claude, Codex.
+  String get name;
+
+  /// Its program's name, as a version line names it: Claude Code, Codex.
+  String get productName;
+
+  /// Its own mark, an SVG on a 24-unit grid (p2 n2).
+  String get mark;
+
+  /// What it can do of what an agent may lack, each as the one part that
+  /// does it says, there or not: its Allow? hook ([hasAllowHook]), its
+  /// questions ([asksQuestions]), its limit's question ([limitQuestion]),
+  /// its subscriptions ([credentialVariable]), its account's resets
+  /// (AccountPart.resets), its warm cache ([cacheLife]), its history's
+  /// expiry ([historyRule]) and its queue's pull ([queuePull]).
+  @nonVirtual
+  Set<AgentCan> get can => {
+    if (hasAllowHook) AgentCan.allowHook,
+    if (asksQuestions) AgentCan.questions,
+    if (limitQuestion != null) AgentCan.limitQuestion,
+    if (credentialVariable != null) AgentCan.subscriptions,
+    if (account?.resets != null) AgentCan.resets,
+    if (cacheLife != null) AgentCan.warmCache,
+    if (historyRule != null) AgentCan.historyExpiry,
+    if (queuePull != null) AgentCan.queuePull,
+  };
+
+  /// The descriptor of it the app reads (`agents.descriptors`).
+  AgentDescriptor get descriptor => AgentDescriptor(
+    kind: kind,
+    name: name,
+    mark: mark,
+    can: [
+      for (final each in AgentCan.values)
+        if (can.contains(each)) each,
+    ],
+  );
+
+  // 1. Launch and resume.
+
+  /// Its program, as its launch names it and as the machine finds it on
+  /// its PATH: `claude`, `codex`.
+  String get command;
+
+  /// The newest launch version that changed its launch (SPEC §8.6;
+  /// LaunchRecipe.latestFor): one launched under an older one is behind.
+  int get latestLaunch;
+
+  /// Its program's command line for a launch of [asked], after the shell
+  /// that runs it (LaunchRecipe.forAgent).
+  List<String> launchArgv(LaunchAsked asked);
+
+  /// What its launch's environment adds for what its role leaves out
+  /// ([leftOut]), beside Ruddr's own variables.
+  Map<String, String> launchEnv(LeftOut leftOut) => const {};
+
+  /// The model, effort and permission mode a launch passed in [argv], its
+  /// command line as hc keeps it; null for one it didn't pass.
+  ({String? model, String? effort, String? permissionMode}) choicesIn(
+    List<String> argv,
+  );
+
+  // 2. Its role and Ruddr's skills.
+
+  /// Prepares its [home] before the server starts any of it, logging to
+  /// [log] what it wrote or couldn't: Codex's rule that lets a member run
+  /// its `ruddr unit` verbs and its sends with no approval (S107, L161).
+  Future<void> prepareHome(String home, void Function(String line) log) async {}
+
+  /// What [role]'s agents leave out on it (S121, S124).
+  LeftOut leftOutOf(AgentRole role);
+
+  /// The hooks' settings file its launch loads from the hooks' folder
+  /// (§8.1), which a role that leaves out its skills or tools changes as
+  /// it passes it (leftOutChangesSettings); null for an agent whose launch
+  /// loads none.
+  String? get hooksSettingsFile => null;
+
+  /// Whether Ruddr's skills reach it as text in its instructions
+  /// (TaughtSkills), for an agent with no plugins, as Codex: its session is
+  /// typed them again when they change, and a role may start it fresh then
+  /// (StartsFresh.onSkillsChange). Claude's plugins teach it.
+  bool get takesSkillsAsText => false;
+
+  /// Whether a relaunch onto a changed role compacts it once it's in
+  /// (S133), as Codex's, whose resume keeps a session's first developer
+  /// instructions.
+  bool get compactsForNewRole => false;
+
+  /// Whether what [leftOut] leaves out changes the hooks' settings its
+  /// launch loads ([hooksSettingsFile]), so a launch reads them to pass
+  /// them changed (S121), as Claude's skills and tools do.
+  bool leftOutChangesSettings(LeftOut leftOut) => false;
+
+  // 3. Its transcript, read live.
+
+  /// Its transcripts' reader; one whose items carry each tool's text whole
+  /// when [wholeToolText] (adapterFor).
+  TranscriptAdapter adapter({bool wholeToolText = false});
+
+  /// What [line] of its transcript tells of its work (S130; workOf).
+  LineWork? workOf(String line);
+
+  /// A reader of the choices its transcript names it last ran with, from
+  /// the transcript's end (launchNamedIn).
+  ChoicesReader choicesReader();
+
+  /// Whether its transcript names its version near its end, where nearly
+  /// every line names it, rather than once at its start (S147;
+  /// versionNamedIn).
+  bool get versionOnEveryLine;
+
+  /// The reader of the commands it left running in the background, as its
+  /// transcript at [path] tells (S58; BackgroundReader).
+  BackgroundReader backgroundReaderOf(String path);
+
+  /// Whether its compaction lines mark what started them, its own
+  /// (`auto`) or a `/compact` (`manual`), as Claude's do: one that marks
+  /// none, as Codex's, is its own when no record typed it (§22).
+  bool get marksCompactionTrigger;
+
+  /// How it deletes its transcripts after a period, which each of its
+  /// chats' notice counts down to (SPEC §9.1; HistoryExpiry), as Claude
+  /// Code does; null for an agent that keeps them.
+  HistoryRule? get historyRule => null;
+
+  // 4. Its state, where its transcript is, and how it stops.
+
+  /// Whether hc says it rests while a command it left running in the
+  /// background runs, so Ruddr reads its transcript for them (§8.6), as
+  /// Claude's: Codex's commands keep hc saying working (S58's probe).
+  bool get restsWithBackgroundRunning;
+
+  /// Whether its hooks label its terminal with the model and effort it
+  /// runs on, at once as they change (S48), as Claude's status line does;
+  /// else its transcript names them, as Codex's does.
+  bool get labelsRunsOn;
+
+  /// Where it keeps its settings and sessions, as it finds the folder
+  /// itself from [environment], the server's, and [home], the user's home;
+  /// null without one.
+  String? homeIn(Map<String, String> environment, String? home);
+
+  /// Where it keeps its sessions under its [home], read only (SPEC §8.5):
+  /// its transcripts, and how one of them runs outside the app.
+  SessionStore sessionsIn(String home, Processes processes);
+
+  /// Whether its records name each running session's process and its
+  /// state, so Ruddr can stop one where it runs once it's idle (§8.5), as
+  /// Claude's do; else only the processes that hold a session tell it
+  /// runs, as Codex's writer locks do (SessionStore.holders).
+  bool get recordsRuns;
+
+  /// Whether its SessionStart hook labels its terminal with the session
+  /// it loaded, `ruddr.s.<id>` (§8.5), as Claude's does; else a process of
+  /// its terminal holding the session says it loaded it, as Codex's writer
+  /// lock does.
+  bool get labelsItsSession;
+
+  /// What it keeps by a folder's path, which a project's rename moves
+  /// with its folder (S129) and the disk's walk counts as the project's
+  /// (S144), as it finds its own in [environment], the server's, and
+  /// [home], the user's; null for an agent that keeps nothing so.
+  FolderKeeps? folderKeepsIn(
+    Map<String, String> environment,
+    String? home, {
+    void Function(String message)? log,
+  });
+
+  /// [disk] with [bytes], its sessions' for the project, in the wire's
+  /// field named after it, from before ProjectDisk.agentSessions (S180;
+  /// SPEC §12.1): Claude's claudeSessions, Codex's codexSessions; as it
+  /// is for an agent with none.
+  ProjectDisk withNamedSessions(ProjectDisk disk, int? bytes) => disk;
+
+  /// Whether [command], the command line of a process that holds one of
+  /// its sessions, is its own desktop app's, whose daemon holds them, as
+  /// Codex Desktop's `codex app-server` (S100): the session runs there.
+  bool runsInItsApp(List<String> command) => false;
+
+  /// Its own app's place as FoundAgent.place says it, from before `where`
+  /// named it for any agent (S180): Codex's codexDesktop.
+  FoundPlace get appPlace => FoundPlace.desktop;
+
+  // 5. Its asks, and whether its limit asks a question.
+
+  /// Whether its permission hook asks Allow? and holds it until you answer
+  /// (S31), as Claude's does; else a permission it's blocked on is its
+  /// screen, forwarded to you.
+  bool get hasAllowHook => false;
+
+  /// Whether its ask tool's hook makes its question a decision, as
+  /// Claude's does.
+  bool get asksQuestions => false;
+
+  /// Its usage limit's question, which Ruddr answers for you (S182); null
+  /// when its limit asks nothing, and Ruddr tries it at the reset.
+  LimitQuestion? get limitQuestion => null;
+
+  // 6. Its commands.
+
+  /// Whether the idle rule compacts it unless its chat says otherwise (SPEC
+  /// §22, compaction-path/p3 A): on for Claude, off for Codex.
+  bool get compactsWhenIdle;
+
+  /// Whether its compaction's command takes its focus as its instructions
+  /// ([compactLine]), as Claude's does; Codex's takes none, its focus sent
+  /// after it (compaction.md, Each compactor).
+  bool get compactTakesFocus;
+
+  /// The line typed for its compaction with [focus], its foci on one line,
+  /// empty for none (§22): Claude's `/compact <focus>`; Codex's bare
+  /// `/compact`, which takes none ([compactTakesFocus]).
+  String compactLine(String focus);
+
+  /// The commands that switch it onto [pick] (S85; picker.md, The pick is
+  /// typed, p9 D), typed one after another at its rest, as Picks types
+  /// them: Claude's `/model <id>` then `/effort <level>`, each skipped
+  /// while its session names it; Codex's one
+  /// `/model <id> --reasoning=<level>`, for its session only.
+  List<PickStep> pickSteps(({String model, String effort}) pick);
+
+  /// Whether [screen], its own as hc reads it, asks to confirm a switch of
+  /// its model or effort at its foot, which Enter, its first choice,
+  /// answers yes (S85's second probe); Codex's `/model` asks nothing.
+  bool asksToSwitch(String screen) => false;
+
+  /// How it may lose the Enter of a message that names a pasted image, so
+  /// Ruddr holds the lane until its line shows it went in, and reads its
+  /// screen for the message held in its box (L103), as Claude's; null for
+  /// an agent that keeps it, as Codex keeps an image's path as text.
+  LostEnter? get lostEnter => null;
+
+  /// How Up takes its queued messages back into its input box (S57;
+  /// QueuePulls); null for an agent whose queue isn't verified, and Up
+  /// takes nothing back.
+  QueuePull? get queuePull => null;
+
+  // 7. Its models and their efforts.
+
+  /// Its own settings under its [home], read only (S98, §22): what they
+  /// name of its own default, and the context window they give a model.
+  AgentSettings settingsIn(String? home, {void Function(String message)? log});
+
+  /// Whether its settings give its context window, as Claude's do; else
+  /// its transcript tells its own, as Codex's does (§22).
+  bool get windowInSettings;
+
+  // 8. Its usage windows.
+
+  /// How its account is read through its own program (S145; AccountPart):
+  /// its windows, and its resets or its tokens' check where it has them;
+  /// null for an agent whose account Ruddr can't read.
+  AccountPart? get account => null;
+
+  /// How long its cache stays warm after its latest request, which its
+  /// chat's row shows (S152), as Claude's prompt cache's hour; null for an
+  /// agent whose cache Ruddr doesn't tell.
+  Duration? get cacheLife => null;
+
+  /// Its windows from a terminal's `ruddr.limits` label
+  /// (MachineService.limitsLabel), as Claude's status line sets it
+  /// (`hooks/statusline.sh`); null for none, as for an agent whose
+  /// terminals set none.
+  UsageReading? usageOfLimits(String? label) => null;
+
+  /// What reads its windows from its sessions under its [home], as Codex's
+  /// newest rollout (S194); null for an agent whose sessions hold none.
+  UsageFiles? usageFilesIn(
+    String home, {
+    void Function(String message)? log,
+  }) => null;
+
+  // 9. Its version and log in.
+
+  /// The file its login writes under its [home], whose change says it may
+  /// work again (S146; AutoResume.loginFiles): Claude's
+  /// `.credentials.json`, Codex's `auth.json`; null for none.
+  String? loginFileIn(String home) => null;
+
+  /// What you do to log it in again, as its login check says it (S168):
+  /// "Run `claude` in a terminal and type `/login`".
+  String get loginHow;
+
+  // 10. Its sessions' titles.
+
+  /// The index it keeps its sessions' titles in beside them, under its
+  /// [home] (S197; SessionTitles); null for an agent that keeps them in its
+  /// transcript, or keeps none.
+  TitleIndex? titleIndexIn(String home, {void Function(String message)? log}) =>
+      null;
+
+  // 11. Its subscriptions.
+
+  /// The variable its process takes a subscription's token from, for an
+  /// agent that can take one ([AgentCan.subscriptions]); null otherwise.
+  String? get credentialVariable => null;
+}
+
+/// How an agent deletes its transcripts (SPEC §9.1; AgentProgram.
+/// historyRule): a transcript goes at the agent's first start after its
+/// last write plus a period its settings name.
+abstract interface class HistoryRule {
+  /// The settings file that names its period, under [home], the server's;
+  /// null without one, and the period is then [kept].
+  String? settingsIn(String? home);
+
+  /// The period it keeps a transcript when its settings name none.
+  Duration get kept;
+
+  /// The period [text], its settings file at [path], names, else [kept],
+  /// logging to [log] why it couldn't read one, never what the file holds.
+  Duration periodIn(
+    String text,
+    String path,
+    void Function(String message) log,
+  );
+}
+
+/// How an agent's input box gives its queued messages back (S57;
+/// AgentProgram.queuePull): its box as hc reads the screen, and the keys
+/// that pull the queue into it and then empty it.
+abstract interface class QueuePull {
+  /// The text in its box on [screen]: empty for an empty one; null when
+  /// the screen shows none.
+  String? boxOn(String screen);
+
+  /// The keys that take its queued messages back into its empty box, then
+  /// clear the [lines] they fill, and do nothing past them, in one
+  /// `terminal.keys` call.
+  List<String> keysFor(int lines);
+}
+
+/// How an agent may lose the Enter of a message that names a pasted image
+/// (L103; AgentProgram.lostEnter).
+abstract interface class LostEnter {
+  /// Whether [screen] shows the message of [words] still in its box, its
+  /// Enter lost.
+  bool heldIn(String screen, String words);
+}
+
+/// One command of a pick (AgentProgram.pickSteps): its text; whether its
+/// session naming the pick's model alone takes it, else the model and the
+/// effort; and whether it's typed only while the session names otherwise.
+typedef PickStep = ({String command, bool modelAlone, bool unlessNamed});
+
+/// What a launch asks of an agent's program (LaunchRecipe.forAgent): the
+/// hooks' folder, its model, effort and permission mode, the session it
+/// resumes in [cwd], its role's [instructions], whether it runs [quiet],
+/// the skills' text for an agent with no plugins ([skillsText]), what its
+/// role leaves out, and the hooks' settings as read from their file.
+typedef LaunchAsked = ({
+  String hooksDirectory,
+  String? model,
+  String? effort,
+  String? permissionMode,
+  String? session,
+  String? cwd,
+  String? instructions,
+  bool quiet,
+  String? skillsText,
+  LeftOut leftOut,
+  Map<String, Object?>? hooksSettings,
+});

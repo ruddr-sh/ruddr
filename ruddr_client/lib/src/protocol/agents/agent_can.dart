@@ -1,0 +1,77 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:serverpod_client/serverpod_client.dart' as _isc;
+
+/// What an agent may lack, as its descriptor says it can do it (S180;
+/// other-agents.md, The contract: "What an agent lacks is a capability it
+/// says it lacks, once"). What every agent offers isn't named here.
+enum AgentCan implements _isc.SerializableModel {
+  /// Allow? from its permission hook, which holds the agent until you
+  /// answer; without it, its screen is forwarded.
+  allowHook,
+
+  /// A question it asks as a decision, from its ask tool's hook.
+  questions,
+
+  /// Its usage limit asks a question, which Ruddr answers to wait and go
+  /// on; without it, Ruddr tries it again at the reset.
+  limitQuestion,
+
+  /// Its subscriptions: a credential per process, so a chat goes on with
+  /// another (subscriptions.md).
+  subscriptions,
+
+  /// Resets its account holds, which you can spend on a window.
+  resets,
+
+  /// Its cache, warm for a while after its latest request.
+  warmCache,
+
+  /// It deletes its own transcripts after a while, as its settings say.
+  historyExpiry,
+
+  /// Up takes back what its queue holds, to edit.
+  queuePull,
+  unknown;
+
+  static AgentCan fromJson(String name) {
+    switch (name) {
+      case 'allowHook':
+        return AgentCan.allowHook;
+      case 'questions':
+        return AgentCan.questions;
+      case 'limitQuestion':
+        return AgentCan.limitQuestion;
+      case 'subscriptions':
+        return AgentCan.subscriptions;
+      case 'resets':
+        return AgentCan.resets;
+      case 'warmCache':
+        return AgentCan.warmCache;
+      case 'historyExpiry':
+        return AgentCan.historyExpiry;
+      case 'queuePull':
+        return AgentCan.queuePull;
+      case 'unknown':
+        return AgentCan.unknown;
+      default:
+        return AgentCan.unknown;
+    }
+  }
+
+  @override
+  String toJson() => name;
+
+  @override
+  String toString() => name;
+}

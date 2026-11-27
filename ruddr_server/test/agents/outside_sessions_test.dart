@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/claude/claude_sessions.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
@@ -14,8 +15,49 @@ void main() {
   const b = '0b0e5d9c-2222-4a1a-8a1a-000000000002';
   const c = '0b0e5d9c-3333-4a1a-8a1a-000000000003';
 
-  OutsideSessions sessionsOf(OutsideHomes homes) =>
-      OutsideSessions(claudeHome: homes.claude, codexHome: homes.codex);
+  OutsideSessions sessionsOf(OutsideHomes homes) => OutsideSessions(
+    homes: {AgentKind.claude: homes.claude, AgentKind.codex: homes.codex},
+  );
+
+  group(
+    'Given a server that found Claude\'s home alone, no other agent\'s, and Claude\'s session in a folder,',
+    () {
+      late OutsideHomes homes;
+      late String folder;
+
+      setUpAll(() async {
+        homes = await OutsideHomes.create();
+        folder = await homes.folder('claude-alone');
+        await homes.claudeSession(a, cwd: folder);
+      });
+
+      test(
+        'when its sessions are read from the homes it found and the folder is listed for Claude, '
+        'then Claude\'s session comes in.',
+        () async {
+          final outside = OutsideSessions.ofHomes({
+            AgentKind.claude: homes.claude,
+          });
+          final sessions = await outside!.list(
+            AgentKind.claude,
+            folder,
+            held: (_) => false,
+          );
+
+          expect(sessions.map((session) => session.id), [a]);
+        },
+      );
+    },
+  );
+
+  test(
+    'Given a server that found no agent\'s home, '
+    'when its sessions are read from the homes it found, '
+    'then it reads none.',
+    () {
+      expect(OutsideSessions.ofHomes(const {}), isNull);
+    },
+  );
 
   group('Given a valid Codex rollout beside one with a non-text cwd,', () {
     late OutsideHomes homes;
@@ -70,7 +112,7 @@ void main() {
     'then every character but an ASCII letter or digit is a dash.',
     () {
       expect(
-        OutsideSessions.claudeProjectOf('/home/me/my_app.v2/a b'),
+        ClaudeSessions.projectOf('/home/me/my_app.v2/a b'),
         '-home-me-my-app-v2-a-b',
       );
     },
@@ -82,7 +124,7 @@ void main() {
     'then each of their UTF-16 units is a dash.',
     () {
       expect(
-        OutsideSessions.claudeProjectOf('/home/me/café/🙂'),
+        ClaudeSessions.projectOf('/home/me/café/🙂'),
         '-home-me-caf----',
       );
     },
@@ -94,7 +136,7 @@ void main() {
     'then it is its first 200 as dashes and letters, a dash and its hash in base 36, as Claude 2.1.328 names it.',
     () {
       expect(
-        OutsideSessions.claudeProjectOf(
+        ClaudeSessions.projectOf(
           '/home/me/projects/deep-folder/deep-folder/deep-folder/'
           'deep-folder/deep-folder/deep-folder/deep-folder/deep-folder/'
           'deep-folder/deep-folder/deep-folder/deep-folder/deep-folder/'
@@ -239,7 +281,7 @@ void main() {
       await homes.claudeSession(c, cwd: folder, firstMessage: null);
       // Not a session id: a file name Claude doesn't make.
       await File(
-        '${homes.claude}/projects/${OutsideSessions.claudeProjectOf(folder)}/notes.jsonl',
+        '${homes.claude}/projects/${ClaudeSessions.projectOf(folder)}/notes.jsonl',
       ).writeAsString('{}\n');
     });
 
@@ -521,7 +563,7 @@ void main() {
         expect(
           (found?.path, found?.firstMessage),
           (
-            '${homes.claude}/projects/${OutsideSessions.claudeProjectOf(folder)}/$a.jsonl',
+            '${homes.claude}/projects/${ClaudeSessions.projectOf(folder)}/$a.jsonl',
             'Find me',
           ),
         );

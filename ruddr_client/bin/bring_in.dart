@@ -4,23 +4,24 @@
 // its chat. The app has no button for it; an agent runs it on your request,
 // mostly for the first migration.
 //
-//   dart run bin/bring_in.dart --list <folder> [--codex]
-//   dart run bin/bring_in.dart <folder> <session> [--codex] [--model <model>]
-//       [--effort <effort>] [--stop]
+//   dart run bin/bring_in.dart --list <folder> [--agent <agent>]
+//   dart run bin/bring_in.dart <folder> <session> [--agent <agent>]
+//       [--model <model>] [--effort <effort>] [--stop]
 //
 // The server is RUDDR_SERVER, else this machine's, at the port it wrote in
 // its data folder, else http://localhost:8740/.
 import 'dart:io';
 
+import 'package:ruddr_client/agent_names.dart';
 import 'package:ruddr_client/local_server.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 
 const _usage = '''
 Usage:
-  bring_in.dart --list <folder> [--codex]
+  bring_in.dart --list <folder> [--agent <agent>]
       The folder's sessions no chat holds, newest first: id, last activity,
       whether it runs (Claude), first message.
-  bring_in.dart <folder> <session> [--codex] [--model <model>]
+  bring_in.dart <folder> <session> [--agent <agent>] [--model <model>]
       [--effort <effort>] [--stop]
       Resumes the session in a new chat and prints what it did: brought in
       (chat N), already in (chat N) when its chat's agent runs it, or
@@ -30,6 +31,8 @@ Usage:
       Desktop, is refused: close it there first. It's in once its agent
       loaded the session: a resume that fails is refused with the agent's
       words, and its chat goes.
+--agent names the session's agent, claude by default, or codex; --codex
+is --agent codex. A name no agent has is refused, with the agents' names.
 The server is RUDDR_SERVER, else this machine's, at the port it wrote in
 its data folder, else http://localhost:8740/.''';
 
@@ -45,6 +48,12 @@ Future<int> bringIn(List<String> args, Map<String, String> environment) async {
     stderr.writeln(_usage);
     return 2;
   }
+  // Its agent by its name (S180), before anything is asked.
+  final kind = agentKindNamed(options.agent);
+  if (kind == null) {
+    stderr.writeln('refused (invalid): ${noAgentNamed(options.agent)}');
+    return 1;
+  }
   final client = Client(
     localServerAddress(environment),
     // A session that runs comes in once its turn outside ends.
@@ -53,7 +62,6 @@ Future<int> bringIn(List<String> args, Map<String, String> environment) async {
         : const Duration(minutes: 2),
   );
   try {
-    final kind = options.codex ? AgentKind.codex : AgentKind.claude;
     final folder = _absolute(options.folder);
     if (options.list) {
       final sessions = await client.agents.sessions(kind, folder);
@@ -121,7 +129,7 @@ final class _Options {
   _Options({
     required this.list,
     required this.folder,
-    required this.codex,
+    required this.agent,
     required this.stop,
     this.session,
     this.model,
@@ -131,7 +139,9 @@ final class _Options {
   final bool list;
   final String folder;
   final String? session;
-  final bool codex;
+
+  /// Its agent's name: claude, unless --agent or --codex names another.
+  final String agent;
   final bool stop;
   final String? model;
   final String? effort;
@@ -139,6 +149,7 @@ final class _Options {
   static _Options? parse(List<String> args) {
     var list = false;
     var codex = false;
+    String? agent;
     var stop = false;
     String? model;
     String? effort;
@@ -149,6 +160,8 @@ final class _Options {
           list = true;
         case '--codex':
           codex = true;
+        case '--agent' when agent == null && i + 1 < args.length:
+          agent = args[++i];
         case '--stop':
           stop = true;
         case '--model' when i + 1 < args.length:
@@ -161,6 +174,9 @@ final class _Options {
           positional.add(arg);
       }
     }
+    // One way to name it, --codex being --agent codex.
+    if (codex && agent != null) return null;
+    final named = codex ? 'codex' : agent ?? 'claude';
     if (list) {
       if (positional.length != 1 || stop || model != null || effort != null) {
         return null;
@@ -168,7 +184,7 @@ final class _Options {
       return _Options(
         list: true,
         folder: positional[0],
-        codex: codex,
+        agent: named,
         stop: false,
       );
     }
@@ -177,7 +193,7 @@ final class _Options {
       list: false,
       folder: positional[0],
       session: positional[1],
-      codex: codex,
+      agent: named,
       stop: stop,
       model: model,
       effort: effort,

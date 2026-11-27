@@ -1,7 +1,4 @@
-import 'dart:convert';
 import 'dart:io';
-
-import 'package:toml/toml.dart';
 
 /// An agent's own settings file, read only: what [parse] reads in its text,
 /// read again whenever its size or modification time changes, and never
@@ -51,34 +48,22 @@ final class SettingsFile<T> {
   }
 }
 
-/// Claude's own settings at [path], `~/.claude/settings.json`: its JSON
-/// object.
-SettingsFile<Map<Object?, Object?>> claudeSettingsFile(
-  String? path, {
-  void Function(String message)? log,
-}) => SettingsFile(path: path, parse: _jsonObject, empty: const {}, log: log);
+/// An agent's own settings, read only (S98, §22, S180): what they name
+/// of its own default, and the context window they give a model, as its
+/// program reads its file (AgentProgram.settingsIn).
+abstract interface class AgentSettings {
+  /// The model its settings name, by its id as the agent names it, and its
+  /// effort; each null when they name none.
+  ({String? model, String? effort}) get named;
 
-/// Codex's own config at [path], `~/.codex/config.toml`: its top-level
-/// keys whose values are strings ([codexTopStrings]).
-SettingsFile<Map<String, String>> codexConfigFile(
-  String? path, {
-  void Function(String message)? log,
-}) =>
-    SettingsFile(path: path, parse: codexTopStrings, empty: const {}, log: log);
+  /// The context window its settings give [model], in tokens; null when
+  /// they give none.
+  int? windowOf(String? model);
+}
 
-/// The JSON object [text] holds. Throws [FormatException] for any other
-/// text.
-Map<Object?, Object?> _jsonObject(String text) => switch (jsonDecode(text)) {
-  final Map<Object?, Object?> settings => settings,
-  _ => throw const FormatException('it is not a JSON object'),
-};
-
-/// The top-level keys of [text], a TOML file such as Codex's `config.toml`,
-/// whose values are strings, as TOML reads them (the toml package): a
-/// table's keys, and a key inside a string, aren't top-level ones. Throws
-/// [TomlException] for a text that isn't TOML, as a file still being
-/// written can be, so that none of it counts.
-Map<String, String> codexTopStrings(String text) => {
-  for (final MapEntry(:key, :value) in TomlDocument.parse(text).toMap().entries)
-    if (value is String) key: value,
+/// [value], a setting's, as text, trimmed; null for one that isn't text, or
+/// is blank.
+String? settingText(Object? value) => switch (value) {
+  final String text when text.trim().isNotEmpty => text.trim(),
+  _ => null,
 };

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../agents/agent_machine.dart' show Asker;
+import '../agents/agent_programs.dart' show agentNames;
 import '../agents/agent_service.dart';
 import '../chats/compactions.dart';
 import '../chats/picks.dart';
@@ -602,7 +603,7 @@ final class TeamService {
     final leadKind = await roles.agentOf(lead, project: project);
     if (leadKind == null) {
       throw _invalid(
-        'the coordinator runs on claude or codex: give it a role '
+        'the coordinator runs on $agentNames: give it a role '
         'or an agent',
       );
     }

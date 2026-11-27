@@ -1,3 +1,4 @@
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/agents/found_agents.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
@@ -27,8 +28,10 @@ void main() {
           final proc = await FakeProc.create();
           final homes = await OutsideHomes.create();
           final outside = OutsideSessions(
-            claudeHome: homes.claude,
-            codexHome: homes.codex,
+            homes: {
+              AgentKind.claude: homes.claude,
+              AgentKind.codex: homes.codex,
+            },
             procRoot: proc.root,
           );
           final projects = ProjectService(

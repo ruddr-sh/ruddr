@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/transcripts/codex_adapter.dart';
+import 'package:ruddr_server/src/codex/codex_adapter.dart';
 import 'package:ruddr_server/src/transcripts/entry.dart';
 import 'package:test/test.dart';
 

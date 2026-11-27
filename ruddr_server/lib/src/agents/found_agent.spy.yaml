@@ -21,6 +21,10 @@ fields:
   place: FoundPlace?
   ### The place's own name: herdr's terminal's, Orca's worktree's.
   placeName: String?
+  ### Where it runs, as [place] says it, named for any agent (S180): the
+  ### agent's own desktop app is [FoundPlace.desktop], its agent the
+  ### session's [kind], where [place] says codexDesktop.
+  where: FoundPlace?
   ### The seed of its face, the same each time it's listed: its chat
   ### keeps it when it comes in with it (LaunchRequest.avatarSeed).
   avatarSeed: String

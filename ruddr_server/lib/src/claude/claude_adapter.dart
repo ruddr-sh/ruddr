@@ -1,9 +1,10 @@
 import '../generated/protocol.dart';
-import 'adapter.dart';
-import 'entry.dart';
-import 'state_calls.dart';
-import 'team_calls.dart';
-import 'turn_failures.dart';
+import '../transcripts/adapter.dart';
+import '../transcripts/entry.dart';
+import '../transcripts/launch_reads.dart' show VersionNamed, jsonTimeOf;
+import '../transcripts/state_calls.dart';
+import '../transcripts/team_calls.dart';
+import 'claude_failures.dart';
 
 /// Claude Code's transcript lines (SPEC §9.4), as Claude Code 2.1.319 writes
 /// them: one line per message block, ids from the entries' `uuid`.
@@ -29,6 +30,15 @@ final class ClaudeAdapter implements TranscriptAdapter {
       line.contains('"queued_command"') ||
       (line.contains('"type":"user"') && !line.contains('"tool_result"')) ||
       (line.contains('"type":"assistant"') && line.contains('"type":"text"'));
+
+  /// Its `version`, which nearly every line carries (S147).
+  @override
+  VersionNamed? versionOf(String line) {
+    if (!line.contains('"version"')) return null;
+    final json = jsonObject(line);
+    final version = stringOf(json?['version']);
+    return version == null ? null : (version: version, at: jsonTimeOf(json));
+  }
 
   @override
   List<ChatItem> settle(List<ChatItem> items) => items;
@@ -623,7 +633,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
   static const _peer = 'peer';
 
   /// The SendMessage tool, which messages another Claude session.
-  static const sendMessage = 'SendMessage';
+  static const sendMessage = peerMessageTool;
 
   /// Another Claude session's message [id], at rest (S49) or taken while
   /// the agent worked (S88), its [origin] the line's or its attachment's,

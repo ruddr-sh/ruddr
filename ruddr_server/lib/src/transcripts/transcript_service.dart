@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:hc_client/hc_client.dart';
 
+import '../agents/agent_programs.dart';
 import '../agents/agent_service.dart';
 import '../agents/agent_views.dart';
 import '../chats/chat_images.dart';
@@ -15,7 +16,6 @@ import 'chat_map.dart';
 import 'chat_work.dart';
 import 'chat_tail.dart';
 import 'file_tail.dart';
-import 'claude_adapter.dart';
 import 'entry.dart';
 import 'launch_reads.dart';
 import '../keyed_reads.dart';
@@ -300,12 +300,18 @@ final class TranscriptService {
   }
 
   /// Whether a background task chat [chatId]'s live agent started still
-  /// runs (§8.6): for Claude, one whose `<task-notification>` its current
-  /// transcript doesn't hold yet (BackgroundTasks); never for Codex, whose
-  /// commands left running keep hc saying working (S58's probe), so its
-  /// agent isn't idle meanwhile.
+  /// runs (§8.6), for an agent hc says rests while one runs, as Claude
+  /// (AgentProgram.restsWithBackgroundRunning): one whose
+  /// `<task-notification>` its current transcript doesn't hold yet
+  /// (BackgroundTasks). Never for one whose commands left running keep hc
+  /// saying working, as Codex's do (S58's probe), so its agent isn't idle
+  /// meanwhile.
   Future<bool> backgroundRunning(int chatId) async {
-    if (chatOf(chatId)?.agentKind != AgentKind.claude) return false;
+    final program = switch (chatOf(chatId)) {
+      final chat? => programOf(chat.agentKind),
+      null => null,
+    };
+    if (!(program?.restsWithBackgroundRunning ?? false)) return false;
     return await _backgroundOf(chatId)?.anyRunning() ?? false;
   }
 
@@ -1747,7 +1753,7 @@ final class TranscriptService {
       chat.id!,
       compactionLine,
       live: resends != null,
-      codex: chat.agentKind == AgentKind.codex,
+      marksTrigger: programOf(chat.agentKind)?.marksCompactionTrigger ?? true,
     );
     if (teamTarget case final target?) {
       final chatId = chat.id!;
@@ -2298,6 +2304,9 @@ final class _WithImages implements TranscriptAdapter, QueuedImages {
   bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
 
   @override
+  VersionNamed? versionOf(String line) => inner.versionOf(line);
+
+  @override
   TranscriptEntry parse(String line) {
     final entry = inner.parse(line);
     switch (entry) {
@@ -2475,6 +2484,9 @@ final class _WithTeamTargets implements TranscriptAdapter {
   bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
 
   @override
+  VersionNamed? versionOf(String line) => inner.versionOf(line);
+
+  @override
   TranscriptEntry parse(String line) => switch (inner.parse(line)) {
     ItemEntry(:final item, :final transient, :final context)
         when _isTeamLine(item) =>
@@ -2526,7 +2538,7 @@ final class _WithTeamTargets implements TranscriptAdapter {
           item.kind == ChatItemKind.toAgent ||
           item.kind == ChatItemKind.freshAgent) &&
       item.toName != null &&
-      item.toolName != ClaudeAdapter.sendMessage;
+      item.toolName != peerMessageTool;
 
   /// The result of call [callId] read, printing [printed]: a tail gives
   /// the line that waited for it to each of the chat's tails.
@@ -2827,16 +2839,17 @@ final class _TeamLinesAwaiting {
 /// Claude's own (`trigger: auto`), since the server's `/compact` always
 /// reads `manual`; else the compaction a record typed before it, its first
 /// ask's cause, with its unit and its focus (compaction.md, Each
-/// compactor); else yours for Claude's, and the full window for Codex's,
-/// its own, as it marks no trigger. A Codex line, which tells no before,
-/// takes the newest context read before it.
+/// compactor); else yours for an agent that marks its trigger, as Claude
+/// does, and the full window, its own, for one that marks none, as Codex.
+/// A line that tells no before, as Codex's, takes the newest context read
+/// before it.
 final class _WithCompactions implements TranscriptAdapter {
   _WithCompactions(
     this.inner,
     this.chatId,
     this.lineOf, {
     required this.live,
-    required this.codex,
+    required this.marksTrigger,
   });
 
   final TranscriptAdapter inner;
@@ -2847,8 +2860,9 @@ final class _WithCompactions implements TranscriptAdapter {
   /// each from its start, newest first.
   final bool live;
 
-  /// Whether [inner] reads Codex's transcripts.
-  final bool codex;
+  /// Whether [inner]'s agent marks what started a compaction, as its
+  /// program says (S180; AgentProgram.marksCompactionTrigger).
+  final bool marksTrigger;
 
   /// The newest context read before the line read now.
   int? _latest;
@@ -2858,6 +2872,9 @@ final class _WithCompactions implements TranscriptAdapter {
 
   @override
   bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
+
+  @override
+  VersionNamed? versionOf(String line) => inner.versionOf(line);
 
   @override
   TranscriptEntry parse(String line) {
@@ -2873,7 +2890,9 @@ final class _WithCompactions implements TranscriptAdapter {
           final cause = item.text == 'auto'
               ? CompactionCause.fullWindow
               : typed?.cause ??
-                    (codex ? CompactionCause.fullWindow : CompactionCause.you);
+                    (marksTrigger
+                        ? CompactionCause.you
+                        : CompactionCause.fullWindow);
           final drawn = item.copyWith(
             compactionCause: cause,
             compactionUnit: typed?.unit,
@@ -2919,6 +2938,9 @@ final class _WithSenderChats implements TranscriptAdapter {
 
   @override
   bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
+
+  @override
+  VersionNamed? versionOf(String line) => inner.versionOf(line);
 
   @override
   List<ChatItem> settle(List<ChatItem> items) => [
@@ -2999,6 +3021,9 @@ final class _WithThreads implements TranscriptAdapter {
 
   @override
   bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
+
+  @override
+  VersionNamed? versionOf(String line) => inner.versionOf(line);
 
   @override
   List<ChatItem> settle(List<ChatItem> items) => inner.settle(items);

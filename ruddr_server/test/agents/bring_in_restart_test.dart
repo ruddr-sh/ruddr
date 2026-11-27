@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/codex/codex_sessions.dart';
 import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
@@ -187,7 +188,8 @@ void main() {
           session = newSession();
           await homes.codexRollout(session, cwd: folder);
           holder = await OutsideProcess.start(
-            holding: homes.sessions.codexLockOf(session),
+            holding: (homes.sessions.storeOf(AgentKind.codex)! as CodexSessions)
+                .lockOf(session),
           );
           chatId = (await before.agents.beginBringIn(
             LaunchRequest(kind: AgentKind.codex, cwd: folder, session: session),

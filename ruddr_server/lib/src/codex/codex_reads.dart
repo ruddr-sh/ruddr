@@ -1,0 +1,221 @@
+import '../transcripts/adapter.dart';
+import '../transcripts/chat_work.dart';
+import '../transcripts/entry.dart' show RunsOnEntry;
+import '../transcripts/launch_reads.dart';
+import 'codex_adapter.dart';
+
+// What Codex's transcript tells beside its items (S180): its work, its
+// choices and the commands it left running, read as before the agents'
+// contract.
+
+/// A `workdir` given in a script, its value a JavaScript string.
+final _workdir = RegExp(
+  r'''\bworkdir\s*:\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')''',
+);
+
+/// What Codex's [line] tells of its work (S130; workOf): each file a
+/// patch of its own wrote, removed or moved, the folder each turn runs
+/// in, and the `workdir` its `exec` gives a command, or a command's
+/// `cwd`.
+LineWork? codexWork(String line) {
+  final hints =
+      line.contains('"FileChange"') ||
+      line.contains('"turn_context"') ||
+      (line.contains('"custom_tool_call"') && line.contains('workdir')) ||
+      (line.contains('"CommandExecution"') && line.contains('"cwd"'));
+  if (!hints) return null;
+  final json = jsonObject(line);
+  final payload = json?['payload'];
+  if (json == null || payload is! Map) return null;
+  final wrote = <String>[];
+  final worked = <String>[];
+  switch ((json['type'], payload['type'])) {
+    case ('turn_context', _):
+      if (payload['cwd'] case final String cwd when isFullPath(cwd)) {
+        worked.add(cwd);
+      }
+    case ('event_msg', 'item_completed'):
+      final item = payload['item'];
+      if (item is! Map) break;
+      if (item['type'] == 'FileChange' &&
+          item['status'] == 'completed' &&
+          item['changes'] is Map) {
+        for (final MapEntry(:key, :value) in (item['changes'] as Map).entries) {
+          if (key case final String path when isFullPath(path)) wrote.add(path);
+          if (value is Map) {
+            if (value['move_path'] case final String to when isFullPath(to)) {
+              wrote.add(to);
+            }
+          }
+        }
+      }
+      if (item['type'] == 'CommandExecution') {
+        if (item['cwd'] case final String cwd when isFullPath(cwd)) {
+          worked.add(cwd);
+        }
+      }
+    case ('response_item', 'custom_tool_call'):
+      if (payload['name'] != 'exec' || payload['input'] is! String) break;
+      for (final match in _workdir.allMatches(payload['input'] as String)) {
+        final literal = match[1]!;
+        final folder = literal.startsWith('"')
+            ? stringIn(literal)
+            : literal.contains(r'\')
+            ? null
+            : literal.substring(1, literal.length - 1);
+        if (isFullPath(folder)) worked.add(folder!);
+      }
+  }
+  if (worked.isEmpty && wrote.isEmpty) return null;
+  return (
+    wrote: wrote,
+    worked: worked,
+    at: entryTime(json['timestamp']),
+  );
+}
+
+/// What Codex's turn context [line] names, or null for another line.
+LaunchChoices? codexTurn(String line) {
+  if (!line.contains('"turn_context"')) return null;
+  final json = jsonObject(line);
+  final payload = json?['payload'];
+  if (json?['type'] != 'turn_context' || payload is! Map) return null;
+  return (
+    model: stringOf(payload['model']),
+    effort: stringOf(payload['effort']),
+    permissionMode: stringOf(payload['approval_policy']),
+  );
+}
+
+/// What Codex's thread settings [line] names of its model and effort, as
+/// `/model <id> --reasoning=<level>` applies them for its session (S85's
+/// second probe), read as its adapter reads them, or null for another line.
+({String? model, String? effort})? codexSettings(String line) {
+  if (!line.contains('"thread_settings_applied"')) return null;
+  return switch (const CodexAdapter().parse(line)) {
+    RunsOnEntry(:final model, :final effort) => (model: model, effort: effort),
+    _ => null,
+  };
+}
+
+/// What Codex's transcript names of its choices, from its end (S48's
+/// probe on Codex 0.167; launchNamedIn): its latest turn context's model,
+/// effort and approval policy, the model and effort of thread settings
+/// applied after it, as `/model` writes them (S85), in their place.
+final class CodexChoices implements ChoicesReader {
+  ({String? model, String? effort})? _settings;
+
+  @override
+  LaunchChoices? take(String line) {
+    _settings ??= codexSettings(line);
+    if (codexTurn(line) case final turn?) {
+      return (
+        model: _settings?.model ?? turn.model,
+        effort: _settings?.effort ?? turn.effort,
+        permissionMode: turn.permissionMode,
+      );
+    }
+    return null;
+  }
+
+  @override
+  LaunchChoices get named => switch (_settings) {
+    final settings? => (
+      model: settings.model,
+      effort: settings.effort,
+      permissionMode: null,
+    ),
+    null => (model: null, effort: null, permissionMode: null),
+  };
+}
+
+/// The commands a Codex agent left running past their exec call, as its
+/// rollout at [path] tells (S58's probes on Codex 0.167): its `exec`
+/// script's exec_command, given a short yield, returns a session while the
+/// command runs, its call's output comes at once, naming that session when
+/// the script prints it, and its turn can end. The command ends with its
+/// CommandExecution item, written once its process ends, whose
+/// `process_id` is that session.
+///
+/// A call counts only when its output names a session, from the call until
+/// the CommandExecution of that session. One whose output names none never
+/// counts: one waited on inside its turn, and one whose command was
+/// refused, its script failed or caught it (S58's review probes). Nor does
+/// one naming a session that already ended: a script that waits on its
+/// command with write_stdin prints its session after the command's
+/// CommandExecution. A call that only polls a session
+/// (CodexAdapter.pollsOnly) starts nothing.
+final class CodexCommands extends BackgroundReader {
+  CodexCommands(String path) : super(path, _CommandScan());
+}
+
+/// What [CodexCommands] has read.
+final class _CommandScan extends TranscriptScan {
+  /// The agent's newest calls whose output hasn't come, by call id, at most
+  /// [_keptCalls].
+  final _calls = <String, BackgroundCommand>{};
+  static const _keptCalls = 64;
+
+  /// The commands running, by the session their call's output named,
+  /// oldest first.
+  final _sessions = <String, BackgroundCommand>{};
+
+  /// The sessions whose CommandExecution came, the newest [_keptEnds].
+  final _ended = <String>{};
+  static const _keptEnds = 1024;
+
+  static final _session = RegExp(r'"session_id"\s*:\s*"?(\d+)');
+
+  static final _needles = ScanNeedles([
+    '_tool_call',
+    'function_call',
+    'CommandExecution',
+  ]);
+
+  @override
+  Iterable<BackgroundCommand> get commands => [
+    for (final command in _sessions.values)
+      (command: oneLine(command.command), since: command.since),
+  ];
+
+  @override
+  ScanNeedles get needles => _needles;
+
+  @override
+  void read(String line) {
+    if (!line.contains('_tool_call') &&
+        !line.contains('function_call') &&
+        !line.contains('CommandExecution')) {
+      return;
+    }
+    final json = jsonObject(line);
+    final payload = json?['payload'];
+    if (json == null || payload is! Map) return;
+    switch ((json['type'], payload['type'])) {
+      case ('response_item', 'custom_tool_call' || 'function_call'):
+        final id = payload['call_id'];
+        if (id is! String || CodexAdapter.pollsOnly(payload)) return;
+        _calls[id] = (
+          command: CodexAdapter.callSummary(payload),
+          since: entryTime(json['timestamp']),
+        );
+        if (_calls.length > _keptCalls) _calls.remove(_calls.keys.first);
+      case (
+        'response_item',
+        'custom_tool_call_output' || 'function_call_output',
+      ):
+        final call = _calls.remove(payload['call_id']);
+        final session = _session.firstMatch('${payload['output']}')?[1];
+        if (call != null && session != null && !_ended.contains(session)) {
+          _sessions[session] ??= call;
+        }
+      case ('event_msg', 'item_completed'):
+        final item = payload['item'];
+        if (item is! Map || item['type'] != 'CommandExecution') return;
+        final session = '${item['process_id']}';
+        _sessions.remove(session);
+        _ended.add(session);
+        if (_ended.length > _keptEnds) _ended.remove(_ended.first);
+    }
+  }
+}

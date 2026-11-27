@@ -1,4 +1,6 @@
 import 'package:ruddr_server/src/agents/left_out.dart';
+import 'package:ruddr_server/src/claude/claude_left_out.dart';
+import 'package:ruddr_server/src/codex/codex_left_out.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 

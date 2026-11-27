@@ -1,4 +1,4 @@
-import 'package:ruddr_server/src/agents/queue_pulls.dart';
+import 'package:ruddr_server/src/claude/claude_box.dart';
 import 'package:test/test.dart';
 
 /// Claude's input box as hc reads its screen (S57's probe): the lines

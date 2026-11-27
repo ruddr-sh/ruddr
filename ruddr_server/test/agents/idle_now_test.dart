@@ -1,3 +1,4 @@
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:test/test.dart';
 
@@ -19,8 +20,7 @@ void main() {
       homes = await OutsideHomes.create();
       process = await OutsideProcess.start();
       sessions = OutsideSessions(
-        claudeHome: homes.claude,
-        codexHome: homes.codex,
+        homes: {AgentKind.claude: homes.claude, AgentKind.codex: homes.codex},
       );
     });
 
@@ -35,7 +35,9 @@ void main() {
         );
 
         expect(
-          sessions.idleNow(process.pid, session, process.procStart),
+          sessions
+              .storeOf(AgentKind.claude)!
+              .idleNow(process.pid, session, process.procStart),
           isTrue,
         );
       },
@@ -53,7 +55,9 @@ void main() {
         );
 
         expect(
-          sessions.idleNow(process.pid, session, process.procStart),
+          sessions
+              .storeOf(AgentKind.claude)!
+              .idleNow(process.pid, session, process.procStart),
           isFalse,
         );
       },
@@ -70,7 +74,9 @@ void main() {
         );
 
         expect(
-          sessions.idleNow(process.pid, session, process.procStart),
+          sessions
+              .storeOf(AgentKind.claude)!
+              .idleNow(process.pid, session, process.procStart),
           isFalse,
         );
       },
@@ -82,7 +88,12 @@ void main() {
       () async {
         await homes.record(process.pid, sessionId: session, procStart: '1');
 
-        expect(sessions.idleNow(process.pid, session, '1'), isFalse);
+        expect(
+          sessions
+              .storeOf(AgentKind.claude)!
+              .idleNow(process.pid, session, '1'),
+          isFalse,
+        );
       },
     );
 
@@ -93,7 +104,9 @@ void main() {
         await homes.removeRecord(process.pid);
 
         expect(
-          sessions.idleNow(process.pid, session, process.procStart),
+          sessions
+              .storeOf(AgentKind.claude)!
+              .idleNow(process.pid, session, process.procStart),
           isFalse,
         );
       },

@@ -44,8 +44,7 @@ void main() {
         hooksDirectory: '/srv/ruddr/hooks',
         withSession: <T>(action) => action(builder.build()),
         outside: OutsideSessions(
-          claudeHome: homes.claude,
-          codexHome: homes.codex,
+          homes: {AgentKind.claude: homes.claude, AgentKind.codex: homes.codex},
         ),
         roles: Roles(directory: roles.path),
       );

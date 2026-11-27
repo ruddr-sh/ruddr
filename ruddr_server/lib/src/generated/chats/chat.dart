@@ -293,7 +293,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   bool launchKept;
 
   /// A Codex chat's: the hash of the skills' text its session holds (S45;
-  /// CodexSkills.hashOf), set at a fresh launch, which gives them in its
+  /// TaughtSkills.hashOf), set at a fresh launch, which gives them in its
   /// developer instructions, and once hc takes them typed in. A session
   /// whose hash isn't the skills' now is owed them, typed once its agent is
   /// ready, as Codex's resume keeps a session's first instructions. Null
@@ -1189,7 +1189,7 @@ class ChatTable extends _is.Table<int?> {
   late final _is.ColumnBool launchKept;
 
   /// A Codex chat's: the hash of the skills' text its session holds (S45;
-  /// CodexSkills.hashOf), set at a fresh launch, which gives them in its
+  /// TaughtSkills.hashOf), set at a fresh launch, which gives them in its
   /// developer instructions, and once hc takes them typed in. A session
   /// whose hash isn't the skills' now is owed them, typed once its agent is
   /// ready, as Codex's resume keeps a session's first instructions. Null

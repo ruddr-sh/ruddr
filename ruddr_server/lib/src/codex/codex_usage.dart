@@ -1,0 +1,364 @@
+import 'dart:io';
+import 'dart:math';
+
+import '../generated/protocol.dart';
+import '../machine/provider_accounts.dart';
+import '../machine/usage_reading.dart';
+import '../transcripts/adapter.dart' show jsonObject;
+import '../transcripts/file_tail.dart';
+import '../transcripts/pager.dart' show ReadBudget, linesBefore, linesIn;
+
+/// Codex's windows (SPEC §23; S145; other-agents.md, part 8), from a
+/// rollout's `token_count` and from its account, each read at its time;
+/// each window has its length ([UsageWindow.minutes]).
+abstract final class CodexUsage {
+  /// Codex's windows from a rollout's `event_msg/token_count` line:
+  /// `rate_limits.primary`, and `secondary` when there is one, each with
+  /// `used_percent`, `window_minutes` and `resets_at` in epoch seconds.
+  /// Null for any other line, or one without them.
+  static UsageReading? ofRollout(Map<String, Object?>? line) {
+    final payload = line?['payload'];
+    if (line?['type'] != 'event_msg' ||
+        payload is! Map ||
+        payload['type'] != 'token_count') {
+      return null;
+    }
+    final limits = payload['rate_limits'];
+    final at = UsageReading.date(line?['timestamp']);
+    if (limits is! Map || at == null) return null;
+    final windows = [
+      ?_window(
+        limits['primary'],
+        at,
+        used: 'used_percent',
+        minutes: 'window_minutes',
+        resets: 'resets_at',
+      ),
+      ?_window(
+        limits['secondary'],
+        at,
+        used: 'used_percent',
+        minutes: 'window_minutes',
+        resets: 'resets_at',
+      ),
+    ];
+    return windows.isEmpty ? null : UsageReading(at, windows);
+  }
+
+  /// Codex's windows from its account, read at [at]: the answer to its app
+  /// server's `account/rateLimits/read`, `rateLimits.primary` and
+  /// `secondary` with their `usedPercent`, `windowDurationMins` and
+  /// `resetsAt` in epoch seconds, and `rateLimitResetCredits`'
+  /// `availableCount`. Null for an answer that holds neither.
+  static UsageReading? ofAccount(Map<String, Object?> read, DateTime at) {
+    final limits = read['rateLimits'];
+    final windows = limits is! Map
+        ? const <UsageWindow>[]
+        : [
+            ?_window(
+              limits['primary'],
+              at,
+              used: 'usedPercent',
+              minutes: 'windowDurationMins',
+              resets: 'resetsAt',
+            ),
+            ?_window(
+              limits['secondary'],
+              at,
+              used: 'usedPercent',
+              minutes: 'windowDurationMins',
+              resets: 'resetsAt',
+            ),
+          ];
+    final resets = switch (read['rateLimitResetCredits']) {
+      {'availableCount': final int count} => count,
+      _ => null,
+    };
+    if (windows.isEmpty && resets == null) return null;
+    return UsageReading(at, windows, resetsLeft: resets);
+  }
+
+  /// One of Codex's windows in [value], its fields named [used], [minutes]
+  /// and [resets]: the five hours or the week by its length, else unknown.
+  static UsageWindow? _window(
+    Object? value,
+    DateTime at, {
+    required String used,
+    required String minutes,
+    required String resets,
+  }) {
+    if (value is! Map) return null;
+    final share = value[used];
+    if (share is! num) return null;
+    final length = switch (value[minutes]) {
+      final int whole => whole,
+      _ => null,
+    };
+    return UsageWindow(
+      vendor: AgentKind.codex,
+      kind: switch (length) {
+        UsageReading.fiveHours => UsageWindowKind.fiveHours,
+        UsageReading.week => UsageWindowKind.week,
+        _ => UsageWindowKind.unknown,
+      },
+      usedPercent: share.toDouble(),
+      resetsAt: UsageReading.epoch(value[resets]),
+      minutes: length,
+      readAt: at,
+    );
+  }
+}
+
+/// Codex's windows from its rollouts under [folder], `$CODEX_HOME/sessions`
+/// (S194): the newest `token_count` of the newest rollout, any session's,
+/// as the window is the account's, or one of the app's Codex agents'
+/// transcripts. The rollout last read is kept, up to where its whole lines
+/// ended then, in which of its writings, and the newest rollout last
+/// looked at, as long and as written as it was.
+final class CodexRollouts implements UsageFiles {
+  CodexRollouts(this.folder, {void Function(String message)? log})
+    : _log = log ?? ((_) {});
+
+  /// Codex's sessions, `$CODEX_HOME/sessions`.
+  final String folder;
+
+  final void Function(String message) _log;
+
+  ({String path, int to, int writing})? _read;
+  ({String path, int size, DateTime written})? _seen;
+
+  /// The most of a rollout read for a reading, each time it changed: where
+  /// its whole lines end, and back from there, or on from where it was
+  /// read.
+  static const _scan = 4 * 1024 * 1024;
+
+  /// Reads the newest `token_count` of the newest rollout once its whole
+  /// lines end past where it was read ([FileTail.linesOf]): on from there,
+  /// only what was added (S194); back from its end for another rollout,
+  /// one written anew, or one that gained more than the read has left. At
+  /// most [_scan] of it each time it changed, where its lines end found
+  /// too: none read when they end further back.
+  @override
+  Future<UsageReading?> read(List<String> transcripts) async {
+    try {
+      final newest = await _newestRollout(Directory(folder), transcripts);
+      if (newest == null) return null;
+      final (path, stat) = newest;
+      // Looked at already, as it is: nothing to read again, though what
+      // its lines told was more than its read could hold.
+      final seen = (path: path, size: stat.size, written: stat.modified);
+      if (seen == _seen) return null;
+      _seen = seen;
+      final budget = ReadBudget(_scan);
+      final lines = await FileTail.linesOf(path, budget: budget);
+      if (lines == null) return null;
+      final was = _read;
+      final goesOn =
+          was != null && was.path == path && was.writing == lines.writing;
+      if (goesOn && was.to == lines.to) return null;
+      final file = File(path);
+      final reading = goesOn && lines.to - was.to <= budget.left
+          ? await _newestReading(file, was.to, lines.to)
+          : await _lastReading(file, lines.to, budget);
+      _read = (path: path, to: lines.to, writing: lines.writing);
+      return reading;
+    } on FileSystemException catch (error) {
+      _log('could not read Codex\'s rollouts: ${error.message}');
+      return null;
+    }
+  }
+
+  /// The most recently written rollout's path, with its stat, of the newest week
+  /// of day folders (`sessions/YYYY/MM/DD/`) and the app's Codex agents'
+  /// [transcripts]: a session keeps writing to the folder of the day it
+  /// started.
+  static Future<(String, FileStat)?> _newestRollout(
+    Directory root,
+    List<String> transcripts,
+  ) async {
+    (String, FileStat)? newest;
+    void take(String path, FileStat stat) {
+      if (stat.type != FileSystemEntityType.file) return;
+      if (newest == null || stat.modified.isAfter(newest!.$2.modified)) {
+        newest = (path, stat);
+      }
+    }
+
+    for (final path in transcripts) {
+      take(path, await File(path).stat());
+    }
+    if (!await root.exists()) return newest;
+    Future<List<Directory>> folders(Directory parent) async =>
+        (await parent.list().where((entry) => entry is Directory).toList())
+            .cast<Directory>()
+          ..sort((a, b) => b.path.compareTo(a.path));
+    final days = <Directory>[];
+    years:
+    for (final year in await folders(root)) {
+      for (final month in await folders(year)) {
+        for (final day in await folders(month)) {
+          days.add(day);
+          if (days.length == 7) break years;
+        }
+      }
+    }
+    for (final day in days) {
+      await for (final entry in day.list()) {
+        if (entry is! File || !entry.path.endsWith('.jsonl')) continue;
+        take(entry.path, await entry.stat());
+      }
+    }
+    return newest;
+  }
+
+  /// The windows of [file]'s newest `token_count` that carries them among
+  /// its whole lines from [from] to [to], each byte read once, as the
+  /// caller's bound holds them; null for none.
+  static Future<UsageReading?> _newestReading(
+    File file,
+    int from,
+    int to,
+  ) async {
+    final raf = await file.open();
+    try {
+      await raf.setPosition(from);
+      final bytes = await raf.read(to - from);
+      UsageReading? newest;
+      for (final text in linesIn(bytes, 0, bytes.length)) {
+        if (!text.contains('"rate_limits"')) continue;
+        newest = CodexUsage.ofRollout(jsonObject(text)) ?? newest;
+      }
+      return newest;
+    } finally {
+      await raf.close();
+    }
+  }
+
+  /// The windows of [file]'s last `token_count` that carries them, read
+  /// back from [end], where its whole lines end, as much of it as [budget]
+  /// leaves.
+  static Future<UsageReading?> _lastReading(
+    File file,
+    int end,
+    ReadBudget budget,
+  ) async {
+    final raf = await file.open();
+    try {
+      await for (final (offset: _, :text) in linesBefore(
+        raf,
+        end,
+        budget: budget,
+      )) {
+        if (text == null || !text.contains('"rate_limits"')) continue;
+        final reading = CodexUsage.ofRollout(jsonObject(text));
+        if (reading != null) return reading;
+      }
+      return null;
+    } finally {
+      await raf.close();
+    }
+  }
+}
+
+/// Codex's account, read through its app server (S145; machine.md,
+/// Providers): it answers `account/rateLimits/read` with its windows and
+/// how many resets the account holds, and
+/// `account/rateLimitResetCredit/consume` uses one of them. It is sent no
+/// thread call, so it takes no session of the owner's.
+final class CodexAccount extends AccountPart {
+  const CodexAccount();
+
+  /// Codex's flags for an account's read: its app server, on its input and
+  /// output, checking for no update, as Codex's agents launch, and with no
+  /// plugins: with them, each start syncs Codex's remote plugins and
+  /// leaves a folder in `~/.codex/.tmp` that nothing removes (S145,
+  /// measured: one a read, none without).
+  static const readFlags = [
+    'app-server',
+    '-c',
+    'check_for_update_on_startup=false',
+    '-c',
+    'features.plugins=false',
+    '-c',
+    'features.remote_plugin=false',
+  ];
+
+  @override
+  List<String> get flags => readFlags;
+
+  /// Its windows and resets, as of when its app server answered.
+  @override
+  AccountRead readOf(DateTime Function() now) => (talk) async {
+    await _initialize(talk);
+    return _read(talk, now);
+  };
+
+  /// Reset now: has Codex use one of its account's resets, when it holds
+  /// one, then reads the account again. Returns what it came to and the
+  /// account as last read: before the reset when it held none, after it
+  /// otherwise; null when that read held nothing or failed.
+  ///
+  /// Throws [AccountException] when a call fails.
+  @override
+  AccountReset get resets => _reset;
+
+  static Future<(UsageReset, UsageReading?)> _reset(
+    AccountTalk talk,
+    DateTime Function() now,
+    void Function(String message) log,
+  ) async {
+    await _initialize(talk);
+    final before = await _read(talk, now);
+    if ((before?.resetsLeft ?? 0) <= 0) return (UsageReset.noneLeft, before);
+    final consumed = await talk.call('account/rateLimitResetCredit/consume', {
+      'idempotencyKey': _uuid(),
+    });
+    final outcome = switch (consumed['outcome']) {
+      'reset' || 'alreadyRedeemed' => UsageReset.reset,
+      'noCredit' => UsageReset.noneLeft,
+      'nothingToReset' => UsageReset.nothingToReset,
+      final other => throw AccountException('Codex\'s reset came to $other'),
+    };
+    // A read again that fails leaves the reset done, its reading to the
+    // next read.
+    UsageReading? after;
+    try {
+      after = await _read(talk, now);
+    } on AccountException catch (error) {
+      log('Codex\'s account after its reset: ${error.message}');
+    }
+    return (outcome, after);
+  }
+
+  static Future<void> _initialize(AccountTalk talk) async {
+    await talk.call('initialize', {
+      'clientInfo': {'name': 'ruddr', 'title': 'Ruddr', 'version': '1'},
+    });
+    talk.tell('initialized');
+  }
+
+  static Future<UsageReading?> _read(
+    AccountTalk talk,
+    DateTime Function() now,
+  ) async {
+    final at = now().toUtc();
+    final read = await talk.call('account/rateLimits/read', {
+      'excludeResetCreditDetails': true,
+    });
+    return CodexUsage.ofAccount(read, at);
+  }
+
+  static final _secure = Random.secure();
+
+  /// A random UUID, version 4: one reset's idempotency key.
+  static String _uuid() {
+    final bytes = [for (var i = 0; i < 16; i++) _secure.nextInt(256)];
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = [
+      for (final byte in bytes) byte.toRadixString(16).padLeft(2, '0'),
+    ].join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+        '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
+}

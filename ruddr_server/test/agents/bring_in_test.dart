@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/claude/claude_sessions.dart';
 import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
@@ -64,8 +65,7 @@ void main() {
                 return action(sessionBuilder.build());
               },
         outside: OutsideSessions(
-          claudeHome: homes.claude,
-          codexHome: homes.codex,
+          homes: {AgentKind.claude: homes.claude, AgentKind.codex: homes.codex},
         ),
         sessionPoll: sessionPoll,
         stopWait: stopWait,
@@ -1721,7 +1721,7 @@ void main() {
                 'ruddr.s.$session': jsonEncode({
                   'path':
                       '${world.homes.claude}/projects/'
-                      '${OutsideSessions.claudeProjectOf(folder)}/'
+                      '${ClaudeSessions.projectOf(folder)}/'
                       '$session.jsonl',
                   'source': 'resume',
                   'at': DateTime.now().millisecondsSinceEpoch,

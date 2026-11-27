@@ -1,0 +1,65 @@
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:test/test.dart';
+
+import '../integration/test_tools/serverpod_test_tools.dart';
+
+/// The server's descriptor of each agent (S180; other-agents.md, *The
+/// contract*): its kind, its name, its own mark and what it can do of what
+/// an agent may lack, which the app reads once as it starts (A147).
+void main() {
+  withServerpod('The agents\' descriptors', (sessionBuilder, endpoints) {
+    group('Given the server, when the app reads the agents\' descriptors,', () {
+      late List<AgentDescriptor> descriptors;
+
+      setUpAll(() async {
+        descriptors = await endpoints.agents.descriptors(sessionBuilder);
+      });
+
+      test('then they name Claude and Codex, in the registry\'s order.', () {
+        expect(
+          [
+            for (final descriptor in descriptors)
+              (descriptor.kind, descriptor.name),
+          ],
+          [(AgentKind.claude, 'Claude'), (AgentKind.codex, 'Codex')],
+        );
+      });
+
+      test(
+        'then Claude can do all an agent may lack but reset its usage.',
+        () {
+          expect(descriptors.first.can, [
+            AgentCan.allowHook,
+            AgentCan.questions,
+            AgentCan.limitQuestion,
+            AgentCan.subscriptions,
+            AgentCan.warmCache,
+            AgentCan.historyExpiry,
+            AgentCan.queuePull,
+          ]);
+        },
+      );
+
+      test('then Codex can only reset its usage.', () {
+        expect(descriptors.last.can, [AgentCan.resets]);
+      });
+
+      test(
+        'then each carries a mark of its own, an SVG on a 24-unit grid.',
+        () {
+          expect(
+            [
+              for (final descriptor in descriptors)
+                (
+                  descriptor.mark.startsWith('<svg '),
+                  descriptor.mark.contains('viewBox="0 0 24 24"'),
+                ),
+            ],
+            [(true, true), (true, true)],
+          );
+          expect(descriptors.first.mark, isNot(descriptors.last.mark));
+        },
+      );
+    });
+  }, rollbackDatabase: RollbackDatabase.disabled);
+}

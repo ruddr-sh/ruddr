@@ -1,7 +1,6 @@
 import 'dart:io';
 
-import 'package:ruddr_server/src/agents/settings_file.dart';
-import 'package:ruddr_server/src/chats/claude_windows.dart';
+import 'package:ruddr_server/src/claude/claude_settings.dart';
 import 'package:test/test.dart';
 
 import 'support/compaction_world.dart';

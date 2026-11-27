@@ -32,3 +32,7 @@ fields:
   ### Codex's rollouts whose folder, as their first line names it, is one
   ### of the project's or inside one.
   codexSessions: int?
+  ### Each agent's sessions for the project's folders, as its folder
+  ### keeps them (S180): the same bytes as claudeSessions and
+  ### codexSessions, by agent, for any agent; null before it was read.
+  agentSessions: List<AgentSessions>?

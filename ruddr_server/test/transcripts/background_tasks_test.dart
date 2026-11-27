@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:ruddr_server/src/transcripts/launch_reads.dart';
+import 'package:ruddr_server/src/claude/claude_reads.dart';
 import 'package:test/test.dart';
 
 import 'support/fixtures.dart';

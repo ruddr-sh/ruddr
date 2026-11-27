@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:ruddr_server/src/agents/codex_hooks.dart';
+import 'package:ruddr_server/src/codex/codex_hooks.dart';
 
 /// Adds the server's SessionStart hook to Codex's hooks.json (SPEC §8.2):
 /// `$CODEX_HOME/hooks.json`, or `~/.codex/hooks.json`. Run it only with the

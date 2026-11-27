@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/machine/system_reader.dart';
 import 'package:test/test.dart';
@@ -164,8 +165,10 @@ void main() {
             [
               reading.processes![46]!.command,
               OutsideSessions(
-                claudeHome: proc.path,
-                codexHome: proc.path,
+                homes: {
+                  AgentKind.claude: proc.path,
+                  AgentKind.codex: proc.path,
+                },
                 procRoot: proc.path,
               ).commandOf(46),
             ],

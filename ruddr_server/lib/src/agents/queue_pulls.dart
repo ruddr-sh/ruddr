@@ -3,16 +3,17 @@ import 'dart:async';
 import '../generated/protocol.dart';
 import '../transcripts/chat_tail.dart';
 import '../transcripts/transcript_service.dart';
+import 'agent_programs.dart';
 import 'agent_service.dart';
 
 /// Up in an empty composer takes a chat's queued messages back into it, as
 /// Up does in Claude's own box (S57, shell.md's "Up takes the queue back").
 ///
-/// A pull presses Up in Claude's empty box, then empties the box, in one
-/// `terminal.keys` call: Up pulls every queued prompt back into the input,
-/// one `popAll` line each, and Ctrl+U and Backspace, in pairs, clear it
-/// line by line, and do nothing on an empty box (S57's probes). What it
-/// answers comes from the transcript's lines, never from the box.
+/// A pull takes its agent's queue back into its empty box, then empties
+/// the box, in one `terminal.keys` call, with the keys its agent's part
+/// gives (AgentProgram.queuePull): Claude's Up, then Ctrl+U and Backspace
+/// in pairs. What it answers comes from the transcript's lines, never from
+/// the box.
 final class QueuePulls {
   QueuePulls({
     required this.agents,
@@ -56,11 +57,11 @@ final class QueuePulls {
   /// first, then takes what of yours was queued since.
   ///
   /// Throws [AgentException]: `notFound` for a chat this server doesn't
-  /// have; `invalid` for a Codex chat, whose queue isn't verified; `stopped`
-  /// with no live agent; `blocked` while a dialog is open, as Up would move
-  /// its choice; `failed` when Claude's box holds text typed in its
-  /// terminal, or the screen shows no box; `unavailable` when hc can't be
-  /// reached.
+  /// have; `invalid` for a chat whose agent's queue isn't verified, as
+  /// Codex's ([AgentCan.queuePull]); `stopped` with no live agent;
+  /// `blocked` while a dialog is open, as Up would move its choice;
+  /// `failed` when Claude's box holds text typed in its terminal, or the
+  /// screen shows no box; `unavailable` when hc can't be reached.
   Future<PulledMessages?> pull(int chatId) async {
     if (!agents.isLoaded) await agents.loaded;
     final chat = agents.chat(chatId);
@@ -70,10 +71,13 @@ final class QueuePulls {
         message: 'no chat $chatId',
       );
     }
-    if (chat.agentKind == AgentKind.codex) {
+    final program = programOf(chat.agentKind);
+    final queue = program?.queuePull;
+    if (program == null || queue == null) {
+      final name = program?.name ?? 'Its agent';
       throw AgentException(
         kind: AgentErrorKind.invalid,
-        message: 'Codex\'s queue isn\'t verified: Up takes nothing back yet',
+        message: '$name\'s queue isn\'t verified: Up takes nothing back yet',
       );
     }
     final agent = agents.agentOf(chatId);
@@ -83,10 +87,18 @@ final class QueuePulls {
         message: 'chat $chatId has no live agent',
       );
     }
-    return agents.pulling(agent.id, () => _pull(chatId, agent.id));
+    return agents.pulling(
+      agent.id,
+      () => _pull(chatId, agent.id, program.name, queue),
+    );
   }
 
-  Future<PulledMessages?> _pull(int chatId, String agentId) async {
+  Future<PulledMessages?> _pull(
+    int chatId,
+    String agentId,
+    String name,
+    QueuePull queue,
+  ) async {
     final tail = await transcripts.follow(chatId);
     if (tail == null) {
       throw AgentException(
@@ -111,7 +123,7 @@ final class QueuePulls {
       // A dialog's screen holds no box: it answers blocked at once, and
       // again should one open as the box empties.
       _refuseBlocked(chatId, agentId);
-      await _emptyBox(agentId);
+      await _emptyBox(agentId, name, queue);
       _refuseBlocked(chatId, agentId);
       // Up takes what is queued now, but a background task's notice.
       final queued = [
@@ -127,10 +139,7 @@ final class QueuePulls {
       };
       pressing = true;
       final lines = queued.fold(0, (sum, message) => sum + message.boxLines);
-      await agents.pressAll(agentId, [
-        'up',
-        for (var i = 0; i < lines + spareLines; i++) ...['ctrl+u', 'backspace'],
-      ]);
+      await agents.pressAll(agentId, queue.keysFor(lines + spareLines));
       moved();
       await accounted.future.timeout(accountWait, onTimeout: () {});
       // Each queued at Up that Up pulled or that never left, then any
@@ -173,52 +182,24 @@ final class QueuePulls {
     }
   }
 
-  /// Waits, up to [boxWait], for Claude's box on [agentId]'s screen to be
-  /// empty. Throws [AgentException] `failed` when it holds text throughout,
-  /// as one typed in its terminal does, or when the screen shows no box.
-  Future<void> _emptyBox(String agentId) async {
+  /// Waits, up to [boxWait], for the box of [name], the agent on
+  /// [agentId]'s screen, to be empty, as [queue] reads it. Throws
+  /// [AgentException] `failed` when it holds text throughout, as one typed
+  /// in its terminal does, or when the screen shows no box.
+  Future<void> _emptyBox(String agentId, String name, QueuePull queue) async {
     final waited = Stopwatch()..start();
     while (true) {
-      final box = claudeBox((await agents.screen(agentId)).text);
+      final box = queue.boxOn((await agents.screen(agentId)).text);
       if (box != null && box.isEmpty) return;
       if (waited.elapsed >= boxWait) {
         throw AgentException(
           kind: AgentErrorKind.failed,
           message: box == null
-              ? 'Claude\'s box isn\'t on $agentId\'s screen'
-              : 'Claude\'s box holds text typed in its terminal',
+              ? '$name\'s box isn\'t on $agentId\'s screen'
+              : '$name\'s box holds text typed in its terminal',
         );
       }
       await Future<void>.delayed(boxEvery);
     }
   }
-}
-
-/// Claude's hint in its empty box while messages are queued (2.1.322).
-const _queueHint = 'Press up to edit queued messages';
-
-/// The text in Claude's input box on [screen], as hc reads it (S57's
-/// probe): the lines between the box's two rules, its `❯` and each line's
-/// indent left out. Empty for an empty box, Claude's hint for its queue
-/// included; null when the screen shows no box.
-String? claudeBox(String screen) {
-  bool isRule(String line) {
-    final text = line.trim();
-    return text.length >= 10 && text.startsWith('─') && text.endsWith('─');
-  }
-
-  final lines = screen.split('\n');
-  final rules = [
-    for (final (index, line) in lines.indexed)
-      if (isRule(line)) index,
-  ];
-  if (rules.length < 2) return null;
-  final inside = lines.sublist(rules[rules.length - 2] + 1, rules.last);
-  final first = inside.firstOrNull?.trimLeft();
-  if (first == null || !first.startsWith('❯')) return null;
-  final text = [
-    first.substring(1),
-    ...inside.skip(1),
-  ].map((line) => line.trim()).join('\n').trim();
-  return text == _queueHint ? '' : text;
 }

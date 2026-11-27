@@ -54,13 +54,23 @@ class MachineEndpoint extends Endpoint {
         await RuddrServices.subscriptions.remove(id);
       });
 
-  /// Reset now (S145; machine.md, Providers): has Codex use one of its
-  /// account's resets, for the owner alone, then reads the account again,
-  /// as [watch] then tells.
+  /// Reset now (S145, S180; machine.md, Providers): has [agent] use one of
+  /// its account's resets, as Codex can (AgentCan.resets), for the owner
+  /// alone, then reads the account again, as [watch] then tells.
   ///
   /// Throws [AgentException] `unauthorized` for an agent's process,
   /// `invalid` when the account holds no reset or has no window to reset,
-  /// so none was used, and `unavailable` when Codex's app server fails.
+  /// so none was used, or the agent has no resets, and `unavailable` when
+  /// its program fails.
+  Future<void> resetUsage(Session session, AgentKind agent) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        await RuddrServices.machine.resetUsage(agent);
+      });
+
+  /// Codex's Reset now, as the wire asked it before S180: [resetUsage] of
+  /// Codex, which the app calls until A147 reads the descriptors.
+  ///
+  /// Throws as [resetUsage] does.
   Future<void> resetCodex(Session session) =>
       RuddrServices.ownerVoice.speak(session, () async {
         await RuddrServices.machine.resetCodex();

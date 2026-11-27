@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../agents/agent_machine.dart' show Asker;
+import '../agents/agent_programs.dart';
 import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
 import 'compactions.dart';
@@ -72,18 +73,28 @@ final class Picks {
   }) => agents.pick(chatId, model: model, effort: effort, by: by);
 
   /// Types [pick] into [terminal], chat [chatId]'s agent, as its record's
-  /// pick move asks: whether its agent took it, null when it didn't go in,
-  /// with why.
+  /// pick move asks, by its program's commands (AgentProgram.pickSteps):
+  /// whether its agent took it, null when it didn't go in, with why.
   Future<({bool? taken, String why})> _type(
     int chatId,
     String terminal,
     RunsOn pick,
   ) async {
     final choice = (model: pick.model, effort: pick.effort);
+    final program = switch (agents.chat(chatId)) {
+      final chat? => programOf(chat.agentKind),
+      null => null,
+    };
+    if (program == null) {
+      return (taken: null, why: 'its agent takes no pick');
+    }
     try {
-      final typed = agents.chat(chatId)?.agentKind == AgentKind.codex
-          ? await _codex(chatId, terminal, choice)
-          : await _claude(chatId, terminal, choice);
+      final typed = await _steps(
+        chatId,
+        terminal,
+        choice,
+        program,
+      );
       return switch (typed) {
         _Typed.took => (taken: true, why: 'its session names it'),
         _Typed.refused => (
@@ -105,51 +116,40 @@ final class Picks {
   bool _overtaken(int chatId, ({String model, String effort}) pick) =>
       agents.pickWaiting(chatId) != pick;
 
-  /// Claude's `/model`, then its `/effort`, each when it differs from what
-  /// the session names.
-  Future<_Typed> _claude(
+  /// [pick]'s commands, as [program] types them, each typed once the one before took, and
+  /// each that goes only [PickStep.unlessNamed] skipped while the session
+  /// names what it asks: Claude's `/model`, then its `/effort`, each when it
+  /// differs from what the session names; Codex's `/model` with the pick as
+  /// its arguments, for its session only.
+  Future<_Typed> _steps(
     int chatId,
     String agentId,
     ({String model, String effort}) pick,
+    AgentProgram program,
   ) async {
-    if (!agents.runsOnModel(chatId, pick.model)) {
-      final model = await _command(
+    for (final step in program.pickSteps(pick)) {
+      bool took() => step.modelAlone
+          ? agents.runsOnModel(chatId, pick.model)
+          : agents.runsOnPick(chatId, pick);
+      if (step.unlessNamed && took()) continue;
+      final typed = await _command(
         chatId,
         agentId,
         pick,
-        '/model ${pick.model}',
-        took: () => agents.runsOnModel(chatId, pick.model),
+        step.command,
+        took: took,
+        asks: program.asksToSwitch,
       );
-      if (model != _Typed.took) return model;
+      if (typed != _Typed.took) return typed;
     }
-    if (agents.runsOnPick(chatId, pick)) return _Typed.took;
-    return _command(
-      chatId,
-      agentId,
-      pick,
-      '/effort ${pick.effort}',
-      took: () => agents.runsOnPick(chatId, pick),
-    );
+    return _Typed.took;
   }
-
-  /// Codex's `/model` with the pick as its arguments, for its session only.
-  Future<_Typed> _codex(
-    int chatId,
-    String agentId,
-    ({String model, String effort}) pick,
-  ) => _command(
-    chatId,
-    agentId,
-    pick,
-    '/model ${pick.model} --reasoning=${pick.effort}',
-    took: () => agents.runsOnPick(chatId, pick),
-  );
 
   /// Types [command], of [pick], into [agentId], [chatId]'s agent, unless
   /// you picked again since, and waits until [took] says the session names
   /// what it asked, within [takeWithin], its screen read every
-  /// [screenEvery] meanwhile and Claude's question about it answered with
-  /// Enter. Refused for an agent that ended, or one that named nothing in
+  /// [screenEvery] meanwhile and its agent's question about it, as [asks]
+  /// reads it, answered with Enter: Claude's. Refused for an agent that ended, or one that named nothing in
   /// time; not typed for one hc didn't take. A command typed goes on to
   /// its answer, whatever you pick meanwhile, so the next one starts from
   /// what the session names.
@@ -159,6 +159,7 @@ final class Picks {
     ({String model, String effort}) pick,
     String command, {
     required bool Function() took,
+    required bool Function(String screen) asks,
   }) async {
     if (_overtaken(chatId, pick)) return _Typed.notTyped;
     final typed = await agents.typeWhenReady(
@@ -175,7 +176,7 @@ final class Picks {
       }
       try {
         final screen = await agents.screen(agentId);
-        if (asksToSwitch(screen.text)) {
+        if (asks(screen.text)) {
           await agents.pressAll(agentId, const ['enter']);
         }
       } on Object catch (error) {
@@ -190,15 +191,9 @@ final class Picks {
 /// or it didn't go in, as when you picked again meanwhile.
 enum _Typed { took, refused, notTyped }
 
-/// Whether [screen], an agent's, shows Claude asking to confirm a switch of
-/// its model or effort (S85's second probe: "Switch model?", "Change effort
-/// level?"), whose first choice, focused, says yes, at its foot: the last
-/// lines, so a question answered higher up in what hc reads is none.
-bool asksToSwitch(String screen) {
-  final lines = screen.trimRight().split('\n');
-  final foot = lines.skip(lines.length > 12 ? lines.length - 12 : 0);
-  return foot.any(
-    (line) =>
-        line.contains('Switch model?') || line.contains('Change effort level?'),
-  );
-}
+/// Whether [screen] asks to switch, as any agent's pick asks it
+/// ([AgentProgram.asksToSwitch]): Claude's "Switch model?" or "Change
+/// effort level?" at its foot. By its name from before S180, as S179's
+/// contract suite reads it.
+bool asksToSwitch(String screen) =>
+    agentPrograms.any((program) => program.asksToSwitch(screen));

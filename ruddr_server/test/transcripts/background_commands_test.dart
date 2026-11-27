@@ -1,4 +1,4 @@
-import 'package:ruddr_server/src/transcripts/launch_reads.dart';
+import 'package:ruddr_server/src/codex/codex_reads.dart';
 import 'package:test/test.dart';
 
 import 'support/fixtures.dart';

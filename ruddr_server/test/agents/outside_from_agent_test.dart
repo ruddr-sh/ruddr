@@ -30,8 +30,10 @@ void main() {
         'then it lists with the words inside hc\'s wrapper.',
         () async {
           final listed = await OutsideSessions(
-            claudeHome: homes.claude,
-            codexHome: homes.codex,
+            homes: {
+              AgentKind.claude: homes.claude,
+              AgentKind.codex: homes.codex,
+            },
           ).list(AgentKind.claude, folder, held: (_) => false);
 
           expect(

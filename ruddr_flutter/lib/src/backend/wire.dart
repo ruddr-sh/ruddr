@@ -1492,7 +1492,9 @@ FoundAgent foundAgentOf(wire.FoundAgent agent) => FoundAgent(
     wire.FoundPlace.orca => FoundPlace.orca,
     wire.FoundPlace.codexDesktop => FoundPlace.codexDesktop,
     wire.FoundPlace.terminal => FoundPlace.terminal,
-    wire.FoundPlace.unknown || null => null,
+    // An agent's own app, as the server names it in `where` alone (S180),
+    // which A147 reads; `place` keeps Codex Desktop's own value.
+    wire.FoundPlace.desktop || wire.FoundPlace.unknown || null => null,
   },
   placeName: agent.placeName,
   seed: agent.avatarSeed,

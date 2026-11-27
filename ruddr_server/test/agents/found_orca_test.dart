@@ -276,8 +276,7 @@ final class _World {
     final proc = await FakeProc.create();
     final homes = await OutsideHomes.create();
     final outside = OutsideSessions(
-      claudeHome: homes.claude,
-      codexHome: homes.codex,
+      homes: {AgentKind.claude: homes.claude, AgentKind.codex: homes.codex},
       procRoot: proc.root,
     );
     final projects = ProjectService(

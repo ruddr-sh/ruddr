@@ -10,7 +10,7 @@ import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/chat_tail.dart';
-import 'package:ruddr_server/src/transcripts/claude_adapter.dart';
+import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../generated/protocol.dart';
 import 'agent_machine.dart' show olderVersion;
+import 'agent_programs.dart';
 import 'launch_recipe.dart';
 
 /// Runs [program] with [arguments], as a launch would find it.
@@ -59,12 +60,6 @@ final class AgentVersions {
   Timer? _again;
   var _closed = false;
 
-  /// Each vendor's program, as its launch names it.
-  static const programs = {
-    AgentKind.claude: 'claude',
-    AgentKind.codex: 'codex',
-  };
-
   /// What the program of [kind] is as installed, as last read; null before
   /// the first read, and when it couldn't be read.
   String? installed(AgentKind kind) => _installed[kind]?.version;
@@ -106,7 +101,7 @@ final class AgentVersions {
   /// Reads each program's installed version now; one that can't be read
   /// keeps none, and is logged.
   Future<void> read() async {
-    for (final MapEntry(key: kind, value: program) in programs.entries) {
+    for (final AgentProgram(:kind, command: program) in agentPrograms) {
       if (_closed) return;
       String? version;
       try {

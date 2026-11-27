@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/codex/codex_sessions.dart';
 import 'package:ruddr_server/src/agents/found_agents.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -43,8 +44,10 @@ void main() {
           final proc = await FakeProc.create();
           final homes = await OutsideHomes.create();
           final outside = OutsideSessions(
-            claudeHome: homes.claude,
-            codexHome: homes.codex,
+            homes: {
+              AgentKind.claude: homes.claude,
+              AgentKind.codex: homes.codex,
+            },
             procRoot: proc.root,
           );
           herdr = await gitRepository(name: 'herdr');
@@ -94,7 +97,11 @@ void main() {
             firstMessage: 'Review the server pages',
             at: DateTime.utc(2026, 11, 14, 9, 30),
           );
-          final lock = File(outside.codexLockOf(reviewPages));
+          final lock = File(
+            (outside.storeOf(AgentKind.codex)! as CodexSessions).lockOf(
+              reviewPages,
+            ),
+          );
           await lock.create(recursive: true);
           await proc.process(
             5002,
@@ -222,6 +229,25 @@ void main() {
                     FoundPlace.orca,
                     'sync-v2',
                   ),
+                },
+              );
+            },
+          );
+
+          test(
+            'then each says where it runs as any agent\'s place names it: herdr\'s terminal, its own agent\'s app for Codex Desktop, and Orca, and the clone\'s nowhere.',
+            () {
+              expect(
+                {
+                  for (final MapEntry(key: session, value: agent)
+                      in agents.entries)
+                    session: agent.where,
+                },
+                {
+                  designPages: FoundPlace.herdr,
+                  reviewPages: FoundPlace.desktop,
+                  poolTest: null,
+                  syncV2: FoundPlace.orca,
                 },
               );
             },

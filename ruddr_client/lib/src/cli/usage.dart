@@ -138,16 +138,18 @@ const commandHelps = [
       `started <name>, chat <id>`. Its name is --name, else the role,
       numbered when taken. With --worktree, it runs in that branch's
       worktree, made if missing. Only a coordinator starts members.
-  $cliName agent start <role> --name <name> --session <id> [--codex] [--stop]
+  $cliName agent start <role> --name <name> --session <id> [--agent <agent>] [--stop]
       Brings a session from outside Ruddr in as a member of your team, named
-      <name> in <role>: Claude's, or Codex's with --codex. It resumes in its
-      own folder with its own model, effort and context, and no first
-      message. With --stop, a Claude session that runs is stopped there once
-      it's idle, then comes in; a Codex session open elsewhere, as in Codex
-      Desktop, is refused: close it there first. It's in once its agent
-      loaded the session: a resume that fails is refused with the agent's
-      words, and its chat goes. Prints `brought in <name>, chat <id>`; a
-      session it brought in already prints `<name> is in already, chat <id>`.''',
+      <name> in <role>: Claude's, or the agent's --agent names, as codex
+      (--codex is --agent codex); a name no agent has is refused, with the
+      agents' names. It resumes in its own folder with its own model, effort
+      and context, and no first message. With --stop, a Claude session that
+      runs is stopped there once it's idle, then comes in; a Codex session
+      open elsewhere, as in Codex Desktop, is refused: close it there first.
+      It's in once its agent loaded the session: a resume that fails is
+      refused with the agent's words, and its chat goes. Prints
+      `brought in <name>, chat <id>`; a session it brought in already prints
+      `<name> is in already, chat <id>`.''',
   ),
   CommandHelp(
     'agent',

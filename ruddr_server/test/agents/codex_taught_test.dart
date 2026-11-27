@@ -1,4 +1,4 @@
-import 'package:ruddr_server/src/agents/codex_skills.dart';
+import 'package:ruddr_server/src/agents/taught_skills.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
@@ -13,7 +13,7 @@ import '../team/support/team_support.dart';
 
 /// The skills of a test's server: the ruddr skill's section and the quiet
 /// skill's.
-const skills = CodexSkills(
+const skills = TaughtSkills(
   ruddr: '## ruddr: Run your team through Ruddr.\n\nUse `ruddr agent ls`.',
   quiet: '## quiet: Work quietly in Ruddr.\n\nWork quietly.',
 );
@@ -66,7 +66,7 @@ void main() {
           sessionBuilder,
           roles: await teamRoles(),
         );
-        world.agents.codexSkills = skills;
+        world.agents.taughtSkills = skills;
       });
 
       group('when a Codex chat is launched, and its agent is ready,', () {
@@ -99,7 +99,7 @@ void main() {
 
       setUpAll(() async {
         world = await ChatWorld.start(sessionBuilder, roles: await teamRoles());
-        world.agents.codexSkills = skills;
+        world.agents.taughtSkills = skills;
       });
 
       group(
@@ -134,7 +134,7 @@ void main() {
         setUpAll(() async {
           world = await ChatWorld.start(sessionBuilder);
           agent = await world.launch(kind: AgentKind.codex);
-          world.agents.codexSkills = skills;
+          world.agents.taughtSkills = skills;
         });
 
         group('when its agent is ready,', () {
@@ -161,7 +161,7 @@ void main() {
           test('then its chat keeps their hash, on disk.', () {
             expect(
               stored.skillsHash,
-              CodexSkills.hashOf(skills.textFor(quiet: true)),
+              TaughtSkills.hashOf(skills.textFor(quiet: true)),
             );
           });
         });
@@ -177,7 +177,7 @@ void main() {
         setUpAll(() async {
           world = await ChatWorld.start(sessionBuilder);
           agent = await world.launch(kind: AgentKind.codex);
-          world.agents.codexSkills = skills;
+          world.agents.taughtSkills = skills;
           await report(world, agent.id, 'idle');
           await until(
             () => world.agents.chat(agent.chatId)?.skillsHash != null,
@@ -206,7 +206,7 @@ void main() {
 
         setUpAll(() async {
           world = await ChatWorld.start(sessionBuilder);
-          world.agents.codexSkills = skills;
+          world.agents.taughtSkills = skills;
           agent = await world.launch(kind: AgentKind.codex);
         });
 
@@ -214,7 +214,7 @@ void main() {
           'when the ruddr skill\'s text changes to "## ruddr: Run your team.", and its agent is ready, '
           'then it is typed the skills as they are now.',
           () async {
-            world.agents.codexSkills = const CodexSkills(
+            world.agents.taughtSkills = const TaughtSkills(
               ruddr: '## ruddr: Run your team.',
               quiet: '## quiet: Work quietly in Ruddr.\n\nWork quietly.',
             );
@@ -244,7 +244,7 @@ void main() {
         setUpAll(() async {
           world = await ChatWorld.start(sessionBuilder);
           agent = await world.launch(kind: AgentKind.codex);
-          world.agents.codexSkills = skills;
+          world.agents.taughtSkills = skills;
           world.terminals.refuseSend = 'blocked';
         });
 
@@ -290,7 +290,7 @@ void main() {
         setUpAll(() async {
           world = await ChatWorld.start(sessionBuilder);
           agent = await world.launch();
-          world.agents.codexSkills = skills;
+          world.agents.taughtSkills = skills;
         });
 
         test(
@@ -321,7 +321,7 @@ void main() {
             agent.chatId,
             session: '019a2b3c-0000-7000-8000-000000000045',
           );
-          world.agents.codexSkills = skills;
+          world.agents.taughtSkills = skills;
         });
 
         test(
@@ -355,7 +355,7 @@ void main() {
         setUpAll(() async {
           before = await PauseWorld.start(sessionBuilder);
           agent = await before.launch(kind: AgentKind.codex);
-          before.agents.codexSkills = skills;
+          before.agents.taughtSkills = skills;
           await before.status(agent.id, 'idle');
           await until(
             () => before.agents.chat(agent.chatId)?.skillsHash != null,
@@ -373,7 +373,7 @@ void main() {
               core: before.core,
               terminals: before.terminals,
             );
-            after.agents.codexSkills = skills;
+            after.agents.taughtSkills = skills;
             await after.status(agent.id, 'idle');
             await after.agents.gateway.get(agent.id);
 
@@ -413,7 +413,7 @@ void main() {
             session: '019a2b3c-0000-7000-8000-000000000046',
           );
           await world.state.ask(agent.chatId, 's24', 'How far is the review?');
-          world.chats.agents.codexSkills = skills;
+          world.chats.agents.taughtSkills = skills;
         });
 
         test(

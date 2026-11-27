@@ -57,8 +57,10 @@ void main() {
           hooksDirectory: '/srv/ruddr/hooks',
           withSession: <T>(action) => action(sessionBuilder.build()),
           outside: OutsideSessions(
-            claudeHome: homes.claude,
-            codexHome: homes.codex,
+            homes: {
+              AgentKind.claude: homes.claude,
+              AgentKind.codex: homes.codex,
+            },
           ),
           runTimeout: world.answer.delay,
           attentionAfter: world.wait.delay,

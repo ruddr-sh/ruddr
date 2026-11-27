@@ -8,7 +8,7 @@ import 'adapter.dart';
 import 'answered.dart';
 import 'entry.dart';
 import 'file_tail.dart';
-import 'launch_reads.dart' show VersionNamed, versionOfLine;
+import 'launch_reads.dart' show VersionNamed;
 import 'pager.dart';
 import 'thread_routing.dart';
 import 'whole_at.dart';
@@ -214,8 +214,8 @@ final class TailThreadSpan extends TailEvent {
 }
 
 /// The version of its program the newest of the lines read names, and
-/// when (S147; versionOfLine): told before what else those lines tell, so
-/// a turn's end among them comes with it.
+/// when (S147; TranscriptAdapter.versionOf): told before what else those
+/// lines tell, so a turn's end among them comes with it.
 final class TailVersion extends TailEvent {
   const TailVersion(this.named);
 
@@ -691,7 +691,7 @@ final class ChatTail {
     // names it tells, first (S147).
     for (final line in lines.reversed) {
       if (line.text case final text?) {
-        if (versionOfLine(text) case final named?) {
+        if (adapter.versionOf(text) case final named?) {
           _tell(TailVersion(named));
           break;
         }

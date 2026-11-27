@@ -2,6 +2,7 @@ agents:
   - watchFleet:
   - launch:
   - bringIn:
+  - descriptors:
   - found:
   - bringInFound:
   - sessions:
@@ -110,6 +111,7 @@ machine:
   - readProviders:
   - addSubscription:
   - removeSubscription:
+  - resetUsage:
   - resetCodex:
 ruddr:
   - identify:

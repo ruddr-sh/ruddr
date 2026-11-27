@@ -9,6 +9,7 @@ import '../generated/protocol.dart';
 import '../machine/programs.dart';
 import '../projects/project_service.dart';
 import '../projects/repositories.dart';
+import 'agent_programs.dart';
 import 'agent_service.dart';
 import 'agent_views.dart';
 import 'last_read.dart';
@@ -150,8 +151,17 @@ final class FoundAgents {
             Directory(session.folder).existsSync())
           session,
     ];
-    final runs = await outside.claudeRuns();
-    final codexHeld = outside.codexHeld();
+    // Each agent's runs as its records name them, as Claude's, else the
+    // processes that hold its sessions, as Codex's (S180).
+    final runs = <AgentKind, SessionRuns>{};
+    final holding = <AgentKind, Map<String, List<int>>>{};
+    for (final kind in outside.homes.keys) {
+      if (programOf(kind)?.recordsRuns ?? false) {
+        runs[kind] = await outside.runsOf(kind);
+      } else {
+        holding[kind] = outside.storeOf(kind)?.held() ?? const {};
+      }
+    }
 
     // What git and the projects say of each folder, a few at a time.
     final folders = {for (final session in sessions) session.folder}.toList();
@@ -215,7 +225,7 @@ final class FoundAgents {
     // the others are kept too, as last read.
     final running =
         places &&
-        sessions.any((session) => _pidsOf(session, runs, codexHeld).isNotEmpty);
+        sessions.any((session) => _pidsOf(session, runs, holding).isNotEmpty);
     final where = (
       herdr: running ? await _herdrTerminals() : const <HcTerminal>[],
       worktrees: places ? _worktrees.now : const <String, String>{},
@@ -250,7 +260,7 @@ final class FoundAgents {
         _ => FoundVia.clone,
       };
       final group = groups[key] ??= _Group(name, groupFolder, projectId);
-      group.agents.add(_agentOf(session, via, runs, codexHeld, where));
+      group.agents.add(_agentOf(session, via, runs, holding, where));
       if (repository != null) {
         group.tops.add(repository.top);
         group.remotes.addAll(remotesFor[repository.gitDir] ?? const {});
@@ -284,18 +294,18 @@ final class FoundAgents {
   FoundAgent _agentOf(
     OutsideSession session,
     FoundVia via,
-    ClaudeRuns runs,
-    Map<String, List<int>> codexHeld,
+    Map<AgentKind, SessionRuns> runs,
+    Map<AgentKind, Map<String, List<int>>> held,
     _Places places,
   ) {
-    final state = switch (session.kind) {
-      AgentKind.claude => runs.of(session.id).state,
-      _ =>
-        (codexHeld[session.id]?.isNotEmpty ?? false)
+    final state = switch (runs[session.kind]) {
+      final runs? => runs.of(session.id).state,
+      null =>
+        (held[session.kind]?[session.id]?.isNotEmpty ?? false)
             ? SessionState.open
             : SessionState.notRunning,
     };
-    final pids = _pidsOf(session, runs, codexHeld);
+    final pids = _pidsOf(session, runs, held);
     final place = pids.isEmpty
         ? _keptIn(session, places)
         : _placeOf(session, pids, places);
@@ -309,19 +319,20 @@ final class FoundAgents {
       state: state,
       place: place?.place,
       placeName: place?.name,
+      where: place?.where,
       avatarSeed: seedOf(session.id),
     );
   }
 
-  /// The processes [session] runs in: Claude's as its record names it,
-  /// Codex's those that hold its thread.
+  /// The processes [session] runs in: the one its agent's record names,
+  /// as Claude's, else those that hold it, as Codex's thread.
   static List<int> _pidsOf(
     OutsideSession session,
-    ClaudeRuns runs,
-    Map<String, List<int>> codexHeld,
-  ) => switch (session.kind) {
-    AgentKind.claude => [?runs.of(session.id).pid],
-    _ => codexHeld[session.id] ?? const [],
+    Map<AgentKind, SessionRuns> runs,
+    Map<AgentKind, Map<String, List<int>>> held,
+  ) => switch (runs[session.kind]) {
+    final runs? => [?runs.of(session.id).pid],
+    null => held[session.kind]?[session.id] ?? const [],
   };
 
   /// hc's live terminals the app didn't launch: herdr's. None while hc
@@ -338,10 +349,11 @@ final class FoundAgents {
   }
 
   /// Where processes [pids] of [session] run: under one of herdr's
-  /// terminals, by its name; a Codex thread a `codex app-server` holds,
-  /// Codex Desktop's; a session in a worktree Orca keeps, by that one's
-  /// name; else a terminal of yours.
-  ({FoundPlace place, String? name}) _placeOf(
+  /// terminals, by its name; a session its agent's own app holds, as a
+  /// Codex thread a `codex app-server` holds, Codex Desktop's
+  /// (AgentProgram.runsInItsApp); a session in a worktree Orca keeps, by
+  /// that one's name; else a terminal of yours.
+  _Place _placeOf(
     OutsideSession session,
     List<int> pids,
     _Places places,
@@ -352,28 +364,37 @@ final class FoundAgents {
       if (pids.any((process) => outside.runsUnder(process, pid))) {
         return (
           place: FoundPlace.herdr,
+          where: FoundPlace.herdr,
           name: terminal.name ?? terminal.address,
         );
       }
     }
-    if (session.kind == AgentKind.codex &&
-        pids.any(
-          (pid) => outside.commandOf(pid)?.contains('app-server') ?? false,
+    if (programOf(session.kind) case final program?
+        when pids.any(
+          (pid) => switch (outside.commandOf(pid)) {
+            final command? => program.runsInItsApp(command),
+            null => false,
+          },
         )) {
-      return (place: FoundPlace.codexDesktop, name: null);
+      return (
+        place: program.appPlace,
+        where: FoundPlace.desktop,
+        name: null,
+      );
     }
-    return _keptIn(session, places) ?? (place: FoundPlace.terminal, name: null);
+    return _keptIn(session, places) ??
+        (place: FoundPlace.terminal, where: FoundPlace.terminal, name: null);
   }
 
   /// The worktree of Orca's [session]'s folder is in, by that one's name;
   /// null for none.
-  static ({FoundPlace place, String? name})? _keptIn(
+  static _Place? _keptIn(
     OutsideSession session,
     _Places places,
   ) {
     for (final MapEntry(key: path, value: name) in places.worktrees.entries) {
       if (session.folder == path || session.folder.startsWith('$path/')) {
-        return (place: FoundPlace.orca, name: name);
+        return (place: FoundPlace.orca, where: FoundPlace.orca, name: name);
       }
     }
     return null;
@@ -586,3 +607,7 @@ interface class OrcaWorktrees {
     return inside.isEmpty ? '/' : Repositories.trimmed(inside);
   }
 }
+
+/// Where a found session runs: its place as the wire's `place` says it, as
+/// for any agent (`where`), and the place's own name.
+typedef _Place = ({FoundPlace place, FoundPlace where, String? name});

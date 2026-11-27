@@ -31,9 +31,9 @@ class TeamEndpoint extends Endpoint {
     return startedLine(started.name, started.chatId);
   }
 
-  /// `ruddr agent start` with `--session`, `--name`, and `--codex` or
-  /// `--stop` when given: brings [sessionId], of [kind], in as a member of the
-  /// caller's team, named [name] in [role] (S54). Returns the CLI's line:
+  /// `ruddr agent start` with `--session`, `--name`, and `--agent` (or
+  /// `--codex`) or `--stop` when given: brings [sessionId], of [kind], in
+  /// as a member of the caller's team, named [name] in [role] (S54). Returns the CLI's line:
   /// `brought in <name>, chat <id>`, `<name> is in already, chat <id>` or
   /// `replayed <name>, chat <id>`.
   Future<String> bringIn(

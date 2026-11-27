@@ -13,6 +13,8 @@
 import 'dart:async' as _ida;
 import 'dart:typed_data' as _idt;
 import 'package:http/http.dart' as _i85jenna;
+import 'package:ruddr_client/src/protocol/agents/agent_descriptor.dart'
+    as _is5jeps0;
 import 'package:ruddr_client/src/protocol/agents/agent_kind.dart' as _ik4xnqtv;
 import 'package:ruddr_client/src/protocol/agents/agent_models.dart'
     as _idc6wgbi;
@@ -194,6 +196,17 @@ class EndpointAgents extends _isc.EndpointRef {
     'bringIn',
     {'request': request},
   );
+
+  /// Each agent's descriptor (S180; other-agents.md, *The contract*): its
+  /// kind, its name, its mark and what it can do of what an agent may
+  /// lack, in the registry's order, which the app reads once as it starts
+  /// (A147).
+  _ida.Future<List<_is5jeps0.AgentDescriptor>> descriptors() =>
+      caller.callServerEndpoint<List<_is5jeps0.AgentDescriptor>>(
+        'agents',
+        'descriptors',
+        {},
+      );
 
   /// Your sessions no chat holds, by repository, running or not (S100;
   /// agents.md, A first start shows your running agents): each with its
@@ -1881,13 +1894,25 @@ class EndpointMachine extends _isc.EndpointRef {
         {'id': id},
       );
 
-  /// Reset now (S145; machine.md, Providers): has Codex use one of its
-  /// account's resets, for the owner alone, then reads the account again,
-  /// as [watch] then tells.
+  /// Reset now (S145, S180; machine.md, Providers): has [agent] use one of
+  /// its account's resets, as Codex can (AgentCan.resets), for the owner
+  /// alone, then reads the account again, as [watch] then tells.
   ///
   /// Throws [AgentException] `unauthorized` for an agent's process,
   /// `invalid` when the account holds no reset or has no window to reset,
-  /// so none was used, and `unavailable` when Codex's app server fails.
+  /// so none was used, or the agent has no resets, and `unavailable` when
+  /// its program fails.
+  _ida.Future<void> resetUsage(_ik4xnqtv.AgentKind agent) =>
+      caller.callServerEndpoint<void>(
+        'machine',
+        'resetUsage',
+        {'agent': agent},
+      );
+
+  /// Codex's Reset now, as the wire asked it before S180: [resetUsage] of
+  /// Codex, which the app calls until A147 reads the descriptors.
+  ///
+  /// Throws as [resetUsage] does.
   _ida.Future<void> resetCodex() => caller.callServerEndpoint<void>(
     'machine',
     'resetCodex',
@@ -3387,9 +3412,9 @@ class EndpointTeam extends _isc.EndpointRef {
     },
   );
 
-  /// `ruddr agent start` with `--session`, `--name`, and `--codex` or
-  /// `--stop` when given: brings [sessionId], of [kind], in as a member of the
-  /// caller's team, named [name] in [role] (S54). Returns the CLI's line:
+  /// `ruddr agent start` with `--session`, `--name`, and `--agent` (or
+  /// `--codex`) or `--stop` when given: brings [sessionId], of [kind], in
+  /// as a member of the caller's team, named [name] in [role] (S54). Returns the CLI's line:
   /// `brought in <name>, chat <id>`, `<name> is in already, chat <id>` or
   /// `replayed <name>, chat <id>`.
   _ida.Future<String> bringIn(

@@ -134,7 +134,7 @@ final class MachineWorld {
       df: df == null
           ? ['${folder.path}/no-df']
           : ['/bin/sh', '-c', 'cat "\$0"', world._dfOutput],
-      codexSessions: world.codexSessions,
+      homes: {AgentKind.codex: world.codexHome},
       accounts: accounts,
       accountsEvery: accountsEvery,
       subscriptions: subscriptions,
@@ -174,8 +174,11 @@ final class MachineWorld {
   /// Makes the world's df print [output] from its next run ([dfOf]).
   Future<void> dfPrints(String output) => File(_dfOutput).writeAsString(output);
 
+  /// Codex's home, `$CODEX_HOME`.
+  String get codexHome => '$folder/codex';
+
   /// Codex's sessions, `$CODEX_HOME/sessions`.
-  String get codexSessions => '$folder/codex/sessions';
+  String get codexSessions => '$codexHome/sessions';
 
   /// What the app watching the machine gets, as it comes: the machine now
   /// first, then each change. Followed until the test or group ends.

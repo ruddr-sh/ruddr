@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
-import 'package:ruddr_server/src/transcripts/claude_adapter.dart';
+import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:ruddr_server/src/transcripts/entry.dart';
 import 'package:test/test.dart';
 

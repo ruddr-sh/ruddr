@@ -230,6 +230,16 @@ class Endpoints extends _is.EndpointDispatch {
                     params['request'],
                   ),
         ),
+        'descriptors': _is.MethodConnector(
+          name: 'descriptors',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint)
+                  .descriptors(session),
+        ),
         'found': _is.MethodConnector(
           name: 'found',
           params: {},
@@ -2859,6 +2869,25 @@ class Endpoints extends _is.EndpointDispatch {
                   .removeSubscription(
                     session,
                     params['id'],
+                  ),
+        ),
+        'resetUsage': _is.MethodConnector(
+          name: 'resetUsage',
+          params: {
+            'agent': _is.ParameterDescription(
+              name: 'agent',
+              type: _is.getType<_iz9qp2ye.AgentKind>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
+                  .resetUsage(
+                    session,
+                    params['agent'],
                   ),
         ),
         'resetCodex': _is.MethodConnector(

@@ -1,4 +1,4 @@
-import 'package:ruddr_server/src/chats/chat_list.dart';
+import 'package:ruddr_server/src/claude/claude_program.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -272,7 +272,10 @@ void main() {
             test(
               'then its row keeps its cache warm until an hour after that reply, its latest request.',
               () {
-                expect(row.cacheWarmUntil, reply.add(ChatList.cacheLife));
+                expect(
+                  row.cacheWarmUntil,
+                  reply.add(const ClaudeProgram().cacheLife),
+                );
               },
             );
 

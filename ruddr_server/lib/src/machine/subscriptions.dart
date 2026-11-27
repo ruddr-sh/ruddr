@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:serverpod/serverpod.dart';
 
+import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
 import '../serial.dart';
 import 'provider_accounts.dart' show ProviderAccounts, TokenCheck;
@@ -39,6 +40,10 @@ final class Subscriptions {
 
   final DateTime Function() _now;
   final void Function(String message) _log;
+
+  /// The name of the agent whose subscriptions these are
+  /// ([subscribedAgent]), as its program gives it.
+  static String get _agentName => programOf(subscribedAgent)!.name;
 
   /// Main's name: the stored login's.
   static const main = 'Main';
@@ -166,7 +171,7 @@ final class Subscriptions {
       final checked = await check?.call(given);
       if (checked?.refused case final refused?) {
         _log('a token for $named was refused ($refused)');
-        throw _invalid('Claude refused the token ($refused)');
+        throw _invalid('$_agentName refused the token ($refused)');
       }
       // Taken meanwhile, as its check ran.
       if (_taken(named)) {

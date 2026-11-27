@@ -18,7 +18,8 @@ import '../transcripts/session_titles.dart';
 import '../transcripts/summary.dart';
 import '../transcripts/transcript_service.dart';
 import 'chat_artifacts.dart';
-import 'claude_windows.dart';
+import '../agents/agent_programs.dart';
+import '../agents/settings_file.dart';
 
 /// The rail's rows (SPEC §12.3; shell.md, One list by activity, Quiet
 /// marks): every chat with its agent's status, its latest message, when its
@@ -39,7 +40,7 @@ final class ChatList {
   ChatList({
     required this.agents,
     required this.transcripts,
-    this.windows,
+    this.settings = const {},
     this.state,
     this.asks,
     this.titles,
@@ -59,8 +60,9 @@ final class ChatList {
   /// shows the headline); none without it.
   final StateService? state;
 
-  /// Claude's auto-compact windows, from its settings (§22); none without.
-  final ClaudeWindows? windows;
+  /// Each agent's own settings, by its kind, for the context windows they
+  /// give its models (§22; AgentProgram.windowInSettings); none without.
+  final Map<AgentKind, AgentSettings> settings;
 
   /// The members' asks (S55), whose forwards a member's Allow?s and stop
   /// carry; none without it.
@@ -77,9 +79,6 @@ final class ChatList {
   /// agent's index ([titles]), with the one it holds ([_sessionsOf]).
   final _sessions = <int, List<String>>{};
   final _titleChanges = <StreamSubscription<String>>[];
-
-  /// How long Claude's cache stays warm after a request (§22).
-  static const cacheLife = Duration(hours: 1);
 
   final void Function(String message) _log;
   final _rows = <int, ChatListRow>{};
@@ -951,22 +950,29 @@ final class ChatList {
   }
 
   /// [row] with [chatId]'s context as its transcripts told it (§22): the
-  /// window Claude's settings give its model, or Codex's own; Claude's
-  /// cache warm for an hour after its latest request, as its newest
-  /// reading tells it, a working agent's too (S152), or after its turn's
-  /// end when none was read; and whether the idle rule compacts it.
+  /// window its agent's settings give its model, as Claude's do, or the
+  /// one its transcript tells, as Codex's; a cache warm for its life after
+  /// its latest request, for an agent that tells one (AgentProgram.cacheLife),
+  /// as its newest reading tells it, a working agent's too (S152), or
+  /// after its turn's end when none was read; and whether the idle rule
+  /// compacts it.
   ChatListRow _withContext(int chatId, ChatListRow row) {
     final chat = agents.chat(chatId);
     final context = _context[chatId];
-    final claude = row.agentKind == AgentKind.claude;
+    final program = programOf(row.agentKind);
+    final life = program?.cacheLife;
     final ended = context?.lastTurnEndedAt;
     final request = context?.at ?? ended;
     return row.copyWith(
       contextTokens: context?.tokens,
-      contextWindow: claude ? windows?.of(context?.model) : context?.window,
+      contextWindow: program?.windowInSettings ?? false
+          ? settings[row.agentKind]?.windowOf(context?.model)
+          : context?.window,
       lastTurnEndedAt: ended,
-      cacheWarmUntil: claude && request != null ? request.add(cacheLife) : null,
-      autoCompact: chat?.autoCompact ?? claude,
+      cacheWarmUntil: life != null && request != null
+          ? request.add(life)
+          : null,
+      autoCompact: chat?.autoCompact ?? (program?.compactsWhenIdle ?? false),
     );
   }
 
@@ -1380,7 +1386,9 @@ final class ChatList {
       coordinatorChatId: chat.coordinatorChatId,
       memberName: chat.memberName,
       members: members,
-      autoCompact: chat.autoCompact ?? chat.agentKind == AgentKind.claude,
+      autoCompact:
+          chat.autoCompact ??
+          (programOf(chat.agentKind)?.compactsWhenIdle ?? false),
       pausedAt: columns.pausedAt,
       pausing: _pausing(chat),
       resuming: columns.resuming,

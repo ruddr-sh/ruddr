@@ -3,16 +3,17 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
-/// The skills a Codex agent the app launches is taught (S45; SPEC §20;
-/// quiet.md, Every chat's own agent runs quiet): the text of Claude's
-/// plugins, read from the hooks' folder, since Codex has no plugins and
-/// the app installs nothing of its own. A new Codex session gets them in
+/// The skills an agent with no plugins the app launches is taught, as
+/// Codex (S45, S180; SPEC §20; quiet.md, Every chat's own agent runs
+/// quiet; AgentProgram.takesSkillsAsText): the text of Claude's plugins,
+/// read from the hooks' folder, since Codex has no plugins and the app
+/// installs nothing of its own. A new Codex session gets them in
 /// its launch's developer instructions, after its role's body; one whose
 /// session holds no skills, or older ones, is typed them once, in the
 /// transcripts' `skillsNote`, as Codex's resume keeps a session's first
 /// developer instructions.
-final class CodexSkills {
-  const CodexSkills({required this.ruddr, required this.quiet});
+final class TaughtSkills {
+  const TaughtSkills({required this.ruddr, required this.quiet});
 
   /// The `ruddr` skill's section, which teaches the agents' CLI.
   final String ruddr;
@@ -23,7 +24,7 @@ final class CodexSkills {
   /// Reads the skills from the hooks' folder [hooksDirectory]: the
   /// plugins' `plugin/skills/ruddr/SKILL.md` and
   /// `quiet/skills/quiet/SKILL.md`, each as its section ([sectionOf]).
-  static Future<CodexSkills> read(String hooksDirectory) async => CodexSkills(
+  static Future<TaughtSkills> read(String hooksDirectory) async => TaughtSkills(
     ruddr: sectionOf(
       await File(
         '$hooksDirectory/plugin/skills/ruddr/SKILL.md',

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../generated/protocol.dart';
 import 'agent_service.dart' show WithSession;
+import 'agent_programs.dart';
 import 'settings_file.dart';
 
 /// An agent's own model and effort, each null while unknown: the model by
@@ -10,26 +11,23 @@ typedef OwnDefault = ({String? model, String? effort});
 
 /// What each agent runs on when nothing names its model or its effort, its
 /// own default (S98; picker.md, A new chat, p2), each of the two apart:
-/// what the agent's own settings name, read again whenever they change,
-/// Claude's `model` and `effortLevel` in its [claude] settings, Codex's
-/// top-level `model` and `model_reasoning_effort` in its [codex] config;
+/// what the agent's own [settings] name, read again whenever they change,
+/// as its program reads them (AgentProgram.settingsIn): Claude's `model`
+/// and `effortLevel` in its settings, Codex's top-level `model` and
+/// `model_reasoning_effort` in its config;
 /// else what the latest session started with it unnamed ran on, as the
 /// session's own words told the server ([told]), kept on disk; else none.
 final class OwnDefaults {
   OwnDefaults({
-    required this.claude,
-    required this.codex,
+    required this.settings,
     this.withSession,
     DateTime Function()? now,
     void Function(String message)? log,
   }) : _now = now ?? DateTime.now,
        _log = log ?? ((_) {});
 
-  /// Claude's own settings ([claudeSettingsFile]).
-  final SettingsFile<Map<Object?, Object?>> claude;
-
-  /// Codex's own config ([codexConfigFile]).
-  final SettingsFile<Map<String, String>> codex;
+  /// Each agent's own settings, by its kind.
+  final Map<AgentKind, AgentSettings> settings;
 
   /// Where what the sessions told is kept; in memory only without one.
   final WithSession? withSession;
@@ -58,17 +56,8 @@ final class OwnDefaults {
   /// [agent]'s own default now.
   OwnDefault of(AgentKind agent) {
     final told = _told[agent];
-    final OwnDefault named = switch (agent) {
-      AgentKind.claude => (
-        model: _text(claude.current['model']),
-        effort: _text(claude.current['effortLevel']),
-      ),
-      AgentKind.codex => (
-        model: _text(codex.current['model']),
-        effort: _text(codex.current['model_reasoning_effort']),
-      ),
-      AgentKind.unknown => (model: null, effort: null),
-    };
+    final OwnDefault named =
+        settings[agent]?.named ?? (model: null, effort: null);
     return (
       model: named.model ?? told?.model,
       effort: named.effort ?? told?.effort,
@@ -79,7 +68,7 @@ final class OwnDefaults {
   /// it: [model] when its launch named none, [effort] likewise, each null
   /// otherwise. In memory at once, then on disk, a failed write logged.
   void told(AgentKind agent, {String? model, String? effort}) {
-    if (agent == AgentKind.unknown) return;
+    if (programOf(agent) == null) return;
     final was = _told[agent];
     final now = (model: model ?? was?.model, effort: effort ?? was?.effort);
     if (now == was || (now.model == null && now.effort == null)) return;
@@ -114,10 +103,4 @@ final class OwnDefaults {
       _log('could not keep what a ${agent.name} session ran on: $error');
     }
   }
-
-  /// [value] when it is a text with something in it.
-  static String? _text(Object? value) => switch (value) {
-    final String text when text.trim().isNotEmpty => text.trim(),
-    _ => null,
-  };
 }

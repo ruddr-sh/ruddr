@@ -8,8 +8,7 @@ import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
-import 'package:ruddr_server/src/agents/settings_file.dart';
-import 'package:ruddr_server/src/chats/claude_windows.dart';
+import 'package:ruddr_server/src/claude/claude_settings.dart';
 import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/chat_tail.dart' show TailWrote;
@@ -98,7 +97,9 @@ final class CompactionWorld {
     final list = ChatList(
       agents: agents,
       transcripts: transcripts,
-      windows: ClaudeWindows(settings: claudeSettingsFile(settingsPath)),
+      settings: {
+        AgentKind.claude: ClaudeSettings(claudeSettingsFile(settingsPath)),
+      },
     );
     final world = CompactionWorld._(
       hc,

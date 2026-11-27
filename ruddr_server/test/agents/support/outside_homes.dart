@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:test/test.dart';
 
@@ -28,8 +29,9 @@ final class OutsideHomes {
   String get codex => '$root/codex';
 
   /// The sessions these homes hold, as the server reads them.
-  OutsideSessions get sessions =>
-      OutsideSessions(claudeHome: claude, codexHome: codex);
+  OutsideSessions get sessions => OutsideSessions(
+    homes: {AgentKind.claude: claude, AgentKind.codex: codex},
+  );
 
   /// A new folder for sessions to have run in.
   Future<String> folder(String name) async =>

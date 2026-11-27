@@ -1,4 +1,4 @@
-import 'package:ruddr_server/src/agents/codex_skills.dart';
+import 'package:ruddr_server/src/agents/taught_skills.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -48,7 +48,7 @@ void main() {
               session: '019a2b3c-0000-7000-8000-000000000047',
             );
             await world.state.ask(agent.chatId, 'build', 'Which check?');
-            world.chats.agents.codexSkills = const CodexSkills(
+            world.chats.agents.taughtSkills = const TaughtSkills(
               ruddr: '## ruddr: Team.\n\nUse ruddr.',
               quiet: '## quiet: Quiet.\n\nWork quietly.',
             );

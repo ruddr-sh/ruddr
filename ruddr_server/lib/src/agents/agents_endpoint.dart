@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import 'agent_programs.dart';
 import '../services.dart';
 
 /// The agents of the chats (SPEC §12.3). Errors are [AgentException]s.
@@ -28,6 +29,14 @@ class AgentsEndpoint extends Endpoint {
   /// or its stuck launch gone again. Says which it did.
   Future<BringInResult> bringIn(Session session, LaunchRequest request) =>
       RuddrServices.agents.bringIn(request);
+
+  /// Each agent's descriptor (S180; other-agents.md, *The contract*): its
+  /// kind, its name, its mark and what it can do of what an agent may
+  /// lack, in the registry's order, which the app reads once as it starts
+  /// (A147).
+  Future<List<AgentDescriptor>> descriptors(Session session) async => [
+    for (final program in agentPrograms) program.descriptor,
+  ];
 
   /// Your sessions no chat holds, by repository, running or not (S100;
   /// agents.md, A first start shows your running agents): each with its

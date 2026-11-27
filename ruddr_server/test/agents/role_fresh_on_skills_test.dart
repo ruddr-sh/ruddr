@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:ruddr_server/src/agents/codex_skills.dart';
+import 'package:ruddr_server/src/agents/taught_skills.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
@@ -22,7 +22,7 @@ import '../transcripts/support/fixtures.dart' show appendLines, writeLines;
 
 /// The skills of a test's server: the ruddr skill's section and the quiet
 /// skill's.
-const _skills = CodexSkills(
+const _skills = TaughtSkills(
   ruddr: '## ruddr: Run your team through Ruddr.\n\nUse `ruddr agent ls`.',
   quiet: '## quiet: Work quietly in Ruddr.\n\nWork quietly.',
 );
@@ -72,7 +72,7 @@ void main() {
               role: 'reviewer',
               state: 'working',
             );
-            world.agents.codexSkills = _skills;
+            world.agents.taughtSkills = _skills;
           });
 
           group('when its agent is ready,', () {
@@ -144,7 +144,7 @@ void main() {
               () {
                 expect(
                   row.skillsHash,
-                  CodexSkills.hashOf(_skills.textFor(quiet: true)),
+                  TaughtSkills.hashOf(_skills.textFor(quiet: true)),
                 );
               },
             );
@@ -172,7 +172,7 @@ void main() {
               role: 'reviewer',
               state: 'working',
             );
-            world.agents.codexSkills = _skills;
+            world.agents.taughtSkills = _skills;
           });
 
           test(
@@ -217,7 +217,7 @@ void main() {
               ),
             );
             await until(() => world.agents.agents.containsKey(agent.id));
-            world.agents.codexSkills = _skills;
+            world.agents.taughtSkills = _skills;
           });
 
           test(
@@ -270,7 +270,7 @@ void main() {
               role: 'reviewer',
               state: 'working',
             );
-            world.agents.codexSkills = _skills;
+            world.agents.taughtSkills = _skills;
             read.arm('${roles.directory}/reviewer.md');
           });
 
@@ -356,7 +356,7 @@ void main() {
                 DateTime.now().toUtc(),
               ),
             ]);
-            world.agents.codexSkills = _skills;
+            world.agents.taughtSkills = _skills;
           });
 
           group(
@@ -413,7 +413,7 @@ void main() {
               state: 'working',
             );
             await world.agents.sendToChat(old.chatId, 'Review the patch.');
-            world.agents.codexSkills = _skills;
+            world.agents.taughtSkills = _skills;
             world.terminals.status(old.id, 'idle');
             await until(() => _lookEnded(world, old.chatId));
           });
@@ -486,7 +486,7 @@ void main() {
               'ruddr.launch': '${LaunchRecipe.latestFor(AgentKind.codex) - 1}',
             });
             await until(() => world.agents.behind(old.chatId));
-            world.agents.codexSkills = _skills;
+            world.agents.taughtSkills = _skills;
             armed = true;
             read.arm('${roles.directory}/reviewer.md');
           });
@@ -559,7 +559,7 @@ void main() {
               waitForCore: false,
               relaunching: true,
             );
-            after.agents.codexSkills = _skills;
+            after.agents.taughtSkills = _skills;
           });
 
           test(
@@ -630,7 +630,7 @@ void main() {
               state: 'working',
             );
             ownChat = old.chatId;
-            world.agents.codexSkills = _skills;
+            world.agents.taughtSkills = _skills;
           });
 
           // Its record's moves go one at a time, each stored before the
@@ -706,7 +706,7 @@ void main() {
             final path = '${await scratchFolder('s125-h')}/s125-h.jsonl';
             await writeLines(path, []);
             await world.labelSession(agent.id, sessionId: 's125-h', path: path);
-            world.agents.codexSkills = _skills;
+            world.agents.taughtSkills = _skills;
           });
 
           test(
@@ -782,7 +782,7 @@ void main() {
               path: path,
             );
             await before.status(agent.id, 'working');
-            before.agents.codexSkills = _skills;
+            before.agents.taughtSkills = _skills;
             before.terminals.refuseRun = 'spawn_failed';
             before.terminals.status(agent.id, 'idle');
             await until(
@@ -801,7 +801,7 @@ void main() {
               roles: roles,
               relaunching: true,
             );
-            after.agents.codexSkills = _skills;
+            after.agents.taughtSkills = _skills;
           });
 
           group('when it resumes,', () {

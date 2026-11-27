@@ -631,7 +631,7 @@ abstract final class _Commands {
       ),
     );
     if (role != null &&
-        s.record.kind == AgentKind.codex &&
+        (programOf(s.record.kind)?.compactsForNewRole ?? false) &&
         !s.record.pending.compactForRole) {
       // One kept through the relaunch takes its ask: one `/compact`
       // answers both, once its new agent is in.

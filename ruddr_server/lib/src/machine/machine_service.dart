@@ -5,11 +5,10 @@ import 'dart:math';
 
 import 'package:hc_client/hc_client.dart';
 
+import '../agents/agent_programs.dart';
 import '../agents/launch_recipe.dart';
 import '../generated/protocol.dart';
 import '../transcripts/adapter.dart' show jsonObject;
-import '../transcripts/file_tail.dart';
-import '../transcripts/pager.dart' show ReadBudget, linesBefore, linesIn;
 import 'machine_holders.dart';
 import 'provider_accounts.dart';
 import 'subscription_room.dart';
@@ -41,19 +40,21 @@ import 'wsl_distro.dart';
 /// - WSL's disk (S65): what its image holds of C: comes with the loop's
 ///   lines, and what it uses inside from [df], read at most once each
 ///   [diskEvery], the last reading sent with each line.
-/// - Claude's windows come from the `ruddr.limits` label its status line
-///   sets (`hooks/statusline.sh`), the newest among the app's Claude
-///   terminals of each of its subscriptions (S203; [subscriptions]), each
-///   terminal's by its `ruddr.subscription` label, Main's with none, as
-///   every one from before it; Codex's from the newest `token_count` of the newest rollout,
-///   any session's under [codexSessions], as the window is the account's,
-///   or one of the app's Codex agents' transcripts.
+/// - Each agent's windows come as its program reads them (S180, part 8):
+///   from the `ruddr.limits` label its terminals set, as Claude's status
+///   line does (`hooks/statusline.sh`), the newest among the app's
+///   terminals of it of each of its subscriptions (S203; [subscriptions]),
+///   each terminal's by its `ruddr.subscription` label, Main's with none,
+///   as every one from before it; and from its sessions' files under its
+///   home in [homes], as Codex's newest `token_count` of the newest
+///   rollout, any session's, as the window is the account's, or one of the
+///   app's Codex agents' transcripts.
 /// - Each vendor's account (S145; machine.md, Providers), through
 ///   [accounts]: read each [accountsEvery] while one of the app's agents of
 ///   that vendor runs, and on [readProviders], when Providers opens.
 ///   Claude's gives each model's own week, such as Fable's, which its
 ///   status line doesn't; Codex's how many resets it holds, one of which
-///   [resetCodex] uses. A vendor's windows are its newest reading's, from
+///   [resetUsage] uses. A vendor's windows are its newest reading's, from
 ///   any of its sources, each model's own from the newest that has them; a
 ///   read that fails leaves the others' as they were.
 /// - A window past its reset reads 0% used, with no reset, until a newer
@@ -78,7 +79,7 @@ final class MachineService implements SubscriptionRoom {
     required this.loop,
     this.meminfo = '/proc/meminfo',
     this.df = defaultDf,
-    this.codexSessions,
+    this.homes = const {},
     this.accounts,
     this.subscriptions,
     this.missing = const [],
@@ -152,8 +153,11 @@ final class MachineService implements SubscriptionRoom {
   /// How long a reading of [df] stands: the use inside changes slowly.
   final Duration diskEvery;
 
-  /// Codex's sessions, `$CODEX_HOME/sessions`; null reads no Codex window.
-  final String? codexSessions;
+  /// Each agent's home, whose sessions' files its program reads windows
+  /// from (AgentProgram.usageFilesIn), as Codex's rollouts under
+  /// `sessions/`; an agent with none, or whose files hold none, reads
+  /// none there.
+  final Map<AgentKind, String> homes;
 
   /// Each vendor's account, read through its own program; null reads none.
   final AccountReads? accounts;
@@ -384,21 +388,18 @@ $out.Flush()
   /// while no loop runs.
   _Windows? _windows;
 
-  /// The newest of Claude's readings from the app's Claude terminals, by
-  /// the subscription they run on: Main's under null (S203).
-  final _claude = <int?, UsageReading>{};
+  /// The newest of each agent's readings from the app's terminals of it,
+  /// by the subscription they run on: Main's under null (S203).
+  final _labelled = <AgentKind, Map<int?, UsageReading>>{};
 
-  /// The newest of Codex's readings, and the rollout last read for it, up
-  /// to where its whole lines ended then, in which of its writings; and
-  /// the newest rollout last looked at, as long and as written as it was.
-  UsageReading? _codex;
-  ({String path, int to, int writing})? _codexRead;
-  ({String path, int size, DateTime written})? _codexSeen;
-
-  /// The most of a rollout read for a reading, each time it changed: where
-  /// its whole lines end, and back from there, or on from where it was
-  /// read.
-  static const _codexScan = 4 * 1024 * 1024;
+  /// What reads each agent's windows from its sessions' files, by its
+  /// home (AgentProgram.usageFilesIn), and the newest reading each gave.
+  late final _files = {
+    for (final program in agentPrograms)
+      if (homes[program.kind] case final home?)
+        program.kind: ?program.usageFilesIn(home, log: _log),
+  };
+  final _fromFiles = <AgentKind, UsageReading>{};
 
   /// Each vendor's account as last read, and the read under way, by vendor.
   final _accounts = <AgentKind, UsageReading>{};
@@ -444,7 +445,7 @@ $out.Flush()
     );
     if (accounts != null) {
       _accountsTimer = Timer.periodic(accountsEvery, (_) {
-        for (final vendor in [AgentKind.claude, AgentKind.codex]) {
+        for (final AgentProgram(kind: vendor) in agentPrograms) {
           if (_runs(vendor)) unawaited(_readAccount(vendor));
         }
       });
@@ -468,55 +469,68 @@ $out.Flush()
   }
 
   /// Reads each vendor's account now, as Providers opens, and sends the
-  /// machine once both are read or failed: a read already under way is
+  /// machine once each is read or failed: a read already under way is
   /// waited for rather than run again.
   Future<void> readProviders() => Future.wait([
-    _readAccount(AgentKind.claude),
-    _readAccount(AgentKind.codex),
+    for (final AgentProgram(:kind) in agentPrograms) _readAccount(kind),
   ]);
 
-  /// Reset now (machine.md, Providers): has Codex use one of its account's
-  /// resets, then sends the machine with the account read again, its
-  /// windows started over and one reset fewer.
+  /// Reset now (machine.md, Providers): has [vendor] use one of its
+  /// account's resets (AgentCan.resets), as Codex does, then sends the
+  /// machine with the account read again, its windows started over and
+  /// one reset fewer.
   ///
   /// Throws [AgentException] `invalid` when the account holds no reset, or
-  /// has no window to reset, so none was used; `unavailable` when there is
-  /// no Codex here or its app server fails.
-  Future<void> resetCodex() async {
+  /// has no window to reset, so none was used, and for an agent with no
+  /// resets; `unavailable` when there is no such agent here or its program
+  /// fails.
+  Future<void> resetUsage(AgentKind vendor) async {
+    final program = programOf(vendor);
+    final name = program?.name ?? 'its agent';
     final reader = accounts;
     if (reader == null) {
       throw AgentException(
         kind: AgentErrorKind.unavailable,
-        message: 'there\'s no Codex on this machine',
+        message: 'there\'s no $name on this machine',
       );
     }
-    final CodexReset outcome;
+    if (!agentCan(vendor, AgentCan.resets)) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: '$name\'s account holds no resets',
+      );
+    }
+    final UsageReset outcome;
     try {
-      final (reset, reading) = await reader.resetCodex();
+      final (reset, reading) = await reader.reset(vendor);
       outcome = reset;
-      if (reading != null) _keepAccount(AgentKind.codex, reading);
+      if (reading != null) _keepAccount(vendor, reading);
     } on AccountException catch (error) {
       throw AgentException(
         kind: AgentErrorKind.unavailable,
-        message: 'Codex\'s account couldn\'t be reset: ${error.message}',
+        message: '$name\'s account couldn\'t be reset: ${error.message}',
       );
     }
     await _tick();
     switch (outcome) {
-      case CodexReset.reset:
+      case UsageReset.reset:
         return;
-      case CodexReset.noneLeft:
+      case UsageReset.noneLeft:
         throw AgentException(
           kind: AgentErrorKind.invalid,
-          message: 'Codex\'s account has no resets left',
+          message: '$name\'s account has no resets left',
         );
-      case CodexReset.nothingToReset:
+      case UsageReset.nothingToReset:
         throw AgentException(
           kind: AgentErrorKind.invalid,
-          message: 'Codex has no window to reset now: no reset was used',
+          message: '$name has no window to reset now: no reset was used',
         );
     }
   }
+
+  /// Codex's Reset now, by name, as the wire's `machine.resetCodex` from
+  /// before S180 asks it ([resetUsage]).
+  Future<void> resetCodex() => resetUsage(AgentKind.codex);
 
   /// Whether one of the app's agents of [vendor] runs.
   bool _runs(AgentKind vendor) => gateway.terminals.values.any(
@@ -641,7 +655,7 @@ $out.Flush()
     final inVm = vm != null;
     if (inVm) await _readDisk();
     await _readHc();
-    await _readCodex();
+    await _readFiles();
     if (_closed) return;
     final windows = inVm ? (line ?? _windows) : null;
     final now = _now().toUtc();
@@ -679,11 +693,14 @@ $out.Flush()
       used: ramUsed,
       held: held,
     );
-    final claudes = _subscriptionsAt(now);
-    final starts = claudes.firstWhere((each) => each.startsNew ?? false);
-    final claude = _claudeOf(starts.id);
-    final codexAccount = _accounts[AgentKind.codex];
-    final codex = UsageReading.merged([_codex, codexAccount]);
+    final subscribed = _subscriptionsAt(now);
+    final starts = subscribed.firstWhere((each) => each.startsNew ?? false);
+    // Each agent's windows: the subscription's new chats start on, for the
+    // agent that has them.
+    final readings = {
+      for (final AgentProgram(:kind) in agentPrograms)
+        kind: _windowsOf(kind, kind == subscribedAgent ? starts.id : null),
+    };
     final machine = Machine(
       at: inVm ? windows?.at : (reading == null ? null : now),
       cpu: inVm ? windows?.cpu : systemCpu,
@@ -697,22 +714,13 @@ $out.Flush()
       wslDiskHolds: windows?.wslDisk,
       wslDiskUses: inVm ? _diskUsed : null,
       remaining: [
-        for (final window in [...?claude?.windows, ...?codex?.windows])
-          _asOf(window, now),
+        for (final AgentProgram(:kind) in agentPrograms)
+          for (final window in readings[kind]?.windows ?? <UsageWindow>[])
+            _asOf(window, now),
       ],
       providers: [
-        if (claude != null || subscriptions != null)
-          ProviderReading(
-            vendor: AgentKind.claude,
-            readAt: claude?.at,
-            subscriptions: subscriptions == null ? null : claudes,
-          ),
-        if (codex != null || codexAccount?.resetsLeft != null)
-          ProviderReading(
-            vendor: AgentKind.codex,
-            readAt: codex?.at ?? codexAccount?.at,
-            resetsLeft: codexAccount?.resetsLeft,
-          ),
+        for (final program in agentPrograms)
+          ?_providerOf(program, readings[program.kind], subscribed),
       ],
       missing: missing,
       host: host,
@@ -749,8 +757,9 @@ $out.Flush()
   /// subscription is kept and no window of Main's is known: its room
   /// decides where a chat goes.
   Future<void> _knowMain() async {
-    if ((subscriptions?.all.isNotEmpty ?? false) && _claudeOf(null) == null) {
-      await _readAccount(AgentKind.claude);
+    if ((subscriptions?.all.isNotEmpty ?? false) &&
+        _windowsOf(subscribedAgent, null) == null) {
+      await _readAccount(subscribedAgent);
     }
   }
 
@@ -768,12 +777,13 @@ $out.Flush()
   }
 
   @override
-  DateTime? resetOf(int? id) => _outUntil(_claudeOf(id), null, _now().toUtc());
+  DateTime? resetOf(int? id) =>
+      _outUntil(_subscribedOf(id), null, _now().toUtc());
 
   @override
   UsageWindowKind? windowOf(int? id, DateTime? resetsAt) {
     final out = [
-      for (final window in _claudeOf(id)?.windows ?? const <UsageWindow>[])
+      for (final window in _subscribedOf(id)?.windows ?? const <UsageWindow>[])
         if (_counts(window) &&
             (window.usedPercent ?? 0) >= 100 &&
             (resetsAt == null ||
@@ -801,13 +811,42 @@ $out.Flush()
     return null;
   }
 
-  /// Claude's windows on subscription [id], Main's for null: its chats'
-  /// newest, with its account's for Main's, and for another, the ones its
-  /// check read as it was added until a chat on it reports newer (L222).
-  UsageReading? _claudeOf(int? id) => UsageReading.merged([
-    _claude[id],
-    id == null ? _accounts[AgentKind.claude] : subscriptions?.addedReading(id),
+  /// [vendor]'s windows on subscription [id], Main's for null: its chats'
+  /// newest and its sessions' files', with its account's for Main's, and
+  /// for another, the ones its check read as it was added until a chat on
+  /// it reports newer (L222).
+  UsageReading? _windowsOf(AgentKind vendor, int? id) => UsageReading.merged([
+    _labelled[vendor]?[id],
+    _fromFiles[vendor],
+    id == null ? _accounts[vendor] : subscriptions?.addedReading(id),
   ]);
+
+  /// The windows of subscription [id] of the agent that has them, Main's
+  /// for null.
+  UsageReading? _subscribedOf(int? id) => _windowsOf(subscribedAgent, id);
+
+  /// [program]'s row in Providers, with its [reading]: its subscriptions'
+  /// [rows] for the agent that has them, as Claude's, and its account's
+  /// resets for one that has them, as Codex's; none while it has neither
+  /// windows, subscriptions nor resets.
+  ProviderReading? _providerOf(
+    AgentProgram program,
+    UsageReading? reading,
+    List<ProviderSubscription> rows,
+  ) {
+    final subscribes = program.kind == subscribedAgent && subscriptions != null;
+    final account = _accounts[program.kind];
+    final resets = program.can.contains(AgentCan.resets)
+        ? account?.resetsLeft
+        : null;
+    if (reading == null && !subscribes && resets == null) return null;
+    return ProviderReading(
+      vendor: program.kind,
+      readAt: reading?.at ?? (resets == null ? null : account?.at),
+      subscriptions: subscribes ? rows : null,
+      resetsLeft: resets,
+    );
+  }
 
   /// Claude's subscriptions as of [now], Main first, then the others in
   /// the order they were added: each one's windows, its chats, its
@@ -817,7 +856,7 @@ $out.Flush()
     final chats = <int?, int>{};
     for (final terminal in gateway.terminals.values) {
       if (!terminal.live ||
-          terminal.labels['ruddr.agent'] != AgentKind.claude.name) {
+          terminal.labels['ruddr.agent'] != subscribedAgent.name) {
         continue;
       }
       final on = int.tryParse(
@@ -826,7 +865,7 @@ $out.Flush()
       chats[on] = (chats[on] ?? 0) + 1;
     }
     ProviderSubscription rowOf(int? id, String name, DateTime? tokenEndsAt) {
-      final reading = _claudeOf(id);
+      final reading = _subscribedOf(id);
       return ProviderSubscription(
         id: id,
         name: name,
@@ -947,154 +986,37 @@ $out.Flush()
     }
   }
 
-  /// Takes [terminal]'s Claude windows as its subscription's when they
-  /// are newer than the ones kept (S203). Returns whether they were.
+  /// Takes [terminal]'s windows, as its agent reads its limits label
+  /// (AgentProgram.usageOfLimits), as its subscription's when they are
+  /// newer than the ones kept (S203). Returns whether they were.
   bool _takeLimits(HcTerminal terminal) {
-    if (terminal.labels['ruddr.agent'] != AgentKind.claude.name) return false;
-    final reading = UsageReading.ofClaudeLabel(terminal.labels[limitsLabel]);
-    if (reading == null) return false;
+    final program = programLabelled(terminal.labels);
+    final reading = program?.usageOfLimits(terminal.labels[limitsLabel]);
+    if (program == null || reading == null) return false;
     final on = int.tryParse(
       terminal.labels[LaunchRecipe.subscriptionLabel] ?? '',
     );
-    final kept = _claude[on];
+    final kept = _labelled[program.kind]?[on];
     if (kept != null && !reading.at.isAfter(kept.at)) return false;
-    _claude[on] = reading;
+    (_labelled[program.kind] ??= {})[on] = reading;
     return true;
   }
 
-  /// Reads the newest `token_count` of the newest rollout once its whole
-  /// lines end past where it was read ([FileTail.linesOf]), and keeps it
-  /// when it is newer: on from there, only what was added (S194); back
-  /// from its end for another rollout, one written anew, or one that
-  /// gained more than the read has left. At most [_codexScan] of it each
-  /// time it changed, where its lines end found too: none read when they
-  /// end further back.
-  Future<void> _readCodex() async {
-    final folder = codexSessions;
-    if (folder == null) return;
-    try {
-      final newest = await _newestRollout(Directory(folder), [
+  /// Reads each agent's windows from its sessions' files
+  /// (AgentProgram.usageFilesIn), the app's own agents' of it among them,
+  /// and keeps what each gave when it is newer.
+  Future<void> _readFiles() async {
+    for (final MapEntry(key: vendor, value: files) in _files.entries) {
+      final reading = await files.read([
         // A resumed session writes to its first day's folder, however old.
         for (final terminal in gateway.terminals.values)
-          if (terminal.labels['ruddr.agent'] == AgentKind.codex.name)
+          if (terminal.labels['ruddr.agent'] == vendor.name)
             ?terminal.labels['ruddr.transcript'],
       ]);
-      if (newest == null) return;
-      final (path, stat) = newest;
-      // Looked at already, as it is: nothing to read again, though what
-      // its lines told was more than its read could hold.
-      final seen = (path: path, size: stat.size, written: stat.modified);
-      if (seen == _codexSeen) return;
-      _codexSeen = seen;
-      final budget = ReadBudget(_codexScan);
-      final lines = await FileTail.linesOf(path, budget: budget);
-      if (lines == null) return;
-      final was = _codexRead;
-      final goesOn =
-          was != null && was.path == path && was.writing == lines.writing;
-      if (goesOn && was.to == lines.to) return;
-      final file = File(path);
-      final reading = goesOn && lines.to - was.to <= budget.left
-          ? await _newestCodexReading(file, was.to, lines.to)
-          : await _lastCodexReading(file, lines.to, budget);
-      _codexRead = (path: path, to: lines.to, writing: lines.writing);
-      final kept = _codex;
+      final kept = _fromFiles[vendor];
       if (reading != null && (kept == null || reading.at.isAfter(kept.at))) {
-        _codex = reading;
+        _fromFiles[vendor] = reading;
       }
-    } on FileSystemException catch (error) {
-      _log('could not read Codex\'s rollouts: ${error.message}');
-    }
-  }
-
-  /// The most recently written rollout's path, with its stat, of the newest week
-  /// of day folders (`sessions/YYYY/MM/DD/`) and the app's Codex agents'
-  /// [transcripts]: a session keeps writing to the folder of the day it
-  /// started.
-  static Future<(String, FileStat)?> _newestRollout(
-    Directory root,
-    List<String> transcripts,
-  ) async {
-    (String, FileStat)? newest;
-    void take(String path, FileStat stat) {
-      if (stat.type != FileSystemEntityType.file) return;
-      if (newest == null || stat.modified.isAfter(newest!.$2.modified)) {
-        newest = (path, stat);
-      }
-    }
-
-    for (final path in transcripts) {
-      take(path, await File(path).stat());
-    }
-    if (!await root.exists()) return newest;
-    Future<List<Directory>> folders(Directory parent) async =>
-        (await parent.list().where((entry) => entry is Directory).toList())
-            .cast<Directory>()
-          ..sort((a, b) => b.path.compareTo(a.path));
-    final days = <Directory>[];
-    years:
-    for (final year in await folders(root)) {
-      for (final month in await folders(year)) {
-        for (final day in await folders(month)) {
-          days.add(day);
-          if (days.length == 7) break years;
-        }
-      }
-    }
-    for (final day in days) {
-      await for (final entry in day.list()) {
-        if (entry is! File || !entry.path.endsWith('.jsonl')) continue;
-        take(entry.path, await entry.stat());
-      }
-    }
-    return newest;
-  }
-
-  /// The windows of [file]'s newest `token_count` that carries them among
-  /// its whole lines from [from] to [to], each byte read once, as the
-  /// caller's bound holds them; null for none.
-  static Future<UsageReading?> _newestCodexReading(
-    File file,
-    int from,
-    int to,
-  ) async {
-    final raf = await file.open();
-    try {
-      await raf.setPosition(from);
-      final bytes = await raf.read(to - from);
-      UsageReading? newest;
-      for (final text in linesIn(bytes, 0, bytes.length)) {
-        if (!text.contains('"rate_limits"')) continue;
-        newest = UsageReading.ofCodexRollout(jsonObject(text)) ?? newest;
-      }
-      return newest;
-    } finally {
-      await raf.close();
-    }
-  }
-
-  /// The windows of [file]'s last `token_count` that carries them, read
-  /// back from [end], where its whole lines end, as much of it as [budget]
-  /// leaves.
-  static Future<UsageReading?> _lastCodexReading(
-    File file,
-    int end,
-    ReadBudget budget,
-  ) async {
-    final raf = await file.open();
-    try {
-      await for (final (offset: _, :text) in linesBefore(
-        raf,
-        end,
-        budget: budget,
-      )) {
-        if (text == null || !text.contains('"rate_limits"')) continue;
-        final reading = UsageReading.ofCodexRollout(jsonObject(text));
-        if (reading != null) return reading;
-      }
-      return null;
-    } finally {
-      await raf.close();
     }
   }
 }

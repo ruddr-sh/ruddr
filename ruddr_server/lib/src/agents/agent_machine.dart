@@ -21,6 +21,7 @@ import 'dart:convert';
 
 import '../generated/protocol.dart'
     show AgentKind, AgentState, AgentStop, ComingIn, Interruption, RunsOn;
+import 'agent_programs.dart' show programOf;
 
 part 'agent_machine_columns.dart';
 part 'agent_machine_commands.dart';

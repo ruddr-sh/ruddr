@@ -1,3 +1,4 @@
+import 'package:ruddr_client/agent_names.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 
 import 'arguments.dart';
@@ -13,6 +14,7 @@ final class AgentCommand extends RuddrFamily {
           'name': CliOption.value,
           'worktree': CliOption.value,
           'session': CliOption.value,
+          'agent': CliOption.value,
           'codex': CliOption.flag,
           'stop': CliOption.flag,
         },
@@ -23,21 +25,37 @@ final class AgentCommand extends RuddrFamily {
             requireArguments(
               args.value('name') != null &&
                   args.value('session') != null &&
-                  args.value('worktree') == null,
+                  args.value('worktree') == null &&
+                  !(args.flag('codex') && args.value('agent') != null),
             );
           } else {
-            requireArguments(!args.flag('codex') && !args.flag('stop'));
+            requireArguments(
+              !args.flag('codex') &&
+                  !args.flag('stop') &&
+                  args.value('agent') == null,
+            );
           }
         },
       ),
       (client, token, args) async {
         if (args.value('session') case final session?) {
+          // Its agent by its name (S180): Claude's by default, and --codex
+          // is --agent codex.
+          final named = args.flag('codex')
+              ? 'codex'
+              : args.value('agent') ?? 'claude';
+          final kind =
+              agentKindNamed(named) ??
+              (throw AgentException(
+                kind: AgentErrorKind.invalid,
+                message: noAgentNamed(named),
+              ));
           return client.team.bringIn(
             token,
             args[0],
             args.value('name')!,
             session,
-            args.flag('codex') ? AgentKind.codex : AgentKind.claude,
+            kind,
             args.flag('stop'),
           );
         }

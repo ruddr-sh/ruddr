@@ -2,8 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_client/ruddr_client.dart' as wire;
-import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/codex/codex_keeps.dart';
+import 'package:ruddr_server/src/claude/claude_keeps.dart';
+import 'package:ruddr_server/src/claude/claude_sessions.dart';
+import 'package:ruddr_server/src/generated/protocol.dart' show ProjectDisk;
 import 'package:ruddr_server/src/machine/disk_service.dart';
+import 'package:ruddr_server/src/projects/agent_keeps.dart';
 import 'package:ruddr_server/src/reviews/review_git.dart';
 import 'package:test/test.dart';
 
@@ -45,16 +49,16 @@ void main() {
         await Directory('$root/sled-gone').delete(recursive: true);
         final claudeTemp = '$root/claude-temp';
         fileOf(
-          '$claudeTemp/${OutsideSessions.claudeProjectOf(main)}/s1/scratchpad/a.bin',
+          '$claudeTemp/${ClaudeSessions.projectOf(main)}/s1/scratchpad/a.bin',
           5 * mib,
         );
         fileOf(
-          '$claudeTemp/${OutsideSessions.claudeProjectOf(wt)}/s2/scratchpad/b.bin',
+          '$claudeTemp/${ClaudeSessions.projectOf(wt)}/s2/scratchpad/b.bin',
           mib,
         );
         final claudeHome = '$root/claude-home';
         fileOf(
-          '$claudeHome/projects/${OutsideSessions.claudeProjectOf(main)}/s1.jsonl',
+          '$claudeHome/projects/${ClaudeSessions.projectOf(main)}/s1.jsonl',
           6 * mib,
         );
         final codexHome = '$root/codex';
@@ -76,9 +80,10 @@ void main() {
           dataFolder: '$root/ruddr-data',
           machine: machineWith,
           inVm: false,
-          claudeHome: claudeHome,
-          claudeTemp: claudeTemp,
-          codexHome: codexHome,
+          keeps: [
+            ClaudeKeeps(home: claudeHome, temp: claudeTemp),
+            CodexKeeps(home: codexHome),
+          ],
           sizeOf: apparentSize,
           diskUsed: () async => 100 * gib,
         );
@@ -140,6 +145,22 @@ void main() {
                 sled.codexSessions,
               ],
               [about(6 * mib), 512 * kib],
+            );
+          },
+        );
+
+        test(
+          'then its agents\' sessions name each agent, Claude\'s 6 MiB and Codex\'s 512 KiB, as its fields named after them do.',
+          () {
+            expect(
+              [
+                for (final sessions in sled.agentSessions!)
+                  [sessions.agent, sessions.bytes],
+              ],
+              [
+                [wire.AgentKind.claude, about(6 * mib)],
+                [wire.AgentKind.codex, 512 * kib],
+              ],
             );
           },
         );
@@ -332,6 +353,66 @@ void main() {
   );
 
   group(
+    'Given the project sled, a folder in no repository, the server\'s CODEX_HOME and CLAUDE_CONFIG_DIR exported empty, Codex\'s rollout of 512 KiB that ran in it under ~/.codex, and Claude\'s sessions for it of 1 MiB under ~/.claude,',
+    () {
+      late DiskService service;
+
+      setUpAll(() async {
+        final root = await scratchFolder('disk-empty-homes');
+        final folder = '$root/sled';
+        await Directory(folder).create();
+        rolloutAt(
+          '$root/.codex',
+          id: '019a0000-0000-7000-8000-000000000009',
+          folder: folder,
+          bytes: 512 * kib,
+        );
+        fileOf(
+          '$root/.claude/projects/${ClaudeSessions.projectOf(folder)}/s1.jsonl',
+          mib,
+        );
+        service = DiskService(
+          projects: () async => [(id: 1, folder: folder)],
+          dataFolder: '$root/ruddr-data',
+          machine: machineWith,
+          inVm: false,
+          keeps: AgentKeeps.of({
+            'CODEX_HOME': '',
+            'CLAUDE_CONFIG_DIR': '',
+            'CLAUDE_CODE_TMPDIR': '$root/tmp',
+          }, root).agents,
+          sizeOf: apparentSize,
+          diskUsed: () async => 100 * gib,
+        );
+        addTearDown(service.close);
+      });
+
+      group('when the disk is measured,', () {
+        late ProjectDisk sled;
+
+        setUpAll(() async {
+          await service.measure();
+          sled = service.reading!.projects.single;
+        });
+
+        test(
+          'then Codex\'s sessions are its 512 KiB rollout under ~/.codex, as Codex takes an empty CODEX_HOME for none.',
+          () {
+            expect(sled.codexSessions, 512 * kib);
+          },
+        );
+
+        test(
+          'then Claude\'s sessions are its 1 MiB under ~/.claude, as Claude takes an empty CLAUDE_CONFIG_DIR for none.',
+          () {
+            expect(sled.claudeSessions, about(mib));
+          },
+        );
+      });
+    },
+  );
+
+  group(
     'Given the project sled, a folder in no repository, and Codex\'s rollout of 512 KiB that ran in it, counted by a walk,',
     () {
       late String rollout;
@@ -352,7 +433,7 @@ void main() {
           dataFolder: '$root/ruddr-data',
           machine: machineWith,
           inVm: false,
-          codexHome: codexHome,
+          keeps: [CodexKeeps(home: codexHome)],
           sizeOf: apparentSize,
           diskUsed: () async => 100 * gib,
         );
@@ -395,7 +476,7 @@ void main() {
           dataFolder: '$root/ruddr-data',
           machine: machineWith,
           inVm: false,
-          codexHome: codexHome,
+          keeps: [CodexKeeps(home: codexHome)],
           sizeOf: apparentSize,
           diskUsed: () async => 100 * gib,
         );

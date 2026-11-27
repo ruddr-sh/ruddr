@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/claude/claude_sessions.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 
 import '../../hc/support/fake_core.dart';
@@ -225,7 +227,8 @@ final class FakeTerminals {
   ) {
     final session = resumed.session;
     if (resumed.agent == 'codex') {
-      final path = '${outside.codexHome}/thread-writer-locks/$session.lock';
+      final path =
+          '${outside.homes[AgentKind.codex]}/thread-writer-locks/$session.lock';
       final file = (File(path)..createSync(recursive: true)).openSync(
         mode: FileMode.append,
       );
@@ -234,8 +237,8 @@ final class FakeTerminals {
     }
     // As the SessionStart hook labels it (hooks/on-session-start.sh).
     final transcript =
-        '${outside.claudeHome}/projects/'
-        '${OutsideSessions.claudeProjectOf(cwd)}/$session.jsonl';
+        '${outside.homes[AgentKind.claude]}/projects/'
+        '${ClaudeSessions.projectOf(cwd)}/$session.jsonl';
     label(terminal, {
       'ruddr.s.$session': jsonEncode({
         'path': transcript,

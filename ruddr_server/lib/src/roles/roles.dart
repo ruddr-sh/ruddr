@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:yaml/yaml.dart';
 
+import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
 
 /// A role as its file holds it: what the app sees, and the body its agent
@@ -169,8 +170,8 @@ final class Roles {
   Future<RoleTemplate> write(RoleTemplate template, {String? project}) async {
     final role = template.role;
     _checkName(role.name, 'role');
-    if (role.agent == AgentKind.unknown) {
-      throw _invalid('a role runs on claude or codex');
+    if (programOf(role.agent) == null) {
+      throw _invalid('a role runs on $agentNames');
     }
     final place = role.place ?? TemplatePlace.yours;
     final folder = _rolesOf(place, project);
@@ -608,7 +609,7 @@ TeamTemplate parseTeam(String name, String text) {
           ? null
           : _agentOf(agent) ??
                 (throw FormatException(
-                  '$what\'s agent is claude or codex, not $agent',
+                  '$what\'s agent is $agentNames, not $agent',
                 )),
       model: given('model'),
       effort: given('effort'),
@@ -692,14 +693,15 @@ String teamText(TeamTemplate template) {
 
 /// The agent [name] names; null for none.
 ///
-/// Throws [FormatException] for one that's neither `claude` nor `codex`.
+/// Throws [FormatException] for one that names no agent of the registry's
+/// (agentPrograms), as `claude` and `codex` do.
 AgentKind? _agentOf(String? name) => switch (name) {
-  'claude' => AgentKind.claude,
-  'codex' => AgentKind.codex,
   null || '' => null,
-  final other => throw FormatException(
-    'its agent is claude or codex, not $other',
-  ),
+  final named =>
+    programNamed(named)?.kind ??
+        (throw FormatException(
+          'its agent is $agentNames, not $named',
+        )),
 };
 
 /// [value], quoted when YAML would read it as something else.

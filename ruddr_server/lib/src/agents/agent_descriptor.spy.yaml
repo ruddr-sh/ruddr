@@ -1,0 +1,13 @@
+### An agent Ruddr runs, as the server's registry describes it (S180;
+### other-agents.md, The contract): the app draws each agent from this,
+### never from a switch on its kind (`agents.descriptors`).
+class: AgentDescriptor
+fields:
+  kind: AgentKind
+  ### Its name, as the app shows it: Claude, Codex.
+  name: String
+  ### Its own mark, an SVG on a 24-unit grid (p2 n2).
+  mark: String
+  ### What it can do of what an agent may lack ([AgentCan]); what it
+  ### lacks isn't listed.
+  can: List<AgentCan>

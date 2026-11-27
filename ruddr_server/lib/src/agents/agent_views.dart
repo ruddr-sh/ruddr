@@ -2,6 +2,7 @@ import 'package:hc_client/hc_client.dart';
 
 import '../approvals/pending_approvals.dart';
 import '../generated/protocol.dart';
+import 'agent_programs.dart';
 
 /// The chat a ruddr terminal belongs to, from its `ruddr.chat` label.
 int? chatIdOf(HcTerminal terminal) =>
@@ -69,13 +70,14 @@ DateTime? statusSince(HcTerminal terminal) => switch (terminal.statusMs) {
 };
 
 /// Whether [terminal]'s agent is blocked on what no Allow? answers, as hc
-/// says (S51's calls; S213): its own question, a sign-in, or Codex's
-/// permission. Claude's permission is its Allow?, or its own dialog's.
+/// says (S51's calls; S213): its own question, a sign-in, or the permission
+/// of an agent with no Allow? hook, as Codex's. An agent's with one, as
+/// Claude's ([AgentCan.allowHook]), is its Allow?, or its own dialog's.
 bool blockedOnItsOwn(HcTerminal terminal) => switch (terminal.status) {
   HcStatus(state: 'blocked', :final kind) =>
     kind != 'permission' ||
-        AgentKind.fromJson(terminal.labels['ruddr.agent'] ?? '') !=
-            AgentKind.claude,
+        !(programLabelled(terminal.labels)?.can.contains(AgentCan.allowHook) ??
+            false),
   _ => false,
 };
 

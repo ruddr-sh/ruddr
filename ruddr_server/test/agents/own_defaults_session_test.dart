@@ -1,8 +1,9 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/codex/codex_settings.dart';
+import 'package:ruddr_server/src/claude/claude_settings.dart';
 import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/agents/own_defaults.dart';
-import 'package:ruddr_server/src/agents/settings_file.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
@@ -55,8 +56,14 @@ void main() {
           where: (t) => t.id.notEquals(null),
         );
         final own = OwnDefaults(
-          claude: claudeSettingsFile('${folder.path}/settings.json'),
-          codex: codexConfigFile('${folder.path}/config.toml'),
+          settings: {
+            AgentKind.claude: ClaudeSettings(
+              claudeSettingsFile('${folder.path}/settings.json'),
+            ),
+            AgentKind.codex: CodexSettings(
+              codexConfigFile('${folder.path}/config.toml'),
+            ),
+          },
           withSession: withSession,
         );
         await own.start();
@@ -231,8 +238,14 @@ void main() {
                 '[high]\n',
               );
               final again = OwnDefaults(
-                claude: claudeSettingsFile('${folder.path}/settings.json'),
-                codex: codexConfigFile('${folder.path}/config.toml'),
+                settings: {
+                  AgentKind.claude: ClaudeSettings(
+                    claudeSettingsFile('${folder.path}/settings.json'),
+                  ),
+                  AgentKind.codex: CodexSettings(
+                    codexConfigFile('${folder.path}/config.toml'),
+                  ),
+                },
                 withSession: withSession,
               );
               await again.start();

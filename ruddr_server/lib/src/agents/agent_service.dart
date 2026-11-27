@@ -30,12 +30,13 @@ import '../transcripts/chat_tail.dart' show QueuedMessage;
 import '../transcripts/launch_reads.dart';
 import '../transcripts/thread_routing.dart'
     show ThreadIndex, markedWithThread, untagged;
+import 'agent_programs.dart';
 import 'agent_machine.dart' as m;
 import 'agent_machine.dart' show Asker;
 import 'agent_moves.dart';
 import 'agent_rows.dart';
 import 'agent_views.dart';
-import 'codex_skills.dart';
+import 'taught_skills.dart';
 import 'compaction_log.dart';
 import 'launch_recipe.dart';
 import 'left_out.dart';
@@ -44,7 +45,6 @@ import 'live_terminal.dart';
 import 'model_lists.dart';
 import 'outside_sessions.dart';
 import 'owner_voice.dart';
-import 'queue_pulls.dart' show claudeBox;
 import 'screen_keys.dart';
 
 /// An item that only the live tail brings, for the watchers of [chatId]
@@ -370,7 +370,7 @@ final class AgentService {
   /// The skills a Codex agent is taught (S45), read from the hooks' folder:
   /// in a new session's developer instructions, else typed in once its
   /// agent is ready. Set once read; without it, a Codex agent gets none.
-  CodexSkills? codexSkills;
+  TaughtSkills? taughtSkills;
 
   /// The chats whose skills go into their agent typed, until hc answers.
   final _teaching = <int>{};
@@ -857,9 +857,10 @@ final class AgentService {
 
   /// Whether [chat]'s compaction switch is on (SPEC §22,
   /// compaction-path/p3 A): its own, else its agent's default, on for
-  /// Claude, as its row says it (ChatList).
+  /// Claude, as its row says it (ChatList; AgentProgram.compactsWhenIdle).
   static bool compactsOn(Chat chat) =>
-      chat.autoCompact ?? chat.agentKind == AgentKind.claude;
+      chat.autoCompact ??
+      (programOf(chat.agentKind)?.compactsWhenIdle ?? false);
 
   /// Chat [chatId]'s record as it stands, or null for none.
   m.AgentRecord? recordOf(int chatId) => _moves.recordOf(chatId);
@@ -1505,6 +1506,15 @@ final class AgentService {
             }
             throw const _NotNow();
           }
+          final program = programOf(
+            _chats[chatId]?.agentKind ?? AgentKind.unknown,
+          );
+          if (program == null) {
+            throw AgentException(
+              kind: AgentErrorKind.invalid,
+              message: 'chat $chatId\'s agent isn\'t one this server runs',
+            );
+          }
           final foci =
               compaction?.foci.take(compaction.typedFoci).join(' ') ?? '';
           final line = foci.replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -1513,10 +1523,7 @@ final class AgentService {
           if (ask != null) {
             _report(chatId, m.Handed(terminal, ask: ask, at: _now().toUtc()));
           }
-          return gateway.send(
-            terminal,
-            line.isEmpty ? '/compact' : '/compact $line',
-          );
+          return gateway.send(terminal, program.compactLine(line));
         },
         ask: ask,
         startsTurn: false,
@@ -2043,17 +2050,21 @@ final class AgentService {
   }
 
   /// What holds the lane for [text], typed into [agentId] now, when it is a
-  /// message of yours naming chat [chatId]'s images and its agent is
-  /// Claude, whose Enter a paste can lose (L103); null otherwise. Codex
-  /// keeps an image's path as text, and took every one (the probe).
+  /// message of yours naming chat [chatId]'s images and its agent is one
+  /// whose Enter a paste can lose, as Claude (L103;
+  /// AgentProgram.lostEnter); null otherwise. Codex keeps an image's path
+  /// as text, and took every one (the probe).
   _GoingIn? _goingInFor(String agentId, int chatId, String text) {
-    if (_views[agentId]?.kind != AgentKind.claude) return null;
+    final kind = _views[agentId]?.kind;
+    final lost = kind == null ? null : programOf(kind)?.lostEnter;
+    if (lost == null) return null;
     final back = images?.readBack(chatId, text);
     if (back == null || back.ids.isEmpty) return null;
     return _GoingIn(
       chatId: chatId,
       form: withImageMarks(untagged(back.text), back.ids.length).trim(),
       words: back.text,
+      lost: lost,
     );
   }
 
@@ -3095,8 +3106,9 @@ final class AgentService {
     }
     final started = Completer<BringInStart>();
     final launch = _launch(
-      // Claude's stops where it runs; Codex's waits there for its close.
-      request.copyWith(stop: request.kind == AgentKind.claude),
+      // An agent whose records name its running sessions, as Claude's,
+      // stops where it runs; Codex's waits there for its close.
+      request.copyWith(stop: programOf(request.kind)?.recordsRuns ?? false),
       member: coordinator == null
           ? null
           : (
@@ -3588,7 +3600,7 @@ final class AgentService {
     // A Codex session's skills (S45), and what its launch leaves out
     // (S121, S124).
     skillsHash: session == null && skills != null
-        ? CodexSkills.hashOf(skills)
+        ? TaughtSkills.hashOf(skills)
         : null,
     leftOutHash: leaving.leftOut.hash,
     subscriptionId: subscription,
@@ -3643,7 +3655,7 @@ final class AgentService {
       token: token,
       // The quiet skill for the agent you talk to, never a member.
       quiet: chat.coordinatorChatId == null,
-      codexSkills: skills,
+      skillsText: skills,
       leftOut: leaving.leftOut,
       hooksSettings: leaving.hooksSettings,
       cliVersion: installedVersion?.call(request.kind),
@@ -3810,7 +3822,8 @@ final class AgentService {
   ) async {
     final outside = this.outside!;
     final address = launched.address;
-    final agent = kind == AgentKind.codex ? 'Codex' : 'Claude';
+    final program = programOf(kind);
+    final agent = program?.name ?? 'Its agent';
     final waited = Stopwatch()..start();
     var seen = false;
     // A look at each change hc tells, and every [_loadPoll]: no process
@@ -3824,8 +3837,8 @@ final class AgentService {
         final mirrored = gateway.terminals[address];
         seen = seen || mirrored != null;
         final terminal = mirrored ?? launched;
-        if (kind == AgentKind.codex) {
-          final holders = outside.codexHolders(session);
+        if (!(program?.labelsItsSession ?? false)) {
+          final holders = outside.holdersOf(kind, session);
           final pid = terminal.pid;
           // Without its process's pid, a holder after the check is its own.
           if (holders.any(
@@ -3833,7 +3846,9 @@ final class AgentService {
           )) {
             return null;
           }
-          if (holders.isNotEmpty) return _heldElsewhere(session, holders);
+          if (holders.isNotEmpty) {
+            return _heldElsewhere(kind, session, holders);
+          }
         } else if (terminal.labels.containsKey('ruddr.s.$session')) {
           return null;
         }
@@ -3921,19 +3936,25 @@ final class AgentService {
     }
   }
 
-  /// Refuses Codex's thread [session] while a process holds it (§8.5, A
-  /// Codex session another process holds): a resume of it would load
-  /// nothing.
-  void _refuseIfHeld(String session) {
-    final holders = outside!.codexHolders(session);
-    if (holders.isNotEmpty) throw _heldElsewhere(session, holders);
+  /// Refuses [kind]'s session [session] while a process holds it, as
+  /// Codex's thread (§8.5, A Codex session another process holds): a
+  /// resume of it would load nothing.
+  void _refuseIfHeld(AgentKind kind, String session) {
+    final holders = outside!.holdersOf(kind, session);
+    if (holders.isNotEmpty) throw _heldElsewhere(kind, session, holders);
   }
 
-  /// The refusal of Codex's thread [session], which [holders] hold, such as
-  /// Codex Desktop's daemon (§8.5): never stopped or asked here.
-  AgentException _heldElsewhere(String session, List<int> holders) {
+  /// The refusal of [kind]'s session [session], which [holders] hold, such
+  /// as Codex Desktop's daemon on Codex's thread (§8.5): never stopped or
+  /// asked here.
+  AgentException _heldElsewhere(
+    AgentKind kind,
+    String session,
+    List<int> holders,
+  ) {
     _log(
-      'Codex thread $session is held by process'
+      '${programOf(kind)?.name ?? 'Its agent'} thread $session is held by '
+      'process'
       '${holders.length == 1 ? '' : 'es'} ${holders.join(', ')}',
     );
     return AgentException(
@@ -4072,11 +4093,12 @@ final class AgentService {
       throw refused(AgentErrorKind.invalid, 'not a session id: $session');
     }
     final kind = request.kind;
-    if (kind == AgentKind.codex && (request.stop ?? false)) {
+    final program = programOf(kind);
+    if (!(program?.recordsRuns ?? false) && (request.stop ?? false)) {
       throw refused(
         AgentErrorKind.invalid,
-        'Codex keeps no record of a running session: stop it where it '
-        'runs, then bring it in',
+        '${program?.name ?? 'Its agent'} keeps no record of a running '
+        'session: stop it where it runs, then bring it in',
       );
     }
     if (_bringing.contains(session)) {
@@ -4092,18 +4114,18 @@ final class AgentService {
       if (found == null) {
         throw refused(AgentErrorKind.notFound, 'no session $session in $cwd');
       }
-      if (kind != AgentKind.claude) {
+      if (!(program?.recordsRuns ?? false)) {
         if (waiting) {
           return _Coming(
             found,
             null,
-            open: outside.codexHolders(session).isNotEmpty,
+            open: outside.holdersOf(kind, session).isNotEmpty,
           );
         }
-        _refuseIfHeld(session);
+        _refuseIfHeld(kind, session);
         return _Coming(found, null);
       }
-      final run = (await outside.claudeRuns()).of(session);
+      final run = (await outside.runsOf(kind)).of(session);
       switch (run.state) {
         case SessionState.notRunning:
           return _Coming(found, null);
@@ -4203,11 +4225,11 @@ final class AgentService {
         reported != null) {
       throw refused();
     }
-    if (kind == AgentKind.claude) {
-      final run = (await outside!.claudeRuns()).of(session);
+    if (programOf(kind)?.recordsRuns ?? false) {
+      final run = (await outside!.runsOf(kind)).of(session);
       if (run.state != SessionState.notRunning) throw refused();
     } else {
-      _refuseIfHeld(session);
+      _refuseIfHeld(kind, session);
     }
     // Read again with nothing awaited before the replay.
     if (_launchingNow(chat.id!) ||
@@ -4308,7 +4330,7 @@ final class AgentService {
       instructions: chat.roleBody,
       token: token,
       quiet: chat.coordinatorChatId == null,
-      codexSkills: _skillsFor(chat.agentKind, chat.coordinatorChatId),
+      skillsText: _skillsFor(chat.agentKind, chat.coordinatorChatId),
       leftOut: leaving.leftOut,
       hooksSettings: leaving.hooksSettings,
       cliVersion: installedVersion?.call(chat.agentKind),
@@ -4491,8 +4513,14 @@ final class AgentService {
   /// waits for it to go. Only that process, only while it is the one the
   /// record names, and only while the record, read at once before the
   /// signal, says it's idle; the terminal it ran in stays.
-  Future<void> _stopOutside(int chatId, String session, ClaudeRun run) async {
+  Future<void> _stopOutside(
+    int chatId,
+    AgentKind kind,
+    String session,
+    SessionRun run,
+  ) async {
     final outside = this.outside!;
+    final store = outside.storeOf(kind)!;
     _waiting[chatId] = _tell(
       chatId,
       'bring',
@@ -4511,7 +4539,7 @@ final class AgentService {
           );
         }
         // What the record says now, never what it said before an await.
-        final now = (await outside.claudeRuns()).of(session);
+        final now = (await store.runs()).of(session);
         switch (now.state) {
           case SessionState.notRunning:
             return;
@@ -4531,7 +4559,7 @@ final class AgentService {
             final procStart = now.procStart!;
             // Read again with nothing awaited before the signal: a turn
             // that started since keeps its process.
-            if (!outside.idleNow(pid, session, procStart)) continue;
+            if (!store.idleNow(pid, session, procStart)) continue;
             _log('ending process $pid, which runs session $session');
             Process.killPid(pid, ProcessSignal.sigterm);
             final deadline = _now().add(stopWait);
@@ -4557,7 +4585,7 @@ final class AgentService {
   /// can (S100; §8.5), or null for nothing: a member's coordinator's agent
   /// not in yet; a Claude session [run] names running, which stops there;
   /// a Codex thread another process holds, [open].
-  ComingIn? _waitOf({_Member? member, ClaudeRun? run, bool open = false}) {
+  ComingIn? _waitOf({_Member? member, SessionRun? run, bool open = false}) {
     if (member != null && _liveAgentOf(member.coordinatorChatId) == null) {
       return ComingIn.afterCoordinator;
     }
@@ -4583,7 +4611,7 @@ final class AgentService {
     String session, {
     required AgentKind kind,
     _Member? member,
-    ClaudeRun? run,
+    SessionRun? run,
     bool open = false,
   }) async {
     if (member != null && _liveAgentOf(member.coordinatorChatId) == null) {
@@ -4597,10 +4625,10 @@ final class AgentService {
         final pid? => _commandLineOf(kind, pid),
         null => null,
       };
-      await _stopOutside(chatId, session, run);
+      await _stopOutside(chatId, kind, session, run);
       return commandLine;
     }
-    if (open) await _untilClosed(chatId, session);
+    if (open) await _untilClosed(chatId, kind, session);
     return null;
   }
 
@@ -4608,15 +4636,15 @@ final class AgentService {
   /// its records say it runs, else null; for Codex, whether another
   /// process holds the thread. Throws [AgentException] `running` when
   /// Claude's records can't tell.
-  Future<({ClaudeRun? run, bool open})> _runsNow(
+  Future<({SessionRun? run, bool open})> _runsNow(
     AgentKind kind,
     String session,
   ) async {
     final outside = this.outside!;
-    if (kind != AgentKind.claude) {
-      return (run: null, open: outside.codexHolders(session).isNotEmpty);
+    if (!(programOf(kind)?.recordsRuns ?? false)) {
+      return (run: null, open: outside.holdersOf(kind, session).isNotEmpty);
     }
-    final now = (await outside.claudeRuns()).of(session);
+    final now = (await outside.runsOf(kind)).of(session);
     switch (now.state) {
       case SessionState.notRunning:
         return (run: null, open: false);
@@ -4642,7 +4670,7 @@ final class AgentService {
     String session, {
     required AgentKind kind,
     _Member? member,
-    ClaudeRun? run,
+    SessionRun? run,
     bool open = false,
   }) {
     final waiting = () async {
@@ -4711,12 +4739,13 @@ final class AgentService {
     }
   }
 
-  /// Waits until no process holds Codex's thread [session] (S100; §8.5),
-  /// read as [OutsideSessions.codexHolders] reads it, never by taking its
-  /// lock: once you close it where it's open, as in Codex Desktop.
-  Future<void> _untilClosed(int chatId, String session) async {
+  /// Waits until no process holds [kind]'s session [session], as Codex's
+  /// thread (S100; §8.5), read as its store reads it
+  /// ([SessionStore.holders]), never by taking its lock: once you close it
+  /// where it's open, as in Codex Desktop.
+  Future<void> _untilClosed(int chatId, AgentKind kind, String session) async {
     final outside = this.outside!;
-    if (outside.codexHolders(session).isEmpty) return;
+    if (outside.holdersOf(kind, session).isEmpty) return;
     await _setComing(chatId, ComingIn.onceClosed);
     _waiting[chatId] = _tell(
       chatId,
@@ -4725,7 +4754,7 @@ final class AgentService {
           'there',
     );
     try {
-      while (outside.codexHolders(session).isNotEmpty) {
+      while (outside.holdersOf(kind, session).isNotEmpty) {
         if (_closed) {
           throw AgentException(
             kind: AgentErrorKind.unavailable,
@@ -5292,7 +5321,8 @@ final class AgentService {
       return StartsFresh.never;
     }
     return switch (file?.role.startsFresh) {
-      StartsFresh.onSkillsChange when chat.agentKind == AgentKind.codex =>
+      StartsFresh.onSkillsChange
+          when programOf(chat.agentKind)?.takesSkillsAsText ?? false =>
         StartsFresh.onSkillsChange,
       StartsFresh.betweenUnits => StartsFresh.betweenUnits,
       _ => StartsFresh.never,
@@ -5300,11 +5330,12 @@ final class AgentService {
   }
 
   /// The skills' text an agent of [kind] gets in its developer instructions
-  /// (S45): Codex's alone, the quiet skill's for a chat's own agent, whose
-  /// [coordinatorChatId] is null; null for Claude's, whose plugins teach it.
+  /// (S45): an agent's that takes them as text, as Codex's, the quiet
+  /// skill's for a chat's own agent, whose [coordinatorChatId] is null;
+  /// null for one whose plugins teach it, as Claude's.
   String? _skillsFor(AgentKind kind, int? coordinatorChatId) =>
-      kind == AgentKind.codex
-      ? codexSkills?.textFor(quiet: coordinatorChatId == null)
+      programOf(kind)?.takesSkillsAsText ?? false
+      ? taughtSkills?.textFor(quiet: coordinatorChatId == null)
       : null;
 
   /// Whether [chatId]'s session lacks its skills as they are now: a Codex
@@ -5313,7 +5344,7 @@ final class AgentService {
     final chat = _chats[chatId];
     if (chat == null) return false;
     final skills = _skillsFor(chat.agentKind, chat.coordinatorChatId);
-    return skills != null && chat.skillsHash != CodexSkills.hashOf(skills);
+    return skills != null && chat.skillsHash != TaughtSkills.hashOf(skills);
   }
 
   /// Types into [chatId]'s agent the skills its session lacks (S45), in
@@ -5338,7 +5369,7 @@ final class AgentService {
         return;
       }
       if (!taken) return;
-      final hash = CodexSkills.hashOf(skills);
+      final hash = TaughtSkills.hashOf(skills);
       await withSession(
         (db) => Chat.db.updateRow(
           db,
@@ -5795,10 +5826,12 @@ final class AgentService {
     bool quiet = false,
   }) async {
     final leftOut = LeftOut.of(role, kind);
-    if (kind != AgentKind.claude || !leftOut.changesSettings) {
+    final program = programOf(kind);
+    final file = program?.hooksSettingsFile;
+    if (file == null || !program!.leftOutChangesSettings(leftOut)) {
       return (leftOut: leftOut, hooksSettings: null);
     }
-    final path = '$hooksDirectory/${LaunchRecipe.settingsFile}';
+    final path = '$hooksDirectory/$file';
     try {
       return (
         leftOut: leftOut,
@@ -6682,9 +6715,10 @@ final class AgentService {
     at: line.at!,
   );
 
-  /// The name a vendor's program goes by on a move's line (S147).
+  /// The name an agent's program goes by on a move's line (S147;
+  /// AgentProgram.productName): Claude Code, Codex.
   static String programNameOf(AgentKind? kind) =>
-      kind == AgentKind.codex ? 'Codex' : 'Claude Code';
+      (kind == null ? null : programOf(kind)?.productName) ?? 'its agent';
 
   /// The lines of chat [chatId]'s version moves (S147), oldest first: its
   /// own alone, never its members', each once its move is over.
@@ -6954,11 +6988,11 @@ final class AgentService {
         );
       }
     }
-    final claude = chat.agentKind == AgentKind.claude;
+    final labelled = programOf(chat.agentKind)?.labelsRunsOn ?? false;
     final model =
-        (claude ? labels[LaunchRecipe.modelLabel] : null) ?? read.model;
+        (labelled ? labels[LaunchRecipe.modelLabel] : null) ?? read.model;
     final effort =
-        (claude ? labels[LaunchRecipe.effortLabel] : null) ?? read.effort;
+        (labelled ? labels[LaunchRecipe.effortLabel] : null) ?? read.effort;
     if (_chats[chatId] case final now?) {
       _toldOwn(now, model: model, effort: effort);
     }
@@ -7068,14 +7102,15 @@ final class AgentService {
     );
   }
 
-  /// Keeps what [chatId]'s live Claude agent runs on as its status line's
-  /// labels name it (S48), at once as they change (S85): a launch that named
-  /// none, and a pick or a `/model` typed into its session alike
-  /// ([runsOnRead]).
+  /// Keeps what [chatId]'s live agent runs on as its terminal's labels
+  /// name it, for an agent whose hooks label it, as Claude's status line
+  /// does (S48; AgentProgram.labelsRunsOn), at once as they change (S85): a
+  /// launch that named none, and a pick or a `/model` typed into its
+  /// session alike ([runsOnRead]).
   void _keepLabelled(HcTerminal terminal, int chatId) {
     final chat = _chats[chatId];
     if (chat == null ||
-        chat.agentKind != AgentKind.claude ||
+        !(programOf(chat.agentKind)?.labelsRunsOn ?? false) ||
         !terminal.live ||
         !_isTheChats(terminal)) {
       return;
@@ -7271,7 +7306,7 @@ final class AgentService {
       // Which a resumed Codex session doesn't take: it holds its first
       // instructions, and is typed the skills it lacks once ready. A fresh
       // one takes them, as a new chat's does.
-      codexSkills: skills,
+      skillsText: skills,
       leftOut: leaving.leftOut,
       hooksSettings: leaving.hooksSettings,
       cliVersion: installedVersion?.call(chat.agentKind),
@@ -7293,7 +7328,7 @@ final class AgentService {
         roleBody: body,
         tokenHash: tokenHashOf(token),
         skillsHash: fresh && skills != null
-            ? CodexSkills.hashOf(skills)
+            ? TaughtSkills.hashOf(skills)
             : chat.skillsHash,
         leftOutHash: leaving.leftOut.hash,
         role: taking == null ? chat.role : taking.role,
@@ -7387,13 +7422,14 @@ final class AgentService {
       await _joinedAs(chatId, attempt, terminal);
       return;
     }
-    // A Claude process may still run its session: never twice.
+    // A process its records name may still run its session, as Claude's:
+    // never twice.
     final session = _chats[chatId]?.sessionId;
     if (move.kind != m.MoveKind.fresh &&
         session != null &&
-        record.kind == AgentKind.claude &&
+        (programOf(record.kind)?.recordsRuns ?? false) &&
         outside != null) {
-      final run = (await outside!.claudeRuns()).of(session);
+      final run = (await outside!.runsOf(record.kind)).of(session);
       if (run.state != SessionState.notRunning) {
         final error = AgentException(
           kind: AgentErrorKind.running,
@@ -8040,11 +8076,11 @@ final class AgentService {
       var held = false;
       if (record.openMove != null &&
           session != null &&
-          record.kind == AgentKind.claude &&
+          (programOf(record.kind)?.recordsRuns ?? false) &&
           outside != null) {
         try {
           held =
-              (await outside!.claudeRuns()).of(session).state !=
+              (await outside!.runsOf(record.kind)).of(session).state !=
               SessionState.notRunning;
         } on Object catch (error) {
           _log('could not tell whether session $session runs: $error');
@@ -9511,15 +9547,22 @@ final class _Typing {
   final DateTime at;
 }
 
-/// A message of yours with images going into chat [chatId]'s Claude agent
-/// (L103): [form] as its line or its enqueue reads ([transcriptHolds]),
-/// and its [words].
+/// A message of yours with images going into chat [chatId]'s agent, one
+/// whose Enter a paste can lose (L103; AgentProgram.lostEnter): [form] as
+/// its line or its enqueue reads ([transcriptHolds]), its [words], and how
+/// its agent's screen shows it held ([lost]).
 final class _GoingIn {
-  _GoingIn({required this.chatId, required this.form, required this.words});
+  _GoingIn({
+    required this.chatId,
+    required this.form,
+    required this.words,
+    required this.lost,
+  });
 
   final int chatId;
   final String form;
   final String words;
+  final LostEnter lost;
   final _in = Completer<void>();
 
   /// Completes once its chat's transcript holds it.
@@ -9532,28 +9575,8 @@ final class _GoingIn {
     if (!_in.isCompleted) _in.complete();
   }
 
-  /// Whether Claude's [screen] shows it in its box, its Enter lost: no
-  /// `Pasting…` under the box, which holds the message's `[Image #N]`, then
-  /// its words, or a paste of them, as it does once a paste ends
-  /// (docs/probes/l103-probe.txt).
-  bool heldIn(String screen) {
-    if (screen.contains('Pasting…')) return false;
-    final box = claudeBox(screen);
-    if (box == null) return false;
-    final marks = leadingImagePlaceholders.matchAsPrefix(box);
-    if (marks == null) return false;
-    final rest = _flat(box.substring(marks.end));
-    final said = _flat(words);
-    if (said.isEmpty) return rest.isEmpty;
-    return rest.startsWith(said.length > 40 ? said.substring(0, 40) : said) ||
-        rest.startsWith('[Pasted text #');
-  }
-
-  /// [text] with each run of white space as one space, and none at its
-  /// ends: as Claude's box wraps it.
-  static String _flat(String text) => text.replaceAll(_spaces, ' ').trim();
-
-  static final _spaces = RegExp(r'\s+');
+  /// Whether its agent's [screen] shows it in its box, its Enter lost.
+  bool heldIn(String screen) => lost.heldIn(screen, words);
 }
 
 /// A member's place in its team (§19, §20): its coordinator's chat, its
@@ -9585,7 +9608,7 @@ final class _Coming extends _BringIn {
   _Coming(this.found, this.run, {this.open = false});
 
   final FoundSession found;
-  final ClaudeRun? run;
+  final SessionRun? run;
 
   /// A Codex thread another process holds, which comes in once it lets go
   /// (S100).

@@ -1,9 +1,9 @@
 import 'dart:convert';
 
+import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
-import 'claude_adapter.dart';
-import 'codex_adapter.dart';
 import 'entry.dart';
+import 'launch_reads.dart' show VersionNamed;
 
 /// Reads one agent's transcript lines (SPEC §9.4, §9.5). Each line is at most
 /// one chat item, and the same line always gives the same entry, so pages and
@@ -24,6 +24,11 @@ abstract interface class TranscriptAdapter {
   /// such as a call's output.
   bool mayTellAnswer(String line);
 
+  /// The version of its program [line] names, and when it was written
+  /// (S147): Claude's on nearly every line, Codex's on its session's first;
+  /// null for a line that names none.
+  VersionNamed? versionOf(String line);
+
   /// [items], [parse]d from lines read together (a page's window, newest
   /// window first, or the lines a live tail got at once), as they are
   /// drawn. An item a later line tells more of, such as a start's line and
@@ -35,15 +40,15 @@ abstract interface class TranscriptAdapter {
 /// The adapter for [kind]'s transcripts; one whose items carry each tool's
 /// text whole when [wholeToolText], as a chat's links read every address a
 /// command printed (S103), where the pages show its first [toolTextLimit]
-/// bytes.
+/// bytes. Each agent's program gives its own (S180); a kind the server
+/// doesn't know reads nothing.
 TranscriptAdapter adapterFor(AgentKind kind, {bool wholeToolText = false}) =>
-    switch ((kind, wholeToolText)) {
-      (AgentKind.claude, false) => const ClaudeAdapter(),
-      (AgentKind.claude, true) => const ClaudeAdapter(toolLimit: null),
-      (AgentKind.codex, false) => const CodexAdapter(),
-      (AgentKind.codex, true) => const CodexAdapter(toolLimit: null),
-      (AgentKind.unknown, _) => const _NoAdapter(),
-    };
+    programOf(kind)?.adapter(wholeToolText: wholeToolText) ??
+    const _NoAdapter();
+
+/// The tool an adapter names a message to another session of its agent's
+/// by (S57), which a team line never is: Claude's `SendMessage`.
+const peerMessageTool = 'SendMessage';
 
 final class _NoAdapter implements TranscriptAdapter {
   const _NoAdapter();
@@ -56,6 +61,9 @@ final class _NoAdapter implements TranscriptAdapter {
 
   @override
   bool mayTellAnswer(String line) => false;
+
+  @override
+  VersionNamed? versionOf(String line) => null;
 
   @override
   List<ChatItem> settle(List<ChatItem> items) => items;
@@ -309,7 +317,7 @@ final _typedNote = RegExp(
 bool isTypedNote(String text) => _typedNote.hasMatch(text);
 
 /// The server's typed skills (S45): the skills' text a Codex agent's
-/// session lacks (CodexSkills), typed in once as one message,
+/// session lacks (TaughtSkills), typed in once as one message,
 /// `<ruddr-skills>`, then the text, then `</ruddr-skills>`, each on a line
 /// of its own.
 String skillsNote(String text) => '<ruddr-skills>\n$text\n</ruddr-skills>';

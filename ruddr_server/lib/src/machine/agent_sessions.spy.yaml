@@ -1,0 +1,9 @@
+### An agent's sessions for a project on disk (S180; disk.md): what its
+### transcripts take there, as each agent keeps them. Generic in place of
+### ProjectDisk's claudeSessions and codexSessions, which stay filled.
+class: AgentSessions
+fields:
+  agent: AgentKind
+  ### Its transcripts' bytes for the project's folders; null when its
+  ### store couldn't be read.
+  bytes: int?

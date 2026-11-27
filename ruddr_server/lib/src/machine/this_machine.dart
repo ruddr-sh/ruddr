@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ruddr_client/local_server.dart';
 import 'package:yaml/yaml.dart';
 
+import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
 import '../languages/languages.dart';
 import 'programs.dart';
@@ -13,21 +14,50 @@ import 'programs.dart';
 enum MachineOs { linux, macOS }
 
 /// A program the server runs, or that runs its agents (S137), and what
-/// turns off without it.
-enum Tool {
-  hc(label: 'hc', off: 'Agents can\'t start: hc runs them'),
-  claude(label: 'claude', off: 'Claude agents can\'t start'),
-  codex(label: 'codex', off: 'Codex agents can\'t start'),
-  git(
+/// turns off without it: hc, each agent's own command, as the registry
+/// lists them (AgentProgram.command), then the others.
+final class Tool {
+  const Tool._(
+    this.name, {
+    required this.label,
+    required this.off,
+    this.programs,
+    this.apps = const [],
+    this.also = const [],
+    this.agent,
+  });
+
+  /// [program]'s own command, without which its agents can't start.
+  Tool._of(AgentProgram program)
+    : this._(
+        program.command,
+        label: program.command,
+        off: '${program.name} agents can\'t start',
+        agent: program.kind,
+      );
+
+  static const hc = Tool._(
+    'hc',
+    label: 'hc',
+    off: 'Agents can\'t start: hc runs them',
+  );
+  static const git = Tool._(
+    'git',
     label: 'git',
     off: 'Projects, reviews, worktrees and lands can\'t read a repository',
-  ),
-  gh(
+  );
+  static const gh = Tool._(
+    'gh',
     label: 'gh',
     off: 'Reviews of pull requests can\'t read GitHub',
-  ),
-  orca(label: 'orca', off: 'Bring in lists no Orca worktrees'),
-  chromium(
+  );
+  static const orca = Tool._(
+    'orca',
+    label: 'orca',
+    off: 'Bring in lists no Orca worktrees',
+  );
+  static const chromium = Tool._(
+    'chromium',
     label: 'Chromium or Chrome',
     off: 'Pages are kept without their pictures',
     programs: [
@@ -41,19 +71,36 @@ enum Tool {
       'Google Chrome.app/Contents/MacOS/Google Chrome',
     ],
     also: ['CHROME_PATH'],
-  ),
-  dart(
+  );
+  static const dart = Tool._(
+    'dart',
     label: 'dart',
     off: 'A review\'s Dart goes without its symbols, definitions and hovers',
   );
 
-  const Tool({
-    required this.label,
-    required this.off,
-    this.programs,
-    this.apps = const [],
-    this.also = const [],
-  });
+  /// Every tool, in the order the machine looks for them and tells what it
+  /// couldn't find: hc, then each agent's command, then the others.
+  static final List<Tool> values = [
+    hc,
+    for (final program in agentPrograms) Tool._of(program),
+    git,
+    gh,
+    orca,
+    chromium,
+    dart,
+  ];
+
+  /// [program]'s own command, as a tool.
+  static Tool of(AgentProgram program) =>
+      values.singleWhere((tool) => tool.agent == program.kind);
+
+  /// The tool named [name], as `settings.yaml`'s `tools:` and a gap name
+  /// it.
+  static Tool named(String name) =>
+      values.singleWhere((tool) => tool.name == name);
+
+  /// Its name, as its variable, `settings.yaml` and a gap name it.
+  final String name;
 
   /// Its name in words.
   final String label;
@@ -72,9 +119,15 @@ enum Tool {
   /// Chromium's `CHROME_PATH`.
   final List<String> also;
 
+  /// The agent it's the command of; null for a tool of the server's own.
+  final AgentKind? agent;
+
   /// The variable that names its path over everything else: `RUDDR_` and
   /// its name, as `RUDDR_DART`, which the service's unit sets (S116).
   String get variable => 'RUDDR_${name.toUpperCase()}';
+
+  @override
+  String toString() => 'Tool.$name';
 }
 
 /// What can't be found that the server can't do without: it doesn't start.
@@ -128,8 +181,7 @@ final class ThisMachine {
     required this.shell,
     required this.tools,
     required this.missing,
-    required this.claudeHome,
-    required this.codexHome,
+    required this.homes,
     this.languages = Languages.none,
     this.host,
     this.system,
@@ -161,11 +213,11 @@ final class ThisMachine {
   /// What wasn't found, each with what it turns off, in words.
   final List<MachineGap> missing;
 
-  /// Where Claude and Codex keep their settings and sessions, as each finds
-  /// it itself: `CLAUDE_CONFIG_DIR`, else `~/.claude`; `CODEX_HOME`, else
-  /// `~/.codex`. Null without a home.
-  final String? claudeHome;
-  final String? codexHome;
+  /// Where each agent keeps its settings and sessions, as it finds the
+  /// folder itself (S180; AgentProgram.homeIn): Claude's
+  /// `CLAUDE_CONFIG_DIR`, else `~/.claude`; Codex's `CODEX_HOME`, else
+  /// `~/.codex`. An agent with none, as without a home, isn't in it.
+  final Map<AgentKind, String> homes;
 
   /// The machine's name, as the network knows it (S143; machine.md, Its
   /// head).
@@ -186,6 +238,10 @@ final class ThisMachine {
 
   /// [tool]'s full path; null when it wasn't found.
   String? operator [](Tool tool) => tools[tool];
+
+  /// The full path of [program]'s own command ([AgentProgram.command]),
+  /// found as every tool is ([Tool.of]); null when it wasn't found.
+  String? commandOf(AgentProgram program) => tools[Tool.of(program)];
 
   /// The settings file's name.
   static const settingsName = 'settings.yaml';
@@ -350,12 +406,10 @@ final class ThisMachine {
       shell: shell,
       tools: tools,
       missing: missing,
-      claudeHome:
-          _set(environment['CLAUDE_CONFIG_DIR']) ??
-          (home == null ? null : '$home/.claude'),
-      codexHome:
-          _set(environment['CODEX_HOME']) ??
-          (home == null ? null : '$home/.codex'),
+      homes: {
+        for (final program in agentPrograms)
+          program.kind: ?program.homeIn(environment, home),
+      },
       languages: languages,
       host: Platform.localHostname,
       system: vmOf(on, root: root) == null ? systemOf(on, root: root) : null,

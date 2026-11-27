@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/transcripts/codex_thread_names.dart';
+import 'package:ruddr_server/src/codex/codex_thread_names.dart';
 import 'package:ruddr_server/src/transcripts/session_titles.dart';
 import 'package:test/test.dart';
 
@@ -38,7 +38,9 @@ void main() {
 
       /// Codex's index in [homes], read for a world, closed after the test.
       SessionTitles titlesIn(OutsideHomes homes) {
-        final titles = SessionTitles(codex: CodexThreadNames(homes.codex));
+        final titles = SessionTitles({
+          AgentKind.codex: CodexThreadNames(homes.codex),
+        });
         addTearDown(titles.close);
         return titles;
       }
@@ -120,9 +122,12 @@ void main() {
               );
               // The rail, which heard the index from its start, has taken
               // it by now: it takes each line as it's told.
-              final renamed = titles.codex!.titled.firstWhere(
-                (session) => session == fruit,
-              );
+              final renamed = titles
+                  .indexOf(AgentKind.codex)!
+                  .titled
+                  .firstWhere(
+                    (session) => session == fruit,
+                  );
               await homes.codexIndex([
                 codexIndexLine('Fruit line count', thread: fruit),
               ]);

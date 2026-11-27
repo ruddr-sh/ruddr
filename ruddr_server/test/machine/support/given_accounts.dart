@@ -43,7 +43,7 @@ final class GivenAccounts implements AccountReads {
   /// A reset spends one of a real account's, which no live run records:
   /// the fake Codex app server stands for it (fake_accounts.dart).
   @override
-  Future<(CodexReset, UsageReading?)> resetCodex() =>
+  Future<(UsageReset, UsageReading?)> reset(AgentKind vendor) =>
       throw UnsupportedError('a reset is the fake app server\'s');
 
   @override

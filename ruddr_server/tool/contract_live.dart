@@ -53,8 +53,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:ruddr_server/src/agents/outside_sessions.dart'
-    show OutsideSessions;
+import 'package:ruddr_server/src/claude/claude_sessions.dart';
 
 import '../test/contract/support/kit.dart';
 import 'live/accounts.dart';
@@ -452,7 +451,7 @@ Map<String, String> hidesOf(
   final hides = <String, String>{
     home: standIn,
     // As Claude names a project folder under it: `-home-<name>-…`.
-    OutsideSessions.claudeProjectOf(home): OutsideSessions.claudeProjectOf(
+    ClaudeSessions.projectOf(home): ClaudeSessions.projectOf(
       standIn,
     ),
     ...given,

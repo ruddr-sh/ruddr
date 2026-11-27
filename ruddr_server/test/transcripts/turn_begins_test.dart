@@ -1,7 +1,7 @@
+import 'package:ruddr_server/src/claude/claude_adapter.dart';
+import 'package:ruddr_server/src/codex/codex_adapter.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart' show typedNote;
 import 'package:ruddr_server/src/transcripts/chat_tail.dart';
-import 'package:ruddr_server/src/transcripts/claude_adapter.dart';
-import 'package:ruddr_server/src/transcripts/codex_adapter.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'

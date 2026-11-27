@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../machine/agent_sessions.dart' as _iknl26z0;
 import '../machine/disk_part.dart' as _iorbifm5;
 import '../machine/worktree_disk.dart' as _i8rvs0w9;
 
@@ -33,6 +34,7 @@ abstract class ProjectDisk
     required this.scratchpadFolders,
     this.claudeSessions,
     this.codexSessions,
+    this.agentSessions,
   });
 
   factory ProjectDisk({
@@ -47,6 +49,7 @@ abstract class ProjectDisk
     required int scratchpadFolders,
     int? claudeSessions,
     int? codexSessions,
+    List<_iknl26z0.AgentSessions>? agentSessions,
   }) = _ProjectDiskImpl;
 
   factory ProjectDisk.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -72,6 +75,11 @@ abstract class ProjectDisk
       scratchpadFolders: jsonSerialization['scratchpadFolders'] as int,
       claudeSessions: jsonSerialization['claudeSessions'] as int?,
       codexSessions: jsonSerialization['codexSessions'] as int?,
+      agentSessions: jsonSerialization['agentSessions'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_iknl26z0.AgentSessions>>(
+              jsonSerialization['agentSessions'],
+            ),
     );
   }
 
@@ -114,6 +122,11 @@ abstract class ProjectDisk
   /// of the project's or inside one.
   int? codexSessions;
 
+  /// Each agent's sessions for the project's folders, as its folder
+  /// keeps them (S180): the same bytes as claudeSessions and
+  /// codexSessions, by agent, for any agent; null before it was read.
+  List<_iknl26z0.AgentSessions>? agentSessions;
+
   /// Returns a shallow copy of this [ProjectDisk]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -130,6 +143,8 @@ abstract class ProjectDisk
     int? scratchpadFolders,
     int? claudeSessions,
     int? codexSessions,
+    List<_iknl26z0.AgentSessions>? agentSessions =
+        const _isc.$UndefinedList<_iknl26z0.AgentSessions>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -147,6 +162,8 @@ abstract class ProjectDisk
       'scratchpadFolders': scratchpadFolders,
       if (claudeSessions != null) 'claudeSessions': claudeSessions,
       if (codexSessions != null) 'codexSessions': codexSessions,
+      if (agentSessions != null)
+        'agentSessions': agentSessions?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -168,6 +185,10 @@ abstract class ProjectDisk
       'scratchpadFolders': scratchpadFolders,
       if (claudeSessions != null) 'claudeSessions': claudeSessions,
       if (codexSessions != null) 'codexSessions': codexSessions,
+      if (agentSessions != null)
+        'agentSessions': agentSessions?.toJson(
+          valueToJson: (v) => v.toJsonForProtocol(),
+        ),
     };
   }
 
@@ -192,6 +213,7 @@ class _ProjectDiskImpl extends ProjectDisk {
     required int scratchpadFolders,
     int? claudeSessions,
     int? codexSessions,
+    List<_iknl26z0.AgentSessions>? agentSessions,
   }) : super._(
          projectId: projectId,
          folder: folder,
@@ -204,6 +226,7 @@ class _ProjectDiskImpl extends ProjectDisk {
          scratchpadFolders: scratchpadFolders,
          claudeSessions: claudeSessions,
          codexSessions: codexSessions,
+         agentSessions: agentSessions,
        );
 
   /// Returns a shallow copy of this [ProjectDisk]
@@ -223,6 +246,8 @@ class _ProjectDiskImpl extends ProjectDisk {
     int? scratchpadFolders,
     Object? claudeSessions = _Undefined,
     Object? codexSessions = _Undefined,
+    List<_iknl26z0.AgentSessions>? agentSessions =
+        const _isc.$UndefinedList<_iknl26z0.AgentSessions>(),
   }) {
     return ProjectDisk(
       projectId: projectId ?? this.projectId,
@@ -243,6 +268,9 @@ class _ProjectDiskImpl extends ProjectDisk {
           ? claudeSessions
           : this.claudeSessions,
       codexSessions: codexSessions is int? ? codexSessions : this.codexSessions,
+      agentSessions: agentSessions is _isc.UndefinedSentinel
+          ? this.agentSessions?.map((e0) => e0.copyWith()).toList()
+          : agentSessions,
     );
   }
 }

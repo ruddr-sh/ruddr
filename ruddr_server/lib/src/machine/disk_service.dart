@@ -3,8 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import '../agents/outside_sessions.dart';
+import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
+import '../projects/agent_keeps.dart';
 import '../reviews/review_git.dart';
 import 'ecosystems.dart';
 
@@ -39,12 +40,13 @@ typedef PartsMeasurer =
 /// - **Each project:** its folder, the main checkout; its worktrees, as
 ///   `git worktree list` names them, wherever they sit, each with its
 ///   branch; Ruddr's lands and reviews, the checkouts it makes in the
-///   project's `.ruddr/`; its agents' scratchpads, Claude's scratch folder
-///   under its temporary folder for each of the project's folders; and
-///   their sessions, Claude's transcripts under its `projects/` for each of
-///   those folders, and Codex's rollouts whose folder is one of them or
-///   inside one. A rollout's folder is read once, from its first line, and
-///   kept by file. A part inside another counts as its own only.
+///   project's `.ruddr/`; its agents' scratchpads and their sessions, as
+///   what each agent keeps by a folder's path says (FolderKeeps.onDisk;
+///   S180): Claude's scratch folder under its temporary folder and its
+///   transcripts under its `projects/` for each of the project's folders,
+///   and Codex's rollouts whose folder is one of them or inside one. A
+///   rollout's folder is read once, from its first line, and kept by file.
+///   A part inside another counts as its own only.
 /// - **A worktree's parts** (S163; machine.md, A worktree's parts), the
 ///   main checkout's too: the team's scratch, `.ruddr/scratch/` and
 ///   `.fidelity`; what git ignores, by its name in the folders' table
@@ -81,9 +83,7 @@ final class DiskService {
     required this.dataFolder,
     required this.machine,
     required this.inVm,
-    this.claudeHome,
-    this.claudeTemp,
-    this.codexHome,
+    this.keeps = const [],
     ReviewGit? git,
     Sizer? sizeOf,
     PartsMeasurer? measureOf,
@@ -116,17 +116,10 @@ final class DiskService {
   /// Whether WSL runs this server inside Windows.
   final bool inVm;
 
-  /// Claude's home, whose `projects/` holds its transcripts by folder; null
-  /// measures no Claude sessions.
-  final String? claudeHome;
-
-  /// Claude's temporary folder, `claude-<uid>`, which holds its scratch
-  /// folders by folder; null measures no scratchpads.
-  final String? claudeTemp;
-
-  /// Codex's home, whose `sessions/` holds its rollouts; null measures no
-  /// Codex sessions.
-  final String? codexHome;
+  /// What each agent keeps by a folder's path, whose sessions and
+  /// scratchpads count as the project's; an agent with none measures
+  /// nothing.
+  final List<FolderKeeps> keeps;
 
   /// The git that lists a project's worktrees, as Files lists them.
   final ReviewGit git;
@@ -185,9 +178,6 @@ final class DiskService {
   var _closed = false;
   final _changes = StreamController<DiskEvent>.broadcast();
 
-  /// Each rollout's folder, as its first line named it, by its path.
-  final _rolloutFolders = <String, String>{};
-
   /// The last reading; null before the first walk ended.
   DiskReading? get reading => _reading;
 
@@ -239,11 +229,14 @@ final class DiskService {
 
   Future<void> _walk() async {
     try {
-      final rollouts = await _rollouts();
+      final onDisk = [
+        for (final agent in keeps)
+          (kind: agent.kind, disk: await agent.onDisk()),
+      ];
       final measured = <ProjectDisk>[];
       for (final project in await projects()) {
         if (_closed) return;
-        measured.add(await _project(project, rollouts));
+        measured.add(await _project(project, onDisk));
       }
       final ruddr = await sizeOf(dataFolder);
       final used = await diskUsed();
@@ -285,13 +278,13 @@ final class DiskService {
     for (final worktree in project.worktrees) worktree.size,
     project.checkouts,
     project.scratchpads,
-    project.claudeSessions,
-    project.codexSessions,
+    for (final sessions in project.agentSessions ?? const <AgentSessions>[])
+      sessions.bytes,
   ].fold(0, (sum, size) => sum + (size ?? 0));
 
   Future<ProjectDisk> _project(
     DiskProject project,
-    List<({File file, String? folder})> rollouts,
+    List<({AgentKind kind, SessionsOnDisk disk})> onDisk,
   ) async {
     final main = _bare(project.folder);
     final listed = await _worktreesOf(main);
@@ -355,28 +348,21 @@ final class DiskService {
       return nestedIn(folder).fold(self, (sum, n) => sum! + (all(n) ?? 0));
     };
 
-    final scratch = await _claudeFolders(claudeTemp, folders);
-    final sessions = await _claudeFolders(
-      claudeHome == null ? null : '$claudeHome/projects',
-      folders,
-    );
-    int? codex;
-    if (codexHome != null) {
-      codex = 0;
-      for (final rollout in rollouts) {
-        final ran = rollout.folder;
-        if (ran == null ||
-            !folders.any((f) => ran == f || ran.startsWith('$f/'))) {
-          continue;
-        }
-        try {
-          codex = codex! + await rollout.file.length();
-        } on FileSystemException {
-          // A rollout gone since the listing holds nothing.
-        }
+    // Each agent's scratchpads, together, with how many folders hold them.
+    ({int size, int count})? scratch;
+    final sessions = <AgentSessions>[];
+    for (final (:kind, :disk) in onDisk) {
+      if (await disk.scratchpadsFor(folders, sizeOf) case final pads?) {
+        scratch = (
+          size: (scratch?.size ?? 0) + pads.size,
+          count: (scratch?.count ?? 0) + pads.count,
+        );
       }
+      sessions.add(
+        AgentSessions(agent: kind, bytes: await disk.bytesFor(folders, sizeOf)),
+      );
     }
-    return ProjectDisk(
+    final measuredDisk = ProjectDisk(
       projectId: project.id,
       folder: own(main),
       folderParts: split[main]?.parts,
@@ -403,8 +389,14 @@ final class DiskService {
       checkoutCount: made.length,
       scratchpads: scratch?.size,
       scratchpadFolders: scratch?.count ?? 0,
-      claudeSessions: sessions?.size,
-      codexSessions: codex,
+      agentSessions: sessions,
+    );
+    // The fields of the wire from before agentSessions, each named after
+    // its agent, still filled by its program (S180; SPEC §12.1).
+    return sessions.fold<ProjectDisk>(
+      measuredDisk,
+      (disk, each) =>
+          programOf(each.agent)?.withNamedSessions(disk, each.bytes) ?? disk,
     );
   }
 
@@ -653,30 +645,6 @@ final class DiskService {
     DiskPartKind.gitHistory,
   ];
 
-  /// What Claude keeps in [base] for each of [folders], its folder there
-  /// named after each (`OutsideSessions.claudeProjectOf`), together, and
-  /// how many such folders there are; a link there, as a rename leaves
-  /// one, isn't one. Null for no [base].
-  Future<({int size, int count})?> _claudeFolders(
-    String? base,
-    List<String> folders,
-  ) async {
-    if (base == null) return null;
-    final kept = {
-      for (final folder in folders)
-        '$base/${OutsideSessions.claudeProjectOf(folder)}',
-    };
-    var size = 0;
-    var count = 0;
-    for (final path in kept) {
-      final type = await FileSystemEntity.type(path, followLinks: false);
-      if (type != FileSystemEntityType.directory) continue;
-      count++;
-      size += await sizeOf(path) ?? 0;
-    }
-    return (size: size, count: count);
-  }
-
   /// The worktrees of [main]'s repository but [main] itself, as
   /// [ReviewGit.worktreesOf] lists them, wherever they sit, each with its
   /// branch, null for one detached: a bare one, and one whose folder is
@@ -710,25 +678,6 @@ final class DiskService {
     } on FileSystemException {
       return folder;
     }
-  }
-
-  /// Codex's rollouts now, each with the folder it ran in.
-  Future<List<({File file, String? folder})>> _rollouts() async {
-    final home = codexHome;
-    if (home == null) return const [];
-    final rollouts = <({File file, String? folder})>[];
-    await for (final file in OutsideSessions.rolloutsIn(home)) {
-      final path = file.path;
-      // Kept once read: one whose first line isn't there yet is read again
-      // by the next walk.
-      var folder = _rolloutFolders[path];
-      if (folder == null) {
-        folder = await OutsideSessions.rolloutFolder(file);
-        if (folder != null) _rolloutFolders[path] = folder;
-      }
-      rollouts.add((file: file, folder: folder == null ? null : _bare(folder)));
-    }
-    return rollouts;
   }
 
   /// [folder] without a trailing separator, `/` itself aside.

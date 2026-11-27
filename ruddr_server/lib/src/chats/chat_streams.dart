@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../agents/agent_programs.dart';
 import '../agents/agent_service.dart';
 import '../approvals/approval_lines.dart';
 import '../decisions/decision_service.dart';
@@ -689,14 +690,16 @@ final class ChatStreams {
 
 /// The block of [agent] that needs you outside an approval card, told
 /// apart by its kind and since when: `blocked` on anything but a
-/// permission, and a permission of an agent other than Claude, whose
-/// prompt and keys the card doesn't know (§10, §17.1). A chat's stream and
+/// permission, and a permission of an agent with no Allow? hook, as
+/// Codex ([AgentCan.allowHook]), whose prompt and keys the card doesn't
+/// know (§10, §17.1). A chat's stream and
 /// its model (S154) bring its screen's text with it.
 String? attentionOf(AgentView? agent) {
   final status = agent?.status;
   if (status == null ||
       status.state != AgentState.blocked ||
-      (status.blockKind == 'permission' && agent!.kind == AgentKind.claude)) {
+      (status.blockKind == 'permission' &&
+          agentCan(agent!.kind, AgentCan.allowHook))) {
     return null;
   }
   return '${status.blockKind} ${status.since?.microsecondsSinceEpoch}';

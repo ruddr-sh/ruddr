@@ -1,11 +1,12 @@
 import 'dart:io';
 import 'dart:math';
 
+import 'package:ruddr_server/src/codex/codex_sessions.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/team/worktrees.dart';
-import 'package:ruddr_server/src/transcripts/codex_thread_names.dart';
+import 'package:ruddr_server/src/codex/codex_thread_names.dart';
 import 'package:ruddr_server/src/transcripts/session_titles.dart';
 import 'package:test/test.dart';
 
@@ -37,13 +38,17 @@ void main() {
       /// The chat services reading [homes] and Codex's index there, their
       /// projects found with git.
       Future<ChatWorld> worldOn(OutsideHomes homes) async {
-        final titles = SessionTitles(codex: CodexThreadNames(homes.codex));
+        final titles = SessionTitles({
+          AgentKind.codex: CodexThreadNames(homes.codex),
+        });
         addTearDown(titles.close);
         return ChatWorld.start(
           sessionBuilder,
           outside: OutsideSessions(
-            claudeHome: homes.claude,
-            codexHome: homes.codex,
+            homes: {
+              AgentKind.claude: homes.claude,
+              AgentKind.codex: homes.codex,
+            },
             titles: titles,
           ),
           titles: titles,
@@ -247,7 +252,9 @@ void main() {
               codexIndexLine('Count fruit.txt lines', thread: session),
             ]);
             await OutsideProcess.start(
-              holding: homes.sessions.codexLockOf(session),
+              holding:
+                  (homes.sessions.storeOf(AgentKind.codex)! as CodexSessions)
+                      .lockOf(session),
             );
             world = await worldOn(homes);
           });

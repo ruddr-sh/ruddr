@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_server/src/codex/codex_sessions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/team/worktrees.dart';
@@ -260,7 +261,8 @@ void main() {
           session = newSession();
           await homes.codexRollout(session, cwd: folder);
           await OutsideProcess.start(
-            holding: homes.sessions.codexLockOf(session),
+            holding: (homes.sessions.storeOf(AgentKind.codex)! as CodexSessions)
+                .lockOf(session),
           );
         });
 
@@ -328,7 +330,8 @@ void main() {
           final session = newSession();
           await homes.codexRollout(session, cwd: folder);
           holder = await OutsideProcess.start(
-            holding: homes.sessions.codexLockOf(session),
+            holding: (homes.sessions.storeOf(AgentKind.codex)! as CodexSessions)
+                .lockOf(session),
           );
           chatId = (await world.agents.beginBringIn(
             LaunchRequest(kind: AgentKind.codex, cwd: folder, session: session),

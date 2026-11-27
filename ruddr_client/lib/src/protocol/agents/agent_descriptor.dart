@@ -1,0 +1,127 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
+import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../agents/agent_can.dart' as _ivup3avb;
+import '../agents/agent_kind.dart' as _i36msw6e;
+
+/// An agent Ruddr runs, as the server's registry describes it (S180;
+/// other-agents.md, The contract): the app draws each agent from this,
+/// never from a switch on its kind (`agents.descriptors`).
+abstract class AgentDescriptor
+    implements _isc.SerializableModel, _isc.ProtocolSerialization {
+  AgentDescriptor._({
+    required this.kind,
+    required this.name,
+    required this.mark,
+    required this.can,
+  });
+
+  factory AgentDescriptor({
+    required _i36msw6e.AgentKind kind,
+    required String name,
+    required String mark,
+    required List<_ivup3avb.AgentCan> can,
+  }) = _AgentDescriptorImpl;
+
+  factory AgentDescriptor.fromJson(Map<String, dynamic> jsonSerialization) {
+    return AgentDescriptor(
+      kind: _i36msw6e.AgentKind.fromJson((jsonSerialization['kind'] as String)),
+      name: jsonSerialization['name'] as String,
+      mark: jsonSerialization['mark'] as String,
+      can: _iiuo4gst.Protocol().deserialize<List<_ivup3avb.AgentCan>>(
+        jsonSerialization['can'],
+      ),
+    );
+  }
+
+  _i36msw6e.AgentKind kind;
+
+  /// Its name, as the app shows it: Claude, Codex.
+  String name;
+
+  /// Its own mark, an SVG on a 24-unit grid (p2 n2).
+  String mark;
+
+  /// What it can do of what an agent may lack ([AgentCan]); what it
+  /// lacks isn't listed.
+  List<_ivup3avb.AgentCan> can;
+
+  /// Returns a shallow copy of this [AgentDescriptor]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  AgentDescriptor copyWith({
+    _i36msw6e.AgentKind? kind,
+    String? name,
+    String? mark,
+    List<_ivup3avb.AgentCan>? can,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'AgentDescriptor',
+      'kind': kind.toJson(),
+      'name': name,
+      'mark': mark,
+      'can': can.toJson(valueToJson: (v) => v.toJson()),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'AgentDescriptor',
+      'kind': kind.toJson(),
+      'name': name,
+      'mark': mark,
+      'can': can.toJson(valueToJson: (v) => v.toJson()),
+    };
+  }
+
+  @override
+  String toString() {
+    return _isc.SerializationManager.encode(this);
+  }
+}
+
+class _AgentDescriptorImpl extends AgentDescriptor {
+  _AgentDescriptorImpl({
+    required _i36msw6e.AgentKind kind,
+    required String name,
+    required String mark,
+    required List<_ivup3avb.AgentCan> can,
+  }) : super._(
+         kind: kind,
+         name: name,
+         mark: mark,
+         can: can,
+       );
+
+  /// Returns a shallow copy of this [AgentDescriptor]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  @override
+  AgentDescriptor copyWith({
+    _i36msw6e.AgentKind? kind,
+    String? name,
+    String? mark,
+    List<_ivup3avb.AgentCan>? can,
+  }) {
+    return AgentDescriptor(
+      kind: kind ?? this.kind,
+      name: name ?? this.name,
+      mark: mark ?? this.mark,
+      can: can ?? this.can.map((e0) => e0).toList(),
+    );
+  }
+}

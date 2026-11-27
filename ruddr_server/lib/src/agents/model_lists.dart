@@ -4,6 +4,7 @@ import 'package:yaml/yaml.dart';
 
 import '../generated/protocol.dart';
 import '../roles/roles.dart';
+import 'agent_programs.dart';
 import 'own_defaults.dart';
 
 /// One model of an agent's list: the name its card shows, and the id its
@@ -81,7 +82,7 @@ final class ModelLists {
     final lists = current;
     final named = await _roleModels();
     return [
-      for (final agent in const [AgentKind.claude, AgentKind.codex])
+      for (final AgentProgram(kind: agent) in agentPrograms)
         if (lists[agent] != null || (named[agent]?.isNotEmpty ?? false))
           AgentModels(
             agent: agent,
@@ -186,11 +187,7 @@ Map<AgentKind, AgentList> parseModelLists(String text) {
   }
   final lists = <AgentKind, AgentList>{};
   for (final MapEntry(:key, :value) in root.entries) {
-    final agent = switch (key) {
-      'claude' => AgentKind.claude,
-      'codex' => AgentKind.codex,
-      _ => null,
-    };
+    final agent = key is String ? programNamed(key)?.kind : null;
     if (agent == null) continue;
     if (value is! Map) throw FormatException('$key isn\'t a map');
     final models = value['models'];

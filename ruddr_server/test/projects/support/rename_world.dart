@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_server/src/codex/codex_keeps.dart';
+import 'package:ruddr_server/src/claude/claude_keeps.dart';
+import 'package:ruddr_server/src/claude/claude_sessions.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/agent_keeps.dart';
@@ -90,8 +93,7 @@ final class RenameWorld {
     await projects.start();
     final made = await projects.make(folder, name: name);
     final outside = OutsideSessions(
-      claudeHome: claudeHome,
-      codexHome: codexHome,
+      homes: {AgentKind.claude: claudeHome, AgentKind.codex: codexHome},
     );
     final chats = await PauseWorld.start(
       builder,
@@ -118,11 +120,15 @@ final class RenameWorld {
       agents: chats.agents,
       pauses: chats.pauses,
       keeps: AgentKeeps(
-        claudeHome: claudeHome,
-        claudeConfig: claudeConfig,
-        claudeTemp: claudeTemp,
-        codexHome: codexHome,
-        log: chats.logLines.add,
+        agents: [
+          ClaudeKeeps(
+            home: claudeHome,
+            config: claudeConfig,
+            temp: claudeTemp,
+            log: chats.logLines.add,
+          ),
+          CodexKeeps(home: codexHome, log: chats.logLines.add),
+        ],
       ),
       work: work,
       teamSettings: teamSettings,
@@ -190,12 +196,12 @@ final class RenameWorld {
 
   /// Claude's folder for [path], under its home's `projects/`.
   String claudeFolderOf(String path) =>
-      '$claudeHome/projects/${OutsideSessions.claudeProjectOf(path)}';
+      '$claudeHome/projects/${ClaudeSessions.projectOf(path)}';
 
   /// Claude's folder of scratchpads for [path], under its temporary
   /// folder.
   String scratchpadsOf(String path) =>
-      '$claudeTemp/${OutsideSessions.claudeProjectOf(path)}';
+      '$claudeTemp/${ClaudeSessions.projectOf(path)}';
 
   /// Launches Claude in [cwd], the project's folder unless given, on
   /// [model] at [effort], reporting [session], its transcript in Claude's

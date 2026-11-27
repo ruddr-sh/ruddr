@@ -38,8 +38,10 @@ void main() {
             hooksDirectory: '/srv/ruddr/hooks',
             withSession: <T>(action) => action(builder.build()),
             outside: OutsideSessions(
-              claudeHome: homes.claude,
-              codexHome: homes.codex,
+              homes: {
+                AgentKind.claude: homes.claude,
+                AgentKind.codex: homes.codex,
+              },
             ),
             runTimeout: const Duration(hours: 1),
             attentionAfter: const Duration(hours: 2),

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:ruddr_server/src/agents/codex_hooks.dart';
+import 'package:ruddr_server/src/codex/codex_hooks.dart';
 import 'package:test/test.dart';
 
 const command = '/srv/ruddr/hooks/on-session-start.sh';

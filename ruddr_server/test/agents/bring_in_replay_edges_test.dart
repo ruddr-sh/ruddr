@@ -29,8 +29,7 @@ void main() {
         ),
         hooksDirectory: '/scratch/ruddr/hooks',
         outside: OutsideSessions(
-          claudeHome: homes.claude,
-          codexHome: homes.codex,
+          homes: {AgentKind.claude: homes.claude, AgentKind.codex: homes.codex},
         ),
         withSession: <T>(action) async {
           if (world.nextWrite case final release?) {

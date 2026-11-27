@@ -1,8 +1,8 @@
 Usage:
-  bring_in.dart --list <folder> [--codex]
+  bring_in.dart --list <folder> [--agent <agent>]
       The folder's sessions no chat holds, newest first: id, last activity,
       whether it runs (Claude), first message.
-  bring_in.dart <folder> <session> [--codex] [--model <model>]
+  bring_in.dart <folder> <session> [--agent <agent>] [--model <model>]
       [--effort <effort>] [--stop]
       Resumes the session in a new chat and prints what it did: brought in
       (chat N), already in (chat N) when its chat's agent runs it, or
@@ -12,5 +12,7 @@ Usage:
       Desktop, is refused: close it there first. It's in once its agent
       loaded the session: a resume that fails is refused with the agent's
       words, and its chat goes.
+--agent names the session's agent, claude by default, or codex; --codex
+is --agent codex. A name no agent has is refused, with the agents' names.
 The server is RUDDR_SERVER, else this machine's, at the port it wrote in
 its data folder, else http://localhost:8740/.

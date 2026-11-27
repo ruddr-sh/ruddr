@@ -4,6 +4,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:test/test.dart';
 
@@ -123,8 +124,10 @@ void main() {
     addTearDown(server.stop);
     // Its agents load their sessions from the homes the server reads.
     terminals.outside = OutsideSessions(
-      claudeHome: '${server.home}/.claude',
-      codexHome: '${server.home}/.codex',
+      homes: {
+        AgentKind.claude: '${server.home}/.claude',
+        AgentKind.codex: '${server.home}/.codex',
+      },
     );
     await until(() => core.connections > 0);
   });

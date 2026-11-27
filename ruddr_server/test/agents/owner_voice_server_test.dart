@@ -95,6 +95,11 @@ Future<void> main(List<String> args) async {
     await call('chats.seen', () => client.chats.seen(999999));
     // Reset now spends one of Codex's account's resets (S145).
     await call('machine.resetCodex', () => client.machine.resetCodex());
+    // And by the agent's kind (S180).
+    await call(
+      'machine.resetUsage',
+      () => client.machine.resetUsage(AgentKind.codex),
+    );
     await call('state.ask', () => client.state.ask(999999, 'build', 'Hi'));
     await call(
       'projects.make',
@@ -163,6 +168,7 @@ const spoken = [
   'decisions.edit',
   'chats.seen',
   'machine.resetCodex',
+  'machine.resetUsage',
   'state.ask',
   'projects.make',
   'projects.setColor',
@@ -315,6 +321,16 @@ void main() {
         () {
           expect(
             answers['machine.resetCodex'],
+            'invalid: Codex\'s account has no resets left',
+          );
+        },
+      );
+
+      test(
+        'then its Reset now of the agent of kind codex goes on, refused only as Codex\'s account holds no reset.',
+        () {
+          expect(
+            answers['machine.resetUsage'],
             'invalid: Codex\'s account has no resets left',
           );
         },

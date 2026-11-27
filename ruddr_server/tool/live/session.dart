@@ -17,7 +17,7 @@ import 'package:hc_client/hc_client.dart';
 import 'package:image/image.dart' as image;
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
-import 'package:ruddr_server/src/chats/picks.dart' show asksToSwitch;
+import 'package:ruddr_server/src/agents/agent_programs.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 
 import '../../test/contract/support/kit.dart';
@@ -195,6 +195,7 @@ Future<void> recordSession(
         await _answerSwitch(
           probe,
           terminal,
+          agent.kind,
           saveAs: command.startsWith('/model')
               ? '$out/screen-switch-model.json'
               : null,
@@ -343,6 +344,7 @@ Future<void> recordSession(
       await _answerSwitch(
         probe,
         terminal,
+        agent.kind,
         saveAs: '$out/screen-switch-model.json',
       );
       await Future<void>.delayed(const Duration(seconds: 2));
@@ -426,17 +428,18 @@ Future<Map<String, Object?>> launchRecord(
 
 /// Answers the agent asking to switch its model or effort with Enter, its
 /// first choice, as Picks does, when it asks within 10 s: as the server
-/// reads that it asks (`asksToSwitch`), its screen kept in [saveAs] when
+/// reads that [kind]'s asks (`AgentProgram.asksToSwitch`), its screen kept in [saveAs] when
 /// given.
 Future<void> _answerSwitch(
   ProbeCore probe,
-  String terminal, {
+  String terminal,
+  AgentKind kind, {
   String? saveAs,
 }) async {
   final deadline = DateTime.now().add(const Duration(seconds: 10));
   while (DateTime.now().isBefore(deadline)) {
     final read = await probe.read(terminal);
-    if (asksToSwitch(HcScreen.fromJson(read).text)) {
+    if (programOf(kind)!.asksToSwitch(HcScreen.fromJson(read).text)) {
       if (saveAs != null) await File(saveAs).writeAsString(jsonEncode(read));
       await probe.keys(terminal, ['enter']);
       return;

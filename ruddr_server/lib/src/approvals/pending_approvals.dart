@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:hc_client/hc_client.dart';
 
+import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
 
 /// The `PermissionRequest` hook's labels (SPEC §7.4, §8.4): the request it
@@ -89,12 +90,14 @@ List<ApprovalRequest> approvalsOf(
 /// pending, and the hook's newest ack mustn't be an answer Claude is still
 /// taking. It shows [dialogAfter] after the status became `blocked`.
 ///
-/// The dialog card is Claude's only: a Codex agent blocked on a permission
-/// needs you through its screen (§10, §17.1).
+/// The dialog card is an agent's with an Allow? hook only, as Claude's
+/// ([AgentCan.allowHook]): a Codex agent blocked on a permission needs you
+/// through its screen (§10, §17.1).
 DateTime? dialogFrom(HcTerminal terminal, Duration dialogAfter) {
   final status = terminal.status;
   if (!terminal.live ||
-      terminal.labels['ruddr.agent'] != 'claude' ||
+      !(programLabelled(terminal.labels)?.can.contains(AgentCan.allowHook) ??
+          false) ||
       status?.state != 'blocked' ||
       status?.kind != 'permission') {
     return null;

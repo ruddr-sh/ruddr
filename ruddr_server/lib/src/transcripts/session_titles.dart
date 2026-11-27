@@ -1,5 +1,5 @@
 import '../generated/protocol.dart';
-import 'codex_thread_names.dart';
+import '../agents/agent_programs.dart';
 import 'entry.dart';
 
 /// The titles an agent gives its sessions, kept beside their transcripts:
@@ -21,35 +21,35 @@ abstract interface class TitleIndex {
 /// A session's title, the agent contract's tenth part (S197;
 /// other-agents.md, Ten parts): where each agent keeps the titles it gives
 /// its sessions, which the chat list and Bring in read through it, never
-/// by the agent's name. Claude keeps its own in its transcript, its
-/// `ai-title` lines, the last one winning, which its adapter reads as a
-/// [TitleEntry]; Codex in its session index beside its sessions
-/// ([CodexThreadNames]). An agent that keeps none, as Cursor's and
-/// Antigravity's until their probes, leaves its chats New chat until you
-/// name them.
+/// by the agent's name. An agent keeps its own in its transcript, as
+/// Claude does in its `ai-title` lines, the last one winning, which its
+/// adapter reads as a [TitleEntry], or in an index beside its sessions, as
+/// Codex does, which its program opens ([AgentProgram.titleIndexIn]). An
+/// agent that keeps none, as Cursor's and Antigravity's until their
+/// probes, leaves its chats New chat until you name them.
 final class SessionTitles {
-  SessionTitles({this.codex});
+  SessionTitles([this._indexes = const {}]);
 
-  /// The titles of the agents whose homes the server found: Codex's under
-  /// [codexHome], `CODEX_HOME` or `~/.codex`, when it has one.
-  factory SessionTitles.inHomes({
-    String? codexHome,
+  /// The titles of the agents whose homes the server found, [homes]: each
+  /// agent's index beside its sessions, for an agent that keeps one.
+  factory SessionTitles.inHomes(
+    Map<AgentKind, String> homes, {
     void Function(String message)? log,
-  }) => SessionTitles(
-    codex: codexHome == null ? null : CodexThreadNames(codexHome, log: log),
-  );
+  }) => SessionTitles({
+    for (final MapEntry(key: kind, value: home) in homes.entries)
+      kind: ?programOf(kind)?.titleIndexIn(home, log: log),
+  });
 
-  /// Codex's thread names.
-  final TitleIndex? codex;
+  final Map<AgentKind, TitleIndex> _indexes;
 
   /// The index [kind] keeps its sessions' titles in beside their
   /// transcripts; null for an agent that keeps them in its transcript, as
   /// Claude does, or keeps none.
-  TitleIndex? indexOf(AgentKind kind) => switch (kind) {
-    AgentKind.claude => null,
-    AgentKind.codex => codex,
-    AgentKind.unknown => null,
-  };
+  TitleIndex? indexOf(AgentKind kind) => _indexes[kind];
 
-  Future<void> close() async => codex?.close();
+  Future<void> close() async {
+    for (final index in _indexes.values) {
+      await index.close();
+    }
+  }
 }

@@ -11,6 +11,8 @@
 // ignore_for_file: dead_code, unnecessary_type_check
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_client/src/protocol/agents/agent_descriptor.dart'
+    as _is5jeps0;
 import 'package:ruddr_client/src/protocol/agents/agent_models.dart'
     as _idc6wgbi;
 import 'package:ruddr_client/src/protocol/agents/agent_session.dart'
@@ -46,6 +48,8 @@ import 'package:ruddr_client/src/protocol/team/team_member_view.dart'
 import 'package:ruddr_client/src/protocol/transcripts/artifact_link.dart'
     as _i5uuxpii;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import 'agents/agent_can.dart' as _ifg6cgrg;
+import 'agents/agent_descriptor.dart' as _i4bf1f4d;
 import 'agents/agent_error_kind.dart' as _itog65rr;
 import 'agents/agent_exception.dart' as _i5njomxk;
 import 'agents/agent_kind.dart' as _izkpm8ig;
@@ -147,6 +151,7 @@ import 'files/files_tree_event.dart' as _ifv2531e;
 import 'files/files_tree_event_kind.dart' as _imzs5doi;
 import 'files/files_worktree.dart' as _iqjan5kk;
 import 'files/files_worktree_kind.dart' as _iebu9ehu;
+import 'machine/agent_sessions.dart' as _i1pfxwxd;
 import 'machine/disk_event.dart' as _i8yxadr1;
 import 'machine/disk_event_kind.dart' as _i06nsdye;
 import 'machine/disk_part.dart' as _ihkb8kzr;
@@ -278,6 +283,8 @@ import 'units/unit_step.dart' as _ilhkkugp;
 import 'units/unit_step_kind.dart' as _ixpy1uf2;
 import 'units/wake_ask.dart' as _ixdf9z7o;
 import 'units/wake_kind.dart' as _ikwwsa28;
+export 'agents/agent_can.dart';
+export 'agents/agent_descriptor.dart';
 export 'agents/agent_error_kind.dart';
 export 'agents/agent_exception.dart';
 export 'agents/agent_kind.dart';
@@ -379,6 +386,7 @@ export 'files/files_tree_event.dart';
 export 'files/files_tree_event_kind.dart';
 export 'files/files_worktree.dart';
 export 'files/files_worktree_kind.dart';
+export 'machine/agent_sessions.dart';
 export 'machine/disk_event.dart';
 export 'machine/disk_event_kind.dart';
 export 'machine/disk_part.dart';
@@ -525,6 +533,8 @@ class Protocol extends _isc.SerializationManager
       _isc.ProtocolDeserialization.cached(
         this,
         types: const [
+          _isc.getType<_ifg6cgrg.AgentCan>,
+          _isc.getType<_i4bf1f4d.AgentDescriptor>,
           _isc.getType<_itog65rr.AgentErrorKind>,
           _isc.getType<_i5njomxk.AgentException>,
           _isc.getType<_izkpm8ig.AgentKind>,
@@ -626,6 +636,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_imzs5doi.FilesTreeEventKind>,
           _isc.getType<_iqjan5kk.FilesWorktree>,
           _isc.getType<_iebu9ehu.FilesWorktreeKind>,
+          _isc.getType<_i1pfxwxd.AgentSessions>,
           _isc.getType<_i8yxadr1.DiskEvent>,
           _isc.getType<_i06nsdye.DiskEventKind>,
           _isc.getType<_ihkb8kzr.DiskPart>,
@@ -757,6 +768,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ixpy1uf2.UnitStepKind>,
           _isc.getType<_ixdf9z7o.WakeAsk>,
           _isc.getType<_ikwwsa28.WakeKind>,
+          _isc.getType<_ifg6cgrg.AgentCan?>,
+          _isc.getType<_i4bf1f4d.AgentDescriptor?>,
           _isc.getType<_itog65rr.AgentErrorKind?>,
           _isc.getType<_i5njomxk.AgentException?>,
           _isc.getType<_izkpm8ig.AgentKind?>,
@@ -858,6 +871,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_imzs5doi.FilesTreeEventKind?>,
           _isc.getType<_iqjan5kk.FilesWorktree?>,
           _isc.getType<_iebu9ehu.FilesWorktreeKind?>,
+          _isc.getType<_i1pfxwxd.AgentSessions?>,
           _isc.getType<_i8yxadr1.DiskEvent?>,
           _isc.getType<_i06nsdye.DiskEventKind?>,
           _isc.getType<_ihkb8kzr.DiskPart?>,
@@ -989,6 +1003,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ixpy1uf2.UnitStepKind?>,
           _isc.getType<_ixdf9z7o.WakeAsk?>,
           _isc.getType<_ikwwsa28.WakeKind?>,
+          _isc.getType<List<_ifg6cgrg.AgentCan>>,
           _isc.getType<List<String>>,
           _isc.getType<List<_ivp3ei8d.ApprovalRequest>>,
           _isc.getType<List<_i7toboks.AgentView>>,
@@ -1047,6 +1062,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_ihkb8kzr.DiskPart>>,
           _isc.getType<List<_ihkb8kzr.DiskPart>?>,
           _isc.getType<List<_izod2o0p.WorktreeDisk>>,
+          _isc.getType<List<_i1pfxwxd.AgentSessions>>,
+          _isc.getType<List<_i1pfxwxd.AgentSessions>?>,
           _isc.getType<List<_i1vr4tis.ProviderSubscription>>,
           _isc.getType<List<_i1vr4tis.ProviderSubscription>?>,
           _isc.getType<List<_ig0e5iww.Page>>,
@@ -1090,6 +1107,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i2iyzbpy.ChatLink>>,
           _isc.getType<List<_i39r3be9.MapStretch>>,
           _isc.getType<List<_i5wtag5m.MapDay>>,
+          _isc.getType<List<_is5jeps0.AgentDescriptor>>,
           _isc.getType<List<_iqhy79nf.FoundRepository>>,
           _isc.getType<List<_ij3nmn02.AgentSession>>,
           _isc.getType<List<int>>,
@@ -1116,6 +1134,8 @@ class Protocol extends _isc.SerializationManager
         ],
         modules: const [],
         classNames: const [
+          'AgentCan',
+          'AgentDescriptor',
           'AgentErrorKind',
           'AgentException',
           'AgentKind',
@@ -1217,6 +1237,7 @@ class Protocol extends _isc.SerializationManager
           'FilesTreeEventKind',
           'FilesWorktree',
           'FilesWorktreeKind',
+          'AgentSessions',
           'DiskEvent',
           'DiskEventKind',
           'DiskPart',
@@ -1375,6 +1396,12 @@ class Protocol extends _isc.SerializationManager
       }
     }
 
+    if (t == _ifg6cgrg.AgentCan) {
+      return _ifg6cgrg.AgentCan.fromJson(data) as T;
+    }
+    if (t == _i4bf1f4d.AgentDescriptor) {
+      return _i4bf1f4d.AgentDescriptor.fromJson(data) as T;
+    }
     if (t == _itog65rr.AgentErrorKind) {
       return _itog65rr.AgentErrorKind.fromJson(data) as T;
     }
@@ -1677,6 +1704,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _iebu9ehu.FilesWorktreeKind) {
       return _iebu9ehu.FilesWorktreeKind.fromJson(data) as T;
+    }
+    if (t == _i1pfxwxd.AgentSessions) {
+      return _i1pfxwxd.AgentSessions.fromJson(data) as T;
     }
     if (t == _i8yxadr1.DiskEvent) {
       return _i8yxadr1.DiskEvent.fromJson(data) as T;
@@ -2071,6 +2101,13 @@ class Protocol extends _isc.SerializationManager
     if (t == _ikwwsa28.WakeKind) {
       return _ikwwsa28.WakeKind.fromJson(data) as T;
     }
+    if (t == _isc.getType<_ifg6cgrg.AgentCan?>()) {
+      return (data != null ? _ifg6cgrg.AgentCan.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i4bf1f4d.AgentDescriptor?>()) {
+      return (data != null ? _i4bf1f4d.AgentDescriptor.fromJson(data) : null)
+          as T;
+    }
     if (t == _isc.getType<_itog65rr.AgentErrorKind?>()) {
       return (data != null ? _itog65rr.AgentErrorKind.fromJson(data) : null)
           as T;
@@ -2415,6 +2452,10 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_iebu9ehu.FilesWorktreeKind?>()) {
       return (data != null ? _iebu9ehu.FilesWorktreeKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i1pfxwxd.AgentSessions?>()) {
+      return (data != null ? _i1pfxwxd.AgentSessions.fromJson(data) : null)
           as T;
     }
     if (t == _isc.getType<_i8yxadr1.DiskEvent?>()) {
@@ -2857,6 +2898,12 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_ikwwsa28.WakeKind?>()) {
       return (data != null ? _ikwwsa28.WakeKind.fromJson(data) : null) as T;
     }
+    if (t == List<_ifg6cgrg.AgentCan>) {
+      return (data as List)
+              .map((e) => deserialize<_ifg6cgrg.AgentCan>(e))
+              .toList()
+          as T;
+    }
     if (t == List<String>) {
       return (data as List).map((e) => deserialize<String>(e)).toList() as T;
     }
@@ -3239,6 +3286,20 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i1pfxwxd.AgentSessions>) {
+      return (data as List)
+              .map((e) => deserialize<_i1pfxwxd.AgentSessions>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_i1pfxwxd.AgentSessions>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i1pfxwxd.AgentSessions>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_i1vr4tis.ProviderSubscription>) {
       return (data as List)
               .map((e) => deserialize<_i1vr4tis.ProviderSubscription>(e))
@@ -3529,6 +3590,12 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_is5jeps0.AgentDescriptor>) {
+      return (data as List)
+              .map((e) => deserialize<_is5jeps0.AgentDescriptor>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_iqhy79nf.FoundRepository>) {
       return (data as List)
               .map((e) => deserialize<_iqhy79nf.FoundRepository>(e))
@@ -3668,6 +3735,8 @@ class Protocol extends _isc.SerializationManager
 
   static String? getClassNameForType(Type type) {
     return switch (type) {
+      _ifg6cgrg.AgentCan => 'AgentCan',
+      _i4bf1f4d.AgentDescriptor => 'AgentDescriptor',
       _itog65rr.AgentErrorKind => 'AgentErrorKind',
       _i5njomxk.AgentException => 'AgentException',
       _izkpm8ig.AgentKind => 'AgentKind',
@@ -3769,6 +3838,7 @@ class Protocol extends _isc.SerializationManager
       _imzs5doi.FilesTreeEventKind => 'FilesTreeEventKind',
       _iqjan5kk.FilesWorktree => 'FilesWorktree',
       _iebu9ehu.FilesWorktreeKind => 'FilesWorktreeKind',
+      _i1pfxwxd.AgentSessions => 'AgentSessions',
       _i8yxadr1.DiskEvent => 'DiskEvent',
       _i06nsdye.DiskEventKind => 'DiskEventKind',
       _ihkb8kzr.DiskPart => 'DiskPart',
@@ -3914,6 +3984,10 @@ class Protocol extends _isc.SerializationManager
     }
 
     switch (data) {
+      case _ifg6cgrg.AgentCan():
+        return 'AgentCan';
+      case _i4bf1f4d.AgentDescriptor():
+        return 'AgentDescriptor';
       case _itog65rr.AgentErrorKind():
         return 'AgentErrorKind';
       case _i5njomxk.AgentException():
@@ -4116,6 +4190,8 @@ class Protocol extends _isc.SerializationManager
         return 'FilesWorktree';
       case _iebu9ehu.FilesWorktreeKind():
         return 'FilesWorktreeKind';
+      case _i1pfxwxd.AgentSessions():
+        return 'AgentSessions';
       case _i8yxadr1.DiskEvent():
         return 'DiskEvent';
       case _i06nsdye.DiskEventKind():
@@ -4387,6 +4463,12 @@ class Protocol extends _isc.SerializationManager
     var dataClassName = data['className'];
     if (dataClassName is! String) {
       return super.deserializeByClassName(data);
+    }
+    if (dataClassName == 'AgentCan') {
+      return deserialize<_ifg6cgrg.AgentCan>(data['data']);
+    }
+    if (dataClassName == 'AgentDescriptor') {
+      return deserialize<_i4bf1f4d.AgentDescriptor>(data['data']);
     }
     if (dataClassName == 'AgentErrorKind') {
       return deserialize<_itog65rr.AgentErrorKind>(data['data']);
@@ -4690,6 +4772,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'FilesWorktreeKind') {
       return deserialize<_iebu9ehu.FilesWorktreeKind>(data['data']);
+    }
+    if (dataClassName == 'AgentSessions') {
+      return deserialize<_i1pfxwxd.AgentSessions>(data['data']);
     }
     if (dataClassName == 'DiskEvent') {
       return deserialize<_i8yxadr1.DiskEvent>(data['data']);

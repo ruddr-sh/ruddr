@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:ruddr_server/src/agents/codex_skills.dart';
+import 'package:ruddr_server/src/agents/taught_skills.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
@@ -25,7 +25,7 @@ void main() {
     'when its section is made, '
     'then it is its body under its name and description.',
     () {
-      final section = CodexSkills.sectionOf(
+      final section = TaughtSkills.sectionOf(
         '---\n'
         'name: quiet\n'
         'description: Work quietly in Ruddr. Use once your work runs several steps.\n'
@@ -82,10 +82,10 @@ void main() {
     );
 
     group('when its skills are read,', () {
-      late CodexSkills skills;
+      late TaughtSkills skills;
 
       setUpAll(() async {
-        skills = await CodexSkills.read('${Directory.current.path}/hooks');
+        skills = await TaughtSkills.read('${Directory.current.path}/hooks');
       });
 
       test(
@@ -168,7 +168,7 @@ void main() {
         chatId: 12,
         hooksDirectory: '/srv/ruddr/hooks',
         instructions: 'You review the change.',
-        codexSkills: '## ruddr: R',
+        skillsText: '## ruddr: R',
       );
 
       expect(
@@ -189,7 +189,7 @@ void main() {
         kind: AgentKind.codex,
         chatId: 12,
         hooksDirectory: '/srv/ruddr/hooks',
-        codexSkills: '## ruddr: R',
+        skillsText: '## ruddr: R',
       );
 
       expect(

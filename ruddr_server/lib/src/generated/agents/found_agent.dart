@@ -30,6 +30,7 @@ abstract class FoundAgent
     required this.state,
     this.place,
     this.placeName,
+    this.where,
     required this.avatarSeed,
   });
 
@@ -43,6 +44,7 @@ abstract class FoundAgent
     required _iz4hbxke.SessionState state,
     _i1gq2s0s.FoundPlace? place,
     String? placeName,
+    _i1gq2s0s.FoundPlace? where,
     required String avatarSeed,
   }) = _FoundAgentImpl;
 
@@ -65,6 +67,11 @@ abstract class FoundAgent
               (jsonSerialization['place'] as String),
             ),
       placeName: jsonSerialization['placeName'] as String?,
+      where: jsonSerialization['where'] == null
+          ? null
+          : _i1gq2s0s.FoundPlace.fromJson(
+              (jsonSerialization['where'] as String),
+            ),
       avatarSeed: jsonSerialization['avatarSeed'] as String,
     );
   }
@@ -97,6 +104,11 @@ abstract class FoundAgent
   /// The place's own name: herdr's terminal's, Orca's worktree's.
   String? placeName;
 
+  /// Where it runs, as [place] says it, named for any agent (S180): the
+  /// agent's own desktop app is [FoundPlace.desktop], its agent the
+  /// session's [kind], where [place] says codexDesktop.
+  _i1gq2s0s.FoundPlace? where;
+
   /// The seed of its face, the same each time it's listed: its chat
   /// keeps it when it comes in with it (LaunchRequest.avatarSeed).
   String avatarSeed;
@@ -114,6 +126,7 @@ abstract class FoundAgent
     _iz4hbxke.SessionState? state,
     _i1gq2s0s.FoundPlace? place,
     String? placeName,
+    _i1gq2s0s.FoundPlace? where,
     String? avatarSeed,
   });
   @override
@@ -129,6 +142,7 @@ abstract class FoundAgent
       'state': state.toJson(),
       if (place != null) 'place': place?.toJson(),
       if (placeName != null) 'placeName': placeName,
+      if (where != null) 'where': where?.toJson(),
       'avatarSeed': avatarSeed,
     };
   }
@@ -146,6 +160,7 @@ abstract class FoundAgent
       'state': state.toJson(),
       if (place != null) 'place': place?.toJson(),
       if (placeName != null) 'placeName': placeName,
+      if (where != null) 'where': where?.toJson(),
       'avatarSeed': avatarSeed,
     };
   }
@@ -169,6 +184,7 @@ class _FoundAgentImpl extends FoundAgent {
     required _iz4hbxke.SessionState state,
     _i1gq2s0s.FoundPlace? place,
     String? placeName,
+    _i1gq2s0s.FoundPlace? where,
     required String avatarSeed,
   }) : super._(
          kind: kind,
@@ -180,6 +196,7 @@ class _FoundAgentImpl extends FoundAgent {
          state: state,
          place: place,
          placeName: placeName,
+         where: where,
          avatarSeed: avatarSeed,
        );
 
@@ -197,6 +214,7 @@ class _FoundAgentImpl extends FoundAgent {
     _iz4hbxke.SessionState? state,
     Object? place = _Undefined,
     Object? placeName = _Undefined,
+    Object? where = _Undefined,
     String? avatarSeed,
   }) {
     return FoundAgent(
@@ -209,6 +227,7 @@ class _FoundAgentImpl extends FoundAgent {
       state: state ?? this.state,
       place: place is _i1gq2s0s.FoundPlace? ? place : this.place,
       placeName: placeName is String? ? placeName : this.placeName,
+      where: where is _i1gq2s0s.FoundPlace? ? where : this.where,
       avatarSeed: avatarSeed ?? this.avatarSeed,
     );
   }

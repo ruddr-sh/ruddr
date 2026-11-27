@@ -700,8 +700,8 @@ this script is for an agent you ask to run it. From `ruddr_client/`:
 
 ```
 dart run bin/bring_in.dart --list ~/Codes/project            # Claude's
-dart run bin/bring_in.dart --list ~/Codes/project --codex
-dart run bin/bring_in.dart ~/Codes/project <session> [--codex] \
+dart run bin/bring_in.dart --list ~/Codes/project --agent codex
+dart run bin/bring_in.dart ~/Codes/project <session> [--agent <agent>] \
     [--model <model>] [--effort <effort>] [--stop]
 ```
 

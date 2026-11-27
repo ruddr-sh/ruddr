@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/chats/history_expiry.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:test/test.dart';
 
@@ -52,7 +53,7 @@ void main() {
       () async {
         await history.start();
 
-        expect(history.period, const Duration(days: 90));
+        expect(history.periodOf(AgentKind.claude), const Duration(days: 90));
       },
     );
   });
@@ -66,7 +67,7 @@ void main() {
       () async {
         await history.start();
 
-        expect(history.period, const Duration(days: 30));
+        expect(history.periodOf(AgentKind.claude), const Duration(days: 30));
       },
     );
   });
@@ -80,7 +81,7 @@ void main() {
       () async {
         await history.start();
 
-        expect(history.period, const Duration(days: 30));
+        expect(history.periodOf(AgentKind.claude), const Duration(days: 30));
       },
     );
   });
@@ -94,7 +95,7 @@ void main() {
       () async {
         await history.start();
 
-        expect(history.period, const Duration(days: 30));
+        expect(history.periodOf(AgentKind.claude), const Duration(days: 30));
       },
     );
   });
@@ -108,7 +109,7 @@ void main() {
       () async {
         await history.start();
 
-        expect(history.period, const Duration(days: 30));
+        expect(history.periodOf(AgentKind.claude), const Duration(days: 30));
       },
     );
   });
@@ -122,7 +123,7 @@ void main() {
       () async {
         await history.start();
 
-        expect(history.period, const Duration(days: 30));
+        expect(history.periodOf(AgentKind.claude), const Duration(days: 30));
       },
     );
   });
@@ -136,7 +137,7 @@ void main() {
       () async {
         await history.start();
 
-        expect(history.period, const Duration(days: 30));
+        expect(history.periodOf(AgentKind.claude), const Duration(days: 30));
       },
     );
   });
@@ -199,7 +200,7 @@ void main() {
       group('when unrelated watch events arrive before a settings change,', () {
         late List<String> reads;
         late List<({String path, bool recursive})> watches;
-        late Duration period;
+        late Duration? period;
 
         setUp(() async {
           changes.add(
@@ -218,10 +219,13 @@ void main() {
           );
           await settings.writeAsString('{"cleanupPeriodDays": 60}');
           changes.add(FileSystemModifyEvent(settings.path, false, true));
-          await until(() => history.period == const Duration(days: 60));
+          await until(
+            () =>
+                history.periodOf(AgentKind.claude) == const Duration(days: 60),
+          );
           reads = List.of(io.reads);
           watches = List.of(io.watches);
-          period = history.period;
+          period = history.periodOf(AgentKind.claude);
         });
 
         test(
@@ -281,7 +285,7 @@ void main() {
           await Future<void>.delayed(Duration.zero);
           release.complete();
           await Future<void>.delayed(Duration.zero);
-          final period = history.period;
+          final period = history.periodOf(AgentKind.claude);
 
           expect(period, const Duration(days: 120));
         },

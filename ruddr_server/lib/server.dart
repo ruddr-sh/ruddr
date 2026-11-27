@@ -6,10 +6,11 @@ import 'package:ruddr_client/local_server.dart';
 import 'package:serverpod/protocol.dart' as serverpod show RuntimeSettings;
 import 'package:serverpod/serverpod.dart';
 
+import 'src/agents/agent_programs.dart';
 import 'src/agents/agent_service.dart';
 import 'src/agents/agent_versions.dart';
-import 'src/agents/codex_hooks.dart';
-import 'src/agents/codex_skills.dart';
+
+import 'src/agents/taught_skills.dart';
 import 'src/agents/found_agents.dart';
 import 'src/agents/launch_recipe.dart';
 import 'src/agents/model_lists.dart';
@@ -18,7 +19,6 @@ import 'src/agents/own_defaults.dart';
 import 'src/agents/owner_voice.dart';
 import 'src/agents/queue_pulls.dart';
 import 'src/agents/server_hc.dart';
-import 'src/agents/settings_file.dart';
 import 'src/agents/version_moves.dart';
 import 'src/approvals/approval_lines.dart';
 import 'src/approvals/approval_service.dart';
@@ -34,7 +34,6 @@ import 'src/chats/chat_list.dart';
 import 'src/chats/chat_models.dart';
 import 'src/chats/chat_streams.dart';
 import 'src/chats/chat_warming.dart';
-import 'src/chats/claude_windows.dart';
 import 'src/chats/compactions.dart';
 import 'src/chats/history_expiry.dart';
 import 'src/chats/pauses.dart';
@@ -205,43 +204,28 @@ Future<Serverpod> run(List<String> args) async {
     gitHub: github,
     log: (message) => stderr.writeln('projects: $message'),
   );
-  // Where the agents keep their own settings and sessions, as they find it
-  // themselves.
-  final claudeHome = thisMachine.claudeHome;
-  final codexHome = thisMachine.codexHome;
-  // Ruddr's own rules beside yours, for a Codex member's `ruddr unit` verbs
-  // and its sends (S107, L161): written before the server starts any Codex, as Codex reads its
-  // rules only as it starts, and only when it differs.
-  if (codexHome != null) {
-    try {
-      if (await installCodexUnitRule(codexHome: codexHome)) {
-        stderr.writeln(
-          'codex: wrote $codexHome/rules/ruddr.rules: a Codex member runs '
-          'its `ruddr unit` verbs and its sends with no approval',
-        );
-      }
-    } on FileSystemException catch (error) {
-      stderr.writeln(
-        'codex: no rule for the members\' `ruddr unit` verbs and sends: '
-        '${error.message}, ${error.path}',
-      );
+  // What each agent's home needs before the server starts any of it, in
+  // the folder it finds itself: Codex's rule for a member's `ruddr unit`
+  // verbs and its sends (S107, L161; AgentProgram.prepareHome).
+  for (final program in agentPrograms) {
+    if (thisMachine.homes[program.kind] case final home?) {
+      await program.prepareHome(home, stderr.writeln);
     }
   }
-  // Claude's own settings, read only: its auto-compact windows (§22) and
-  // its own model and effort (S98).
-  final claudeSettings = claudeSettingsFile(
-    claudeHome == null ? null : '$claudeHome/settings.json',
-    log: (message) => stderr.writeln('settings: $message'),
-  );
+  // Each agent's own settings, read only: its own model and effort (S98),
+  // and the auto-compact windows they give its models (§22).
+  final settings = {
+    for (final program in agentPrograms)
+      program.kind: program.settingsIn(
+        thisMachine.homes[program.kind],
+        log: (message) => stderr.writeln('settings: $message'),
+      ),
+  };
   // What a chat's card lists to pick (S85): beside the server's config,
   // the checkout's or the service's (tool/install.sh); and what
   // each agent runs on when nothing names it (S98).
   final own = OwnDefaults(
-    claude: claudeSettings,
-    codex: codexConfigFile(
-      codexHome == null ? null : '$codexHome/config.toml',
-      log: (message) => stderr.writeln('settings: $message'),
-    ),
+    settings: settings,
     withSession: withSession,
     log: (message) => stderr.writeln('models: $message'),
   );
@@ -255,7 +239,7 @@ Future<Serverpod> run(List<String> args) async {
   // index, read once for every session and followed from here, for the
   // rail's rows and Bring in.
   final titles = SessionTitles.inHomes(
-    codexHome: codexHome,
+    thisMachine.homes,
     log: (message) => stderr.writeln('titles: $message'),
   );
   pod.experimental.shutdownTasks.addTask('Session titles', titles.close);
@@ -282,15 +266,8 @@ Future<Serverpod> run(List<String> args) async {
     // it starts.
     credentials: '${thisMachine.dataFolder}/credentials',
     // Where the agents keep their sessions: read only, to bring a session
-    // in (SPEC §8.5).
-    outside: switch ((claudeHome, codexHome)) {
-      (final claude?, final codex?) => OutsideSessions(
-        claudeHome: claude,
-        codexHome: codex,
-        titles: titles,
-      ),
-      _ => null,
-    },
+    // in (SPEC §8.5); each agent's whose home was found.
+    outside: OutsideSessions.ofHomes(thisMachine.homes, titles: titles),
     log: (message) => stderr.writeln('agents: $message'),
   );
   // A rename holds its project: no process starts in its folders but the
@@ -299,12 +276,16 @@ Future<Serverpod> run(List<String> args) async {
   // What a Codex agent is taught: Claude's plugins' text (S45), from the
   // hooks beside the roles; a server without them teaches Codex nothing.
   try {
-    agents.codexSkills = await CodexSkills.read(
+    agents.taughtSkills = await TaughtSkills.read(
       '${pod.serverDirectory.path}/hooks',
     );
   } on FileSystemException catch (error) {
+    final taught = [
+      for (final program in agentPrograms)
+        if (program.takesSkillsAsText) program.name,
+    ].join(' and ');
     stderr.writeln(
-      'agents: no skills for Codex agents: ${error.message}, '
+      'agents: no skills for $taught agents: ${error.message}, '
       '${error.path}',
     );
   }
@@ -421,27 +402,37 @@ Future<Serverpod> run(List<String> args) async {
     log: (message) => stderr.writeln('state: $message'),
   );
   // Windows' figures from its own PowerShell, WSL's, and each vendor's
-  // windows: Claude's from its status line's label, Codex's from its
-  // rollouts, read only (§23), and both from their accounts (S145), each
-  // read by its own program through your login shell, as the agents
-  // launch. Who holds the memory and the CPU, from this system's processes
-  // and Windows' (S143), under the machine's own name.
-  List<String>? accountOf(Tool tool, List<String> flags) =>
-      switch (thisMachine[tool]) {
-        final program? => [...LaunchRecipe.loginShell, program, ...flags],
-        null => null,
+  // windows, as its program reads them (S180, part 8): Claude's from its
+  // status line's label, Codex's from its rollouts, read only (§23), and
+  // both from their accounts (S145), each read by its own program through
+  // your login shell, as the agents launch. Who holds the memory and the
+  // CPU, from this system's processes and Windows' (S143), under the
+  // machine's own name.
+  List<String>? accountOf(AgentProgram program, List<String>? flags) =>
+      switch ((thisMachine.commandOf(program), flags)) {
+        (final command?, final flags?) => [
+          ...LaunchRecipe.loginShell,
+          command,
+          ...flags,
+        ],
+        _ => null,
       };
   final accounts = ProviderAccounts(
-    claude: accountOf(Tool.claude, ProviderAccounts.claudeFlags),
-    claudeCheck: accountOf(Tool.claude, ProviderAccounts.claudeCheckFlags),
-    codex: accountOf(Tool.codex, ProviderAccounts.codexFlags),
+    reads: {
+      for (final program in agentPrograms)
+        program.kind: ?accountOf(program, program.account?.flags),
+    },
+    checks: {
+      for (final program in agentPrograms)
+        program.kind: ?accountOf(program, program.account?.checkFlags),
+    },
     log: (message) => stderr.writeln('machine: $message'),
   );
   // Claude's subscriptions besides Main (S203): each token checked once
   // as it's added, and given to the chats on it as their processes start.
   final subscriptions = RuddrServices.subscriptions = Subscriptions(
     withSession: withSession,
-    check: accounts.checkClaudeToken,
+    check: (token) => accounts.checkToken(subscribedAgent, token),
     log: (message) => stderr.writeln('subscriptions: $message'),
   );
   agents.subscriptions = subscriptions;
@@ -456,7 +447,7 @@ Future<Serverpod> run(List<String> args) async {
   final machine = RuddrServices.machine = MachineService(
     gateway: gateway,
     loop: MachineService.defaultLoop(distro: wslDistro),
-    codexSessions: codexHome == null ? null : '$codexHome/sessions',
+    homes: thisMachine.homes,
     accounts: accounts,
     subscriptions: subscriptions,
     // What the machine's start couldn't find, as the app reads it (S137).
@@ -548,7 +539,7 @@ Future<Serverpod> run(List<String> args) async {
   final chatList = RuddrServices.chatList = ChatList(
     agents: agents,
     transcripts: transcripts,
-    windows: ClaudeWindows(settings: claudeSettings),
+    settings: settings,
     // Each row's headline, from its chat's state.
     state: state,
     asks: asks,
@@ -701,9 +692,9 @@ Future<Serverpod> run(List<String> args) async {
     compactor: compactor,
     decisions: decisions,
     loginFiles: {
-      if (claudeHome case final folder?)
-        AgentKind.claude: '$folder/.credentials.json',
-      if (codexHome case final folder?) AgentKind.codex: '$folder/auth.json',
+      for (final program in agentPrograms)
+        if (thisMachine.homes[program.kind] case final home?)
+          program.kind: ?program.loginFileIn(home),
     },
     resetOf: (vendor) => usageResetOf(machine.machine.remaining ?? [], vendor),
     // A chat a usage limit stops goes on with another subscription that
@@ -823,9 +814,7 @@ Future<Serverpod> run(List<String> args) async {
     dataFolder: thisMachine.dataFolder,
     machine: () => machine.machine,
     inVm: wslDistro != null,
-    claudeHome: keeps.claudeHome,
-    claudeTemp: keeps.claudeTemp,
-    codexHome: codexHome,
+    keeps: keeps.agents,
     git: reviewGit,
     log: (message) => stderr.writeln('disk: $message'),
   );

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/codex/codex_sessions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:test/test.dart';
@@ -26,7 +27,8 @@ void main() {
           final folder = await homes.folder('recovered-loading');
           await homes.codexRollout(session, cwd: folder);
           desktop = await OutsideProcess.start(
-            holding: homes.sessions.codexLockOf(session),
+            holding: (homes.sessions.storeOf(AgentKind.codex)! as CodexSessions)
+                .lockOf(session),
           );
           before = await ChatWorld.start(
             db,
@@ -127,7 +129,9 @@ void main() {
 
             setUpAll(() async {
               await OutsideProcess.start(
-                holding: homes.sessions.codexLockOf(follow),
+                holding:
+                    (homes.sessions.storeOf(AgentKind.codex)! as CodexSessions)
+                        .lockOf(follow),
               );
               final usual = world.core.onCall;
               world.core.onCall = (method, args) {

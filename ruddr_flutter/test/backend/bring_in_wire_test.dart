@@ -87,6 +87,19 @@ void main() {
     expect((agent.running, agent.place), (false, null));
   });
 
+  test(
+    'Given a session the server places in its agent\'s own app, which only `where` names (S180), '
+    'when the app maps it, '
+    'then it is at no place.',
+    () {
+      final agent = foundAgentOf(
+        designPagesOnTheWire().copyWith(place: wire.FoundPlace.desktop),
+      );
+
+      expect(agent.place, isNull);
+    },
+  );
+
   test("Given Retry fix's row coming in after its turn, "
       'when the app maps it, '
       'then the chat is coming in after its turn.', () {

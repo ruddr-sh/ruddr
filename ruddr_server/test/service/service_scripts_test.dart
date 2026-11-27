@@ -3057,7 +3057,7 @@ Around it, for your agents:
       scripts = await _Scripts.create(root, 'tools ${made++}');
       await scripts.standInMachine({
         'hc': Tool.hc.off,
-        'claude': Tool.claude.off,
+        'claude': Tool.named('claude').off,
       });
       await scripts.has('claude');
       bundle = '${scripts.root}/bundle';
@@ -3309,7 +3309,7 @@ Around it, for your agents:
         await scripts.onSystem('debian');
         await scripts.standInMachine({
           'hc': Tool.hc.off,
-          'claude': Tool.claude.off,
+          'claude': Tool.named('claude').off,
           'git': Tool.git.off,
         }, coreRuns: true);
         await scripts.has('hc');
@@ -3328,7 +3328,7 @@ Around it, for your agents:
           'then each was offered in turn, with what it turns off and its installer, git\'s saying it takes sudo.',
           () {
             expect(_Scripts.offers(installed.stdout as String), [
-              'claude is missing: ${Tool.claude.off}. Install it with its '
+              'claude is missing: ${Tool.named('claude').off}. Install it with its '
                   'official installer, curl -fsSL https://claude.ai/install.sh '
                   '| bash? [y/N] y',
               'git is missing: ${Tool.git.off}. Install it with your '
@@ -3374,8 +3374,8 @@ Around it, for your agents:
         await scripts.standInMachine({
           for (final tool in [
             Tool.hc,
-            Tool.claude,
-            Tool.codex,
+            Tool.named('claude'),
+            Tool.named('codex'),
             Tool.git,
             Tool.gh,
             Tool.orca,
@@ -3405,10 +3405,10 @@ Around it, for your agents:
               'hc is missing: ${Tool.hc.off}. Install it with its official '
                   'installer, curl -fsSL '
                   'https://releases.herdr.dev/core/install.sh | sh? [y/N] n',
-              'claude is missing: ${Tool.claude.off}. Install it with its '
+              'claude is missing: ${Tool.named('claude').off}. Install it with its '
                   'official installer, curl -fsSL https://claude.ai/install.sh '
                   '| bash? [y/N] n',
-              'codex is missing: ${Tool.codex.off}. Install it with its '
+              'codex is missing: ${Tool.named('codex').off}. Install it with its '
                   'official installer, curl -fsSL '
                   'https://chatgpt.com/codex/install.sh | sh? [y/N] n',
               'git is missing: ${Tool.git.off}. Install it with your '
@@ -3457,9 +3457,9 @@ Around it, for your agents:
               '- ${Tool.hc.off}: there\'s no hc here.',
               '  Its installer: curl -fsSL '
                   'https://releases.herdr.dev/core/install.sh | sh',
-              '- ${Tool.claude.off}: there\'s no claude here.',
+              '- ${Tool.named('claude').off}: there\'s no claude here.',
               '  Its installer: curl -fsSL https://claude.ai/install.sh | bash',
-              '- ${Tool.codex.off}: there\'s no codex here.',
+              '- ${Tool.named('codex').off}: there\'s no codex here.',
               '  Its installer: curl -fsSL '
                   'https://chatgpt.com/codex/install.sh | sh',
               '- ${Tool.git.off}: there\'s no git here.',
@@ -3482,7 +3482,7 @@ Around it, for your agents:
 
     setUp(() async {
       scripts = await _Scripts.create(root, 'tools ${made++}');
-      await scripts.standInMachine({'claude': Tool.claude.off});
+      await scripts.standInMachine({'claude': Tool.named('claude').off});
       bundle = '${scripts.root}/bundle';
       await scripts.buildBundle(bundle);
     });
@@ -3503,7 +3503,7 @@ Around it, for your agents:
 
       test('then it ends naming claude, with its installer.', () {
         expect(_Scripts.lacks(installed.stdout as String), [
-          '- ${Tool.claude.off}: there\'s no claude here.',
+          '- ${Tool.named('claude').off}: there\'s no claude here.',
           '  Its installer: curl -fsSL https://claude.ai/install.sh | bash',
         ]);
       });

@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'adapter.dart';
-import 'file_tail.dart';
-import 'session_titles.dart';
+import '../transcripts/adapter.dart';
+import '../transcripts/file_tail.dart';
+import '../transcripts/session_titles.dart';
 
 /// Codex's names for its threads, its sessions' titles (S197): the lines
 /// of `session_index.jsonl` beside its sessions, `{id, thread_name,

@@ -45,8 +45,10 @@ void main() {
           sessionBuilder,
           projects: projects,
           outside: OutsideSessions(
-            claudeHome: homes.claude,
-            codexHome: homes.codex,
+            homes: {
+              AgentKind.claude: homes.claude,
+              AgentKind.codex: homes.codex,
+            },
           ),
         );
         world.agents.launchInTranscript = world.transcripts.launchIn;

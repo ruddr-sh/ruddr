@@ -1,6 +1,5 @@
-import 'dart:convert';
-
 import '../generated/protocol.dart';
+import 'agent_programs.dart';
 import 'left_out.dart';
 
 /// How a chat's agent starts in hc (SPEC §8): its argv, environment and
@@ -23,8 +22,9 @@ final class LaunchRecipe {
   /// Codex thread id, the [instructions] it gets as its own (§19), a role's
   /// body: Claude's appended system prompt, Codex's developer instructions,
   /// and the [token] its calls of the agents' CLI carry, in RUDDR_TOKEN
-  /// (§20); Codex's [codexSkills], the skills' text (CodexSkills), go in its
-  /// developer instructions after the role's body, as it has no plugins.
+  /// (§20); the [skillsText] an agent with no plugins is taught
+  /// (TaughtSkills), in Codex's developer instructions after the role's
+  /// body.
   /// What Claude's role leaves out ([leftOut], S121): its skills and tools
   /// in the hooks' settings, [hooksSettings] as read from their file,
   /// passed whole as one JSON in the file's place, as Claude takes one
@@ -71,67 +71,35 @@ final class LaunchRecipe {
     String? instructions,
     String? token,
     bool quiet = false,
-    String? codexSkills,
+    String? skillsText,
     LeftOut leftOut = const LeftOut(),
     Map<String, Object?>? hooksSettings,
     ({int subscription, String file})? credential,
     String? cliVersion,
   }) {
-    final developer = [?instructions, ?codexSkills].join('\n\n');
-    final claude = kind == AgentKind.claude;
+    final agent = programOf(kind);
+    if (agent == null) throw ArgumentError.value(kind, 'kind');
     if (credential != null && !takesCredential(kind)) {
       throw ArgumentError.value(credential, 'credential', '$kind takes none');
     }
-    final program = switch (kind) {
-      AgentKind.claude => [
-        'claude',
-        '--settings',
-        if (leftOut.changesSettings && hooksSettings != null)
-          jsonEncode(leftOut.settingsWith(hooksSettings))
-        else
-          '$hooksDirectory/$settingsFile',
-        '--plugin-dir',
-        '$hooksDirectory/plugin',
-        if (quiet) ...['--plugin-dir', '$hooksDirectory/quiet'],
-        if (model != null) ...['--model', model],
-        if (effort != null) ...['--effort', effort],
-        if (permissionMode != null) ...['--permission-mode', permissionMode],
-        if (instructions != null) ...['--append-system-prompt', instructions],
-        if (session != null) ...['--resume', session],
-      ],
-      AgentKind.codex => [
-        'codex',
-        '--no-daemon',
-        '-c',
-        'check_for_update_on_startup=false',
-        if (model != null) ...['-m', model],
-        if (effort != null) ...['-c', 'model_reasoning_effort=$effort'],
-        if (permissionMode != null) ...['-a', permissionMode],
-        if (developer.isNotEmpty) ...[
-          '-c',
-          'developer_instructions=${tomlString(developer)}',
-        ],
-        if (leftOut.skills.isNotEmpty) ...[
-          '-c',
-          'skills.config=[${[for (final skill in leftOut.skills) '{name=${tomlString(skill)},enabled=false}'].join(',')}]',
-        ],
-        for (final feature in leftOut.codexFeatures) ...[
-          '-c',
-          'features.$feature=false',
-        ],
-        if (session != null) ...[
-          if (cwd != null) ...['-C', cwd],
-          'resume',
-          session,
-        ],
-      ],
-      AgentKind.unknown => throw ArgumentError.value(kind, 'kind'),
-    };
+    final program = agent.launchArgv((
+      hooksDirectory: hooksDirectory,
+      model: model,
+      effort: effort,
+      permissionMode: permissionMode,
+      session: session,
+      cwd: cwd,
+      instructions: instructions,
+      quiet: quiet,
+      skillsText: skillsText,
+      leftOut: leftOut,
+      hooksSettings: hooksSettings,
+    ));
     return LaunchRecipe(
       argv: switch (credential) {
         null => [...loginShell, ...program],
         (:final file, subscription: _) => [
-          ...credentialShell,
+          ...credentialShellOf(agent.credentialVariable!),
           file,
           ...program,
         ],
@@ -140,7 +108,7 @@ final class LaunchRecipe {
         'RUDDR_AGENT': '1',
         'RUDDR_HOOKS': hooksDirectory,
         'RUDDR_TOKEN': ?token,
-        if (claude) ...leftOut.env,
+        ...agent.launchEnv(leftOut),
       },
       labels: {
         'app': 'ruddr',
@@ -154,18 +122,13 @@ final class LaunchRecipe {
     );
   }
 
-  /// Whether [kind]'s program takes its subscription's credential by
-  /// process (S203; other-agents.md, part 11): Claude's, by
-  /// `CLAUDE_CODE_OAUTH_TOKEN`. Codex's doesn't, for a personal plan:
-  /// `CODEX_ACCESS_TOKEN` is Agent Identity's, and its ChatGPT login is one
-  /// account in `auth.json`.
-  static bool takesCredential(AgentKind kind) => kind == AgentKind.claude;
-
-  /// The variable Claude takes a subscription's token from (S203): it
-  /// outranks the stored login, and a bad one fails, never falling back to
-  /// it. Its file descriptor's variable is no way: Claude reads it only in
-  /// a self-hosted runner, so a launch given it runs on the stored login.
-  static const credentialVariable = 'CLAUDE_CODE_OAUTH_TOKEN';
+  /// Whether [kind]'s launches take a credential of the subscriptions
+  /// Ruddr keeps (S203; other-agents.md, part 11): those of
+  /// [subscribedAgent], Claude, by its [AgentProgram.credentialVariable],
+  /// which hold its tokens alone. Any other agent launches on its own
+  /// login: Codex has none for a personal plan, `CODEX_ACCESS_TOKEN` being
+  /// Agent Identity's and its ChatGPT login one account in `auth.json`.
+  static bool takesCredential(AgentKind kind) => kind == subscribedAgent;
 
   /// The label of a terminal launched on a subscription other than Main
   /// (S203): its id. Main's have none.
@@ -173,18 +136,26 @@ final class LaunchRecipe {
 
   /// Through a login shell, as [loginShell], for a launch on another
   /// subscription (S203): `$0` names the file that holds its token, read
-  /// into [credentialVariable] and removed, and `"$@"` is the agent's
-  /// command. A file gone or empty ends it before the agent starts, with
-  /// 78, so it never runs on the stored login in its subscription's place.
-  /// `command` keeps an alias of your profile's, as an `rm -i`, from
-  /// running in place of `cat` and `rm`.
-  static const credentialShell = [
+  /// into [variable], the agent's ([AgentProgram.credentialVariable]), and
+  /// removed, and `"$@"` is the agent's command. A file gone or empty ends
+  /// it before the agent starts, with 78, so it never runs on the stored
+  /// login in its subscription's place. `command` keeps an alias of your
+  /// profile's, as an `rm -i`, from running in place of `cat` and `rm`.
+  static List<String> credentialShellOf(String variable) => [
     '/bin/bash',
     '-lic',
-    '$credentialVariable=\$(command cat -- "\$0") && '
-        '[ -n "\$$credentialVariable" ] || exit 78; '
-        'command rm -f -- "\$0"; export $credentialVariable; exec "\$@"',
+    '$variable=\$(command cat -- "\$0") && '
+        '[ -n "\$$variable" ] || exit 78; '
+        'command rm -f -- "\$0"; export $variable; exec "\$@"',
   ];
+
+  /// The variable and the shell of the agent whose subscriptions Ruddr
+  /// keeps ([subscribedAgent]: Claude's), by the names they had before
+  /// each agent said its own (S180), as S179's contract suite reads them.
+  static String get credentialVariable =>
+      programOf(subscribedAgent)!.credentialVariable!;
+  static List<String> get credentialShell =>
+      credentialShellOf(credentialVariable);
 
   /// The label that carries the version of the agent's program installed
   /// as its terminal was launched (S147): what it runs until its
@@ -192,10 +163,6 @@ final class LaunchRecipe {
   /// its next turn, and Codex names its version only as its session
   /// starts (S147's probe).
   static const cliLabel = 'ruddr.cli';
-
-  /// The hooks' settings every Claude launch loads, in the hooks' folder
-  /// (§8.1): their hooks, allow rules and status line.
-  static const settingsFile = 'claude-settings.json';
 
   /// The launch's version (SPEC §8.6): one more with each change that gives
   /// an agent something its launch didn't, a variable, a flag, a settings
@@ -276,10 +243,11 @@ final class LaunchRecipe {
   /// way its here-documents already have, its settings allowing
   /// `ruddr agent` already, and 19's and 20's sentences come with the lines
   /// that need them (S110, L131b).
-  static int latestFor(AgentKind kind) => switch (kind) {
-    AgentKind.codex => 26,
-    AgentKind.claude || AgentKind.unknown => 29,
-  };
+  ///
+  /// Each agent's program says its own ([AgentProgram.latestLaunch]); a
+  /// kind the server doesn't know is behind under any older [version].
+  static int latestFor(AgentKind kind) =>
+      programOf(kind)?.latestLaunch ?? version;
 
   /// The label that carries the version an agent was launched under.
   static const versionLabel = 'ruddr.launch';
@@ -297,35 +265,17 @@ final class LaunchRecipe {
       int.tryParse(labels[versionLabel] ?? '') ?? (hasToken ? 1 : 0);
 
   /// The model, effort and permission mode a launch of [kind] passed in
-  /// [argv], its command line as hc keeps it: Claude's `--model`,
-  /// `--effort` and `--permission-mode`, Codex's `-m`,
-  /// `-c model_reasoning_effort=` and `-a`; null for one it didn't pass.
+  /// [argv], its command line as hc keeps it, as its program reads them
+  /// (AgentProgram.choicesIn): Claude's `--model`, `--effort` and
+  /// `--permission-mode`, Codex's `-m`, `-c model_reasoning_effort=` and
+  /// `-a`; null for one it didn't pass, and each for a kind the server
+  /// doesn't know.
   static ({String? model, String? effort, String? permissionMode}) choicesIn(
     AgentKind kind,
     List<String> argv,
-  ) {
-    String? model;
-    String? effort;
-    String? permissionMode;
-    for (var i = 0; i + 1 < argv.length; i++) {
-      final (flag, value) = (argv[i], argv[i + 1]);
-      switch ((kind, flag)) {
-        case (AgentKind.claude, '--model') || (AgentKind.codex, '-m'):
-          model = value;
-        case (AgentKind.claude, '--effort'):
-          effort = value;
-        case (AgentKind.codex, '-c')
-            when value.startsWith('model_reasoning_effort='):
-          effort = value.substring('model_reasoning_effort='.length);
-        case (AgentKind.claude, '--permission-mode') || (AgentKind.codex, '-a'):
-          permissionMode = value;
-        default:
-          continue;
-      }
-      i++;
-    }
-    return (model: model, effort: effort, permissionMode: permissionMode);
-  }
+  ) =>
+      programOf(kind)?.choicesIn(argv) ??
+      (model: null, effort: null, permissionMode: null);
 
   /// Through a login shell (D12): hc's PATH lacks `~/.local/bin`. `exec`
   /// makes the agent the terminal's program, and `"$0" "$@"` passes its

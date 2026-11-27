@@ -1,0 +1,317 @@
+import 'dart:convert';
+
+import '../agents/agent_program.dart';
+import '../agents/left_out.dart';
+import '../agents/limit_questions.dart';
+import '../agents/outside_sessions.dart';
+import '../agents/settings_file.dart';
+import '../generated/protocol.dart';
+import '../machine/provider_accounts.dart' show AccountPart;
+import '../machine/usage_reading.dart';
+import '../projects/agent_keeps.dart';
+import '../transcripts/adapter.dart';
+import '../transcripts/chat_work.dart';
+import '../transcripts/launch_reads.dart';
+import 'claude_adapter.dart';
+import 'claude_limit_question.dart';
+import 'claude_box.dart';
+import 'claude_history.dart';
+import 'claude_keeps.dart';
+import 'claude_left_out.dart';
+import 'claude_reads.dart';
+import 'claude_sessions.dart';
+import 'claude_settings.dart';
+import 'claude_usage.dart';
+
+/// Claude Code behind the agents' contract (S180; other-agents.md, What
+/// each agent offers): its folder's pieces, as they ran before the
+/// contract.
+final class ClaudeProgram extends AgentProgram {
+  const ClaudeProgram();
+
+  @override
+  AgentKind get kind => AgentKind.claude;
+
+  @override
+  String get name => 'Claude';
+
+  @override
+  String get productName => 'Claude Code';
+
+  /// Claude's own mark, filled, as Simple Icons 13.21.0 draws Anthropic's
+  /// Claude (CC0): the app's `Glyphs.claude`.
+  @override
+  String get mark => _mark;
+
+  // 1. Launch and resume.
+
+  @override
+  String get command => 'claude';
+
+  @override
+  int get latestLaunch => 29;
+
+  @override
+  List<String> launchArgv(LaunchAsked asked) {
+    final (
+      :hooksDirectory,
+      :model,
+      :effort,
+      :permissionMode,
+      :session,
+      cwd: _,
+      :instructions,
+      :quiet,
+      skillsText: _,
+      :leftOut,
+      :hooksSettings,
+    ) = asked;
+    return [
+      'claude',
+      '--settings',
+      if (leftOut.changesSettings && hooksSettings != null)
+        jsonEncode(leftOut.settingsWith(hooksSettings))
+      else
+        '$hooksDirectory/$settingsFile',
+      '--plugin-dir',
+      '$hooksDirectory/plugin',
+      if (quiet) ...['--plugin-dir', '$hooksDirectory/quiet'],
+      if (model != null) ...['--model', model],
+      if (effort != null) ...['--effort', effort],
+      if (permissionMode != null) ...['--permission-mode', permissionMode],
+      if (instructions != null) ...['--append-system-prompt', instructions],
+      if (session != null) ...['--resume', session],
+    ];
+  }
+
+  /// The hooks' settings every Claude launch loads, in the hooks' folder
+  /// (§8.1): their hooks, allow rules and status line.
+  static const settingsFile = 'claude-settings.json';
+
+  @override
+  String get hooksSettingsFile => settingsFile;
+
+  @override
+  Map<String, String> launchEnv(LeftOut leftOut) => leftOut.env;
+
+  @override
+  ({String? model, String? effort, String? permissionMode}) choicesIn(
+    List<String> argv,
+  ) {
+    String? model;
+    String? effort;
+    String? permissionMode;
+    for (var i = 0; i + 1 < argv.length; i++) {
+      final (flag, value) = (argv[i], argv[i + 1]);
+      switch (flag) {
+        case '--model':
+          model = value;
+        case '--effort':
+          effort = value;
+        case '--permission-mode':
+          permissionMode = value;
+        default:
+          continue;
+      }
+      i++;
+    }
+    return (model: model, effort: effort, permissionMode: permissionMode);
+  }
+
+  // 2. Its role and Ruddr's skills.
+
+  @override
+  LeftOut leftOutOf(AgentRole role) => LeftOut(
+    skills: role.skillsOff ?? const [],
+    tools: role.toolsOff ?? const [],
+    connectors: role.connectorsOff ?? false,
+  );
+
+  /// Its skills and tools, merged into the hooks' settings it loads.
+  @override
+  bool leftOutChangesSettings(LeftOut leftOut) => leftOut.changesSettings;
+
+  // 3. Its transcript, read live.
+
+  @override
+  TranscriptAdapter adapter({bool wholeToolText = false}) => wholeToolText
+      ? const ClaudeAdapter(toolLimit: null)
+      : const ClaudeAdapter();
+
+  @override
+  LineWork? workOf(String line) => claudeWork(line);
+
+  @override
+  ChoicesReader choicesReader() => ClaudeChoices();
+
+  @override
+  bool get versionOnEveryLine => true;
+
+  @override
+  BackgroundReader backgroundReaderOf(String path) => BackgroundTasks(path);
+
+  @override
+  bool get marksCompactionTrigger => true;
+
+  /// Its `cleanupPeriodDays` (ClaudeHistory).
+  @override
+  HistoryRule get historyRule => const ClaudeHistory();
+
+  // 4. Its state, where its transcript is, and how it stops.
+
+  @override
+  bool get restsWithBackgroundRunning => true;
+
+  @override
+  bool get labelsRunsOn => true;
+
+  @override
+  SessionStore sessionsIn(String home, Processes processes) =>
+      ClaudeSessions(home, processes);
+
+  @override
+  bool get recordsRuns => true;
+
+  @override
+  bool get labelsItsSession => true;
+
+  @override
+  FolderKeeps folderKeepsIn(
+    Map<String, String> environment,
+    String? home, {
+    void Function(String message)? log,
+  }) => ClaudeKeeps.of(environment, home, log: log);
+
+  @override
+  ProjectDisk withNamedSessions(ProjectDisk disk, int? bytes) =>
+      disk.copyWith(claudeSessions: bytes);
+
+  /// `CLAUDE_CONFIG_DIR`, else `~/.claude` ([claudeHomeIn]).
+  @override
+  String? homeIn(Map<String, String> environment, String? home) =>
+      claudeHomeIn(environment, home);
+
+  // 5. Its asks, and whether its limit asks a question.
+
+  /// Its permission hook (`hooks/on-permission.sh`).
+  @override
+  bool get hasAllowHook => true;
+
+  /// Its ask tool's hook (`hooks/on-ask.sh`).
+  @override
+  bool get asksQuestions => true;
+
+  @override
+  LimitQuestion get limitQuestion => const ClaudeLimitQuestion();
+
+  // 6. Its commands.
+
+  @override
+  bool get compactsWhenIdle => true;
+
+  @override
+  bool get compactTakesFocus => true;
+
+  /// `/compact`, its focus after it as its instructions.
+  @override
+  String compactLine(String focus) =>
+      focus.isEmpty ? '/compact' : '/compact $focus';
+
+  @override
+  LostEnter get lostEnter => const ClaudeLostEnter();
+
+  @override
+  QueuePull get queuePull => const ClaudeQueuePull();
+
+  @override
+  List<PickStep> pickSteps(({String model, String effort}) pick) => [
+    (command: '/model ${pick.model}', modelAlone: true, unlessNamed: true),
+    (command: '/effort ${pick.effort}', modelAlone: false, unlessNamed: true),
+  ];
+
+  /// Whether [screen], an agent's, shows Claude asking to confirm a switch of
+  /// its model or effort (S85's second probe: "Switch model?", "Change effort
+  /// level?"), whose first choice, focused, says yes, at its foot: the last
+  /// lines, so a question answered higher up in what hc reads is none.
+  @override
+  bool asksToSwitch(String screen) {
+    final lines = screen.trimRight().split('\n');
+    final foot = lines.skip(lines.length > 12 ? lines.length - 12 : 0);
+    return foot.any(
+      (line) =>
+          line.contains('Switch model?') ||
+          line.contains('Change effort level?'),
+    );
+  }
+
+  // 7. Its models and their efforts.
+
+  @override
+  AgentSettings settingsIn(
+    String? home, {
+    void Function(String message)? log,
+  }) => ClaudeSettings(
+    claudeSettingsFile(home == null ? null : '$home/settings.json', log: log),
+  );
+
+  @override
+  bool get windowInSettings => true;
+
+  // 8. Its usage windows.
+
+  @override
+  AccountPart get account => const ClaudeAccount();
+
+  @override
+  UsageReading? usageOfLimits(String? label) => ClaudeUsage.ofLabel(label);
+
+  /// Its prompt cache's hour.
+  @override
+  Duration get cacheLife => const Duration(hours: 1);
+
+  // 9. Its version and log in.
+
+  @override
+  String loginFileIn(String home) => '$home/.credentials.json';
+
+  @override
+  String get loginHow => 'Run `claude` in a terminal and type `/login`';
+
+  // 11. Its subscriptions.
+
+  /// The variable Claude takes a subscription's token from (S203): it
+  /// outranks the stored login, and a bad one fails, never falling back to
+  /// it. Its file descriptor's variable is no way: Claude reads it only in
+  /// a self-hosted runner, so a launch given it runs on the stored login.
+  static const tokenVariable = 'CLAUDE_CODE_OAUTH_TOKEN';
+
+  @override
+  String get credentialVariable => tokenVariable;
+}
+
+const _mark =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="'
+    'm4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307'
+    'l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255'
+    'h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356'
+    'l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194'
+    'c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0'
+    'l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255'
+    'h.1579v-.1457'
+    'l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429'
+    'h.2125'
+    'l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311'
+    'h1.0321'
+    'l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364'
+    'h1.621'
+    'l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279'
+    'h-.1822v.1093'
+    'l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621'
+    'h-.1275v.17'
+    'l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246'
+    'L14.38 17.959'
+    'l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579'
+    'h-.0546'
+    'l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114'
+    'Z'
+    '"/></svg>';

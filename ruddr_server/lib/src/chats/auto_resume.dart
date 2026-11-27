@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import '../agents/agent_machine.dart' as m;
+import '../agents/agent_programs.dart';
 import '../agents/agent_service.dart';
 import '../agents/launch_recipe.dart';
 import '../agents/limit_questions.dart';
@@ -757,10 +758,10 @@ final class AutoResume {
     if (held) return null;
     final decisions = this.decisions;
     if (decisions == null) return null;
-    final name = chat.agentKind == AgentKind.codex ? 'Codex' : 'Claude';
-    final run = chat.agentKind == AgentKind.codex
-        ? 'Run `codex login` in a terminal'
-        : 'Run `claude` in a terminal and type `/login`';
+    final program = programOf(chat.agentKind);
+    if (program == null) return null;
+    final name = program.name;
+    final run = program.loginHow;
     try {
       return await decisions.openServerCheck(
         chat.coordinatorChatId ?? chat.id!,

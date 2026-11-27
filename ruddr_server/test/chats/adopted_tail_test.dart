@@ -70,8 +70,10 @@ void main() {
             gateway: gateway,
             hooksDirectory: '/scratch/hooks',
             outside: OutsideSessions(
-              claudeHome: homes.claude,
-              codexHome: homes.codex,
+              homes: {
+                AgentKind.claude: homes.claude,
+                AgentKind.codex: homes.codex,
+              },
             ),
             withSession: <T>(action) => action(builder.build()),
           );

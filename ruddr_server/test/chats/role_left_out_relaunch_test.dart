@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:ruddr_server/src/agents/codex_skills.dart';
+import 'package:ruddr_server/src/agents/taught_skills.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:test/test.dart';
@@ -439,7 +439,7 @@ void main() {
               roleLooks: looks.stream,
               backgroundRunning: held.call,
             );
-            world.agents.codexSkills = _skills;
+            world.agents.taughtSkills = _skills;
             old = await codexIn(
               world,
               session: 's124-lean',
@@ -499,7 +499,7 @@ void main() {
                 () {
                   expect(
                     skillsHash,
-                    CodexSkills.hashOf(_skills.textFor(quiet: true)),
+                    TaughtSkills.hashOf(_skills.textFor(quiet: true)),
                   );
                 },
               );
@@ -535,7 +535,7 @@ void main() {
               hooksDirectory: hooks,
               roles: Roles(directory: File(role).parent.path),
             );
-            world.agents.codexSkills = _skills;
+            world.agents.taughtSkills = _skills;
             agent = await codexIn(
               world,
               session: 's124-keys-${++_runs}',
@@ -579,7 +579,7 @@ void main() {
             'when the server\'s skills change, '
             'then its agent isn\'t owed a relaunch, as they are typed into its session.',
             () async {
-              world.agents.codexSkills = const CodexSkills(
+              world.agents.taughtSkills = const TaughtSkills(
                 ruddr: '## ruddr: Run your team through Ruddr.\n\nUse it.',
                 quiet: '## quiet: Work quietly in Ruddr.\n\nWork quietly.',
               );
@@ -596,7 +596,7 @@ void main() {
 
 /// The skills of a test's server: the ruddr skill's section and the quiet
 /// skill's.
-const _skills = CodexSkills(
+const _skills = TaughtSkills(
   ruddr: '## ruddr: Run your team through Ruddr.\n\nUse `ruddr agent ls`.',
   quiet: '## quiet: Work quietly in Ruddr.\n\nWork quietly.',
 );

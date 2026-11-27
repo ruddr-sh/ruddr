@@ -342,7 +342,7 @@ void main() {
             os: MachineOs.linux,
           );
 
-          expect(machine[Tool.claude], claude);
+          expect(machine[Tool.named('claude')], claude);
         },
       );
     },

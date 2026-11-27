@@ -14,4 +14,8 @@ values:
   - codexDesktop
   ### A terminal of your own.
   - terminal
+  ### The agent's own desktop app, whose daemon holds the session (S180):
+  ### FoundAgent.where's, with the agent its kind; `place` says
+  ### codexDesktop for Codex's.
+  - desktop
   - unknown

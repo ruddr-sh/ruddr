@@ -28,6 +28,11 @@ enum FoundPlace implements _isc.SerializableModel {
 
   /// A terminal of your own.
   terminal,
+
+  /// The agent's own desktop app, whose daemon holds the session (S180):
+  /// FoundAgent.where's, with the agent its kind; `place` says
+  /// codexDesktop for Codex's.
+  desktop,
   unknown;
 
   static FoundPlace fromJson(String name) {
@@ -40,6 +45,8 @@ enum FoundPlace implements _isc.SerializableModel {
         return FoundPlace.codexDesktop;
       case 'terminal':
         return FoundPlace.terminal;
+      case 'desktop':
+        return FoundPlace.desktop;
       case 'unknown':
         return FoundPlace.unknown;
       default:

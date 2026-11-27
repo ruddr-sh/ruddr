@@ -1,0 +1,319 @@
+import 'dart:convert';
+import 'dart:io';
+
+import '../generated/protocol.dart';
+import '../projects/agent_keeps.dart';
+import '../projects/folder_moves.dart';
+import 'claude_sessions.dart';
+
+/// The folder `CLAUDE_CONFIG_DIR` names in [environment], one exported
+/// empty as none.
+String? claudeConfigDirIn(Map<String, String> environment) =>
+    switch (environment['CLAUDE_CONFIG_DIR']) {
+      final folder? when folder.isNotEmpty => folder,
+      _ => null,
+    };
+
+/// Claude's home, as Claude finds it in [environment], the server's, and
+/// [home], the user's: `CLAUDE_CONFIG_DIR` ([claudeConfigDirIn]), else
+/// `~/.claude`; null with neither (ClaudeProgram.homeIn).
+String? claudeHomeIn(Map<String, String> environment, String? home) =>
+    claudeConfigDirIn(environment) ?? (home == null ? null : '$home/.claude');
+
+/// What Claude keeps by a folder's path (S129, S144; agents.md, Rename),
+/// as Claude 2.1.328 keeps it: a folder of its own for each folder it
+/// runs in, named after it (ClaudeSessions.projectOf), under `projects/`
+/// in its [home], its sessions' transcripts and its memories, and under
+/// its temporary folder, [temp], `claude-<uid>`, its sessions'
+/// scratchpads; and its trust of a folder, and that folder's own
+/// settings, in its [config]'s `projects`, by the folder's path. A rename
+/// moves each folder to the new folder's name, its old name left a link,
+/// and carries each entry of a folder inside the old one to its new path.
+final class ClaudeKeeps extends FolderKeeps {
+  ClaudeKeeps({this.home, this.config, this.temp, super.log});
+
+  /// The server's, as Claude finds them in [environment], the server's
+  /// [home] for none: its home ([claudeHomeIn]) `CLAUDE_CONFIG_DIR` or
+  /// `~/.claude`, its config `.claude.json` in `CLAUDE_CONFIG_DIR` or the
+  /// home, its temporary folder `claude-<uid>` in `CLAUDE_CODE_TMPDIR` or
+  /// `TMPDIR` or `/tmp`.
+  factory ClaudeKeeps.of(
+    Map<String, String> environment,
+    String? home, {
+    void Function(String message)? log,
+  }) {
+    final configDir = claudeConfigDirIn(environment);
+    final uid = _uid();
+    final temp =
+        environment['CLAUDE_CODE_TMPDIR'] ?? environment['TMPDIR'] ?? '/tmp';
+    return ClaudeKeeps(
+      home: claudeHomeIn(environment, home),
+      config: configDir != null
+          ? '$configDir/.claude.json'
+          : home == null
+          ? null
+          : '$home/.claude.json',
+      temp: uid == null ? null : '$temp/claude-$uid',
+      log: log,
+    );
+  }
+
+  /// Claude's home, whose `projects/` holds a folder for each folder it
+  /// ran in; none, and nothing there moves.
+  final String? home;
+
+  /// Claude's config, `.claude.json`, whose `projects` keeps each
+  /// folder's trust; none, and nothing there is carried.
+  final String? config;
+
+  /// Claude's temporary folder, `claude-<uid>`, which holds a folder of
+  /// scratchpads for each folder it ran in; none, and nothing there moves.
+  final String? temp;
+
+  @override
+  AgentKind get kind => AgentKind.claude;
+
+  /// How much of a transcript's start is read for the folder it ran in.
+  static const _headBytes = 64 * 1024;
+
+  /// Claude's folders for each of [folders], those inside [from] its
+  /// agents ran in, [from] included, and for each other folder inside
+  /// [from] one of Claude's transcripts says it ran in.
+  @override
+  Future<List<FolderMove>> movesFor(
+    String from,
+    String to,
+    Iterable<String> folders,
+  ) async {
+    final inside = {
+      from,
+      for (final folder in folders)
+        if (holds(from, folder)) folder,
+    };
+    final keys = <String, String>{};
+    void keep(String folder) {
+      final key = ClaudeSessions.projectOf(folder);
+      final moved = ClaudeSessions.projectOf(movedTo(folder, from, to));
+      if (key != moved) keys.putIfAbsent(key, () => moved);
+    }
+
+    inside.forEach(keep);
+    if (home case final home?) {
+      for (final folder in await _ranInside(from, home, keys.keys.toSet())) {
+        keep(folder);
+      }
+    }
+    final moves = <FolderMove>[];
+    for (final base in [
+      if (home case final home?) '$home/projects',
+      ?temp,
+    ]) {
+      for (final MapEntry(:key, :value) in keys.entries) {
+        final source = '$base/$key';
+        final type = await FileSystemEntity.type(source, followLinks: false);
+        if (type != FileSystemEntityType.directory) continue;
+        final target = '$base/$value';
+        if (!await freeFor(target, source)) {
+          throw AgentException(
+            kind: AgentErrorKind.invalid,
+            message:
+                'nothing moved: $target, Claude\'s folder for a path under '
+                '$to, is there already',
+          );
+        }
+        moves.add((from: source, to: target));
+      }
+    }
+    return moves;
+  }
+
+  /// Claude's trust in its config.
+  @override
+  Future<void> carry(String from, String to, Undos undos) async {
+    if (config case final config?) {
+      await _carryClaude(config, from, to, undos);
+    }
+  }
+
+  /// The folders inside [from], beside those [known] names already, that
+  /// one of Claude's transcripts in [home]'s `projects/` says it ran in:
+  /// each folder there whose name starts as [from]'s does, read for its
+  /// first transcript's first `cwd`.
+  Future<List<String>> _ranInside(
+    String from,
+    String home,
+    Set<String> known,
+  ) async {
+    final prefix = ClaudeSessions.projectOf(from);
+    final found = <String>[];
+    final projects = Directory('$home/projects');
+    if (!await projects.exists()) return found;
+    await for (final entry in projects.list(followLinks: false)) {
+      if (entry is! Directory) continue;
+      final name = entry.path.substring(entry.path.lastIndexOf('/') + 1);
+      if (known.contains(name) || !name.startsWith('$prefix-')) continue;
+      final cwd = await _cwdIn(entry);
+      if (cwd != null && holds(from, cwd)) found.add(cwd);
+    }
+    return found;
+  }
+
+  /// The folder the first transcript in [folder] says it ran in, or null.
+  static Future<String?> _cwdIn(Directory folder) async {
+    try {
+      await for (final entry in folder.list(followLinks: false)) {
+        if (entry is! File || !entry.path.endsWith('.jsonl')) continue;
+        final head = await entry
+            .openRead(0, _headBytes)
+            .transform(utf8.decoder)
+            .join()
+            .catchError((Object _) => '');
+        for (final line in const LineSplitter().convert(head)) {
+          try {
+            if (jsonDecode(line) case {'cwd': final String cwd}) return cwd;
+          } on FormatException {
+            continue;
+          }
+        }
+        return null;
+      }
+    } on FileSystemException {
+      return null;
+    }
+    return null;
+  }
+
+  /// Carries Claude's entry of each folder inside [from] in [config]'s
+  /// `projects` to its path under [to], unless that path has one: only
+  /// the keys it adds change, on a copy read just before, which then
+  /// replaces the file at once. Taken back by removing those keys from the
+  /// file as it is then.
+  Future<void> _carryClaude(
+    String config,
+    String from,
+    String to,
+    Undos undos,
+  ) async {
+    final file = File(config);
+    if (!await file.exists()) return;
+    final read = await _readJson(file);
+    final projects = read.json['projects'];
+    if (projects is! Map<String, Object?>) return;
+    final added = <String, Object?>{
+      for (final MapEntry(:key, :value) in projects.entries)
+        if (holds(from, key) && !projects.containsKey(movedTo(key, from, to)))
+          movedTo(key, from, to): value,
+    };
+    if (added.isEmpty) return;
+    projects.addAll(added);
+    await replaceFile(file, _encodeLike(read.json, read.text));
+    log('carried Claude\'s ${added.length} folder entries under $to');
+    undos.add('Claude\'s entries under $to', () async {
+      final now = await _readJson(file);
+      final kept = now.json['projects'];
+      if (kept is! Map<String, Object?>) return;
+      added.keys.forEach(kept.remove);
+      await replaceFile(file, _encodeLike(now.json, now.text));
+    });
+  }
+
+  /// [file] as JSON, an object, and its text.
+  ///
+  /// Throws [AgentException] `failed` when it isn't one.
+  static Future<({Map<String, Object?> json, String text})> _readJson(
+    File file,
+  ) async {
+    final text = await file.readAsString();
+    final Object? json;
+    try {
+      json = jsonDecode(text);
+    } on FormatException catch (error) {
+      throw AgentException(
+        kind: AgentErrorKind.failed,
+        message: '${file.path} isn\'t JSON as it is now: ${error.message}',
+      );
+    }
+    if (json is! Map<String, Object?>) {
+      throw AgentException(
+        kind: AgentErrorKind.failed,
+        message: '${file.path} holds no JSON object',
+      );
+    }
+    return (json: json, text: text);
+  }
+
+  /// [json] as Claude writes its config, two spaces deep, ending as
+  /// [before] ended.
+  static String _encodeLike(Map<String, Object?> json, String before) {
+    final text = const JsonEncoder.withIndent('  ').convert(json);
+    return before.endsWith('\n') ? '$text\n' : text;
+  }
+
+  /// The server's user id, from `/proc/self/status`; null when it can't
+  /// be read.
+  static int? _uid() {
+    try {
+      for (final line in File('/proc/self/status').readAsLinesSync()) {
+        if (line.startsWith('Uid:')) {
+          return int.tryParse(
+            line.substring(4).trim().split(RegExp(r'\s+'))[0],
+          );
+        }
+      }
+    } on FileSystemException {
+      return null;
+    }
+    return null;
+  }
+
+  /// Its transcripts under `projects/` for each of [folders], together.
+  @override
+  Future<SessionsOnDisk> onDisk() async => _ClaudeOnDisk(home, temp);
+}
+
+/// What Claude keeps on the disk for a project's folders, read for one
+/// walk of the disk (S144).
+final class _ClaudeOnDisk implements SessionsOnDisk {
+  _ClaudeOnDisk(this.home, this.temp);
+
+  final String? home;
+  final String? temp;
+
+  @override
+  Future<int?> bytesFor(List<String> folders, SizeOf sizeOf) async =>
+      (await _folders(
+        home == null ? null : '$home/projects',
+        folders,
+        sizeOf,
+      ))?.size;
+
+  @override
+  Future<({int size, int count})?> scratchpadsFor(
+    List<String> folders,
+    SizeOf sizeOf,
+  ) => _folders(temp, folders, sizeOf);
+
+  /// What Claude keeps in [base] for each of [folders], its folder there
+  /// named after each (ClaudeSessions.projectOf), together, and how many
+  /// such folders there are; a link there, as a rename leaves one, isn't
+  /// one. Null for no [base].
+  static Future<({int size, int count})?> _folders(
+    String? base,
+    List<String> folders,
+    SizeOf sizeOf,
+  ) async {
+    if (base == null) return null;
+    final kept = {
+      for (final folder in folders) '$base/${ClaudeSessions.projectOf(folder)}',
+    };
+    var size = 0;
+    var count = 0;
+    for (final path in kept) {
+      final type = await FileSystemEntity.type(path, followLinks: false);
+      if (type != FileSystemEntityType.directory) continue;
+      count++;
+      size += await sizeOf(path) ?? 0;
+    }
+    return (size: size, count: count);
+  }
+}

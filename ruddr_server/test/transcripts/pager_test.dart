@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/transcripts/claude_adapter.dart';
-import 'package:ruddr_server/src/transcripts/codex_adapter.dart';
+import 'package:ruddr_server/src/claude/claude_adapter.dart';
+import 'package:ruddr_server/src/codex/codex_adapter.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 

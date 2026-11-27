@@ -1,0 +1,27 @@
+### What an agent may lack, as its descriptor says it can do it (S180;
+### other-agents.md, The contract: "What an agent lacks is a capability it
+### says it lacks, once"). What every agent offers isn't named here.
+enum: AgentCan
+serialized: byName
+default: unknown
+values:
+  ### Allow? from its permission hook, which holds the agent until you
+  ### answer; without it, its screen is forwarded.
+  - allowHook
+  ### A question it asks as a decision, from its ask tool's hook.
+  - questions
+  ### Its usage limit asks a question, which Ruddr answers to wait and go
+  ### on; without it, Ruddr tries it again at the reset.
+  - limitQuestion
+  ### Its subscriptions: a credential per process, so a chat goes on with
+  ### another (subscriptions.md).
+  - subscriptions
+  ### Resets its account holds, which you can spend on a window.
+  - resets
+  ### Its cache, warm for a while after its latest request.
+  - warmCache
+  ### It deletes its own transcripts after a while, as its settings say.
+  - historyExpiry
+  ### Up takes back what its queue holds, to edit.
+  - queuePull
+  - unknown

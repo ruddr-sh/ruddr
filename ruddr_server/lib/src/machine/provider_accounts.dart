@@ -1,16 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
-import '../agents/launch_recipe.dart';
+import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
 import '../process_end.dart';
 import 'usage_reading.dart';
 
-/// What Reset now came to on Codex's account.
-enum CodexReset {
-  /// Codex used one of the account's resets, and its windows started over.
+/// What Reset now came to on an agent's account, as Codex's
+/// (AgentCan.resets).
+enum UsageReset {
+  /// It used one of the account's resets, and its windows started over.
   reset,
 
   /// The account holds no reset.
@@ -44,27 +44,70 @@ final class AccountException implements Exception {
   String toString() => message;
 }
 
-/// Each vendor's account, read through the vendor's own program (S145;
-/// machine.md, Providers), started for one read and closed after it, in an
-/// empty folder of its own:
+/// What an account's read says to its program, and the windows it read.
+typedef AccountRead = Future<UsageReading?> Function(AccountTalk talk);
+
+/// Has an account use one of its resets, when it holds one, and reads it
+/// again, its times taken from `now`, logging to `log` what fails after
+/// the reset (AccountPart.resets). Returns what it came to and the account
+/// as last read.
 ///
-/// - **Claude's:** a headless Claude ([claude]) answers its `get_usage`
-///   control request with its five hours, its week and each model's own
-///   week, such as Fable's, which its status line no longer gives. It runs
-///   with no setting sources, so none of the user's settings, hooks or
-///   plugins, no MCP server, and saves no session; it is never sent a
-///   prompt.
-/// - **Codex's:** its app server ([codex]) answers `account/rateLimits/read`
-///   with its windows and how many resets the account holds, and
-///   `account/rateLimitResetCredit/consume` uses one of them. It is sent
-///   no thread call, so it takes no session of the owner's.
+/// Throws [AccountException] when a call fails.
+typedef AccountReset =
+    Future<(UsageReset, UsageReading?)> Function(
+      AccountTalk talk,
+      DateTime Function() now,
+      void Function(String message) log,
+    );
+
+/// How an agent's account is read through its own program (S145; S180,
+/// part 8; AgentProgram.account): the flags after its program that start
+/// the read, what it says to the program, and, for an agent that has them,
+/// its resets (AgentCan.resets) and its subscriptions' tokens' check
+/// (AgentCan.subscriptions). Claude's is ClaudeAccount, Codex's
+/// CodexAccount.
+abstract base class AccountPart {
+  const AccountPart();
+
+  /// The flags after its program for an account's read.
+  List<String> get flags;
+
+  /// The flags after its program for a token's check; null for an agent
+  /// without subscriptions.
+  List<String>? get checkFlags => null;
+
+  /// The read of its windows, each its time taken from [now] as it's asked
+  /// for or as its program answers.
+  AccountRead readOf(DateTime Function() now);
+
+  /// How its account uses one of its resets (AgentCan.resets), as Codex's
+  /// does; null for an account that holds none.
+  AccountReset? get resets => null;
+
+  /// Checks the token its program runs under, as one of its turns answers;
+  /// neither refused nor read for an agent without subscriptions.
+  Future<TokenCheck> check(AccountTalk talk, DateTime Function() now) async =>
+      const TokenCheck();
+}
+
+/// Each agent's account, read through its own program (S145; machine.md,
+/// Providers; S180, part 8), as its [AccountPart] says, started for one
+/// read and closed after it, in an empty folder of its own:
+///
+/// - **Claude's:** a headless Claude answers its `get_usage` control
+///   request with its five hours, its week and each model's own week
+///   (ClaudeAccount).
+/// - **Codex's:** its app server answers `account/rateLimits/read` with
+///   its windows and how many resets the account holds, and
+///   `account/rateLimitResetCredit/consume` uses one of them
+///   (CodexAccount).
 ///
 /// A program that ends before it answers, answers with an error, or takes
 /// longer than [wait] fails the read. Each read's program is told to end
 /// by its input's close, then stopped by its pid as the server stops what
 /// it starts ([endProcess]): SIGTERM, then SIGKILL.
 /// What reads each vendor's account for the Machine (S145): its windows,
-/// and Codex's reset. [ProviderAccounts] reads them through each vendor's
+/// and its resets. [ProviderAccounts] reads them through each vendor's
 /// own program; a test gives its own windows (S179).
 abstract interface class AccountReads {
   /// [vendor]'s windows, as its account gives them now; null when it has
@@ -73,39 +116,51 @@ abstract interface class AccountReads {
   /// Throws [AccountException] when the read fails.
   Future<UsageReading?> read(AgentKind vendor);
 
-  /// Has Codex use one of its account's resets, when it holds one, and
+  /// Has [vendor] use one of its account's resets, when it holds one, and
   /// reads the account again.
-  Future<(CodexReset, UsageReading?)> resetCodex();
+  Future<(UsageReset, UsageReading?)> reset(AgentKind vendor);
 
   /// Ends the reads under way.
   Future<void> close();
 }
 
 final class ProviderAccounts implements AccountReads {
+  /// Reads each agent's account through the command line in [reads], its
+  /// program then its part's flags (AccountPart.flags), and checks its
+  /// subscriptions' tokens through the one in [checks]
+  /// (AccountPart.checkFlags).
+  ///
+  /// [claude], [claudeCheck] and [codex] are Claude's and Codex's, by
+  /// name, as before S180: S179's contract suite and the tests build it
+  /// so.
   ProviderAccounts({
-    this.claude,
-    this.claudeCheck,
-    this.codex,
+    Map<AgentKind, List<String>> reads = const {},
+    Map<AgentKind, List<String>> checks = const {},
+    List<String>? claude,
+    List<String>? claudeCheck,
+    List<String>? codex,
     Duration? wait,
     Directory? under,
     DateTime Function()? now,
     void Function(String message)? log,
-  }) : wait = wait ?? const Duration(minutes: 1),
+  }) : reads = {
+         ...reads,
+         AgentKind.claude: ?claude,
+         AgentKind.codex: ?codex,
+       },
+       checks = {...checks, AgentKind.claude: ?claudeCheck},
+       wait = wait ?? const Duration(minutes: 1),
        under = under ?? Directory.systemTemp,
        _now = now ?? DateTime.now,
        _log = log ?? ((_) {});
 
-  /// The command line of a headless Claude that answers control requests
-  /// on its input, as [claudeFlags] after its program; null for none.
-  final List<String>? claude;
+  /// The command line that reads each agent's account, by its kind; none
+  /// reads none.
+  final Map<AgentKind, List<String>> reads;
 
-  /// The command line of a headless Claude that checks a token (S203), as
-  /// [claudeCheckFlags] after its program; null for none.
-  final List<String>? claudeCheck;
-
-  /// The command line of Codex's app server, as [codexFlags] after its
-  /// program; null for none.
-  final List<String>? codex;
+  /// The command line that checks a token of each agent's subscriptions
+  /// (S203), by its kind; none checks none.
+  final Map<AgentKind, List<String>> checks;
 
   /// How long a read may take before it fails.
   final Duration wait;
@@ -117,60 +172,6 @@ final class ProviderAccounts implements AccountReads {
   final DateTime Function() _now;
   final void Function(String message) _log;
 
-  /// Claude's flags for [claude]: printing, control requests in and out as
-  /// JSON lines, no setting sources (no settings, hooks or plugins of the
-  /// user's, the project's or the folder's), no MCP servers, and no session
-  /// saved.
-  static const claudeFlags = [
-    '-p',
-    '--input-format',
-    'stream-json',
-    '--output-format',
-    'stream-json',
-    '--verbose',
-    '--setting-sources',
-    '',
-    '--strict-mcp-config',
-    '--no-session-persistence',
-  ];
-
-  /// Claude's flags for [claudeCheck] (S203): [claudeFlags]'s, a turn of
-  /// Haiku's, the cheapest model, with no tools, so it reads nothing and
-  /// runs nothing, and [checkPrompt] for its whole system prompt, so it
-  /// sends little more than its question (L222).
-  static const claudeCheckFlags = [
-    ...claudeFlags,
-    '--model',
-    'haiku',
-    '--tools',
-    '',
-    '--system-prompt',
-    checkPrompt,
-  ];
-
-  /// What [checkClaudeToken] asks: a word back, and nothing else.
-  static const checkPrompt = 'Reply with OK.';
-
-  /// The answers that refuse a token (S203): its login refused, 401, or
-  /// forbidden, 403. Any other, as a week out's 429, comes from an account
-  /// that took it.
-  static const refusing = {401, 403};
-
-  /// Codex's flags for [codex]: its app server, on its input and output,
-  /// checking for no update, as Codex's agents launch, and with no plugins:
-  /// with them, each start syncs Codex's remote plugins and leaves a
-  /// folder in `~/.codex/.tmp` that nothing removes (S145, measured: one a
-  /// read, none without).
-  static const codexFlags = [
-    'app-server',
-    '-c',
-    'check_for_update_on_startup=false',
-    '-c',
-    'features.plugins=false',
-    '-c',
-    'features.remote_plugin=false',
-  ];
-
   /// The reads' folder, made by the first read, once, whichever reads
   /// come at once.
   Future<Directory>? _folder;
@@ -179,138 +180,88 @@ final class ProviderAccounts implements AccountReads {
   final _reads = <Future<void>>{};
 
   /// What each read under way says to its program.
-  final _talks = <_Talk>{};
+  final _talks = <AccountTalk>{};
   var _closed = false;
 
-  /// [vendor]'s windows, as its account gives them now: [readClaude]'s or
-  /// [readCodex]'s (S179, one read for any agent, as the contract tests
-  /// read it).
+  /// [vendor]'s windows, as its account gives them now, as its part reads
+  /// them (S179, one read for any agent, as the contract tests read it);
+  /// null when there is no command that reads it, or its account has none.
   ///
   /// Throws [AccountException] when the read fails.
   @override
-  Future<UsageReading?> read(AgentKind vendor) => switch (vendor) {
-    AgentKind.claude => readClaude(),
-    _ => readCodex(),
-  };
-
-  /// Claude's windows, as its account gives them now; null when there is
-  /// no [claude], or its account has none.
-  ///
-  /// Throws [AccountException] when the read fails.
-  Future<UsageReading?> readClaude() async {
-    final command = claude;
-    if (command == null) return null;
-    final at = _now().toUtc();
-    return _talk(command, 'Claude', (talk) async {
-      await talk.control('initialize', {});
-      final usage = await talk.control('get_usage', {'skip_behaviors': true});
-      return UsageReading.ofClaudeAccount(usage, at);
-    });
+  Future<UsageReading?> read(AgentKind vendor) async {
+    final command = reads[vendor];
+    final program = programOf(vendor);
+    final part = program?.account;
+    if (command == null || program == null || part == null) return null;
+    return _talk(command, program.name, part.readOf(_now));
   }
 
-  /// Checks [token], one of Claude's subscriptions' from `claude
-  /// setup-token` (S203; subscriptions.md), in the cheapest way that tells
-  /// a bad one from a good one: one turn of Haiku's under it, [checkPrompt]
-  /// in, its result out. Its account's usage read can't tell, as it
-  /// answers no windows under any token, a good one's as a bad one's.
-  /// Returns the status its login refused the token with ([refusing]),
-  /// never Claude's words, which can echo the token, and the account's
-  /// windows its turn reported, read as its turn ended (L222;
-  /// [UsageReading.ofClaudeTurn]): its week, which Claude's usage read
-  /// answers none of under a token. Neither when the check couldn't run,
-  /// as with no [claudeCheck] or a Claude that didn't answer, logged: only
-  /// a refusal tells the token is bad.
-  /// The token goes in the check's own environment, as
-  /// `CLAUDE_CODE_OAUTH_TOKEN`, never in its command line or a log.
-  Future<TokenCheck> checkClaudeToken(String token) async {
-    final command = claudeCheck;
-    if (command == null) return const TokenCheck();
+  /// Checks [token], one of [vendor]'s subscriptions' (S203;
+  /// subscriptions.md), as its part checks it (AccountPart.check): for
+  /// Claude, one turn of Haiku's under it, the cheapest way that tells a
+  /// bad one from a good one, as its account's usage read answers no
+  /// windows under any token. Neither refused nor read when the check
+  /// couldn't run, as with no command that checks it or a program that
+  /// didn't answer, logged: only a refusal tells the token is bad.
+  /// The token goes in the check's own environment, as its program's
+  /// variable ([AgentProgram.credentialVariable]), never in its command
+  /// line or a log.
+  Future<TokenCheck> checkToken(AgentKind vendor, String token) async {
+    final command = checks[vendor];
+    final program = programOf(vendor);
+    final part = program?.account;
+    final variable = program?.credentialVariable;
+    if (command == null ||
+        program == null ||
+        part == null ||
+        variable == null) {
+      return const TokenCheck();
+    }
     try {
       return await _talk(
         command,
-        'Claude',
-        environment: {LaunchRecipe.credentialVariable: token},
-        (talk) async {
-          final limits = talk.keep(
-            (message) => message['type'] == 'rate_limit_event',
-          );
-          talk.say({
-            'type': 'user',
-            'message': {'role': 'user', 'content': checkPrompt},
-          });
-          final result = await talk.next(
-            (message) => message['type'] == 'result',
-          );
-          return TokenCheck(
-            refused: switch (result['api_error_status']) {
-              final int status
-                  when result['is_error'] == true &&
-                      refusing.contains(status) =>
-                status,
-              _ => null,
-            },
-            reading: UsageReading.ofClaudeTurn(limits, _now().toUtc()),
-          );
-        },
+        program.name,
+        environment: {variable: token},
+        (talk) => part.check(talk, _now),
       );
     } on AccountException catch (error) {
-      _log('Claude\'s token couldn\'t be checked: ${error.message}');
+      _log('${program.name}\'s token couldn\'t be checked: ${error.message}');
       return const TokenCheck();
     }
   }
 
-  /// Codex's windows and resets, as its account gives them now; null when
-  /// there is no [codex], or its account has neither.
+  /// Reset now: has [vendor] use one of its account's resets, when it
+  /// holds one, then reads the account again (AccountPart.resets). Returns
+  /// what it came to and the account as last read: before the reset when
+  /// it held none, after it otherwise; null when that read held nothing or
+  /// failed.
   ///
-  /// Throws [AccountException] when the read fails.
-  Future<UsageReading?> readCodex() async {
-    final command = codex;
-    if (command == null) return null;
-    return _talk(command, 'Codex', (talk) async {
-      await _initialize(talk);
-      return _readCodex(talk);
-    });
+  /// Throws [AccountException] when there is no command that reads it, for
+  /// an account that holds no resets, or when a call fails.
+  @override
+  Future<(UsageReset, UsageReading?)> reset(AgentKind vendor) async {
+    final command = reads[vendor];
+    final program = programOf(vendor);
+    final part = program?.account;
+    final name = program?.name ?? 'its agent';
+    if (command == null || part == null) {
+      throw AccountException('there\'s no $name on this machine');
+    }
+    final resets = part.resets;
+    if (resets == null) {
+      throw const AccountException('its account holds no resets');
+    }
+    return _talk(command, name, (talk) => resets(talk, _now, _log));
   }
 
-  /// Reset now: has Codex use one of its account's resets, when it holds
-  /// one, then reads the account again. Returns what it came to and the
-  /// account as last read: before the reset when it held none, after it
-  /// otherwise; null when that read held nothing or failed.
-  ///
-  /// Throws [AccountException] when there is no [codex] or a call fails.
-  @override
-  Future<(CodexReset, UsageReading?)> resetCodex() async {
-    final command = codex;
-    if (command == null) {
-      throw const AccountException('there\'s no Codex on this machine');
-    }
-    return _talk(command, 'Codex', (talk) async {
-      await _initialize(talk);
-      final before = await _readCodex(talk);
-      if ((before?.resetsLeft ?? 0) <= 0) return (CodexReset.noneLeft, before);
-      final consumed = await talk.call(
-        'account/rateLimitResetCredit/consume',
-        {'idempotencyKey': _uuid()},
-      );
-      final outcome = switch (consumed['outcome']) {
-        'reset' || 'alreadyRedeemed' => CodexReset.reset,
-        'noCredit' => CodexReset.noneLeft,
-        'nothingToReset' => CodexReset.nothingToReset,
-        final other => throw AccountException(
-          'Codex\'s reset came to $other',
-        ),
-      };
-      // A read again that fails leaves the reset done, its reading to the
-      // next read.
-      UsageReading? after;
-      try {
-        after = await _readCodex(talk);
-      } on AccountException catch (error) {
-        _log('Codex\'s account after its reset: ${error.message}');
-      }
-      return (outcome, after);
-    });
-  }
+  /// Claude's and Codex's reads, its check and Codex's reset, by name, as
+  /// before S180.
+  Future<UsageReading?> readClaude() => read(AgentKind.claude);
+  Future<UsageReading?> readCodex() => read(AgentKind.codex);
+  Future<TokenCheck> checkClaudeToken(String token) =>
+      checkToken(AgentKind.claude, token);
+  Future<(UsageReset, UsageReading?)> resetCodex() => reset(AgentKind.codex);
 
   /// Fails every read still under way and waits for its program to end,
   /// then removes the folder they ran in. A read asked for after it fails
@@ -333,21 +284,6 @@ final class ProviderAccounts implements AccountReads {
     }
   }
 
-  Future<void> _initialize(_Talk talk) async {
-    await talk.call('initialize', {
-      'clientInfo': {'name': 'ruddr', 'title': 'Ruddr', 'version': '1'},
-    });
-    talk.tell('initialized');
-  }
-
-  Future<UsageReading?> _readCodex(_Talk talk) async {
-    final at = _now().toUtc();
-    final read = await talk.call('account/rateLimits/read', {
-      'excludeResetCreditDetails': true,
-    });
-    return UsageReading.ofCodexAccount(read, at);
-  }
-
   /// Runs [command] in the reads' folder for [body], what [vendor]'s
   /// program answers, kept among the reads under way from now until its
   /// program ended, for [close] to wait for; with [environment] added to
@@ -355,7 +291,7 @@ final class ProviderAccounts implements AccountReads {
   Future<T> _talk<T>(
     List<String> command,
     String vendor,
-    Future<T> Function(_Talk talk) body, {
+    Future<T> Function(AccountTalk talk) body, {
     Map<String, String>? environment,
   }) {
     if (_closed) {
@@ -375,7 +311,7 @@ final class ProviderAccounts implements AccountReads {
   Future<T> _run<T>(
     List<String> command,
     String vendor,
-    Future<T> Function(_Talk talk) body, {
+    Future<T> Function(AccountTalk talk) body, {
     Map<String, String>? environment,
   }) async {
     final stopped = AccountException('$vendor\'s read stopped');
@@ -398,7 +334,7 @@ final class ProviderAccounts implements AccountReads {
     } on ProcessException catch (error) {
       throw AccountException('$vendor didn\'t start: ${error.message}');
     }
-    final talk = _Talk(process, vendor);
+    final talk = AccountTalk._(process, vendor);
     _talks.add(talk);
     // Closed while it started: it says nothing, and ends.
     if (_closed) talk.fail(stopped);
@@ -420,27 +356,13 @@ final class ProviderAccounts implements AccountReads {
       }
     }
   }
-
-  static final _secure = Random.secure();
-
-  /// A random UUID, version 4: one reset's idempotency key.
-  static String _uuid() {
-    final bytes = [for (var i = 0; i < 16; i++) _secure.nextInt(256)];
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    final hex = [
-      for (final byte in bytes) byte.toRadixString(16).padLeft(2, '0'),
-    ].join();
-    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
-        '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
-  }
 }
 
 /// One run of a vendor's program, spoken to in JSON lines: each line it
 /// writes that is a JSON object is a message, the login shell's own lines
 /// left out.
-final class _Talk {
-  _Talk(this._process, this._vendor) {
+final class AccountTalk {
+  AccountTalk._(this._process, this._vendor) {
     unawaited(_process.stderr.drain<void>().catchError((Object _) {}));
     // A write to a program that ended fails here, never as an error of
     // the server's.
@@ -558,7 +480,8 @@ final class _Talk {
     return answer.future;
   }
 
-  /// Codex's JSON-RPC request [method] with [params]: its result.
+  /// A JSON-RPC request [method] with [params], as Codex's app server
+  /// takes: its result.
   Future<Map<String, Object?>> call(
     String method,
     Map<String, Object?> params,
@@ -594,7 +517,7 @@ final class _Talk {
     }
   }
 
-  /// Codex's notification [method].
+  /// A JSON-RPC notification [method], as Codex's app server takes.
   void tell(String method) {
     try {
       _process.stdin.writeln(jsonEncode({'method': method}));
@@ -603,7 +526,8 @@ final class _Talk {
     }
   }
 
-  /// Claude's control request [subtype] with [fields]: its response.
+  /// A control request [subtype] with [fields], as a headless Claude
+  /// takes: its response.
   Future<Map<String, Object?>> control(
     String subtype,
     Map<String, Object?> fields,

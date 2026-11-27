@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:ruddr_server/src/agents/codex_skills.dart';
+import 'package:ruddr_server/src/agents/taught_skills.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -18,12 +18,15 @@ void main() {
         late ChatWorld world;
         late AgentView agent;
         late Completer<void> release;
-        const skills = CodexSkills(ruddr: 'Use ruddr.', quiet: 'Work quietly.');
+        const skills = TaughtSkills(
+          ruddr: 'Use ruddr.',
+          quiet: 'Work quietly.',
+        );
 
         setUpAll(() async {
           world = await ChatWorld.start(builder);
           agent = await world.launch(kind: AgentKind.codex);
-          world.agents.codexSkills = skills;
+          world.agents.taughtSkills = skills;
           release = Completer<void>();
           addTearDown(() {
             if (!release.isCompleted) release.complete();
@@ -87,7 +90,7 @@ void main() {
             test('then only the accepted attempt leaves its hash on disk.', () {
               expect(
                 stored.skillsHash,
-                CodexSkills.hashOf('Use ruddr.\n\nWork quietly.'),
+                TaughtSkills.hashOf('Use ruddr.\n\nWork quietly.'),
               );
             });
           },

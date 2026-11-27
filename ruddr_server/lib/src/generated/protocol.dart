@@ -11,6 +11,8 @@
 // ignore_for_file: dead_code, unnecessary_type_check
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_server/src/generated/agents/agent_descriptor.dart'
+    as _is60tpj7;
 import 'package:ruddr_server/src/generated/agents/agent_models.dart'
     as _ic7lec9i;
 import 'package:ruddr_server/src/generated/agents/agent_session.dart'
@@ -48,6 +50,8 @@ import 'package:ruddr_server/src/generated/transcripts/artifact_link.dart'
     as _im1p91kr;
 import 'package:serverpod/protocol.dart' as _isp;
 import 'package:serverpod/serverpod.dart' as _is;
+import 'agents/agent_can.dart' as _ifg6cgrg;
+import 'agents/agent_descriptor.dart' as _i4bf1f4d;
 import 'agents/agent_error_kind.dart' as _itog65rr;
 import 'agents/agent_exception.dart' as _i5njomxk;
 import 'agents/agent_kind.dart' as _izkpm8ig;
@@ -153,6 +157,7 @@ import 'files/files_tree_event.dart' as _ifv2531e;
 import 'files/files_tree_event_kind.dart' as _imzs5doi;
 import 'files/files_worktree.dart' as _iqjan5kk;
 import 'files/files_worktree_kind.dart' as _iebu9ehu;
+import 'machine/agent_sessions.dart' as _i1pfxwxd;
 import 'machine/claude_subscription.dart' as _irm063l2;
 import 'machine/disk_event.dart' as _i8yxadr1;
 import 'machine/disk_event_kind.dart' as _i06nsdye;
@@ -297,6 +302,8 @@ import 'units/unit_step.dart' as _ilhkkugp;
 import 'units/unit_step_kind.dart' as _ixpy1uf2;
 import 'units/wake_ask.dart' as _ixdf9z7o;
 import 'units/wake_kind.dart' as _ikwwsa28;
+export 'agents/agent_can.dart';
+export 'agents/agent_descriptor.dart';
 export 'agents/agent_error_kind.dart';
 export 'agents/agent_exception.dart';
 export 'agents/agent_kind.dart';
@@ -402,6 +409,7 @@ export 'files/files_tree_event.dart';
 export 'files/files_tree_event_kind.dart';
 export 'files/files_worktree.dart';
 export 'files/files_worktree_kind.dart';
+export 'machine/agent_sessions.dart';
 export 'machine/claude_subscription.dart';
 export 'machine/disk_event.dart';
 export 'machine/disk_event_kind.dart';
@@ -560,6 +568,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _is.ProtocolDeserialization.cached(
         this,
         types: const [
+          _is.getType<_ifg6cgrg.AgentCan>,
+          _is.getType<_i4bf1f4d.AgentDescriptor>,
           _is.getType<_itog65rr.AgentErrorKind>,
           _is.getType<_i5njomxk.AgentException>,
           _is.getType<_izkpm8ig.AgentKind>,
@@ -665,6 +675,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_imzs5doi.FilesTreeEventKind>,
           _is.getType<_iqjan5kk.FilesWorktree>,
           _is.getType<_iebu9ehu.FilesWorktreeKind>,
+          _is.getType<_i1pfxwxd.AgentSessions>,
           _is.getType<_irm063l2.ClaudeSubscription>,
           _is.getType<_i8yxadr1.DiskEvent>,
           _is.getType<_i06nsdye.DiskEventKind>,
@@ -809,6 +820,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ixpy1uf2.UnitStepKind>,
           _is.getType<_ixdf9z7o.WakeAsk>,
           _is.getType<_ikwwsa28.WakeKind>,
+          _is.getType<_ifg6cgrg.AgentCan?>,
+          _is.getType<_i4bf1f4d.AgentDescriptor?>,
           _is.getType<_itog65rr.AgentErrorKind?>,
           _is.getType<_i5njomxk.AgentException?>,
           _is.getType<_izkpm8ig.AgentKind?>,
@@ -914,6 +927,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_imzs5doi.FilesTreeEventKind?>,
           _is.getType<_iqjan5kk.FilesWorktree?>,
           _is.getType<_iebu9ehu.FilesWorktreeKind?>,
+          _is.getType<_i1pfxwxd.AgentSessions?>,
           _is.getType<_irm063l2.ClaudeSubscription?>,
           _is.getType<_i8yxadr1.DiskEvent?>,
           _is.getType<_i06nsdye.DiskEventKind?>,
@@ -1058,6 +1072,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ixpy1uf2.UnitStepKind?>,
           _is.getType<_ixdf9z7o.WakeAsk?>,
           _is.getType<_ikwwsa28.WakeKind?>,
+          _is.getType<List<_ifg6cgrg.AgentCan>>,
           _is.getType<List<String>>,
           _is.getType<List<_ivp3ei8d.ApprovalRequest>>,
           _is.getType<List<_i7toboks.AgentView>>,
@@ -1120,6 +1135,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ihkb8kzr.DiskPart>>,
           _is.getType<List<_ihkb8kzr.DiskPart>?>,
           _is.getType<List<_izod2o0p.WorktreeDisk>>,
+          _is.getType<List<_i1pfxwxd.AgentSessions>>,
+          _is.getType<List<_i1pfxwxd.AgentSessions>?>,
           _is.getType<List<_i1vr4tis.ProviderSubscription>>,
           _is.getType<List<_i1vr4tis.ProviderSubscription>?>,
           _is.getType<List<_ig0e5iww.Page>>,
@@ -1163,6 +1180,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i2iyzbpy.ChatLink>>,
           _is.getType<List<_i39r3be9.MapStretch>>,
           _is.getType<List<_i5wtag5m.MapDay>>,
+          _is.getType<List<_is60tpj7.AgentDescriptor>>,
           _is.getType<List<_iozmkkfm.FoundRepository>>,
           _is.getType<List<_ik125d1d.AgentSession>>,
           _is.getType<List<int>>,
@@ -1189,6 +1207,8 @@ class Protocol extends _is.DatabaseSerializationManager
         ],
         modules: const [_isp.Protocol.new],
         classNames: const [
+          'AgentCan',
+          'AgentDescriptor',
           'AgentErrorKind',
           'AgentException',
           'AgentKind',
@@ -1294,6 +1314,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'FilesTreeEventKind',
           'FilesWorktree',
           'FilesWorktreeKind',
+          'AgentSessions',
           'ClaudeSubscription',
           'DiskEvent',
           'DiskEventKind',
@@ -5150,6 +5171,12 @@ class Protocol extends _is.DatabaseSerializationManager
       }
     }
 
+    if (t == _ifg6cgrg.AgentCan) {
+      return _ifg6cgrg.AgentCan.fromJson(data) as T;
+    }
+    if (t == _i4bf1f4d.AgentDescriptor) {
+      return _i4bf1f4d.AgentDescriptor.fromJson(data) as T;
+    }
     if (t == _itog65rr.AgentErrorKind) {
       return _itog65rr.AgentErrorKind.fromJson(data) as T;
     }
@@ -5464,6 +5491,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _iebu9ehu.FilesWorktreeKind) {
       return _iebu9ehu.FilesWorktreeKind.fromJson(data) as T;
+    }
+    if (t == _i1pfxwxd.AgentSessions) {
+      return _i1pfxwxd.AgentSessions.fromJson(data) as T;
     }
     if (t == _irm063l2.ClaudeSubscription) {
       return _irm063l2.ClaudeSubscription.fromJson(data) as T;
@@ -5897,6 +5927,13 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ikwwsa28.WakeKind) {
       return _ikwwsa28.WakeKind.fromJson(data) as T;
     }
+    if (t == _is.getType<_ifg6cgrg.AgentCan?>()) {
+      return (data != null ? _ifg6cgrg.AgentCan.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i4bf1f4d.AgentDescriptor?>()) {
+      return (data != null ? _i4bf1f4d.AgentDescriptor.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_itog65rr.AgentErrorKind?>()) {
       return (data != null ? _itog65rr.AgentErrorKind.fromJson(data) : null)
           as T;
@@ -6255,6 +6292,10 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_iebu9ehu.FilesWorktreeKind?>()) {
       return (data != null ? _iebu9ehu.FilesWorktreeKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i1pfxwxd.AgentSessions?>()) {
+      return (data != null ? _i1pfxwxd.AgentSessions.fromJson(data) : null)
           as T;
     }
     if (t == _is.getType<_irm063l2.ClaudeSubscription?>()) {
@@ -6739,6 +6780,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_ikwwsa28.WakeKind?>()) {
       return (data != null ? _ikwwsa28.WakeKind.fromJson(data) : null) as T;
     }
+    if (t == List<_ifg6cgrg.AgentCan>) {
+      return (data as List)
+              .map((e) => deserialize<_ifg6cgrg.AgentCan>(e))
+              .toList()
+          as T;
+    }
     if (t == List<String>) {
       return (data as List).map((e) => deserialize<String>(e)).toList() as T;
     }
@@ -7153,6 +7200,20 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i1pfxwxd.AgentSessions>) {
+      return (data as List)
+              .map((e) => deserialize<_i1pfxwxd.AgentSessions>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i1pfxwxd.AgentSessions>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i1pfxwxd.AgentSessions>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_i1vr4tis.ProviderSubscription>) {
       return (data as List)
               .map((e) => deserialize<_i1vr4tis.ProviderSubscription>(e))
@@ -7443,6 +7504,12 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_is60tpj7.AgentDescriptor>) {
+      return (data as List)
+              .map((e) => deserialize<_is60tpj7.AgentDescriptor>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_iozmkkfm.FoundRepository>) {
       return (data as List)
               .map((e) => deserialize<_iozmkkfm.FoundRepository>(e))
@@ -7592,6 +7659,8 @@ class Protocol extends _is.DatabaseSerializationManager
 
   static String? getClassNameForType(Type type) {
     return switch (type) {
+      _ifg6cgrg.AgentCan => 'AgentCan',
+      _i4bf1f4d.AgentDescriptor => 'AgentDescriptor',
       _itog65rr.AgentErrorKind => 'AgentErrorKind',
       _i5njomxk.AgentException => 'AgentException',
       _izkpm8ig.AgentKind => 'AgentKind',
@@ -7697,6 +7766,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _imzs5doi.FilesTreeEventKind => 'FilesTreeEventKind',
       _iqjan5kk.FilesWorktree => 'FilesWorktree',
       _iebu9ehu.FilesWorktreeKind => 'FilesWorktreeKind',
+      _i1pfxwxd.AgentSessions => 'AgentSessions',
       _irm063l2.ClaudeSubscription => 'ClaudeSubscription',
       _i8yxadr1.DiskEvent => 'DiskEvent',
       _i06nsdye.DiskEventKind => 'DiskEventKind',
@@ -7855,6 +7925,10 @@ class Protocol extends _is.DatabaseSerializationManager
     }
 
     switch (data) {
+      case _ifg6cgrg.AgentCan():
+        return 'AgentCan';
+      case _i4bf1f4d.AgentDescriptor():
+        return 'AgentDescriptor';
       case _itog65rr.AgentErrorKind():
         return 'AgentErrorKind';
       case _i5njomxk.AgentException():
@@ -8065,6 +8139,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'FilesWorktree';
       case _iebu9ehu.FilesWorktreeKind():
         return 'FilesWorktreeKind';
+      case _i1pfxwxd.AgentSessions():
+        return 'AgentSessions';
       case _irm063l2.ClaudeSubscription():
         return 'ClaudeSubscription';
       case _i8yxadr1.DiskEvent():
@@ -8366,6 +8442,12 @@ class Protocol extends _is.DatabaseSerializationManager
     var dataClassName = data['className'];
     if (dataClassName is! String) {
       return super.deserializeByClassName(data);
+    }
+    if (dataClassName == 'AgentCan') {
+      return deserialize<_ifg6cgrg.AgentCan>(data['data']);
+    }
+    if (dataClassName == 'AgentDescriptor') {
+      return deserialize<_i4bf1f4d.AgentDescriptor>(data['data']);
     }
     if (dataClassName == 'AgentErrorKind') {
       return deserialize<_itog65rr.AgentErrorKind>(data['data']);
@@ -8681,6 +8763,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'FilesWorktreeKind') {
       return deserialize<_iebu9ehu.FilesWorktreeKind>(data['data']);
+    }
+    if (dataClassName == 'AgentSessions') {
+      return deserialize<_i1pfxwxd.AgentSessions>(data['data']);
     }
     if (dataClassName == 'ClaudeSubscription') {
       return deserialize<_irm063l2.ClaudeSubscription>(data['data']);

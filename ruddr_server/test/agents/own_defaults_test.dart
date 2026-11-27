@@ -1,8 +1,9 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/codex/codex_settings.dart';
+import 'package:ruddr_server/src/claude/claude_settings.dart';
 import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/agents/own_defaults.dart';
-import 'package:ruddr_server/src/agents/settings_file.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -37,8 +38,10 @@ void main() {
   }) => ModelLists(
     path: fileOf('models.yaml', models),
     own: OwnDefaults(
-      claude: claudeSettingsFile(claude, log: log),
-      codex: codexConfigFile(codex, log: log),
+      settings: {
+        AgentKind.claude: ClaudeSettings(claudeSettingsFile(claude, log: log)),
+        AgentKind.codex: CodexSettings(codexConfigFile(codex, log: log)),
+      },
     ),
   );
 

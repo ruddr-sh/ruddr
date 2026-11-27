@@ -80,7 +80,7 @@ void main() {
               [
                 for (final tool in [
                   Tool.hc,
-                  Tool.codex,
+                  Tool.named('codex'),
                   Tool.gh,
                   Tool.orca,
                   Tool.chromium,
@@ -98,7 +98,7 @@ void main() {
             expect(
               lines.where((line) => line.startsWith('missing\tcodex\t')),
               [
-                'missing\tcodex\t${Tool.codex.off}\t${Tool.codex.off}: '
+                'missing\tcodex\t${Tool.named('codex').off}\t${Tool.named('codex').off}: '
                     'there\'s no codex on your login shell\'s PATH or in the '
                     'usual places. Install it, or name it in settings.yaml.',
               ],
