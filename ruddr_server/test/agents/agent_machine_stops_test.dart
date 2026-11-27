@@ -65,14 +65,27 @@ void main() {
 
     test(
       'when hc says it is blocked on its own question, '
+      'and its screen shows no usage limit\'s question, '
       'then it is Blocked, its row saying its own dialog stops it.',
       () {
-        run.ask(const Reported('t1', AgentState.blocked, ownBlock: true));
+        run
+          ..ask(const Reported('t1', AgentState.blocked, ownBlock: true))
+          ..ask(const BlockLooked('t1'));
 
         expect(
           [run.phase, AgentMachine.stopOf(run.record)],
           [AgentPhase.blocked, AgentStop.ownDialog],
         );
+      },
+    );
+
+    test(
+      'when hc says it is blocked on its own question its screen isn\'t looked at yet, '
+      'then its row says no stop yet: a usage limit\'s question is no block (S219).',
+      () {
+        run.ask(const Reported('t1', AgentState.blocked, ownBlock: true));
+
+        expect(AgentMachine.stopOf(run.record), isNull);
       },
     );
 
@@ -106,7 +119,8 @@ void main() {
   );
 
   group(
-    'Given an agent on "t1" blocked on its own question, hc dating it 09:30,',
+    'Given an agent on "t1" blocked on its own question, hc dating it 09:30, '
+    'and its screen showing no usage limit\'s question,',
     () {
       late AgentRun run;
 
@@ -119,7 +133,8 @@ void main() {
               ownBlock: true,
               since: DateTime.utc(2026, 11, 21, 9, 30),
             ),
-          );
+          )
+          ..ask(const BlockLooked('t1'));
       });
 
       test(
@@ -300,17 +315,20 @@ void main() {
         },
       );
 
-      group('when the server restarts, hc dating its error 09:30,', () {
+      group('when the server restarts, hc dating its error 09:30, '
+          'and its transcript is read up to it,', () {
         setUp(() {
-          run.restart([
-            HcTerminal(
-              't1',
-              createdAt: run.now,
-              attempt: 1,
-              status: AgentState.error,
-              since: DateTime.utc(2026, 11, 21, 9, 30),
-            ),
-          ]);
+          run
+            ..restart([
+              HcTerminal(
+                't1',
+                createdAt: run.now,
+                attempt: 1,
+                status: AgentState.error,
+                since: DateTime.utc(2026, 11, 21, 9, 30),
+              ),
+            ])
+            ..ask(const ErrorRead('t1'));
         });
 
         test(

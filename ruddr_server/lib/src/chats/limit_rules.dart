@@ -1,0 +1,188 @@
+import '../generated/protocol.dart';
+import '../machine/subscription_room.dart';
+
+/// What a chat a usage limit holds does (S219; subscriptions.md, The
+/// switch, at the limit; the limits page's `#rules`), as [decideLimit]
+/// decides it.
+sealed class LimitHold {
+  const LimitHold();
+}
+
+/// It goes on where it runs: the window that ran out there has room again.
+final class GoesOnHere extends LimitHold {
+  const GoesOnHere();
+
+  @override
+  bool operator ==(Object other) => other is GoesOnHere;
+
+  @override
+  int get hashCode => 0;
+
+  @override
+  String toString() => 'GoesOnHere()';
+}
+
+/// It waits for the window that ran out where it runs to reset, [until],
+/// when known.
+final class WaitsForItsReset extends LimitHold {
+  const WaitsForItsReset(this.until);
+
+  final DateTime? until;
+
+  @override
+  bool operator ==(Object other) =>
+      other is WaitsForItsReset && other.until == until;
+
+  @override
+  int get hashCode => until.hashCode;
+
+  @override
+  String toString() => 'WaitsForItsReset($until)';
+}
+
+/// It moves to [to] now.
+final class MovesNow extends LimitHold {
+  const MovesNow(this.to);
+
+  final Room to;
+
+  @override
+  bool operator ==(Object other) => other is MovesNow && other.to.id == to.id;
+
+  @override
+  int get hashCode => to.id.hashCode;
+
+  @override
+  String toString() => 'MovesNow(${to.name})';
+}
+
+/// It moves to [to] as [to]'s five hours reset, [at].
+final class MovesAt extends LimitHold {
+  const MovesAt(this.to, this.at);
+
+  final Room to;
+  final DateTime at;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MovesAt && other.to.id == to.id && other.at == at;
+
+  @override
+  int get hashCode => Object.hash(to.id, at);
+
+  @override
+  String toString() => 'MovesAt(${to.name}, $at)';
+}
+
+/// No subscription has room: it waits until the first week known to
+/// reset, [until], when one is.
+final class WaitsForRoom extends LimitHold {
+  const WaitsForRoom(this.until);
+
+  final DateTime? until;
+
+  @override
+  bool operator ==(Object other) =>
+      other is WaitsForRoom && other.until == until;
+
+  @override
+  int get hashCode => until.hashCode;
+
+  @override
+  String toString() => 'WaitsForRoom($until)';
+}
+
+/// What a chat does whose [window] ran out on subscription [on], where its
+/// process runs, which resets at [reset] when known, as [rooms] stand now,
+/// in Providers' order (S219; the limits page's `#rules`, limits/p1 B). Y
+/// is the first other subscription that takes it:
+///
+/// - **It has room again where it runs:** it goes on there, as a reset of
+///   its own, or yours, gives it.
+/// - **What holds it out where it runs now decides,** its week before its
+///   five hours, whichever window the limit named: a week that reset
+///   leaves five hours still out a limit of their own.
+/// - **Its five hours, its week with room:** it moves to the first other
+///   one with its week, its five hours, and no five-hour window at all,
+///   skipping one that has one: a move pays off only where no five hours
+///   stop it again. With none, it waits for its own five hours.
+/// - **A wait where it runs** lasts until it has room there again, as its
+///   room reads it now: a reading that keeps its window out past the reset
+///   its limit named outlasts that reset.
+/// - **A window not known yet:** it waits where it runs, until its reset
+///   or the hold it was given: a move is decided once its window is known
+///   (server-reviewer's point 1), as its line, coming after its question,
+///   tells it.
+/// - **Its week:** it moves to the first other one with room now; else to
+///   the first with its week left, as that one's five hours reset; else it
+///   waits for room, until the first week known to reset, its own or
+///   another's.
+LimitHold decideLimit({
+  required int? on,
+  required UsageWindowKind? window,
+  required DateTime? reset,
+  required List<Room> rooms,
+}) {
+  final here = rooms.where((room) => room.id == on).firstOrNull;
+  if (here != null && here.hasRoom) return const GoesOnHere();
+  // A wait where it runs lasts until it has room there again, as its room
+  // reads it now, its limit's own reset among what it read: a reading
+  // that says its window is out longer outlasts the reset the limit named.
+  final back = here?.until ?? reset;
+  if (window == null) return WaitsForItsReset(back);
+  // Its week as its readings and the limits of a known window keep it: a
+  // hold of no known window, as its question gave before its line said
+  // it, is this same limit.
+  final out = switch (here) {
+    Room(weekOutUntil: _?) => UsageWindowKind.week,
+    Room(fiveHoursOutUntil: _?) => UsageWindowKind.fiveHours,
+    _ => window,
+  };
+  final others = [
+    for (final room in rooms)
+      if (room.id != on) room,
+  ];
+  if (out == UsageWindowKind.fiveHours) {
+    for (final room in others) {
+      if (room.hasRoom && room.fiveHourWindow == false) return MovesNow(room);
+    }
+    return WaitsForItsReset(back);
+  }
+  for (final room in others) {
+    if (room.hasRoom) return MovesNow(room);
+  }
+  for (final room in others) {
+    final at = room.fiveHoursOutUntil;
+    if (room.hasWeek && at != null) return MovesAt(room, at);
+  }
+  DateTime? first;
+  for (final room in rooms) {
+    final back = room.weekBack ?? (room.id == on ? reset : null);
+    if (back != null && (first == null || back.isBefore(first))) first = back;
+  }
+  return WaitsForRoom(first);
+}
+
+/// The window a usage limit on subscription [on] names (S219; the
+/// coordinator's ruling 3): the agent's own label, [labelled], when its
+/// line carries one; else the window of [on]'s readings that resets at
+/// [reset] ([SubscriptionRoom.windowOf]); else, by the reset's distance
+/// from [at], its five hours when it resets within their length, its week
+/// otherwise; null with no reset known.
+UsageWindowKind? limitWindow({
+  required UsageWindowKind? labelled,
+  required SubscriptionRoom room,
+  required int? on,
+  required DateTime? reset,
+  required DateTime at,
+}) {
+  if (labelled != null) return labelled;
+  if (reset == null) return null;
+  return room.windowOf(on, reset) ??
+      (reset.difference(at) <= fiveHours
+          ? UsageWindowKind.fiveHours
+          : UsageWindowKind.week);
+}
+
+/// The five-hour window's length.
+const fiveHours = Duration(hours: 5);

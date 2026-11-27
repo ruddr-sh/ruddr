@@ -11,6 +11,7 @@ import '../generated/protocol.dart';
 import '../transcripts/adapter.dart' show jsonObject;
 import 'machine_holders.dart';
 import 'provider_accounts.dart';
+import 'subscription_limits.dart';
 import 'subscription_room.dart';
 import 'subscriptions.dart';
 import 'system_reader.dart';
@@ -67,10 +68,12 @@ import 'wsl_distro.dart';
 ///   ends, and until when it's out. New chats start on Main while it has
 ///   room, then on the next one with room ([startsOn]), and the status
 ///   bar's Claude windows ([Machine.remaining]) are that one's.
-/// - Room (S204): none of a subscription's week and five hours all used
-///   before its reset, and no usage limit a chat of its met holding it out
-///   ([ranOut]). A chat a limit stops goes on with the first other one that
-///   has room ([roomBesides], SubscriptionRoom).
+/// - Room (S204, S219): none of a subscription's week and five hours all
+///   used before its reset, and no usage limit a chat of its met holding
+///   that window out ([ranOut]), kept in [limits] so a restart reads it
+///   back. Each subscription's room, window by window, is [rooms]'s, which
+///   a chat a limit stops is decided by (LimitRules); [changes] tells it
+///   changed.
 ///
 /// [watch] gives the whole [Machine] now, then at each change.
 final class MachineService implements SubscriptionRoom {
@@ -82,6 +85,7 @@ final class MachineService implements SubscriptionRoom {
     this.homes = const {},
     this.accounts,
     this.subscriptions,
+    this.limits,
     this.missing = const [],
     this.host,
     this.os,
@@ -165,6 +169,10 @@ final class MachineService implements SubscriptionRoom {
   /// Claude's subscriptions besides Main (S203); null for none kept, as on
   /// a machine whose Providers lists none.
   final Subscriptions? subscriptions;
+
+  /// Where what ran out of each subscription is kept (S219); null keeps it
+  /// in memory alone.
+  final SubscriptionLimits? limits;
 
   /// How often a vendor's account is read while one of the app's agents of
   /// that vendor runs.
@@ -405,9 +413,19 @@ $out.Flush()
   final _accounts = <AgentKind, UsageReading>{};
   final _accountReads = <AgentKind, Future<void>>{};
 
-  /// Until when each of Claude's subscriptions is out, by id, as a usage
-  /// limit its chat met told it ([ranOut]): Main's under null.
-  final _ranOut = <int?, DateTime>{};
+  /// The usage limits the chats of the agent that has subscriptions
+  /// reported ([ranOut]), each by its own identity, as the database keeps
+  /// them: which subscription, which window, until when (S219; the
+  /// coordinator's ruling on round 3). A subscription's window is out
+  /// until the latest of its reports still ahead.
+  final _reports = <LimitReport, SubscriptionLimit>{};
+
+  /// Tells that room may have changed ([changes]).
+  final _roomChanges = StreamController<void>.broadcast();
+
+  /// Each subscription's room as last told, so an unchanged one tells
+  /// nothing.
+  String? _roomSent;
 
   /// The machine as last sent, encoded, so an unchanged one isn't sent
   /// again.
@@ -417,8 +435,17 @@ $out.Flush()
   /// The machine as it is now.
   Machine get machine => _machine;
 
-  /// Starts the loop, the labels' watch and the reads.
+  /// Starts the loop, the labels' watch and the reads, once what ran out
+  /// is read back.
   Future<void> start() async {
+    try {
+      for (final kept in await limits?.load(_now()) ?? <SubscriptionLimit>[]) {
+        if (kept.vendor != subscribedAgent) continue;
+        _keepOut(kept);
+      }
+    } on Object catch (error) {
+      _log('could not read back what ran out: $error');
+    }
     for (final terminal in gateway.terminals.values) {
       _takeLimits(terminal);
     }
@@ -466,6 +493,7 @@ $out.Flush()
     await _subscriptionChanges?.cancel();
     await accounts?.close();
     await _changes.close();
+    await _roomChanges.close();
   }
 
   /// Reads each vendor's account now, as Providers opens, and sends the
@@ -728,6 +756,7 @@ $out.Flush()
       vm: vm,
       holders: holders,
     );
+    _tellRoom();
     final encoded = jsonEncode(machine.toJson());
     if (encoded == _sent) return;
     _sent = encoded;
@@ -770,30 +799,70 @@ $out.Flush()
   String nameOf(int? id) => subscriptions?.byId(id)?.name ?? Subscriptions.main;
 
   @override
-  void ranOut(int? id, DateTime until) {
-    final kept = _ranOut[id];
-    if (kept == null || until.isAfter(kept)) _ranOut[id] = until.toUtc();
+  Future<void> ranOut(
+    int? id,
+    UsageWindowKind? window,
+    DateTime until, {
+    required LimitReport report,
+  }) async {
+    final limit = SubscriptionLimit(
+      vendor: subscribedAgent,
+      subscriptionId: id,
+      chatId: report.chatId,
+      window: window,
+      until: until.toUtc(),
+      at: report.at.toUtc(),
+    );
+    try {
+      await limits?.keep(limit);
+    } on Object catch (error) {
+      _log('could not keep what ran out of ${nameOf(id)}: $error');
+    }
+    _keepOut(limit);
+    _tellRoom();
     unawaited(_tick());
   }
 
+  /// Keeps [limit] as its report, in place of what that report kept
+  /// before; those past go.
+  void _keepOut(SubscriptionLimit limit) {
+    final now = _now().toUtc();
+    _reports
+      ..removeWhere((_, kept) => !now.isBefore(kept.until))
+      ..[(chatId: limit.chatId, at: limit.at.toUtc())] = limit;
+  }
+
   @override
-  DateTime? resetOf(int? id) =>
-      _outUntil(_subscribedOf(id), null, _now().toUtc());
+  DateTime? resetOf(int? id) {
+    final now = _now().toUtc();
+    return [
+      _outOf(id, UsageWindowKind.week, now, kept: false),
+      _outOf(id, UsageWindowKind.fiveHours, now, kept: false),
+    ].nonNulls.fold<DateTime?>(
+      null,
+      (latest, at) => latest == null || at.isAfter(latest) ? at : latest,
+    );
+  }
+
+  @override
+  DateTime? windowResetOf(int? id, UsageWindowKind window) => [
+    for (final each in _subscribedOf(id)?.windows ?? const <UsageWindow>[])
+      if (each.kind == window) ?each.resetsAt,
+  ].firstOrNull;
 
   @override
   UsageWindowKind? windowOf(int? id, DateTime? resetsAt) {
-    final out = [
+    if (resetsAt == null) return null;
+    final matching = [
       for (final window in _subscribedOf(id)?.windows ?? const <UsageWindow>[])
         if (_counts(window) &&
-            (window.usedPercent ?? 0) >= 100 &&
-            (resetsAt == null ||
-                (window.resetsAt?.difference(resetsAt).abs() ?? _limitReset) <
-                    _limitReset))
+            (window.resetsAt?.difference(resetsAt).abs() ?? _limitReset) <
+                _limitReset)
           window.kind,
     ];
-    return out.contains(UsageWindowKind.week)
+    return matching.contains(UsageWindowKind.week)
         ? UsageWindowKind.week
-        : out.firstOrNull;
+        : matching.firstOrNull;
   }
 
   /// How far a window's reset may be from the one a limit named and be its
@@ -801,14 +870,88 @@ $out.Flush()
   static const _limitReset = Duration(minutes: 1);
 
   @override
-  Future<({int? id, String name})?> roomBesides(int? id) async {
+  Future<List<Room>> rooms() async {
     await _knowMain();
-    for (final each in _subscriptionsAt(_now().toUtc())) {
-      if (each.id != id && each.outUntil == null) {
-        return (id: each.id, name: each.name!);
+    return [
+      roomOf(null),
+      for (final row in subscriptions?.all ?? const <ClaudeSubscription>[])
+        roomOf(row.id),
+    ];
+  }
+
+  @override
+  Room roomOf(int? id) => _roomAt(id, _now().toUtc());
+
+  /// Subscription [id]'s room at [now].
+  Room _roomAt(int? id, DateTime now) {
+    final reading = _subscribedOf(id);
+    final windows = reading?.windows ?? const <UsageWindow>[];
+    return Room(
+      id: id,
+      name: nameOf(id),
+      weekOutUntil: _outOf(id, UsageWindowKind.week, now),
+      fiveHoursOutUntil: _outOf(id, UsageWindowKind.fiveHours, now),
+      outUntil: _outOf(id, null, now),
+      // Each source leaves the five hours out for an account with none:
+      // its status line's label, its account's `rate_limits` and a turn's
+      // `unifiedWindows` alike.
+      fiveHourWindow: reading == null
+          ? null
+          : windows.any((window) => window.kind == UsageWindowKind.fiveHours),
+    );
+  }
+
+  /// Until when subscription [id]'s [kind] window is out at [now] (S204,
+  /// S219; the one rule for room, which the switch, new chats and
+  /// Providers read alike): the later of what a limit its chat met keeps
+  /// of it, with [kept], and its reading's reset while it's all used; null
+  /// while it has room. A [kind] of null is a limit of no known window,
+  /// which only a limit keeps; a model's own week stands apart.
+  DateTime? _outOf(
+    int? id,
+    UsageWindowKind? kind,
+    DateTime now, {
+    bool kept = true,
+  }) {
+    DateTime? until;
+    for (final report in kept ? _reports.values : const <SubscriptionLimit>[]) {
+      final at = report.until;
+      if (report.subscriptionId == id &&
+          report.window == kind &&
+          now.isBefore(at) &&
+          (until == null || at.isAfter(until))) {
+        until = at;
       }
     }
-    return null;
+    if (kind == null) return until;
+    for (final window in _subscribedOf(id)?.windows ?? const <UsageWindow>[]) {
+      final resetsAt = window.resetsAt;
+      if (window.kind == kind &&
+          (window.usedPercent ?? 0) >= 100 &&
+          resetsAt != null &&
+          now.isBefore(resetsAt) &&
+          (until == null || resetsAt.isAfter(until))) {
+        until = resetsAt;
+      }
+    }
+    return until;
+  }
+
+  @override
+  Stream<void> get changes => _roomChanges.stream;
+
+  /// Tells [changes] when any subscription's room differs from the last
+  /// told.
+  void _tellRoom() {
+    if (_roomChanges.isClosed) return;
+    final sign = [
+      roomOf(null),
+      for (final row in subscriptions?.all ?? const <ClaudeSubscription>[])
+        roomOf(row.id),
+    ].join(';');
+    if (sign == _roomSent) return;
+    _roomSent = sign;
+    _roomChanges.add(null);
   }
 
   /// [vendor]'s windows on subscription [id], Main's for null: its chats'
@@ -876,7 +1019,7 @@ $out.Flush()
         readAt: reading?.at,
         chats: chats[id] ?? 0,
         tokenEndsAt: tokenEndsAt,
-        outUntil: _outUntil(reading, _ranOut[id], now),
+        outUntil: _roomAt(id, now).until,
         startsNew: false,
       );
     }
@@ -890,29 +1033,6 @@ $out.Flush()
     final starts = max(0, made.indexWhere((each) => each.outUntil == null));
     made[starts] = made[starts].copyWith(startsNew: true);
     return made;
-  }
-
-  /// Until when a subscription whose windows [reading] holds is out
-  /// (S204, one rule for room): the latest reset of its week and five
-  /// hours while all used, and [ranOut], a limit its chat met, while it
-  /// holds; null while it has room.
-  static DateTime? _outUntil(
-    UsageReading? reading,
-    DateTime? ranOut,
-    DateTime now,
-  ) {
-    DateTime? until = ranOut != null && now.isBefore(ranOut) ? ranOut : null;
-    for (final window in reading?.windows ?? const <UsageWindow>[]) {
-      final resetsAt = window.resetsAt;
-      if (_counts(window) &&
-          (window.usedPercent ?? 0) >= 100 &&
-          resetsAt != null &&
-          now.isBefore(resetsAt) &&
-          (until == null || resetsAt.isAfter(until))) {
-        until = resetsAt;
-      }
-    }
-    return until;
   }
 
   /// Whether [window] counts toward room: a week or five hours; a model's

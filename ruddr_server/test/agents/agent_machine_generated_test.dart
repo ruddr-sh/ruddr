@@ -269,6 +269,13 @@ final class _Generator {
         AgentState.error,
         since: chance(50) ? agent.now : null,
       ),
+      // Its transcript read up to its error, its screen looked at on its
+      // block, its usage limit met under a `/compact`, and its
+      // subscription's room changed (S219).
+      ErrorRead(terminal),
+      BlockLooked(terminal),
+      const LimitMet(),
+      const RoomChanged(),
       Typed(terminal),
       Typed(terminal, ask: id),
       NotTyped(terminal, ask: id),
@@ -1038,7 +1045,10 @@ abstract final class _Rules {
             move is VersionRead ||
             move is TurnEnded ||
             // Its latest turn's start by its transcript's time (S211).
-            move is TurnBegan)
+            move is TurnBegan ||
+            // Its error read up to, its block looked at (S219).
+            move is ErrorRead ||
+            move is BlockLooked)
           for (final it in before.terminals)
             if (it.live && it.address == terminal) key(it),
         if (move is TurnEnded || move is TurnFailed)

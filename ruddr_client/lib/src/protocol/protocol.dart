@@ -114,6 +114,7 @@ import 'chats/chat_list_row.dart' as _id8excqf;
 import 'chats/compaction.dart' as _iyntk669;
 import 'chats/interruption.dart' as _iqz4l3vb;
 import 'chats/interruption_cause.dart' as _i5jtqp51;
+import 'chats/limit_wait.dart' as _ilux1cnk;
 import 'chats/model/chat_decision.dart' as _i2qdaurv;
 import 'chats/model/chat_history.dart' as _imhwqpuy;
 import 'chats/model/chat_model.dart' as _iea9m5pi;
@@ -351,6 +352,7 @@ export 'chats/chat_list_row.dart';
 export 'chats/compaction.dart';
 export 'chats/interruption.dart';
 export 'chats/interruption_cause.dart';
+export 'chats/limit_wait.dart';
 export 'chats/model/chat_decision.dart';
 export 'chats/model/chat_history.dart';
 export 'chats/model/chat_model.dart';
@@ -603,6 +605,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iyntk669.Compaction>,
           _isc.getType<_iqz4l3vb.Interruption>,
           _isc.getType<_i5jtqp51.InterruptionCause>,
+          _isc.getType<_ilux1cnk.LimitWait>,
           _isc.getType<_i2qdaurv.ChatDecision>,
           _isc.getType<_imhwqpuy.ChatHistory>,
           _isc.getType<_iea9m5pi.ChatModel>,
@@ -840,6 +843,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iyntk669.Compaction?>,
           _isc.getType<_iqz4l3vb.Interruption?>,
           _isc.getType<_i5jtqp51.InterruptionCause?>,
+          _isc.getType<_ilux1cnk.LimitWait?>,
           _isc.getType<_i2qdaurv.ChatDecision?>,
           _isc.getType<_imhwqpuy.ChatHistory?>,
           _isc.getType<_iea9m5pi.ChatModel?>,
@@ -1210,6 +1214,7 @@ class Protocol extends _isc.SerializationManager
           'Compaction',
           'Interruption',
           'InterruptionCause',
+          'LimitWait',
           'ChatDecision',
           'ChatHistory',
           'ChatModel',
@@ -1605,6 +1610,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i5jtqp51.InterruptionCause) {
       return _i5jtqp51.InterruptionCause.fromJson(data) as T;
+    }
+    if (t == _ilux1cnk.LimitWait) {
+      return _ilux1cnk.LimitWait.fromJson(data) as T;
     }
     if (t == _i2qdaurv.ChatDecision) {
       return _i2qdaurv.ChatDecision.fromJson(data) as T;
@@ -2339,6 +2347,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_i5jtqp51.InterruptionCause?>()) {
       return (data != null ? _i5jtqp51.InterruptionCause.fromJson(data) : null)
           as T;
+    }
+    if (t == _isc.getType<_ilux1cnk.LimitWait?>()) {
+      return (data != null ? _ilux1cnk.LimitWait.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_i2qdaurv.ChatDecision?>()) {
       return (data != null ? _i2qdaurv.ChatDecision.fromJson(data) : null) as T;
@@ -3840,6 +3851,7 @@ class Protocol extends _isc.SerializationManager
       _iyntk669.Compaction => 'Compaction',
       _iqz4l3vb.Interruption => 'Interruption',
       _i5jtqp51.InterruptionCause => 'InterruptionCause',
+      _ilux1cnk.LimitWait => 'LimitWait',
       _i2qdaurv.ChatDecision => 'ChatDecision',
       _imhwqpuy.ChatHistory => 'ChatHistory',
       _iea9m5pi.ChatModel => 'ChatModel',
@@ -4157,6 +4169,8 @@ class Protocol extends _isc.SerializationManager
         return 'Interruption';
       case _i5jtqp51.InterruptionCause():
         return 'InterruptionCause';
+      case _ilux1cnk.LimitWait():
+        return 'LimitWait';
       case _i2qdaurv.ChatDecision():
         return 'ChatDecision';
       case _imhwqpuy.ChatHistory():
@@ -4706,6 +4720,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'InterruptionCause') {
       return deserialize<_i5jtqp51.InterruptionCause>(data['data']);
+    }
+    if (dataClassName == 'LimitWait') {
+      return deserialize<_ilux1cnk.LimitWait>(data['data']);
     }
     if (dataClassName == 'ChatDecision') {
       return deserialize<_i2qdaurv.ChatDecision>(data['data']);

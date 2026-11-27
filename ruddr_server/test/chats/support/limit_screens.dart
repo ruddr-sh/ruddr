@@ -12,12 +12,15 @@ const upgradePlan = 'Upgrade your plan';
 const switchToCredits = 'Switch to usage credits';
 
 /// Claude's screen as its usage limit stopped its turn and asks what to
-/// do: its banner and the limit's line, then its question, "What do you
-/// want to do?", over [options] in their order, numbered from 1, the first
-/// focused, and the question's foot.
-String claudeLimitScreen(List<String> options) => [
+/// do: its banner and the limit's line, [said], then its question, "What
+/// do you want to do?", over [options] in their order, numbered from 1,
+/// the first focused, and the question's foot.
+String claudeLimitScreen(
+  List<String> options, {
+  String said = '● You\'ve hit your limit · resets 7:30pm',
+}) => [
   ..._banner,
-  '● You\'ve hit your limit · resets 7:30pm',
+  said,
   '',
   '─' * 80,
   ' What do you want to do?',

@@ -447,9 +447,22 @@ void main() {
               );
 
               test(
-                'then it\'s tried as before, a minute after its reset, at Nov 30 00:01.',
+                'then it waits for room until the first week known to reset, Main\'s, Nov 27 at 09:00, tried a minute after it (S219, rule 4).',
                 () {
-                  expect(told?.nextTryAt, DateTime.utc(2026, 11, 30, 0, 1));
+                  expect(
+                    [
+                      told?.waitsFor,
+                      told?.waitsOn,
+                      told?.goesOnAt,
+                      told?.nextTryAt,
+                    ],
+                    [
+                      LimitWait.room,
+                      null,
+                      DateTime.utc(2026, 11, 27, 9),
+                      DateTime.utc(2026, 11, 27, 9, 1),
+                    ],
+                  );
                 },
               );
 
@@ -609,8 +622,17 @@ void main() {
               late Interruption? switching;
 
               setUpAll(() async {
-                world.chats.terminals.screens[agent.agentId] =
-                    claudeLimitScreen([stopAndWait, waitHere, upgradePlan]);
+                final terminals = world.chats.terminals;
+                terminals.screens[agent.agentId] = claudeLimitScreen([
+                  stopAndWait,
+                  waitHere,
+                  upgradePlan,
+                ]);
+                terminals.onKeys = (terminal, keys) {
+                  if (terminal == agent.agentId) {
+                    terminals.screens[terminal] = claudeHeldScreen();
+                  }
+                };
                 world.chats.terminals.onRun = (_) {
                   switching = world.interruptionOf(agent.chatId);
                 };
@@ -631,14 +653,14 @@ void main() {
               });
 
               test(
-                'then its limit question is never answered: nothing is pressed on its old process\'s screen.',
+                'then its limit question is answered on its old process\'s screen, its wait option pressed once, as Ruddr answers it in every case (S219).',
                 () {
                   expect(
                     [
                       for (final press in world.chats.terminals.pressed)
                         if (press.startsWith('${agent.agentId} ')) press,
                     ],
-                    isEmpty,
+                    ['${agent.agentId} 2'],
                   );
                 },
               );
@@ -837,7 +859,7 @@ void main() {
 
           test(
             'when its turn stops at 17:00 on its usage limit, Claude\'s error saying no reset, '
-            'then its limit\'s line and its next try go by Second\'s own reset, Nov 30 at 12:00.',
+            'then its limit\'s line goes by Second\'s own reset, Nov 30 at 12:00, and its next try by the first week known to reset, Main\'s, a minute past Nov 27 at 09:00 (S219, rule 4).',
             () async {
               await world.writes(agent.path, [
                 claudeApiError(
@@ -862,7 +884,7 @@ void main() {
                       ?.resetsAt,
                   world.interruptionOf(agent.chatId)?.nextTryAt,
                 ],
-                [secondReset, secondReset.add(const Duration(minutes: 1))],
+                [secondReset, DateTime.utc(2026, 11, 27, 9, 1)],
               );
             },
           );

@@ -31,6 +31,13 @@ void main() {
                 world.agents.agents[agent.id]?.status?.state ==
                 AgentState.blocked,
           );
+          // Its block is looked at first for Claude's limit question (S219),
+          // its reads answered as hc's fake answers them and showing none:
+          // the screen held below is the opening stream's alone.
+          await world.agents.until(
+            agent.chatId,
+            (record) => record.liveTerminal?.blockLooked ?? false,
+          );
           final answer = world.core.onCall;
           world.core.onCall = (method, params) {
             if (method == 'terminal.read') {

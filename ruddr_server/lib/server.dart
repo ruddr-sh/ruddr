@@ -54,6 +54,7 @@ import 'src/machine/machine_holders.dart';
 import 'src/machine/machine_service.dart';
 import 'src/machine/memory_log.dart';
 import 'src/machine/provider_accounts.dart';
+import 'src/machine/subscription_limits.dart';
 import 'src/machine/subscriptions.dart';
 import 'src/machine/this_machine.dart';
 import 'src/machine/wsl_distro.dart';
@@ -452,6 +453,8 @@ Future<Serverpod> run(List<String> args) async {
     homes: thisMachine.homes,
     accounts: accounts,
     subscriptions: subscriptions,
+    // What ran out of each subscription, read back at its start (S219).
+    limits: SubscriptionLimits(withSession: withSession),
     // What the machine's start couldn't find, as the app reads it (S137).
     missing: thisMachine.missing,
     host: thisMachine.host,
@@ -803,6 +806,8 @@ Future<Serverpod> run(List<String> args) async {
   await subscriptions.start();
   // A new chat starts on the subscription with room (S203; p1 A).
   agents.startsOn = machine.startsOn;
+  // Ruddr types nothing of its own into a chat on one out of room (S219).
+  agents.subscriptionOut = (id) => !machine.roomOf(id).hasRoom;
   // Before the gateway starts, so its first snapshot's labels count.
   await machine.start();
   // Where the disk goes, by project (S144): each project's folders, what

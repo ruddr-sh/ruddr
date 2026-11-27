@@ -1,4 +1,5 @@
 import '../agents/limit_questions.dart';
+import '../generated/protocol.dart';
 
 /// Claude Code's limit question, as 2.1.331 asks it when its usage limit
 /// stops a turn (its `/rate-limit-options` menu): "What do you want to
@@ -25,19 +26,61 @@ final class ClaudeLimitQuestion implements LimitQuestion {
   /// then its words.
   static final _option = RegExp(r'^\s*(?:❯\s*)?([1-9])\.\s+(\S.*?)\s*$');
 
+  /// How the option that stops and waits begins, which each of its limit
+  /// questions holds, one with no answer that waits included.
+  static const stops = 'Stop and wait for limit';
+
+  /// How Claude 2.1.332 says a limit ran out, on the line over its
+  /// question, a command's error too, naming its window or not: "You've
+  /// hit your 5-hour limit", "You've hit your session limit", "You've hit
+  /// your weekly limit" or "You've hit your limit", then its reset.
+  static final _limit = RegExp(r"hit your (?:(5-hour|session|weekly) )?limit");
+
   @override
-  LimitAnswer? waitOn(String screen) {
-    final lines = screen.trimRight().split('\n');
-    final foot = lines.skip(lines.length > _foot ? lines.length - _foot : 0);
-    final asked = foot.toList();
-    final at = asked.lastIndexWhere((line) => line.trim() == asks);
-    if (at < 0) return null;
-    for (final line in asked.skip(at + 1)) {
-      final option = _option.firstMatch(line);
-      if (option != null && option[2]!.startsWith(waits)) {
-        return (key: option[1]!, option: option[2]!);
-      }
+  UsageWindowKind? windowOn(String screen) {
+    final foot = _footOf(screen);
+    final at = foot.lastIndexWhere((line) => line.trim() == asks);
+    // Its own limit's line is the nearest over its question: one above it
+    // is an earlier limit's, whatever window it names.
+    for (final line in foot.take(at < 0 ? foot.length : at).toList().reversed) {
+      final said = _limit.firstMatch(line);
+      if (said == null) continue;
+      return switch (said[1]) {
+        '5-hour' || 'session' => UsageWindowKind.fiveHours,
+        'weekly' => UsageWindowKind.week,
+        _ => null,
+      };
     }
     return null;
+  }
+
+  @override
+  bool asksOn(String screen) => _optionsOn(screen).any(
+    (option) =>
+        option.option.startsWith(stops) || option.option.startsWith(waits),
+  );
+
+  @override
+  LimitAnswer? waitOn(String screen) => _optionsOn(
+    screen,
+  ).where((option) => option.option.startsWith(waits)).firstOrNull;
+
+  /// The options of the question open at [screen]'s foot, in order; none
+  /// when it shows none.
+  static List<LimitAnswer> _optionsOn(String screen) {
+    final foot = _footOf(screen);
+    final at = foot.lastIndexWhere((line) => line.trim() == asks);
+    if (at < 0) return const [];
+    return [
+      for (final line in foot.skip(at + 1))
+        if (_option.firstMatch(line) case final option?)
+          (key: option[1]!, option: option[2]!),
+    ];
+  }
+
+  /// [screen]'s last lines, which its open question stands in.
+  static List<String> _footOf(String screen) {
+    final lines = screen.trimRight().split('\n');
+    return lines.skip(lines.length > _foot ? lines.length - _foot : 0).toList();
   }
 }

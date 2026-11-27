@@ -12,11 +12,17 @@ import '../../hc/support/fake_core.dart';
 /// `rm`, `get`, `label`, `read` and `keys` act on them and push the events a
 /// core would.
 final class FakeTerminals {
-  FakeTerminals(this.core, {this.outside}) {
+  FakeTerminals(this.core, {this.outside, DateTime Function()? now})
+    : _now = now ?? DateTime.now {
     core.onCall = _onCall;
   }
 
   final FakeHcCore core;
+
+  /// The clock a terminal's creation is dated by, as hc tells it: the
+  /// test's own when given, so its agents' lines and its terminals share
+  /// one.
+  final DateTime Function() _now;
 
   /// The homes the agents it runs keep their sessions in, as the server
   /// reads them. With them, an agent resuming a session loads it as the
@@ -274,7 +280,7 @@ final class FakeTerminals {
           ),
           'argv': params['argv'],
           'cwd': params['cwd'],
-          'created_ms': DateTime.now().millisecondsSinceEpoch,
+          'created_ms': _now().millisecondsSinceEpoch,
           'pid': ?(nextPid ?? (loads && resumed.agent == 'codex' ? pid : null)),
         };
         nextPid = null;

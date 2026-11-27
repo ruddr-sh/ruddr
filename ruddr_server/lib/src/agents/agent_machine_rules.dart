@@ -504,6 +504,10 @@ abstract final class _Rules {
           // A pause meets it: the pause's own compaction takes it, or it
           // waits through it (compaction-path/p4 A).
           if (s.record.openPause != null) continue;
+          // Its subscription out of room takes no `/compact`, yours, its
+          // coordinator's or the idle rule's, until it has room (S219):
+          // it would only meet the limit.
+          if (s.world.subscriptionOut) continue;
           // One hc refused goes in at a later ready (S168, as before).
           final waited = live.readies > it.waitsAfter;
           // A role's, for a session with no turn, has nothing to compact
@@ -950,7 +954,8 @@ abstract final class _Rules {
           ? Cause(choices.roleBy, 'role ${choices.role!.role ?? 'none'}')
           : Cause(Asker.server, choices.relaunchWhy ?? 'relaunch');
       s.effect(EndTerminal(live.address));
-    } else if (record.pending.pick case final pick? when !record.pickWaits) {
+    } else if (record.pending.pick case final pick?
+        when !record.pickWaits && !s.world.subscriptionOut) {
       // It compacts first, once, so the switch re-reads no long history,
       // unless its session has had no turn to compact since it last
       // compacted (S85, step 1), or its compaction switch is off

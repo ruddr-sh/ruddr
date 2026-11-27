@@ -1,0 +1,214 @@
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/provider_accounts.dart'
+    show TokenCheck;
+import 'package:ruddr_server/src/machine/subscription_limits.dart';
+import 'package:ruddr_server/src/machine/subscriptions.dart';
+import 'package:ruddr_server/src/machine/usage_reading.dart';
+import 'package:serverpod/serverpod.dart' show Session;
+import 'package:test/test.dart';
+
+import '../../hc/support/waits.dart';
+import '../../integration/test_tools/serverpod_test_tools.dart';
+import '../../machine/support/given_accounts.dart';
+import '../../machine/support/machine_world.dart';
+import '../../machine/support/subscriptions.dart';
+import '../../transcripts/support/fixtures.dart' show scratchFolder;
+import 'fake_clock.dart';
+import 'resume_world.dart';
+
+/// Claude's chats on several subscriptions, a usage limit holding them
+/// (S219; subscriptions.md, The switch, at the limit): Main's account reads
+/// the windows a test gives; each other subscription reads, from its
+/// token's check as it's added, the windows the test gives it, in
+/// Providers' order; the machine's room on them all, what ran out kept in
+/// the database as `run` keeps it; and the chats' services with
+/// AutoResume, on one clock. Stopped, and what ran out cleared, after the
+/// test or group that started it.
+final class LimitWorld {
+  LimitWorld._(this.machine, this.subscriptions, this.accounts, this.limits);
+
+  /// Starts the world on [clock], Main's account reading [main], then
+  /// adds [others], name by name, each with its windows. With [kept],
+  /// what a server before it kept of what ran out is in the database
+  /// first, read back at its start, as after a restart.
+  static Future<LimitWorld> start(
+    TestSessionBuilder builder, {
+    required FakeClock clock,
+    required List<UsageWindow> main,
+    Map<String, List<UsageWindow>> others = const {},
+    List<SubscriptionLimit> kept = const [],
+  }) async {
+    final limits = SubscriptionLimits(
+      withSession: <T>(Future<T> Function(Session session) action) =>
+          action(builder.build()),
+    );
+    Future<void> cleared() => SubscriptionLimit.db.deleteWhere(
+      builder.build(),
+      where: (t) => t.id.notEquals(null),
+    );
+    await cleared();
+    addTearDown(cleared);
+    final windowsOf = <String, List<UsageWindow>>{};
+    final subscriptions = await keptSubscriptions(
+      builder,
+      now: clock.now,
+      check: (token) async => TokenCheck(
+        reading: UsageReading(clock.now().toUtc(), [
+          for (final window in windowsOf[token] ?? const <UsageWindow>[])
+            window.copyWith(vendor: AgentKind.claude),
+        ]),
+      ),
+    );
+    final accounts = GivenAccounts(claude: main, at: clock.now);
+    final ids = <String, int>{};
+    for (final MapEntry(key: name, value: windows) in others.entries) {
+      windowsOf[_tokenOf(name)] = windows;
+      ids[name] = (await subscriptions.add(name, _tokenOf(name))).id!;
+    }
+    for (final limit in kept) {
+      await limits.keep(limit);
+    }
+    final machine = await MachineWorld.start(
+      now: clock.now,
+      subscriptions: subscriptions,
+      accounts: accounts,
+      limits: limits,
+    );
+    await machine.machine.readProviders();
+    final limitWorld = LimitWorld._(machine, subscriptions, accounts, limits)
+      .._windowsOf = windowsOf
+      .._ids.addAll(ids);
+    final credentials = '${(await scratchFolder()).path}/credentials';
+    limitWorld._startChats = () => ResumeWorld.start(
+      builder,
+      clock: clock,
+      core: machine.core,
+      terminals: machine.terminals,
+      subscriptions: subscriptions,
+      credentials: credentials,
+      startsOn: () async => limitWorld._startsOn,
+      room: machine.machine,
+      questionWithin: const Duration(seconds: 3),
+    );
+    limitWorld.chats = await limitWorld._startChats();
+    return limitWorld;
+  }
+
+  /// The chats' services, AutoResume's among them.
+  late ResumeWorld chats;
+
+  late Future<ResumeWorld> Function() _startChats;
+
+  /// Starts the chats' services again, [chats] closed before, on the same
+  /// hc, subscriptions, room and clock, as the server's restart does.
+  Future<void> restartChats() async {
+    chats = await _startChats();
+  }
+
+  final MachineWorld machine;
+  final Subscriptions subscriptions;
+
+  /// Main's account, whose windows a test may change, read again by
+  /// [readMain].
+  final GivenAccounts accounts;
+
+  /// What ran out, as the database keeps each chat's report of it.
+  final SubscriptionLimits limits;
+
+  /// A machine started again on the same database, subscriptions and
+  /// Main's account, as the server's restart starts one: its room from
+  /// the reports kept and the windows' readings alone.
+  Future<MachineWorld> machineAgain() => MachineWorld.start(
+    now: clock.now,
+    subscriptions: subscriptions,
+    accounts: accounts,
+    limits: limits,
+  );
+
+  var _windowsOf = <String, List<UsageWindow>>{};
+  final _ids = <String, int>{};
+
+  /// The subscription the next chat starts on; null for Main.
+  int? _startsOn;
+
+  FakeClock get clock => chats.clock;
+
+  /// Subscription [name]'s id; null for Main.
+  int? idOf(String name) => name == Subscriptions.main ? null : _ids[name]!;
+
+  /// Adds subscription [name], its token's check reading [windows], as you
+  /// add one in Providers: its id.
+  Future<int> add(String name, List<UsageWindow> windows) async {
+    _windowsOf[_tokenOf(name)] = windows;
+    final id = (await subscriptions.add(name, _tokenOf(name))).id!;
+    _ids[name] = id;
+    return id;
+  }
+
+  /// Reads Main's account again, as Providers does, its windows now
+  /// [windows].
+  Future<void> readMain(List<UsageWindow> windows) async {
+    accounts.claude = windows;
+    await machine.machine.readProviders();
+  }
+
+  /// An idle Claude chat of [session] on subscription [on], by its name.
+  Future<({String agentId, int chatId, String path})> chatOn(
+    String on,
+    String session,
+  ) {
+    _startsOn = idOf(on);
+    return chats.idleAgent(session);
+  }
+
+  /// Ends [agent]'s turn on its usage limit at [at], resetting at [resetsAt],
+  /// the window [rateLimitType] labels, as Claude Code 2.1.332 writes it,
+  /// then hc says error: its interruption once it's decided.
+  Future<Interruption> limitOf(
+    ({String agentId, int chatId, String path}) agent, {
+    required String id,
+    required DateTime at,
+    required DateTime resetsAt,
+    required String rateLimitType,
+  }) async {
+    await chats.writes(agent.path, [
+      claudeApiError(
+        id,
+        'You\'ve hit your limit · resets ${resetsAt.toIso8601String()}',
+        at,
+        error: 'rate_limit',
+        apiError: 'usage_limit_reached',
+        resetsAt: resetsAt,
+        rateLimitType: rateLimitType,
+      ),
+    ]);
+    await chats.status(agent.agentId, 'error');
+    await until(
+      () => chats.interruptionOf(agent.chatId)?.lastAt == at.toUtc(),
+      what: 'its limit',
+    );
+    return chats.interruptionOf(agent.chatId)!;
+  }
+
+  /// Each stop chat [chatId]'s row says from now on, as its changes tell
+  /// it, null for none, until the test or group ends.
+  List<AgentStop?> stopsOf(int chatId) {
+    final stops = <AgentStop?>[];
+    final watch = chats.chats.list.changes.listen((event) {
+      if (event.row case final row? when row.chatId == chatId) {
+        stops.add(row.stopped);
+      }
+    });
+    addTearDown(watch.cancel);
+    return stops;
+  }
+
+  /// The subscription chat [chatId] runs on from its next launch, by name.
+  String subscriptionOf(int chatId) =>
+      subscriptions
+          .byId(chats.chats.agents.chat(chatId)?.subscriptionId)
+          ?.name ??
+      Subscriptions.main;
+
+  static String _tokenOf(String name) => 'sk-ant-oat01-$name-made-up';
+}

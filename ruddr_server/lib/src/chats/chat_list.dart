@@ -17,6 +17,7 @@ import '../transcripts/pager.dart';
 import '../transcripts/session_titles.dart';
 import '../transcripts/summary.dart';
 import '../transcripts/transcript_service.dart';
+import '../transcripts/turn_failures.dart' show TurnFailure;
 import 'chat_artifacts.dart';
 import '../agents/agent_programs.dart';
 import '../agents/settings_file.dart';
@@ -97,6 +98,13 @@ final class ChatList {
   /// shows none (S185; SPEC §12.5), the read after it the new one's.
   final _commandReads = KeyedReads<int, Null>((_) => null);
   final _tails = <int, ChatTail>{};
+
+  /// Each chat's newest turn event its tail told: its start, its end, an
+  /// interrupt or a failure (S219), what hc's error on it is read against.
+  final _lastTurn = <int, TailEvent>{};
+
+  /// The terminal and error each chat's transcript is being read up to.
+  final _readingTo = <int, (String, int)>{};
 
   /// The coordinators whose pause was asked while their team's starts
   /// close, before their records take it ([pauseAsked]).
@@ -608,6 +616,7 @@ final class ChatList {
     final chatId = event.chatId;
     final row = _rows[chatId];
     if (row == null) return;
+    _readToError(chatId, event.moved.record.liveTerminal);
     final atWork = agents.atWorkOf(chatId);
     final forYouAt = agents.forYouAtOf(chatId);
     final newsAt = agents.newsAtOf(chatId) ?? row.newsAt;
@@ -627,6 +636,82 @@ final class ChatList {
         stopped: stopped,
       ),
     );
+  }
+
+  /// Reads chat [chatId]'s transcript up to hc's error on [live], its live
+  /// terminal, once for each error (S219; the coordinator's ruling a): a
+  /// turn it told failed on a cause Ruddr resumes is that error, and its
+  /// interruption stands for it; else its record hears the error is one
+  /// ([AgentService.errorRead]), a stop. So a usage limit never reads as
+  /// an error first, whichever of hc's word and its line came first.
+  ///
+  /// A tail that told no turn since it began, as one that began at a
+  /// restart after its line was written, reads its newest turn back
+  /// ([_failedTurnBack]): a failure Ruddr resumes there, on the process
+  /// that runs now, is told as the tail would have told it, unless its
+  /// interruption took that same failure already.
+  void _readToError(int chatId, m.TerminalRec? live) {
+    final seq = live?.errorSeq;
+    if (live == null || seq == null || live.errorRead) return;
+    final reading = (live.address, seq);
+    if (_readingTo[chatId] == reading) return;
+    _readingTo[chatId] = reading;
+    unawaited(() async {
+      TurnFailure? back;
+      try {
+        await _tails[chatId]?.caughtUp();
+        if (_lastTurn[chatId] == null) back = await _failedTurnBack(chatId);
+      } on Object catch (error) {
+        _log('could not read chat $chatId\'s transcript to its error: $error');
+      }
+      if (_closed || _readingTo[chatId] != reading) return;
+      // Only its own process's: a failure dated before its terminal
+      // started is an earlier process's, as a resumed session's newest.
+      final started = agents.startedAt(chatId);
+      if (back != null &&
+          back.cause != null &&
+          started != null &&
+          !back.at.isBefore(started) &&
+          _lastTurn[chatId] == null) {
+        final told = TailTurnFailed(back);
+        _lastTurn[chatId] = told;
+        // Unless its interruption took that same failure already: one its
+        // question told first is corrected by it, whatever their times.
+        final held = agents.recordOf(chatId)?.interruption?.lastAt;
+        if ((held == null || !held.isAtSameMomentAs(back.at)) &&
+            !_tailEvents.isClosed) {
+          _tailEvents.add((chatId: chatId, event: told));
+        }
+      }
+      if (_lastTurn[chatId] case TailTurnFailed(
+        :final failure,
+      ) when failure.cause != null) {
+        return;
+      }
+      agents.errorRead(chatId);
+    }());
+  }
+
+  /// The failure chat [chatId]'s newest turn ended on, as its transcripts
+  /// read back from their end tell it (S219): null when that turn ended
+  /// unfailed, or none is read.
+  Future<TurnFailure?> _failedTurnBack(int chatId) async {
+    final chat = agents.chat(chatId);
+    if (chat == null) return null;
+    final files = transcripts.chatFiles(
+      chatId,
+      await transcripts.transcriptsOf(chatId),
+    );
+    final summary = await summarize(
+      files,
+      adapterFor(chat.agentKind),
+      titled: false,
+    );
+    final failure = summary.lastTurnFailure;
+    final ended = summary.lastTurnEndedAt;
+    return failure != null && (ended == null || !ended.isAfter(failure.at))
+        ? failure
+        : null;
   }
 
   /// [row]'s stop when it's one that needs you (S51's calls, S211's event),
@@ -755,6 +840,14 @@ final class ChatList {
   void _onTail(int chatId, TailEvent event) {
     final row = _rows[chatId];
     if (row == null) return;
+    if (event
+        case TailTurnFailed() ||
+            TailTurnFinished() ||
+            TailTurnStarted() ||
+            TailTurnBegan() ||
+            TailTurnInterrupted()) {
+      _lastTurn[chatId] = event;
+    }
     if (!_tailEvents.isClosed) {
       _tailEvents.add((chatId: chatId, event: event));
     }

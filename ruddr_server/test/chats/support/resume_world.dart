@@ -112,6 +112,11 @@ final class ResumeWorld {
       timer: clock.timer,
       log: logLines.add,
     );
+    // Ruddr types nothing of its own into a chat out of room (S219), as
+    // `run` wires it.
+    if (room != null) {
+      chats.agents.subscriptionOut = (id) => !room.roomOf(id).hasRoom;
+    }
     await resume.start();
     addTearDown(resume.close);
     return ResumeWorld._(chats, clock, resume, decisions, logLines);
@@ -236,7 +241,10 @@ final class ResumeWorld {
 /// failed, once its own retries gave up (claude/connection_lost.jsonl's
 /// line 66, S146's probe): [text] its words, [error] the error's kind,
 /// [apiError] its typed cause, and a usage limit's [resetsAt], in seconds
-/// as Claude's rate limits give it.
+/// as Claude's rate limits give it, with the window that ran out as its
+/// [rateLimitType] labels it, `five_hour` or `seven_day`, in its
+/// `quotaLimits` and its `rate_limit_info` both, as 2.1.332 writes them
+/// (S219).
 String claudeApiError(
   String id,
   String text,
@@ -244,6 +252,7 @@ String claudeApiError(
   required String error,
   String? apiError,
   DateTime? resetsAt,
+  String? rateLimitType,
 }) => jsonEncode({
   'isSidechain': false,
   'type': 'assistant',
@@ -264,11 +273,25 @@ String claudeApiError(
   'isApiErrorMessage': true,
   'error': error,
   'apiError': ?apiError,
-  if (resetsAt != null)
+  if (rateLimitType != null) ...{
+    'apiErrorStatus': 429,
+    'quotaLimits': {
+      'rateLimitType': rateLimitType,
+      'resetsAt': ?_seconds(resetsAt),
+    },
+  },
+  if (resetsAt != null || rateLimitType != null)
     'apiErrorParams': {
-      'rate_limit_info': {'resetsAt': resetsAt.millisecondsSinceEpoch ~/ 1000},
+      'rate_limit_info': {
+        'rateLimitType': ?rateLimitType,
+        'resetsAt': ?_seconds(resetsAt),
+      },
     },
 });
+
+/// [at] in seconds since the epoch, as Claude's rate limits give it.
+int? _seconds(DateTime? at) =>
+    at == null ? null : at.millisecondsSinceEpoch ~/ 1000;
 
 /// Codex's turn ending on [info], its `codex_error_info`, as Codex 0.169
 /// ends a turn that failed (codex/login_refused.jsonl, S146's probe).

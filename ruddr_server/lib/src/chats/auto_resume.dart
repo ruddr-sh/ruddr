@@ -10,6 +10,7 @@ import '../agents/limit_questions.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
 import '../machine/subscription_room.dart';
+import 'limit_rules.dart';
 import '../transcripts/adapter.dart' show resumeNote;
 import '../transcripts/chat_tail.dart';
 import '../transcripts/turn_failures.dart';
@@ -48,25 +49,34 @@ enum _Pressed { pressed, changed, not }
 /// - **A usage limit** is tried at its reset, [afterReset] past it: the
 ///   reset the agent named, else the one the Providers panel reads
 ///   ([resetOf]); with none known, as capacity is.
-/// - **The switch at a limit** (S204; subscriptions.md, The switch, at the
-///   limit): a usage limit of an agent that takes a subscription records
-///   its line, which subscription ran out and when it resets, and holds
-///   that one out until then ([room]). With another that has room, the
-///   chat goes on with it at once, no minute apart: its interruption says
-///   which (Interruption.switchingTo), and its try restarts its process on
-///   it, its session as it ran, then types [resumeNote]. With none, it's
-///   tried at its reset, as above.
-/// - **The limit's question** (S182; agents.md, Auto resume; asks/p1 A):
-///   with none that has room, an agent whose limit asks what to do
-///   (limitQuestionOf) is answered for you, the moment its screen shows
-///   the question within [questionWithin]: its option that waits here and
-///   goes on at the reset, by that option's own key, once. Once its
-///   screen moved past the question, the answer is kept on its
-///   interruption (Interruption.answeredAt) and its line goes in the
-///   agent's run; the agent holds its turn and goes on by itself at the
-///   reset, so Ruddr's own try waits [goesOnWithin] past it, and runs only
-///   when no turn of the agent's came by then. A screen with no such
-///   question stays yours, as before.
+/// - **The limit's rules** (S204, S219; subscriptions.md, The switch, at
+///   the limit; LimitRules): a usage limit of an agent that takes a
+///   subscription is the limit of the one its process was launched on. Its
+///   window is the one its line labels, else as that subscription's
+///   readings tell. What ran out is kept with the subscription ([room])
+///   before anything moves, and its line recorded; then [decideLimit]
+///   says what the chat does, kept on its interruption: it moves to
+///   another subscription at once (Interruption.switchingTo), or as that
+///   one's five hours reset, or it waits for its own window's reset, or for
+///   room (Interruption.waitsFor, waitsOn, goesOnAt). A move's try restarts
+///   its process on the one it moves to, its session as it ran, then types
+///   [resumeNote], no minute apart, decided again against room as it
+///   claims it. Each wait is decided again whenever room changes and at
+///   its time: the first room that comes takes every chat that waits.
+/// - **The limit's question** (S182, S219; agents.md, Auto resume; asks/p1
+///   A): an agent whose limit asks what to do (limitQuestionOf) is answered
+///   for you, the moment its screen shows the question, within
+///   [questionWithin] of the limit or of hc's word that it's blocked: its
+///   option that waits here and goes on at the reset, by that option's own
+///   key, once, in a wait and in a move alike. A question that shows with
+///   no limit read is that limit: a command of Ruddr's met it, as a
+///   `/compact`, which is owed again. In a wait, once its screen moved past
+///   the question, the answer is kept on its interruption
+///   (Interruption.answeredAt) and its line goes in the agent's run; the
+///   agent holds its turn and goes on by itself at the reset, so Ruddr's
+///   own try waits [goesOnWithin] past it, and runs only when no turn of
+///   the agent's came by then. A screen with no such question stays yours,
+///   as before.
 /// - **The login:** the first chat it stops opens the server's check, "Log
 ///   Claude in" or "Log Codex in", in its own chat or, for a member, in
 ///   its coordinator's. Every chat it stopped is tried once a later turn
@@ -81,7 +91,9 @@ enum _Pressed { pressed, changed, not }
 ///   whose agent ended. A chat relaunching or resuming waits for it.
 /// - **Getting through:** a later turn that ends unfailed clears it.
 ///
-/// [resumeNow] and [resumeAll] are yours, Resume and Resume all now.
+/// [resumeNow] and [resumeAll] are yours, Resume and Resume all now: Resume
+/// tries a chat a limit holds at once too, as you may know better; Resume
+/// all now leaves those out (S219).
 final class AutoResume {
   AutoResume({
     required this.agents,
@@ -182,6 +194,14 @@ final class AutoResume {
   /// The chats whose limit's question Ruddr looks for, or answers, now.
   final _answering = <int>{};
 
+  /// The answer each chat's process took while its move was only planned,
+  /// by its option's words (S219): its line goes in its run once the move
+  /// holds as it's claimed, and goes with the process the move ends.
+  final _answerInMove = <int, String>{};
+
+  /// The chats your Resume tries now, whatever their limit's rules say.
+  final _forced = <int>{};
+
   /// The tries under way, which [close] waits for.
   final _trying = <Future<void>>{};
 
@@ -239,7 +259,18 @@ final class AutoResume {
         agents.lanesAnswered.listen(
           (agentId) => _readyMaybe(agents.agents[agentId]?.chatId),
         ),
+      )
+      // A limit's question on a screen hc says is blocked (S219).
+      ..add(
+        agents.limitMenus.listen(
+          (chatId) => unawaited(_inTurn(() => _menuShows(chatId))),
+        ),
       );
+    if (room?.changes case final changes?) {
+      _subscriptions.add(
+        changes.listen((_) => unawaited(_inTurn(_roomChanged))),
+      );
+    }
     if (decisions?.serverChecksAnswered case final answered?) {
       _subscriptions.add(answered.listen(_checkAnswered));
     }
@@ -346,9 +377,13 @@ final class AutoResume {
   /// their 6 hours too. Returns their ids, in the order they're tried.
   Future<List<int>> resumeAll() async {
     if (!agents.isLoaded) await agents.loaded;
+    // A limit holds its chats: each goes on at its reset, or as it moves
+    // (S219; the limits page's `#wait`, rule 4).
     final interrupted = [
       for (final chat in agents.chats.values)
-        if (_interruptionOf(chat.id) != null) chat,
+        if (_interruptionOf(chat.id) case final interruption?
+            when interruption.cause != InterruptionCause.usageLimit)
+          chat,
     ]..sort((a, b) => a.id!.compareTo(b.id!));
     await _inTurn(() async {
       for (final chat in interrupted) {
@@ -362,6 +397,9 @@ final class AutoResume {
 
   Future<void> _tryNow(int chatId, Interruption interruption) async {
     final now = _now().toUtc();
+    if (interruption.cause == InterruptionCause.usageLimit) {
+      _forced.add(chatId);
+    }
     final waited = interruption.waitsForYouSince != null;
     await _keep(
       chatId,
@@ -428,43 +466,37 @@ final class AutoResume {
         _loginSeen[chat.agentKind] = _loginFileAt(chat.agentKind);
         next = next.copyWith(checkId: await _checkFor(chat, before));
       case InterruptionCause.usageLimit:
-        // One on a subscription (S204) resets as that one's own windows
-        // say, when its failure says nothing; else as the status bar's.
         final room = _roomOf(chat);
-        final from = room?.keptOf(chat.subscriptionId);
-        final reset =
-            failure.resetsAt ??
-            (room != null ? room.resetOf(from) : resetOf?.call(chat.agentKind));
-        final ahead = reset != null && reset.isAfter(at) ? reset : null;
-        // The same failure told again switches nothing more, and keeps
-        // the answer its question took (S182).
-        final again = before?.lastAt == at;
-        final to = room == null
-            ? null
-            : again
-            ? before?.switchingTo
-            : await _switchOf(
-                chat,
-                failure,
-                room: room,
-                from: from,
-                reset: reset,
-                until: ahead ?? at.add(tries.last),
-              );
-        final answered = again ? before?.answeredAt : null;
-        next = next.copyWith(
-          resetsAt: reset,
-          switchingTo: to,
-          answeredAt: answered,
-          // Its switch goes at once: its pause is its restart (S204).
-          nextTryAt: to != null
-              ? _now().toUtc()
-              : _slot(
-                  cause,
-                  chatId,
-                  _limitTry(ahead, at, answered: answered != null),
-                ),
-        );
+        final held = before?.cause == InterruptionCause.usageLimit
+            ? before
+            : null;
+        if (room == null) {
+          // An agent with no subscriptions resets as the status bar's
+          // windows say, when its failure says nothing.
+          final reset = failure.resetsAt ?? resetOf?.call(chat.agentKind);
+          final ahead = reset != null && reset.isAfter(at) ? reset : null;
+          // The same failure told again keeps the answer its question took
+          // (S182).
+          final answered = held?.lastAt == at ? held?.answeredAt : null;
+          next = next.copyWith(
+            resetsAt: reset,
+            answeredAt: answered,
+            nextTryAt: _slot(
+              cause,
+              chatId,
+              _limitTry(ahead, at, answered: answered != null),
+            ),
+          );
+        } else if (held != null &&
+            held.lastAt != null &&
+            _sameLimit(chatId, held, failure)) {
+          // The limit it holds already, told again or by its line after
+          // its question showed (S219): it corrects that limit, its line,
+          // its report and its rules, and adds none.
+          next = await _corrected(chat, held, failure, room: room);
+        } else {
+          next = await _limitOf(chat, next, failure, room: room);
+        }
       default:
         next = next.copyWith(
           nextTryAt: _slot(cause, chatId, at.add(_wait(next.attempt ?? 0))),
@@ -472,12 +504,12 @@ final class AutoResume {
     }
     await agents.turnFailed(chatId, next);
     _arm(chatId);
-    // With none that has room, its question is answered for you (S182).
+    // Its question is answered for you, in a wait and in a move alike
+    // (S182, S219).
     if (cause == InterruptionCause.usageLimit &&
-        next.switchingTo == null &&
         next.answeredAt == null &&
-        before?.lastAt != at) {
-      _answerQuestion(chat, at);
+        next.lastAt != before?.lastAt) {
+      _answerQuestion(chat, next.lastAt!);
     }
     // Stopped on another cause now: its login's check goes to a chat that
     // still waits on it.
@@ -492,35 +524,279 @@ final class AutoResume {
   SubscriptionRoom? _roomOf(Chat chat) =>
       LaunchRecipe.takesCredential(chat.agentKind) ? room : null;
 
-  /// Where [chat], whose turn [failure] stopped on its usage limit on
-  /// subscription [from], goes on (S204; subscriptions.md, The switch, at
-  /// the limit): the limit's line recorded, which subscription ran out,
-  /// which window and when it [reset]s; that one held out [until] then;
-  /// and the chat on the first other one with [room] from its next launch.
-  /// Returns that one's name; null when none has room, its subscription
-  /// kept.
-  Future<String?> _switchOf(
+  /// [chat]'s new usage limit, which [failure] tells, held as [next] says
+  /// (S204, S219; subscriptions.md, The switch, at the limit): the limit of
+  /// the subscription its process was launched on, its window as its line
+  /// labels it, else as that one's windows read; its reset as its line
+  /// says it, else as the window it labels reads it, else as that one's
+  /// windows all used read it; what ran out kept with the subscription
+  /// before anything moves, held until its reset, else as long as a
+  /// capacity's last wait ([_heldUntil]); its line recorded; then what
+  /// the rules decide ([_decided]).
+  Future<Interruption> _limitOf(
     Chat chat,
+    Interruption next,
     TurnFailure failure, {
     required SubscriptionRoom room,
-    required int? from,
-    required DateTime? reset,
-    required DateTime until,
   }) async {
     final chatId = chat.id!;
-    room.ranOut(from, until);
+    final at = failure.at.toUtc();
+    final on = agents.subscriptionRunning(chatId);
+    final labelled = failure.window;
+    final reset =
+        failure.resetsAt ??
+        (labelled == null
+            ? room.resetOf(on)
+            : room.windowResetOf(on, labelled));
+    final window = limitWindow(
+      labelled: failure.window,
+      room: room,
+      on: on,
+      reset: reset,
+      at: at,
+    );
+    await room.ranOut(
+      on,
+      window,
+      _heldUntil(reset, at),
+      report: (chatId: chatId, at: at),
+    );
     await agents.limitReached(
       chatId,
-      at: failure.at,
-      subscription: room.nameOf(from),
+      at: at,
+      subscription: room.nameOf(on),
       line: failure.line,
-      window: room.windowOf(from, reset),
+      window: window,
       resetsAt: reset,
     );
-    final to = await room.roomBesides(from);
-    if (to == null) return null;
-    await agents.switchSubscription(chatId, to.id);
-    return to.name;
+    return _decided(
+      chatId,
+      next.copyWith(resetsAt: reset, window: window),
+      room: room,
+    );
+  }
+
+  /// Whether [failure], read while chat [chatId]'s usage limit [held]
+  /// holds it, tells that same limit (S219; the coordinator's ruling on
+  /// round 3): a limit's identity is set by its first evidence and kept,
+  /// so its own line read again, a line dated no later than it, or the
+  /// line of a limit its question told first, before any turn began since
+  /// on its process, whatever that line's time, all correct it. Any other
+  /// is a later turn's or command's limit, a report of its own.
+  bool _sameLimit(int chatId, Interruption held, TurnFailure failure) {
+    final heldAt = held.lastAt!;
+    if (!failure.at.toUtc().isAfter(heldAt)) return true;
+    final line = agents.limitLineOf(chatId);
+    if (line != null) return failure.line == line;
+    final begun = agents.recordOf(chatId)?.liveTerminal?.begunAt;
+    return begun == null || !begun.isAfter(heldAt);
+  }
+
+  /// The limit [held] holds, told again by [failure], dated by then (S219;
+  /// server-reviewer's point 1): its line says what it knows of it, which
+  /// window and when it resets, the line's own words its place, and its
+  /// rules decide again with it; no second limit, no second line.
+  Future<Interruption> _corrected(
+    Chat chat,
+    Interruption held,
+    TurnFailure failure, {
+    required SubscriptionRoom room,
+  }) async {
+    final chatId = chat.id!;
+    final on = agents.subscriptionRunning(chatId);
+    final window = failure.window ?? held.window;
+    // A window it names anew resets as that window reads, unless its line
+    // says when.
+    final reset =
+        failure.resetsAt ??
+        (window != null && window != held.window
+            ? room.windowResetOf(on, window)
+            : null) ??
+        held.resetsAt;
+    if (window == held.window &&
+        reset == held.resetsAt &&
+        failure.line == null) {
+      return held;
+    }
+    final at = held.lastAt!;
+    if (window != held.window || reset != held.resetsAt) {
+      // Its own report, as its first evidence keyed it, rewritten alone.
+      await room.ranOut(
+        on,
+        window,
+        _heldUntil(reset, at),
+        report: (chatId: chatId, at: at),
+      );
+    }
+    await agents.limitCorrected(
+      chatId,
+      window: window,
+      resetsAt: reset,
+      line: failure.line,
+    );
+    final corrected = held.copyWith(resetsAt: reset, window: window);
+    return held.switchingTo != null
+        ? corrected
+        : _decided(chatId, corrected, room: room);
+  }
+
+  /// Until when a usage limit met at [at] holds its window out (S219): its
+  /// [reset] while ahead, else as long as a capacity's last wait.
+  DateTime _heldUntil(DateTime? reset, DateTime at) =>
+      reset != null && reset.isAfter(at) ? reset : at.add(tries.last);
+
+  /// [held], chat [chatId]'s usage limit, as the rules decide it now
+  /// ([decideLimit]), against each subscription's room.
+  Future<Interruption> _decided(
+    int chatId,
+    Interruption held, {
+    required SubscriptionRoom room,
+  }) async {
+    final on = agents.subscriptionRunning(chatId);
+    final hold = decideLimit(
+      on: on,
+      window: held.window,
+      reset: held.resetsAt,
+      rooms: await room.rooms(),
+    );
+    return _holding(chatId, held, hold, on: on, room: room);
+  }
+
+  /// [held] as [hold] has it (S219): a move at once, its try now, no
+  /// minute apart; a move at another's five hours, a wait for its own
+  /// reset or for room, each tried at its time, past it, as its question's
+  /// answer goes on by itself at the reset ([goesOnWithin]); going on
+  /// where it runs, tried now.
+  Interruption _holding(
+    int chatId,
+    Interruption held,
+    LimitHold hold, {
+    required int? on,
+    required SubscriptionRoom room,
+  }) {
+    const cause = InterruptionCause.usageLimit;
+    final now = _now().toUtc();
+    final since = held.lastAt ?? now;
+    final after = held.answeredAt != null ? goesOnWithin : afterReset;
+    return switch (hold) {
+      MovesNow(:final to) => held.copyWith(
+        switchingTo: to.name,
+        waitsFor: null,
+        waitsOn: null,
+        goesOnAt: null,
+        nextTryAt: now,
+      ),
+      GoesOnHere() => held.copyWith(
+        switchingTo: null,
+        waitsFor: null,
+        waitsOn: null,
+        goesOnAt: null,
+        nextTryAt: _slot(cause, chatId, now),
+      ),
+      WaitsForItsReset(:final until) => held.copyWith(
+        switchingTo: null,
+        waitsFor: LimitWait.itsReset,
+        waitsOn: room.nameOf(on),
+        goesOnAt: until,
+        nextTryAt: _slot(
+          cause,
+          chatId,
+          until?.add(after) ?? since.add(tries.last),
+        ),
+      ),
+      MovesAt(:final to, :final at) => held.copyWith(
+        switchingTo: null,
+        waitsFor: LimitWait.moveAt,
+        waitsOn: to.name,
+        goesOnAt: at,
+        nextTryAt: _slot(cause, chatId, at.add(afterReset)),
+      ),
+      WaitsForRoom(:final until) => held.copyWith(
+        switchingTo: null,
+        waitsFor: LimitWait.room,
+        waitsOn: null,
+        goesOnAt: until,
+        nextTryAt: _slot(
+          cause,
+          chatId,
+          until?.add(after) ?? since.add(tries.last),
+        ),
+      ),
+    };
+  }
+
+  /// Room changed (S219): what Ruddr holds for room in each record looks
+  /// again, and each chat a limit holds is decided again. One the first
+  /// room takes moves now; a wait whose time changed takes its new time;
+  /// one whose own window has room again keeps its time, its question's
+  /// answer and Ruddr's try going on there as they would.
+  Future<void> _roomChanged() async {
+    agents.roomChanged();
+    final room = this.room;
+    if (room == null) return;
+    List<Room>? rooms;
+    for (final chat in agents.chats.values.toList()) {
+      final chatId = chat.id!;
+      final held = _interruptionOf(chatId);
+      if (held == null ||
+          held.cause != InterruptionCause.usageLimit ||
+          held.waitsFor == null ||
+          held.nextTryAt == null ||
+          _roomOf(chat) == null ||
+          _forced.contains(chatId) ||
+          _typing.contains(chatId)) {
+        continue;
+      }
+      final on = agents.subscriptionRunning(chatId);
+      final hold = decideLimit(
+        on: on,
+        window: held.window,
+        reset: held.resetsAt,
+        rooms: rooms ??= await room.rooms(),
+      );
+      if (hold is GoesOnHere) continue;
+      final next = _holding(chatId, held, hold, on: on, room: room);
+      if (!_same(next, held)) await _keep(chatId, next);
+    }
+  }
+
+  /// hc says chat [chatId]'s agent is blocked, and its screen shows its
+  /// limit's question (S219): answered for the limit it holds; with none,
+  /// it is that limit, one of a command of Ruddr's, as a `/compact`, which
+  /// is owed again. Its window is as the screen says it, its reset as
+  /// that window reads.
+  Future<void> _menuShows(int chatId) async {
+    final chat = agents.chat(chatId);
+    if (chat == null || _closed) return;
+    final question = limitQuestionOf(chat.agentKind);
+    if (question == null) return;
+    final held = _interruptionOf(chatId);
+    if (held?.cause == InterruptionCause.usageLimit) {
+      if (held!.answeredAt == null && held.lastAt != null) {
+        _answerQuestion(chat, held.lastAt!);
+      }
+      return;
+    }
+    final agent = agents.agentOf(chatId);
+    if (agent == null || !agent.live) return;
+    final screen = await _screenOf(agent.id);
+    if (screen == null || !question.asksOn(screen)) return;
+    final window = question.windowOn(screen);
+    final room = _roomOf(chat);
+    final reset = window == null
+        ? null
+        : room?.windowResetOf(agents.subscriptionRunning(chatId), window);
+    _log('chat $chatId\'s screen shows its usage limit\'s question');
+    await agents.limitMet(chatId);
+    await _failed(
+      chatId,
+      TurnFailure(
+        at: _now().toUtc(),
+        cause: InterruptionCause.usageLimit,
+        resetsAt: reset,
+        window: window,
+      ),
+    );
   }
 
   /// When a usage limit that stopped a turn at [at] is tried, its [reset]
@@ -541,11 +817,11 @@ final class AutoResume {
     final chatId = chat.id!;
     if (question == null || _closed || !_answering.add(chatId)) return;
     _track(
-      _answer(
-        chatId,
-        failedAt,
-        question,
-      ).whenComplete(() => _answering.remove(chatId)),
+      _answer(chatId, failedAt, question).whenComplete(() {
+        _answering.remove(chatId);
+        // A move waited for its answer: it goes now.
+        _readyMaybe(chatId);
+      }),
     );
   }
 
@@ -603,7 +879,19 @@ final class AutoResume {
       final current = _interruptionOf(chatId);
       if (current == null || !_stillAsks(chatId, failedAt)) return;
       final now = _now().toUtc();
-      final reset = current.resetsAt;
+      // In a move, the move's lines say it all (S219) once it goes: its
+      // answer is kept, and its line waits for the move's claim, which
+      // writes it should the move hold.
+      if (current.switchingTo != null) {
+        _answerInMove[chatId] = answer.option;
+        await _keep(chatId, current.copyWith(answeredAt: now));
+        return;
+      }
+      // It goes on by itself at the reset it waits for, its own or the
+      // first week's; a move at another's five hours keeps its time.
+      final reset = current.waitsFor == LimitWait.moveAt
+          ? null
+          : current.goesOnAt ?? current.resetsAt;
       final ahead = reset != null && reset.isAfter(failedAt) ? reset : null;
       await _keep(
         chatId,
@@ -653,7 +941,7 @@ final class AutoResume {
     final looking = Stopwatch()..start();
     while (!_closed) {
       if (await _screenOf(agentId) case final screen?
-          when question.waitOn(screen) == null) {
+          when !question.asksOn(screen)) {
         return true;
       }
       if (looking.elapsed >= questionWithin) return false;
@@ -673,8 +961,8 @@ final class AutoResume {
   }
 
   /// Whether chat [chatId]'s limit, read at [failedAt], still stops it as
-  /// it did, its question unanswered: none later, no switch, and nothing
-  /// that drops it.
+  /// it did, its question unanswered: none later, its try not gone in, a
+  /// move's restart included, and nothing that drops it.
   bool _stillAsks(int chatId, DateTime failedAt) {
     final chat = agents.chat(chatId);
     final current = _interruptionOf(chatId);
@@ -682,7 +970,6 @@ final class AutoResume {
         current != null &&
         current.cause == InterruptionCause.usageLimit &&
         current.lastAt == failedAt &&
-        current.switchingTo == null &&
         current.answeredAt == null &&
         current.nextTryAt != null &&
         !_dropsIt(chat);
@@ -903,6 +1190,13 @@ final class AutoResume {
       return;
     }
     if (row != null && since(row.latestMessageAt)) return;
+    // A limit's wait came to its time (S219): decided again against room
+    // now, it goes on where it runs, moves, or waits on at its new time.
+    if (_waitsByRules(chatId, interruption) &&
+        !await _inTurn(() => _decideDue(chatId))) {
+      _due.remove(chatId);
+      return;
+    }
     final agent = agents.agentOf(chatId);
     final state = _stateOf(chatId);
     // One that switches subscriptions (S204) ended its process for the
@@ -910,7 +1204,7 @@ final class AutoResume {
     if ((agent == null || !agent.live) &&
         !state.relaunching &&
         !state.resuming &&
-        interruption.switchingTo == null) {
+        _interruptionOf(chatId)?.switchingTo == null) {
       // Its agent ended: there's nothing left to resume.
       _due.remove(chatId);
       await _clear(chatId);
@@ -934,6 +1228,77 @@ final class AutoResume {
     }
   }
 
+  /// Whether chat [chatId]'s [interruption] is a limit's wait its rules
+  /// decide again at its time (S219): one of a subscription's, which your
+  /// Resume doesn't try now.
+  bool _waitsByRules(int chatId, Interruption interruption) {
+    final chat = agents.chat(chatId);
+    return interruption.cause == InterruptionCause.usageLimit &&
+        interruption.waitsFor != null &&
+        interruption.switchingTo == null &&
+        chat != null &&
+        _roomOf(chat) != null &&
+        !_forced.contains(chatId);
+  }
+
+  /// Decides chat [chatId]'s limit's wait again, at its time (S219):
+  /// whether its try is due now, going on where it runs or moving; a wait
+  /// that goes on is timed anew.
+  Future<bool> _decideDue(int chatId) async {
+    final held = _interruptionOf(chatId);
+    final room = this.room;
+    if (held == null || room == null || held.nextTryAt == null) return false;
+    final next = await _decided(chatId, held, room: room);
+    final going = next.copyWith(
+      // Its time came: going on where it runs, it goes now.
+      nextTryAt: next.waitsFor == null && next.switchingTo == null
+          ? held.nextTryAt
+          : next.nextTryAt,
+    );
+    if (!_same(going, held)) await _keep(chatId, going);
+    final due = going.nextTryAt;
+    return due != null && !due.isAfter(_now().toUtc());
+  }
+
+  /// Claims the move chat [chatId]'s [current] interruption makes (S219;
+  /// server-reviewer's point 3): decided again against room as it goes, it
+  /// runs from its next launch on the one it moves to, which may be another
+  /// now; else it holds as decided, and nothing restarts. One whose
+  /// process already ended for it, as hc refused its new one, claimed its
+  /// subscription then, and goes on with it. Returns the interruption it
+  /// goes with, or null for none.
+  Future<Interruption?> _claim(int chatId, Interruption current) async {
+    final room = this.room;
+    if (room == null || !(agents.agentOf(chatId)?.live ?? false)) {
+      return current;
+    }
+    final on = agents.subscriptionRunning(chatId);
+    final hold = decideLimit(
+      on: on,
+      window: current.window,
+      reset: current.resetsAt,
+      rooms: await room.rooms(),
+    );
+    final next = _holding(chatId, current, hold, on: on, room: room);
+    final answer = _answerInMove.remove(chatId);
+    if (hold case MovesNow(:final to)) {
+      // The process that took its question's answer ends: its new one took
+      // none.
+      final moving = next.copyWith(answeredAt: null);
+      await agents.switchSubscription(chatId, to.id);
+      if (!_same(moving, current)) await _keep(chatId, moving);
+      return moving;
+    }
+    _log('chat $chatId\'s move waits: $hold');
+    // It stays where it runs: the answer its process took goes on there,
+    // timed as Claude goes on by itself, and its line goes in its run.
+    await _keep(chatId, next);
+    if (answer != null && next.answeredAt != null) {
+      await agents.limitAnswered(chatId, at: next.answeredAt!, answer: answer);
+    }
+    return null;
+  }
+
   /// Chat [chatId]'s try, due now, goes in: counted before it's typed, so
   /// what its turn tells meanwhile, a failure or its end, comes after it.
   /// Its chat and its agent are looked at again as its turn comes, and once
@@ -947,7 +1312,7 @@ final class AutoResume {
   Future<({Interruption before, Interruption going})?> _goesIn(
     int chatId,
   ) async {
-    final current = _interruptionOf(chatId);
+    var current = _interruptionOf(chatId);
     final next = current?.nextTryAt;
     final now = _now().toUtc();
     if (current == null || next == null || next.isAfter(now)) return null;
@@ -957,7 +1322,13 @@ final class AutoResume {
       return null;
     }
     final cause = current.cause;
-    // A switch goes at once, apart from none (S204).
+    // A switch goes at once, apart from none (S204), where room is as it
+    // claims it (S219).
+    if (current.switchingTo != null) {
+      final claimed = await _claim(chatId, current);
+      if (claimed == null || claimed.switchingTo == null) return null;
+      current = claimed;
+    }
     final switches = current.switchingTo != null;
     if (_sentAt[cause] case final last?
         when !switches && now.isBefore(last.add(apart))) {
@@ -981,6 +1352,7 @@ final class AutoResume {
       return null;
     }
     if (!switches) _sentAt[cause] = now;
+    _forced.remove(chatId);
     return tried;
   }
 
@@ -995,11 +1367,14 @@ final class AutoResume {
 
   /// Whether chat [chatId]'s agent takes its resume now: ready, and hc's
   /// lane takes typing. One that switches subscriptions (S204) types
-  /// nothing into the process it ends: its record's restart decides.
+  /// nothing into the process it ends: its record's restart decides, once
+  /// its limit's question was answered or looked for in vain (S219;
+  /// server-reviewer's point 1), so the process it ends took its answer.
   bool _takesItNow(int chatId) {
     if (_interruptionOf(chatId)?.switchingTo != null) {
       final state = _stateOf(chatId);
       return agents.chat(chatId) != null &&
+          !_answering.contains(chatId) &&
           !state.relaunching &&
           !state.resuming &&
           state.comingIn == null;
@@ -1071,7 +1446,12 @@ final class AutoResume {
       a.resetsAt == b.resetsAt &&
       a.waitsForYouSince == b.waitsForYouSince &&
       a.checkId == b.checkId &&
-      a.answeredAt == b.answeredAt;
+      a.answeredAt == b.answeredAt &&
+      a.switchingTo == b.switchingTo &&
+      a.window == b.window &&
+      a.waitsFor == b.waitsFor &&
+      a.waitsOn == b.waitsOn &&
+      a.goesOnAt == b.goesOnAt;
 
   /// Whether [interruption], a lost connection's or capacity's, has had its
   /// 6 hours by [now].
@@ -1118,6 +1498,8 @@ final class AutoResume {
   Future<void> _clear(int chatId) async {
     _timers.remove(chatId)?.cancel();
     _due.remove(chatId);
+    _forced.remove(chatId);
+    _answerInMove.remove(chatId);
     final chat = agents.chat(chatId);
     final checkId = _interruptionOf(chatId)?.checkId;
     await agents.setInterruption(chatId, null);

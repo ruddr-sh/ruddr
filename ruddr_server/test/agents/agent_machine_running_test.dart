@@ -587,12 +587,25 @@ void main() {
     });
 
     test('when it reports an error, '
+        'and its transcript, read up to it, tells no failure Ruddr resumes, '
         'then it is Stopped.', () {
-      run.ask(const Reported('t1', AgentState.error));
+      run
+        ..ask(const Reported('t1', AgentState.error))
+        ..ask(const ErrorRead('t1'));
 
       expect(
         [run.phase, run.record.stand],
         [AgentPhase.stopped, const Stopped(StopWhy.error)],
+      );
+    });
+
+    test('when it reports an error its transcript isn\'t read up to yet, '
+        'then it is no stop yet: a usage limit\'s line may come (S219).', () {
+      run.ask(const Reported('t1', AgentState.error));
+
+      expect(
+        [run.record.stand, AgentMachine.stopOf(run.record)],
+        [const Running(), null],
       );
     });
 
@@ -1008,8 +1021,11 @@ void main() {
     );
 
     test('when hc says it is in error, '
+        'and its transcript, read up to it, tells no failure Ruddr resumes, '
         'then it is Stopped.', () {
-      run.ask(const Reported('t1', AgentState.error));
+      run
+        ..ask(const Reported('t1', AgentState.error))
+        ..ask(const ErrorRead('t1'));
 
       expect(run.record.stand, const Stopped(StopWhy.error));
     });
@@ -2498,12 +2514,14 @@ void main() {
     },
   );
 
-  group('Given an agent on "t1" that hc says is in error,', () {
+  group('Given an agent on "t1" that hc says is in error, '
+      'and its transcript read up to it,', () {
     late AgentRun run;
 
     setUp(() {
       run = AgentRun.restingOn('t1')
-        ..ask(const Reported('t1', AgentState.error));
+        ..ask(const Reported('t1', AgentState.error))
+        ..ask(const ErrorRead('t1'));
     });
 
     test('when hc says idle, '
@@ -2630,14 +2648,16 @@ void main() {
   });
 
   group(
-    'Given an agent launched on "t1" that is in error with no session,',
+    'Given an agent launched on "t1" that is in error with no session, '
+    'and its transcript read up to it,',
     () {
       late AgentRun run;
 
       setUp(() {
         run = AgentRun.launched()
           ..ask(const Launched(1, 't1'))
-          ..ask(const Reported('t1', AgentState.error));
+          ..ask(const Reported('t1', AgentState.error))
+          ..ask(const ErrorRead('t1'));
       });
 
       test('when you resume it, '

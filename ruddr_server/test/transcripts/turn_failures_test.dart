@@ -17,6 +17,16 @@ void main() {
   const codex = CodexAdapter();
 
   /// The failures [entries] tell, each as its cause and its reset.
+  /// The turn failures [entries] tell, in order.
+  List<TurnFailure> failuresOf(Iterable<TranscriptEntry> entries) => [
+    for (final entry in entries)
+      ?switch (entry) {
+        ItemEntry(:final failure) => failure,
+        TurnFinished(:final failure) => failure,
+        _ => null,
+      },
+  ];
+
   List<(InterruptionCause?, DateTime?)> failuresIn(
     Iterable<TranscriptEntry> entries,
   ) => [
@@ -115,6 +125,62 @@ void main() {
       expect(failuresIn([claude.parse(line)]), [
         (InterruptionCause.usageLimit, DateTime.utc(2026, 11, 20, 19, 30)),
       ]);
+    },
+  );
+
+  test(
+    'Given Claude\'s API error line for its usage limit, labelling its five hours in its `quotaLimits` and its `rate_limit_info`, resetting at 14:00, '
+    'when it is read, '
+    'then it ends its turn short on a usage limit of its five hours, resetting at 14:00 (S219).',
+    () {
+      final line = claudeApiError(
+        'e1',
+        'You\'ve hit your session limit · resets 2pm',
+        DateTime.utc(2026, 11, 27, 9),
+        error: 'rate_limit',
+        apiError: 'usage_limit_reached',
+        resetsAt: DateTime.utc(2026, 11, 27, 14),
+        rateLimitType: 'five_hour',
+      );
+
+      expect(
+        [
+          for (final failure in failuresOf([claude.parse(line)]))
+            (failure.cause, failure.window, failure.resetsAt),
+        ],
+        [
+          (
+            InterruptionCause.usageLimit,
+            UsageWindowKind.fiveHours,
+            DateTime.utc(2026, 11, 27, 14),
+          ),
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given Claude\'s API error line for its usage limit, labelling its week, '
+    'when it is read, '
+    'then it ends its turn short on a usage limit of its week (S219).',
+    () {
+      final line = claudeApiError(
+        'e1',
+        'You\'ve hit your weekly limit · resets Nov 30, 11am',
+        DateTime.utc(2026, 11, 27, 9),
+        error: 'rate_limit',
+        apiError: 'usage_limit_reached',
+        resetsAt: DateTime.utc(2026, 11, 30, 14),
+        rateLimitType: 'seven_day',
+      );
+
+      expect(
+        [
+          for (final failure in failuresOf([claude.parse(line)]))
+            failure.window,
+        ],
+        [UsageWindowKind.week],
+      );
     },
   );
 

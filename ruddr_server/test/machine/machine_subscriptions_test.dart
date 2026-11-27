@@ -499,7 +499,12 @@ void main() {
               ),
             );
             await world.machine.readProviders();
-            world.machine.ranOut(null, DateTime.utc(2026, 11, 25, 12));
+            await world.machine.ranOut(
+              null,
+              UsageWindowKind.week,
+              DateTime.utc(2026, 11, 25, 12),
+              report: (chatId: null, at: DateTime.utc(2026, 11, 25, 9)),
+            );
           });
 
           test(

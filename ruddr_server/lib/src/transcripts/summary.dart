@@ -52,6 +52,10 @@ final class TranscriptSummary {
   /// as far as the newest end (S207).
   DateTime? lastTurnFailedAt;
 
+  /// What that line says of its failure: its cause, and a usage limit's
+  /// window and reset (S219), as the tail would have told it.
+  TurnFailure? lastTurnFailure;
+
   /// When the agent last answered you (S82; AnsweredReader): the end of
   /// the latest turn that holds a message of yours with its words after
   /// it, of those that ended after the turns read before.
@@ -161,7 +165,11 @@ Future<TranscriptSummary> summarize(
             :final failure,
           ):
             summary.latestItemAt ??= item.at;
-            if (failure != null) summary.lastTurnFailedAt ??= failure.at;
+            if (failure != null && summary.lastTurnFailure == null) {
+              summary
+                ..lastTurnFailure = failure
+                ..lastTurnFailedAt = failure.at;
+            }
             if (item.kind == ChatItemKind.compaction && !summary.contextRead) {
               summary.contextTokens = item.contextAfter;
               summary.contextAt = item.at;

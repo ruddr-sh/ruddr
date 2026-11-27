@@ -1073,9 +1073,15 @@ final class AgentRecord {
       // hc's error on the terminal an open interruption came on tells that
       // same failure, whichever report came first: the interruption, which
       // knows its cause and its next try, stands for it (L219). An error
-      // with none open, or on a terminal after it, stops it.
+      // with none open, or on a terminal after it, stops it, once its
+      // transcript was read up to it and told no failure Ruddr resumes
+      // (S219, ruling a): a usage limit never reads as an error first.
       final same = interruption != null && interruption.id > live.id;
-      consider(seq, same ? interrupted : const Stopped(StopWhy.error));
+      if (same) {
+        consider(seq, interrupted);
+      } else if (live.errorRead) {
+        consider(seq, const Stopped(StopWhy.error));
+      }
     }
     for (final it in launches) {
       if (it.terminal == live.address &&

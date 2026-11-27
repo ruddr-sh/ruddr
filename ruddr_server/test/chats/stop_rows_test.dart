@@ -110,10 +110,11 @@ void main() {
       );
 
       test(
-        'when it blocks on its own question, '
+        'when it blocks on its own question, its screen showing no usage limit\'s question, '
         'then its row reads its own dialog, a stop that needs you.',
         () async {
           await report(world, agent, 'blocked', kind: 'question');
+          await world.blockLooked(agent);
 
           expect(stopOf(world, agent.chatId), [
             AgentStop.ownDialog,
@@ -358,7 +359,7 @@ void main() {
     );
 
     group(
-      'Given a Claude chat blocked on its own question, and the server stopped,',
+      'Given a Claude chat blocked on its own question, its screen showing no usage limit\'s question, and the server stopped,',
       () {
         late int chatId;
         late String address;
@@ -369,6 +370,7 @@ void main() {
           final before = await ChatWorld.start(sessionBuilder);
           final agent = await before.launch();
           await report(before, agent, 'blocked', kind: 'question');
+          await before.blockLooked(agent);
           chatId = agent.chatId;
           address = agent.id;
           beforeStop = stopOf(before, chatId);

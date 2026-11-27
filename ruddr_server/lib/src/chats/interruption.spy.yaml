@@ -44,3 +44,21 @@ fields:
   ### until 5 minutes past the reset, and the app's lines say it goes on
   ### at the reset; null while none was answered.
   answeredAt: DateTime?
+  ### A usage limit's (S219): which window of its subscription ran out, as
+  ### the agent's limit named it, else as that subscription's windows
+  ### read; null for the other causes, or none known.
+  window: UsageWindowKind?
+  ### A usage limit's, while it holds the chat and no move is under way
+  ### (S219; subscriptions.md, The switch, at the limit): what it waits
+  ### for, the window's reset where it runs, another subscription's five
+  ### hours to move there, or room. Null while it moves, and for the other
+  ### causes.
+  waitsFor: LimitWait?
+  ### The subscription it waits for, by its name: where it runs for
+  ### `itsReset`, the one it moves to for `moveAt`; null for `room`, which
+  ### names none, however many there are.
+  waitsOn: String?
+  ### When it goes on: the window's reset where it runs, the other one's
+  ### five hours' reset, or the first week known to reset; null for none
+  ### known.
+  goesOnAt: DateTime?

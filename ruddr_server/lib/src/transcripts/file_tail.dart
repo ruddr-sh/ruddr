@@ -120,25 +120,36 @@ final class FileTail {
     await _drain();
   }
 
+  /// Reads what the file holds now, and completes once each whole line
+  /// it held is told (S219): what a reader needs read before it decides,
+  /// as hc's error on its agent. Nothing before it follows the file.
+  Future<void> caughtUp() => _watch == null ? Future.value() : _drain();
+
+  /// The read under way, with the one an event during it runs after.
+  Future<void> _reading = Future.value();
+
   /// Reads what the file gained since the last read. Runs one at a time;
-  /// an event during a read runs it once more after.
-  Future<void> _drain() async {
-    if (_closed) return;
+  /// an event during a read runs it once more after, which the read under
+  /// way's future waits for too.
+  Future<void> _drain() {
+    if (_closed) return Future.value();
     if (_draining) {
       _again = true;
-      return;
+      return _reading;
     }
     _draining = true;
-    try {
-      do {
-        _again = false;
-        await _readNew();
-      } while (_again && !_closed);
-    } on FileSystemException catch (error) {
-      _log('could not read $path: $error');
-    } finally {
-      _draining = false;
-    }
+    return _reading = () async {
+      try {
+        do {
+          _again = false;
+          await _readNew();
+        } while (_again && !_closed);
+      } on FileSystemException catch (error) {
+        _log('could not read $path: $error');
+      } finally {
+        _draining = false;
+      }
+    }();
   }
 
   /// What [linesOf] read of each file, by its path: how long it was and

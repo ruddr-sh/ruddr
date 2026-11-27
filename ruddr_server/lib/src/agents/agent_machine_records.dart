@@ -188,9 +188,22 @@ final class TerminalRec extends AgentRec {
     this.endAsked = false,
     this.blockedAt,
     this.begunAt,
+    this.errorRead = false,
+    this.blockLooked = false,
   });
 
   final String address;
+
+  /// Whether its transcript was read up to hc's error on it, and told no
+  /// failure Ruddr resumes (S219; the coordinator's ruling a): only then is
+  /// the error a stop, so a usage limit never reads as an error first.
+  final bool errorRead;
+
+  /// Whether its screen was looked at for its agent's limit question
+  /// since hc said it's blocked on its own, and showed none (S219): only
+  /// then is the block a stop, for an agent whose limit asks one; a limit's
+  /// menu is the limit's, never a block.
+  final bool blockLooked;
 
   /// When its transcript read the newest line that starts a turn on it
   /// (S211; AgentRecord.atWork, rule 1): its turn is open while it's after
@@ -316,8 +329,12 @@ final class TerminalRec extends AgentRec {
     bool? endAsked,
     Object? blockedAt = _keep,
     DateTime? begunAt,
+    bool? errorRead,
+    bool? blockLooked,
   }) => TerminalRec(
     id,
+    errorRead: errorRead ?? this.errorRead,
+    blockLooked: blockLooked ?? this.blockLooked,
     address: address,
     label: label,
     begunAt: begunAt ?? this.begunAt,
@@ -367,6 +384,8 @@ final class TerminalRec extends AgentRec {
     'errorSeq': ?errorSeq,
     'errorAt': ?errorAt?.toUtc().toIso8601String(),
     'blockedAt': ?blockedAt?.toUtc().toIso8601String(),
+    if (errorRead) 'errorRead': true,
+    if (blockLooked) 'blockLooked': true,
     if (firstStatus) 'firstStatus': true,
     'closedSeq': ?closedSeq,
     'begunAt': ?begunAt?.toUtc().toIso8601String(),
@@ -407,6 +426,8 @@ final class TerminalRec extends AgentRec {
     errorSeq: json['errorSeq'] as int?,
     errorAt: _time(json['errorAt']),
     blockedAt: _time(json['blockedAt']),
+    errorRead: json['errorRead'] == true,
+    blockLooked: json['blockLooked'] == true,
     firstStatus: json['firstStatus'] == true,
     closedSeq: json['closedSeq'] as int?,
     begunAt: _time(json['begunAt']),

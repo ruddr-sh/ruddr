@@ -1,0 +1,14 @@
+### What a chat a usage limit holds waits for (S219; subscriptions.md, The
+### switch, at the limit): the reset of the window that ran out where it
+### runs, "Waits for `Second`'s 5 hours · goes on at 11:00"; another
+### subscription's five hours, to move there as they reset; or room, when
+### no subscription has any, "No subscription has room · waits until Sun
+### 01:00".
+enum: LimitWait
+serialized: byName
+default: unknown
+values:
+  - itsReset
+  - moveAt
+  - room
+  - unknown

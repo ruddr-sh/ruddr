@@ -19,6 +19,16 @@ abstract interface class LimitQuestion {
   /// reads it, shows the question open at its foot; null when it shows
   /// none, or one whose options hold no such answer.
   LimitAnswer? waitOn(String screen);
+
+  /// Whether [screen] shows the limit's question open at its foot, whatever
+  /// its options: one that holds no answer that waits too, as a limit with
+  /// no reset asks it (S219), the limit's, never a dialog of the agent's.
+  bool asksOn(String screen);
+
+  /// Which window ran out, as [screen] says it over the question, for a
+  /// limit that wrote no line of its own, as a command's (S219): its five
+  /// hours or its week; null when it says neither.
+  UsageWindowKind? windowOn(String screen);
 }
 
 /// [kind]'s limit question, as its program asks it

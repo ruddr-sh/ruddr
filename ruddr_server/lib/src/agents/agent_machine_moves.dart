@@ -310,6 +310,31 @@ final class Queued extends TerminalMove {
   String get name => 'queued';
 }
 
+/// Its transcript was read up to hc's error on it, and its newest turn
+/// failed on no cause Ruddr resumes, or told no failure (S219; the
+/// coordinator's ruling a): the error is a stop.
+final class ErrorRead extends TerminalMove {
+  const ErrorRead(super.terminal);
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'its transcript read');
+
+  @override
+  String get name => 'errorRead';
+}
+
+/// Its screen, looked at as hc said it's blocked on its own, shows no
+/// usage limit's question (S219): the block is a stop.
+final class BlockLooked extends TerminalMove {
+  const BlockLooked(super.terminal);
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'its screen read');
+
+  @override
+  String get name => 'blockLooked';
+}
+
 /// The transcript marked a turn's end, one that didn't fail.
 final class TurnEnded extends TerminalMove {
   const TurnEnded(super.terminal, {this.at, this.read = false});
@@ -919,6 +944,35 @@ final class TeamMoved extends AgentMove {
 
   @override
   String get name => 'teamMoved';
+}
+
+/// Its subscription's room changed (S219): what waits for room, a
+/// compaction or a pick Ruddr types, looks again.
+final class RoomChanged extends AgentMove {
+  const RoomChanged();
+
+  @override
+  bool get turn => true;
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'its subscription\'s room');
+
+  @override
+  String get name => 'roomChanged';
+}
+
+/// Its usage limit's question showed on its screen as a `/compact` of
+/// Ruddr's went in (S219): its compaction goes back to owed, typed again
+/// once its subscription has room, as Claude's wait goes on with the
+/// conversation, never the command.
+final class LimitMet extends AgentMove {
+  const LimitMet();
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'its usage limit');
+
+  @override
+  String get name => 'limitMet';
 }
 
 /// The server's restart, or hc's coming back: the record as stored, read

@@ -125,6 +125,17 @@ abstract final class _Recovery {
           AgentState.unknown => terminal.errorAt,
           _ => null,
         },
+        // Read and looked at again for an error or a block it didn't keep
+        // (S219).
+        errorRead:
+            terminal.errorRead &&
+            terminal.errorSeq != null &&
+            (status == AgentState.error || status == AgentState.unknown),
+        blockLooked:
+            terminal.blockLooked &&
+            terminal.blockedAt != null &&
+            ((status == AgentState.blocked && found.ownBlock) ||
+                status == AgentState.unknown),
       ),
     );
   }

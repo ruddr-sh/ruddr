@@ -232,6 +232,15 @@ abstract final class _Reports {
         (it, _) => it.copyWith(typedAt: at, handed: true, reportsAt: t.reports),
       ),
       Queued(:final queued) => _Own([t], (_) => [_Handle.queued(t, queued)]),
+      // Its transcript read up to hc's error, no resumed failure in it
+      // (S219): the error stands as a stop.
+      ErrorRead() => _Own([
+        t,
+      ], (_) => [t.errorSeq == null ? t : t.copyWith(errorRead: true)]),
+      // Its screen showed no limit question on its block (S219).
+      BlockLooked() => _Own([
+        t,
+      ], (_) => [t.blockedAt == null ? t : t.copyWith(blockLooked: true)]),
       TurnBegan(:final at) => _Own([t], (_) => [_Handle.turnBegan(t, at)]),
       TurnEnded(:final at, :final read) => _turnsEnded(
         record,
@@ -934,6 +943,14 @@ abstract final class _Handle {
       errorAt: status == AgentState.error
           ? (t.errorAt ?? since ?? opens.now)
           : null,
+      // Read again for each error, looked again for each block (S219).
+      errorRead:
+          status == AgentState.error && t.errorSeq != null && t.errorRead,
+      blockLooked:
+          status == AgentState.blocked &&
+          ownBlock &&
+          t.blockedAt != null &&
+          t.blockLooked,
       firstStatus: true,
     );
     final wasWorking = t.status == AgentState.working && !t.shells;

@@ -12,6 +12,8 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../chats/interruption_cause.dart' as _ip0x67ji;
+import '../chats/limit_wait.dart' as _izyc8b3z;
+import '../machine/usage_window_kind.dart' as _i5itut1t;
 
 /// An agent whose turn ended short on a cause Ruddr resumes (S146;
 /// agents.md, Auto resume), from that end until a later turn of its gets
@@ -31,6 +33,10 @@ abstract class Interruption
     this.waitsForYouSince,
     this.switchingTo,
     this.answeredAt,
+    this.window,
+    this.waitsFor,
+    this.waitsOn,
+    this.goesOnAt,
   });
 
   factory Interruption({
@@ -43,6 +49,10 @@ abstract class Interruption
     DateTime? waitsForYouSince,
     String? switchingTo,
     DateTime? answeredAt,
+    _i5itut1t.UsageWindowKind? window,
+    _izyc8b3z.LimitWait? waitsFor,
+    String? waitsOn,
+    DateTime? goesOnAt,
   }) = _InterruptionImpl;
 
   factory Interruption.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -76,6 +86,20 @@ abstract class Interruption
           : _isc.DateTimeJsonExtension.fromJson(
               jsonSerialization['answeredAt'],
             ),
+      window: jsonSerialization['window'] == null
+          ? null
+          : _i5itut1t.UsageWindowKind.fromJson(
+              (jsonSerialization['window'] as String),
+            ),
+      waitsFor: jsonSerialization['waitsFor'] == null
+          ? null
+          : _izyc8b3z.LimitWait.fromJson(
+              (jsonSerialization['waitsFor'] as String),
+            ),
+      waitsOn: jsonSerialization['waitsOn'] as String?,
+      goesOnAt: jsonSerialization['goesOnAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['goesOnAt']),
     );
   }
 
@@ -122,6 +146,28 @@ abstract class Interruption
   /// at the reset; null while none was answered.
   DateTime? answeredAt;
 
+  /// A usage limit's (S219): which window of its subscription ran out, as
+  /// the agent's limit named it, else as that subscription's windows
+  /// read; null for the other causes, or none known.
+  _i5itut1t.UsageWindowKind? window;
+
+  /// A usage limit's, while it holds the chat and no move is under way
+  /// (S219; subscriptions.md, The switch, at the limit): what it waits
+  /// for, the window's reset where it runs, another subscription's five
+  /// hours to move there, or room. Null while it moves, and for the other
+  /// causes.
+  _izyc8b3z.LimitWait? waitsFor;
+
+  /// The subscription it waits for, by its name: where it runs for
+  /// `itsReset`, the one it moves to for `moveAt`; null for `room`, which
+  /// names none, however many there are.
+  String? waitsOn;
+
+  /// When it goes on: the window's reset where it runs, the other one's
+  /// five hours' reset, or the first week known to reset; null for none
+  /// known.
+  DateTime? goesOnAt;
+
   /// Returns a shallow copy of this [Interruption]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -135,6 +181,10 @@ abstract class Interruption
     DateTime? waitsForYouSince = const _isc.$UndefinedDateTime(),
     String? switchingTo,
     DateTime? answeredAt = const _isc.$UndefinedDateTime(),
+    _i5itut1t.UsageWindowKind? window,
+    _izyc8b3z.LimitWait? waitsFor,
+    String? waitsOn,
+    DateTime? goesOnAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -150,6 +200,10 @@ abstract class Interruption
         'waitsForYouSince': waitsForYouSince?.toJson(),
       if (switchingTo != null) 'switchingTo': switchingTo,
       if (answeredAt != null) 'answeredAt': answeredAt?.toJson(),
+      if (window != null) 'window': window?.toJson(),
+      if (waitsFor != null) 'waitsFor': waitsFor?.toJson(),
+      if (waitsOn != null) 'waitsOn': waitsOn,
+      if (goesOnAt != null) 'goesOnAt': goesOnAt?.toJson(),
     };
   }
 
@@ -167,6 +221,10 @@ abstract class Interruption
         'waitsForYouSince': waitsForYouSince?.toJson(),
       if (switchingTo != null) 'switchingTo': switchingTo,
       if (answeredAt != null) 'answeredAt': answeredAt?.toJson(),
+      if (window != null) 'window': window?.toJson(),
+      if (waitsFor != null) 'waitsFor': waitsFor?.toJson(),
+      if (waitsOn != null) 'waitsOn': waitsOn,
+      if (goesOnAt != null) 'goesOnAt': goesOnAt?.toJson(),
     };
   }
 
@@ -189,6 +247,10 @@ class _InterruptionImpl extends Interruption {
     DateTime? waitsForYouSince,
     String? switchingTo,
     DateTime? answeredAt,
+    _i5itut1t.UsageWindowKind? window,
+    _izyc8b3z.LimitWait? waitsFor,
+    String? waitsOn,
+    DateTime? goesOnAt,
   }) : super._(
          cause: cause,
          since: since,
@@ -199,6 +261,10 @@ class _InterruptionImpl extends Interruption {
          waitsForYouSince: waitsForYouSince,
          switchingTo: switchingTo,
          answeredAt: answeredAt,
+         window: window,
+         waitsFor: waitsFor,
+         waitsOn: waitsOn,
+         goesOnAt: goesOnAt,
        );
 
   /// Returns a shallow copy of this [Interruption]
@@ -215,6 +281,10 @@ class _InterruptionImpl extends Interruption {
     DateTime? waitsForYouSince = const _isc.$UndefinedDateTime(),
     Object? switchingTo = _Undefined,
     DateTime? answeredAt = const _isc.$UndefinedDateTime(),
+    Object? window = _Undefined,
+    Object? waitsFor = _Undefined,
+    Object? waitsOn = _Undefined,
+    DateTime? goesOnAt = const _isc.$UndefinedDateTime(),
   }) {
     return Interruption(
       cause: cause is _ip0x67ji.InterruptionCause? ? cause : this.cause,
@@ -232,6 +302,10 @@ class _InterruptionImpl extends Interruption {
       answeredAt: answeredAt is _isc.UndefinedSentinel
           ? this.answeredAt
           : answeredAt,
+      window: window is _i5itut1t.UsageWindowKind? ? window : this.window,
+      waitsFor: waitsFor is _izyc8b3z.LimitWait? ? waitsFor : this.waitsFor,
+      waitsOn: waitsOn is String? ? waitsOn : this.waitsOn,
+      goesOnAt: goesOnAt is _isc.UndefinedSentinel ? this.goesOnAt : goesOnAt,
     );
   }
 }

@@ -8,6 +8,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/machine_holders.dart';
 import 'package:ruddr_server/src/machine/machine_service.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
+import 'package:ruddr_server/src/machine/subscription_limits.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/machine/system_reader.dart';
 import 'package:test/test.dart';
@@ -73,12 +74,13 @@ final class MachineWorld {
     Duration accountsEvery = const Duration(hours: 1),
     MachineKnown Function()? known,
     Subscriptions? subscriptions,
+    SubscriptionLimits? limits,
   }) async {
     final folder = await Directory.systemTemp.createTemp('machine.');
     addTearDown(() => folder.delete(recursive: true));
     final core = await FakeHcCore.start();
     addTearDown(core.stop);
-    final terminals = FakeTerminals(core);
+    final terminals = FakeTerminals(core, now: now);
     final gateway = HcGateway(
       socketPath: core.socketPath,
       filter: ServerHc.filter,
@@ -138,6 +140,7 @@ final class MachineWorld {
       accounts: accounts,
       accountsEvery: accountsEvery,
       subscriptions: subscriptions,
+      limits: limits,
       missing: missing,
       system:
           system ??

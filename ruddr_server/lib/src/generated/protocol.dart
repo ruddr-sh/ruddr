@@ -120,6 +120,7 @@ import 'chats/chat_list_row.dart' as _id8excqf;
 import 'chats/compaction.dart' as _iyntk669;
 import 'chats/interruption.dart' as _iqz4l3vb;
 import 'chats/interruption_cause.dart' as _i5jtqp51;
+import 'chats/limit_wait.dart' as _ilux1cnk;
 import 'chats/model/chat_decision.dart' as _i2qdaurv;
 import 'chats/model/chat_history.dart' as _imhwqpuy;
 import 'chats/model/chat_model.dart' as _iea9m5pi;
@@ -178,6 +179,7 @@ import 'machine/machine_part_kind.dart' as _izts1xe1;
 import 'machine/project_disk.dart' as _i6czu3bj;
 import 'machine/provider_reading.dart' as _inj1xnrb;
 import 'machine/provider_subscription.dart' as _i1vr4tis;
+import 'machine/subscription_limit.dart' as _ie5ocawp;
 import 'machine/usage_window.dart' as _i8oxjd3o;
 import 'machine/usage_window_kind.dart' as _ipmz32v8;
 import 'machine/worktree_disk.dart' as _izod2o0p;
@@ -374,6 +376,7 @@ export 'chats/chat_list_row.dart';
 export 'chats/compaction.dart';
 export 'chats/interruption.dart';
 export 'chats/interruption_cause.dart';
+export 'chats/limit_wait.dart';
 export 'chats/model/chat_decision.dart';
 export 'chats/model/chat_history.dart';
 export 'chats/model/chat_model.dart';
@@ -432,6 +435,7 @@ export 'machine/machine_part_kind.dart';
 export 'machine/project_disk.dart';
 export 'machine/provider_reading.dart';
 export 'machine/provider_subscription.dart';
+export 'machine/subscription_limit.dart';
 export 'machine/usage_window.dart';
 export 'machine/usage_window_kind.dart';
 export 'machine/worktree_disk.dart';
@@ -642,6 +646,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iyntk669.Compaction>,
           _is.getType<_iqz4l3vb.Interruption>,
           _is.getType<_i5jtqp51.InterruptionCause>,
+          _is.getType<_ilux1cnk.LimitWait>,
           _is.getType<_i2qdaurv.ChatDecision>,
           _is.getType<_imhwqpuy.ChatHistory>,
           _is.getType<_iea9m5pi.ChatModel>,
@@ -700,6 +705,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i6czu3bj.ProjectDisk>,
           _is.getType<_inj1xnrb.ProviderReading>,
           _is.getType<_i1vr4tis.ProviderSubscription>,
+          _is.getType<_ie5ocawp.SubscriptionLimit>,
           _is.getType<_i8oxjd3o.UsageWindow>,
           _is.getType<_ipmz32v8.UsageWindowKind>,
           _is.getType<_izod2o0p.WorktreeDisk>,
@@ -896,6 +902,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iyntk669.Compaction?>,
           _is.getType<_iqz4l3vb.Interruption?>,
           _is.getType<_i5jtqp51.InterruptionCause?>,
+          _is.getType<_ilux1cnk.LimitWait?>,
           _is.getType<_i2qdaurv.ChatDecision?>,
           _is.getType<_imhwqpuy.ChatHistory?>,
           _is.getType<_iea9m5pi.ChatModel?>,
@@ -954,6 +961,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i6czu3bj.ProjectDisk?>,
           _is.getType<_inj1xnrb.ProviderReading?>,
           _is.getType<_i1vr4tis.ProviderSubscription?>,
+          _is.getType<_ie5ocawp.SubscriptionLimit?>,
           _is.getType<_i8oxjd3o.UsageWindow?>,
           _is.getType<_ipmz32v8.UsageWindowKind?>,
           _is.getType<_izod2o0p.WorktreeDisk?>,
@@ -1287,6 +1295,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'Compaction',
           'Interruption',
           'InterruptionCause',
+          'LimitWait',
           'ChatDecision',
           'ChatHistory',
           'ChatModel',
@@ -1345,6 +1354,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ProjectDisk',
           'ProviderReading',
           'ProviderSubscription',
+          'SubscriptionLimit',
           'UsageWindow',
           'UsageWindowKind',
           'WorktreeDisk',
@@ -4217,6 +4227,102 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'subscription_limit',
+      dartName: 'SubscriptionLimit',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'vendor',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:AgentKind',
+        ),
+        _isp.ColumnDefinition(
+          name: 'subscriptionId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'window',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'protocol:UsageWindowKind?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'until',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'subscription_limit_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.setNull,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'subscription_limit_until_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'until',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'subscription_limit_report_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'at',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'team_unit',
       dartName: 'TeamUnit',
       schema: 'public',
@@ -5393,6 +5499,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i5jtqp51.InterruptionCause) {
       return _i5jtqp51.InterruptionCause.fromJson(data) as T;
     }
+    if (t == _ilux1cnk.LimitWait) {
+      return _ilux1cnk.LimitWait.fromJson(data) as T;
+    }
     if (t == _i2qdaurv.ChatDecision) {
       return _i2qdaurv.ChatDecision.fromJson(data) as T;
     }
@@ -5566,6 +5675,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _i1vr4tis.ProviderSubscription) {
       return _i1vr4tis.ProviderSubscription.fromJson(data) as T;
+    }
+    if (t == _ie5ocawp.SubscriptionLimit) {
+      return _ie5ocawp.SubscriptionLimit.fromJson(data) as T;
     }
     if (t == _i8oxjd3o.UsageWindow) {
       return _i8oxjd3o.UsageWindow.fromJson(data) as T;
@@ -6180,6 +6292,9 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _i5jtqp51.InterruptionCause.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_ilux1cnk.LimitWait?>()) {
+      return (data != null ? _ilux1cnk.LimitWait.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_i2qdaurv.ChatDecision?>()) {
       return (data != null ? _i2qdaurv.ChatDecision.fromJson(data) : null) as T;
     }
@@ -6385,6 +6500,10 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null
               ? _i1vr4tis.ProviderSubscription.fromJson(data)
               : null)
+          as T;
+    }
+    if (t == _is.getType<_ie5ocawp.SubscriptionLimit?>()) {
+      return (data != null ? _ie5ocawp.SubscriptionLimit.fromJson(data) : null)
           as T;
     }
     if (t == _is.getType<_i8oxjd3o.UsageWindow?>()) {
@@ -7768,6 +7887,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _iyntk669.Compaction => 'Compaction',
       _iqz4l3vb.Interruption => 'Interruption',
       _i5jtqp51.InterruptionCause => 'InterruptionCause',
+      _ilux1cnk.LimitWait => 'LimitWait',
       _i2qdaurv.ChatDecision => 'ChatDecision',
       _imhwqpuy.ChatHistory => 'ChatHistory',
       _iea9m5pi.ChatModel => 'ChatModel',
@@ -7826,6 +7946,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i6czu3bj.ProjectDisk => 'ProjectDisk',
       _inj1xnrb.ProviderReading => 'ProviderReading',
       _i1vr4tis.ProviderSubscription => 'ProviderSubscription',
+      _ie5ocawp.SubscriptionLimit => 'SubscriptionLimit',
       _i8oxjd3o.UsageWindow => 'UsageWindow',
       _ipmz32v8.UsageWindowKind => 'UsageWindowKind',
       _izod2o0p.WorktreeDisk => 'WorktreeDisk',
@@ -8106,6 +8227,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'Interruption';
       case _i5jtqp51.InterruptionCause():
         return 'InterruptionCause';
+      case _ilux1cnk.LimitWait():
+        return 'LimitWait';
       case _i2qdaurv.ChatDecision():
         return 'ChatDecision';
       case _imhwqpuy.ChatHistory():
@@ -8222,6 +8345,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ProviderReading';
       case _i1vr4tis.ProviderSubscription():
         return 'ProviderSubscription';
+      case _ie5ocawp.SubscriptionLimit():
+        return 'SubscriptionLimit';
       case _i8oxjd3o.UsageWindow():
         return 'UsageWindow';
       case _ipmz32v8.UsageWindowKind():
@@ -8698,6 +8823,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'InterruptionCause') {
       return deserialize<_i5jtqp51.InterruptionCause>(data['data']);
     }
+    if (dataClassName == 'LimitWait') {
+      return deserialize<_ilux1cnk.LimitWait>(data['data']);
+    }
     if (dataClassName == 'ChatDecision') {
       return deserialize<_i2qdaurv.ChatDecision>(data['data']);
     }
@@ -8871,6 +8999,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ProviderSubscription') {
       return deserialize<_i1vr4tis.ProviderSubscription>(data['data']);
+    }
+    if (dataClassName == 'SubscriptionLimit') {
+      return deserialize<_ie5ocawp.SubscriptionLimit>(data['data']);
     }
     if (dataClassName == 'UsageWindow') {
       return deserialize<_i8oxjd3o.UsageWindow>(data['data']);
@@ -9300,6 +9431,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _ismbzuvx.Decision.t;
       case _irm063l2.ClaudeSubscription:
         return _irm063l2.ClaudeSubscription.t;
+      case _ie5ocawp.SubscriptionLimit:
+        return _ie5ocawp.SubscriptionLimit.t;
       case _ig0e5iww.Page:
         return _ig0e5iww.Page.t;
       case _ixninb5k.PagesStyleChoice:

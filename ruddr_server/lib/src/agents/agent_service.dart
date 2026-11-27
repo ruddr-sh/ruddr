@@ -40,7 +40,7 @@ import 'taught_skills.dart';
 import 'compaction_log.dart';
 import 'launch_recipe.dart';
 import 'left_out.dart';
-import 'limit_questions.dart' show answeredLine;
+import 'limit_questions.dart';
 import 'live_terminal.dart';
 import 'model_lists.dart';
 import 'outside_sessions.dart';
@@ -90,6 +90,8 @@ final class AgentService {
     required this.withSession,
     this.attentionAfter = const Duration(seconds: 20),
     this.stopWait = const Duration(seconds: 10),
+    this.blockReads = 4,
+    this.blockReadEvery = const Duration(milliseconds: 250),
     this.firstTaskRetry = const Duration(milliseconds: 250),
     this.settleAfter = const Duration(seconds: 10),
     this.compactionLimit = m.AgentMachine.notSeenWithin,
@@ -834,6 +836,121 @@ final class AgentService {
   /// the list's, set once it's made. All are without it.
   bool Function(int chatId)? turnsRead;
 
+  /// Whether subscription `id`, Main's for null, has no room now (S219;
+  /// SubscriptionRoom): Ruddr types nothing of its own into a chat whose
+  /// process runs on it. None is out without it.
+  bool Function(int? id)? subscriptionOut;
+
+  /// The subscription chat [chatId]'s process runs on (S219): as its live
+  /// terminal was launched, by its `ruddr.subscription` label, Main's for
+  /// none, a removed one's included; with no live terminal, the one its
+  /// row names, as its next launch takes it.
+  int? subscriptionRunning(int chatId) {
+    final live = _moves.recordOf(chatId)?.liveTerminal;
+    if (live != null) {
+      if (gateway.terminals[live.address] case final terminal?) {
+        return int.tryParse(
+          terminal.labels[LaunchRecipe.subscriptionLabel] ?? '',
+        );
+      }
+    }
+    return _chats[chatId]?.subscriptionId;
+  }
+
+  /// Whether chat [chatId]'s process runs on a subscription with no room
+  /// now (S219).
+  bool _subscriptionOut(int chatId) {
+    final out = subscriptionOut;
+    final chat = _chats[chatId];
+    if (out == null ||
+        chat == null ||
+        !LaunchRecipe.takesCredential(chat.agentKind)) {
+      return false;
+    }
+    return out(subscriptionRunning(chatId));
+  }
+
+  /// Tells each live chat of an agent that takes a subscription that room
+  /// changed (S219): what Ruddr held for room, a compaction or a pick,
+  /// looks again.
+  void roomChanged() {
+    for (final chat in _chats.values) {
+      final chatId = chat.id!;
+      if (!LaunchRecipe.takesCredential(chat.agentKind) ||
+          _moves.recordOf(chatId)?.liveTerminal == null) {
+        continue;
+      }
+      _report(chatId, const m.RoomChanged());
+    }
+  }
+
+  /// Tells chat [chatId]'s record that its usage limit's question showed
+  /// as a `/compact` of Ruddr's went in (S219): it's owed again.
+  Future<void> limitMet(int chatId) =>
+      _moves.ask(chatId, const m.LimitMet()).then((_) {});
+
+  /// Chat [chatId]'s transcript was read up to hc's error on its live
+  /// terminal, and told no failure Ruddr resumes (S219): the error stands
+  /// as a stop.
+  void errorRead(int chatId) =>
+      tellTurn(chatId, (terminal) => m.ErrorRead(terminal));
+
+  /// The chats whose screen shows their agent's usage limit's question
+  /// as hc says it's blocked on its own (S219), as each is seen.
+  Stream<int> get limitMenus => _limitMenus.stream;
+  final _limitMenus = StreamController<int>.broadcast(sync: true);
+
+  /// The terminals whose block is being looked at now.
+  final _lookingAt = <String>{};
+
+  /// How many times a block's screen is read for a limit's question, and
+  /// how far apart, before the block is a stop (S219).
+  final int blockReads;
+  final Duration blockReadEvery;
+
+  /// Looks at chat [chatId]'s live terminal's screen as hc says it's
+  /// blocked on its own, for its agent's usage limit's question (S219):
+  /// shown, it's the limit's, told on [limitMenus], and no stop; not shown
+  /// by [blockReads] reads, the block is a stop.
+  void _lookAtBlock(int chatId, m.AgentRecord after) {
+    final live = after.liveTerminal;
+    final question = limitQuestionOf(after.kind);
+    if (live == null ||
+        live.blockedAt == null ||
+        live.blockLooked ||
+        _closed ||
+        !_lookingAt.add(live.address)) {
+      return;
+    }
+    if (question == null) {
+      _lookingAt.remove(live.address);
+      _report(chatId, m.BlockLooked(live.address));
+      return;
+    }
+    unawaited(() async {
+      try {
+        for (var read = 0; read < blockReads && !_closed; read++) {
+          if (read > 0) await Future<void>.delayed(blockReadEvery);
+          final now = _moves.recordOf(chatId)?.liveTerminal;
+          if (now?.address != live.address || now?.blockedAt == null) return;
+          String? text;
+          try {
+            text = (await gateway.read(live.address)).text;
+          } on Object catch (error) {
+            _log('could not read chat $chatId\'s screen on its block: $error');
+          }
+          if (text != null && question.asksOn(text)) {
+            if (!_limitMenus.isClosed) _limitMenus.add(chatId);
+            return;
+          }
+        }
+        if (!_closed) _report(chatId, m.BlockLooked(live.address));
+      } finally {
+        _lookingAt.remove(live.address);
+      }
+    }());
+  }
+
   /// What the rules of chat [chatId]'s record read besides it, at [now].
   m.AgentWorld _worldOf(int chatId, DateTime now) {
     final chat = _chats[chatId];
@@ -858,6 +975,7 @@ final class AgentService {
       hadTurn: hadTurn?.call(chatId) ?? false,
       turnsRead: turnsRead?.call(chatId) ?? true,
       compacts: chat == null || compactsOn(chat),
+      subscriptionOut: _subscriptionOut(chatId),
       waits: _waits,
     );
   }
@@ -1198,6 +1316,8 @@ final class AgentService {
   void _onMoved(int chatId, m.AgentRecord? before, m.AgentRecord after) {
     final was = before?.stand;
     final now = after.stand;
+    // A block of its own: its screen tells whether it's a limit's (S219).
+    _lookAtBlock(chatId, after);
     if (now is m.Paused && was is! m.Paused) {
       final pausing = _pausedNow(chatId, after);
       _pausesKept[chatId] = pausing;
@@ -1677,6 +1797,7 @@ final class AgentService {
     await _moves.close();
     await _fleet.close();
     await _liveLines.close();
+    await _limitMenus.close();
     await _heldGone.close();
     await _freshOwed.close();
     await _linesGone.close();
@@ -6772,6 +6893,46 @@ final class AgentService {
       resetsAt: resetsAt?.toUtc(),
     ),
   );
+
+  /// The transcript line chat [chatId]'s latest usage limit's line stands
+  /// for (S219); null while only its question told it, or for none.
+  String? limitLineOf(int chatId) =>
+      _switches[chatId]?.where((each) => each.ranOut).lastOrNull?.line;
+
+  /// Corrects chat [chatId]'s latest limit line with what a later line of
+  /// the same limit tells (S219; server-reviewer's point 1): which [window]
+  /// ran out, when it [resetsAt], and the transcript's [line] it takes the
+  /// place of, when it has one. Tells its watchers its line; adds none: a
+  /// line whose id changed with it, as the transcript's line takes the
+  /// place of its question's, tells them its old one went.
+  Future<void> limitCorrected(
+    int chatId, {
+    required UsageWindowKind? window,
+    required DateTime? resetsAt,
+    String? line,
+  }) async {
+    final kept = _switches[chatId];
+    final index = kept?.lastIndexWhere((each) => each.ranOut) ?? -1;
+    if (kept == null || index < 0) return;
+    final corrected = kept[index].copyWith(
+      window: window,
+      resetsAt: resetsAt?.toUtc(),
+      line: line ?? kept[index].line,
+    );
+    try {
+      await withSession((db) => ChatSwitch.db.updateRow(db, corrected));
+    } on Object catch (error) {
+      _log('could not correct chat $chatId\'s limit line: $error');
+      return;
+    }
+    final was = _switchLine(kept[index]).id;
+    kept[index] = corrected;
+    final told = _switchLine(corrected);
+    if (!_liveLines.isClosed) _liveLines.add((chatId: chatId, line: told));
+    if (told.id != was && !_linesGone.isClosed) {
+      _linesGone.add((chatId: chatId, id: was));
+    }
+  }
 
   /// Records that Ruddr answered [chatId]'s agent's limit question for you
   /// at [at] with [answer], the option's words as its screen showed them

@@ -310,6 +310,23 @@ final class ChatWorld {
   /// Launches [kind] in [cwd], else a scratch folder, its avatar drawn from
   /// [avatarSeed], on [model] and [effort] when given, with [task] held for
   /// its first ready when given, and waits for it in the fleet.
+  /// Waits until [agent]'s transcript was read up to hc's error on it, and
+  /// told no failure Ruddr resumes (S219): its error is a stop.
+  Future<void> errorRead(AgentView agent) => until(
+    () =>
+        agents.recordOf(agent.chatId)?.terminalAt(agent.id)?.errorRead ?? false,
+    what: 'its transcript read up to its error',
+  );
+
+  /// Waits until [agent]'s screen was looked at on its block, for its
+  /// usage limit's question, and showed none (S219): its block is a stop.
+  Future<void> blockLooked(AgentView agent) => until(
+    () =>
+        agents.recordOf(agent.chatId)?.terminalAt(agent.id)?.blockLooked ??
+        false,
+    what: 'its screen looked at on its block',
+  );
+
   Future<AgentView> launch({
     AgentKind kind = AgentKind.claude,
     String? avatarSeed,

@@ -9,13 +9,14 @@ import 'support/agent_run.dart';
 /// launches (S169, row (c)).
 void main() {
   group(
-    'Given an agent stopped on an error on "t1", its project held by a rename,',
+    'Given an agent stopped on an error on "t1", its transcript read up to it, its project held by a rename,',
     () {
       late AgentRun run;
 
       setUp(() {
         run = AgentRun.workingOn('t1')
           ..ask(const Reported('t1', AgentState.error))
+          ..ask(const ErrorRead('t1'))
           ..projectHeld = true;
       });
 

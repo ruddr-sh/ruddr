@@ -1,0 +1,342 @@
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/subscription_limits.dart';
+import 'package:ruddr_server/src/machine/subscription_room.dart';
+import 'package:ruddr_server/src/machine/subscriptions.dart';
+import 'package:serverpod/serverpod.dart' show Session;
+import 'package:test/test.dart';
+
+import '../chats/support/fake_clock.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/given_accounts.dart';
+import 'support/machine_world.dart';
+import 'support/subscriptions.dart';
+
+/// What ran out is kept with the subscription (S219; subscriptions.md, The
+/// switch, at the limit; server-reviewer's point 2; the coordinator's
+/// ruling on round 3): each limit a report of its own, found by its
+/// identity alone, written as it's read and read back by the machine's
+/// next start, so a restart decides room as before it, whatever the
+/// windows still read. The reports here name no chat: each is told by its
+/// own time.
+void main() {
+  final now = DateTime.utc(2026, 11, 27, 9, 26);
+  final mainWeekBack = DateTime.utc(2026, 11, 30, 14);
+
+  withServerpod(
+    'What ran out, kept',
+    (builder, _) {
+      /// The store `run` keeps what ran out in, on [builder]'s database,
+      /// emptied before and after the test or group.
+      Future<SubscriptionLimits> keptLimits() async {
+        Future<void> cleared() => SubscriptionLimit.db.deleteWhere(
+          builder.build(),
+          where: (t) => t.id.notEquals(null),
+        );
+        await cleared();
+        addTearDown(cleared);
+        return SubscriptionLimits(
+          withSession: <T>(Future<T> Function(Session session) action) =>
+              action(builder.build()),
+        );
+      }
+
+      group(
+        'Given a machine that kept Main\'s week out until Nov 30 at 14:00, and Second\'s five hours out with no reset known until 09:41, then stopped,',
+        () {
+          late SubscriptionLimits limits;
+          late Subscriptions subscriptions;
+          late int second;
+
+          setUpAll(() async {
+            limits = await keptLimits();
+            subscriptions = await keptSubscriptions(builder, now: () => now);
+            second = (await subscriptions.add('Second', 'second-token')).id!;
+            final before = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+              limits: limits,
+            );
+            await before.machine.ranOut(
+              null,
+              UsageWindowKind.week,
+              mainWeekBack,
+              report: (chatId: null, at: DateTime.utc(2026, 11, 27, 9, 7)),
+            );
+            await before.machine.ranOut(
+              second,
+              null,
+              DateTime.utc(2026, 11, 27, 9, 41),
+              report: (chatId: null, at: DateTime.utc(2026, 11, 27, 9, 11)),
+            );
+            await before.machine.close();
+          });
+
+          group(
+            'when a machine starts again, Main\'s account still reading room,',
+            () {
+              late MachineWorld again;
+
+              setUpAll(() async {
+                again = await MachineWorld.start(
+                  now: () => now,
+                  subscriptions: subscriptions,
+                  limits: limits,
+                  accounts: GivenAccounts(
+                    claude: [weekWindow(used: 40, resetsAt: mainWeekBack)],
+                    at: () => now,
+                  ),
+                );
+                await again.machine.readProviders();
+              });
+
+              test(
+                'then Main\'s week reads out until Nov 30 at 14:00 (06:26).',
+                () {
+                  expect(
+                    again.machine.roomOf(null).weekOutUntil,
+                    mainWeekBack,
+                  );
+                },
+              );
+
+              test(
+                'then Second reads out, all of it, until 09:41, the hold it was given.',
+                () {
+                  expect(
+                    again.machine.roomOf(second).outUntil,
+                    DateTime.utc(2026, 11, 27, 9, 41),
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a machine whose report of a limit naming no window, met at 09:11, kept Second out, all of it, until 09:41,',
+        () {
+          late SubscriptionLimits limits;
+          late Subscriptions subscriptions;
+          late int second;
+          late MachineWorld before;
+          final report = (chatId: null, at: DateTime.utc(2026, 11, 27, 9, 11));
+
+          setUpAll(() async {
+            limits = await keptLimits();
+            subscriptions = await keptSubscriptions(builder, now: () => now);
+            second = (await subscriptions.add('Second', 'second-token')).id!;
+            before = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+              limits: limits,
+            );
+            await before.machine.ranOut(
+              second,
+              null,
+              DateTime.utc(2026, 11, 27, 9, 41),
+              report: report,
+            );
+          });
+
+          group(
+            'when that report is corrected to Second\'s five hours, out until 09:30, as its line tells it, then a machine starts again,',
+            () {
+              late Room corrected;
+              late Room again;
+
+              setUpAll(() async {
+                await before.machine.ranOut(
+                  second,
+                  UsageWindowKind.fiveHours,
+                  DateTime.utc(2026, 11, 27, 9, 30),
+                  report: report,
+                );
+                corrected = before.machine.roomOf(second);
+                await before.machine.close();
+                final restarted = await MachineWorld.start(
+                  now: () => now,
+                  subscriptions: subscriptions,
+                  limits: limits,
+                );
+                again = restarted.machine.roomOf(second);
+              });
+
+              test(
+                'then Second reads its five hours out until 09:30, and no hold of all of it.',
+                () {
+                  expect(
+                    [corrected.fiveHoursOutUntil, corrected.outUntil],
+                    [DateTime.utc(2026, 11, 27, 9, 30), null],
+                  );
+                },
+              );
+
+              test(
+                'then the machine started again reads it so too, the report rewritten in the database.',
+                () {
+                  expect(
+                    [again.fiveHoursOutUntil, again.outUntil],
+                    [DateTime.utc(2026, 11, 27, 9, 30), null],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a machine whose two reports of limits naming no window, met at 09:11 and at 09:12, kept Second out, all of it, until 09:41 and until 09:42,',
+        () {
+          late SubscriptionLimits limits;
+          late Subscriptions subscriptions;
+          late int second;
+          late MachineWorld before;
+
+          setUpAll(() async {
+            limits = await keptLimits();
+            subscriptions = await keptSubscriptions(builder, now: () => now);
+            second = (await subscriptions.add('Second', 'second-token')).id!;
+            before = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+              limits: limits,
+            );
+            await before.machine.ranOut(
+              second,
+              null,
+              DateTime.utc(2026, 11, 27, 9, 41),
+              report: (chatId: null, at: DateTime.utc(2026, 11, 27, 9, 11)),
+            );
+            await before.machine.ranOut(
+              second,
+              null,
+              DateTime.utc(2026, 11, 27, 9, 42),
+              report: (chatId: null, at: DateTime.utc(2026, 11, 27, 9, 12)),
+            );
+          });
+
+          group(
+            'when the report met at 09:12 is corrected to Second\'s five hours, out until 09:30, then a machine starts again,',
+            () {
+              late Room corrected;
+              late Room again;
+
+              setUpAll(() async {
+                await before.machine.ranOut(
+                  second,
+                  UsageWindowKind.fiveHours,
+                  DateTime.utc(2026, 11, 27, 9, 30),
+                  report: (chatId: null, at: DateTime.utc(2026, 11, 27, 9, 12)),
+                );
+                corrected = before.machine.roomOf(second);
+                await before.machine.close();
+                final restarted = await MachineWorld.start(
+                  now: () => now,
+                  subscriptions: subscriptions,
+                  limits: limits,
+                );
+                again = restarted.machine.roomOf(second);
+              });
+
+              test(
+                'then Second reads out, all of it, until 09:41, the other report\'s hold.',
+                () {
+                  expect(corrected.outUntil, DateTime.utc(2026, 11, 27, 9, 41));
+                },
+              );
+
+              test('then the machine started again reads it so too.', () {
+                expect(again.outUntil, DateTime.utc(2026, 11, 27, 9, 41));
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a machine whose two reports, met at 09:00 and at 09:01, kept Second\'s five hours out until 13:00,',
+        () {
+          late SubscriptionLimits limits;
+          late Subscriptions subscriptions;
+          late int second;
+          late MachineWorld before;
+          late FakeClock clock;
+
+          setUpAll(() async {
+            clock = FakeClock(DateTime.utc(2026, 11, 27, 9));
+            limits = await keptLimits();
+            subscriptions = await keptSubscriptions(builder, now: clock.now);
+            second = (await subscriptions.add('Second', 'second-token')).id!;
+            before = await MachineWorld.start(
+              now: clock.now,
+              subscriptions: subscriptions,
+              limits: limits,
+            );
+            await before.machine.ranOut(
+              second,
+              UsageWindowKind.fiveHours,
+              DateTime.utc(2026, 11, 27, 13),
+              report: (chatId: null, at: DateTime.utc(2026, 11, 27, 9)),
+            );
+            clock.moveTo(DateTime.utc(2026, 11, 27, 9, 1));
+            await before.machine.ranOut(
+              second,
+              UsageWindowKind.fiveHours,
+              DateTime.utc(2026, 11, 27, 13),
+              report: (chatId: null, at: DateTime.utc(2026, 11, 27, 9, 1)),
+            );
+          });
+
+          group(
+            'when the report met at 09:01 is corrected to 11:00, and a machine starts again at 11:01,',
+            () {
+              late Room corrected;
+              late Room again;
+
+              setUpAll(() async {
+                await before.machine.ranOut(
+                  second,
+                  UsageWindowKind.fiveHours,
+                  DateTime.utc(2026, 11, 27, 11),
+                  report: (chatId: null, at: DateTime.utc(2026, 11, 27, 9, 1)),
+                );
+                clock.moveTo(DateTime.utc(2026, 11, 27, 11, 1));
+                corrected = before.machine.roomOf(second);
+                await before.machine.close();
+                final restarted = await MachineWorld.start(
+                  now: clock.now,
+                  subscriptions: subscriptions,
+                  limits: limits,
+                );
+                again = restarted.machine.roomOf(second);
+              });
+
+              test(
+                'then Second\'s five hours read out until 13:00, the other report\'s.',
+                () {
+                  expect(
+                    corrected.fiveHoursOutUntil,
+                    DateTime.utc(2026, 11, 27, 13),
+                  );
+                },
+              );
+
+              test(
+                'then the machine started again reads them so too (server-reviewer\'s probe, round 3).',
+                () {
+                  expect(
+                    again.fiveHoursOutUntil,
+                    DateTime.utc(2026, 11, 27, 13),
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
+}

@@ -20,7 +20,14 @@ library;
 import 'dart:convert';
 
 import '../generated/protocol.dart'
-    show AgentKind, AgentState, AgentStop, ComingIn, Interruption, RunsOn;
+    show
+        AgentKind,
+        AgentState,
+        AgentStop,
+        ComingIn,
+        Interruption,
+        InterruptionCause,
+        RunsOn;
 import 'agent_programs.dart' show programOf;
 
 part 'agent_machine_columns.dart';
@@ -42,6 +49,7 @@ final class AgentWorld {
     this.hadTurn = false,
     this.turnsRead = true,
     this.compacts = true,
+    this.subscriptionOut = false,
     this.waits = const AgentWaits(),
   });
 
@@ -72,6 +80,11 @@ final class AgentWorld {
   /// off, Ruddr starts none on its own, the idle rule's, a pause's, a
   /// unit's or a pick's (`Chat.autoCompact`, else its agent's default).
   final bool compacts;
+
+  /// Whether the subscription its process runs on has no room now (S219):
+  /// Ruddr types nothing of its own into it, no compaction and no pick,
+  /// until it has.
+  final bool subscriptionOut;
 
   /// How long its waits are.
   final AgentWaits waits;
@@ -246,13 +259,31 @@ abstract final class AgentMachine {
       reported = step.record;
     } else if (move case final Recovered recovered) {
       _Recovery.apply(step, recovered);
-    } else if (move is TeamMoved) {
+    } else if (move is TeamMoved || move is RoomChanged) {
       // Nothing of its own: the rules look again.
+    } else if (move is LimitMet) {
+      _limitMet(step);
     } else if (_Commands.apply(step) case final refused?) {
       return refused;
     }
     _Rules.run(step);
     return step.finish(reported);
+  }
+
+  /// Its usage limit's question met a `/compact` of Ruddr's under way
+  /// (S219): that compaction is owed again, past the readies its terminal
+  /// has had, typed again once its subscription has room.
+  static void _limitMet(_Step step) {
+    final live = step.record.liveTerminal;
+    if (live == null) return;
+    for (final it in step.record.compactions.toList()) {
+      if (it.open &&
+          it.terminal == live.address &&
+          (it.phase == CompactionPhase.asked ||
+              it.phase == CompactionPhase.typed)) {
+        step.compaction(_Handle.compactBack(it, live.readies));
+      }
+    }
   }
 
   /// [came] on [record] (S211): kept when it's newer than the event the
@@ -363,10 +394,23 @@ abstract final class AgentMachine {
   /// first hc snapshot. A stop that still waits and whose original
   /// identity recovery restores keeps its existing call and push. Resolved
   /// and new stops follow SPEC §24.
+  ///
+  /// A usage limit that holds it is no stop (S219; subscriptions.md, The
+  /// switch, at the limit): hc's error and its block on that limit's
+  /// question are the limit's, in a wait and in a move alike. A block of
+  /// an agent whose limit asks a question is one once its screen was
+  /// looked at and showed none ([TerminalRec.blockLooked]).
   static StopIdentity? stopIdentityOf(AgentRecord record) {
     final live = record.liveTerminal;
     final latest = record.latestTerminal;
+    final limit =
+        record.openInterruption?.interruption.cause ==
+        InterruptionCause.usageLimit;
+    final looked =
+        live != null &&
+        (live.blockLooked || programOf(record.kind)?.limitQuestion == null);
     return switch (record.stand) {
+      _ when limit && live != null => null,
       Stopped(why: StopWhy.error) => switch (live) {
         TerminalRec(:final address, errorAt: final at?) => (
           kind: AgentStop.error,
@@ -390,7 +434,7 @@ abstract final class AgentMachine {
           when live == null && latest != null =>
         (kind: AgentStop.exited, terminal: latest.address, at: null),
       _ => switch (live) {
-        TerminalRec(:final address, blockedAt: final at?) => (
+        TerminalRec(:final address, blockedAt: final at?) when looked => (
           kind: AgentStop.ownDialog,
           terminal: address,
           at: at,

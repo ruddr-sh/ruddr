@@ -309,6 +309,13 @@ final class ChatTail {
   /// Where it started in [path].
   var _startedAt = 0;
 
+  /// Reads its transcript to its end now, once it follows it, and
+  /// completes once each line it held is told (S219).
+  Future<void> caughtUp() async {
+    await _ready;
+    await _file?.caughtUp();
+  }
+
   /// Where it started in [path]: what came before, it never told.
   int get startedAt => _startedAt;
 

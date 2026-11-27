@@ -153,7 +153,9 @@ final class CallWorld {
   /// Reports [agent]'s status [state], with its [kind] and [msg], as hc
   /// does, and waits for its row to say so, and for its record to take it,
   /// as the calls read whether it's at work (S211): each move asked of the
-  /// record before it is in by then.
+  /// record before it is in by then. An error waits for its transcript to
+  /// be read up to it, and a block of its own for its screen to be looked
+  /// at, as each is a stop only then (S219).
   Future<void> statusOf(
     AgentView agent,
     String state, {
@@ -169,6 +171,10 @@ final class CallWorld {
           chats.list.rowOf(agent.chatId)?.status?.blockKind == kind &&
           (terminal == null || terminal.status.name == state);
     });
+    if (state == 'error') await chats.errorRead(agent);
+    if (state == 'blocked' && kind != 'permission') {
+      await chats.blockLooked(agent);
+    }
   }
 
   /// Puts an Allow? for [what] on [agent], as its PermissionRequest hook

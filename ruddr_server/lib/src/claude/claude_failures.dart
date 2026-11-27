@@ -15,7 +15,10 @@ import '../transcripts/turn_failures.dart';
 ///   client's own timeout), and a `rate_limit` that names no limit of
 ///   yours.
 /// - **A usage limit:** `rate_limit` with `apiError` `usage_limit_reached`,
-///   its reset in `apiErrorParams.rate_limit_info.resetsAt`.
+///   its reset in `apiErrorParams.rate_limit_info.resetsAt`, and the window
+///   that ran out in its `rateLimitType`, `five_hour` or `seven_day`, as
+///   2.1.332's lines carry them, in `quotaLimits` too (S219: this
+///   morning's, 2026-11-27).
 /// - **The login:** `authentication_failed`, as the probe's refused key,
 ///   and the gateway's own sign-in kinds.
 ///
@@ -43,21 +46,36 @@ TurnFailure? claudeFailureOf(Map<String, Object?> json, DateTime at) {
     ('rate_limit' || 'server_error', null) => InterruptionCause.capacity,
     _ => null,
   };
+  final limit = cause == InterruptionCause.usageLimit;
+  final info = [
+    json['quotaLimits'],
+    switch (json['apiErrorParams']) {
+      {'rate_limit_info': final Object info} => info,
+      _ => null,
+    },
+  ];
   return TurnFailure(
     at: at,
     cause: cause,
-    resetsAt: cause == InterruptionCause.usageLimit
-        ? _resetOf(json['apiErrorParams'])
-        : null,
+    resetsAt: limit ? info.map(_resetOf).nonNulls.firstOrNull : null,
+    window: limit ? info.map(_windowOf).nonNulls.firstOrNull : null,
   );
 }
 
-/// The reset a usage limit's `apiErrorParams` names: its
-/// `rate_limit_info.resetsAt`, in seconds since the epoch as Claude's rate
-/// limits give it, or an ISO 8601 date.
-DateTime? _resetOf(Object? params) {
-  final reset = switch (params) {
-    {'rate_limit_info': {'resetsAt': final Object reset}} => reset,
+/// The window a usage limit's [info] labels as the one that ran out, its
+/// `rateLimitType`: `five_hour` its five hours, `seven_day` its week; null
+/// for none, or another, such as a model's own week.
+UsageWindowKind? _windowOf(Object? info) => switch (info) {
+  {'rateLimitType': 'five_hour'} => UsageWindowKind.fiveHours,
+  {'rateLimitType': 'seven_day'} => UsageWindowKind.week,
+  _ => null,
+};
+
+/// The reset a usage limit's [info] names: its `resetsAt`, in seconds since
+/// the epoch as Claude's rate limits give it, or an ISO 8601 date.
+DateTime? _resetOf(Object? info) {
+  final reset = switch (info) {
+    {'resetsAt': final Object reset} => reset,
     _ => null,
   };
   return switch (reset) {

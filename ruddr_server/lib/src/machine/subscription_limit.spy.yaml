@@ -1,0 +1,35 @@
+### One chat's report of a usage limit it met on one of an agent's
+### subscriptions, and until when that holds it out (S219;
+### subscriptions.md, The switch, at the limit; the coordinator's ruling
+### on round 3): written as the limit stops the chat, before it moves
+### anywhere, and read back at the server's start, so a restart decides
+### room as before it. A report is its chat's limit, found by its chat and
+### the limit's own time, never by what other chats' reports share: a
+### correction rewrites it alone. It lives with the subscription: it
+### outlives its chat's deletion, its chat cleared, and goes only once its
+### time passes. A window is out until the latest of its reports.
+class: SubscriptionLimit
+serverOnly: true
+table: subscription_limit
+fields:
+  ### The agent whose subscription it is.
+  vendor: AgentKind
+  ### The subscription by its id; null for Main, the stored login.
+  subscriptionId: int?
+  ### The chat that met it; null once that chat is deleted.
+  chatId: int?, relation(parent=chat, onDelete=SetNull)
+  ### Which of its windows ran out; null when none is known, which holds
+  ### the whole subscription out.
+  window: UsageWindowKind?
+  ### Until when it's out: the reset the limit named, else the time the
+  ### hold was given, in UTC.
+  until: DateTime
+  ### When the limit was met, as its chat's interruption keeps it: its
+  ### line's time, or when its question showed for a command's limit, in
+  ### UTC. With its chat, the report's identity.
+  at: DateTime
+indexes:
+  subscription_limit_until_idx:
+    fields: until
+  subscription_limit_report_idx:
+    fields: chatId, at
