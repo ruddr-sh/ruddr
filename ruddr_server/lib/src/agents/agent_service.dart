@@ -888,6 +888,24 @@ final class AgentService {
     null => null,
   };
 
+  /// Why chat [chatId]'s agent stopped, as its record has it (S213;
+  /// [m.AgentMachine.stopOf]); null for one with no record.
+  AgentStop? stopOf(int chatId) => stopIdentityOf(chatId)?.kind;
+
+  /// Chat [chatId]'s stop, whole, as its record has it (S213;
+  /// [m.AgentMachine.stopIdentityOf]); null for none, or no record.
+  m.StopIdentity? stopIdentityOf(int chatId) =>
+      switch (_moves.recordOf(chatId)) {
+        final record? => m.AgentMachine.stopIdentityOf(record),
+        null => null,
+      };
+
+  /// Completes once the records have heard hc's first snapshot (S213):
+  /// its recovery applied and stored, so a stop it restores is whole
+  /// before the rows that read it are served ([ChatList.ready]).
+  Future<void> get recovered => _recovered.future;
+  final _recovered = Completer<void>();
+
   /// Every record's move, once it's stored, before its effects run.
   Stream<AgentMovedEvent> get moved => _moves.moved;
 
@@ -1594,9 +1612,9 @@ final class AgentService {
       }
       await gateway.rm(terminal);
     } on HcException catch (error) {
-      // Gone already: its end is its removal.
+      // Gone already: its end is its removal, the server's own.
       if (error.kind != 'not_found') rethrow;
-      _report(chatId, m.ProcessEnded(terminal));
+      _report(chatId, m.ProcessEnded(terminal, killed: true));
     }
   }
 
@@ -1621,6 +1639,8 @@ final class AgentService {
       );
     }
     await _changes?.cancel();
+    // Nothing from hc squares the records any more.
+    if (!_recovered.isCompleted) _recovered.complete();
     for (final timer in _readiness.values) {
       timer.cancel();
     }
@@ -7788,11 +7808,23 @@ final class AgentService {
               chatId,
               terminal.lost
                   ? m.TerminalLost(live.address)
-                  : m.ProcessEnded(live.address),
+                  : m.ProcessEnded(
+                      live.address,
+                      exitCode: terminal.exitCode,
+                      killed: terminal.reason == 'killed',
+                    ),
             );
           }
         }
-        unawaited(_recover(terminals));
+        final recovering = _recover(terminals).then(
+          (_) => _moves.idle,
+          onError: (Object error) => _log('could not recover: $error'),
+        );
+        unawaited(
+          recovering.whenComplete(() {
+            if (!_recovered.isCompleted) _recovered.complete();
+          }),
+        );
         _fleet.add(_snapshot());
         for (final chatId in _held.keys.toList()) {
           _settleGoing(chatId);
@@ -7823,10 +7855,11 @@ final class AgentService {
   }
 
   /// hc's word on each terminal its chat's record has, as last told it:
-  /// its status, whether something asks you, and whether its turn's
-  /// background shells still run ([shellsRunning]). Only a change is told,
-  /// but each idle or done hc reports, a ready of its own (A5).
-  final _words = <String, (AgentState, bool, bool)>{};
+  /// its status, whether something asks you, whether its turn's
+  /// background shells still run ([shellsRunning]), and whether it's
+  /// blocked on what no Allow? answers ([blockedOnItsOwn]). Only a change
+  /// is told, but each idle or done hc reports, a ready of its own (A5).
+  final _words = <String, (AgentState, bool, bool, bool)>{};
 
   /// Whether hc's status message [msg] says a turn's background shells
   /// still run, as Claude's "2 shells still running" beside working: its
@@ -7883,6 +7916,7 @@ final class AgentService {
             terminal: address,
             launch: int.tryParse(terminal.labels[tryLabel] ?? ''),
             exitCode: terminal.exitCode,
+            killed: removed || terminal.reason == 'killed',
           ),
         );
       } else if (terminal.live &&
@@ -7907,7 +7941,13 @@ final class AgentService {
         chatId,
         terminal.lost && !removed
             ? m.TerminalLost(address)
-            : m.ProcessEnded(address, exitCode: terminal.exitCode),
+            // Someone's end, hc's kill or its removal, is no stop of its
+            // own (S213).
+            : m.ProcessEnded(
+                address,
+                exitCode: terminal.exitCode,
+                killed: removed || terminal.reason == 'killed',
+              ),
       );
       return;
     }
@@ -7926,12 +7966,20 @@ final class AgentService {
       view.status?.state ?? AgentState.unknown,
       view.pendingApprovals.isNotEmpty,
       shellsRunning(terminal.status?.msg),
+      blockedOnItsOwn(terminal),
     );
     if (_words[address] == word && !(status && turnEnded(word.$1))) return;
     _words[address] = word;
     _report(
       chatId,
-      m.Reported(address, word.$1, asks: word.$2, shells: word.$3),
+      m.Reported(
+        address,
+        word.$1,
+        asks: word.$2,
+        shells: word.$3,
+        ownBlock: word.$4,
+        since: statusSince(terminal),
+      ),
     );
   }
 
@@ -7948,6 +7996,9 @@ final class AgentService {
       launch: int.tryParse(terminal.labels[tryLabel] ?? ''),
       version: terminal.labels[LaunchRecipe.cliLabel],
       exitCode: terminal.live ? null : terminal.exitCode,
+      killed: !terminal.live && terminal.reason == 'killed',
+      ownBlock: terminal.live && blockedOnItsOwn(terminal),
+      since: terminal.live ? statusSince(terminal) : null,
       status: terminal.live
           ? AgentState.fromJson(terminal.status?.state ?? 'unknown')
           : AgentState.unknown,
@@ -8013,6 +8064,7 @@ final class AgentService {
           terminal.status,
           terminal.asks,
           terminal.shells,
+          terminal.ownBlock,
         );
       }
       // What it holds that its record counts in no open batch, as a server

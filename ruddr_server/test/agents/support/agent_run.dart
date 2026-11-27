@@ -86,9 +86,11 @@ final class AgentRun {
     ]);
   }
 
-  /// A resting one on [terminal] whose process ended, its session kept.
-  factory AgentRun.endedFrom(String terminal) =>
-      AgentRun.restingOn(terminal)..ask(ProcessEnded(terminal));
+  /// A resting one on [terminal] whose process ended with [exitCode], its
+  /// session kept.
+  factory AgentRun.endedFrom(String terminal, {required int? exitCode}) =>
+      AgentRun.restingOn(terminal)
+        ..ask(ProcessEnded(terminal, exitCode: exitCode));
 
   AgentRecord record;
   DateTime now;
@@ -153,10 +155,11 @@ final class AgentRun {
   void pass(Duration by) => now = now.add(by);
 
   /// The server's restart: the record read back from what's stored, then
-  /// told hc's [terminals] and the messages a server before S168 [held]
-  /// for it, on disk alone.
+  /// told hc's [terminals], those it keeps [finished], and the messages a
+  /// server before S168 [held] for it, on disk alone.
   Asked restart(
     List<HcTerminal> terminals, {
+    List<HcTerminal> finished = const [],
     bool sessionHeld = false,
     int held = 0,
   }) {
@@ -164,7 +167,12 @@ final class AgentRun {
       (jsonDecode(jsonEncode(record.toJson())) as Map).cast(),
     );
     return ask(
-      Recovered(terminals, sessionHeld: sessionHeld, held: held),
+      Recovered(
+        terminals,
+        finished: finished,
+        sessionHeld: sessionHeld,
+        held: held,
+      ),
     );
   }
 

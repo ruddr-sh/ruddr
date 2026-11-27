@@ -42,7 +42,24 @@ abstract final class _Recovery {
       }
       return;
     }
+    _settleEnd(s, move);
     _waiting(s, move);
+  }
+
+  /// Its latest terminal's end, recorded before S213 with no word of whose
+  /// it was ([TerminalRec.ownEnd]): hc's, on that terminal finished, while
+  /// hc lists it, says, its exit code with it, so a stop its program made
+  /// itself stands as it stood (S213).
+  static void _settleEnd(_Step s, Recovered move) {
+    final t = s.record.latestTerminal;
+    if (t == null || t.phase != TerminalPhase.ended || t.ownEnd != null) {
+      return;
+    }
+    final found = move.finished
+        .where((it) => it.address == t.address)
+        .firstOrNull;
+    if (found == null) return;
+    s.terminal(t.copyWith(ownEnd: !found.killed, exitCode: found.exitCode));
   }
 
   /// hc's word on [terminal], as hc tells it again: its status and asks, its
@@ -81,6 +98,15 @@ abstract final class _Recovery {
         lastWorking: works && moved ? reports : null,
         asks: found.asks,
         shells: found.shells,
+        // Blocked on its own still, its block's date kept, or, one the
+        // server before S213 kept no date of, dated by hc's word, as that
+        // server called it (S213).
+        blockedAt: switch (status) {
+          AgentState.blocked when found.ownBlock =>
+            terminal.blockedAt ?? found.since ?? s.now,
+          AgentState.unknown => terminal.blockedAt,
+          _ => null,
+        },
         // Its agent named its session, maybe while hc was away: a pause
         // waiting for it goes on (§21).
         session: found.named ? true : null,
@@ -90,6 +116,13 @@ abstract final class _Recovery {
         errorSeq: switch (status) {
           AgentState.error => terminal.errorSeq ?? s.id(),
           AgentState.unknown => terminal.errorSeq,
+          _ => null,
+        },
+        // Its error's date kept, or, one the server before S213 kept no
+        // date of, dated by hc's word, as that server called it (S213).
+        errorAt: switch (status) {
+          AgentState.error => terminal.errorAt ?? found.since ?? s.now,
+          AgentState.unknown => terminal.errorAt,
           _ => null,
         },
       ),
@@ -242,6 +275,7 @@ abstract final class _Recovery {
           terminal: found.address,
           launch: launch.id,
           exitCode: found.exitCode,
+          killed: found.killed,
         ),
       );
       return true;

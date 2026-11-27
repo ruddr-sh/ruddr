@@ -138,11 +138,21 @@ final class Reported extends TerminalMove {
     this.status, {
     this.asks = false,
     this.shells = false,
+    this.ownBlock = false,
+    this.since,
   });
 
   final AgentState status;
   final bool asks;
   final bool shells;
+
+  /// When its status began, as hc's word dates it (its `status_ms`): what
+  /// a stop it begins is called by (S213; [TerminalRec.blockedAt]).
+  final DateTime? since;
+
+  /// Whether what blocks it is what no Allow? answers (S213): its own
+  /// question, a sign-in, or Codex's permission.
+  final bool ownBlock;
 
   @override
   Cause get cause => Cause(Asker.agent, status.name);
@@ -455,11 +465,13 @@ final class SessionKnown extends TerminalMove {
 }
 
 /// Its process ended: an exit, or the end the server asked; with its exit
-/// code, as hc tells it, when hc does (S147).
+/// code, as hc tells it, when hc does (S147), and whether someone ended
+/// it (S213): hc's kill, which the server's ends are, or its removal.
 final class ProcessEnded extends TerminalMove {
-  const ProcessEnded(super.terminal, {this.exitCode});
+  const ProcessEnded(super.terminal, {this.exitCode, this.killed = false});
 
   final int? exitCode;
+  final bool killed;
 
   @override
   Cause get cause => const Cause(Asker.agent, 'its process ended');
@@ -528,18 +540,21 @@ final class LaunchLost extends AttemptMove {
 /// with its address, [terminal], when hc names it. Its `ruddr.try` label,
 /// [launch], names the launch of [attempt] that ran it (S147): it ends that
 /// launch alone, never a later one of the same attempt; one with none, from
-/// before, ends the attempt's. With its exit code, when hc tells it.
+/// before, ends the attempt's. With its exit code, when hc tells it, and
+/// whether someone ended it ([ProcessEnded.killed]).
 final class AttemptEnded extends AttemptMove {
   const AttemptEnded(
     super.attempt, {
     this.terminal,
     this.launch,
     this.exitCode,
+    this.killed = false,
   });
 
   final String? terminal;
   final int? launch;
   final int? exitCode;
+  final bool killed;
 
   @override
   Cause get cause => const Cause(Asker.hc, 'its new process ended');
@@ -957,6 +972,9 @@ final class HcTerminal {
     this.launch,
     this.version,
     this.exitCode,
+    this.killed = false,
+    this.ownBlock = false,
+    this.since,
   });
 
   final String address;
@@ -974,6 +992,16 @@ final class HcTerminal {
 
   /// Its exit code, for one finished, as hc tells it.
   final int? exitCode;
+
+  /// Whether someone ended it, for one finished ([ProcessEnded.killed]).
+  final bool killed;
+
+  /// Whether hc says it's blocked on what no Allow? answers
+  /// ([Reported.ownBlock]).
+  final bool ownBlock;
+
+  /// When its status began, as hc tells it ([Reported.since]).
+  final DateTime? since;
   final DateTime createdAt;
   final AgentState status;
   final bool asks;

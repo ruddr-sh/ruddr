@@ -20,7 +20,7 @@ library;
 import 'dart:convert';
 
 import '../generated/protocol.dart'
-    show AgentKind, AgentState, ComingIn, Interruption, RunsOn;
+    show AgentKind, AgentState, AgentStop, ComingIn, Interruption, RunsOn;
 
 part 'agent_machine_columns.dart';
 part 'agent_machine_commands.dart';
@@ -333,7 +333,77 @@ abstract final class AgentMachine {
       pick: record.pending.pick,
     );
   }
+
+  /// Why [record]'s agent stopped, as its chat's row says it (S213;
+  /// shell.md, *At work is the agent's own turn*): its machine's stop,
+  /// read as it is, never guessed from hc's word. An error, no status
+  /// after its launch, and an exit its program made itself are its
+  /// Stopped stands (an exit Stopped as an end: [Ended.exited]); a block
+  /// no Allow? answers is its Blocked's, read as its own dialog until it
+  /// goes on. With no live terminal, any other end, an interruption's
+  /// too, reads `exited`, as before: the app has no terminal to watch,
+  /// and the row says it while hc lists that terminal. Only the first
+  /// need you (ChatList.stopNeedingYou). Paused, pausing, on its way or
+  /// running, it has none. Its kind is its identity's ([stopIdentityOf]).
+  static AgentStop? stopOf(AgentRecord record) => stopIdentityOf(record)?.kind;
+
+  /// [record]'s stop, whole ([stopOf]): its kind, its terminal, and for
+  /// an error or its own question, its episode's date.
+  ///
+  /// A stop's identity comes from its machine record. It is the kind and
+  /// terminal, when there is one, plus the recorded episode date for an
+  /// error or an own question. Recovery restores a legacy error and its
+  /// date in the same move, using hc's snapshot date as the old server
+  /// did. Until that move, an undated legacy error has no stop identity.
+  ///
+  /// The row's stopped and stopNeedingYou and the decisions to call or
+  /// clear use that identity. Startup exposes the first rows and lets call
+  /// consumers act on those rows once recovery has applied and stored the
+  /// first hc snapshot. A stop that still waits and whose original
+  /// identity recovery restores keeps its existing call and push. Resolved
+  /// and new stops follow SPEC §24.
+  static StopIdentity? stopIdentityOf(AgentRecord record) {
+    final live = record.liveTerminal;
+    final latest = record.latestTerminal;
+    return switch (record.stand) {
+      Stopped(why: StopWhy.error) => switch (live) {
+        TerminalRec(:final address, errorAt: final at?) => (
+          kind: AgentStop.error,
+          terminal: address,
+          at: at,
+        ),
+        _ => null,
+      },
+      Stopped(why: StopWhy.noStatus) => (
+        kind: AgentStop.noStatus,
+        terminal: live?.address,
+        at: null,
+      ),
+      // A launch whose answer hc lost, ended with no terminal ever (§8.3).
+      _
+          when live == null &&
+              record.endedAt != null &&
+              (latest == null || latest.address.isEmpty) =>
+        (kind: AgentStop.noStatus, terminal: null, at: null),
+      Ended() || Interrupted() || Stopped()
+          when live == null && latest != null =>
+        (kind: AgentStop.exited, terminal: latest.address, at: null),
+      _ => switch (live) {
+        TerminalRec(:final address, blockedAt: final at?) => (
+          kind: AgentStop.ownDialog,
+          terminal: address,
+          at: at,
+        ),
+        _ => null,
+      },
+    };
+  }
 }
+
+/// A stop's identity ([AgentMachine.stopIdentityOf]): its [kind], its
+/// [terminal] when it had one, and [at], its episode's date, for an error
+/// or its own question.
+typedef StopIdentity = ({AgentStop kind, String? terminal, DateTime? at});
 
 /// One step as it applies: the record as its parts move it, its effects,
 /// and the cause its stand's change is told with.

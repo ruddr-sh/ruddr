@@ -1006,6 +1006,8 @@ abstract final class _Commands {
     }
     final live = s.record.liveTerminal;
     if (live == null) return const Refused('no agent running to stop');
+    // Its end is Stop's, never its own (S213).
+    s.terminal(live.copyWith(endAsked: true));
     s.effect(EndTerminal(live.address));
     return null;
   }

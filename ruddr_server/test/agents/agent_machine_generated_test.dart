@@ -256,6 +256,19 @@ final class _Generator {
     return pick<AgentMove>([
       Reported(terminal, pick(_statuses), asks: chance(15)),
       Reported(terminal, pick(_statuses)),
+      // Blocked on what no Allow? answers, or in error, dated by hc or
+      // not (S213).
+      Reported(
+        terminal,
+        AgentState.blocked,
+        ownBlock: true,
+        since: chance(50) ? agent.now : null,
+      ),
+      Reported(
+        terminal,
+        AgentState.error,
+        since: chance(50) ? agent.now : null,
+      ),
       Typed(terminal),
       Typed(terminal, ask: id),
       NotTyped(terminal, ask: id),
@@ -290,6 +303,9 @@ final class _Generator {
       BackgroundEnded(terminal, task: pick(const ['b1', 'b2', 'b3'])),
       SessionKnown(terminal),
       ProcessEnded(terminal),
+      // Its program's exits and someone's end (S213).
+      ProcessEnded(terminal, exitCode: pick(const [0, 1, 3])),
+      ProcessEnded(terminal, exitCode: 137, killed: true),
       TerminalLost(terminal),
       Pause(
         why: pick(const [
@@ -350,7 +366,7 @@ final class _Generator {
       Launched(attempt, _terminal()),
       LaunchRefused(attempt, 'refused'),
       LaunchLost(attempt),
-      AttemptEnded(attempt),
+      AttemptEnded(attempt, exitCode: pick(const [null, 0, 1])),
       ComingInStep(attempt, pick(ComingIn.values)),
       DidNotComeIn(attempt, 'gone'),
       NoStatus(attempt),
@@ -622,6 +638,10 @@ abstract final class _Rules {
       _stored(after) ??
       _shape(after) ??
       _wire(after) ??
+      _stops(after) ??
+      (before == null || move == null
+          ? null
+          : _theirEnd(before, move, after)) ??
       (before == null ? null : _forYou(before, after)) ??
       (before == null || move == null || moved == null
           ? null
@@ -871,6 +891,63 @@ abstract final class _Rules {
         'pick',
     ];
     return wired.isEmpty ? null : 'the wire\'s ${wired.join(', ')}';
+  }
+
+  /// Its stop is its stand's (S213): an exit its program made itself is
+  /// an end with no terminal, its latest terminal's own end; an end the
+  /// machine asked is never its program's own; hc's own block is a
+  /// blocked terminal's; and its row's stop needs it: its own dialog a
+  /// live terminal blocked on its own, an exit none live.
+  /// An end the machine asked, its pause's mark or its move's stopping
+  /// step, is theirs, never its program's own (S213), whatever code it
+  /// ends with.
+  static String? _theirEnd(
+    AgentRecord before,
+    AgentMove move,
+    AgentRecord after,
+  ) {
+    if (move is! ProcessEnded) return null;
+    final t = before.liveTerminal;
+    if (t == null || t.address != move.terminal) return null;
+    final asked =
+        (before.openPause?.marked ?? false) ||
+        (before.openMove?.step == MoveStep.stopping &&
+            (before.openMove?.stops ?? t.address) == t.address);
+    return asked && after.terminalAt(t.address)?.ownEnd == true
+        ? 'its asked end its own: ${after.terminalAt(t.address)}'
+        : null;
+  }
+
+  static String? _stops(AgentRecord after) {
+    final stand = after.stand;
+    final live = after.liveTerminal;
+    final stop = AgentMachine.stopOf(after);
+    for (final it in after.terminals) {
+      if (it.endAsked && it.ownEnd == true) return 'an asked end its own: $it';
+      if (it.blockedAt != null &&
+          it.status != AgentState.blocked &&
+          it.status != AgentState.unknown) {
+        return 'its own block while ${it.status.name}: $it';
+      }
+      if ((it.errorAt == null) != (it.errorSeq == null)) {
+        return 'an error dated apart from its error: $it';
+      }
+    }
+    if (stand case Ended(
+      exited: true,
+    ) when live != null || !after.exitedItself) {
+      return 'stopped by an exit it never made';
+    }
+    if (stop == AgentStop.ownDialog && live?.blockedAt == null) {
+      return 'its own dialog with no block of its own';
+    }
+    if (stop == AgentStop.exited && live != null) {
+      return 'exited with a live terminal';
+    }
+    if (stop == AgentStop.error && stand != const Stopped(StopWhy.error)) {
+      return 'an error while ${after.phase.name}';
+    }
+    return null;
   }
 
   /// Its event for you never goes back, nor goes, across every move and

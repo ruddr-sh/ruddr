@@ -103,10 +103,6 @@ final class ChatList {
   /// close, before their records take it ([pauseAsked]).
   final _pausesAsked = <int>{};
 
-  /// The terminals that end, or ended, for their chat's pause (§21, §8.6):
-  /// each its chat's own as the chat was marked pausing, until hc removes
-  /// it. Their exit is no stop.
-  final _endingForPause = <String>{};
   final _opening = <int>{};
 
   /// What each chat's row was last read from: its transcripts' paths,
@@ -166,7 +162,8 @@ final class ChatList {
   var _summarizeAgain = false;
   var _closed = false;
 
-  /// The rows [start] builds, with their agents from hc's first snapshot,
+  /// The rows [start] builds, with their agents from hc's first snapshot
+  /// and their stops once the records heard it ([AgentService.recovered]),
   /// which the server can serve before: [watchList] waits for them, or for
   /// [close].
   final _ready = Completer<void>();
@@ -266,7 +263,8 @@ final class ChatList {
   /// The rows now, the most recently active first, then each change. While
   /// the server starts, the snapshot waits for the rows and their agents,
   /// from hc's first snapshot, as the fleet's does: a row never says its
-  /// chat has no agent before hc has told. If the server stops first, the
+  /// chat has no agent before hc has told, nor its stop before its record
+  /// heard that snapshot (S213). If the server stops first, the
   /// stream ends with no error, as when its connection drops, for the app
   /// to open it again.
   Stream<ChatListEvent> watchList() {
@@ -345,10 +343,6 @@ final class ChatList {
           for (final agent in event.agents ?? <AgentView>[])
             agent.chatId: agent,
         };
-        // One hc no longer has went while it was away.
-        _endingForPause.retainWhere(
-          (address) => byChat.values.any((agent) => agent.id == address),
-        );
         for (final chat in agents.chats.values) {
           if (!_rows.containsKey(chat.id)) {
             _rows[chat.id!] = _emptyRow(chat, _membersOf(chat.id!));
@@ -356,9 +350,18 @@ final class ChatList {
           }
           _setAgent(chat.id!, byChat[chat.id]);
         }
-        // The rows know their agents now: the list can serve them.
-        _isReady = true;
-        if (!_ready.isCompleted) _ready.complete();
+        // The rows know their agents now, and their stops once the records
+        // heard this snapshot, its recovery stored (S213): the list can
+        // serve them then.
+        if (!_isReady) {
+          unawaited(
+            agents.recovered.then((_) {
+              if (_closed || _isReady) return;
+              _isReady = true;
+              if (!_ready.isCompleted) _ready.complete();
+            }),
+          );
+        }
         // Each snapshot may bring transcripts made while the server was
         // away: read every chat's end again.
         unawaited(
@@ -388,7 +391,6 @@ final class ChatList {
           _setAgent(chat.id!, agent);
         }
       case FleetEventKind.removed:
-        _endingForPause.remove(event.agentId);
         final chatId = _rows.values
             .where((row) => row.agentId == event.agentId)
             .firstOrNull
@@ -414,8 +416,6 @@ final class ChatList {
       return;
     }
     final columns = _stateOf(chatId);
-    // Its mark: the terminal it runs in now ends for the pause.
-    if (columns.pausing) _endsForPause(chat, row.agentId);
     // The session it holds may be one its agent's index names (S197).
     _indexTitle(chatId);
     final named = _withContext(
@@ -449,12 +449,9 @@ final class ChatList {
         atWork: agents.atWorkOf(chatId),
       ),
     );
-    // A row with an agent hears of its stop from the fleet.
     _update(
       chatId,
-      row.agentId != null
-          ? named
-          : named.copyWith(stopped: _stopWithoutAgent(chat)),
+      named.copyWith(stopped: _stopOf(chatId, hasAgent: row.agentId != null)),
     );
     // Detached (S67): it leaves its coordinator's team.
     if (row.coordinatorChatId != chat.coordinatorChatId) {
@@ -529,51 +526,36 @@ final class ChatList {
   /// title, else none, which the app shows as New chat (§19).
   String? _nameOf(int chatId) => agents.chat(chatId)?.name ?? _title[chatId];
 
-  /// Why [chat], with no agent in the fleet, stopped: a launch whose
-  /// answer hc lost, and whose terminal never came, ended as an agent that
-  /// never reports does (§8.3, §12.3).
-  AgentStop? _stopWithoutAgent(Chat? chat) {
-    if (chat == null) return null;
-    final columns = _stateOf(chat.id!);
-    return columns.hcAddress == null && columns.endedAt != null
-        ? AgentStop.noStatus
-        : null;
-  }
+  /// Why [chatId]'s agent stopped, as its row says (S213): its record's
+  /// stop ([AgentService.stopIdentityOf]), never hc's word, so a pause's
+  /// or a relaunch's end is no stop. Any end but an exit its program made
+  /// itself reads `exited` only while hc lists its terminal, as before:
+  /// once it lists it no more, the app has no terminal to watch, and only
+  /// that exit still stands, a stop that waits for you.
+  AgentStop? _stopOf(int chatId, {required bool hasAgent}) =>
+      switch (agents.stopIdentityOf(chatId)?.kind) {
+        AgentStop.exited when !hasAgent && !_exitedItself(chatId) => null,
+        final kind => kind,
+      };
 
-  /// Why [agent], [chat]'s, stopped, as its row says: none for the end of
-  /// a terminal that was its chat's when the chat was marked pausing, as a
-  /// pause or a relaunch ends it (§21, §8.6): that end is the pause, never
-  /// a stop. Any other terminal's exit, as a resumed one's, is its own.
-  AgentStop? _stopOf(Chat? chat, AgentView agent) {
-    if (chat != null && _stateOf(chat.id!).pausing) {
-      _endsForPause(chat, agent.id);
-    }
-    return agent.stopped == AgentStop.exited &&
-            _endingForPause.contains(agent.id)
-        ? null
-        : agent.stopped;
-  }
-
-  /// Keeps [address] as a terminal that ends for [chat]'s pause when it is
-  /// the chat's own, [chat] marked pausing.
-  void _endsForPause(Chat chat, String? address) {
-    if (address == null) return;
-    final own = _stateOf(chat.id!).hcAddress;
-    if (own == null || own == address) _endingForPause.add(address);
-  }
+  /// Whether [chatId]'s agent ended on an exit its program made itself
+  /// ([m.Ended.exited]).
+  bool _exitedItself(int chatId) => switch (agents.recordOf(chatId)?.stand) {
+    m.Ended(exited: true) => true,
+    _ => false,
+  };
 
   /// Puts [agent]'s state in its chat's row, and follows its transcript
   /// while it lives.
   void _setAgent(int chatId, AgentView? agent, {bool announce = true}) {
     final row = _rows[chatId]!;
     final live = agent != null && agent.live;
-    final chat = agents.chat(chatId);
     _update(
       chatId,
       row.copyWith(
         agentId: agent?.id,
         status: agent?.status,
-        stopped: agent == null ? _stopWithoutAgent(chat) : _stopOf(chat, agent),
+        stopped: _stopOf(chatId, hasAgent: agent != null),
         pendingApprovals: _forwarded(chatId, agent?.pendingApprovals ?? []),
         stopForward: asks?.stopForwardOf(chatId),
       ),
@@ -620,9 +602,9 @@ final class ChatList {
   }
 
   /// Puts on chat [event]'s row where its record stands now, as it moved
-  /// (S211): whether its agent is at work, as its own turn moves it, and
-  /// its newest event for you with the news it moves, in one change
-  /// ([AgentService.forYou]).
+  /// (S211): whether its agent is at work, as its own turn moves it, its
+  /// newest event for you with the news it moves, in one change
+  /// ([AgentService.forYou]), and why it stopped (S213).
   void _onMoved(AgentMovedEvent event) {
     final chatId = event.chatId;
     final row = _rows[chatId];
@@ -630,25 +612,38 @@ final class ChatList {
     final atWork = agents.atWorkOf(chatId);
     final forYouAt = agents.forYouAtOf(chatId);
     final newsAt = agents.newsAtOf(chatId) ?? row.newsAt;
+    final stopped = _stopOf(chatId, hasAgent: row.agentId != null);
     if (row.atWork == atWork &&
         row.forYouAt == forYouAt &&
-        row.newsAt == newsAt) {
+        row.newsAt == newsAt &&
+        row.stopped == stopped) {
       return;
     }
     _update(
       chatId,
-      row.copyWith(atWork: atWork, forYouAt: forYouAt, newsAt: newsAt),
+      row.copyWith(
+        atWork: atWork,
+        forYouAt: forYouAt,
+        newsAt: newsAt,
+        stopped: stopped,
+      ),
     );
   }
 
   /// [row]'s stop when it's one that needs you (S51's calls, S211's event),
   /// each episode its own item, and when it began, null when nothing
-  /// tells: an error, and a block no Allow? answers, as the app's rail
-  /// derives it, by when its status began; no status after its launch,
-  /// by the launch, or by its end for one whose terminal never came; an
-  /// exit its program made itself other than code 0, by its end. An end
-  /// hc reports `killed` is someone's stop, and a clean end none: null, as
-  /// for an agent that runs.
+  /// tells: its record's stop, whole ([m.AgentMachine.stopIdentityOf],
+  /// whose rule this reads by), so it holds through a restart. An error,
+  /// and a block no Allow? answers, its Blocked's, until it goes on, each
+  /// by its terminal and the date its record keeps (TerminalRec.errorAt,
+  /// TerminalRec.blockedAt), the name a server before S213 called it by
+  /// from hc's word; no status after its launch, by its terminal, or alone
+  /// for one whose terminal never came; an exit its program made itself,
+  /// with a code other than 0 or none, by its terminal. Each of the last
+  /// two began when hc tells, its launch or its end, an end else as its
+  /// record keeps it. Any other end,
+  /// a clean exit's, a kill's or hc's loss, is none, as for an agent that
+  /// runs.
   ///
   /// An interruption Ruddr resumes (S146; [ChatListRow.interruption])
   /// needs you only once it waits for you, past its 6 hours: one stop, by
@@ -664,46 +659,34 @@ final class ChatList {
         null => null,
       };
     }
-    final agentId = row.agentId;
-    final status = row.status;
-    final terminal = agentId == null ? null : agents.gateway.terminals[agentId];
-    switch (row.stopped) {
-      case AgentStop.error:
-        return (
-          item: 'error:$agentId:${status?.since?.millisecondsSinceEpoch}',
-          at: status?.since,
-        );
-      case AgentStop.noStatus when terminal == null:
-        // A launch whose answer hc lost, and whose terminal never came.
-        return (item: 'noStatus', at: agents.rowOf(row.chatId)?.endedAt);
-      case AgentStop.noStatus:
-        return (item: 'noStatus:$agentId', at: _at(terminal!.createdMs));
-      case AgentStop.exited:
-        // Someone's stop, or a clean end.
-        if (terminal == null ||
-            terminal.reason == 'killed' ||
-            terminal.exitCode == 0) {
-          return null;
-        }
-        return (item: 'exited:$agentId', at: _at(terminal.finishedMs));
-      case null when _blockedOnItsOwn(row):
-        return (
-          item: 'blocked:$agentId:${status?.since?.millisecondsSinceEpoch}',
-          at: status?.since,
-        );
-      default:
-        return null;
-    }
+    final chatId = row.chatId;
+    DateTime? endedAt() => agents.rowOf(chatId)?.endedAt;
+    return switch (agents.stopIdentityOf(chatId)) {
+      (kind: AgentStop.error, :final terminal?, :final at?) => (
+        item: 'error:$terminal:${at.millisecondsSinceEpoch}',
+        at: at,
+      ),
+      (kind: AgentStop.ownDialog, :final terminal?, :final at?) => (
+        item: 'blocked:$terminal:${at.millisecondsSinceEpoch}',
+        at: at,
+      ),
+      (kind: AgentStop.noStatus, :final terminal?, at: _) => (
+        item: 'noStatus:$terminal',
+        at: _at(agents.gateway.terminals[terminal]?.createdMs),
+      ),
+      (kind: AgentStop.noStatus, terminal: null, at: _) => (
+        item: 'noStatus',
+        at: endedAt(),
+      ),
+      (kind: AgentStop.exited, :final terminal?, at: _)
+          when _exitedItself(chatId) =>
+        (
+          item: 'exited:$terminal',
+          at: _at(agents.gateway.terminals[terminal]?.finishedMs) ?? endedAt(),
+        ),
+      _ => null,
+    };
   }
-
-  /// Whether [row]'s agent is blocked on what no Allow? answers, as the
-  /// app's rail has it: a question, a sign-in, or Codex's permission.
-  /// Claude's permission is its Allow?, or its own dialog's.
-  static bool _blockedOnItsOwn(ChatListRow row) => switch (row.status) {
-    AgentStatusView(state: AgentState.blocked, :final blockKind) =>
-      blockKind != 'permission' || row.agentKind != AgentKind.claude,
-    _ => false,
-  };
 
   static DateTime? _at(int? ms) =>
       ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
@@ -1391,7 +1374,7 @@ final class ChatList {
       cwd: chat.cwd,
       agentKind: chat.agentKind,
       hadTerminal: _hadTerminal(chat),
-      stopped: _stopWithoutAgent(chat),
+      stopped: _stopOf(chat.id!, hasAgent: false),
       pendingApprovals: [],
       createdAt: chat.createdAt,
       coordinatorChatId: chat.coordinatorChatId,

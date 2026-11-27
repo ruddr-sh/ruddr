@@ -173,13 +173,22 @@ abstract final class _Reports {
       return const _NotFound('not its terminal now');
     }
     return switch (move) {
-      Reported(:final status, :final asks, :final shells) => _reported(
-        record,
-        t,
-        status,
-        asks,
-        shells: shells,
-      ),
+      Reported(
+        :final status,
+        :final asks,
+        :final shells,
+        :final ownBlock,
+        :final since,
+      ) =>
+        _reported(
+          record,
+          t,
+          status,
+          asks,
+          shells: shells,
+          ownBlock: ownBlock,
+          since: since,
+        ),
       Typed(ask: null, :final at) => _Own(
         const [],
         (o) => _Handle.typedElsewhere(t.address, o, at: at),
@@ -257,9 +266,17 @@ abstract final class _Reports {
           (_) => [t.copyWith(version: version)],
         ),
       VersionRead() => _Own.none,
-      ProcessEnded(:final exitCode) => _Own(
+      ProcessEnded(:final exitCode, :final killed) => _Own(
         [t],
-        (o) => [_Handle.closed(t, TerminalPhase.ended, o, exitCode: exitCode)],
+        (o) => [
+          _Handle.closed(
+            t,
+            TerminalPhase.ended,
+            o,
+            exitCode: exitCode,
+            own: _ownEnd(record, t, killed: killed),
+          ),
+        ],
       ),
       TerminalLost() => _Own(
         [t],
@@ -277,6 +294,8 @@ abstract final class _Reports {
     AgentState status,
     bool asks, {
     bool shells = false,
+    bool ownBlock = false,
+    DateTime? since,
   }) {
     final belongs =
         record.liveTurns.any((it) => it.typed) ||
@@ -291,6 +310,8 @@ abstract final class _Reports {
           status,
           asks: asks,
           shells: shells,
+          ownBlock: ownBlock,
+          since: since,
           belongs: belongs,
           opens: o,
         ),
@@ -687,13 +708,19 @@ abstract final class _Reports {
     AgentRecord record,
     AttemptEnded move,
   ) {
-    final AttemptEnded(:attempt, :terminal, :launch, :exitCode) = move;
+    final AttemptEnded(:attempt, :terminal, :launch, :exitCode, :killed) = move;
     final live = record.liveTerminal;
     if (live != null && live.label == attempt) {
       return _Own(
         [live],
         (o) => [
-          _Handle.closed(live, TerminalPhase.ended, o, exitCode: exitCode),
+          _Handle.closed(
+            live,
+            TerminalPhase.ended,
+            o,
+            exitCode: exitCode,
+            own: _ownEnd(record, live, killed: killed),
+          ),
         ],
       );
     }
@@ -701,9 +728,40 @@ abstract final class _Reports {
     return _one(
       launch == null || waiting?.id == launch ? waiting : null,
       'no launch waits',
-      (it, o) => _Handle.endedOn(it, terminal, o, exitCode: exitCode),
+      (it, o) => _Handle.endedOn(
+        it,
+        terminal,
+        o,
+        exitCode: exitCode,
+        // A launch's own process: no one asked its end.
+        own: !killed,
+      ),
     );
   }
+
+  /// Whether [t]'s process, which hc says ended, [killed] when someone
+  /// ended it, ended by its program's own doing (S213;
+  /// [TerminalRec.ownEnd]): not an end the machine asked of it, which is
+  /// theirs, as a pause's or a relaunch's end was never a stop (§21,
+  /// §8.6). One that comes before they ask it, as a pause waits for its
+  /// turn's end or a resume's new process starts, is its own.
+  static bool _ownEnd(
+    AgentRecord record,
+    TerminalRec t, {
+    required bool killed,
+  }) => !killed && !_endAsked(record, t);
+
+  /// Whether the machine asked [t]'s end (S213): Stop's or a pause's that
+  /// found no session ([TerminalRec.endAsked]), a pause's mark, or a
+  /// move's stopping step, which ends it.
+  static bool _endAsked(AgentRecord record, TerminalRec t) =>
+      t.endAsked ||
+      (record.openPause?.marked ?? false) ||
+      switch (record.openMove) {
+        MoveRec(step: MoveStep.stopping, :final stops) =>
+          stops == null || stops == t.address,
+        _ => false,
+      };
 
   /// A bring-in's first launch while it waits where it runs.
   static LaunchRec? _comingIn(AgentRecord record, int attempt) =>
@@ -847,6 +905,8 @@ abstract final class _Handle {
     required bool belongs,
     required _Opens opens,
     bool shells = false,
+    bool ownBlock = false,
+    DateTime? since,
   }) {
     if (status == AgentState.unknown) {
       return t.copyWith(asks: asks, shells: shells);
@@ -862,11 +922,18 @@ abstract final class _Handle {
       status: status,
       asks: asks,
       shells: shells,
+      // Blocked on its own, dated as it begins (S213).
+      blockedAt: status == AgentState.blocked && ownBlock
+          ? (t.blockedAt ?? since ?? opens.now)
+          : null,
       reports: reports,
       readies: ready ? t.readies + 1 : null,
       lastReady: ready || rests ? reports : null,
       lastWorking: working ? reports : null,
       errorSeq: status == AgentState.error ? (t.errorSeq ?? opens.id()) : null,
+      errorAt: status == AgentState.error
+          ? (t.errorAt ?? since ?? opens.now)
+          : null,
       firstStatus: true,
     );
     final wasWorking = t.status == AgentState.working && !t.shells;
@@ -1040,13 +1107,22 @@ abstract final class _Handle {
   static TerminalRec sessionKnown(TerminalRec t) =>
       t.copyWith(session: true, named: true);
 
-  /// It closed, [phase] as hc says, dated by the counter.
+  /// It closed, [phase] as hc says, dated by the counter, with its exit
+  /// code, when hc tells it, and whether its program ended it itself
+  /// ([own]; S213).
   static TerminalRec closed(
     TerminalRec t,
     TerminalPhase phase,
     _Opens opens, {
     int? exitCode,
-  }) => t.copyWith(phase: phase, closedSeq: opens.id(), exitCode: exitCode);
+    bool own = false,
+  }) => t.copyWith(
+    phase: phase,
+    closedSeq: opens.id(),
+    exitCode: exitCode,
+    ownEnd: own,
+    blockedAt: null,
+  );
 
   // A launch's.
 
@@ -1087,12 +1163,14 @@ abstract final class _Handle {
       it.copyWith(phase: LaunchPhase.ended, deadline: null);
 
   /// Its process ended before hc's answer: it ends, its terminal
-  /// [address], when known, recorded ended, with its [exitCode].
+  /// [address], when known, recorded ended, with its [exitCode] and
+  /// whether its program ended it itself ([own]; S213).
   static LaunchRec endedOn(
     LaunchRec it,
     String? address,
     _Opens opens, {
     int? exitCode,
+    bool own = false,
   }) {
     if (address != null) {
       opens.open(
@@ -1104,6 +1182,7 @@ abstract final class _Handle {
           phase: TerminalPhase.ended,
           closedSeq: opens.id(),
           exitCode: exitCode,
+          ownEnd: own,
         ),
       );
     }

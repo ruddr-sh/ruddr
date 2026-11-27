@@ -186,6 +186,17 @@ void main() {
                 [replacement.id, AgentStop.exited, null],
               );
             });
+
+            test(
+              'then its exit, code 1, needs you: its program failed on its own (S213).',
+              () {
+                final row = world.list.rowOf(old.chatId)!;
+                expect(
+                  world.list.stopNeedingYou(row)?.item,
+                  'exited:${replacement.id}',
+                );
+              },
+            );
           });
         },
       );

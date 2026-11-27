@@ -20,6 +20,11 @@ fields:
   ### on any device and after a restart.
   hadTerminal: bool?
   status: AgentStatusView?
+  ### Why its agent stopped, as its machine has it (S213; AgentMachine.stopOf),
+  ### never guessed from hc's word: an error, no status after its launch, an
+  ### exit its program made itself, or a block no Allow? answers (ownDialog)
+  ### until it goes on. Any other end reads exited while hc lists its terminal:
+  ### it has none to watch. Null while it runs, pauses or moves.
   stopped: AgentStop?
   pendingApprovals: List<ApprovalRequest>
   ### A member's stop as you have it (S55), as ApprovalRequest.forward is:

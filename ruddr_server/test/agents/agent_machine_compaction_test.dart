@@ -348,9 +348,9 @@ void main() {
           ]);
       });
 
-      test('when its terminal ends for good, '
+      test('when its terminal ends for good, its process exiting with code 0, '
           'then its compaction closes, and nothing holds the message.', () {
-        run.ask(const ProcessEnded('t1'));
+        run.ask(const ProcessEnded('t1', exitCode: 0));
 
         expect(
           [

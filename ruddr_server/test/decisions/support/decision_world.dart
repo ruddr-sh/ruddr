@@ -80,7 +80,8 @@ final class DecisionWorld {
   /// [work] keep it, when given, else in memory alone; their pages are read
   /// by what [pager] makes, and their maps kept by [maps], when given.
   /// [beforeRows] runs once the agents start, before the rail's rows, as
-  /// [ChatWorld.start]'s does. On [core] and its [terminals], with the data
+  /// [ChatWorld.start]'s does, and [waitsForHc] as its own. On [core] and
+  /// its [terminals], with the data
   /// [directory] a first one left, it is a server started again (S154).
   /// Each read of a chat's recorded lines waits for [recordedLinesWait]
   /// first, when given.
@@ -105,6 +106,7 @@ final class DecisionWorld {
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     MapKeeper? maps,
     Future<void> Function(ChatWorld world)? beforeRows,
+    bool waitsForHc = true,
     FakeHcCore? core,
     FakeTerminals? terminals,
     String? directory,
@@ -124,6 +126,7 @@ final class DecisionWorld {
       core: core,
       terminals: terminals,
       beforeRows: beforeRows,
+      waitsForHc: waitsForHc,
       now: chatsNow,
       projects: projects,
       roles: roles,

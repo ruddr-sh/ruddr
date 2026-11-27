@@ -107,7 +107,9 @@ final class ChatWorld {
   /// a Claude chat on one launches with its token, written to a file in
   /// [credentials], and a new one starts on the one [startsOn] names
   /// (S203). The agents' own writes run through [agentSessions] when
-  /// given, as a test that holds them (S207).
+  /// given, as a test that holds them (S207). It returns once hc's first
+  /// snapshot is in, unless [waitsForHc] is false: then at once, as the
+  /// server's services start before that snapshot comes (S213).
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -134,6 +136,7 @@ final class ChatWorld {
     String? artifactPictures,
     List<Map<String, Object?>> hcTerminals = const [],
     Future<void> Function(ChatWorld world)? beforeRows,
+    bool waitsForHc = true,
     Future<void> Function()? warmingPace,
     Compaction? Function(int chatId, DateTime at)? compactionLine,
     ModelLists? models,
@@ -228,7 +231,7 @@ final class ChatWorld {
     world.list.start();
     if (readsArtifacts) world.list.readArtifacts();
     addTearDown(world.close);
-    await until(() => gateway.connected);
+    if (waitsForHc) await until(() => gateway.connected);
     return world;
   }
 

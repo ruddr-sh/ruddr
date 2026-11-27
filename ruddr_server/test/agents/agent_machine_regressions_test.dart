@@ -1303,9 +1303,9 @@ void main() {
         ]);
       });
 
-      group('when hc says attempt 1\'s process ended,', () {
+      group('when hc says attempt 1\'s process ended with code 0,', () {
         setUpAll(() {
-          run.ask(const AttemptEnded(1));
+          run.ask(const AttemptEnded(1, exitCode: 0));
         });
 
         test(

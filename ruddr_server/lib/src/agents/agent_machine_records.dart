@@ -156,7 +156,8 @@ final class LaunchRec extends AgentRec {
 enum TerminalPhase { live, ended, lost, dropped }
 
 /// A terminal the agent runs in (A1): what its reports tell of it. hc's word,
-/// [status] and [asks], isn't stored: hc tells it again after a restart.
+/// [status], [asks] and [shells], isn't stored: hc tells it again after a
+/// restart.
 final class TerminalRec extends AgentRec {
   const TerminalRec(
     super.id, {
@@ -172,6 +173,7 @@ final class TerminalRec extends AgentRec {
     this.lastWorking = 0,
     this.lastReady = 0,
     this.errorSeq,
+    this.errorAt,
     this.firstStatus = false,
     this.closedSeq,
     this.status = AgentState.unknown,
@@ -182,6 +184,9 @@ final class TerminalRec extends AgentRec {
     this.proven = const {},
     this.version,
     this.exitCode,
+    this.ownEnd,
+    this.endAsked = false,
+    this.blockedAt,
     this.begunAt,
   });
 
@@ -207,6 +212,28 @@ final class TerminalRec extends AgentRec {
   /// Its process's exit code, once it ended, when hc told it (S147): what a
   /// move it ended before it was ready says of it.
   final int? exitCode;
+
+  /// Whether its program ended it itself (S213): its process ended, as hc
+  /// tells it, with no one ending it: not hc's kill or its removal, not an
+  /// end the machine asked ([endAsked]), and not one while a pause or a
+  /// move had it, which is theirs (§21, §8.6). Its exit with a code other
+  /// than 0, or none, is then its stop ([AgentRecord.exitedItself]). Null
+  /// for an end recorded before S213, which never said: hc's word on its
+  /// finished terminal settles it at the next start, while hc lists it
+  /// ([Recovered]).
+  final bool? ownEnd;
+
+  /// Whether the machine asked its end, as Stop does, or a pause that
+  /// found no session (S213): the end that follows is theirs.
+  final bool endAsked;
+
+  /// While hc says it's blocked on what no Allow? answers, its own
+  /// question, a sign-in or Codex's permission (S213): when that block
+  /// began, as hc's word dated it when the record first heard it, else by
+  /// the step's time. Each block its own stop, called by this date, kept
+  /// through a restart while hc still says it: one the server before S213
+  /// called from hc's own date keeps its call.
+  final DateTime? blockedAt;
 
   /// The version of its program it runs (S147; [VersionRead]): the one
   /// installed as it launched, by its label, until its transcript names
@@ -241,6 +268,10 @@ final class TerminalRec extends AgentRec {
   /// While hc says error: when that word came, dated by the counter.
   final int? errorSeq;
 
+  /// While hc says error, when that error began, as [blockedAt] dates a
+  /// block (S213): its stop's name and moment, kept through a restart.
+  final DateTime? errorAt;
+
   /// Whether it has reported a status: its launch joined.
   final bool firstStatus;
 
@@ -270,6 +301,7 @@ final class TerminalRec extends AgentRec {
     int? lastWorking,
     int? lastReady,
     Object? errorSeq = _keep,
+    Object? errorAt = _keep,
     bool? firstStatus,
     int? closedSeq,
     AgentState? status,
@@ -280,6 +312,9 @@ final class TerminalRec extends AgentRec {
     Map<String, DateTime>? proven,
     String? version,
     int? exitCode,
+    bool? ownEnd,
+    bool? endAsked,
+    Object? blockedAt = _keep,
     DateTime? begunAt,
   }) => TerminalRec(
     id,
@@ -290,6 +325,11 @@ final class TerminalRec extends AgentRec {
     proven: proven ?? this.proven,
     version: version ?? this.version,
     exitCode: exitCode ?? this.exitCode,
+    ownEnd: ownEnd ?? this.ownEnd,
+    endAsked: endAsked ?? this.endAsked,
+    blockedAt: identical(blockedAt, _keep)
+        ? this.blockedAt
+        : blockedAt as DateTime?,
     phase: phase ?? this.phase,
     session: session ?? this.session,
     named: named ?? this.named,
@@ -301,6 +341,7 @@ final class TerminalRec extends AgentRec {
     lastWorking: lastWorking ?? this.lastWorking,
     lastReady: lastReady ?? this.lastReady,
     errorSeq: identical(errorSeq, _keep) ? this.errorSeq : errorSeq as int?,
+    errorAt: identical(errorAt, _keep) ? this.errorAt : errorAt as DateTime?,
     firstStatus: firstStatus ?? this.firstStatus,
     closedSeq: closedSeq ?? this.closedSeq,
     status: status ?? this.status,
@@ -324,6 +365,8 @@ final class TerminalRec extends AgentRec {
     if (lastWorking != 0) 'lastWorking': lastWorking,
     if (lastReady != 0) 'lastReady': lastReady,
     'errorSeq': ?errorSeq,
+    'errorAt': ?errorAt?.toUtc().toIso8601String(),
+    'blockedAt': ?blockedAt?.toUtc().toIso8601String(),
     if (firstStatus) 'firstStatus': true,
     'closedSeq': ?closedSeq,
     'begunAt': ?begunAt?.toUtc().toIso8601String(),
@@ -335,6 +378,8 @@ final class TerminalRec extends AgentRec {
       },
     'version': ?version,
     'exitCode': ?exitCode,
+    'ownEnd': ?ownEnd,
+    if (endAsked) 'endAsked': true,
   };
 
   /// With hc's word too.
@@ -360,6 +405,8 @@ final class TerminalRec extends AgentRec {
     lastWorking: json['lastWorking'] as int? ?? 0,
     lastReady: json['lastReady'] as int? ?? 0,
     errorSeq: json['errorSeq'] as int?,
+    errorAt: _time(json['errorAt']),
+    blockedAt: _time(json['blockedAt']),
     firstStatus: json['firstStatus'] == true,
     closedSeq: json['closedSeq'] as int?,
     begunAt: _time(json['begunAt']),
@@ -371,6 +418,8 @@ final class TerminalRec extends AgentRec {
     },
     version: json['version'] as String?,
     exitCode: json['exitCode'] as int?,
+    ownEnd: json['ownEnd'] as bool?,
+    endAsked: json['endAsked'] == true,
   );
 }
 

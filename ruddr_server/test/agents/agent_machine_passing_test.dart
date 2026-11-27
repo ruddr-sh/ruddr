@@ -64,12 +64,28 @@ void main() {
       );
 
       test(
-        'when its new process ends before it is ready, '
+        'when its new process exits with code 0 before it is ready, '
         'then it is Ended (pause_row_stop_test.dart:138).',
         () {
-          run.askAll([Launched(run.attempt, 't2'), const ProcessEnded('t2')]);
+          run.askAll([
+            Launched(run.attempt, 't2'),
+            const ProcessEnded('t2', exitCode: 0),
+          ]);
 
           expect(run.phase, AgentPhase.ended);
+        },
+      );
+
+      test(
+        'when its new process exits with code 1 before it is ready, '
+        'then it is Stopped: its program failed on its own (S213).',
+        () {
+          run.askAll([
+            Launched(run.attempt, 't2'),
+            const ProcessEnded('t2', exitCode: 1),
+          ]);
+
+          expect(run.phase, AgentPhase.stopped);
         },
       );
 
@@ -636,12 +652,37 @@ void main() {
     );
 
     test(
-      'when its process ends before its mark, '
+      'when its process exits with code 0 before its mark, '
       'then it is Ended.',
       () {
-        run.ask(const ProcessEnded('t1'));
+        run.ask(const ProcessEnded('t1', exitCode: 0));
 
         expect(run.phase, AgentPhase.ended);
+      },
+    );
+
+    test(
+      'when its process exits with code 3 before its mark, '
+      'then it is Stopped: its own exit, which no pause asked (S213).',
+      () {
+        run.ask(const ProcessEnded('t1', exitCode: 3));
+
+        expect(run.phase, AgentPhase.stopped);
+      },
+    );
+
+    test(
+      'when its turn ends and its mark ends its process, its code 143, '
+      'then it is Paused: the end the pause asked is no stop (S213).',
+      () {
+        run.askAll([
+          const Reported('t1', AgentState.idle),
+          const TurnEnded('t1'),
+          PauseCompacts(run.attempt, compacts: false),
+          const ProcessEnded('t1', exitCode: 143),
+        ]);
+
+        expect(run.record.stand, const Paused(PauseCause.you));
       },
     );
 
@@ -1467,381 +1508,392 @@ void main() {
     );
   });
 
-  group('Given an agent on "t1" whose process ended, its session kept,', () {
-    late AgentRun run;
+  group(
+    'Given an agent on "t1" whose process exited with code 0, its session kept,',
+    () {
+      late AgentRun run;
 
-    setUp(() {
-      run = AgentRun.endedFrom('t1');
-    });
+      setUp(() {
+        run = AgentRun.endedFrom('t1', exitCode: 0);
+      });
 
-    // Paused at its end, it resumes as a paused chat does (S111): its row
-    // reads paused, ended no more, then resuming, its resume asked once
-    // that pause is stored, and a refused resume leaves it paused (S168;
-    // ended_chat_resume_test).
-    test(
-      'when your message comes, '
-      'then it waits, paused at its end on its last session, and asks its resume (S111).',
-      () {
-        final ended = run.record.endedAt;
+      // Paused at its end, it resumes as a paused chat does (S111): its row
+      // reads paused, ended no more, then resuming, its resume asked once
+      // that pause is stored, and a refused resume leaves it paused (S168;
+      // ended_chat_resume_test).
+      test(
+        'when your message comes, '
+        'then it waits, paused at its end on its last session, and asks its resume (S111).',
+        () {
+          final ended = run.record.endedAt;
 
-        run.ask(const YourMessage());
+          run.ask(const YourMessage());
 
-        expect(
-          [
-            run.record.held,
-            run.record.stand,
-            run.effects.last,
-            AgentMachine.rowOf(run.record).endedAt,
-            AgentMachine.rowOf(run.record).pausedAt,
-          ],
-          [1, const Paused(PauseCause.you), const Wake(), isNull, ended],
-        );
-      },
-    );
+          expect(
+            [
+              run.record.held,
+              run.record.stand,
+              run.effects.last,
+              AgentMachine.rowOf(run.record).endedAt,
+              AgentMachine.rowOf(run.record).pausedAt,
+            ],
+            [1, const Paused(PauseCause.you), const Wake(), isNull, ended],
+          );
+        },
+      );
 
-    test(
-      'when your message comes and the resume it asks goes, '
-      'then the agent resumes on its last session from its pause at its end (S111).',
-      () {
-        run.askAll([
-          const YourMessage(),
-          const Resume(why: ResumeCause.message),
-        ]);
+      test(
+        'when your message comes and the resume it asks goes, '
+        'then the agent resumes on its last session from its pause at its end (S111).',
+        () {
+          run.askAll([
+            const YourMessage(),
+            const Resume(why: ResumeCause.message),
+          ]);
 
-        expect(
-          [run.record.held, run.record.stand, run.effects.last],
-          [
-            1,
-            const Moving(
-              MoveKind.resume,
-              from: Paused(PauseCause.you),
-              step: MoveStep.launching,
-            ),
-            Launch(run.attempt, LaunchKind.resume),
-          ],
-        );
-      },
-    );
+          expect(
+            [run.record.held, run.record.stand, run.effects.last],
+            [
+              1,
+              const Moving(
+                MoveKind.resume,
+                from: Paused(PauseCause.you),
+                step: MoveStep.launching,
+              ),
+              Launch(run.attempt, LaunchKind.resume),
+            ],
+          );
+        },
+      );
 
-    test(
-      'when your message comes and hc refuses the resume it asks, '
-      'then it is Paused on its session, as a paused chat\'s refused resume leaves it.',
-      () {
-        run.askAll([
-          const YourMessage(),
-          const Resume(why: ResumeCause.message),
-        ]);
-        run.ask(LaunchRefused(run.attempt, 'no such folder'));
+      test(
+        'when your message comes and hc refuses the resume it asks, '
+        'then it is Paused on its session, as a paused chat\'s refused resume leaves it.',
+        () {
+          run.askAll([
+            const YourMessage(),
+            const Resume(why: ResumeCause.message),
+          ]);
+          run.ask(LaunchRefused(run.attempt, 'no such folder'));
 
-        expect(run.record.stand, const Paused(PauseCause.you));
-      },
-    );
+          expect(run.record.stand, const Paused(PauseCause.you));
+        },
+      );
 
-    test(
-      'when you start it fresh and hc refuses it, '
-      'then it is Ended again.',
-      () {
-        run.ask(const StartFresh());
-        run.ask(LaunchRefused(run.attempt, 'no such folder'));
+      test(
+        'when you start it fresh and hc refuses it, '
+        'then it is Ended again.',
+        () {
+          run.ask(const StartFresh());
+          run.ask(LaunchRefused(run.attempt, 'no such folder'));
 
-        expect(run.phase, AgentPhase.ended);
-      },
-    );
+          expect(run.phase, AgentPhase.ended);
+        },
+      );
 
-    test(
-      'when you archive it and write to it, '
-      'then your message wakes nothing.',
-      () {
-        run.ask(const Archive());
-        final asked = run.ask(const YourMessage());
+      test(
+        'when you archive it and write to it, '
+        'then your message wakes nothing.',
+        () {
+          run.ask(const Archive());
+          final asked = run.ask(const YourMessage());
 
-        expect(
-          [asked, run.phase],
-          [
-            isA<Refused>().having(
-              (it) => it.reason,
-              'reason',
-              'archived: your message wakes nothing',
-            ),
-            AgentPhase.ended,
-          ],
-        );
-      },
-    );
-
-    test(
-      'when you archive it and reopen it, '
-      'then the mark goes, still Ended.',
-      () {
-        run.askAll([const Archive(), const Reopen()]);
-
-        expect(
-          [run.record.archivedAt, run.phase],
-          [null, AgentPhase.ended],
-        );
-      },
-    );
-
-    test(
-      'when a bring-in of its session takes in its late terminal "t2", idle, '
-      'then it rests on "t2", its end gone (§8.5).',
-      () {
-        run.ask(const TakeIn('t2', status: AgentState.idle));
-
-        expect(
-          [
-            run.phase,
-            run.record.liveTerminal?.address,
-            AgentMachine.rowOf(run.record).endedAt,
-          ],
-          [AgentPhase.resting, 't2', null],
-        );
-      },
-    );
-
-    test(
-      'when its member is detached, '
-      'then it is Paused on its last session.',
-      () {
-        run.ask(const Detach());
-
-        expect(
-          [run.record.stand, AgentMachine.wireOf(run.record).pausedAt],
-          [const Paused(PauseCause.you), run.now],
-        );
-      },
-    );
-
-    test('when you delete it, '
-        'then it is forgotten.', () {
-      run.ask(const Delete());
-
-      expect(run.effects.last, const Forget());
-    });
-
-    test(
-      'when you resume it from its exit\'s stop, '
-      'then it launches on its last session (unbuilt/p1 (4)).',
-      () {
-        run.ask(const Resume());
-
-        expect(
-          [run.record.stand, run.effects.last],
-          [
-            const Moving(
-              MoveKind.resume,
-              from: Ended(),
-              step: MoveStep.launching,
-            ),
-            Launch(run.attempt, LaunchKind.resume),
-          ],
-        );
-      },
-    );
-
-    test(
-      'when you resume it and hc refuses the launch, '
-      'then it is Ended again.',
-      () {
-        run.ask(const Resume());
-        run.ask(LaunchRefused(run.attempt, 'no such session'));
-
-        expect(run.phase, AgentPhase.ended);
-      },
-    );
-
-    test(
-      'when you archive it and resume it, '
-      'then the resume is refused.',
-      () {
-        run.ask(const Archive());
-        final asked = run.ask(const Resume());
-
-        expect(
-          asked.toString(),
-          'Refused(refused: archived: Reopen brings it back)',
-        );
-      },
-    );
-
-    test(
-      'when you pause it, '
-      'then it refuses with its reason and keeps the record.',
-      () {
-        final before = run.record.toFullJson();
-
-        final asked = run.ask(const Pause());
-
-        expect(
-          asked,
-          isA<Refused>()
-              .having((it) => it.kind, 'kind', Refusal.refused)
-              .having((it) => it.reason, 'reason', 'no agent running to pause'),
-        );
-        expect(run.record.toFullJson(), before);
-      },
-    );
-
-    test(
-      'when you pick opus high, '
-      'then it refuses with its reason and keeps the record.',
-      () {
-        final before = run.record.toFullJson();
-
-        final asked = run.ask(Pick(RunsOn(model: 'opus', effort: 'high')));
-
-        expect(
-          asked,
-          isA<Refused>()
-              .having((it) => it.kind, 'kind', Refusal.refused)
-              .having((it) => it.reason, 'reason', 'it runs on nothing now'),
-        );
-        expect(run.record.toFullJson(), before);
-      },
-    );
-
-    test(
-      'when you give it the role "coordinator", '
-      'then it refuses with its reason and keeps the record.',
-      () {
-        final before = run.record.toFullJson();
-
-        final asked = run.ask(const TakeRole('coordinator'));
-
-        expect(
-          asked,
-          isA<Refused>()
-              .having((it) => it.kind, 'kind', Refusal.refused)
-              .having(
+          expect(
+            [asked, run.phase],
+            [
+              isA<Refused>().having(
                 (it) => it.reason,
                 'reason',
-                'a role is for a chat that runs or is paused',
+                'archived: your message wakes nothing',
               ),
-        );
-        expect(run.record.toFullJson(), before);
-      },
-    );
+              AgentPhase.ended,
+            ],
+          );
+        },
+      );
 
-    test(
-      'when another agent writes to it, '
-      'then it refuses with its reason and keeps the record.',
-      () {
-        final before = run.record.toFullJson();
+      test(
+        'when you archive it and reopen it, '
+        'then the mark goes, still Ended.',
+        () {
+          run.askAll([const Archive(), const Reopen()]);
 
-        final asked = run.ask(const TheirMessage());
+          expect(
+            [run.record.archivedAt, run.phase],
+            [null, AgentPhase.ended],
+          );
+        },
+      );
 
-        expect(
-          asked,
-          isA<Refused>()
-              .having((it) => it.kind, 'kind', Refusal.refused)
-              .having(
-                (it) => it.reason,
-                'reason',
-                'ended: another agent\'s message wakes nothing',
+      test(
+        'when a bring-in of its session takes in its late terminal "t2", idle, '
+        'then it rests on "t2", its end gone (§8.5).',
+        () {
+          run.ask(const TakeIn('t2', status: AgentState.idle));
+
+          expect(
+            [
+              run.phase,
+              run.record.liveTerminal?.address,
+              AgentMachine.rowOf(run.record).endedAt,
+            ],
+            [AgentPhase.resting, 't2', null],
+          );
+        },
+      );
+
+      test(
+        'when its member is detached, '
+        'then it is Paused on its last session.',
+        () {
+          run.ask(const Detach());
+
+          expect(
+            [run.record.stand, AgentMachine.wireOf(run.record).pausedAt],
+            [const Paused(PauseCause.you), run.now],
+          );
+        },
+      );
+
+      test('when you delete it, '
+          'then it is forgotten.', () {
+        run.ask(const Delete());
+
+        expect(run.effects.last, const Forget());
+      });
+
+      test(
+        'when you resume it from its exit\'s stop, '
+        'then it launches on its last session (unbuilt/p1 (4)).',
+        () {
+          run.ask(const Resume());
+
+          expect(
+            [run.record.stand, run.effects.last],
+            [
+              const Moving(
+                MoveKind.resume,
+                from: Ended(),
+                step: MoveStep.launching,
               ),
-        );
-        expect(run.record.toFullJson(), before);
-      },
-    );
+              Launch(run.attempt, LaunchKind.resume),
+            ],
+          );
+        },
+      );
 
-    test(
-      'when auto resume asks for its next try, '
-      'then it refuses with its reason and keeps the record.',
-      () {
-        final before = run.record.toFullJson();
+      test(
+        'when you resume it and hc refuses the launch, '
+        'then it is Ended again.',
+        () {
+          run.ask(const Resume());
+          run.ask(LaunchRefused(run.attempt, 'no such session'));
 
-        final asked = run.ask(const NextTry());
+          expect(run.phase, AgentPhase.ended);
+        },
+      );
 
-        expect(
-          asked,
-          isA<Refused>()
-              .having((it) => it.kind, 'kind', Refusal.refused)
-              .having((it) => it.reason, 'reason', 'not interrupted'),
-        );
-        expect(run.record.toFullJson(), before);
-      },
-    );
+      test(
+        'when you archive it and resume it, '
+        'then the resume is refused.',
+        () {
+          run.ask(const Archive());
+          final asked = run.ask(const Resume());
 
-    test(
-      'when you compact it now, '
-      'then it refuses with its reason and keeps the record.',
-      () {
-        final before = run.record.toFullJson();
+          expect(
+            asked.toString(),
+            'Refused(refused: archived: Reopen brings it back)',
+          );
+        },
+      );
 
-        final asked = run.ask(const CompactNow());
+      test(
+        'when you pause it, '
+        'then it refuses with its reason and keeps the record.',
+        () {
+          final before = run.record.toFullJson();
 
-        expect(
-          asked,
-          isA<Refused>()
-              .having((it) => it.kind, 'kind', Refusal.refused)
-              .having(
-                (it) => it.reason,
-                'reason',
-                'no agent running at rest or at work to compact',
-              ),
-        );
-        expect(run.record.toFullJson(), before);
-      },
-    );
+          final asked = run.ask(const Pause());
 
-    test(
-      'when you stop it, '
-      'then it refuses with its reason and keeps the record.',
-      () {
-        final before = run.record.toFullJson();
+          expect(
+            asked,
+            isA<Refused>()
+                .having((it) => it.kind, 'kind', Refusal.refused)
+                .having(
+                  (it) => it.reason,
+                  'reason',
+                  'no agent running to pause',
+                ),
+          );
+          expect(run.record.toFullJson(), before);
+        },
+      );
 
-        final asked = run.ask(const Stop());
+      test(
+        'when you pick opus high, '
+        'then it refuses with its reason and keeps the record.',
+        () {
+          final before = run.record.toFullJson();
 
-        expect(
-          asked,
-          isA<Refused>()
-              .having((it) => it.kind, 'kind', Refusal.refused)
-              .having((it) => it.reason, 'reason', 'no agent running to stop'),
-        );
-        expect(run.record.toFullJson(), before);
-      },
-    );
+          final asked = run.ask(Pick(RunsOn(model: 'opus', effort: 'high')));
 
-    test(
-      'when a new CLI asks to relaunch it, '
-      'then it refuses with its reason and keeps the record.',
-      () {
-        final before = run.record.toFullJson();
+          expect(
+            asked,
+            isA<Refused>()
+                .having((it) => it.kind, 'kind', Refusal.refused)
+                .having((it) => it.reason, 'reason', 'it runs on nothing now'),
+          );
+          expect(run.record.toFullJson(), before);
+        },
+      );
 
-        final asked = run.ask(const Relaunch(RelaunchCause.newCli));
+      test(
+        'when you give it the role "coordinator", '
+        'then it refuses with its reason and keeps the record.',
+        () {
+          final before = run.record.toFullJson();
 
-        expect(
-          asked,
-          isA<Refused>()
-              .having((it) => it.kind, 'kind', Refusal.refused)
-              .having(
-                (it) => it.reason,
-                'reason',
-                'it runs nothing now: its next launch is the latest',
-              ),
-        );
-        expect(run.record.toFullJson(), before);
-      },
-    );
+          final asked = run.ask(const TakeRole('coordinator'));
 
-    test(
-      'when you reopen it, '
-      'then it refuses with its reason and keeps the record.',
-      () {
-        final before = run.record.toFullJson();
+          expect(
+            asked,
+            isA<Refused>()
+                .having((it) => it.kind, 'kind', Refusal.refused)
+                .having(
+                  (it) => it.reason,
+                  'reason',
+                  'a role is for a chat that runs or is paused',
+                ),
+          );
+          expect(run.record.toFullJson(), before);
+        },
+      );
 
-        final asked = run.ask(const Reopen());
+      test(
+        'when another agent writes to it, '
+        'then it refuses with its reason and keeps the record.',
+        () {
+          final before = run.record.toFullJson();
 
-        expect(
-          asked,
-          isA<Refused>()
-              .having((it) => it.kind, 'kind', Refusal.refused)
-              .having((it) => it.reason, 'reason', 'not archived'),
-        );
-        expect(run.record.toFullJson(), before);
-      },
-    );
-  });
+          final asked = run.ask(const TheirMessage());
+
+          expect(
+            asked,
+            isA<Refused>()
+                .having((it) => it.kind, 'kind', Refusal.refused)
+                .having(
+                  (it) => it.reason,
+                  'reason',
+                  'ended: another agent\'s message wakes nothing',
+                ),
+          );
+          expect(run.record.toFullJson(), before);
+        },
+      );
+
+      test(
+        'when auto resume asks for its next try, '
+        'then it refuses with its reason and keeps the record.',
+        () {
+          final before = run.record.toFullJson();
+
+          final asked = run.ask(const NextTry());
+
+          expect(
+            asked,
+            isA<Refused>()
+                .having((it) => it.kind, 'kind', Refusal.refused)
+                .having((it) => it.reason, 'reason', 'not interrupted'),
+          );
+          expect(run.record.toFullJson(), before);
+        },
+      );
+
+      test(
+        'when you compact it now, '
+        'then it refuses with its reason and keeps the record.',
+        () {
+          final before = run.record.toFullJson();
+
+          final asked = run.ask(const CompactNow());
+
+          expect(
+            asked,
+            isA<Refused>()
+                .having((it) => it.kind, 'kind', Refusal.refused)
+                .having(
+                  (it) => it.reason,
+                  'reason',
+                  'no agent running at rest or at work to compact',
+                ),
+          );
+          expect(run.record.toFullJson(), before);
+        },
+      );
+
+      test(
+        'when you stop it, '
+        'then it refuses with its reason and keeps the record.',
+        () {
+          final before = run.record.toFullJson();
+
+          final asked = run.ask(const Stop());
+
+          expect(
+            asked,
+            isA<Refused>()
+                .having((it) => it.kind, 'kind', Refusal.refused)
+                .having(
+                  (it) => it.reason,
+                  'reason',
+                  'no agent running to stop',
+                ),
+          );
+          expect(run.record.toFullJson(), before);
+        },
+      );
+
+      test(
+        'when a new CLI asks to relaunch it, '
+        'then it refuses with its reason and keeps the record.',
+        () {
+          final before = run.record.toFullJson();
+
+          final asked = run.ask(const Relaunch(RelaunchCause.newCli));
+
+          expect(
+            asked,
+            isA<Refused>()
+                .having((it) => it.kind, 'kind', Refusal.refused)
+                .having(
+                  (it) => it.reason,
+                  'reason',
+                  'it runs nothing now: its next launch is the latest',
+                ),
+          );
+          expect(run.record.toFullJson(), before);
+        },
+      );
+
+      test(
+        'when you reopen it, '
+        'then it refuses with its reason and keeps the record.',
+        () {
+          final before = run.record.toFullJson();
+
+          final asked = run.ask(const Reopen());
+
+          expect(
+            asked,
+            isA<Refused>()
+                .having((it) => it.kind, 'kind', Refusal.refused)
+                .having((it) => it.reason, 'reason', 'not archived'),
+          );
+          expect(run.record.toFullJson(), before);
+        },
+      );
+    },
+  );
 
   group(
     'Given a Codex agent whose turn on "t1" ended, paused, given a role, and resumed,',

@@ -11,6 +11,7 @@ import 'package:test/test.dart';
 import '../../chats/support/chat_world.dart';
 import '../../chats/support/compaction_world.dart' show claudeTurnEnd;
 import '../../decisions/support/decision_world.dart';
+import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 
@@ -21,15 +22,19 @@ final class CallWorld {
   CallWorld._(this.decisions, this._sessionBuilder, this._before);
 
   /// Starts the services, the calls unless [calling] is false: then
-  /// [restart] starts them. Their chats start in [roles]; an agent with no
-  /// status [attentionAfter] after launch has stopped. With [typesNotes],
-  /// what an agent is owed is typed in.
+  /// [restart] starts them. Their chats start in [roles], on hc's [core]
+  /// when given, and it returns before hc's first snapshot unless
+  /// [waitsForHc] (ChatWorld.start); an agent with no status
+  /// [attentionAfter] after launch has stopped. With [typesNotes], what an
+  /// agent is owed is typed in.
   static Future<CallWorld> start(
     TestSessionBuilder sessionBuilder, {
     bool calling = true,
     Roles? roles,
     Duration attentionAfter = const Duration(seconds: 20),
     bool typesNotes = false,
+    FakeHcCore? core,
+    bool waitsForHc = true,
   }) async {
     final world = CallWorld._(
       await DecisionWorld.start(
@@ -37,6 +42,8 @@ final class CallWorld {
         roles: roles,
         attentionAfter: attentionAfter,
         typesNotes: typesNotes,
+        core: core,
+        waitsForHc: waitsForHc,
       ),
       sessionBuilder,
       // The calls of the worlds before this one, on the same database.

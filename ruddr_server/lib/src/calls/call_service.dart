@@ -198,8 +198,8 @@ final class CallService {
     _subscriptions
       ..add(decisions.watch().listen(_onDecisions))
       ..add(decisions.entries.listen(_onEntry))
-      // Each change as it's made, then the rows as hc's first snapshot
-      // has them.
+      // Each change as it's made, from the rows as hc's first snapshot
+      // has them, once the records heard it.
       ..add(list.changes.listen(_onRows))
       ..add(list.tailEvents.listen(_onTail))
       ..add(agents.yoursIn.listen(_yours.add));
@@ -296,7 +296,14 @@ final class CallService {
   }
 
   void _onRows(ChatListEvent event) {
-    if (event.kind == ChatListEventKind.snapshot) _rowsRead = true;
+    if (event.kind == ChatListEventKind.snapshot) {
+      _rowsRead = true;
+    } else if (!list.isReady) {
+      // Its first rows are the list's snapshot, once the records heard
+      // hc's first one (S213; AgentMachine.stopIdentityOf): a change
+      // before it is in that snapshot, and acts with it.
+      return;
+    }
     // A chat deleted: what its pushed calls were about went with it.
     if (event.kind == ChatListEventKind.removed) {
       if (event.chatId case final chatId?) _queue(() => _checkChat(chatId));

@@ -33,10 +33,7 @@ AgentView agentViewOf(
       blockKind: status.kind,
       message: status.msg,
       progress: status.progress,
-      since: switch (terminal.statusMs) {
-        null => null,
-        final ms => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true),
-      },
+      since: statusSince(terminal),
     ),
   },
   pendingApprovals: approvalsOf(
@@ -48,7 +45,9 @@ AgentView agentViewOf(
   stopped: stopOf(terminal, now: now, attentionAfter: attentionAfter),
 );
 
-/// Why [terminal]'s agent stopped at [now], or null while it runs.
+/// Why [terminal]'s agent stopped at [now], or null while it runs, as the
+/// fleet's view has it: hc's word. A chat's row says its machine's
+/// (S213; AgentMachine.stopOf).
 AgentStop? stopOf(
   HcTerminal terminal, {
   required DateTime now,
@@ -61,6 +60,24 @@ AgentStop? stopOf(
   }
   return null;
 }
+
+/// When [terminal]'s status began, as hc dates it (its `status_ms`); null
+/// when hc tells none.
+DateTime? statusSince(HcTerminal terminal) => switch (terminal.statusMs) {
+  null => null,
+  final ms => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true),
+};
+
+/// Whether [terminal]'s agent is blocked on what no Allow? answers, as hc
+/// says (S51's calls; S213): its own question, a sign-in, or Codex's
+/// permission. Claude's permission is its Allow?, or its own dialog's.
+bool blockedOnItsOwn(HcTerminal terminal) => switch (terminal.status) {
+  HcStatus(state: 'blocked', :final kind) =>
+    kind != 'permission' ||
+        AgentKind.fromJson(terminal.labels['ruddr.agent'] ?? '') !=
+            AgentKind.claude,
+  _ => false,
+};
 
 /// When [terminal] must have reported a status by, to count as started.
 DateTime readyBy(HcTerminal terminal, Duration attentionAfter) =>

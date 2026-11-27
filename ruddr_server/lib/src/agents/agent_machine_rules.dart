@@ -767,6 +767,8 @@ abstract final class _Rules {
         pause.step != PauseStep.stop &&
         live != null) {
       s.pause(pause.copyWith(step: PauseStep.stop));
+      // Its end is the stop's, never its own (S213).
+      s.terminal(live.copyWith(endAsked: true));
       s.effect(EndTerminal(live.address));
     }
   }

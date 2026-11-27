@@ -329,6 +329,11 @@ abstract class ChatListRow
 
   _ig4x8yqr.AgentStatusView? status;
 
+  /// Why its agent stopped, as its machine has it (S213; AgentMachine.stopOf),
+  /// never guessed from hc's word: an error, no status after its launch, an
+  /// exit its program made itself, or a block no Allow? answers (ownDialog)
+  /// until it goes on. Any other end reads exited while hc lists its terminal:
+  /// it has none to watch. Null while it runs, pauses or moves.
   _idkavrtn.AgentStop? stopped;
 
   List<_icl7p5qt.ApprovalRequest> pendingApprovals;

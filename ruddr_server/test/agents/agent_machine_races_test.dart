@@ -539,10 +539,10 @@ void main() {
       });
 
       test(
-        'when its process exits, '
+        'when its process exits with code 0, '
         'then it is Ended, its interruption gone.',
         () {
-          run.ask(const ProcessEnded('t1'));
+          run.ask(const ProcessEnded('t1', exitCode: 0));
 
           expect(
             [run.phase, run.record.interruption],

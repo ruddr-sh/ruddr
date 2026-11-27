@@ -460,12 +460,13 @@ void main() {
   });
 
   group(
-    'Given a chat launched on Claude whose terminal "t1" ended before hc\'s answer came,',
+    'Given a chat launched on Claude whose terminal "t1" ended with code 0 before hc\'s answer came,',
     () {
       late AgentRun run;
 
       setUp(() {
-        run = AgentRun.launched()..ask(const AttemptEnded(1, terminal: 't1'));
+        run = AgentRun.launched()
+          ..ask(const AttemptEnded(1, terminal: 't1', exitCode: 0));
       });
 
       test(
@@ -606,9 +607,9 @@ void main() {
       },
     );
 
-    test('when its process ends, '
+    test('when its process exits with code 0, '
         'then it is Ended.', () {
-      run.ask(const ProcessEnded('t1'));
+      run.ask(const ProcessEnded('t1', exitCode: 0));
 
       expect(run.phase, AgentPhase.ended);
     });
@@ -1237,9 +1238,9 @@ void main() {
       },
     );
 
-    test('when its process ends, '
+    test('when its process exits with code 0, '
         'then it is Ended.', () {
-      run.ask(const ProcessEnded('t1'));
+      run.ask(const ProcessEnded('t1', exitCode: 0));
 
       expect(
         [run.phase, run.record.endedAt],

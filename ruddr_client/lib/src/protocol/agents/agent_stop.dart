@@ -13,7 +13,9 @@
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 
 /// Why an agent stopped (shell page, failed): an error, an exit, no status
-/// 20 s after launch, or Claude's own dialog after an Allow? went unanswered.
+/// 20 s after launch, or its own dialog: a block no Allow? answers, as its
+/// own question, a sign-in or Codex's permission (S213), or Claude's own
+/// dialog after an Allow? went unanswered.
 enum AgentStop implements _isc.SerializableModel {
   error,
   exited,

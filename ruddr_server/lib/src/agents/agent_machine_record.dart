@@ -73,7 +73,7 @@ sealed class AgentStand {
           compacted: json['compacted'] == true,
         ),
         'paused' => Paused(PauseCause.values.byName(json['cause']! as String)),
-        'ended' => const Ended(),
+        'ended' => Ended(exited: json['exited'] == true),
         final other => throw FormatException('no agent state $other'),
       };
 
@@ -363,12 +363,21 @@ final class Paused extends AgentStand {
   Map<String, Object?> toJson() => {'state': 'paused', 'cause': cause.name};
 }
 
-/// Its process ended.
+/// Its process ended. One that its program ended itself, with a code
+/// other than 0 or none ([exited]; S213), stopped there: its phase is
+/// Stopped, and it waits for you, while every command takes it as the end
+/// it is.
 final class Ended extends AgentStand {
-  const Ended();
+  const Ended({this.exited = false});
+
+  /// Whether its program stopped itself ([AgentRecord.exitedItself]).
+  final bool exited;
 
   @override
-  Map<String, Object?> toJson() => {'state': 'ended'};
+  Map<String, Object?> toJson() => {
+    'state': 'ended',
+    if (exited) 'exited': true,
+  };
 }
 
 /// What hc and the transcript say of the agent's live terminal (S156): a
@@ -1024,7 +1033,7 @@ final class AgentRecord {
         return Paused(archived ? PauseCause.archive : pause.pausedFor);
       }
       if (interruption != null) return interrupted;
-      return const Ended();
+      return Ended(exited: exitedItself);
     }
     // The newest of its own open records decides.
     var at = -1;
@@ -1088,6 +1097,8 @@ final class AgentRecord {
     Moving() => AgentPhase.moving,
     Pausing() => AgentPhase.pausing,
     Paused() => AgentPhase.paused,
+    // An exit its program made itself is a stop (S213).
+    Ended(exited: true) => AgentPhase.stopped,
     Ended() => AgentPhase.ended,
   };
 
@@ -1121,6 +1132,16 @@ final class AgentRecord {
 
   /// Whether it has had a terminal (S32).
   bool get hadTerminal => terminals.isNotEmpty;
+
+  /// Whether its latest terminal's program stopped itself (S213;
+  /// [Ended.exited]): it ended its process itself ([TerminalRec.ownEnd]),
+  /// with a code other than 0, or with none hc told. A terminal hc lost
+  /// isn't one: its loss is hc's.
+  bool get exitedItself => switch (latestTerminal) {
+    TerminalRec(phase: TerminalPhase.ended, ownEnd: true, :final exitCode) =>
+      exitCode != 0,
+    _ => false,
+  };
 
   /// Its interruption (S146), while its record is open.
   Interruption? get interruption => openInterruption?.interruption;
@@ -1459,7 +1480,8 @@ DateTime? _time(Object? value) => switch (value) {
 
 /// The state's fields on the wire (S156), as `ChatListRow` carries them:
 /// each derived from the record in one place, [AgentMachine.wireOf].
-/// hc's status, stop and Allow?s stay hc's, as they are.
+/// hc's status, stop and Allow?s stay hc's, as they are; a chat's row
+/// says its machine's stop ([AgentMachine.stopOf]; S213).
 final class AgentWire {
   const AgentWire({
     required this.hadTerminal,

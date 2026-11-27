@@ -74,12 +74,12 @@ void main() {
   );
 
   group(
-    'Given an agent ended on "t1" with its session, its project held by a rename,',
+    'Given an agent ended on "t1" with code 0, with its session, its project held by a rename,',
     () {
       late AgentRun run;
 
       setUp(() {
-        run = AgentRun.endedFrom('t1')..projectHeld = true;
+        run = AgentRun.endedFrom('t1', exitCode: 0)..projectHeld = true;
       });
 
       test(
