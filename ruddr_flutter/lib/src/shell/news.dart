@@ -180,18 +180,22 @@ final chatSeenProvider = Provider<void>((ref) {
 });
 
 /// Whether [chat]'s team has news that needs you as [chats] and [decisions]
-/// have it (round 2, rlist 4 to 7): for the chat or a member's, since you
-/// last saw that chat, an answer to a message of yours, a decision that
-/// came to wait on you, an Allow? that came, once it reaches you, or its
-/// agent's message in the thread its row names (threads.md, *The list's
-/// dot*). Seeing the chat clears it, whatever still waits there, which
-/// Needs you holds (the owner, 2026-11-17; decisions.md; L158). A member's
-/// counts since the later of when you saw its chat and its coordinator's,
-/// so that seeing the coordinator's clears it; its Allow? counts from its
-/// request, as nothing tells when its forward came. A chat you never saw
-/// has news for any. The chat [shown], which you see, has none of its own,
-/// and while a coordinator's shows, its members' are none either. A stop
-/// marks a chat apart ([teamMarkOf]).
+/// have it: for the chat or a member's, its machine's event for you since
+/// you last saw that chat ([Chat.forYouAt]; shell.md, *One event for you,
+/// from the agent's machine*), none before its first, the app keeping no
+/// reading of its own. From a server before it, its row carrying nothing of
+/// its machine's, as it was (round 2, rlist 4 to 7): an answer to a
+/// message of yours, a decision that came to wait on you, an Allow? that
+/// came, once it reaches you, or its agent's message in the thread its row
+/// names (threads.md, *The list's dot*). Seeing the chat clears it,
+/// whatever still waits there, which Needs you holds (the owner,
+/// 2026-11-17; decisions.md; L158). A member's counts since the later of
+/// when you saw its chat and its coordinator's, so that seeing the
+/// coordinator's clears it; from a server before the machine's event, its
+/// Allow? counts from its request, as nothing tells when its forward came.
+/// A chat you never saw has news for any. The chat [shown], which you see,
+/// has none of its own, and while a coordinator's shows, its members' are
+/// none either. A stop marks a chat apart ([teamMarkOf]).
 bool newsIn(
   Chat chat,
   List<Chat> chats,
@@ -206,6 +210,12 @@ bool newsIn(
     final seen = member ? _later(each.seenAt, chat.seenAt) : each.seenAt;
     bool after(DateTime? at) => seen == null || at == null || at.isAfter(seen);
 
+    // Once its row carries its machine's reading, that alone: none before
+    // its first event for you.
+    if (each.machineAtWork != null || each.forYouAt != null) {
+      if (each.forYouAt case final forYou? when after(forYou)) return true;
+      continue;
+    }
     if (each.answeredAt case final answered? when after(answered)) {
       return true;
     }

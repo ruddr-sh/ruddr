@@ -163,8 +163,13 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
     // a message of yours, for the list's dot (S82; round 2, rlist 4 and 5).
     seenAt: row.seenAt,
     answeredAt: row.answeredAt,
-    // When it last had something for you, which orders the list (S89).
+    // When it last had something for you, which orders the list (S89), and
+    // its machine's newest event for you, which the dot reads, and whether
+    // its machine stands at work (S211; chat-list/p1 A, p2 A): both null
+    // from a server before it, where the dot and hc's word stand as before.
     newsAt: row.newsAt,
+    forYouAt: row.forYouAt,
+    machineAtWork: row.atWork,
     // Its role, what its session runs on and what you picked that waits,
     // for its avatar's tip, its card and its ring (S85; picker.md).
     role: row.role,

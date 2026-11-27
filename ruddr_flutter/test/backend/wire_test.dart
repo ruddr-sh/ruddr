@@ -208,6 +208,48 @@ void main() {
     expect(chat.newsAt, DateTime.utc(2026, 11, 6, 15, 30));
   });
 
+  test('Given a row whose agent\'s machine had an event for you at 15:30, '
+      'when the app maps it, '
+      'then the chat\'s event for you came at 15:30.', () {
+    final chat = chatOf(
+      retryFixRow().copyWith(forYouAt: DateTime.utc(2026, 11, 6, 15, 30)),
+    );
+
+    expect(chat.forYouAt, DateTime.utc(2026, 11, 6, 15, 30));
+  });
+
+  test('Given a row whose agent\'s machine stands at work, hc saying it idles, '
+      'when the app maps it, '
+      'then its chat is at work.', () {
+    final chat = chatOf(
+      retryFixRow(
+        status: statusOf(wire.AgentState.idle),
+      ).copyWith(atWork: true),
+    );
+
+    expect(chat.atWork, isTrue);
+  });
+
+  test('Given a row whose agent\'s machine stands at rest, hc saying it works, '
+      'when the app maps it, '
+      'then its chat isn\'t at work.', () {
+    final chat = chatOf(
+      retryFixRow(
+        status: statusOf(wire.AgentState.working),
+      ).copyWith(atWork: false),
+    );
+
+    expect(chat.atWork, isFalse);
+  });
+
+  test('Given a row from a server before S211, hc saying its agent works, '
+      'when the app maps it, '
+      'then its chat is at work as hc says, with no event for you.', () {
+    final chat = chatOf(retryFixRow(status: statusOf(wire.AgentState.working)));
+
+    expect((chat.atWork, chat.forYouAt), (true, null));
+  });
+
   test('Given a row whose terminal went, as it says its chat had one, '
       'when the app maps it, '
       'then the chat had a terminal.', () {

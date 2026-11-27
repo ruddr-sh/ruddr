@@ -448,4 +448,158 @@ void main() {
       expect(nameWeightOf(tester, 'Search').value, greaterThan(before.value));
     },
   );
+
+  group(
+    "Given Brief seen at 14:00, its machine's last event for you at 13:50, nothing waiting on you,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () =>
+            backend = DecisionsPage.backend(decisions: const [])
+              ..chats = chatsWith(
+                DecisionsPage.brief.copyWith(
+                  seenAt: DateTime(2026, 11, 6, 14),
+                  newsAt: DateTime(2026, 11, 6, 13, 50),
+                  forYouAt: DateTime(2026, 11, 6, 13, 50),
+                ),
+              ),
+      );
+
+      testWidgets("when its machine's event for you comes at 14:10, "
+          "then Brief's avatar carries the dot of what needs you.", (
+        tester,
+      ) async {
+        await startOn(tester, backend);
+
+        backend.chats = chatsWith(
+          DecisionsPage.brief.copyWith(
+            seenAt: DateTime(2026, 11, 6, 14),
+            newsAt: DateTime(2026, 11, 6, 14, 10),
+            forYouAt: DateTime(2026, 11, 6, 14, 10),
+          ),
+        );
+        await deliver(tester);
+        await settle(tester);
+
+        expect(avatarOf(tester, briefRow).mark, AvatarMark.need);
+      });
+
+      testWidgets(
+        'when a message of yours from another device moves its news to 14:10, '
+        "then Brief's avatar carries no dot.",
+        (tester) async {
+          await startOn(tester, backend);
+
+          backend.chats = chatsWith(
+            DecisionsPage.brief.copyWith(
+              seenAt: DateTime(2026, 11, 6, 14),
+              newsAt: DateTime(2026, 11, 6, 14, 10),
+              forYouAt: DateTime(2026, 11, 6, 13, 50),
+            ),
+          );
+          await deliver(tester);
+          await settle(tester);
+
+          expect(avatarOf(tester, briefRow).mark, isNull);
+        },
+      );
+
+      testWidgets(
+        "when its agent's answer to you at 14:10 comes with no event for you from its machine, "
+        "then Brief's avatar carries no dot, the app keeping no reading of its own.",
+        (tester) async {
+          await startOn(tester, backend);
+
+          backend.chats = chatsWith(
+            DecisionsPage.brief.copyWith(
+              seenAt: DateTime(2026, 11, 6, 14),
+              answeredAt: DateTime(2026, 11, 6, 14, 10),
+              forYouAt: DateTime(2026, 11, 6, 13, 50),
+            ),
+          );
+          await deliver(tester);
+          await settle(tester);
+
+          expect(avatarOf(tester, briefRow).mark, isNull);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Brief seen at 14:00, its machine telling it at rest, with no event for you yet, '
+    "when its agent's answer to you comes at 14:10, "
+    "then Brief's avatar carries no dot, the app keeping no reading of its own.",
+    (tester) async {
+      final backend = DecisionsPage.backend(decisions: const [])
+        ..chats = chatsWith(
+          DecisionsPage.brief.copyWith(
+            seenAt: DateTime(2026, 11, 6, 14),
+            machineAtWork: false,
+          ),
+        );
+      await startOn(tester, backend);
+
+      backend.chats = chatsWith(
+        DecisionsPage.brief.copyWith(
+          seenAt: DateTime(2026, 11, 6, 14),
+          machineAtWork: false,
+          answeredAt: DateTime(2026, 11, 6, 14, 10),
+        ),
+      );
+      await deliver(tester);
+      await settle(tester);
+
+      expect(avatarOf(tester, briefRow).mark, isNull);
+    },
+  );
+
+  testWidgets(
+    "Given Brief seen at 14:00, its machine's event for you at 14:10, "
+    'when you open Brief, and then Triage, '
+    "then Brief's avatar carries no dot.",
+    (tester) async {
+      final backend = DecisionsPage.backend(decisions: const [])
+        ..chats = chatsWith(
+          DecisionsPage.brief.copyWith(
+            seenAt: DateTime(2026, 11, 6, 14),
+            newsAt: DateTime(2026, 11, 6, 14, 10),
+            forYouAt: DateTime(2026, 11, 6, 14, 10),
+          ),
+        );
+      await startOn(tester, backend);
+
+      await showChat(tester, DecisionsPage.brief.id);
+      await showChat(tester, ChatState.triage.id);
+      await settle(tester);
+
+      expect(avatarOf(tester, briefRow).mark, isNull);
+    },
+  );
+
+  testWidgets(
+    "Given Brief stopped on an error, seen at 14:00, its machine's event for you, its stop, at 14:10, "
+    'when you open Brief, and then Triage, '
+    "then Brief's avatar carries its stop's dot.",
+    (tester) async {
+      final backend = DecisionsPage.backend(decisions: const [])
+        ..chats = chatsWith(
+          DecisionsPage.brief.copyWith(
+            state: AgentState.stopped,
+            stop: AgentStop.error,
+            seenAt: DateTime(2026, 11, 6, 14),
+            newsAt: DateTime(2026, 11, 6, 14, 10),
+            forYouAt: DateTime(2026, 11, 6, 14, 10),
+          ),
+        );
+      await startOn(tester, backend);
+
+      await showChat(tester, DecisionsPage.brief.id);
+      await showChat(tester, ChatState.triage.id);
+      await settle(tester);
+
+      expect(avatarOf(tester, briefRow).mark, AvatarMark.stop);
+    },
+  );
 }

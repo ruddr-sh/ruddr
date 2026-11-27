@@ -16,14 +16,7 @@ import 'live_line_test.dart' show inThread, lineStop, onLine, openOf;
 import 'queue_test.dart' as queue;
 import 'screen_view_test.dart' show inScreenView, openScreen;
 import 'team_test.dart'
-    show
-        minisOf,
-        openStrip,
-        rowAvatar,
-        seedsIn,
-        stripAvatarOf,
-        stripRowOf,
-        withMember;
+    show minisOf, openStrip, rowAvatar, stripAvatarOf, stripRowOf, withMember;
 
 /// What the strip's row of the member named [name] reads, column by column.
 List<String?> stripTextsOf(WidgetTester tester, String name) => [
@@ -55,7 +48,7 @@ void main() {
     };
 
     testWidgets("when Search's strip opens, "
-        "then the reviewer's row reads its name, Codex, working, "
+        "then the reviewer's row reads its name, Codex, done, "
         'and the command with the 12 minutes it has run.', (tester) async {
       await openStrip(
         tester,
@@ -66,43 +59,39 @@ void main() {
       expect(stripTextsOf(tester, 'reviewer'), [
         'reviewer',
         'Codex',
-        'working',
+        'done',
         'dart test test/integration · 12 min',
       ]);
     });
 
     test("when hc's word for it shows, "
-        'then it reads working, in the working look.', () {
-      expect(StatusWord.of(reviewer, ended: false), (
-        'working',
-        WordLook.working,
-      ));
+        'then it reads done, in the done look.', () {
+      expect(StatusWord.of(reviewer, ended: false), ('done', WordLook.done));
     });
 
     testWidgets("when Search's strip opens, "
-        "then the reviewer's avatar moves.", (tester) async {
+        "then the reviewer's avatar rests.", (tester) async {
       await openStrip(
         tester,
         TeamState.search.id,
         backend: FakeBackend(chats: chats),
       );
 
-      expect(stripAvatarOf(tester, 'reviewer').working, isTrue);
+      expect(stripAvatarOf(tester, 'reviewer').working, isFalse);
     });
 
     testWidgets("when the list shows Search's row, "
-        "then the reviewer's avatar is the one of its working members.", (
-      tester,
-    ) async {
+        'then it shows none of its members working.', (tester) async {
       await pumpApp(tester, backend: FakeBackend(chats: chats));
 
-      expect(seedsIn(tester, minisOf(TeamState.search.id)), [
-        reviewer.avatarSeed,
-      ]);
+      expect(
+        tester.widget<TeamAvatars>(minisOf(TeamState.search.id)).members,
+        isEmpty,
+      );
     });
 
     testWidgets("when Search's team sheet opens on the phone, "
-        "then the reviewer's row reads its name, Codex, working, "
+        "then the reviewer's row reads its name, Codex, done, "
         'and the command with the 12 minutes it has run.', (tester) async {
       setPhoneDrawingSize(tester);
 
@@ -111,7 +100,7 @@ void main() {
       expect(stripTextsOf(tester, 'reviewer'), [
         'reviewer',
         'Codex',
-        'working',
+        'done',
         'dart test test/integration · 12 min',
       ]);
     });
@@ -172,8 +161,9 @@ void main() {
   testWidgets("Given Search's strip open, its reviewer done with dart test "
       'test/integration running in the background, '
       'when the command reports back, '
-      "then the reviewer's row goes from working and the command back to done "
-      'and its status.', (tester) async {
+      "then the reviewer's row goes from the command back to its status.", (
+    tester,
+  ) async {
     final backend = FakeBackend(
       chats: withMember(
         TeamState.atRest,
@@ -193,7 +183,7 @@ void main() {
     expect(
       [running, stripTextsOf(tester, 'reviewer')],
       [
-        ['reviewer', 'Codex', 'working', 'dart test test/integration · 12 min'],
+        ['reviewer', 'Codex', 'done', 'dart test test/integration · 12 min'],
         ['reviewer', 'Codex', 'done', 'Second opinion sent: B'],
       ],
     );
@@ -258,7 +248,7 @@ void main() {
   testWidgets('Given Design pages done, with flutter build web left running '
       'in the background, '
       'when the list shows it, '
-      'then its avatar moves.', (tester) async {
+      'then its avatar rests.', (tester) async {
     final designPages = ChatState.designPages.copyWith(
       state: AgentState.idle,
       word: 'done',
@@ -269,14 +259,14 @@ void main() {
 
     await pumpApp(tester, backend: FakeBackend(chats: [designPages]));
 
-    expect(rowAvatar(tester, designPages).working, isTrue);
+    expect(rowAvatar(tester, designPages).working, isFalse);
   });
 
   testWidgets(
     "Given Retry fix's screen open on its agent stopped at its own dialog, "
     'when its agent goes on and ends its turn with dart test left running in '
     'the background, '
-    "then the screen's header reads working as the agent's word.",
+    "then the screen's header reads done, hc's word for the agent.",
     (tester) async {
       final backend = FakeBackend(
         chats: FailedState.atRest(FailedState.blocked),
@@ -304,10 +294,7 @@ void main() {
       );
       await deliver(tester);
 
-      expect(
-        inScreenView('Retry fix · pebble_sync · working'),
-        findsOneWidget,
-      );
+      expect(inScreenView('Retry fix · pebble_sync · done'), findsOneWidget);
     },
   );
 }

@@ -868,6 +868,27 @@ void main() {
     });
   });
 
+  testWidgets(
+    "Given Design pages' agent working as hc says, its machine telling it at rest, "
+    'and nothing running and 31 minutes since its latest line, '
+    'when the app starts, '
+    "then its avatar doesn't show quiet.",
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: [
+            workingFor(
+              const Duration(minutes: 31),
+            ).copyWith(machineAtWork: false),
+          ],
+        ),
+      );
+
+      expect(avatarOf(tester, 'Design pages · herdr').quiet, isFalse);
+    },
+  );
+
   testWidgets('Given an agent that has run one command for 15 minutes, '
       'when the app starts, '
       'then its avatar doesn\'t show quiet.', (tester) async {

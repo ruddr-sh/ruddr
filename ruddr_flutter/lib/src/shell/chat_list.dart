@@ -13,7 +13,6 @@ import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
-import '../widgets/avatar.dart' show AvatarMark;
 import '../widgets/glide_column.dart';
 import '../widgets/line_box.dart';
 import '../widgets/pending_dim.dart';
@@ -35,12 +34,16 @@ import 'team.dart';
 import 'time.dart';
 import 'warm_chat.dart';
 
-/// Every chat by when its team last had something for you ([byActivity];
-/// shell.md, *One list by activity*). A row glides to its new place as news
-/// reorders the list, never as a working agent's lines come, and the
-/// selection glides to the row of the chat you open. A team's members have
-/// no rows: their coordinator's row stands for them, with their news, and
-/// is the one selected while one of their chats is open.
+/// Every chat, what needs you first ([needsYouFirst]; shell.md, *One list
+/// by activity*; chat-list/p1 A): the rows whose dot calls you, then the
+/// chats at work, then the rest, each by when its team last had something
+/// for you, and the paused last. A row glides to its new place as news or
+/// its part reorders the list, never as a working agent's lines come, and
+/// the selection glides to the row of the chat you open. That row keeps
+/// its place until you leave it, so it never moves under you, the others
+/// ordering around it, and glides to its own as you leave. A team's members
+/// have no rows: their coordinator's row stands for them, with their news,
+/// and is the one selected while one of their chats is open.
 ///
 /// In Projects it lists one [project]'s chats, which [chats] are, with a new
 /// chat in it, and their rows leave the project's name out (the shell page,
@@ -51,7 +54,9 @@ import 'warm_chat.dart';
 /// colour, which opens the project in Projects, and the project's name
 /// leaves the rows (design page 1, *Filter and group*, note 3). The groups
 /// stand where their first rows would, so they move only as the list
-/// does; a new chat's row stays on top. As it groups, its rows glide to
+/// does; the open chat's row stands where it stood until you leave it,
+/// the groups in their order around it as far as that lets them
+/// ([keptIn]); a new chat's row stays on top. As it groups, its rows glide to
 /// their groups and each group's name opens in over its first row, and the
 /// reverse as it stops (motion.md, *Lists*).
 class ChatList extends HookConsumerWidget {
@@ -100,11 +105,13 @@ class ChatList extends HookConsumerWidget {
     // moves, and no other (A131).
     final built = useRef(<Key, ChatRow>{});
     final made = <Key, ChatRow>{};
+    final news = teamNewsOf(chats);
     ChatRow rowOf(Chat chat) {
       final key = keyOf(chat);
       final row = ChatRow(
         key: key,
         chat: chat,
+        newsAt: news[chat.id],
         showsProject: project == null && !grouped,
         selected: identical(chat, selected),
         working: [
@@ -118,10 +125,46 @@ class ChatList extends HookConsumerWidget {
       };
     }
 
-    // An archived chat waits at the list's foot instead ([ArchivedChats]).
-    final rows = listedChats(
-      workingFirst(chats),
-    ).where((chat) => !chat.archived);
+    // An archived chat waits at the list's foot instead ([ArchivedChats]);
+    // only the rows it lists read their dots.
+    bool shown(Chat chat) => !chat.archived;
+    final rowed = {
+      for (final chat in listedChats(chats))
+        if (shown(chat)) chat.id,
+    };
+    final listed = [
+      for (final chat in listedChats(
+        needsYouFirst(
+          chats,
+          dotted: (chat) =>
+              rowed.contains(chat.id) && callsYou(rowMarkOf(ref, chat)),
+        ),
+      ))
+        if (shown(chat)) chat,
+    ];
+    // Its runs of rows: one, or one for each project, each where its first
+    // row stands ([byProject]).
+    final runs = grouped ? byProject(listed) : [listed];
+    // Grouped, each run under its project's name, but those in no project.
+    bool headed(List<Chat> run) => grouped && run.first.project.isNotEmpty;
+    // The open chat's row stands where the list last placed it, from where
+    // you opened it until you leave it (chat-list/p1 A; [keptIn]).
+    final placed = useRef<({bool grouped, List<List<Chat>> runs})?>(null);
+    final keeping = drafted == null && rowed.contains(selected?.id)
+        ? selected
+        : null;
+    final last = placed.value;
+    final at = keeping == null
+        ? null
+        : (last?.grouped == grouped
+                  ? placeOf(last!.runs, keeping.id, headed: headed)
+                  : null) ??
+              placeOf(runs, keeping.id, headed: headed);
+    final rows = switch ((keeping, at)) {
+      (final keeping?, final at?) => keptIn(runs, keeping, at, headed: headed),
+      _ => runs,
+    };
+    placed.value = (grouped: grouped, runs: rows);
     // Leaving the list brings your chat back, even with Ctrl held, which
     // holds a preview between its rows (L141).
     final list = GlideColumn(
@@ -132,21 +175,14 @@ class ChatList extends HookConsumerWidget {
         // A new chat's row opens at the top, where you made it, until its
         // chat comes and takes its place.
         if (drafted != null) rowOf(drafted),
-        if (grouped)
-          for (final group in byProject(rows)) ...[
-            if (group.first.project.isNotEmpty)
-              ProjectGroupName(
-                key: ValueKey((
-                  'group',
-                  group.first.projectId,
-                  group.first.project,
-                )),
-                chat: group.first,
-              ),
-            for (final chat in group) rowOf(chat),
-          ]
-        else
-          for (final chat in rows) rowOf(chat),
+        for (final run in rows) ...[
+          if (headed(run))
+            ProjectGroupName(
+              key: ValueKey(('group', run.first.projectId, run.first.project)),
+              chat: run.first,
+            ),
+          for (final chat in run) rowOf(chat),
+        ],
       ],
     );
     built.value = made;
@@ -157,15 +193,82 @@ class ChatList extends HookConsumerWidget {
   }
 }
 
+/// Where a row stands in the list's runs: the groups of the runs above
+/// its own ([chatGroupOf]), how many of their names and rows stand above
+/// it, and its place in its run.
+typedef RowPlace = ({Set<Object?> above, int names, int rows, int at});
+
+/// Where [chat]'s row stands in [runs], each under its name where it's
+/// [headed]; null for none.
+RowPlace? placeOf(
+  List<List<Chat>> runs,
+  ChatId chat, {
+  required bool Function(List<Chat> run) headed,
+}) {
+  for (final (index, run) in runs.indexed) {
+    final at = run.indexWhere((each) => each.id == chat);
+    if (at >= 0) {
+      final over = runs.take(index);
+      return (
+        above: {for (final run in over) chatGroupOf(run.first)},
+        names: over.where(headed).length,
+        rows: over.fold(0, (rows, run) => rows + run.length),
+        at: at,
+      );
+    }
+  }
+  return null;
+}
+
+/// [runs] with [open]'s row where [at] says it stood, which stays there
+/// until you leave it (A160's ruling on round 3): at its place in its
+/// run, last where it holds fewer; and the other runs in their order, each
+/// over its run while it fits in the names and rows that stood above it,
+/// the rest under it. Where they don't fill those exactly, none crosses
+/// it: the groups above it stay above and the rest below, each part in its
+/// order. Ungrouped, its one run holds every row, which keeps its place in
+/// it.
+List<List<Chat>> keptIn(
+  List<List<Chat>> runs,
+  Chat open,
+  RowPlace at, {
+  required bool Function(List<Chat> run) headed,
+}) {
+  final own = runs.indexWhere((run) => run.any((chat) => chat.id == open.id));
+  if (own < 0) return runs;
+  final rows = [
+    for (final chat in runs[own])
+      if (chat.id != open.id) chat,
+  ]..insert(at.at.clamp(0, runs[own].length - 1), open);
+  final others = [...runs]..removeAt(own);
+  var (names, left, over) = (at.names, at.rows, 0);
+  for (final run in others) {
+    final name = headed(run) ? 1 : 0;
+    if (name > names || run.length > left) break;
+    names -= name;
+    left -= run.length;
+    over++;
+  }
+  if (names == 0 && left == 0) {
+    return [...others.take(over), rows, ...others.skip(over)];
+  }
+  bool above(List<Chat> run) => at.above.contains(chatGroupOf(run.first));
+  return [...others.where(above), rows, ...others.where((run) => !above(run))];
+}
+
 /// [rows] split by project, in their order: each group where its first row
-/// stands, its rows in theirs. Those in no project yet go by their folder.
+/// stands, its rows in theirs ([chatGroupOf]).
 List<List<Chat>> byProject(Iterable<Chat> rows) {
   final groups = <Object?, List<Chat>>{};
   for (final chat in rows) {
-    groups.putIfAbsent(chat.projectId ?? chat.project, () => []).add(chat);
+    groups.putIfAbsent(chatGroupOf(chat), () => []).add(chat);
   }
   return [...groups.values];
 }
+
+/// The group [chat]'s row stands in, split by project: its project's, or
+/// for one in no project yet, its folder's.
+Object? chatGroupOf(Chat chat) => chat.projectId ?? chat.project;
 
 /// A group's name in the list split by project (app.css's `.lgrp`): the
 /// project's colour and its name, in the third ink, and in ink while the
@@ -236,16 +339,21 @@ class ProjectGroupName extends HookConsumerWidget {
 /// agent stopped, while it is stopped, else why its turn ended short and
 /// when Ruddr tries again, while it resumes it (S146), else which thread
 /// has news for you until you read it (threads.md, *The list's dot*; the
-/// coordinator's p5) while that news is newer than its latest message (L187), else its
-/// latest message, as its bubble reads it (A69), each chat
-/// [chats] lists written by its number `@name` (L181), and before its
-/// first, where it came in from, once in (page 17's Bringing in).
+/// coordinator's p5) while that news is newer than its latest message (L187), else
+/// the command its agent left running in the background as it rests,
+/// since when it runs at [now], unless the row is [dotted]
+/// (chat-list/p2 A), else its latest message, as its bubble reads it
+/// (A69), each chat [chats] lists written by its number `@name` (L181),
+/// and before its first, where it came in from, once in (page 17's
+/// Bringing in).
 Widget latestOf(
   Chat chat,
   TextStyle style, {
   FoundAgent? from,
   String? coordinator,
   ChatNames chats = ChatNames.none,
+  bool dotted = false,
+  DateTime? now,
 }) => switch (chat) {
   Chat(:final comingIn?) => Text(
     comingLabel(comingIn, place: from?.place, coordinator: coordinator),
@@ -277,6 +385,18 @@ Widget latestOf(
     Text(
       'Thread · ${newsThread.topic}: ${memberName ?? 'coordinator'} '
       '${newsThread.byAgent && !newsThread.yoursIn ? 'started it' : 'replied'}',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    ),
+  // Its time is since when it runs, which counts nothing on the rail.
+  Chat(runsInBackground: true, :final command?, :final commandSince)
+      when !dotted =>
+    Text(
+      runningLabel(command, switch ((commandSince, now)) {
+        (final since?, final now?) => 'since ${sinceWhen(since, now)}',
+        _ => null,
+      }),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: style,
@@ -342,10 +462,11 @@ Color rowRing(BuildContext context, {required bool ground}) {
   };
 }
 
-/// A chat in the list: its avatar, its name with its project muted, when it
-/// last had something new, and its latest message muted, with the avatars of
-/// its team's working members under the time (the team state, note 1).
-/// Tapping it opens the chat.
+/// A chat in the list: its avatar, its name with its project muted, when
+/// its team last had something for you ([newsAt]; chat-list/p3 A), a
+/// working agent's steps showing on its avatar alone, and its latest
+/// message muted, with the avatars of its team's working members under the
+/// time (the team state, note 1). Tapping it opens the chat.
 ///
 /// On the desktop, resting the pointer on it for [warmRest], or pressing
 /// it, with Ctrl held, warms its chat out of sight, and leaving it lets the
@@ -359,12 +480,18 @@ class ChatRow extends HookConsumerWidget {
   const ChatRow({
     super.key,
     required this.chat,
+    this.newsAt,
     this.showsProject = true,
     this.selected = false,
     this.working = const [],
   });
 
   final Chat chat;
+
+  /// When its team last had something for you, as the list orders it
+  /// ([teamNewsOf]); its own [Chat.newsAt], else its [Chat.latestAt], when
+  /// none is given.
+  final DateTime? newsAt;
 
   /// Whether its project follows its name, as in Chats; in Projects the
   /// project's name leaves the rows.
@@ -379,6 +506,7 @@ class ChatRow extends HookConsumerWidget {
   /// same members working.
   bool drawsAs(ChatRow other) =>
       identical(chat, other.chat) &&
+      newsAt == other.newsAt &&
       showsProject == other.showsProject &&
       selected == other.selected &&
       working.length == other.working.length &&
@@ -395,14 +523,25 @@ class ChatRow extends HookConsumerWidget {
     final hovered = useState(false);
     // An archived chat's says when it was archived (design page 17).
     final archivedAt = chat.archivedAt;
-    final at = chat.latestAt;
+    final at = newsAt ?? chat.newsAt ?? chat.latestAt;
+    // A command left running in the background says since when on its
+    // line, which changes at midnight.
+    final since = chat.runsInBackground ? chat.commandSince : null;
     final now = useTime(
       ref.watch(clockProvider),
-      (now) => switch ((archivedAt, at)) {
-        (_?, _) => archivedLabelChanges(now),
-        (null, final at?) => whenLabelChanges(at, now),
-        (null, null) => null,
-      },
+      (now) =>
+          [
+            switch ((archivedAt, at)) {
+              (_?, _) => archivedLabelChanges(now),
+              (null, final at?) => whenLabelChanges(at, now),
+              (null, null) => null,
+            },
+            if (since != null) stampLabelChanges(since, now),
+          ].nonNulls.fold<DateTime?>(
+            null,
+            (soonest, at) =>
+                soonest == null || at.isBefore(soonest) ? at : soonest,
+          ),
     );
     final time = switch ((archivedAt, at)) {
       (final archived?, _) => archivedLabel(archived, now),
@@ -433,10 +572,8 @@ class ChatRow extends HookConsumerWidget {
     // While it carries a dot that calls for you, a stop or what needs you,
     // its name is bold beside it, and both end together; the interrupted
     // dot calls for no one (agents.md, *Its mark*; L217).
-    final marked = switch (rowMarkOf(ref, chat)) {
-      AvatarMark.stop || AvatarMark.need => true,
-      AvatarMark.interrupted || null => false,
-    };
+    final mark = rowMarkOf(ref, chat);
+    final marked = callsYou(mark);
     final grounded = hovered.value || menuShows.value;
     final ring = rowRing(context, ground: grounded || selected);
     // A new chat's row is the open chat's already.
@@ -590,6 +727,8 @@ class ChatRow extends HookConsumerWidget {
                                     from: from,
                                     coordinator: coordinatorName,
                                     chats: named,
+                                    dotted: mark != null,
+                                    now: now,
                                   ),
                                 ),
                               ),

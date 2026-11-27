@@ -198,7 +198,7 @@ class ScreenView extends HookConsumerWidget {
       [known],
     );
 
-    final word = chat.wordShown;
+    final word = chat.word;
     // No key or click reaches its agent once it leaves: back to its chat, to
     // another chat or a new one, each of which closes the screen, as its chat
     // goes from the list, or as its chat's view takes its new chat's key.

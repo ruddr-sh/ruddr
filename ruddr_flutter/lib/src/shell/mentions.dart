@@ -84,15 +84,15 @@ List<Mention> teamOf(Chat chat, List<Chat> chats) {
 }
 
 /// The chats the list @ opens has after [open]'s team, under Every chat:
-/// those the rail lists, in its order, but [open], its team and those not
-/// titled yet.
+/// those the rail lists, as it parts them with no row leading for its dot
+/// ([needsYouFirst]), but [open], its team and those not titled yet.
 List<Chat> everyChatFor(Chat? open, List<Chat> chats) {
   final team = {
     if (open != null)
       for (final mention in teamOf(open, chats)) mention.chat,
   };
   return [
-    for (final chat in listedChats(workingFirst(chats)))
+    for (final chat in listedChats(needsYouFirst(chats)))
       if (chat.id != open?.id && !team.contains(chat.id) && chat.titled) chat,
   ];
 }

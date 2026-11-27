@@ -95,11 +95,24 @@ AvatarMark? teamMarkOf(Chat chat, List<Chat> members) {
 bool interruptedMarks(Chat chat) => chat.interrupted?.waitsForYou == false;
 
 /// A paused member's step in its team's strip (the shell page, pauseone,
-/// note 2): since when, at its time today, then yesterday, then its date.
-String sinceLabel(DateTime pausedAt, DateTime now) {
-  final when = stampLabel(pausedAt, now);
-  return 'Since ${when == 'Yesterday' ? 'yesterday' : when}';
+/// note 2): since when, as [sinceWhen] says it.
+String sinceLabel(DateTime pausedAt, DateTime now) =>
+    'Since ${sinceWhen(pausedAt, now)}';
+
+/// When [at] was, as a since says it: at its time today, then yesterday,
+/// then its date.
+String sinceWhen(DateTime at, DateTime now) {
+  final when = stampLabel(at, now);
+  return when == 'Yesterday' ? 'yesterday' : when;
 }
+
+/// What an agent runs, a call in its turn or a command it left running in
+/// the background, as its step in its team's strip names it (the shell
+/// page, failed, note 1), and its row's line while it rests with the
+/// command running (chat-list/p2 A): [command], then [time], how long it
+/// has run or since when.
+String runningLabel(String command, String? time) =>
+    [command, ?time].join(' · ');
 
 /// Whether [member] was just started: its row has no terminal yet, nor says
 /// it had one ([Chat.hadTerminal]), and its transcript nothing, so that hc
@@ -689,10 +702,10 @@ class StripRow extends HookConsumerWidget {
       // A call in its turn, or a command it left running in the background
       // (the shell page, failed, note 1).
       Chat(running: true, :final command?) => Text(
-        [
+        runningLabel(
           command,
-          if (commandSince != null) spanLabel(now.difference(commandSince)),
-        ].join(' · '),
+          commandSince == null ? null : spanLabel(now.difference(commandSince)),
+        ),
       ),
       // What it says it does, as its bubble reads it (A69).
       _ => MessageLine(member.status ?? ''),
@@ -1098,8 +1111,6 @@ class StatusWord extends StatelessWidget {
       // One pausing works its turn out first.
       Chat(pausing: true, state: AgentState.working) => WordLook.working,
       Chat(pausing: true) => WordLook.resting,
-      // A command left running in the background reads at work (S58).
-      Chat(runsInBackground: true) => WordLook.working,
       Chat(word: 'done') => WordLook.done,
       Chat(state: AgentState.working) => WordLook.working,
       _ => WordLook.resting,
@@ -1115,7 +1126,7 @@ class StatusWord extends StatelessWidget {
         ? 'paused'
         : member.pausing
         ? 'pausing'
-        : member.wordShown ??
+        : member.word ??
               switch (member.state) {
                 AgentState.working => 'working',
                 AgentState.stopped => 'stopped',

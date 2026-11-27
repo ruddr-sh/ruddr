@@ -34,8 +34,18 @@ AvatarMark? rowMarkOf(WidgetRef ref, Chat chat) {
   return interruptedMarks(chat) ? AvatarMark.interrupted : null;
 }
 
+/// Whether [mark], a row's dot, calls you: a stop, or what needs you, beside
+/// which its name is bold and for which its row leads the list
+/// (chat-list/p1 A). The interrupted dot calls for no one, as Ruddr goes on
+/// with its chat by itself (agents.md, *Its mark*; L217).
+bool callsYou(AvatarMark? mark) => switch (mark) {
+  AvatarMark.stop || AvatarMark.need => true,
+  AvatarMark.interrupted || null => false,
+};
+
 /// A chat's agent as its avatar shows it: in its project's colours, moving
-/// while it works or runs a command it left in the background, quiet once
+/// while it's at work as its machine tells it ([Chat.atWork]), never for a
+/// command it left running in the background, quiet once
 /// it has worked 10 minutes with nothing new and nothing running, faded and
 /// still while it is paused (the shell page, pauseone, note 2), and, with
 /// [dot], marked when it stopped, for as long as it is, or with news that

@@ -18,12 +18,13 @@ import 'team.dart';
 // Send to an agent opens the project's chats, and a click on one sends the
 // note there as your message.
 
-/// The chats a note of [project]'s goes to, of [chats], as the rail lists
-/// them ([workingFirst]): its coordinators and the chats on their own,
-/// never a team's member, none archived.
+/// The chats a note of [project]'s goes to, of [chats], as the rail parts
+/// them, with no row leading for its dot ([needsYouFirst]): its
+/// coordinators and the chats on their own, never a team's member, none
+/// archived.
 List<Chat> noteChatsOf(ProjectId project, List<Chat> chats) => [
   for (final chat in listedChats(
-    workingFirst([
+    needsYouFirst([
       for (final chat in chats)
         if (chat.projectId == project) chat,
     ]),

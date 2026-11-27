@@ -526,6 +526,8 @@ class Chat {
     this.seenAt,
     this.answeredAt,
     this.newsAt,
+    this.forYouAt,
+    this.machineAtWork,
     this.role,
     this.runsOn,
     this.pick,
@@ -581,8 +583,9 @@ class Chat {
   final DateTime? latestWrittenAt;
 
   /// When the chat last had something new, a working agent's lines too,
-  /// which its row's time and [quietFrom] read; null when unknown. The list
-  /// orders by [newsAt], and by this where the server says none.
+  /// which its avatar's quiet reads ([quietFrom]); null when unknown. The
+  /// list orders by [newsAt], and its row's time says it (chat-list/p3 A),
+  /// and both read this where the server says none.
   final DateTime? latestAt;
 
   /// Whether its agent runs a command: a call with no result yet, or a
@@ -735,6 +738,21 @@ class Chat {
   /// when they have an update for me"). Null from a server before it.
   final DateTime? newsAt;
 
+  /// When its agent's machine last had an event for you (S211;
+  /// chat-list/p1 A): what calls you, its answer to a turn of yours, an
+  /// Allow?, a stop, a decision or a check that came to wait on you, a
+  /// page, or its reply in a thread. It moves [newsAt] with it, where your
+  /// own message and the chat's start move [newsAt] alone. The list's dot
+  /// reads it after [seenAt]; null from a server before it, and before its
+  /// first, where the dot reads what came as it did before.
+  final DateTime? forYouAt;
+
+  /// Whether its agent's machine stands at work (S211; chat-list/p2 A): its
+  /// turn Starting, Working or Moving, or Compacting within a run; never a
+  /// compaction at rest, nor a command left running in the background.
+  /// Null from a server before it, where hc's word stands ([atWork]).
+  final bool? machineAtWork;
+
   /// The role its agent started in, as `coordinator`; null for none, and
   /// where the server doesn't say.
   final String? role;
@@ -837,11 +855,10 @@ class Chat {
   bool reachesYou(String? forward) => coordinator == null || forward != null;
 
   /// When its agent shows quiet unless something new comes first: null while
-  /// it isn't working, runs a command or has no activity yet.
+  /// it isn't at work ([atWork]), as its machine tells it once it does,
+  /// runs a command or has no activity yet.
   DateTime? get quietFrom => switch (latestAt) {
-    final at? when state == AgentState.working && !running => at.add(
-      quietAfter,
-    ),
+    final at? when atWork && !running => at.add(quietAfter),
     _ => null,
   };
 
@@ -855,7 +872,10 @@ class Chat {
   /// Whether its agent left a command running in the background that
   /// hasn't reported back, while hc says it's done or idle (S58; shell.md,
   /// *Quiet marks, never calls*). One paused, pausing or resuming, stopped
-  /// or waiting on an Allow? keeps hc's word.
+  /// or waiting on an Allow? runs none. Its row's line, its thread's live
+  /// line and its step in the team's strip name the command, but it holds
+  /// no place in the list and moves no avatar: it isn't work
+  /// (chat-list/p2 A).
   bool get runsInBackground => switch (this) {
     Chat(paused: true) || Chat(pausing: true) || Chat(resuming: true) => false,
     Chat(
@@ -868,13 +888,10 @@ class Chat {
     _ => false,
   };
 
-  /// Whether its agent shows at work: as hc says, or while it
-  /// [runsInBackground]. Its avatar moves, and its word reads working.
-  bool get atWork => state == AgentState.working || runsInBackground;
-
-  /// hc's word for its agent, as the app shows it: working while it
-  /// [runsInBackground].
-  String? get wordShown => runsInBackground ? 'working' : word;
+  /// Whether its agent is at work, as its machine tells it
+  /// ([machineAtWork]; chat-list/p2 A), or as hc says from a server before
+  /// it: its avatar moves, and its row stands among the chats at work.
+  bool get atWork => machineAtWork ?? state == AgentState.working;
 
   /// This chat with what [state], [approvals], [latest], [latestAt],
   /// [running], [command], [stop], [word], [status], [since], its context,
@@ -920,6 +937,8 @@ class Chat {
     DateTime? seenAt,
     DateTime? answeredAt,
     DateTime? newsAt,
+    DateTime? forYouAt,
+    bool? machineAtWork,
     RunsOn? runsOn,
     Object? role = _same,
     Object? pick = _same,
@@ -983,6 +1002,8 @@ class Chat {
     seenAt: seenAt ?? this.seenAt,
     answeredAt: answeredAt ?? this.answeredAt,
     newsAt: newsAt ?? this.newsAt,
+    forYouAt: forYouAt ?? this.forYouAt,
+    machineAtWork: machineAtWork ?? this.machineAtWork,
     role: identical(role, _same) ? this.role : role as String?,
     runsOn: runsOn ?? this.runsOn,
     pick: identical(pick, _same) ? this.pick : pick as RunsOn?,
@@ -1008,7 +1029,8 @@ class Chat {
   );
 
   /// This chat with its agent at work again, as after you answered what
-  /// stopped it: no stop, and nothing on its screen for you.
+  /// stopped it: no stop, and nothing on its screen for you, hc's word
+  /// standing for its machine's until the server tells it.
   Chat resumed() => Chat(
     id: id,
     name: name,
@@ -1043,6 +1065,7 @@ class Chat {
     seenAt: seenAt,
     answeredAt: answeredAt,
     newsAt: newsAt,
+    forYouAt: forYouAt,
     role: role,
     runsOn: runsOn,
     pick: pick,
@@ -1083,16 +1106,15 @@ Chat listedChatOf(Chat chat, List<Chat> chats) => switch (chat.coordinator) {
   null => chat,
 };
 
-/// [chats] by when their teams last had something for you, the latest first
-/// (shell.md, *One list by activity*; the owner, 2026-11-12: "Chats should
-/// only reorder when they have an update for me"): the latest [Chat.newsAt]
-/// of a chat and of its members among [chats]. Where the server says none,
-/// a chat's [Chat.latestAt] stands for its own, and its members add
-/// nothing, as the list was before. Chats with none known follow, and ties
-/// keep their order.
-List<Chat> byActivity(List<Chat> chats) {
+/// When each of [chats]' teams last had something for you, by its chat
+/// (shell.md, *One list by activity*): the latest [Chat.newsAt] of a chat
+/// and of its members among [chats], which the list orders by and its row's
+/// time says (chat-list/p3 A). Where the server says none, a chat's
+/// [Chat.latestAt] stands for its own, and its members add nothing, as the
+/// list was before; null with none known.
+Map<ChatId, DateTime?> teamNewsOf(List<Chat> chats) {
   final byId = {for (final chat in chats) chat.id: chat};
-  final news = {
+  return {
     for (final chat in chats)
       chat.id:
           [
@@ -1103,6 +1125,14 @@ List<Chat> byActivity(List<Chat> chats) {
             (newest, at) => newest == null || at.isAfter(newest) ? at : newest,
           ),
   };
+}
+
+/// [chats] by when their teams last had something for you, the latest first
+/// (shell.md, *One list by activity*; the owner, 2026-11-12: "Chats should
+/// only reorder when they have an update for me"), as [teamNewsOf] says.
+/// Chats with none known follow, and ties keep their order.
+List<Chat> byActivity(List<Chat> chats) {
+  final news = teamNewsOf(chats);
   final ordered = chats.indexed.toList()
     ..sort((a, b) {
       final (aIndex, aChat) = a;
@@ -1118,22 +1148,35 @@ List<Chat> byActivity(List<Chat> chats) {
   return [for (final (_, chat) in ordered) chat];
 }
 
-/// [chats] as the rail lists them (L101; the owner, 2026-11-13: "top chats
-/// must be the ones working, and then sort again only on those rules we
-/// defined earlier"): those whose own agent is at work first, then the
-/// others, each part [byActivity]. A team's row works while its own agent
-/// does, whatever its members do (shell/p1). Paused ones, and one pausing,
-/// come last, below the idle (L112; the owner, 2026-11-14: "on pause, move
-/// them below"), and go back among the others as they resume.
-List<Chat> workingFirst(List<Chat> chats) {
-  final ordered = byActivity(chats);
+/// [chats] as the rail lists them, what needs you first (chat-list/p1 A):
+/// those [dotted] says carry a dot that calls you, then those at work, then
+/// the rest, each part [byActivity]. A team is at work while any of its
+/// agents is (n1 on chat-list/p2), its members among [chats]. Paused ones,
+/// and one pausing, come last whatever their dot, below the rest (L112; the
+/// owner, 2026-11-14: "on pause, move them below"), and go back among the
+/// others as they resume. With no [dotted], no row leads for its dot, as
+/// the lists that keep no dots order.
+List<Chat> needsYouFirst(List<Chat> chats, {bool Function(Chat chat)? dotted}) {
+  final byId = {for (final chat in chats) chat.id: chat};
   bool held(Chat chat) => chat.paused || chat.pausing;
+  bool teamAtWork(Chat chat) =>
+      chat.atWork ||
+      chat.members.any((member) => byId[member.chat]?.atWork ?? false);
+  final parted = [
+    for (final chat in byActivity(chats))
+      (
+        switch (chat) {
+          _ when held(chat) => 3,
+          _ when dotted?.call(chat) ?? false => 0,
+          _ when teamAtWork(chat) => 1,
+          _ => 2,
+        },
+        chat,
+      ),
+  ];
   return [
-    for (final chat in ordered)
-      if (!held(chat) && chat.atWork) chat,
-    for (final chat in ordered)
-      if (!held(chat) && !chat.atWork) chat,
-    for (final chat in ordered)
-      if (held(chat)) chat,
+    for (var part = 0; part < 4; part++)
+      for (final (inPart, chat) in parted)
+        if (inPart == part) chat,
   ];
 }
