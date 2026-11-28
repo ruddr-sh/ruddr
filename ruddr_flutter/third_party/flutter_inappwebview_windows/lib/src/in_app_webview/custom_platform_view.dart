@@ -365,14 +365,12 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
                       _reportSurfaceSize();
                       _reportWidgetPosition();
 
-                      if (!_focusNode.hasFocus) {
-                        _focusNode.requestFocus();
-                        Future.delayed(const Duration(milliseconds: 50), () {
-                          if (!_focusNode.hasFocus) {
-                            _focusNode.requestFocus();
-                          }
-                        });
-                      }
+                      // Ruddr (L246): a press asks Flutter for no focus.
+                      // WebView2 takes Windows' focus with the click, and
+                      // Flutter's focus parks as its window loses it; a
+                      // request here, once the view had lost it so, had
+                      // Flutter's window take Windows' focus back, and a
+                      // second click in a page's field blurred it.
 
                       _pointerKind = ev.kind;
                       if (ev.kind == PointerDeviceKind.touch) {

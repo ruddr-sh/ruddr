@@ -2,8 +2,8 @@
 
 The Windows part of flutter_inappwebview 0.6.0, as pub.dev has it, under its
 LICENSE (Apache 2.0), pinned in the app with `dependency_overrides`. Every
-change is marked `Ruddr (L45)`, `Ruddr (L65)`, `Ruddr (L74)`, `Ruddr (L76)`
-or `Ruddr (L177)` where it is.
+change is marked `Ruddr (L45)`, `Ruddr (L65)`, `Ruddr (L74)`, `Ruddr (L76)`,
+`Ruddr (L177)` or `Ruddr (L246)` where it is.
 The example, the Dart tests, the README and the changelog are left out, and
 line endings are LF. Everything else is 0.6.0's.
 
@@ -108,3 +108,19 @@ found the seventh cause.
    `frames.dart`): beside the drawing the cards stand off the pixels by a
    median of 0 points, 4.5 at the 95th percentile, and stand still in 2 of
    the 22 frames where it moves.
+
+Then the owner found that "if I click again on" a web page's text box, "the
+box loses focus. Which means that selections remove focus" (L246). The path
+of a click, read through Flutter's and the plugin's code, found the eighth
+cause.
+
+8. **A click in the page leaves Windows' focus in WebView2.** 0.6.0 asked
+   Flutter for the view's focus on each press it didn't hold it at, and
+   again 50 ms later. WebView2's window takes Windows' focus with a click
+   (5), so Flutter's window loses it, and Flutter parks its own focus
+   (`View`'s `didChangeViewFocus`): the view no longer held it. On the next
+   press, the plugin's request had Flutter ask Windows for its window's
+   focus back (`requestViewFocusChange`), which took it from WebView2, and
+   the field the page had focused lost it, a click or a drag in it as well.
+   A press now asks Flutter for nothing: WebView2 takes the focus as it
+   did, and Flutter's parks as it already did after the first click.
