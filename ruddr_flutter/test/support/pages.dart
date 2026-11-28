@@ -514,12 +514,14 @@ class FakeSiteSurface implements SiteSurface {
 /// The web side of pages in the window's tests: each version served at a
 /// made-up address, each surface a [FakePageSurface] drawing the page's
 /// still, each web page's a [FakeSiteSurface] drawing [siteStill], and
-/// each version rendered as [rendered] has it.
+/// each version's file rendered as [rendered] has it.
 class FakePageWeb implements PageWeb {
-  FakePageWeb({Map<(PageId, int), List<RenderedElement>>? rendered})
+  FakePageWeb({Map<(PageId, int, String), List<RenderedElement>>? rendered})
     : rendered = rendered ?? PagesPage.rendered;
 
-  final Map<(PageId, int), List<RenderedElement>> rendered;
+  /// Each file of each version of a page as rendered, by the page, the
+  /// version and the file's path in it: one it hasn't fails its render.
+  final Map<(PageId, int, String), List<RenderedElement>> rendered;
 
   /// The still each new surface draws.
   Uint8List? still = pageStill(1);
@@ -621,8 +623,8 @@ class FakePageWeb implements PageWeb {
   @override
   Future<List<RenderedElement>> render(Uri url) async {
     renders.add(url);
-    final at = RegExp(r'^/p(\d+)/v(\d+)/').firstMatch(url.path)!;
-    final key = (PageId(int.parse(at[1]!)), int.parse(at[2]!));
+    final at = RegExp(r'^/p(\d+)/v(\d+)/(.+)$').firstMatch(url.path)!;
+    final key = (PageId(int.parse(at[1]!)), int.parse(at[2]!), at[3]!);
     return rendered[key] ?? (throw StateError('no render of $url'));
   }
 

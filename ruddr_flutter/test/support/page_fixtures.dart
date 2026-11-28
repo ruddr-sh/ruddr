@@ -543,8 +543,11 @@ show();
     (2, 'script', ''),
   ]);
 
-  /// Each version as rendered.
-  static final rendered = {(id, 1): v1Rendered, (id, 2): v2Rendered};
+  /// Each version's file as rendered.
+  static final rendered = {
+    (id, 1, file): v1Rendered,
+    (id, 2, file): v2Rendered,
+  };
 
   /// A backend with the card state's chats and decisions, [questions] on
   /// the page, the page's [row] and [view], its card in Design pages' chat

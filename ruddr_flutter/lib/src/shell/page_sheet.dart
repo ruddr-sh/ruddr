@@ -850,8 +850,14 @@ class _VersionEntry extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final version = entry.version ?? 0;
-    final changes = version > 1
-        ? ref.watch(pageChangesProvider((page, version - 1, version))).value
+    // The file its versions open with, as the page's view has it.
+    final file = ref.watch(
+      pageViewProvider(page).select((view) => view.value?.file),
+    );
+    final changes = version > 1 && file != null
+        ? ref
+              .watch(pageChangesProvider((page, version - 1, version, file)))
+              .value
         : null;
     final parts = [
       if (changes != null && changes.count > 0)

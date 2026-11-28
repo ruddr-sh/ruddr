@@ -1180,8 +1180,10 @@ class _PagePaneState extends ConsumerState<PagePane>
     final seen = page?.seenVersion ?? 0;
     final phone = _phone;
     // The phone outlines nothing that changed, and has no Seen.
-    final changes = !phone && shown != null && seen > 0 && seen < shown
-        ? ref.watch(pageChangesProvider((widget.page, seen, shown))).value
+    final file = view?.file;
+    final changes =
+        !phone && shown != null && file != null && seen > 0 && seen < shown
+        ? ref.watch(pageChangesProvider((widget.page, seen, shown, file))).value
         : null;
     _changes = changes;
     final notes = view?.notes ?? const <PageNote>[];

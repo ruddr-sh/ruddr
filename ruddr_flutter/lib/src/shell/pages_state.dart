@@ -609,27 +609,37 @@ List<Object> resolvedInPageOrder(
   ];
 }
 
-/// [version] of page [key].$1, as rendered, its own script run (pages.md,
-/// *K4's results*): read once, off the window, and kept.
+/// Version [key].$2 of page [key].$1, as rendered, its own script run
+/// (pages.md, *K4's results*): read once, off the window, and kept. It
+/// renders [key].$3, the file the version opens with
+/// ([AgentPageView.file]), as the window shows it: a Markdown page's is the
+/// page the server draws of it, never the Markdown itself, so that its
+/// changes are its blocks' (L245).
 final renderedPageProvider =
-    FutureProvider.family<List<RenderedElement>, (PageId, int)>((
+    FutureProvider.family<List<RenderedElement>, (PageId, int, String)>((
       ref,
       key,
     ) async {
-      final (id, version) = key;
-      final page = ref.read(agentPageProvider(id));
-      if (page == null) throw StateError('no page ${id.value}');
+      final (id, version, file) = key;
       final web = ref.watch(pageWebProvider);
-      return web.render(await web.urlOf(id, version, page.file));
+      return web.render(await web.urlOf(id, version, file));
     }, retry: (_, _) => null);
 
 /// What changed in page [key].$1 from version [key].$2 to [key].$3, both as
-/// rendered: none when they differ too much to compare.
+/// rendered from [key].$4, the file its versions open with
+/// ([renderedPageProvider]): none when they differ too much to compare.
 final pageChangesProvider =
-    FutureProvider.family<PageChanges, (PageId, int, int)>((ref, key) async {
-      final (id, from, to) = key;
+    FutureProvider.family<PageChanges, (PageId, int, int, String)>((
+      ref,
+      key,
+    ) async {
+      final (id, from, to, file) = key;
       if (from == to) return PageChanges.none;
-      final older = await ref.watch(renderedPageProvider((id, from)).future);
-      final newer = await ref.watch(renderedPageProvider((id, to)).future);
+      final older = await ref.watch(
+        renderedPageProvider((id, from, file)).future,
+      );
+      final newer = await ref.watch(
+        renderedPageProvider((id, to, file)).future,
+      );
       return changesOf(older, newer) ?? PageChanges.none;
     }, retry: (_, _) => null);
