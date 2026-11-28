@@ -858,11 +858,25 @@ final class ChatList {
             );
           default:
         }
+        if (_turnEndOf(event) case final at?) agents.logUntakenBy(chatId, at);
       }
     } on Object catch (error) {
       _log('could not read chat $chatId\'s transcript for its asks: $error');
     }
   }
+
+  /// When [event] ends its turn: its end, an interrupt's, Claude's line or
+  /// Codex's, or the failure that ends it, whose turn is AutoResume's to
+  /// tell (S146). Each is logged with the asks it leaves typed, read live
+  /// or back alike, after the lines before it (S225,
+  /// [AgentService.logUntakenBy]).
+  static DateTime? _turnEndOf(TailEvent event) => switch (event) {
+    TailTurnFinished(failed: false, :final at) ||
+    TailTurnInterrupted(:final at) => at,
+    TailTurnFailed(:final failure) => failure.at,
+    TailItems(:final items) => items.where(isInterrupt).lastOrNull?.at,
+    _ => null,
+  };
 
   void _onTail(int chatId, TailEvent event) {
     final row = _rows[chatId];
@@ -1064,6 +1078,7 @@ final class ChatList {
         agents.tellVersion(chatId, named.version, at: named.at);
       default:
     }
+    if (_turnEndOf(event) case final at?) agents.logUntakenBy(chatId, at);
     if (transcripts.queueEmpty(chatId) case final empty?) {
       agents.tellQueue(chatId, queued: !empty);
     }

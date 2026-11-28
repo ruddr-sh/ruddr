@@ -38,6 +38,7 @@ import '../../chats/support/compaction_world.dart'
         codexSessionMeta,
         codexTokenCount,
         codexTurnEnd;
+import '../../cursor/support/hook_run.dart' show HookRun;
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../team/support/team_support.dart';
@@ -634,6 +635,40 @@ final class UnitWorld {
     );
   }
 
+  /// Runs Ruddr's SessionStart hook (hooks/on-session-start.sh) as
+  /// [teammate]'s agent runs it, on [input], at the clock's time now, and
+  /// labels its terminal with what the hook labels it, as hc does: a label
+  /// given no value goes (mechanics only).
+  Future<void> sessionStarted(
+    Teammate teammate,
+    Map<String, Object?> input,
+  ) async {
+    final hooks = await HookRun.create();
+    await hooks.run(
+      'on-session-start.sh',
+      environment: {'RUDDR_AGENT': '1', 'HC_TERMINAL_ID': teammate.agent.id},
+      input: input,
+      now: DateTime.now().millisecondsSinceEpoch,
+    );
+    final record = chats.terminals.records[teammate.agent.id]!;
+    final labels = {...(record['labels'] as Map).cast<String, String>()};
+    for (final call in await hooks.calls()) {
+      if (call case ['hc', 'label', _, ...final pairs]) {
+        for (final pair in pairs) {
+          final at = pair.indexOf('=');
+          final (key, value) = (pair.substring(0, at), pair.substring(at + 1));
+          if (value.isEmpty) {
+            labels.remove(key);
+          } else {
+            labels[key] = value;
+          }
+        }
+      }
+    }
+    record['labels'] = labels;
+    chats.terminals.push(teammate.agent.id, 'labels', {'labels': labels});
+  }
+
   /// Whether [teammate]'s agent runs on Codex, as its role says.
   bool _codex(Teammate teammate) =>
       chats.agents.agentOf(teammate.chatId)?.kind == AgentKind.codex;
@@ -643,6 +678,18 @@ final class UnitWorld {
   /// a context of [tokens]; waits for its row to read it, and returns when
   /// it ended.
   Future<DateTime> endTurn(Teammate teammate, {int tokens = 20000}) async {
+    final at = await turnEnds(teammate, tokens: tokens);
+    await rowRead(
+      chats.list,
+      teammate.chatId,
+      (row) => row.lastTurnEndedAt == at && row.contextTokens == tokens,
+    );
+    return at;
+  }
+
+  /// Writes [teammate]'s turn's end in its transcript as [endTurn] does,
+  /// reading nothing, as while the server is down; returns when it ended.
+  Future<DateTime> turnEnds(Teammate teammate, {int tokens = 20000}) async {
     final took = DateTime.now().toUtc();
     final at = took.add(const Duration(milliseconds: 1));
     final n = ++_turns;
@@ -663,11 +710,6 @@ final class UnitWorld {
         claudeTurnEnd('end-$n', at),
       ],
     ]);
-    await rowRead(
-      chats.list,
-      teammate.chatId,
-      (row) => row.lastTurnEndedAt == at && row.contextTokens == tokens,
-    );
     return at;
   }
 

@@ -1238,6 +1238,51 @@ final class AgentService {
     _onMoved(chatId, event.before, event.moved.record);
   }
 
+  /// Logs each turn ask on chat [chatId]'s live terminal that its record
+  /// holds typed still once its transcript, read in order up to a turn's
+  /// end or failure at [at], told it all it holds before then (S225): the
+  /// tail's lines as they come and a start's read back, never a summary's
+  /// newest end, which comes before the lines it ends. Asked before that
+  /// end, the ask's line isn't among them, nor its place in Claude's queue,
+  /// so it holds the chat away from rest: what it was, and the form its
+  /// line would read as, tell which proof didn't match. Visibility alone:
+  /// nothing closes it.
+  void logUntakenBy(int chatId, DateTime at) {
+    // Once each take told before it is in its record.
+    unawaited(
+      _moves.idleOf(chatId).then((_) {
+        final record = _moves.recordOf(chatId);
+        final live = record?.liveTerminal;
+        if (record == null || live == null) return;
+        _logUntaken(chatId, live.address, at.toUtc(), record);
+      }),
+    );
+  }
+
+  /// Logs each turn ask on [terminal] that chat [chatId]'s [record] holds
+  /// typed still, untaken and asked before [at] ([logUntakenBy]).
+  void _logUntaken(
+    int chatId,
+    String terminal,
+    DateTime at,
+    m.AgentRecord record,
+  ) {
+    for (final it in record.asks) {
+      if (it.terminal == terminal &&
+          it.isTurn &&
+          it.phase == m.AskPhase.typed &&
+          it.takenAt == null &&
+          !it.waiting &&
+          (it.at?.isBefore(at) ?? false)) {
+        _log(
+          'chat $chatId\'s turn ended at ${at.toIso8601String()} with ask '
+          '${it.id} typed still, no line of it in its transcript: '
+          '${it.what.name}, form ${it.form ?? 'none'}',
+        );
+      }
+    }
+  }
+
   /// What chat [chatId]'s row takes beside its state as its record moves
   /// from [before], as last stored, to [after], in the same write: a
   /// launch's own once its terminal is in ([_launchRows]), kept until it's

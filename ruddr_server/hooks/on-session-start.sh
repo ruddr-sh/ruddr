@@ -9,6 +9,10 @@ case "${RUDDR_AGENT_KIND:-claude}" in claude | codex) ;; *) cat >/dev/null; exit
 j=$(cat)
 sid=$(printf '%s' "$j" | jq -r '.session_id // empty')
 path=$(printf '%s' "$j" | jq -r '.transcript_path // empty')
+# A session with no transcript is none Ruddr can read or resume, so never its
+# terminal's: Codex starts its memory agent's in the agent's own process, and
+# its labels would leave the chat following nothing (S225).
+[ -n "$path" ] || exit 0
 src=$(printf '%s' "$j" | jq -r '.source // "startup"')
 # One label per session as well, so a snapshot after a missed event still lists
 # every transcript (§9.1).
