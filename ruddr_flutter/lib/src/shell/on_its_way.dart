@@ -248,8 +248,12 @@ class OnItsWayFace extends HookConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: 6,
         children: [
+          // The face keeps the room its working avatar draws past it in
+          // (Avatar.reach), so that a view's edge right over it, as a
+          // list's that it stands in the place of, never cuts its head
+          // (L247).
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.only(top: Avatar.reach, bottom: 8),
             child: WaitFace(
               chat: chat,
               size: phone ? 48 : 40,

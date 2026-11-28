@@ -82,6 +82,12 @@ class Avatar extends StatefulWidget {
   /// fades with it.
   static const faded = .4;
 
+  /// How far a working avatar draws past its square: its ring where
+  /// nothing may move, which spreads this far, past the 1.5 px its rise
+  /// takes it up. What stands it at an edge that cuts keeps this room
+  /// there, or its head is cut (L247).
+  static const reach = 3.0;
+
   @override
   State<Avatar> createState() => _AvatarState();
 }
@@ -246,7 +252,7 @@ class _AvatarState extends State<Avatar> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 boxShadow: [
-                  BoxShadow(color: palette.ink3, spreadRadius: 3),
+                  BoxShadow(color: palette.ink3, spreadRadius: Avatar.reach),
                   BoxShadow(color: ground, spreadRadius: 1.5),
                 ],
               ),
