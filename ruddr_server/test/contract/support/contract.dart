@@ -77,6 +77,19 @@ void contract(Kit kit) {
   /// The model lists the server reads, its own config's.
   ModelLists models() => ModelLists(path: 'config/models.yaml');
 
+  /// Whether the agent blocks while it asks your permission, as Claude does,
+  /// rather than working on while its hook waits, as Codex does
+  /// (AgentProgram.askingState).
+  final blocksToAsk = programOf(kit.kind)?.askingState != 'working';
+
+  /// Whether hc [event] is where the agent waits on its hook's ask, in the
+  /// state it asks in (AgentProgram.askingState): hc's block, which follows
+  /// the ask in Claude's recording, as an ask whose agent works on is one
+  /// it moved past, two seconds on (L234); the ask itself for an agent that
+  /// works on while its hook waits, as Codex's does (S189).
+  bool asking(Map<String, Object?> event) =>
+      blocksToAsk ? _blocks(event) : _asks(event);
+
   /// The model and effort [recording] names, the model by the lists' name.
   (String, String) named(String recording) {
     final recorded = kit.json(recording);
@@ -793,6 +806,30 @@ void contract(Kit kit) {
                 ]),
               );
             },
+            skip:
+                kit.skipOf('status') ??
+                (blocksToAsk
+                    ? null
+                    : 'it works on while its hook asks (AgentProgram.askingState)'),
+          );
+
+          test(
+            'when its states play, '
+            'then the chat shows it at rest, then working, and never blocked while its hook asks.',
+            () {
+              expect(
+                shown,
+                allOf(
+                  containsAllInOrder([AgentState.idle, AgentState.working]),
+                  isNot(contains(AgentState.blocked)),
+                ),
+              );
+            },
+            skip:
+                kit.skipOf('status') ??
+                (blocksToAsk || kit.way('allow') != 'hook'
+                    ? 'it blocks to ask, or asks on its screen'
+                    : null),
           );
 
           test(
@@ -828,14 +865,11 @@ void contract(Kit kit) {
             late Map<String, String> labels;
 
             setUpAll(() async {
-              // Through hc's block, which follows the ask in the recording:
-              // an ask whose agent works on is one it moved past, two
-              // seconds on (L234).
               player.events(
                 world.terminals,
                 agent.id,
                 'events/permission.jsonl',
-                through: (event) => _blocks(event),
+                through: asking,
               );
               ApprovalRequest? pending() => world
                   .agents
@@ -872,6 +906,126 @@ void contract(Kit kit) {
         },
         skip:
             kit.skipOf('allow') ??
+            (kit.way('allow') == 'hook' ? null : 'its kit asks on its screen'),
+      );
+
+      group(
+        'Given the agent, whose Allow? asks through its hook, and its recorded turn that asked to run a command you denied,',
+        () {
+          late ApprovalWorld world;
+          late AgentView agent;
+          late Map<String, Object?> asked;
+
+          setUpAll(() async {
+            world = await ApprovalWorld.start(builder);
+            final folder = await scratchFolder();
+            agent = await world.agents.launch(
+              LaunchRequest(kind: kit.kind, cwd: folder.path),
+            );
+            await until(() => world.agents.agents.containsKey(agent.id));
+            asked = kit.json('hooks/deny.json');
+          });
+
+          group(
+            'when its hook\'s ask plays, and you deny it with your words,',
+            () {
+              late ApprovalRequest? card;
+              late Map<String, String> labels;
+
+              setUpAll(() async {
+                player.events(
+                  world.terminals,
+                  agent.id,
+                  'events/deny.jsonl',
+                  through: asking,
+                );
+                ApprovalRequest? pending() => world
+                    .agents
+                    .agents[agent.id]
+                    ?.pendingApprovals
+                    .where((approval) => approval.kind == ApprovalKind.hook)
+                    .firstOrNull;
+                await until(() => pending() != null);
+                card = pending();
+                await world.approvals.answer(
+                  card!.id,
+                  allow: false,
+                  reason: deniedWith,
+                );
+                labels = (world.terminals.records[agent.id]!['labels'] as Map)
+                    .cast<String, String>();
+              });
+
+              test(
+                'then its card names the tool and the command it asked.',
+                () {
+                  expect(
+                    (card?.tool, card?.summary),
+                    (
+                      asked['tool_name'],
+                      (asked['tool_input']! as Map)['command'],
+                    ),
+                  );
+                },
+              );
+
+              test('then its hook is told you denied it, with your words.', () {
+                expect(
+                  [
+                    for (final MapEntry(:key, :value) in labels.entries)
+                      if (key.startsWith('ruddr.reply.') ||
+                          key.startsWith('ruddr.why.'))
+                        value,
+                  ],
+                  unorderedEquals(['deny', deniedWith]),
+                );
+              });
+            },
+          );
+        },
+        skip:
+            kit.skipOf('deny', needs: const ['allow']) ??
+            (kit.way('allow') == 'hook' ? null : 'its kit asks on its screen'),
+      );
+
+      group(
+        'Given the agent\'s recorded Allow? session, through its hook: a command you allowed, then one you denied with your words,',
+        () {
+          late CommandsHeld held;
+          late String allowed;
+          late String denied;
+
+          setUpAll(() {
+            held = commandsHeld(
+              kit.way('transcript'),
+              kit.lines('transcripts/permission.jsonl'),
+            );
+            allowed =
+                (kit.json('hooks/permission.json')['tool_input']!
+                        as Map)['command']!
+                    as String;
+            denied =
+                (kit.json('hooks/deny.json')['tool_input']! as Map)['command']!
+                    as String;
+          });
+
+          test('when its transcript is read, '
+              'then it ran the command you allowed.', () {
+            expect(held.ran, contains(allowed));
+          });
+
+          test('when its transcript is read, '
+              'then it never ran the command you denied.', () {
+            expect(held.ran, allOf(isNotEmpty, isNot(contains(denied))));
+          });
+
+          test('when its transcript is read, '
+              'then it was told your words for the command you denied.', () {
+            expect(held.told, contains(contains(deniedWith)));
+          });
+        },
+        skip:
+            kit.skipOf('deny', needs: const ['allow']) ??
             (kit.way('allow') == 'hook' ? null : 'its kit asks on its screen'),
       );
 
@@ -1378,6 +1532,15 @@ bool _endsWith(List<AgentState> states, List<AgentState> tail) =>
       for (var i = 0; i < tail.length; i++)
         states[states.length - tail.length + i] == tail[i],
     ].every((same) => same);
+
+/// Whether hc [event] puts a hook's ask on its terminal: a label under
+/// `ruddr.ask.`.
+bool _asks(Map<String, Object?> event) => switch (event) {
+  {'type': 'labels', 'data': {'labels': final Map labels}} => labels.keys.any(
+    (key) => '$key'.startsWith('ruddr.ask.'),
+  ),
+  _ => false,
+};
 
 /// Whether hc [event] is a status that blocks on a permission.
 bool _blocks(Map<String, Object?> event) => switch (event) {

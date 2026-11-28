@@ -335,12 +335,17 @@ final class ApprovalWorld {
 
   /// The replies the server wrote to hc, in order, as (terminal, label,
   /// answer).
-  List<(String, String, String)> get repliesWritten => [
+  List<(String, String, String)> get repliesWritten =>
+      labelsWritten('ruddr.reply.');
+
+  /// The labels under [prefix] the server wrote, each with its terminal
+  /// and value, in order: none it removed.
+  List<(String, String, String)> labelsWritten(String prefix) => [
     for (final (method, params) in core.calls)
       if (method == 'terminal.label')
         for (final MapEntry(:key, :value)
             in (params['labels'] as Map).cast<String, String>().entries)
-          if (key.startsWith('ruddr.reply.') && value.isNotEmpty)
+          if (key.startsWith(prefix) && value.isNotEmpty)
             (params['terminal'] as String, key, value),
   ];
 }

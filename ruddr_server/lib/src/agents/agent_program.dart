@@ -82,6 +82,14 @@ abstract base class AgentProgram {
   /// LaunchRecipe.latestFor): one launched under an older one is behind.
   int get latestLaunch;
 
+  /// A mark of what its [home] gives a launch of it that the agent reads
+  /// only as it starts, which its terminal carries
+  /// (LaunchRecipe.homeLabel); null for nothing. One running whose mark
+  /// isn't its home's now is behind its home, as one under an older launch
+  /// is (§8.6; AgentService.behind): Codex's permission hook, which the
+  /// installer adds to its `hooks.json` with your OK, at any time (S189).
+  String? homeMark(String home) => null;
+
   /// Its program's command line for a launch of [asked], after the shell
   /// that runs it (LaunchRecipe.forAgent).
   List<String> launchArgv(LaunchAsked asked);
@@ -240,7 +248,8 @@ abstract base class AgentProgram {
   /// its hook's ask, which holds it until you answer (S31), as Claude's
   /// does, or its own dialog's, answered by its keys ([dialogAnswer]), as
   /// Cursor's (other-agents/p12 A); else a permission it's blocked on is
-  /// its screen, forwarded to you.
+  /// its screen, forwarded to you, as Codex's, whose hook asks while it
+  /// works ([askingState], S189).
   bool get hasAllowHook => false;
 
   /// What answers its own Allow? dialog, which its card shows (S31;
@@ -252,6 +261,13 @@ abstract base class AgentProgram {
     required bool allow,
     String? reason,
   }) => (keys: [allow ? 'enter' : 'esc'], words: null);
+
+  /// The state hc reports its agent in while its permission hook holds an
+  /// ask on Allow?'s card (S31): Claude's `blocked`, as it shows its
+  /// question as it asks; Codex's `working`, as its hook runs before any
+  /// screen of its own (S189). An ask whose agent has been out of it a
+  /// while, with no answer taken, is one it moved past (§10).
+  String get askingState => 'blocked';
 
   /// Whether its ask tool's hook makes its question a decision, as
   /// Claude's does.

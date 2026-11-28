@@ -28,7 +28,9 @@ import 'compactions.dart';
 /// list changes, a turn's end among them, and again in its lane just
 /// before the mark; a chat in a role, too, as the server writes the role
 /// ([rolesWritten]), for one already idle at once, and at each of
-/// [roleLooks], for a hand edit of its file while its agent rests.
+/// [roleLooks], for a hand edit of its file while its agent rests, as is
+/// one whose agent is behind its home (S189): Codex's permission hook,
+/// which the installer adds while it rests.
 ///
 /// A chat whose role starts its agents fresh on a skills change, and
 /// whose session lacks the skills (S125; AgentService.waitsForFresh),
@@ -61,9 +63,10 @@ final class Relaunches {
   /// role's keys changed what it leaves out relaunches then.
   final Stream<String>? rolesWritten;
 
-  /// When each chat in a role is looked at with nothing else to wake it
-  /// (S121): every minute unless given, so a hand edit of a role's file
-  /// reaches its resting agents within one.
+  /// When each chat in a role, and each whose agent is behind, is looked
+  /// at with nothing else to wake it (S121, S189): every minute unless
+  /// given, so a hand edit of a role's file, or the installer's hook in
+  /// Codex's home, reaches its resting agents within one.
   final Stream<Object?> roleLooks;
   final void Function(String message) _logLine;
 
@@ -173,10 +176,13 @@ final class Relaunches {
   }
 
   /// Looks at each chat in [role], or in any role for none (S121), Claude's
-  /// and Codex's (S124).
+  /// and Codex's (S124); for none, each whose agent is behind too, as one
+  /// whose home gained what it reads as it starts while it rests, Codex's
+  /// permission hook (S189; AgentService.behind).
   void _lookInRoles(String? role) {
     for (final chat in agents.chats.values.toList()) {
-      if (chat.role != null && (role == null || chat.role == role)) {
+      if ((chat.role != null && (role == null || chat.role == role)) ||
+          (role == null && agents.behind(chat.id!))) {
         unawaited(_consider(chat.id!));
       }
     }

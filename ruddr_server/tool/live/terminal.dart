@@ -41,7 +41,7 @@ List<Scenario> scenarios(LiveAgent agent, String? allow) => [
     why: null,
     timeout: null,
   ),
-  if (allow == 'hook') ...[
+  if (allow == 'hook' && agent.hookTerminals) ...[
     for (final (name, command, reply, why, timeout) in const [
       ('allow', 'touch notes.txt', 'allow', null, null),
       ('deny', 'rm -rf build', 'deny', null, null),
@@ -66,13 +66,15 @@ List<Scenario> scenarios(LiveAgent agent, String? allow) => [
 ];
 
 /// Records [agent]'s terminals, as [kit] says it asks, into [out], each
-/// running [cli], the run's resolved CLI.
+/// running [cli], the run's resolved CLI, with [exports], its home of the
+/// run's own where it has one (LiveAgent.ownHome).
 Future<void> recordTerminals(
   LiveAgent agent,
   Kit kit,
   String out,
   String repoHooks, {
   required String cli,
+  Map<String, String> exports = const {},
   void Function(String line) note = print,
 }) async {
   for (final scenario in scenarios(agent, kit.way('allow'))) {
@@ -82,6 +84,7 @@ Future<void> recordTerminals(
     final probe = await ProbeCore.start(
       cli: cli,
       exports: {
+        ...exports,
         if (scenario.timeout case final timeout?)
           'RUDDR_APPROVAL_TIMEOUT': '$timeout',
       },

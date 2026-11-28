@@ -130,9 +130,12 @@ bool askMovedPast(
 }
 
 /// When the ask [id] on [terminal] expires as one the agent moved past, if
-/// it isn't blocked now; null while it is, or once the hook acked.
+/// it isn't in the state it holds while its hook asks now
+/// (AgentProgram.askingState: Claude's blocked, Codex's working, S189);
+/// null while it is, or once the hook acked.
 DateTime? askExpiresAt(HcTerminal terminal, String id, Duration after) {
-  if (terminal.status?.state == 'blocked') return null;
+  final asking = programLabelled(terminal.labels)?.askingState ?? 'blocked';
+  if (terminal.status?.state == asking) return null;
   if (terminal.labels.containsKey('$ackPrefix$id')) return null;
   final since = terminal.statusMs ?? terminal.createdMs;
   final asked = askedAtMs(id) ?? since;

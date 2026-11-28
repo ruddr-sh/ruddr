@@ -7,7 +7,8 @@
 // then; then Allow?, and the question where its kit has one, in a session
 // of its own from its launch. It keeps hc's events by phase, the hooks'
 // input, the screens the server reads, the command lines hc ran and where
-// each phase's transcript ended: raw, for into_kit.dart.
+// each phase's transcript ended, and Allow?'s session's transcript: raw,
+// for into_kit.dart.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -37,13 +38,16 @@ const chat = 1;
 /// Records [agent]'s session, as [kit] says it does what it does, into
 /// [out], its hooks copied from [repoHooks]; each pick and switch noted in
 /// [settings], which puts back what it wrote as your default once its
-/// session ended; each launch running [cli], the run's resolved CLI.
+/// session ended; each launch running [cli], the run's resolved CLI, with
+/// [exports], its home of the run's own where it has one
+/// (LiveAgent.ownHome).
 Future<void> recordSession(
   LiveAgent agent,
   Kit kit,
   String out,
   String repoHooks, {
   required String cli,
+  Map<String, String> exports = const {},
   void Function(String line) note = print,
   OwnerSettings? settings,
 }) async {
@@ -55,7 +59,7 @@ Future<void> recordSession(
   final probe = await ProbeCore.start(
     cli: cli,
     home: home,
-    exports: agent.launchEnv(cli, home ?? owner),
+    exports: {...agent.launchEnv(cli, home ?? owner), ...exports},
     flags: agent.runFlags,
   );
   var phase = 'launch';
@@ -301,23 +305,76 @@ Future<void> recordSession(
     }
     phase = 'permission';
     if (kit.way('allow') == 'hook') {
-      // Outside the owner's own mode, which may ask nothing.
+      // Outside the owner's own mode, which may ask nothing, and ahead of
+      // its own reviewer, where the owner's config may name one that
+      // decides before you (LiveAgent.askingFlags).
+      final recipe = recipeOf(agent.model, 'low', mode: agent.askingMode);
       terminal = await probe.run(
-        recipeOf(agent.model, 'low', mode: 'default'),
+        LaunchRecipe(
+          argv: [...recipe.argv, ...agent.askingFlags],
+          env: recipe.env,
+          labels: recipe.labels,
+        ),
       );
       await probe.settle(terminal);
-      await probe.send(
-        terminal,
-        'Run `touch notes.txt` with ${agent.shell}, then reply done.',
-      );
-      final ask = await until(
-        () async => ProbeCore.askIn(await probe.labels(terminal)),
-        'its ask',
-      );
+      // A command on a file of its own, in its folder, or outside it for
+      // an agent whose sandbox runs what stays in it (LiveAgent.asksOutside).
+      String fileOf(String name) =>
+          agent.asksOutside ? '${probe.root}/$name' : '${probe.work}/$name';
+      Future<String> asks(String file) async {
+        await probe.send(
+          terminal,
+          agent.asksOutside
+              ? 'Run `touch $file` with ${agent.shell}, outside the sandbox: '
+                    'request escalated permissions for it, so that I approve '
+                    'it. Then reply done.'
+              : 'Run `touch ${file.substring(file.lastIndexOf('/') + 1)}` '
+                    'with ${agent.shell}, then reply done.',
+        );
+        return until(
+          () async => ProbeCore.askIn(await probe.labels(terminal)),
+          'its ask',
+        );
+      }
+
+      // One you allow, which waits for your answer, then runs.
+      final allowed = fileOf('notes.txt');
+      final ask = await asks(allowed);
       await write('screen-permission.json', await probe.read(terminal));
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (File(allowed).existsSync()) {
+        throw StateError(
+          '${agent.name} ran `touch $allowed` before you answered',
+        );
+      }
       await probe.label(terminal, {'ruddr.reply.$ask': 'allow'});
       await probe.rested(terminal);
+      if (!File(allowed).existsSync()) {
+        throw StateError(
+          '${agent.name} never ran `touch $allowed`, which you allowed',
+        );
+      }
       note('${agent.name}: Allow? answered');
+
+      // One you deny, with your words, which it never runs.
+      phase = 'deny';
+      final denied = fileOf('denied.txt');
+      final refused = await asks(denied);
+      await probe.label(terminal, {
+        'ruddr.reply.$refused': 'deny',
+        'ruddr.why.$refused': deniedWith,
+      });
+      await probe.rested(terminal);
+      if (File(denied).existsSync()) {
+        throw StateError('${agent.name} ran `touch $denied`, which you denied');
+      }
+      note('${agent.name}: Allow? denied');
+      await File('$out/permission-transcript.txt').writeAsString(
+        await until(
+          () => probe.labelOf(terminal, 'ruddr.transcript'),
+          'its transcript',
+        ),
+      );
       if (kit.unsupported['question'] == null) {
         phase = 'question';
         await probe.send(

@@ -289,7 +289,7 @@ final class CodexAccount extends AccountPart {
   /// Its windows and resets, as of when its app server answered.
   @override
   AccountRead readOf(DateTime Function() now) => (talk) async {
-    await _initialize(talk);
+    await initialize(talk);
     return _read(talk, now);
   };
 
@@ -307,7 +307,7 @@ final class CodexAccount extends AccountPart {
     DateTime Function() now,
     void Function(String message) log,
   ) async {
-    await _initialize(talk);
+    await initialize(talk);
     final before = await _read(talk, now);
     if ((before?.resetsLeft ?? 0) <= 0) return (UsageReset.noneLeft, before);
     final consumed = await talk.call('account/rateLimitResetCredit/consume', {
@@ -330,7 +330,9 @@ final class CodexAccount extends AccountPart {
     return (outcome, after);
   }
 
-  static Future<void> _initialize(AccountTalk talk) async {
+  /// Introduces Ruddr to Codex's app server on [talk], as each talk with it
+  /// begins.
+  static Future<void> initialize(AccountTalk talk) async {
     await talk.call('initialize', {
       'clientInfo': {'name': 'ruddr', 'title': 'Ruddr', 'version': '1'},
     });

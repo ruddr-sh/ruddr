@@ -4,12 +4,23 @@
 # gave up, after which Claude shows its own dialog (§10). A deny may carry its
 # reason in ruddr.why.<id>, a coordinator's (S55), which Claude reads in place
 # of the hook's own words. An agent started before the rename to Ruddr carries
-# COMMAND_AGENT instead. Claude's alone, which names no RUDDR_AGENT_KIND: an
-# agent that names another, as Cursor does, asks through hooks of its own
-# (S187).
+# COMMAND_AGENT instead. Claude's, and Codex's, whose entry names it with
+# the argument `codex` (S189): each names no RUDDR_AGENT_KIND, and an agent
+# that names another, as Cursor does, asks through hooks of its own (S187).
+# Codex runs this hook before its own reviewer, so it asks only where that
+# reviewer is you, as its transcript's newest turn context says, which
+# Codex writes before it runs the hook; elsewhere it gives no decision, and
+# Codex's reviewer decides as without it (other-agents/p12 A).
 [ "${RUDDR_AGENT:-${COMMAND_AGENT:-}}" = 1 ] && [ -n "${HC_TERMINAL_ID:-}" ] || { cat >/dev/null; exit 0; }
 [ "${RUDDR_AGENT_KIND:-claude}" = claude ] || { cat >/dev/null; exit 0; }
 j=$(cat)
+if [ "${1:-}" = codex ]; then
+  t=$(printf '%s' "$j" | jq -r '.transcript_path // empty' 2>/dev/null)
+  [ -n "$t" ] && [ -f "$t" ] || exit 0
+  reviewer=$(grep -F '"type":"turn_context"' "$t" 2>/dev/null | tail -n 1 |
+    jq -r '.payload.approvals_reviewer // empty' 2>/dev/null)
+  [ "$reviewer" = user ] || exit 0
+fi
 id="a$(date +%s%N)"
 ask=$(printf '%s' "$j" | jq -c '{tool: (.tool_name // "?"),
   what: ((.tool_input.command // .tool_input.file_path // .tool_input.url // "") | tostring | gsub("\n"; " ") | .[0:160])}')

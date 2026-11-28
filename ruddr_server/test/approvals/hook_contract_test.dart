@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/codex/codex_hooks.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -155,6 +156,163 @@ void main() {
     },
   );
 
+  group(
+    'Given the real permission hook run by Codex\'s PermissionRequest entry, as the installer writes it, '
+    'and Codex\'s transcript, whose newest turn context names you as its reviewer, after one naming auto-review, '
+    'and hc replying allow on its second poll,',
+    () {
+      late HookHarness harness;
+      late String transcript;
+
+      setUpAll(() async {
+        harness = await HookHarness.create('reply', entry: _codexEntry);
+        transcript = await harness.transcript([
+          _turnContext('turn-1', reviewer: 'auto_review'),
+          _turnContext('turn-2', reviewer: 'user'),
+        ]);
+      });
+
+      group(
+        'when Codex asks it to run `touch notes.txt` with its own request,',
+        () {
+          late HookResult result;
+
+          setUpAll(() async {
+            result = await harness.run(
+              'touch notes.txt',
+              input: _codexRequest('touch notes.txt', transcript: transcript),
+            );
+          });
+
+          test('then it asks for Bash on that command.', () {
+            final asked = result.calls.firstWhere(
+              (call) => call.first == 'label',
+            )[2];
+            expect(jsonDecode(asked.substring(asked.indexOf('=') + 1)), {
+              'tool': 'Bash',
+              'what': 'touch notes.txt',
+            });
+          });
+
+          test('then it gives Codex its allow.', () {
+            expect(jsonDecode(result.output), {
+              'hookSpecificOutput': {
+                'hookEventName': 'PermissionRequest',
+                'decision': {'behavior': 'allow'},
+              },
+            });
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the real permission hook run by Codex\'s PermissionRequest entry, '
+    'and Codex\'s transcript, whose turn context names you as its reviewer, '
+    'and hc replying deny with your words "Use the fixture." on its second poll,',
+    () {
+      late HookHarness harness;
+      late String transcript;
+
+      setUpAll(() async {
+        harness = await HookHarness.create('deny', entry: _codexEntry);
+        transcript = await harness.transcript([
+          _turnContext('turn-1', reviewer: 'user'),
+        ]);
+      });
+
+      test(
+        'when Codex asks it to run `touch notes.txt` with its own request, '
+        'then it gives Codex its deny, with your words.',
+        () async {
+          final result = await harness.run(
+            'touch notes.txt',
+            input: _codexRequest('touch notes.txt', transcript: transcript),
+          );
+
+          expect(jsonDecode(result.output), {
+            'hookSpecificOutput': {
+              'hookEventName': 'PermissionRequest',
+              'decision': {'behavior': 'deny', 'message': 'Use the fixture.'},
+            },
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the real permission hook run by Codex\'s PermissionRequest entry, '
+    'and Codex\'s transcript, whose newest turn context names auto-review as its reviewer, after one naming you, '
+    'and hc replying allow on its second poll,',
+    () {
+      late HookHarness harness;
+      late String transcript;
+
+      setUpAll(() async {
+        harness = await HookHarness.create('reply', entry: _codexEntry);
+        transcript = await harness.transcript([
+          _turnContext('turn-1', reviewer: 'user'),
+          _turnContext('turn-2', reviewer: 'auto_review'),
+        ]);
+      });
+
+      group(
+        'when Codex asks it to run `touch notes.txt` with its own request,',
+        () {
+          late HookResult result;
+
+          setUpAll(() async {
+            result = await harness.run(
+              'touch notes.txt',
+              input: _codexRequest('touch notes.txt', transcript: transcript),
+            );
+          });
+
+          test('then it asks the chat nothing.', () {
+            expect(result.calls, isEmpty);
+          });
+
+          test(
+            'then it gives Codex no decision, so its reviewer decides.',
+            () {
+              expect((result.exitCode, result.output), (0, ''));
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the real permission hook run by Codex\'s PermissionRequest entry, '
+    'and Codex\'s transcript, which holds no turn context, '
+    'and hc replying allow on its second poll,',
+    () {
+      late HookHarness harness;
+      late String transcript;
+
+      setUpAll(() async {
+        harness = await HookHarness.create('reply', entry: _codexEntry);
+        transcript = await harness.transcript([]);
+      });
+
+      test(
+        'when Codex asks it to run `touch notes.txt` with its own request, '
+        'then it asks the chat nothing, and gives Codex no decision.',
+        () async {
+          final result = await harness.run(
+            'touch notes.txt',
+            input: _codexRequest('touch notes.txt', transcript: transcript),
+          );
+
+          expect((result.calls.length, result.output), (0, ''));
+        },
+      );
+    },
+  );
+
   test(
     'Given the real SessionStart hook in an agent started before the rename, with only COMMAND_AGENT and COMMAND_HOOKS, '
     'when its settings entry runs it, '
@@ -207,7 +365,13 @@ class HookHarness {
   /// The settings' SessionStart entry.
   final Map<String, dynamic> sessionEntry;
 
-  static Future<HookHarness> create(String mode) async {
+  /// A harness whose hc answers as [mode] says, the permission hook run
+  /// through Claude's settings entry, or [entry] when given, as Codex's
+  /// hooks.json holds it (S189).
+  static Future<HookHarness> create(
+    String mode, {
+    Map<String, dynamic>? entry,
+  }) async {
     final root = await Directory.systemTemp.createTemp('hook-contract.');
     addTearDown(() => root.delete(recursive: true));
     final hooks = await Directory(
@@ -222,8 +386,9 @@ class HookHarness {
     final settings =
         jsonDecode(await File('hooks/claude-settings.json').readAsString())
             as Map;
-    final entry = (settings['hooks']['PermissionRequest'][0]['hooks'][0] as Map)
-        .cast<String, dynamic>();
+    final claudeEntry =
+        (settings['hooks']['PermissionRequest'][0]['hooks'][0] as Map)
+            .cast<String, dynamic>();
     final sessionEntry =
         (settings['hooks']['SessionStart'][0]['hooks'][0] as Map)
             .cast<String, dynamic>();
@@ -270,6 +435,9 @@ else:
     elif sys.argv[1] == 'get':
         if mode == 'reply' and count('polls') >= 1:
             labels['ruddr.reply.a1794038400000000000'] = 'allow'
+        if mode == 'deny' and count('polls') >= 1:
+            labels['ruddr.reply.a1794038400000000000'] = 'deny'
+            labels['ruddr.why.a1794038400000000000'] = 'Use the fixture.'
         print(json.dumps({'labels': labels}))
     file.write_text(json.dumps(labels))
 ''');
@@ -282,16 +450,17 @@ else:
     for (final name in ['hc', 'date', 'sleep']) {
       await Link('${bin.path}/$name').create(fake.path);
     }
-    return HookHarness(root, hooks, mode, entry, sessionEntry);
+    return HookHarness(root, hooks, mode, entry ?? claudeEntry, sessionEntry);
   }
 
   /// Runs the permission hook on a request for Bash on [command], in an
   /// agent whose environment marks it with [agent]=1 and names the hooks'
-  /// folder in [hooks].
+  /// folder in [hooks]; with [input], the agent's own request, as Codex's.
   Future<HookResult> run(
     String command, {
     String agent = 'RUDDR_AGENT',
     String hooks = 'RUDDR_HOOKS',
+    Map<String, Object?>? input,
   }) async {
     final process = await Process.start(
       '/bin/sh',
@@ -306,10 +475,13 @@ else:
     final stdout = process.stdout.transform(utf8.decoder).join();
     final stderr = process.stderr.transform(utf8.decoder).join();
     process.stdin.write(
-      jsonEncode({
-        'tool_name': 'Bash',
-        'tool_input': {'command': command},
-      }),
+      jsonEncode(
+        input ??
+            {
+              'tool_name': 'Bash',
+              'tool_input': {'command': command},
+            },
+      ),
     );
     await process.stdin.close();
     final code = await process.exitCode.timeout(hangAfter);
@@ -317,17 +489,36 @@ else:
     final output = await stdout;
     final errors = await stderr;
     if (errors.isNotEmpty) throw StateError(errors);
+    // A hook that asked nothing called nothing: none of its files.
+    List<String> lines(String name) {
+      final file = File('${root.path}/$name');
+      return file.existsSync() ? file.readAsLinesSync() : const [];
+    }
+
+    final labels = File('${root.path}/labels');
     return HookResult(
       code,
       output.trim(),
       [
-        for (final line in await File('${root.path}/calls').readAsLines())
+        for (final line in lines('calls'))
           (jsonDecode(line) as List).cast<String>(),
       ],
-      (jsonDecode(await File('${root.path}/labels').readAsString()) as Map)
-          .cast<String, String>(),
-      await File('${root.path}/sleeps').readAsLines(),
+      labels.existsSync()
+          ? (jsonDecode(labels.readAsStringSync()) as Map)
+                .cast<String, String>()
+          : const {},
+      lines('sleeps'),
     );
+  }
+
+  /// Writes Codex's transcript of [lines], each a line of its rollout, in
+  /// the harness's folder; its path.
+  Future<String> transcript(List<Map<String, Object?>> lines) async {
+    final file = File('${root.path}/rollout.jsonl');
+    await file.writeAsString(
+      [for (final line in lines) '${jsonEncode(line)}\n'].join(),
+    );
+    return file.path;
   }
 
   /// Runs the SessionStart hook on a session's start, in an agent marked
@@ -371,3 +562,43 @@ else:
     'PROBE_MODE': mode,
   };
 }
+
+/// Codex's PermissionRequest entry, as the installer writes it (S189).
+final _codexEntry = <String, dynamic>{
+  'type': 'command',
+  'command': codexPermissionEntry.command,
+  'timeout': codexPermissionEntry.timeout,
+};
+
+/// Codex's request to run [command] with its shell, as its
+/// PermissionRequest hook takes it, its rollout at [transcript]: no
+/// tool_use_id, its turn's id (S189's probe, Codex 0.169).
+Map<String, Object?> _codexRequest(
+  String command, {
+  required String transcript,
+}) => {
+  'hook_event_name': 'PermissionRequest',
+  'session_id': 'session-1',
+  'turn_id': 'turn-1',
+  'cwd': '/work',
+  'transcript_path': transcript,
+  'model': 'gpt-6-luna',
+  'permission_mode': 'default',
+  'tool_name': 'Bash',
+  'tool_input': {'command': command},
+};
+
+/// The turn context Codex writes in its rollout as turn [turn] starts, its
+/// reviewer [reviewer] as it resolved it, `user` or `auto_review`
+/// (TurnContextItem, Codex 0.169).
+Map<String, Object?> _turnContext(String turn, {required String reviewer}) => {
+  'timestamp': '2026-11-28T10:00:00.000Z',
+  'type': 'turn_context',
+  'payload': {
+    'turn_id': turn,
+    'cwd': '/work',
+    'approval_policy': 'on-request',
+    'approvals_reviewer': reviewer,
+    'model': 'gpt-6-luna',
+  },
+};

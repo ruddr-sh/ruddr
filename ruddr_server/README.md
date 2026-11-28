@@ -852,11 +852,27 @@ onto, it comes in as that chat's member, from that chat's project only
 role, a child of that chat's agent once it's in, which it waits for.
 
 Codex reads its hooks from `~/.codex/hooks.json` only:
-`dart run bin/install_codex_hooks.dart` adds the SessionStart entry, and is
-run only with the owner's OK (`hooks/README.md`); the members' rule beside
-it is the server's own to write (S107). The entry runs the hook in
-`$RUDDR_HOOKS`, which the launch sets, so it reaches the service's copy or
-a checkout's alike, and does nothing in a Codex the server didn't launch.
+`dart run bin/install_codex_hooks.dart` adds the SessionStart entry and the
+PermissionRequest one (S189), for `Bash`, its timeout an hour, and is run
+only with the owner's OK (`hooks/README.md`); the members' rule beside them
+is the server's own to write (S107). Codex runs a hook only once it trusts
+it: the installer has Codex's own app server trust the PermissionRequest
+entry, which writes its hash under `[hooks.state]` in `config.toml`, so no
+Codex start asks to review it. Each entry runs its hook in `$RUDDR_HOOKS`,
+which the launch sets, so it reaches the service's copy or a checkout's
+alike, and does nothing in a Codex the server didn't launch. Codex reads
+its hooks only as it starts, so each Codex launch carries whether its home
+had the PermissionRequest entry then (the `ruddr.home` label, S189): once
+the installer adds it, each Codex launched without it is behind its home,
+and relaunches on its session, model and effort at its next idle moment,
+found by the minute's look (SPEC §8.6), whenever the installer runs.
+Codex runs the hook before its own reviewer, so the hook asks you only
+where that reviewer is you, as the newest turn context in Codex's
+transcript names it; where your config gives Codex's auto-review the
+call, the hook gives no decision and auto-review decides, as without it
+(other-agents/p12 A). What auto-review leaves to you, a tool other than
+its shell, and a wait past the hook's own 3500 s keep Codex's own screen,
+forwarded to you.
 
 ## Transcripts
 

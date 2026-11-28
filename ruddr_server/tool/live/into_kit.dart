@@ -112,18 +112,33 @@ Future<List<String>> intoKit(
       }
     }
     final kept = keptHooks('$session/hooks');
-    for (final (name, to) in const [
-      ('on-permission', 'hooks/permission.json'),
-      ('on-ask', 'hooks/question.json'),
+    // Allow?'s asks to run a command, the one you allow, then the one you
+    // deny: a question asks Allow? of its tool too.
+    final commands = [
+      for (final hook in kept)
+        if (hook.name == 'on-permission' &&
+            !hook.input.contains('"AskUserQuestion"'))
+          hook,
+    ];
+    for (final (index, to) in const [
+      (0, 'hooks/permission.json'),
+      (1, 'hooks/deny.json'),
     ]) {
-      final first = kept.where((hook) {
-        if (hook.name != name) return false;
-        // A question asks Allow? of its tool too: the permission's is a
-        // command's.
-        return name != 'on-permission' ||
-            !hook.input.contains('"AskUserQuestion"');
-      }).firstOrNull;
-      if (first != null) await write(to, _hook(first.input, hides));
+      if (index < commands.length) {
+        await write(to, _hook(commands[index].input, hides));
+      }
+    }
+    final question = kept.where((hook) => hook.name == 'on-ask').firstOrNull;
+    if (question != null) {
+      await write('hooks/question.json', _hook(question.input, hides));
+    }
+    // Allow?'s session, whole: what it ran, and what it was told.
+    final asked = File('$session/permission-transcript.txt');
+    if (asked.existsSync()) {
+      await write(
+        'transcripts/permission.jsonl',
+        lines(await File(asked.readAsStringSync().trim()).readAsLines()),
+      );
     }
   }
 

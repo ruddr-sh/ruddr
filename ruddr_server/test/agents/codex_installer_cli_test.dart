@@ -222,6 +222,185 @@ void main() {
       });
     },
   );
+
+  group(
+    'Given a scratch Codex home, and a Codex whose app server lists each hook of its hooks.json untrusted, on the PATH,',
+    () {
+      late Directory scratch;
+      late String codexHome;
+      late String bin;
+
+      setUpAll(() async {
+        scratch = await Directory.systemTemp.createTemp('installer.');
+        addTearDown(() => scratch.delete(recursive: true));
+        codexHome = (await Directory('${scratch.path}/codex').create()).path;
+        bin = await _fakeCodex('${scratch.path}/bin');
+      });
+
+      group('when the installer runs,', () {
+        late ProcessResult installed;
+
+        setUpAll(() async {
+          installed = await _install(scratch.path, codexHome, bin);
+        });
+
+        test(
+          'then Codex is asked to trust the PermissionRequest entry alone, by the hash it listed.',
+          () {
+            expect(_writes(codexHome), [
+              {
+                'edits': [
+                  {
+                    'keyPath': 'hooks.state',
+                    'value': {
+                      '$codexHome/hooks.json:permission_request:0:0': {
+                        'trusted_hash': 'sha256:permission_request-0-0',
+                      },
+                    },
+                    'mergeStrategy': 'upsert',
+                  },
+                ],
+                'reloadUserConfig': false,
+              },
+            ]);
+          },
+        );
+
+        test('then it says Codex trusts the PermissionRequest hook now.', () {
+          expect(installed.exitCode, 0, reason: '${installed.stderr}');
+          expect(
+            '${installed.stdout}'.split('\n'),
+            contains(
+              'Codex trusts the PermissionRequest hook now: its hash is under '
+              '[hooks.state] in $codexHome/config.toml',
+            ),
+          );
+        });
+      });
+    },
+  );
+
+  group(
+    'Given a scratch Codex home whose PermissionRequest entry Codex trusts already, and that Codex on the PATH,',
+    () {
+      late Directory scratch;
+      late String codexHome;
+      late String bin;
+
+      setUpAll(() async {
+        scratch = await Directory.systemTemp.createTemp('installer.');
+        addTearDown(() => scratch.delete(recursive: true));
+        codexHome = (await Directory('${scratch.path}/codex').create()).path;
+        await File('$codexHome/hooks.json').writeAsString(
+          jsonEncode({
+            'hooks': {
+              'SessionStart': [
+                {
+                  'hooks': [
+                    {'type': 'command', 'command': codexSessionStartCommand},
+                  ],
+                },
+              ],
+              'PermissionRequest': [
+                {
+                  'matcher': 'Bash',
+                  'hooks': [
+                    {
+                      'type': 'command',
+                      'command': codexPermissionCommand,
+                      'timeout': 3600,
+                    },
+                  ],
+                },
+              ],
+            },
+          }),
+        );
+        await File('$codexHome/trusted.json').writeAsString(
+          jsonEncode({
+            '$codexHome/hooks.json:permission_request:0:0':
+                'sha256:permission_request-0-0',
+          }),
+        );
+        bin = await _fakeCodex('${scratch.path}/bin');
+      });
+
+      group('when the installer runs,', () {
+        late ProcessResult installed;
+
+        setUpAll(() async {
+          installed = await _install(scratch.path, codexHome, bin);
+        });
+
+        test('then Codex is asked to write nothing.', () {
+          expect(_writes(codexHome), isEmpty);
+        });
+
+        test('then it says Codex trusted it already.', () {
+          expect(
+            '${installed.stdout}'.split('\n'),
+            contains('Codex trusted the PermissionRequest hook already'),
+          );
+        });
+      });
+    },
+  );
+
+  group(
+    'Given a scratch Codex home, and a Codex on the PATH whose app server lists its hooks in a shape the installer doesn\'t know, its data an object,',
+    () {
+      late Directory scratch;
+      late String codexHome;
+      late String bin;
+
+      setUpAll(() async {
+        scratch = await Directory.systemTemp.createTemp('installer.');
+        addTearDown(() => scratch.delete(recursive: true));
+        codexHome = (await Directory('${scratch.path}/codex').create()).path;
+        await File('$codexHome/listing.json').writeAsString(
+          jsonEncode({
+            'data': {'hooks': 'none'},
+          }),
+        );
+        bin = await _fakeCodex('${scratch.path}/bin');
+      });
+
+      group('when the installer runs,', () {
+        late ProcessResult installed;
+
+        setUpAll(() async {
+          installed = await _install(scratch.path, codexHome, bin);
+        });
+
+        test(
+          'then it says Codex lists no such hook, and how to trust it yourself, and exits 0.',
+          () {
+            expect(
+              [
+                installed.exitCode,
+                '${installed.stdout}'
+                    .split('\n')
+                    .where(
+                      (line) => line.startsWith(
+                        'Codex lists no PermissionRequest hook',
+                      ),
+                    )
+                    .single,
+              ],
+              [
+                0,
+                'Codex lists no PermissionRequest hook running '
+                    '$codexPermissionCommand. Its next start shows "Hooks need '
+                    'review": choose "Trust all and continue" once, in a Codex '
+                    'you start yourself. Until then an agent the server '
+                    'launches stops at that screen, and it doesn\'t run.',
+              ],
+            );
+          },
+        );
+      });
+    },
+  );
 }
 
 /// A SessionStart input, as Codex gives it on stdin.
@@ -260,4 +439,110 @@ Future<_Run> _runHook(String command, Map<String, String> environment) async {
     stdout: await stdout,
     stderr: await stderr,
   );
+}
+
+/// Runs the installer of this checkout, copied into [scratch], on the Codex
+/// home [codexHome], with [bin] first on the PATH.
+Future<ProcessResult> _install(
+  String scratch,
+  String codexHome,
+  String bin,
+) async {
+  final app = await Directory('$scratch/app/bin').create(recursive: true);
+  final installer = await File(
+    'bin/install_codex_hooks.dart',
+  ).copy('${app.path}/install_codex_hooks.dart');
+  return Process.run(
+    Platform.resolvedExecutable,
+    [
+      '--packages=${Directory.current.path}/.dart_tool/package_config.json',
+      installer.path,
+    ],
+    environment: {
+      'HOME': '$scratch/home',
+      'CODEX_HOME': codexHome,
+      'PATH': '$bin:/usr/bin:/bin',
+    },
+    includeParentEnvironment: false,
+  );
+}
+
+/// A `codex` in [folder] whose app server answers as Codex's does what the
+/// installer asks: `hooks/list` lists each hook of `$CODEX_HOME/hooks.json`
+/// by Codex's key, with a hash of its own for each, trusted where
+/// `trusted.json` beside it names that hash, or answers `listing.json`
+/// beside it as it is, when there's one; `config/batchWrite` keeps its
+/// request in `writes.jsonl`. Returns [folder].
+Future<String> _fakeCodex(String folder) async {
+  await Directory(folder).create(recursive: true);
+  final codex = File('$folder/codex');
+  await codex.writeAsString(r'''#!/usr/bin/python3
+import json
+import os
+import re
+import sys
+
+home = os.environ['CODEX_HOME']
+if sys.argv[1:2] != ['app-server']:
+    sys.exit(2)
+
+def listed():
+    path = os.path.join(home, 'hooks.json')
+    data = json.load(open(path)) if os.path.exists(path) else {}
+    trusted_path = os.path.join(home, 'trusted.json')
+    trusted = json.load(open(trusted_path)) if os.path.exists(trusted_path) else {}
+    hooks = []
+    for event, groups in data.get('hooks', {}).items():
+        snake = re.sub(r'(?<!^)([A-Z])', r'_\1', event).lower()
+        for g, group in enumerate(groups):
+            for h, hook in enumerate(group.get('hooks', [])):
+                key = '%s/hooks.json:%s:%d:%d' % (home, snake, g, h)
+                current = 'sha256:%s-%d-%d' % (snake, g, h)
+                hooks.append({
+                    'key': key,
+                    'eventName': event[0].lower() + event[1:],
+                    'handlerType': 'command',
+                    'command': hook.get('command'),
+                    'source': 'user',
+                    'currentHash': current,
+                    'trustStatus':
+                        'trusted' if trusted.get(key) == current else 'untrusted',
+                })
+    return hooks
+
+for line in sys.stdin:
+    message = json.loads(line)
+    if 'id' not in message:
+        continue
+    method = message['method']
+    if method == 'initialize':
+        result = {}
+    elif method == 'hooks/list' and os.path.exists(os.path.join(home, 'listing.json')):
+        result = json.load(open(os.path.join(home, 'listing.json')))
+    elif method == 'hooks/list':
+        result = {'data': [{
+            'cwd': message['params']['cwds'][0],
+            'hooks': listed(),
+            'warnings': [],
+            'errors': [],
+        }]}
+    elif method == 'config/batchWrite':
+        with open(os.path.join(home, 'writes.jsonl'), 'a') as writes:
+            writes.write(json.dumps(message['params']) + '\n')
+        result = {'status': 'ok', 'version': '1'}
+    else:
+        print(json.dumps({'id': message['id'], 'error': {'message': method}}), flush=True)
+        continue
+    print(json.dumps({'id': message['id'], 'result': result}), flush=True)
+''');
+  await Process.run('/bin/chmod', ['+x', codex.path]);
+  return folder;
+}
+
+/// The requests to write Codex's config that its app server took in
+/// [codexHome], in order.
+List<Object?> _writes(String codexHome) {
+  final file = File('$codexHome/writes.jsonl');
+  if (!file.existsSync()) return const [];
+  return [for (final line in file.readAsLinesSync()) jsonDecode(line)];
 }

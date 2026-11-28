@@ -34,11 +34,16 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
 - `on-session-start.sh` publishes the session's transcript to hc as labels:
   `ruddr.session`, `ruddr.transcript`, `ruddr.source` and one
   `ruddr.s.<session id>` per session (SPEC §7.4, §9.1).
-- `on-permission.sh`, Claude's `PermissionRequest` hook, asks the chat
-  through labels (SPEC §8.4, §10): it sets `ruddr.ask.<id>`, waits for the
-  server's `ruddr.reply.<id>`, then sets `ruddr.ack.<id>` to the answer it
-  took and clears both. After 3500 s (`RUDDR_APPROVAL_TIMEOUT`) it acks
-  `expired` and gives no decision, so Claude shows its own dialog.
+- `on-permission.sh`, Claude's `PermissionRequest` hook, and Codex's for
+  its shell (S189), asks the chat through labels (SPEC §8.4, §10): it sets
+  `ruddr.ask.<id>`, waits for the server's `ruddr.reply.<id>`, then sets
+  `ruddr.ack.<id>` to the answer it took and clears both. After 3500 s
+  (`RUDDR_APPROVAL_TIMEOUT`) it acks `expired` and gives no decision, so
+  Claude shows its own dialog, and Codex its own screen. Codex's entry
+  runs it with the argument `codex`: Codex runs it before its own
+  reviewer, so it asks only where the newest turn context in Codex's
+  transcript names you that reviewer, and otherwise gives no decision, for
+  Codex's auto-review to decide (other-agents/p12 A).
 - `on-ask.sh`, Claude's `PreToolUse` hook on AskUserQuestion (S66;
   quiet.md, *Nothing in the state calls you*): it pipes the call's input
   to `ruddr decision ask`, with the chat's token, and the server opens a
@@ -79,10 +84,13 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   newest label among its Claude terminals for the machine's Remaining, and
   a chat's model and effort from its terminal's at each pause or relaunch.
 - Codex reads hooks from `~/.codex/hooks.json` only:
-  `dart run bin/install_codex_hooks.dart` adds the `SessionStart` entry there.
-  Run it only with the owner's OK. The entry runs `on-session-start.sh` from
-  `RUDDR_HOOKS` too, so it names no folder, and in a Codex without it, one
-  the server didn't launch, it reads the hook's input and does nothing.
+  `dart run bin/install_codex_hooks.dart` adds the `SessionStart` entry
+  there, and the `PermissionRequest` one for `Bash` with an hour's timeout
+  (S189), and has Codex's app server trust the latter: its hash goes under
+  `[hooks.state]` in `config.toml`. Run it only with the owner's OK. The
+  entries run `on-session-start.sh` and `on-permission.sh` from
+  `RUDDR_HOOKS` too, so they name no folder, and in a Codex without it, one
+  the server didn't launch, each reads the hook's input and does nothing.
 - `cursor/` is Cursor's (S187; other-agents.md): its launch, `launch.sh`,
   which every Cursor terminal runs in place of `cursor-agent`, and its
   plugin, which the launch loads with `--plugin-dir` beside `plugin/` and,

@@ -109,6 +109,101 @@ TranscriptHolds transcriptHolds(String? format, Iterable<String> lines) {
   return (turnEnds: turnEnds, words: words, calls: calls);
 }
 
+/// What a transcript holds of the commands its agent's shell tool asked to
+/// run (S189): each command it [ran], as its shell ran it, and what it was
+/// [told] of each call, its result's text, in order.
+typedef CommandsHeld = ({List<String> ran, List<String> told});
+
+/// What [lines], a transcript in [format], hold of the commands its agent
+/// ran and what it was told of its calls: Claude Code's, a `Bash` call's
+/// command once its result isn't an error, and each result's text; Codex's
+/// rollout, each command execution it completed, by the command line its
+/// shell ran, and each call's output.
+///
+/// Throws [ArgumentError] for a format it doesn't read commands of, naming
+/// it.
+CommandsHeld commandsHeld(String? format, Iterable<String> lines) {
+  if (format != 'claude-code' && format != 'codex-rollout') {
+    throw ArgumentError.value(
+      format,
+      'format',
+      'no reading of the commands of this transcript format',
+    );
+  }
+  final ran = <String>[];
+  final told = <String>[];
+  final asked = <String, String>{};
+  String textOf(Object? content) => switch (content) {
+    final String text => text,
+    final List parts => [
+      for (final part in parts)
+        if (part case {'text': final String text}) text,
+    ].join('\n'),
+    _ => '',
+  };
+  for (final line in lines) {
+    final json = _object(line);
+    if (json == null) continue;
+    switch ((format, json)) {
+      // Claude Code's: its Bash calls, and the results it was given.
+      case (
+        'claude-code',
+        {'type': 'assistant', 'message': {'content': final List content}},
+      ):
+        for (final block in content) {
+          if (block case {
+            'type': 'tool_use',
+            'id': final String id,
+            'name': 'Bash',
+            'input': {'command': final String command},
+          }) {
+            asked[id] = command;
+          }
+        }
+      case (
+        'claude-code',
+        {'type': 'user', 'message': {'content': final List content}},
+      ):
+        for (final block in content) {
+          if (block case {
+            'type': 'tool_result',
+            'tool_use_id': final String id,
+          }) {
+            told.add(textOf(block['content']));
+            if (block['is_error'] != true && asked[id] != null) {
+              ran.add(asked[id]!);
+            }
+          }
+        }
+      // Codex's rollout: each command execution it completed, the last
+      // word of its shell's command line, and each call's output.
+      case (
+        'codex-rollout',
+        {
+          'type': 'event_msg',
+          'payload': {
+            'type': 'item_completed',
+            'item': {'type': 'CommandExecution', 'command': final List command},
+          },
+        },
+      ):
+        if (command.lastOrNull case final String run) ran.add(run);
+      case (
+        'codex-rollout',
+        {
+          'type': 'response_item',
+          'payload': {
+            'type': 'custom_tool_call_output' || 'function_call_output',
+            'output': final Object? output,
+          },
+        },
+      ):
+        told.add(textOf(output));
+    }
+  }
+  return (ran: ran, told: told);
+}
+
 /// One window an account answered: its use in percent, its reset, its
 /// length in minutes and its kind, as the window's name in the answer says
 /// (`fiveHours`, `week`, `model` or `unknown`), and a model's own window's

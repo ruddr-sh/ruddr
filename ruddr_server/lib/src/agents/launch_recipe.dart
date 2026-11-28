@@ -255,6 +255,10 @@ final class LaunchRecipe {
   /// The label that carries the version an agent was launched under.
   static const versionLabel = 'ruddr.launch';
 
+  /// The label that carries what its home gave the agent's launch, its
+  /// program's mark of it (AgentProgram.homeMark, S189); none for nothing.
+  static const homeLabel = 'ruddr.home';
+
   /// The labels Claude's status line puts on its terminal at once when its
   /// model or effort changes (S48; hooks/statusline.sh): its input's
   /// `model.id` and `effort.level`, none for a model that takes no effort.

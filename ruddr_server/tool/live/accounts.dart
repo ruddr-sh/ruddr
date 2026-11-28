@@ -19,11 +19,13 @@ import '../../test/contract/support/kit.dart';
 import 'agents.dart';
 
 /// Records [agent]'s account reads and models list into [out], each run
-/// by [cli], the run's resolved CLI.
+/// by [cli], the run's resolved CLI, logged in with [exports], its home of
+/// the run's own where it has one (LiveAgent.ownHome).
 Future<void> recordAccounts(
   LiveAgent agent,
   String out, {
   required String cli,
+  Map<String, String> exports = const {},
   void Function(String line) note = print,
 }) async {
   await Directory(out).create(recursive: true);
@@ -54,12 +56,12 @@ Future<void> recordAccounts(
       }
     }
 
-    await read('usage_logged_in', clean());
+    await read('usage_logged_in', clean(exports));
     final home = await Directory('${empty.path}/${agent.name}').create();
     await read('usage_logged_out', clean(agent.loggedOutEnv(home.path)));
     if (agent.modelsTalk.isNotEmpty) {
       await _models(agent, [
-        ...clean(),
+        ...clean(exports),
         dart,
         recorder,
         '$out/models.jsonl',

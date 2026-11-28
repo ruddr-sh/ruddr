@@ -279,6 +279,102 @@ void main() {
     },
   );
 
+  group(
+    'Given a hooks.json whose other tool\'s entries hold a PermissionRequest hook of its own,',
+    () {
+      late Directory codexHome;
+      const theirs = '''
+{
+  "hooks": {
+    "PermissionRequest": [
+      {"hooks": [{"type": "command", "command": "/opt/other/ask.sh", "timeout": 10}]}
+    ]
+  }
+}
+''';
+
+      setUpAll(() async {
+        codexHome = await Directory.systemTemp.createTemp('codex.');
+        addTearDown(() => codexHome.delete(recursive: true));
+        await File('${codexHome.path}/hooks.json').writeAsString(theirs);
+      });
+
+      group(
+        'when Ruddr\'s SessionStart and PermissionRequest entries are installed together,',
+        () {
+          late List<CodexHookInstall> results;
+          late Map installedHooks;
+          late List<String> backups;
+
+          setUpAll(() async {
+            results = await installCodexHooks(
+              codexHome: codexHome.path,
+              entries: const [codexSessionStartEntry, codexPermissionEntry],
+              now: () => DateTime.fromMillisecondsSinceEpoch(1794031257032),
+            );
+            installedHooks =
+                jsonDecode(
+                      await File('${codexHome.path}/hooks.json').readAsString(),
+                    )['hooks']
+                    as Map;
+            backups = [
+              for (final file in codexHome.listSync())
+                if (file.path.contains('.bak-')) file.uri.pathSegments.last,
+            ];
+          });
+
+          test(
+            'then the PermissionRequest entry follows theirs, for Bash, waiting up to 3600 s.',
+            () {
+              expect(installedHooks['PermissionRequest'], [
+                {
+                  'hooks': [
+                    {
+                      'type': 'command',
+                      'command': '/opt/other/ask.sh',
+                      'timeout': 10,
+                    },
+                  ],
+                },
+                {
+                  'matcher': 'Bash',
+                  'hooks': [
+                    {
+                      'type': 'command',
+                      'command': codexPermissionCommand,
+                      'timeout': 3600,
+                    },
+                  ],
+                },
+              ]);
+            },
+          );
+
+          test('then the SessionStart entry runs its own command.', () {
+            expect(installedHooks['SessionStart'], [
+              {
+                'hooks': [
+                  {'type': 'command', 'command': codexSessionStartCommand},
+                ],
+              },
+            ]);
+          });
+
+          test('then the file as it was is kept beside it once.', () {
+            expect(backups, ['hooks.json.bak-1794031257032']);
+          });
+
+          test('then it reports each installed.', () {
+            expect(results, [
+              CodexHookInstall.installed,
+              CodexHookInstall.installed,
+            ]);
+          });
+        },
+      );
+    },
+  );
+
   group('Given a hooks.json that is a JSON list,', () {
     late Directory codexHome;
 

@@ -4051,11 +4051,20 @@ final class AgentService {
   static const tryLabel = 'ruddr.try';
 
   /// The labels naming chat [chatId]'s launch of [attempt] on the terminal
-  /// it runs: its attempt, and the launch its record holds for it now.
+  /// it runs: its attempt, the launch its record holds for it now, and
+  /// what its agent's home gives it (S189; [_homeMarkOf]).
   Map<String, String> _launchLabels(int chatId, int attempt) => {
     attemptLabel: '$attempt',
     if (_moves.recordOf(chatId)?.launchOf(attempt)?.id case final id?)
       tryLabel: '$id',
+    LaunchRecipe.homeLabel: ?_homeMarkOf(_chats[chatId]?.agentKind),
+  };
+
+  /// [kind]'s program's mark of what its home gives a launch of it now
+  /// (AgentProgram.homeMark, S189); null for nothing, or no home found.
+  String? _homeMarkOf(AgentKind? kind) => switch (homes[kind]) {
+    final home? => programOf(kind!)?.homeMark(home),
+    null => null,
   };
 
   /// Forgets [chat], a new one whose first launch never ran: its row, its
@@ -5920,7 +5929,9 @@ final class AgentService {
   /// Whether [chatId]'s live agent runs under an older launch than the
   /// server's newest for its kind (§8.6, [LaunchRecipe.latestFor]): its
   /// terminal's version label says so, or, from before the label, its
-  /// launch gave it no token.
+  /// launch gave it no token. Or it's behind its home: what its home gives
+  /// a launch now isn't what its own launch had (S189; [_homeMarkOf]), as
+  /// Codex's permission hook added after it started.
   bool behind(int chatId) {
     final agent = _liveAgentOf(chatId);
     final terminal = agent == null ? null : gateway.terminals[agent.id];
@@ -5931,7 +5942,8 @@ final class AgentService {
       hasToken: chat?.tokenHash != null,
     );
     return version <
-        LaunchRecipe.latestFor(chat?.agentKind ?? AgentKind.unknown);
+            LaunchRecipe.latestFor(chat?.agentKind ?? AgentKind.unknown) ||
+        terminal.labels[LaunchRecipe.homeLabel] != _homeMarkOf(chat?.agentKind);
   }
 
   /// Whether a member of chat [chatId]'s team is away, or owes a move that

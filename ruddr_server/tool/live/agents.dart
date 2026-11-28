@@ -1,14 +1,17 @@
 // What a live run needs to know of each agent to drive it as the server
 // does (S183): its cheapest model, what a pick picks and the commands
 // Picks types for it, how a prompt names its shell tool, how it runs
-// headless in a home of no login, and, for an agent whose run can't use
-// the owner's home, the home it runs in. The suite's checks know none of
-// this: they read the kit (test/contract).
+// headless in a home of no login, how it asks you to run a command, and,
+// for an agent whose run can't use the owner's home, the home it runs in.
+// The suite's checks know none of this: they read the kit (test/contract).
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/codex/codex_hooks.dart';
+import 'package:ruddr_server/src/codex/codex_usage.dart';
 import 'package:ruddr_server/src/cursor/cursor_hooks.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/provider_accounts.dart';
 
 final class LiveAgent {
   const LiveAgent({
@@ -20,10 +23,15 @@ final class LiveAgent {
     required this.refusedLogin,
     required this.modelsTalk,
     this.home,
+    this.ownHome,
     this.launchEnv = _noExports,
     this.loggedOutEnv = _none,
     this.runFlags = const [],
     this.recordsTerminals = true,
+    this.askingMode = 'default',
+    this.askingFlags = const [],
+    this.asksOutside = false,
+    this.hookTerminals = false,
   });
 
   /// The agent a kit named [name] records.
@@ -52,6 +60,7 @@ final class LiveAgent {
       ),
     ],
     loggedOutEnv: _claudeLoggedOut,
+    hookTerminals: true,
   );
 
   static const codex = LiveAgent(
@@ -75,7 +84,11 @@ final class LiveAgent {
       (message: {'method': 'initialized'}, answer: null),
       (message: {'id': 2, 'method': 'model/list', 'params': {}}, answer: 2),
     ],
+    ownHome: codexHome,
     loggedOutEnv: _codexLoggedOut,
+    askingMode: null,
+    askingFlags: codexAsksYou,
+    asksOutside: true,
   );
 
   /// Cursor (S187): its pick a relaunch, which types nothing
@@ -130,6 +143,19 @@ final class LiveAgent {
   /// an agent that can't run in the owner's own; null runs it there.
   final Future<String> Function(String scratch, String owner)? home;
 
+  /// A home of the run's own for an agent that reads its home from a
+  /// variable, made in [scratch] from the owner's [owner] with [cli], the
+  /// run's resolved CLI: what every one of its processes in the run
+  /// exports, its session's, its terminals' and its account's, so none
+  /// writes the owner's (Codex's `CODEX_HOME`); null runs them in the
+  /// owner's.
+  final Future<Map<String, String>> Function(
+    String scratch,
+    String owner,
+    String cli,
+  )?
+  ownHome;
+
   /// What its launches' login shells export besides the run's own, its CLI
   /// [cli] and its home [home]: for Cursor's launch, a script, its CLI's
   /// path, and where its config and its lines are in its home.
@@ -147,6 +173,27 @@ final class LiveAgent {
   /// Whether the run records its terminals under `script`, which the
   /// launch's scratch-core tests play: Claude's and Codex's.
   final bool recordsTerminals;
+
+  /// The permission mode a session runs in to ask you to run a command
+  /// (Claude's `default`, which asks for any); null for the server's own.
+  final String? askingMode;
+
+  /// What a session that asks you adds after the server's command line,
+  /// which no recording of its launch holds: Codex's that names you its
+  /// reviewer, as your config may name its auto-review, which decides
+  /// before you ([codexAsksYou]).
+  final List<String> askingFlags;
+
+  /// Whether it asks you only for a command outside its folder, as Codex's
+  /// sandbox runs one that stays in it; Claude asks for any.
+  final bool asksOutside;
+
+  /// Whether the run records a terminal for each way Allow? answers its
+  /// hook, which the hook's scratch-core test plays, running the hook where
+  /// it ran: an agent whose command line names its hooks, Claude's
+  /// `--settings`. Codex reads its own from its home, which no player
+  /// runs; its session records its hook's Allow?.
+  final bool hookTerminals;
 
   String get name => kind.name;
 }
@@ -218,6 +265,55 @@ Map<String, String> _claudeLoggedOut(String home) => {
 };
 
 Map<String, String> _codexLoggedOut(String home) => {'CODEX_HOME': home};
+
+/// What makes Codex ask you, rather than its auto-review, which your config
+/// may name and which decides before you (other-agents/p12 A): you as its
+/// reviewer.
+const codexAsksYou = ['-c', 'approvals_reviewer="user"'];
+
+/// A home for a live run's Codex, made in [scratch] from [owner]'s (S189;
+/// AGENTS.md, hc: a probe's Codex runs in a scratch `CODEX_HOME` with the
+/// login linked): a copy of [owner]'s `~/.codex/config.toml`, a link to
+/// their login beside it, and Ruddr's entries in its own `hooks.json`,
+/// written and trusted as the installer writes and trusts them
+/// ([installCodexHooks], [trustCodexHook]), through Codex's own app server
+/// run by [cli], so its sessions run Ruddr's hooks and start with no review
+/// of them. Nothing of the owner's is written: what Codex writes as it
+/// runs, its sessions, history and logs, stays in the run's home. What its
+/// processes export: `CODEX_HOME`.
+Future<Map<String, String>> codexHome(
+  String scratch,
+  String owner,
+  String cli,
+) async {
+  final home = await Directory('$scratch/codex-home').create(recursive: true);
+  final config = File('$owner/.codex/config.toml');
+  if (config.existsSync()) await config.copy('${home.path}/config.toml');
+  await Link('${home.path}/auth.json').create('$owner/.codex/auth.json');
+  const entries = [codexSessionStartEntry, codexPermissionEntry];
+  await installCodexHooks(codexHome: home.path, entries: entries);
+  final folder = await Directory('$scratch/codex-trust').create();
+  final trusts = await talkWith(
+    [cli, ...CodexAccount.readFlags],
+    'Codex',
+    (talk) async {
+      await CodexAccount.initialize(talk);
+      return [
+        for (final entry in entries)
+          await trustCodexHook(talk, entry: entry, cwd: folder.path),
+      ];
+    },
+    folder: folder.path,
+    wait: const Duration(minutes: 1),
+    environment: {'CODEX_HOME': home.path},
+  );
+  if (trusts.contains(CodexHookTrust.notListed)) {
+    throw StateError(
+      'Codex lists no entry of Ruddr\'s in ${home.path}: $trusts',
+    );
+  }
+  return {'CODEX_HOME': home.path};
+}
 
 Map<String, String> _cursorLoggedOutEnv(String home) => {
   'HOME': home,

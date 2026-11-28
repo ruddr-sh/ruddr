@@ -201,10 +201,20 @@ final class ProbeCore {
   }
 
   /// Until [terminal]'s agent is idle, answering its folder's trust with
-  /// Enter.
+  /// Enter, and still idle on the same turn 5 s on: past what its start
+  /// does by itself, as Codex's first start in a home of its own works a
+  /// turn of its own, through which hc takes nothing typed (S189).
   Future<void> settle(String terminal) => until<bool>(() async {
     final state = await stateOf(terminal);
-    if (state == 'idle' || state == 'done') return true;
+    if (state == 'idle' || state == 'done') {
+      final turn = await turnOf(terminal);
+      await Future<void>.delayed(const Duration(seconds: 5));
+      final still = await stateOf(terminal);
+      return (still == 'idle' || still == 'done') &&
+              await turnOf(terminal) == turn
+          ? true
+          : null;
+    }
     if ((await screenText(terminal)).contains('trust')) {
       await keys(terminal, ['enter']);
       await Future<void>.delayed(const Duration(seconds: 2));

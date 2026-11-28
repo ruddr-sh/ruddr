@@ -10,6 +10,11 @@ import 'package:ruddr_server/src/machine/this_machine.dart'
     show MachineOs, ThisMachine;
 import 'package:yaml/yaml.dart';
 
+/// The words a live run's Allow? denies an agent's ask with (S189): the
+/// reason its hook gives the agent, as yours goes with your deny, which the
+/// agent's transcript of its Allow? session holds.
+const deniedWith = 'Leave that file alone.';
+
 /// An agent's kit (S179; other-agents.md, Contract tests): what live runs
 /// and probes recorded of it, and nothing written by hand. Its `kit.yaml`
 /// names the agent, the CLI version of its last live run, how the CLI says

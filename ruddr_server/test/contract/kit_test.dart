@@ -330,6 +330,7 @@ void main() {
             'compaction',
             'status',
             'allow',
+            'deny',
             'question',
             'switch',
             'pick',

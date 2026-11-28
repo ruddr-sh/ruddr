@@ -316,7 +316,7 @@ final class ProviderAccounts implements AccountReads {
   /// [_talk]'s read: the folder, made once for every read, then the
   /// program, unless the reads closed meanwhile, failed once [wait] has
   /// passed; then told to end by its input's close, and stopped if it
-  /// doesn't ([endProcess]).
+  /// doesn't ([talkWith]).
   Future<T> _run<T>(
     List<String> command,
     String vendor,
@@ -332,37 +332,77 @@ final class ProviderAccounts implements AccountReads {
       throw AccountException('$vendor has no folder: ${error.message}');
     }
     if (_closed) throw stopped;
-    final Process process;
-    try {
-      process = await Process.start(
-        command.first,
-        command.sublist(1),
-        workingDirectory: folder.path,
-        environment: environment,
-      );
-    } on ProcessException catch (error) {
-      throw AccountException('$vendor didn\'t start: ${error.message}');
-    }
-    final talk = AccountTalk._(process, vendor);
-    _talks.add(talk);
-    // Closed while it started: it says nothing, and ends.
-    if (_closed) talk.fail(stopped);
-    final timer = Timer(wait, () {
-      talk.fail(
-        AccountException('$vendor didn\'t answer within ${wait.inSeconds} s'),
-      );
-    });
-    try {
-      return await body(talk);
-    } on AccountException catch (error) {
-      _log('$vendor\'s account: ${error.message}');
-      rethrow;
-    } finally {
-      timer.cancel();
-      _talks.remove(talk);
-      if (!await endProcess(process, ask: talk.end)) {
-        _log('$vendor\'s read ${process.pid} didn\'t end, even at SIGKILL');
-      }
+    return talkWith(
+      command,
+      vendor,
+      body,
+      folder: folder.path,
+      wait: wait,
+      environment: environment,
+      started: (talk) {
+        _talks.add(talk);
+        // Closed while it started: it says nothing, and ends.
+        if (_closed) talk.fail(stopped);
+      },
+      ended: _talks.remove,
+      failed: (error) => _log('$vendor\'s account: ${error.message}'),
+      log: _log,
+    );
+  }
+}
+
+/// Runs [command] in [folder] for [body], what [vendor]'s program answers
+/// in JSON lines ([AccountTalk]), with [environment] added to this
+/// process's own, failed once [wait] has passed; then tells it to end by
+/// its input's close, and stops it by its pid if it doesn't
+/// ([endProcess]): SIGTERM, then SIGKILL. [started] and [ended] are told
+/// its talk as it starts and once it's over, [failed] each error of
+/// [body]'s, and [log] a program that didn't end. An account's read is one
+/// ([ProviderAccounts]), and so is the installer's trust of Codex's hook
+/// (S189).
+///
+/// Throws [AccountException] when the program doesn't start, and as
+/// [body] throws it.
+Future<T> talkWith<T>(
+  List<String> command,
+  String vendor,
+  Future<T> Function(AccountTalk talk) body, {
+  required String folder,
+  required Duration wait,
+  Map<String, String>? environment,
+  void Function(AccountTalk talk)? started,
+  void Function(AccountTalk talk)? ended,
+  void Function(AccountException error)? failed,
+  void Function(String message)? log,
+}) async {
+  final Process process;
+  try {
+    process = await Process.start(
+      command.first,
+      command.sublist(1),
+      workingDirectory: folder,
+      environment: environment,
+    );
+  } on ProcessException catch (error) {
+    throw AccountException('$vendor didn\'t start: ${error.message}');
+  }
+  final talk = AccountTalk._(process, vendor);
+  started?.call(talk);
+  final timer = Timer(wait, () {
+    talk.fail(
+      AccountException('$vendor didn\'t answer within ${wait.inSeconds} s'),
+    );
+  });
+  try {
+    return await body(talk);
+  } on AccountException catch (error) {
+    failed?.call(error);
+    rethrow;
+  } finally {
+    timer.cancel();
+    ended?.call(talk);
+    if (!await endProcess(process, ask: talk.end)) {
+      log?.call('$vendor\'s read ${process.pid} didn\'t end, even at SIGKILL');
     }
   }
 }

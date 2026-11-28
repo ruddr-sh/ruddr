@@ -98,7 +98,9 @@ final class PauseWorld {
   /// apart, by the clock's own, so the moves a world before it left in the
   /// database its file's worlds share don't hold its own. Each read of a
   /// chat's choices from its transcript waits for [launchReadWait] first,
-  /// when given, as a slow read does (S216).
+  /// when given, as a slow read does (S216). [homes] are the agents' own
+  /// homes, which each launch reads what it's given from (S189;
+  /// AgentProgram.homeMark).
   static Future<PauseWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -128,6 +130,7 @@ final class PauseWorld {
     AgentVersions? versions,
     FakeClock? moveClock,
     Future<void> Function()? launchReadWait,
+    Map<AgentKind, String> homes = const {},
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -156,6 +159,7 @@ final class PauseWorld {
       projectHeld: projects?.projectHolding,
       projectFolder: projects?.folderOf,
       credentials: credentials,
+      homes: homes,
       log: logLines.add,
     );
     agents.subscriptions = subscriptions;

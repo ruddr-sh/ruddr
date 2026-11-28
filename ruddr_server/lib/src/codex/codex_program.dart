@@ -220,6 +220,26 @@ final class CodexProgram extends AgentProgram {
   String? homeIn(Map<String, String> environment, String? home) =>
       codexHomeIn(environment, home);
 
+  // 5. Its asks, and whether its limit asks a question.
+
+  /// Its permission hook, the PermissionRequest entry the installer puts
+  /// in its `hooks.json` and trusts (S189; codexPermissionEntry), asks
+  /// through Allow? for its shell's commands as it runs, before any screen
+  /// of its own, while hc reports Codex working. A permission it's blocked
+  /// on is its own screen, forwarded to you ([hasAllowHook] false): one
+  /// its hook doesn't run for, a Codex started before it or without it,
+  /// and a wait past its timeout.
+  @override
+  String get askingState => 'working';
+
+  /// Its permission hook in its home's `hooks.json`, which it reads only as
+  /// it starts (S189): a Codex launched before the installer added it, or
+  /// after it went, is behind its home, and relaunches at its next idle
+  /// moment.
+  @override
+  String? homeMark(String home) =>
+      codexPermissionHookIn(home) ? 'permission-hook' : null;
+
   // 6. Its commands.
 
   @override

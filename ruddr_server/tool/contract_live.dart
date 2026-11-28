@@ -73,7 +73,8 @@ export 'live/shape.dart' show groupOf;
 final liveRecording = RegExp(
   r'^(launch|resume|pick)\.json$|^models\.jsonl$'
   r'|^(events|hooks|screens|keys|usage|terminal)/'
-  r'|^transcripts/(launch|role|turn|image|pick-\d+|resume|login|connection)\.jsonl$',
+  r'|^transcripts/(launch|role|turn|image|pick-\d+|resume|login|connection'
+  r'|permission)\.jsonl$',
 );
 
 Future<void> main(List<String> args) async {
@@ -384,6 +385,9 @@ Future<bool> _record(
   final ended = Completer<void>();
   Future<void> recordAll() async {
     try {
+      // Its home of the run's own, where it has one: in its raw
+      // recordings, gone with them (LiveAgent.ownHome).
+      final exports = await live.ownHome?.call(raw, home, cli) ?? const {};
       // What a pick wrote as your default goes back once its session
       // ends, so a session you start meanwhile starts on yours.
       await recordSession(
@@ -392,6 +396,7 @@ Future<bool> _record(
         '$raw/session',
         hooks,
         cli: cli,
+        exports: exports,
         note: note,
         settings: settings,
       );
@@ -402,10 +407,17 @@ Future<bool> _record(
           '$raw/terminal',
           hooks,
           cli: cli,
+          exports: exports,
           note: note,
         );
       }
-      await recordAccounts(live, '$raw/accounts', cli: cli, note: note);
+      await recordAccounts(
+        live,
+        '$raw/accounts',
+        cli: cli,
+        exports: exports,
+        note: note,
+      );
       if (kit.unsupported['login'] == null) {
         await recordLogin(live, '$raw/stops', cli: cli, note: note);
       }
