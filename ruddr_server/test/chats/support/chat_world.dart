@@ -109,7 +109,9 @@ final class ChatWorld {
   /// (S203). The agents' own writes run through [agentSessions] when
   /// given, as a test that holds them (S207). It returns once hc's first
   /// snapshot is in, unless [waitsForHc] is false: then at once, as the
-  /// server's services start before that snapshot comes (S213).
+  /// server's services start before that snapshot comes (S213). Each
+  /// agent's program prepares its home in [homes] before each launch of
+  /// it (L242), none without, and the agents' service logs to [log].
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -146,6 +148,8 @@ final class ChatWorld {
     Future<int?> Function()? startsOn,
     WithSession? agentSessions,
     bool Function(int chatId, String words, DateTime at)? typedByRuddr,
+    Map<AgentKind, String> homes = const {},
+    void Function(String message)? log,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -183,6 +187,8 @@ final class ChatWorld {
       models: models,
       sessionPoll: sessionPoll ?? const Duration(milliseconds: 500),
       credentials: credentials,
+      homes: homes,
+      log: log,
     );
     agents.subscriptions = subscriptions;
     if (startsOn != null) agents.startsOn = startsOn;

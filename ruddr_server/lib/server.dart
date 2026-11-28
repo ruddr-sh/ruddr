@@ -266,6 +266,9 @@ Future<Serverpod> run(List<String> args) async {
     // token's file for its shell (S203): the server's own folder, swept as
     // it starts.
     credentials: '${thisMachine.dataFolder}/credentials',
+    // What each agent's program prepares in its home before each launch of
+    // it (L242): Cursor's entries in its `hooks.json`.
+    homes: thisMachine.homes,
     // Where the agents keep their sessions: read only, to bring a session
     // in (SPEC §8.5); each agent's whose home was found.
     outside: OutsideSessions.ofHomes(thisMachine.homes, titles: titles),

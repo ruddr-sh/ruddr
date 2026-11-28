@@ -115,6 +115,7 @@ final class AgentService {
     this.images,
     this.models,
     this.credentials,
+    this.homes = const {},
     String? home,
     DateTime Function()? now,
     void Function(String message)? log,
@@ -175,6 +176,12 @@ final class AgentService {
 
   /// The server's home, which a leading `~` in a launch's folder names.
   final String? home;
+
+  /// Each agent's own home, as the server found it (ThisMachine.homes):
+  /// what its program prepares before each launch of it
+  /// ([AgentProgram.prepareLaunch]; L242). An agent with none here has
+  /// nothing prepared.
+  final Map<AgentKind, String> homes;
 
   /// The sessions that ran outside the app, which can come in (§8.5); none
   /// without it.
@@ -3781,6 +3788,7 @@ final class AgentService {
       await _keepSessionChoices(chatId, fresh.found.path, commandLine);
     }
     final kept = _chats[chatId]!;
+    await _prepareLaunch(request.kind);
     final ({int subscription, String file})? credential;
     try {
       credential = await _credentialOf(kept);
@@ -4480,6 +4488,7 @@ final class AgentService {
     // A member's, as a child of its coordinator's terminal (S54).
     final coordinator = chat.coordinatorChatId;
     final parent = coordinator == null ? null : agentOf(coordinator);
+    await _prepareLaunch(chat.agentKind);
     final credential = await _credentialOf(kept);
     final recipe = LaunchRecipe.forAgent(
       kind: chat.agentKind,
@@ -7797,6 +7806,15 @@ final class AgentService {
     );
   }
 
+  /// What [kind]'s program prepares in its home before each launch of it
+  /// (L242): Cursor's entries in its `hooks.json`. It never fails the
+  /// launch.
+  Future<void> _prepareLaunch(AgentKind kind) async {
+    if (homes[kind] case final home?) {
+      await programOf(kind)?.prepareLaunch(home, _log);
+    }
+  }
+
   /// The latest failure of each chat's launch, for the resume that waits
   /// on it ([_untilBack]).
   final _launchErrors = <int, Object>{};
@@ -7833,6 +7851,7 @@ final class AgentService {
     // Your pick that waits is what it comes back on (S85; picker.md, When a
     // pick applies), and what its session runs from then.
     final pick = launch.pick;
+    await _prepareLaunch(chat.agentKind);
     // On the subscription it ran on (S203): a resume as it ran (§8.6).
     final ({int subscription, String file})? credential;
     try {

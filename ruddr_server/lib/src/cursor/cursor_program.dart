@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../agents/agent_program.dart';
 import '../agents/left_out.dart';
 import '../agents/outside_sessions.dart';
@@ -9,6 +11,7 @@ import '../transcripts/adapter.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
 import 'cursor_adapter.dart';
+import 'cursor_hooks.dart';
 import 'cursor_models.dart';
 import 'cursor_reads.dart';
 import 'cursor_sessions.dart';
@@ -108,6 +111,35 @@ final class CursorProgram extends AgentProgram {
 
   @override
   LeftOut leftOutOf(AgentRole role) => const LeftOut();
+
+  /// The prompt's and the stop's entries in your own `hooks.json`, without
+  /// which Cursor runs neither of its plugin's hooks, added where missing
+  /// with no OK asked ([installCursorEventHooks]; other-agents/p11 A, L242).
+  /// A file that isn't Cursor's hooks object is left as it is, and the
+  /// launch goes on, its path and why in the log.
+  @override
+  Future<void> prepareLaunch(
+    String home,
+    void Function(String line) log,
+  ) async {
+    final file = '$home/hooks.json';
+    try {
+      final done = await installCursorEventHooks(cursorHome: home);
+      if (done == CursorHooksInstall.installed) {
+        log('cursor: added the prompt\'s and the stop\'s entries to $file');
+      }
+    } on FormatException catch (error) {
+      log(
+        'cursor: left $file as it is, with no prompt\'s or stop\'s '
+        'entries: ${error.message}',
+      );
+    } on FileSystemException catch (error) {
+      log(
+        'cursor: no prompt\'s or stop\'s entries in $file: '
+        '${error.message}, ${error.path}',
+      );
+    }
+  }
 
   /// Its role is the chat's first message, and goes again after each
   /// summary (other-agents/p8 B): no rule file of Cursor's reaches its

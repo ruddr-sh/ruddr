@@ -103,6 +103,16 @@ abstract base class AgentProgram {
   /// its `ruddr unit` verbs and its sends with no approval (S107, L161).
   Future<void> prepareHome(String home, void Function(String line) log) async {}
 
+  /// Prepares its [home] before each launch of it, a new chat, a resume, a
+  /// relaunch or a fresh start alike, logging to [log] what it wrote or
+  /// couldn't, and never failing the launch: what your own files there
+  /// hold can change between two launches, as Cursor's `hooks.json`,
+  /// which Orca and your status line write too (L242).
+  Future<void> prepareLaunch(
+    String home,
+    void Function(String line) log,
+  ) async {}
+
   /// What [role]'s agents leave out on it (S121, S124).
   LeftOut leftOutOf(AgentRole role);
 
