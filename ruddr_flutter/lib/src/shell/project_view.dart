@@ -528,7 +528,7 @@ class _ArchivedRow extends HookConsumerWidget {
     final palette = Palette.of(context);
     final now = useTime(ref.watch(clockProvider), archivedLabelChanges);
     final who = switch (members) {
-      0 => chat.kind.label,
+      0 => ref.watch(agentProvider(chat.kind)).name,
       1 => 'coordinator and 1 member',
       _ => 'coordinator and $members members',
     };
@@ -681,9 +681,10 @@ class TreeRow extends HookConsumerWidget {
     final member = coordinator != null;
     final ended = hasEnded(chat);
     final pausedAt = chat.pausedAt;
+    final agent = ref.watch(agentProvider(chat.kind));
     final now = useTime(ref.watch(clockProvider), (now) {
       final changes = [
-        ?overviewCacheLabelChanges(chat, now),
+        ?overviewCacheLabelChanges(chat, agent, now),
         if (pausedAt != null) ?stampLabelChanges(pausedAt, now),
       ];
       return changes.isEmpty
@@ -691,11 +692,11 @@ class TreeRow extends HookConsumerWidget {
           : changes.reduce((a, b) => a.isBefore(b) ? a : b);
     });
     final word = isStarting(chat) ? '' : StatusWord.of(chat, ended: ended).$1;
-    final cache = overviewCacheLabel(chat, now);
+    final cache = overviewCacheLabel(chat, agent, now);
     final muted = TextStyle(color: palette.ink3);
     final step = switch (chat) {
-      Chat(state: AgentState.stopped, :final stop?, :final kind) => Text(
-        stopReason(stop, kind, interruption: chat.interruption),
+      Chat(state: AgentState.stopped, :final stop?) => Text(
+        stopReason(stop, agent, interruption: chat.interruption),
         style: muted,
       ),
       _ when pausedAt != null => Text(sinceLabel(pausedAt, now), style: muted),
@@ -730,7 +731,7 @@ class TreeRow extends HookConsumerWidget {
                           color: chat.titled ? palette.ink : palette.ink3,
                         ),
                       ),
-                    TextSpan(text: ' · ${chat.kind.label}', style: muted),
+                    TextSpan(text: ' · ${agent.name}', style: muted),
                   ],
                 ),
               ),

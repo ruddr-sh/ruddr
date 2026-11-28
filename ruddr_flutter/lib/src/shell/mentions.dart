@@ -8,6 +8,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/agents.dart';
 import '../model/chat.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -399,8 +400,14 @@ final class Mentionable {
 /// each member as `member`, then what it runs on, and how hc says it
 /// stands, and its coordinator as a chat is; then every chat under Every
 /// chat ([everyChatFor]), each as its project, its role, then what its agent
-/// says it is doing, and the rail row's time.
-List<Mentionable> mentionablesFor(Chat? open, List<Chat> chats, DateTime now) {
+/// says it is doing, and the rail row's time. A member's agent is named as
+/// [agents] name it (A147).
+List<Mentionable> mentionablesFor(
+  Chat? open,
+  List<Chat> chats,
+  DateTime now, {
+  Agents agents = Agents.none,
+}) {
   final byId = {for (final chat in chats) chat.id: chat};
   String aboutChat(Chat chat) => [
     chat.project,
@@ -421,7 +428,7 @@ List<Mentionable> mentionablesFor(Chat? open, List<Chat> chats, DateTime now) {
             mention: mention,
             about: chat.coordinator == null
                 ? aboutChat(chat)
-                : 'member · ${chat.runsOn?.label ?? chat.kind.label}',
+                : 'member · ${chat.runsOn?.label ?? agents.of(chat.kind).name}',
             stands: standsWord(chat),
             team: true,
           ),
@@ -525,6 +532,7 @@ MentionPicker useMentionPicker(
       },
       chats,
       ref.read(clockProvider).now(),
+      agents: ref.watch(agentsProvider).value ?? Agents.none,
     );
     found = findMentions(rows, at.query);
   } else {

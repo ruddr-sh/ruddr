@@ -69,7 +69,7 @@ void main() {
   test('Given a Codex agent stopped at its own dialog, '
       'when its card names the stop, '
       'then it says Blocked at Codex\'s own dialog.', () {
-    final reason = stopReason(AgentStop.ownDialog, AgentKind.codex);
+    final reason = stopReason(AgentStop.ownDialog, FakeAgents.codex);
 
     expect(reason, "Blocked at Codex's own dialog");
   });

@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
+import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
 import '../model/role.dart';
@@ -554,6 +555,9 @@ class RolesView extends Notifier<RolesAndTeams?> {
     _flush();
     final project = shown.project?.id;
     final key = (name: made, place: naming.place, team: naming.team);
+    // A new one runs on the registry's default, read once it has come
+    // (A147); a copy on what it copies.
+    Future<AgentKind> first() => launchAgentOf(ref, null);
     final Future<Object> asked;
     if (naming.team) {
       final copied = switch (naming.copy) {
@@ -565,33 +569,35 @@ class RolesView extends Notifier<RolesAndTeams?> {
               .firstOrNull,
         null => null,
       };
-      final team =
-          (copied ??
-                  TeamTemplate(
-                    name: made,
-                    coordinator: TeamAgent(
-                      role:
-                          rolesToTake(
-                            shown.roles ?? const [],
-                          ).any((role) => role.name == Role.coordinator)
-                          ? Role.coordinator
-                          : null,
-                      agent: AgentKind.claude,
-                    ),
-                  ))
-              .copyWith(
-                name: made,
-                place: naming.place,
-                path: null,
-                replaced: false,
-              );
-      asked = _inTurn(() => _backend.saveTeam(team, project: project));
+      asked = _inTurn(() async {
+        final team =
+            (copied ??
+                    TeamTemplate(
+                      name: made,
+                      coordinator: TeamAgent(
+                        role:
+                            rolesToTake(
+                              shown.roles ?? const [],
+                            ).any((role) => role.name == Role.coordinator)
+                            ? Role.coordinator
+                            : null,
+                        agent: await first(),
+                      ),
+                    ))
+                .copyWith(
+                  name: made,
+                  place: naming.place,
+                  path: null,
+                  replaced: false,
+                );
+        return _backend.saveTeam(team, project: project);
+      });
     } else {
       final copy = naming.copy;
       asked = _inTurn(() async {
         final file = copy == null
             ? RoleFile(
-                role: Role(name: made, agent: AgentKind.claude),
+                role: Role(name: made, agent: await first()),
                 body: '',
               )
             : await _backend.roleFile(copy.name, copy.place, project: project);
@@ -812,7 +818,11 @@ class TemplateList extends ConsumerWidget {
               name: role.name,
               detail: role.replaced
                   ? 'replaced in ${project?.name}'
-                  : _runsOnShort(role.model, role.effort, role.agent),
+                  : _runsOnShort(
+                      role.model,
+                      role.effort,
+                      ref.watch(agentProvider(role.agent)),
+                    ),
               replaced: role.replaced,
               picked:
                   shown.picked ==
@@ -876,12 +886,16 @@ class TemplateList extends ConsumerWidget {
   }
 
   /// What a role runs on in the list, `astra · xhigh`: its model and its
-  /// effort, either alone where the other isn't named, else its agent.
-  static String _runsOnShort(String? model, String? effort, AgentKind agent) =>
-      switch ((model, effort)) {
-        (null, null) => agent.label,
-        _ => [?model, ?effort].join(' · '),
-      };
+  /// effort, either alone where the other isn't named, else its agent by
+  /// its name.
+  static String _runsOnShort(
+    String? model,
+    String? effort,
+    AgentDescriptor agent,
+  ) => switch ((model, effort)) {
+    (null, null) => agent.name,
+    _ => [?model, ?effort].join(' · '),
+  };
 }
 
 /// A heading of the list (`.rv-l .hd`): Roles or Teams, and + at its end.
@@ -1292,7 +1306,11 @@ class _RunsOnLine extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final lists = listsFor(ref, role.agent);
-    final line = runsOnLine(role.agent, role.model, role.effort);
+    final line = runsOnLine(
+      ref.watch(agentProvider(role.agent)),
+      role.model,
+      role.effort,
+    );
     return Popover(
       gap: 10,
       anchor: (context, toggle) => TouchTarget(
@@ -1535,7 +1553,9 @@ class _TeamPane extends ConsumerWidget {
                   ),
                   onKind: (key, kind) => change(
                     key,
-                    (agent) => agent.agent == kind
+                    (agent) =>
+                        agentOn(agent.agent, ref.read(agentsProvider).value) ==
+                            kind
                         ? agent
                         : agent.copyWith(
                             agent: kind,
@@ -1560,12 +1580,11 @@ class _TeamPane extends ConsumerWidget {
                           for (final row in rows) ?row.agent.name,
                         }),
                         role: role,
-                        agent:
-                            rolesToTake(roles)
-                                .where((each) => each.name == role)
-                                .firstOrNull
-                                ?.agent ??
-                            AgentKind.claude,
+                        // The role's file's, else none: it stands on
+                        // the registry's default (A147).
+                        agent: rolesToTake(
+                          roles,
+                        ).where((each) => each.name == role).firstOrNull?.agent,
                       ),
                     ),
                   ]),

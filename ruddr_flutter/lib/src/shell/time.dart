@@ -316,12 +316,13 @@ String tryLabel(DateTime at, DateTime now) {
 
 const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-/// What a chat's thread ends with from 15 days before Claude starts deleting
-/// its history at [at] (SPEC §9.1): "Claude deletes this chat's history from
-/// Dec 2, in 12 days", then "in 1 day", and "today" on the day. Once the day
-/// passed, "at its next start", as Claude deletes when it next starts. Null
-/// while the day is more than 15 days away.
-String? expiryNotice(DateTime at, DateTime now) {
+/// What a chat's thread ends with from 15 days before its agent, [agent] by
+/// its name, starts deleting its history at [at] (SPEC §9.1; A147), as
+/// Claude does: "Claude deletes this chat's history from Dec 2, in 12
+/// days", then "in 1 day", and "today" on the day. Once the day passed, "at
+/// its next start", as Claude deletes when it next starts. Null while the
+/// day is more than 15 days away.
+String? expiryNotice(String agent, DateTime at, DateTime now) {
   final days = daysUntil(at, now);
   if (days > 15) return null;
   final day = at.toLocal();
@@ -331,7 +332,7 @@ String? expiryNotice(DateTime at, DateTime now) {
     1 => 'in 1 day',
     _ => 'in $days days',
   };
-  return "Claude deletes this chat's history from "
+  return "$agent deletes this chat's history from "
       '${_months[day.month - 1]} ${day.day}, $when';
 }
 

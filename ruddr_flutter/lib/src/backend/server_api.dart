@@ -167,6 +167,10 @@ abstract interface class ServerApi {
   /// `agents.models()` (S85).
   Future<List<wire.AgentModels>> models();
 
+  /// `agents.descriptors()` (S180): each agent the server's registry
+  /// lists, in its order.
+  Future<List<wire.AgentDescriptor>> descriptors();
+
   /// `agents.pick(chatId, model, effort)` (S85).
   Future<void> pick(int chatId, String model, String effort);
 
@@ -686,8 +690,8 @@ abstract interface class ServerApi {
   /// `machine.readProviders()`.
   Future<void> readProviders();
 
-  /// `machine.resetCodex()`.
-  Future<void> resetCodex();
+  /// `machine.resetUsage(agent)` (S180).
+  Future<void> resetUsage(wire.AgentKind agent);
 
   /// `machine.addSubscription(name, token)`.
   Future<void> addSubscription(String name, String token);
@@ -987,6 +991,10 @@ class ClientApi implements ServerApi {
 
   @override
   Future<List<wire.AgentModels>> models() => client.agents.models();
+
+  @override
+  Future<List<wire.AgentDescriptor>> descriptors() =>
+      client.agents.descriptors();
 
   @override
   Future<void> pick(int chatId, String model, String effort) =>
@@ -1598,7 +1606,8 @@ class ClientApi implements ServerApi {
   Future<void> readProviders() => client.machine.readProviders();
 
   @override
-  Future<void> resetCodex() => client.machine.resetCodex();
+  Future<void> resetUsage(wire.AgentKind agent) =>
+      client.machine.resetUsage(agent);
 
   @override
   Future<void> addSubscription(String name, String token) =>

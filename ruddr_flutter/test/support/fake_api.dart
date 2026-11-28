@@ -2,8 +2,11 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/server_api.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'wire_fixtures.dart';
 
 /// Chat [chat]'s model as the server tells it, its turn [turn], with its
 /// [map] or none, and no decision, page, draft, state or thread.
@@ -769,6 +772,26 @@ class FakeApi implements ServerApi {
 
   /// What `agents.models()` gives (S85).
   var agentModels = <wire.AgentModels>[];
+
+  /// What `agents.descriptors()` gives (S180): Claude and Codex as the
+  /// fake's server describes them ([FakeAgents]), unless a test says
+  /// others; and how many times the app read them, which its calls leave
+  /// out, as the app reads them by itself as it starts.
+  var agentDescriptors = [
+    for (final agent in FakeAgents.all.all) wireDescriptorOf(agent),
+  ];
+  var descriptorReads = 0;
+
+  /// What `agents.descriptors()` waits for, while it's set, as a server
+  /// slow to answer.
+  Future<void>? descriptorsHeld;
+
+  @override
+  Future<List<wire.AgentDescriptor>> descriptors() async {
+    descriptorReads++;
+    if (descriptorsHeld case final held?) await held;
+    return [...agentDescriptors];
+  }
 
   @override
   Future<List<wire.AgentModels>> models() async {
@@ -2156,12 +2179,12 @@ class FakeApi implements ServerApi {
   @override
   Future<void> readProviders() async => calls.add(['readProviders']);
 
-  /// What `machine.resetCodex()` throws, while it's set.
+  /// What `machine.resetUsage()` throws, while it's set.
   Object? resetFailure;
 
   @override
-  Future<void> resetCodex() async {
-    calls.add(['resetCodex']);
+  Future<void> resetUsage(wire.AgentKind agent) async {
+    calls.add(['resetUsage', agent]);
     if (resetFailure case final failure?) throw failure;
   }
 

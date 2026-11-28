@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/state.dart';
 import '../theme/form_factor.dart';
@@ -692,7 +693,11 @@ class StripRow extends HookConsumerWidget {
     );
     final step = switch (member) {
       Chat(state: AgentState.stopped, :final stop?, :final kind) => Text(
-        stopReason(stop, kind, interruption: member.interruption),
+        stopReason(
+          stop,
+          ref.watch(agentProvider(kind)),
+          interruption: member.interruption,
+        ),
       ),
       _ when pausedAt != null => Text(sinceLabel(pausedAt, now)),
       // What waits on you: its unit, and its item's question.
@@ -794,7 +799,8 @@ class StripRow extends HookConsumerWidget {
                           ),
                           Flexible(
                             child: Text(
-                              member.runsOn?.label ?? member.kind.label,
+                              member.runsOn?.label ??
+                                  ref.watch(agentProvider(member.kind)).name,
                             ),
                           ),
                         ],

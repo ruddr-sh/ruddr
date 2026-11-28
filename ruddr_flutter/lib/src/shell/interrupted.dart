@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/agents.dart';
 import '../model/chat.dart';
 import 'time.dart';
 
@@ -11,15 +12,15 @@ import 'time.dart';
 // its next try; and the chats interrupted, as the status bar's end and the
 // phone's foot count them.
 
-/// Why [interruption], of [kind]'s agent, stopped it: "Lost connection",
-/// "Claude is at capacity", "Codex's usage limit ran out", "Claude's login
-/// was refused".
-String interruptionCause(InterruptionCause cause, AgentKind kind) =>
+/// Why [interruption], of [agent], stopped it, by its descriptor's name
+/// (A147): "Lost connection", "Claude is at capacity", "Codex's usage limit
+/// ran out", "Claude's login was refused".
+String interruptionCause(InterruptionCause cause, AgentDescriptor agent) =>
     switch (cause) {
       InterruptionCause.connection => 'Lost connection',
-      InterruptionCause.capacity => '${kind.label} is at capacity',
-      InterruptionCause.usageLimit => "${kind.label}'s usage limit ran out",
-      InterruptionCause.login => "${kind.label}'s login was refused",
+      InterruptionCause.capacity => '${agent.name} is at capacity',
+      InterruptionCause.usageLimit => "${agent.name}'s usage limit ran out",
+      InterruptionCause.login => "${agent.name}'s login was refused",
       InterruptionCause.other => 'Stopped short',
     };
 
@@ -58,10 +59,10 @@ String? nextTryWords(Interruption interruption, DateTime now) {
 /// capacity · trying again at 17:42".
 String interruptionWords(
   Interruption interruption,
-  AgentKind kind,
+  AgentDescriptor agent,
   DateTime now,
 ) => [
-  interruptionCause(interruption.cause, kind),
+  interruptionCause(interruption.cause, agent),
   ?nextTryWords(interruption, now),
 ].join(' · ');
 
@@ -69,20 +70,21 @@ String interruptionWords(
 /// Needs you and its card): "Lost connection for 6 hours", "Claude was at
 /// capacity for 6 hours", or for another cause, its words then how long
 /// Ruddr tried.
-String waitsForYouWords(Interruption interruption, AgentKind kind) {
+String waitsForYouWords(Interruption interruption, AgentDescriptor agent) {
   final hours = _hoursOf(
     interruption,
     interruption.waitsForYouSince ?? interruption.since,
   );
   return switch (interruption.cause) {
     InterruptionCause.connection => 'Lost connection for $hours',
-    InterruptionCause.capacity => '${kind.label} was at capacity for $hours',
-    final cause => '${interruptionCause(cause, kind)} · tried for $hours',
+    InterruptionCause.capacity => '${agent.name} was at capacity for $hours',
+    final cause => '${interruptionCause(cause, agent)} · tried for $hours',
   };
 }
 
 /// [interruptionWords] of [chat]'s [interruption] on one line in [style], as
-/// its row says them, kept current as the day changes.
+/// its row says them, its agent, of [kind], as its descriptor names it,
+/// kept current as the day changes.
 class InterruptionText extends HookConsumerWidget {
   const InterruptionText({
     super.key,
@@ -102,7 +104,7 @@ class InterruptionText extends HookConsumerWidget {
       (now) => interruptionWordsChange(interruption, now),
     );
     return Text(
-      interruptionWords(interruption, kind, now),
+      interruptionWords(interruption, ref.watch(agentProvider(kind)), now),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: style,

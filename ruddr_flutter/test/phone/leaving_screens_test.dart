@@ -1,4 +1,6 @@
+import 'package:ruddr_flutter/src/backend/backend.dart' show agentsProvider;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/agents.dart' show agentOn;
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/phone/phone_shell.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
@@ -300,6 +302,13 @@ void main() {
     await tester.pump();
     await tester.pump(motionLimit);
 
-    expect(store.read(newChatProvider)?.kind, AgentKind.claude);
+    // The agent it stands on: none picked, the registry's default.
+    expect(
+      agentOn(
+        store.read(newChatProvider)?.kind,
+        store.read(agentsProvider).value,
+      ),
+      AgentKind.claude,
+    );
   });
 }

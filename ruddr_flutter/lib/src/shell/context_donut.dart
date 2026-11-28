@@ -6,6 +6,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
@@ -195,18 +196,23 @@ DateTime? ruleTipChanges(Chat chat, DateTime now) =>
     };
 
 /// [chat]'s cache as the Overview's row says it (the shell page, project,
-/// note 5): warm, with the minutes left, rounded up; cold since it went, or
-/// cold before Claude's first turn has ended; unknown for Codex's, which
-/// tells none. While the idle rule is due, its countdown follows, in
-/// minutes rounded up, as [compacts].
-({String cache, String? compacts}) overviewCacheLabel(Chat chat, DateTime now) {
+/// note 5), as its agent, [agent], keeps one (A147): warm, with the minutes
+/// left, rounded up; cold since it went, or cold before its first turn has
+/// ended; unknown for an agent with no warm cache to tell, as Codex. While
+/// the idle rule is due, its countdown follows, in minutes rounded up, as
+/// [compacts].
+({String cache, String? compacts}) overviewCacheLabel(
+  Chat chat,
+  AgentDescriptor agent,
+  DateTime now,
+) {
   final until = chat.cacheWarmUntil;
-  final cache = switch (chat.kind) {
-    AgentKind.codex => 'unknown',
-    AgentKind.claude when until == null => 'cold',
-    AgentKind.claude when now.isBefore(until!) =>
+  final cache = switch (until) {
+    _ when !agent.can.contains(AgentCan.warmCache) => 'unknown',
+    null => 'cold',
+    _ when now.isBefore(until) =>
       'warm ${_minutesIn(until.difference(now))} min',
-    AgentKind.claude => _coldSince(until!, now),
+    _ => _coldSince(until, now),
   };
   final at = _compactsAt(chat, now);
   return (
@@ -217,11 +223,16 @@ DateTime? ruleTipChanges(Chat chat, DateTime now) =>
   );
 }
 
-/// When [overviewCacheLabel] of [chat] next changes after [now]: as the
-/// popover's cache does, and at each minute of the idle rule's countdown.
-DateTime? overviewCacheLabelChanges(Chat chat, DateTime now) {
+/// When [overviewCacheLabel] of [chat], of [agent], next changes after
+/// [now]: as the popover's cache does, and at each minute of the idle
+/// rule's countdown.
+DateTime? overviewCacheLabelChanges(
+  Chat chat,
+  AgentDescriptor agent,
+  DateTime now,
+) {
   final changes = [
-    if (chat.kind == AgentKind.claude) ?cacheLabelChanges(chat, now),
+    if (agent.can.contains(AgentCan.warmCache)) ?cacheLabelChanges(chat, now),
     ?ruleTipChanges(chat, now),
   ];
   return changes.isEmpty
@@ -426,19 +437,21 @@ class DonutPainter extends CustomPainter {
 }
 
 /// A chat's context popover (the compaction state, notes 2 and 3): its
-/// context against its window, on a meter ticked at 150k; Claude's cache;
-/// Compact when idle, whose tip is the rule; and Compact now at its foot.
-/// Codex's has the meter and Compact now alone: its idle rule stays off.
-/// Without a window, its context is the count alone, and [noWindowWords]
+/// context against its window, on a meter ticked at 150k; its agent's
+/// cache, where its descriptor keeps one warm (A147), as Claude's; Compact
+/// when idle, whose tip is the rule; and Compact now at its foot. One with
+/// no warm cache, as Codex's, has the meter and Compact now alone: its idle
+/// rule stays off. Without a window, its context is the count alone, and
+/// [noWindowWords]
 /// stand in the meter's place (SPEC §22). It reads the chat's row itself,
 /// as a sheet's panel does.
 class ContextPanel extends HookConsumerWidget {
   const ContextPanel({super.key, required this.chat, required this.onCompact});
 
-  /// What the popover says in the meter's place when the agent's context has
-  /// no window to be measured by.
-  static const noWindowWords =
-      "Claude's settings set no window for this model.";
+  /// What the popover says in the meter's place when [agent]'s context
+  /// has no window to be measured by, as Claude's settings may set none.
+  static String noWindowWords(String agent) =>
+      "$agent's settings set no window for this model.";
 
   final ChatId chat;
 
@@ -472,7 +485,8 @@ class ContextPanel extends HookConsumerWidget {
     });
     final held = shown?.context;
     if (shown == null || held == null) return const SizedBox.shrink();
-    final claude = shown.kind == AgentKind.claude;
+    final agent = ref.watch(agentProvider(shown.kind));
+    final warm = agent.can.contains(AgentCan.warmCache);
 
     void turn(bool on) =>
         ref.read(keptRulesProvider.notifier).turn(chat, on: on);
@@ -527,10 +541,10 @@ class ContextPanel extends HookConsumerWidget {
           ContextMeter(agentContext: held)
         else
           Text(
-            noWindowWords,
+            noWindowWords(agent.name),
             style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
           ),
-        if (claude)
+        if (warm)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 2),
             child: DefaultTextStyle.merge(
@@ -550,7 +564,7 @@ class ContextPanel extends HookConsumerWidget {
           padding: const EdgeInsets.only(top: 2),
           child: Row(
             children: [
-              if (claude)
+              if (warm)
                 Expanded(
                   child: Align(
                     alignment: AlignmentDirectional.centerStart,

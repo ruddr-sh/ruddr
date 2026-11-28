@@ -31,8 +31,9 @@ enum FoundPlace {
   /// A worktree Orca keeps.
   orca('Orca'),
 
-  /// Codex Desktop, whose daemon holds the thread.
-  codexDesktop('Codex Desktop'),
+  /// The agent's own desktop app, whose daemon holds the session (S180):
+  /// Codex Desktop.
+  desktop('Desktop'),
 
   /// A terminal of your own.
   terminal('a terminal');
@@ -41,6 +42,10 @@ enum FoundPlace {
 
   /// Its name in a row's line: `herdr`, `Orca`, `a terminal`.
   final String label;
+
+  /// Its name in the line of a session of [agent], the agent's name: an
+  /// agent's own desktop app after it, `Codex Desktop` (A147).
+  String labelFor(String agent) => this == desktop ? '$agent $label' : label;
 }
 
 /// How a found session stands: running idle or busy, as Claude's record

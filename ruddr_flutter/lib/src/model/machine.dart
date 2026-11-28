@@ -364,8 +364,7 @@ class ProjectDisk {
     this.checkoutCount = 0,
     this.scratchpads,
     this.scratchpadFolders = 0,
-    this.claudeSessions,
-    this.codexSessions,
+    this.sessions,
   });
 
   final ProjectId project;
@@ -392,16 +391,14 @@ class ProjectDisk {
   final int? scratchpads;
   final int scratchpadFolders;
 
-  /// Claude's transcripts and Codex's rollouts for its folders.
-  final int? claudeSessions;
-  final int? codexSessions;
+  /// Its agents' sessions for its folders, each agent's together (S180,
+  /// A147): Claude's transcripts and Codex's rollouts; null with none
+  /// measured.
+  final int? sessions;
 
   /// Its worktrees together, of those measured; null with none measured.
   int? get worktreesSize =>
       sumOf([for (final worktree in worktrees) worktree.size]);
-
-  /// Its sessions, Claude's and Codex's together; null with neither.
-  int? get sessions => sumOf([claudeSessions, codexSessions]);
 
   /// All it holds, of what was measured; null with nothing measured.
   int? get total =>

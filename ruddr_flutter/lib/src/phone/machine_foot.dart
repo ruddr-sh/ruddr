@@ -156,7 +156,7 @@ class _Figures extends ConsumerWidget {
         for (final vendor in vendors)
           (
             markOf(vendor),
-            vendor.label,
+            ref.watch(agentProvider(vendor)).name,
             leftOf(weekOf(barReadingOf(machine), vendor)),
             vendor == AgentKind.claude ? newChatsOn(machine)?.name : null,
           ),

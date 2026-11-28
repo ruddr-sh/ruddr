@@ -119,13 +119,14 @@ class CodeSwitch extends ConsumerWidget {
 }
 
 /// What a row of the work says after its name (round 3 of design page 4,
-/// `.wr .l1`): a chat's its agent, as Claude; a team's that it is one, with
+/// `.wr .l1`): a chat's its agent, [agent] by its name, as Claude; a
+/// team's that it is one, with
 /// how many units it has once it has any, or that its units landed once
 /// every one has; a PR's review its PR's title. Then that its chat ended,
 /// as its own row says ([hasEnded]), and why it waits on you, while it
 /// does: its agent asks you to check its work, or answered your note. On
 /// the [phone], a row that waits says why alone, and shorter.
-String workWhatOf(WorkRow row, Chat chat, {bool phone = false}) {
+String workWhatOf(WorkRow row, Chat chat, String agent, {bool phone = false}) {
   final waits = switch (row.waits) {
     WorkWaits.ask => phone ? 'asks you to check' : 'asks you to check its work',
     WorkWaits.answer => 'answered your note',
@@ -135,11 +136,11 @@ String workWhatOf(WorkRow row, Chat chat, {bool phone = false}) {
   final units = row.units.length;
   return [
     switch (row.kind) {
-      WorkKind.chat => chat.kind.label,
+      WorkKind.chat => agent,
       WorkKind.team when row.landed => 'a team · its units landed',
       WorkKind.team when units == 0 => 'a team',
       WorkKind.team => 'a team · $units ${units == 1 ? 'unit' : 'units'}',
-      WorkKind.pr => row.title ?? chat.kind.label,
+      WorkKind.pr => row.title ?? agent,
     },
     if (hasEnded(chat)) 'ended',
     ?waits,
@@ -496,7 +497,12 @@ class WorkRowTile extends ConsumerWidget {
                               child: Padding(
                                 padding: const EdgeInsets.only(left: 8),
                                 child: Text(
-                                  workWhatOf(row, chat, phone: phone),
+                                  workWhatOf(
+                                    row,
+                                    chat,
+                                    ref.watch(agentProvider(chat.kind)).name,
+                                    phone: phone,
+                                  ),
                                   maxLines: 1,
                                   softWrap: false,
                                   overflow: TextOverflow.ellipsis,

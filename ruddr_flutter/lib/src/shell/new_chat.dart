@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
+import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
 import '../model/role.dart';
@@ -31,7 +32,7 @@ class NewChat {
     this.project,
     required this.folder,
     required this.at,
-    this.kind = AgentKind.claude,
+    this.kind,
     this.role,
     this.roles,
     this.roleChosen = false,
@@ -69,8 +70,10 @@ class NewChat {
   final DateTime at;
 
   /// What its agent runs on, which Runs on changes until you send: the agent
-  /// its role's file names, until you choose another.
-  final AgentKind kind;
+  /// you chose, else the one its role's file names; null for neither, for
+  /// the registry's default, which it stands on once the registry is read,
+  /// and starts on, waiting for it ([agentOn]; A147's ruling).
+  final AgentKind? kind;
 
   /// The role its agent starts in, a role's name, or null for none, which the
   /// role chip changes until you send: none unless you choose one, on both
@@ -375,11 +378,13 @@ class NewChatNotifier extends Notifier<NewChat?> {
   void runOn(AgentKind kind) {
     final draft = state;
     if (draft == null || _starting != null) return;
+    // The agent it stands on already keeps what you picked for it.
+    final same = agentOn(draft.kind, ref.read(agentsProvider).value) == kind;
     state = draft.copyWith(
       kind: kind,
       kindChosen: true,
-      pickedModel: kind == draft.kind ? draft.pickedModel : null,
-      pickedEffort: kind == draft.kind ? draft.pickedEffort : null,
+      pickedModel: same ? draft.pickedModel : null,
+      pickedEffort: same ? draft.pickedEffort : null,
     );
   }
 
@@ -458,21 +463,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
     }
     final folder = draft.folder;
     if (folder == null) return;
-    final launch = ref
-        .read(backendProvider)
-        .launch(
-          kind: draft.kind,
-          folder: folder,
-          task: text,
-          seed: draft.seed,
-          role: draft.role,
-          // What you picked alone: the server takes the rest from the
-          // role's file, else the agent's own.
-          model: draft.pickedModel,
-          effort: draft.pickedEffort,
-          images: images,
-          name: draft.name,
-        );
+    final launch = _launch(draft, folder, text, images);
     _starting = launch;
     final ChatId chat;
     try {
@@ -490,6 +481,33 @@ class NewChatNotifier extends Notifier<NewChat?> {
     }
     state = now.copyWith(started: chat);
     _settle(ref.read(chatsProvider).value);
+  }
+
+  /// Starts [draft]'s agent in [folder] with [text] and [images], on the
+  /// agent it stands on, waiting for the registry while it's read
+  /// ([launchAgentOf]): never on an agent the server doesn't know.
+  Future<ChatId> _launch(
+    NewChat draft,
+    String folder,
+    String text,
+    List<YourImage> images,
+  ) async {
+    final kind = await launchAgentOf(ref, draft.kind);
+    return ref
+        .read(backendProvider)
+        .launch(
+          kind: kind,
+          folder: folder,
+          task: text,
+          seed: draft.seed,
+          role: draft.role,
+          // What you picked alone: the server takes the rest from the
+          // role's file, else the agent's own.
+          model: draft.pickedModel,
+          effort: draft.pickedEffort,
+          images: images,
+          name: draft.name,
+        );
   }
 
   /// Opens its chat in its place once the list holds it.

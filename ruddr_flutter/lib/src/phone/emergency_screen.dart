@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../shell/live_terminal.dart';
 import '../shell/screen_view.dart';
@@ -89,7 +90,7 @@ class EmergencyScreen extends HookConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${chat.kind.label} · screen',
+                  '${ref.watch(agentProvider(chat.kind)).name} · screen',
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,

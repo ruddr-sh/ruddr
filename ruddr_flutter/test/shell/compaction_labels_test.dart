@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/wire.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/context_donut.dart';
@@ -358,6 +359,7 @@ void main() {
 
     final cache = overviewCacheLabel(
       chatOf(row),
+      FakeAgents.claude,
       DateTime.utc(2026, 11, 6, 14, 31),
     );
 
@@ -377,6 +379,7 @@ void main() {
 
       final cache = overviewCacheLabel(
         chatOf(row),
+        FakeAgents.claude,
         DateTime.utc(2026, 11, 6, 14, 31),
       );
 
@@ -393,6 +396,7 @@ void main() {
 
     final cache = overviewCacheLabel(
       chatOf(row),
+      FakeAgents.claude,
       DateTime(2026, 11, 6, 14, 31),
     );
 
@@ -404,6 +408,7 @@ void main() {
       'then it reads cold.', () {
     final cache = overviewCacheLabel(
       chatOf(retryFixRow()),
+      FakeAgents.claude,
       DateTime.utc(2026, 11, 6, 14, 31),
     );
 
@@ -417,6 +422,7 @@ void main() {
 
     final cache = overviewCacheLabel(
       chatOf(row),
+      FakeAgents.codex,
       DateTime.utc(2026, 11, 6, 14, 31),
     );
 

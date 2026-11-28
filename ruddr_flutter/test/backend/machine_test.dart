@@ -629,10 +629,9 @@ void main() {
             project.checkoutCount,
             project.scratchpads,
             project.scratchpadFolders,
-            project.claudeSessions,
-            project.codexSessions,
+            project.sessions,
           ),
-          (3, 2 * gb, 1 * gb, 7, 8 * gb, 3, 6 * gb, 2 * gb),
+          (3, 2 * gb, 1 * gb, 7, 8 * gb, 3, 8 * gb),
         );
         expect(
           [
@@ -793,13 +792,13 @@ void main() {
 
   test('Given the machine, '
       'when Reset now resets Codex, '
-      'then the server is asked to.', () async {
+      "then the server is asked to reset Codex's usage.", () async {
     final api = FakeApi();
 
-    await backendOver(api).resetCodex();
+    await backendOver(api).resetUsage(AgentKind.codex);
 
     expect(api.calls, [
-      ['resetCodex'],
+      ['resetUsage', wire.AgentKind.codex],
     ]);
   });
 
@@ -814,10 +813,9 @@ void main() {
           message: "Codex's account holds no reset",
         );
 
-      final failure = await backendOver(api).resetCodex().then<Object?>(
-        (_) => null,
-        onError: (Object error) => error,
-      );
+      final failure = await backendOver(api)
+          .resetUsage(AgentKind.codex)
+          .then<Object?>((_) => null, onError: (Object error) => error);
 
       expect(
         switch (failure) {

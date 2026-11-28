@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/agents.dart';
 import '../model/chat.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
@@ -57,13 +58,14 @@ class KeptRoles extends KeptAsks<TakenRole> {
 }
 
 /// What resting on [chat]'s avatar says (design page 12): its role, its
-/// agent and what it runs on, `coordinator · Claude · Opus · max`; while a
+/// agent, [agent], by its descriptor's name (A147), and what it runs on,
+/// `coordinator · Claude · Opus · max`; while a
 /// pick waits, what comes and when, then what runs until then, `Opus · high
 /// from its next turn · Opus · max until then`, or from its resume, paused.
 /// A role that waits says itself the same way, before what it runs on when
 /// both wait (L215): `reviewer · Opus · high from its next turn ·
 /// coordinator · Opus · max until then`, no role as `no role`.
-String agentTip(Chat chat) {
+String agentTip(Chat chat, AgentDescriptor agent) {
   final runsOn = chat.runsOn;
   if (chat.pickWaits) {
     final from = chat.paused ? 'from its resume' : 'from its next turn';
@@ -82,11 +84,7 @@ String agentTip(Chat chat) {
       if (until.isNotEmpty) '${until.join(' · ')} until then',
     ].join(' · ');
   }
-  return [
-    ?chat.role,
-    chat.kind.label,
-    if (runsOn != null) runsOn.label,
-  ].join(' · ');
+  return [?chat.role, agent.name, if (runsOn != null) runsOn.label].join(' · ');
 }
 
 /// The agent's models and efforts the server lists for [chat]'s agent, if
@@ -99,13 +97,13 @@ AgentModels? _listsOf(WidgetRef ref, AgentKind agent) => ref.watch(
 
 /// What a new chat runs on as its third chip and its card's foot write it:
 /// [model] · [effort], or either alone where the other isn't known, [agent]
-/// standing for a model none names.
-String _labelOf(AgentKind agent, String? model, String? effort) =>
+/// by its name standing for a model none names.
+String _labelOf(AgentDescriptor agent, String? model, String? effort) =>
     switch ((model, effort)) {
       (final model?, final effort?) => RunsOn(model, effort).label,
       (final model?, null) => model,
-      (null, final effort?) => '${agent.label} · $effort',
-      (null, null) => agent.label,
+      (null, final effort?) => '${agent.name} · $effort',
+      (null, null) => agent.name,
     };
 
 /// [chat]'s agent's avatar in its header, the door to its card (design page
@@ -140,7 +138,7 @@ class AgentAvatar extends ConsumerWidget {
     // The roles its card offers, read while its avatar shows, so that its
     // card opens with them whole (L215).
     ref.watch(rolesToTakeProvider(chat.projectId));
-    final tip = agentTip(chat);
+    final tip = agentTip(chat, ref.watch(agentProvider(chat.kind)));
     Widget tipped(Widget child) => FormFactor.of(context) == FormFactor.phone
         ? child
         : Tooltip(message: tip, child: child);
@@ -244,6 +242,8 @@ class AgentCard extends ConsumerWidget {
       ),
     );
     final lists = row == null ? null : _listsOf(ref, row.kind);
+    // Its agent as its descriptor names it (A147).
+    final agent = row == null ? null : ref.watch(agentProvider(row.kind));
     final kept = ref.watch(keptPicksProvider.select((kept) => kept[chat]));
     final shown = kept ?? row?.pick ?? row?.runsOn;
     // The roles it can be given, and the one marked: what you picked, or
@@ -276,10 +276,10 @@ class AgentCard extends ConsumerWidget {
                     dot: false,
                     ring: palette.surface,
                   ),
-                  Flexible(child: Text(row.role ?? row.kind.label)),
+                  Flexible(child: Text(row.role ?? agent!.name)),
                   if (row.role != null)
                     Text(
-                      row.kind.label,
+                      agent!.name,
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w400,
@@ -303,14 +303,14 @@ class AgentCard extends ConsumerWidget {
                 children: [
                   Flexible(
                     child: Text(
-                      row.role ?? row.kind.label,
+                      row.role ?? agent!.name,
                       style: TextStyle(
                         fontWeight: FontWeight.w600,
                         color: palette.ink,
                       ),
                     ),
                   ),
-                  if (row.role != null) Text(row.kind.label),
+                  if (row.role != null) Text(agent!.name),
                 ],
               ),
             ),
@@ -537,9 +537,10 @@ class RunsOnChip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final lists = _listsOf(ref, draft.kind);
+    final kind = _standsOn(ref, draft);
+    final lists = _listsOf(ref, kind);
     final label = _labelOf(
-      draft.kind,
+      ref.watch(agentProvider(kind)),
       draft.modelOf(lists),
       draft.effortOf(lists),
     );
@@ -551,6 +552,12 @@ class RunsOnChip extends ConsumerWidget {
     );
   }
 }
+
+/// The agent [draft] stands on ([agentOn]): the one chosen, else the
+/// registry's default; while the registry is read, none, which its chip and
+/// card draw as an agent it doesn't describe.
+AgentKind _standsOn(WidgetRef ref, NewChat draft) =>
+    agentOn(draft.kind, ref.watch(agentsProvider).value) ?? AgentKind.unknown;
 
 /// A new chat's card (design page 12, newopen and newcodex): Runs on, Claude
 /// or Codex, above the agent's rows, which choosing the other agent redraws
@@ -573,31 +580,36 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
     final draft = _draft = ref.watch(newChatProvider) ?? _draft;
     if (draft == null) return const MenuPanel(width: 298, children: []);
     final notifier = ref.read(newChatProvider.notifier);
-    final lists = _listsOf(ref, draft.kind);
+    final kind = _standsOn(ref, draft);
+    final lists = _listsOf(ref, kind);
     return RunsOnCard(
-      kind: draft.kind,
+      kind: kind,
       lists: lists,
       model: draft.modelOf(lists),
       effort: draft.effortOf(lists),
       onKind: notifier.runOn,
       onModel: notifier.pickModel,
       onEffort: notifier.pickEffort,
-      foot: _whose(draft, Palette.of(context)),
+      foot: _whose(draft, ref.watch(agentProvider(kind)), Palette.of(context)),
     );
   }
 
   /// Whose model and effort the rows start on, the role's or the agent's
-  /// own, and from when they count.
-  static InlineSpan _whose(NewChat draft, Palette palette) {
+  /// own, [agent], and from when they count.
+  static InlineSpan _whose(
+    NewChat draft,
+    AgentDescriptor agent,
+    Palette palette,
+  ) {
     const first = 'From your first message.';
-    final agent = draft.kind.label;
+    final name = agent.name;
     if (draft.roleFile case final role?
         when role.model != null || role.effort != null) {
       return TextSpan(
         children: [
           const TextSpan(text: "The role's: "),
           TextSpan(
-            text: _labelOf(draft.kind, role.model, role.effort),
+            text: _labelOf(agent, role.model, role.effort),
             style: TextStyle(fontWeight: FontWeight.w600, color: palette.ink),
           ),
           const TextSpan(text: '. $first'),
@@ -607,34 +619,35 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
     if (draft.role != null) {
       return TextSpan(
         text: draft.picked
-            ? 'The role names no $agent model. $first'
-            : 'The role names no $agent model, so it starts on '
-                  "$agent's own. Each model at its latest only. $first",
+            ? 'The role names no $name model. $first'
+            : 'The role names no $name model, so it starts on '
+                  "$name's own. Each model at its latest only. $first",
       );
     }
     return TextSpan(
-      text: draft.picked ? first : "No role: $agent's own. $first",
+      text: draft.picked ? first : "No role: $name's own. $first",
     );
   }
 }
 
 /// What an agent runs on, as a role or a team's member names it, in one
 /// line, as resting on an agent's avatar shows it (design page 17, Roles
-/// and teams, A team): its agent, then its model and its effort where
-/// they're named, `Codex · astra · xhigh`.
-String runsOnLine(AgentKind agent, String? model, String? effort) =>
-    [agent.label, ?model, ?effort].join(' · ');
+/// and teams, A team): its agent by its name, then its model and its
+/// effort where they're named, `Codex · astra · xhigh`.
+String runsOnLine(AgentDescriptor agent, String? model, String? effort) =>
+    [agent.name, ?model, ?effort].join(' · ');
 
 /// The agents' models and efforts the server lists for [agent], if any,
 /// for a card that reads them.
 AgentModels? listsFor(WidgetRef ref, AgentKind agent) => _listsOf(ref, agent);
 
 /// The card of what an agent to be runs on (design page 12, newopen and
-/// newcodex): Runs on, Claude or Codex, above the agent's rows, which
-/// choosing the other agent redraws with its models and efforts, and
-/// [foot] under them; a new chat's, a new team's member's and a role's
-/// (A90). [model] and [effort] are marked.
-class RunsOnCard extends StatelessWidget {
+/// newcodex): Runs on, each agent the registry lists by its name, as Claude
+/// or Codex (A147), above the agent's rows, which choosing another agent
+/// redraws with its models and efforts, and [foot] under them; a new
+/// chat's, a new team's member's and a role's (A90). [model] and [effort]
+/// are marked.
+class RunsOnCard extends ConsumerWidget {
   const RunsOnCard({
     super.key,
     required this.kind,
@@ -659,8 +672,9 @@ class RunsOnCard extends StatelessWidget {
   final InlineSpan foot;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final lists = this.lists;
+    final agents = ref.watch(agentsProvider).value ?? Agents.none;
     return MenuPanel(
       width: 298,
       children: [
@@ -686,9 +700,9 @@ class RunsOnCard extends StatelessWidget {
                   ),
                 ),
                 Tabs<AgentKind>(
-                  values: AgentKind.values,
+                  values: agents.kinds,
                   chosen: kind,
-                  labelOf: (kind) => kind.label,
+                  labelOf: (kind) => agents.of(kind).name,
                   onChosen: onKind,
                   height: Popover.inSheet(context) ? SheetSizes.tabs : 24,
                 ),

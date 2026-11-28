@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
+import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
 import '../model/role.dart';
@@ -47,8 +48,12 @@ class TeamRow {
   /// else its agent's own.
   final TeamAgent agent;
 
-  /// The agent it runs on.
-  AgentKind get kind => agent.agent ?? AgentKind.claude;
+  /// The agent it stands on, given the registry, [agents] ([agentOn]; A147's
+  /// ruling): the one the template or its role's file names, or you picked,
+  /// else the registry's default; while the registry is read, none, which
+  /// the row draws as an agent it doesn't describe, and Start waits for.
+  AgentKind kindIn(Agents? agents) =>
+      agentOn(agent.agent, agents) ?? AgentKind.unknown;
 
   TeamRow withAgent(TeamAgent agent) => TeamRow(key, agent);
 
@@ -93,7 +98,8 @@ String? memberNameOf(String name) {
 /// its coordinator first, named so unless the template names it, then its
 /// members, each named as the template names it, else after its role,
 /// numbered when taken; each on the agent the template names, else its
-/// role's, with a face drawn by [seed], and its keys from [key] on.
+/// role's, else [first], the registry's first (A147), with a face drawn by
+/// [seed], and its keys from [key] on.
 List<TeamRow> rowsOf(
   TeamTemplate? team,
   List<Role> roles, {
@@ -120,10 +126,7 @@ List<TeamRow> rowsOf(
         key + index,
         agent.copyWith(
           name: name,
-          agent:
-              agent.agent ??
-              _roleIn(roles, agent.role)?.agent ??
-              AgentKind.claude,
+          agent: agent.agent ?? _roleIn(roles, agent.role)?.agent,
           seed: agent.seed ?? seed(index, agent),
         ),
       ),
@@ -135,16 +138,17 @@ List<TeamRow> rowsOf(
 Role? _roleIn(List<Role> roles, String? name) =>
     rolesToTake(roles).where((role) => role.name == name).firstOrNull;
 
-/// What [row] runs on, given its agent's [lists]: what the template names
-/// or you picked, else what its role's file names for its agent, else its
-/// agent's own, as a new chat's third chip finds it.
+/// What [row] runs on, standing on [kind], given its agent's [lists]: what
+/// the template names or you picked, else what its role's file names for
+/// its agent, else its agent's own, as a new chat's third chip finds it.
 ({String? model, String? effort}) runsOnOf(
   TeamRow row,
+  AgentKind kind,
   List<Role> roles,
   AgentModels? lists,
 ) {
   final file = _roleIn(roles, row.agent.role);
-  final named = file?.agent == row.kind ? file : null;
+  final named = file?.agent == kind ? file : null;
   return (
     model: row.agent.model ?? named?.model ?? lists?.own?.model,
     effort: row.agent.effort ?? named?.effort ?? lists?.own?.effort,
@@ -364,10 +368,11 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
   }
 
   /// Runs the agent [key] on [kind], on what its role names for it, else
-  /// its own, in place of a pick.
+  /// its own, in place of a pick; the agent it stands on already leaves it
+  /// as it is.
   void runOn(int key, AgentKind kind) => _change(
     key,
-    (agent) => agent.agent == kind
+    (agent) => agentOn(agent.agent, ref.read(agentsProvider).value) == kind
         ? agent
         : agent.copyWith(agent: kind, model: null, effort: null),
   );
@@ -405,7 +410,7 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
               for (final row in team.rows) ?row.agent.name,
             }),
             role: name,
-            agent: _roleIn(roles, name)?.agent ?? AgentKind.claude,
+            agent: _roleIn(roles, name)?.agent,
             seed: ref.read(seedProvider)(),
           ),
         ),
@@ -427,36 +432,44 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
     final folder = team?.folder;
     if (team == null || folder == null) return;
     state = null;
-    final [lead, ...members] = [for (final row in team.rows) row.agent];
     unawaited(
-      ref
-          .read(backendProvider)
-          .startTeam(
-            folder,
-            TeamTemplate(
-              name: team.from?.name ?? 'team',
-              coordinator: lead,
-              members: members,
-              about: team.from?.about ?? '',
-            ),
-          )
-          .then(
-            (chat) {
-              if (!ref.mounted) return;
-              _opening = chat;
-              _settle(ref.read(chatsProvider).value);
-            },
-            onError: (Object error, StackTrace stack) =>
-                FlutterError.reportError(
-                  FlutterErrorDetails(
-                    exception: error,
-                    stack: stack,
-                    library: 'ruddr',
-                    context: ErrorDescription('while starting a team'),
-                  ),
-                ),
+      _launch(team, folder).then(
+        (chat) {
+          if (!ref.mounted) return;
+          _opening = chat;
+          _settle(ref.read(chatsProvider).value);
+        },
+        onError: (Object error, StackTrace stack) => FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'ruddr',
+            context: ErrorDescription('while starting a team'),
           ),
+        ),
+      ),
     );
+  }
+
+  /// Starts [team] in [folder], each row on the agent it stands on: the one
+  /// the template or its role's file names, or you picked, else the
+  /// registry's default, read once it has come ([launchAgentOf]; A147).
+  Future<ChatId> _launch(NewTeam team, String folder) async {
+    final [lead, ...members] = [
+      for (final row in team.rows)
+        row.agent.copyWith(agent: await launchAgentOf(ref, row.agent.agent)),
+    ];
+    return ref
+        .read(backendProvider)
+        .startTeam(
+          folder,
+          TeamTemplate(
+            name: team.from?.name ?? 'team',
+            coordinator: lead,
+            members: members,
+            about: team.from?.about ?? '',
+          ),
+        );
   }
 
   /// Opens the coordinator's chat of the team you started once the list
@@ -894,8 +907,9 @@ class TeamRowView extends HookConsumerWidget {
     final focus = useFocusNode(debugLabel: 'Team member name');
     final agent = row.agent;
     final name = agent.name ?? '';
-    final lists = listsFor(ref, row.kind);
-    final (:model, :effort) = runsOnOf(row, roles, lists);
+    final kind = row.kindIn(ref.watch(agentsProvider).value);
+    final lists = listsFor(ref, kind);
+    final (:model, :effort) = runsOnOf(row, kind, roles, lists);
 
     void keep() {
       if (!editing.value) return;
@@ -1023,13 +1037,17 @@ class TeamRowView extends HookConsumerWidget {
                     child: Popover(
                       gap: 10,
                       anchor: (context, toggle) => HeaderChip(
-                        label: runsOnLine(row.kind, model, effort),
+                        label: runsOnLine(
+                          ref.watch(agentProvider(kind)),
+                          model,
+                          effort,
+                        ),
                         outlined: true,
                         small: true,
                         onTap: toggle,
                       ),
                       panel: (context, close) => RunsOnCard(
-                        kind: row.kind,
+                        kind: kind,
                         lists: lists,
                         model: model,
                         effort: effort,

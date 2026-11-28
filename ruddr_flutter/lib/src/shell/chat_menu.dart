@@ -5,6 +5,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/page.dart' show AgentPage, PageId;
 import '../model/project.dart' show ProjectId;
@@ -620,13 +621,12 @@ class DeleteSheet extends ConsumerWidget {
     if (chat == null) return const SizedBox.shrink();
     final members = membersOf(chat, chats ?? const []);
     final phone = Popover.inSheet(context);
-    final whose = switch ({
+    // Its agents' by their descriptors' names, in the registry's order
+    // (A147): "Claude's", "Claude's and Codex's".
+    final whose = (ref.watch(agentsProvider).value ?? Agents.none).namesOf([
       chat.kind,
       for (final member in members) member.kind,
-    }) {
-      final kinds when kinds.length > 1 => "Claude's and Codex's",
-      final kinds => "${kinds.single.label}'s",
-    };
+    ], suffix: "'s");
     final (forgets, stays) = members.isEmpty
         ? (
             'Ruddr forgets the chat: its messages here, its name and its '
@@ -733,7 +733,8 @@ class FreshToastLayer extends ConsumerWidget {
                 ),
               ),
               line: Text(
-                "Its earlier session stays ${chat.kind.label}'s.",
+                "Its earlier session stays "
+                "${ref.watch(agentProvider(chat.kind)).name}'s.",
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: sizes.rowText, color: palette.ink3),

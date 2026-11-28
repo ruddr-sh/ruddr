@@ -527,15 +527,16 @@ class NeedRow extends HookConsumerWidget {
         decision.question,
       _ => null,
     };
+    final agent = ref.watch(agentProvider(chat.kind));
     final (what, under) = switch ((approval, need.lead)) {
       (_, _?) => (
         chat.name,
         need.notBlocking ? goesOnWords(need) : needsWords(need),
       ),
-      (null, _) => (stopReasonOf(chat), 'Stopped · $listed'),
+      (null, _) => (stopReasonOf(chat, agent), 'Stopped · $listed'),
       (Approval(kind: ApprovalKind.dialog, :final summary), _) => (
         summary,
-        "Allow?, at Claude's dialog · $listed",
+        "Allow?, at ${agent.name}'s dialog · $listed",
       ),
       (Approval(:final summary), _) => (summary, 'Allow? · $listed'),
     };

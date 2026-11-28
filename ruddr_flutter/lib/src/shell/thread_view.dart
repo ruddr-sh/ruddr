@@ -351,18 +351,22 @@ class ThreadView extends HookConsumerWidget {
     drawn.value = keyed;
 
     // What the thread says of when its pieces came, such as the agent's
-    // bubbles and the cards' Allow?s and stops, and the days until Claude
+    // bubbles and the cards' Allow?s and stops, and the days until its agent
     // deletes the chat's history change only at midnight, when it reads the
     // time again.
     final expiresAt = thread.expiry?.at;
     final now = useTime(ref.watch(clockProvider), nextMidnight);
 
-    // The line of the day Claude starts deleting the chat's history comes,
-    // goes and changes as what arrives does: while you read further up, it
-    // waits for you to come back to the end, so nothing moves under you.
+    // The line of the day its agent, as Claude, starts deleting the chat's
+    // history comes, goes and changes as what arrives does: while you read
+    // further up, it waits for you to come back to the end, so nothing
+    // moves under you. It names the agent as its descriptor does (A147).
+    final agentName = ref.watch(agentProvider(chat.kind)).name;
     final notice = useRef<String?>(null);
     if (atEnd()) {
-      notice.value = expiresAt == null ? null : expiryNotice(expiresAt, now);
+      notice.value = expiresAt == null
+          ? null
+          : expiryNotice(agentName, expiresAt, now);
     }
 
     // How tall what the thread draws is, its scroll view's content as laid
@@ -1661,15 +1665,21 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
           // Its switch at a limit (S204; design page 32, the switch): which
           // subscription ran out, a line about what stopped it, and where
           // it went on, on what.
-          SwitchLine(:final item) => InfoLineRow(
-            glyph: item.ranOut ? Glyphs.claude : Glyphs.swap,
-            warn: item.ranOut,
-            what: subscriptionLabel(item),
-            // The subscription it went on with, as code (page 32).
-            code: item.ranOut ? null : item.subscription,
-            detail: switch (subscriptionDetail(item, widget.now)) {
-              final detail? => InfoDetail.plain(detail),
-              null => null,
+          // Its agent by its descriptor's mark and name (A147).
+          SwitchLine(:final item) => Consumer(
+            builder: (context, ref, _) {
+              final agent = ref.watch(agentProvider(widget.chat.kind));
+              return InfoLineRow(
+                glyph: item.ranOut ? agentMarkOf(agent) : Glyphs.swap,
+                warn: item.ranOut,
+                what: subscriptionLabel(item, agent.name),
+                // The subscription it went on with, as code (page 32).
+                code: item.ranOut ? null : item.subscription,
+                detail: switch (subscriptionDetail(item, widget.now)) {
+                  final detail? => InfoDetail.plain(detail),
+                  null => null,
+                },
+              );
             },
           ),
           // Where it moved onto a newer Claude Code or Codex, Ruddr's line,

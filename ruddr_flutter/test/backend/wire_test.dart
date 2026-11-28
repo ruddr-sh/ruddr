@@ -1,4 +1,5 @@
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/wire.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
@@ -169,7 +170,7 @@ void main() {
   test("Given a Claude row that doesn't say whether its idle rule is on, "
       'when the app maps it, '
       "then the chat's idle rule is on, as the server's is for Claude.", () {
-    final chat = chatOf(retryFixRow());
+    final chat = chatOf(retryFixRow(), agents: FakeAgents.all);
 
     expect(chat.autoCompact, isTrue);
   });
@@ -177,7 +178,10 @@ void main() {
   test("Given a Codex row that doesn't say whether its idle rule is on, "
       'when the app maps it, '
       "then the chat's idle rule is off, as the server's is for Codex.", () {
-    final chat = chatOf(retryFixRow(kind: wire.AgentKind.codex));
+    final chat = chatOf(
+      retryFixRow(kind: wire.AgentKind.codex),
+      agents: FakeAgents.all,
+    );
 
     expect(chat.autoCompact, isFalse);
   });
@@ -272,6 +276,7 @@ void main() {
             status: statusOf(wire.AgentState.blocked, blockKind: 'permission'),
             approvals: [pushRequest()],
           ),
+          agents: FakeAgents.all,
         );
       });
 
@@ -309,6 +314,7 @@ void main() {
           approvals: [pushRequest()],
         ),
         screen: FailedState.screen,
+        agents: FakeAgents.all,
       );
 
       expect(chat.approvals.single.screen, isNull);
@@ -326,6 +332,7 @@ void main() {
           approvals: [pushRequest(kind: wire.ApprovalKind.dialog)],
         ),
         screen: FailedState.screen,
+        agents: FakeAgents.all,
       );
     });
 
@@ -353,6 +360,7 @@ void main() {
         status: statusOf(wire.AgentState.blocked, blockKind: 'permission'),
       ),
       screen: 'Allow command? [y/n]',
+      agents: FakeAgents.all,
     );
 
     expect(
@@ -503,13 +511,22 @@ void main() {
     expect((chat.state, chat.attention), (AgentState.idle, null));
   });
 
-  test('Given a row of a program the app doesn\'t know, '
-      'when the app maps it, '
-      'then its agent runs as Claude.', () {
-    final chat = chatOf(retryFixRow(kind: wire.AgentKind.unknown));
+  test(
+    "Given a row of a program the app doesn't know, Claude and Codex described, "
+    'when the app maps it, '
+    'then its agent keeps a kind of its own, which no descriptor describes, shown as Agent.',
+    () {
+      final chat = chatOf(
+        retryFixRow(kind: wire.AgentKind.unknown),
+        agents: FakeAgents.all,
+      );
 
-    expect(chat.kind, AgentKind.claude);
-  });
+      expect(
+        (chat.kind, FakeAgents.all.of(chat.kind).name),
+        (AgentKind.unknown, 'Agent'),
+      );
+    },
+  );
 
   test(
     "Given Retry fix's row, the push's Allow? carrying its coordinator's note as its forward, "

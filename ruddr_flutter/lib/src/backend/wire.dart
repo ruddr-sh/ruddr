@@ -3,6 +3,7 @@ import 'dart:ui' show Color;
 
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
+import '../model/agents.dart';
 import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
@@ -32,21 +33,29 @@ import 'backend.dart' show Refused;
 /// [row] as a chat in the rail, with [screen], what its agent's screen showed
 /// when its chat's stream last sent it, in [project], the one its row names
 /// as the server last listed it: its folder's name and teal while that is
-/// unknown.
-Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
+/// unknown. Its agent does what [agents] describes it doing (A147), as an
+/// Allow? hook, and with none described, nothing an agent may lack.
+Chat chatOf(
+  wire.ChatListRow row, {
+  String? screen,
+  Project? project,
+  Agents agents = Agents.none,
+}) {
+  final agent = agents.of(kindOf(row.agentKind));
   final approvals = [
     for (final request in row.pendingApprovals)
       approvalOf(request, screen: screen),
   ];
   final status = row.status;
-  // Claude's own dialog, and a block no Allow? answers, stop the agent until
-  // you answer it on its screen.
+  // Its agent's own dialog, and a block no Allow? answers, as a permission
+  // of an agent with no Allow? hook, stop the agent until you answer it on
+  // its screen.
   final dialog = approvals.any(
     (approval) => approval.kind == ApprovalKind.dialog,
   );
   final blocked = switch (status) {
     wire.AgentStatusView(state: wire.AgentState.blocked, :final blockKind) =>
-      blockKind != 'permission' || row.agentKind != wire.AgentKind.claude,
+      blockKind != 'permission' || !agent.can.contains(AgentCan.allowHook),
     _ => false,
   };
   final interruption = interruptionOf(row.interruption);
@@ -140,8 +149,9 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
     },
     turnEndedAt: row.lastTurnEndedAt,
     cacheWarmUntil: row.cacheWarmUntil,
-    // The server's default: on for Claude, off for Codex (SPEC §22).
-    autoCompact: row.autoCompact ?? row.agentKind == wire.AgentKind.claude,
+    // The server's default, its agent's (SPEC §22; L238): on for Claude,
+    // off for Codex.
+    autoCompact: row.autoCompact ?? agent.compactsWhenIdle,
     // When the idle rule compacts it, as the server times it: the app keeps
     // no copy of the rule.
     compactsAt: row.compactsAt,
@@ -1354,8 +1364,12 @@ DiskReading diskReadingOf(wire.DiskReading disk) => DiskReading(
         checkoutCount: project.checkoutCount,
         scratchpads: project.scratchpads,
         scratchpadFolders: project.scratchpadFolders,
-        claudeSessions: project.claudeSessions,
-        codexSessions: project.codexSessions,
+        // Each agent's, as the server names them for any agent (S180),
+        // else Claude's and Codex's as it named them before.
+        sessions: switch (project.agentSessions) {
+          final each? => sumOf([for (final agent in each) agent.bytes]),
+          null => sumOf([project.claudeSessions, project.codexSessions]),
+        },
       ),
   ]),
   ruddr: disk.ruddr,
@@ -1379,7 +1393,7 @@ ProviderReading? providerReadingOf(wire.ProviderReading reading) =>
         readAt: reading.readAt,
         resetsLeft: reading.resetsLeft,
       ),
-      // Cursor's own look is A147's: until then, read as an unknown one.
+      // Ruddr reads no usage of Cursor's yet: none.
       wire.AgentKind.cursor || wire.AgentKind.unknown || null => null,
     };
 
@@ -1410,7 +1424,7 @@ UsageWindow? usageWindowOf(wire.UsageWindow window) {
   final vendor = switch (window.vendor) {
     wire.AgentKind.claude => AgentKind.claude,
     wire.AgentKind.codex => AgentKind.codex,
-    // Cursor's own look is A147's: until then, read as an unknown one.
+    // Ruddr reads no usage of Cursor's yet: none.
     wire.AgentKind.cursor || wire.AgentKind.unknown || null => null,
   };
   final kind = switch (window.kind) {
@@ -1433,19 +1447,46 @@ UsageWindow? usageWindowOf(wire.UsageWindow window) {
   );
 }
 
-/// The program [kind] names; one the app doesn't know yet runs as Claude.
-AgentKind kindOf(wire.AgentKind kind) => switch (kind) {
-  wire.AgentKind.codex => AgentKind.codex,
-  // Cursor's own look is A147's: until then, it runs as an unknown one.
-  wire.AgentKind.claude ||
-  wire.AgentKind.cursor ||
-  wire.AgentKind.unknown => AgentKind.claude,
-};
+/// The program [kind] names, by the server's name for it (A147): one the
+/// app doesn't know yet keeps its own, which no descriptor describes.
+AgentKind kindOf(wire.AgentKind kind) => AgentKind(kind.name);
 
 /// The server's name for [kind].
-wire.AgentKind wireKindOf(AgentKind kind) => switch (kind) {
-  AgentKind.claude => wire.AgentKind.claude,
-  AgentKind.codex => wire.AgentKind.codex,
+wire.AgentKind wireKindOf(AgentKind kind) => wire.AgentKind.fromJson(kind.name);
+
+/// [descriptors], the server's registry (S180's agents.descriptors, with
+/// L238's program and idle rule), as the app reads each agent (A147): what
+/// it can do that the app doesn't know yet is left out, and so is an agent
+/// whose kind this app can't read, which it can't tell from another such:
+/// a chat of one reads as an agent the registry doesn't describe.
+Agents agentsOf(List<wire.AgentDescriptor> descriptors) => Agents(
+  List.unmodifiable([
+    for (final descriptor in descriptors)
+      if (descriptor.kind != wire.AgentKind.unknown)
+        AgentDescriptor(
+          kind: kindOf(descriptor.kind),
+          name: descriptor.name,
+          program: descriptor.program,
+          mark: descriptor.mark,
+          can: Set.unmodifiable({
+            for (final can in descriptor.can) ?agentCanOf(can),
+          }),
+          compactsWhenIdle: descriptor.compactsWhenIdle,
+        ),
+  ]),
+);
+
+/// What [can] says an agent can do, or null for what the app doesn't know.
+AgentCan? agentCanOf(wire.AgentCan can) => switch (can) {
+  wire.AgentCan.allowHook => AgentCan.allowHook,
+  wire.AgentCan.questions => AgentCan.questions,
+  wire.AgentCan.limitQuestion => AgentCan.limitQuestion,
+  wire.AgentCan.subscriptions => AgentCan.subscriptions,
+  wire.AgentCan.resets => AgentCan.resets,
+  wire.AgentCan.warmCache => AgentCan.warmCache,
+  wire.AgentCan.historyExpiry => AgentCan.historyExpiry,
+  wire.AgentCan.queuePull => AgentCan.queuePull,
+  wire.AgentCan.unknown => null,
 };
 
 /// How a session brought in is coming, as the window tells it: one the
@@ -1492,13 +1533,15 @@ FoundAgent foundAgentOf(wire.FoundAgent agent) => FoundAgent(
     wire.SessionState.notRunning ||
     wire.SessionState.unknown => FoundState.notRunning,
   },
-  place: switch (agent.place) {
+  // Where it runs as the server names it for any agent (S180), else as
+  // `place` named it before: Codex Desktop by its own value there, and
+  // an agent's own app by `where` alone.
+  place: switch (agent.where ?? agent.place) {
     wire.FoundPlace.herdr => FoundPlace.herdr,
     wire.FoundPlace.orca => FoundPlace.orca,
-    wire.FoundPlace.codexDesktop => FoundPlace.codexDesktop,
+    wire.FoundPlace.codexDesktop => FoundPlace.desktop,
+    wire.FoundPlace.desktop when agent.where != null => FoundPlace.desktop,
     wire.FoundPlace.terminal => FoundPlace.terminal,
-    // An agent's own app, as the server names it in `where` alone (S180),
-    // which A147 reads; `place` keeps Codex Desktop's own value.
     wire.FoundPlace.desktop || wire.FoundPlace.unknown || null => null,
   },
   placeName: agent.placeName,

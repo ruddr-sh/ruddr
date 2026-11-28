@@ -242,11 +242,12 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
 String runsOnLabel(RunsOn runsOn) => '${runsOn.label} from here';
 
 /// What a line of the agent's switch at a limit says (S204;
-/// subscriptions.md, *The switch, at the limit*): "Claude's week ran out on
-/// Main", its five hours' or its usage limit's for another; or "Switched
-/// session to Second subscription".
-String subscriptionLabel(SubscriptionChange change) => change.ranOut
-    ? "Claude's ${switch (change.window) {
+/// subscriptions.md, *The switch, at the limit*), its agent by its name,
+/// [agent] (A147): "Claude's week ran out on Main", its five hours' or its
+/// usage limit's for another; or "Switched session to Second subscription".
+String subscriptionLabel(SubscriptionChange change, String agent) =>
+    change.ranOut
+    ? "$agent's ${switch (change.window) {
         UsageWindowKind.week => 'week',
         UsageWindowKind.fiveHours => 'five hours',
         _ => 'usage limit',
@@ -496,7 +497,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
             : widget.live
             ? null
             : _glyphOf(item),
-        what: _whatOf(item),
+        what: _whatOf(item, ref.watch(agentProvider(widget.chat.kind)).name),
         detail: _detailOf(item, widget.chat.folder),
       ),
     };
@@ -692,7 +693,10 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       null => item.toName ?? '',
     };
     final first = item.text.trim().split('\n').first;
-    final label = member?.kind.label;
+    final label = switch (member) {
+      final member? => ref.watch(agentProvider(member.kind)).name,
+      null => null,
+    };
     final reason = item.reason;
     final face = item.kind == TeamCallKind.worktree
         ? null
@@ -745,7 +749,8 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     _ => Glyphs.alert,
   };
 
-  static String _whatOf(ThreadItem item) => switch (item) {
+  /// [item]'s words, its chat's agent named [agent] where they name it.
+  static String _whatOf(ThreadItem item, String agent) => switch (item) {
     ToolCall(:final name) => name,
     Thinking() => 'Thinking',
     Notice(:final text) => text,
@@ -764,7 +769,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     Pause(fresh: true) => 'Started fresh',
     Pause(:final resumed) => resumed ? 'Resumed' : 'Paused',
     RunsOnChange(:final runsOn) => runsOnLabel(runsOn),
-    final SubscriptionChange change => subscriptionLabel(change),
+    final SubscriptionChange change => subscriptionLabel(change, agent),
     NewVersion() => newVersionLabel(item),
     // Each draws its own line.
     DecisionCard() ||

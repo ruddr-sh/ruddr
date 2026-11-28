@@ -1,7 +1,22 @@
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/model/agents.dart';
 
 /// The server's envelopes for the backend's tests, in the shell page's own
 /// words.
+
+/// [agent]'s descriptor as the server's registry sends it (S180, L238).
+wire.AgentDescriptor wireDescriptorOf(AgentDescriptor agent) =>
+    wire.AgentDescriptor(
+      kind: wire.AgentKind.fromJson(agent.kind.name),
+      name: agent.name,
+      mark: agent.mark,
+      can: [
+        for (final can in AgentCan.values)
+          if (agent.can.contains(can)) wire.AgentCan.fromJson(can.name),
+      ],
+      program: agent.program,
+      compactsWhenIdle: agent.compactsWhenIdle,
+    );
 
 /// When Retry fix's chat was made.
 final createdAt = DateTime.utc(2026, 11, 6, 13);

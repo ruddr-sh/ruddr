@@ -1,4 +1,6 @@
+import 'package:ruddr_flutter/src/backend/backend.dart' show agentsProvider;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/agents.dart' show agentOn;
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
@@ -101,7 +103,14 @@ void main() {
     await tester.pump();
     await tester.pump(motionLimit);
 
-    expect(store.read(newChatProvider)!.kind, AgentKind.claude);
+    // The agent it stands on: none picked, the registry's default.
+    expect(
+      agentOn(
+        store.read(newChatProvider)!.kind,
+        store.read(agentsProvider).value,
+      ),
+      AgentKind.claude,
+    );
   });
 
   testWidgets('Given ls typed in a phone screen, its keys taken, '
@@ -168,7 +177,14 @@ void main() {
     await tester.pump();
     await tester.pump(motionLimit);
 
-    expect(store.read(newChatProvider)!.kind, AgentKind.claude);
+    // The agent it stands on: none picked, the registry's default.
+    expect(
+      agentOn(
+        store.read(newChatProvider)!.kind,
+        store.read(agentsProvider).value,
+      ),
+      AgentKind.claude,
+    );
   });
 
   testWidgets('Given Codex held down in a new chat menu, '
@@ -193,6 +209,13 @@ void main() {
     await tester.pump();
     await tester.pump(motionLimit);
 
-    expect(store.read(newChatProvider)!.kind, AgentKind.claude);
+    // The agent it stands on: none picked, the registry's default.
+    expect(
+      agentOn(
+        store.read(newChatProvider)!.kind,
+        store.read(agentsProvider).value,
+      ),
+      AgentKind.claude,
+    );
   });
 }

@@ -231,7 +231,7 @@ class ScreenView extends HookConsumerWidget {
                   ChatAvatar(chat: chat, size: 24, ring: palette.page),
                   const SizedBox(width: 10),
                   Text(
-                    chat.kind.label,
+                    ref.watch(agentProvider(chat.kind)).name,
                     style: const TextStyle(
                       fontSize: FontSizes.l,
                       fontWeight: FontWeight.w600,

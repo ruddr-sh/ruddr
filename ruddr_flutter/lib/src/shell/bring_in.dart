@@ -473,18 +473,17 @@ class BroughtFrom extends Notifier<Map<ChatId, FoundAgent>> {
 }
 
 /// How a session brought in is coming, in its row's words (design page 17,
-/// Bringing in): from [place], when it's known, and as [coordinator]'s
-/// member, when it waits for that one.
+/// Bringing in): from [place], the name of where it runs when it's known,
+/// as [FoundPlace.labelFor] gives it, and as [coordinator]'s member, when
+/// it waits for that one.
 String comingLabel(
   ComingIn coming, {
-  FoundPlace? place,
+  String? place,
   String? coordinator,
 }) => switch (coming) {
   ComingIn.loading => 'Coming in…',
-  ComingIn.stopping => 'Stopping in ${place?.label ?? 'its place'}, then in',
-  ComingIn.afterTurn =>
-    'Busy in ${place?.label ?? 'its place'}: in after its turn',
-  ComingIn.onceClosed =>
-    'Close it in ${place?.label ?? 'its place'} and it comes in',
+  ComingIn.stopping => 'Stopping in ${place ?? 'its place'}, then in',
+  ComingIn.afterTurn => 'Busy in ${place ?? 'its place'}: in after its turn',
+  ComingIn.onceClosed => 'Close it in ${place ?? 'its place'} and it comes in',
   ComingIn.afterCoordinator => 'In with ${coordinator ?? 'its coordinator'}',
 };

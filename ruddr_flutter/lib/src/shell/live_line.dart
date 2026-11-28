@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
@@ -160,7 +161,11 @@ class LiveLine extends HookConsumerWidget {
             child: switch ((underway, thinking, call, command)) {
               _ when switching != null => says(switchingLabel(switching)),
               _ when interruption != null => words(
-                interruptionWords(interruption, chat.kind, now),
+                interruptionWords(
+                  interruption,
+                  ref.watch(agentProvider(chat.kind)),
+                  now,
+                ),
               ),
               (final step?, _, _, _) => words(
                 underwayLabel(step, chat.context),

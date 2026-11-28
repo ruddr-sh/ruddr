@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/machine.dart';
 import 'time.dart';
@@ -429,16 +430,17 @@ String diskTip(Machine machine) =>
       _ => 'Disk: no reading yet',
     };
 
-/// What the status bar's [vendor] says of itself at [now], as its tip: the
-/// subscription it reads [on], once there are two or more, its week left
-/// and when it resets, then each model's own window.
+/// What the status bar's [vendor] says of itself at [now], as its tip, by
+/// its descriptor's name (A147): the subscription it reads [on], once there
+/// are two or more, its week left and when it resets, then each model's
+/// own window.
 String vendorTip(
   Machine machine,
-  AgentKind vendor,
+  AgentDescriptor vendor,
   DateTime now, {
   String? on,
 }) {
-  final week = weekOf(machine, vendor);
+  final week = weekOf(machine, vendor.kind);
   final resets = resetWords(week?.resetsAt, now);
   final head = switch (leftOf(week).shown) {
     final left? when resets != null =>
@@ -447,10 +449,10 @@ String vendorTip(
     null => 'no reading yet',
   };
   final models = [
-    for (final model in modelsOf(machine, vendor))
+    for (final model in modelsOf(machine, vendor.kind))
       "; ${model.name}'s own limit has ${leftOf(model).label} left",
   ];
-  final whose = on == null ? vendor.label : '${vendor.label}, on $on';
+  final whose = on == null ? vendor.name : '${vendor.name}, on $on';
   return '$whose: $head${models.join()}';
 }
 
@@ -522,7 +524,7 @@ class CodexReset extends Notifier<CodexResetting> {
     state = (underWay: true, failure: null, asked: asked);
     Object? failure;
     try {
-      await ref.read(backendProvider).resetCodex();
+      await ref.read(backendProvider).resetUsage(AgentKind.codex);
     } catch (error) {
       failure = error;
     }

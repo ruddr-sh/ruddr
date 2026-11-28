@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/machine.dart';
 import '../theme/palette.dart';
@@ -243,10 +244,13 @@ class StatusBar extends HookConsumerWidget {
   }
 }
 
-/// [vendor]'s mark (the shell page's `#i-claude` and `#i-codex`).
+/// [vendor]'s mark (the shell page's `#i-claude` and `#i-codex`), as the
+/// bar and Providers draw it until they read the registry's descriptors
+/// ("Providers for any agent", after A167); any other a terminal's.
 GlyphData markOf(AgentKind vendor) => switch (vendor) {
   AgentKind.claude => Glyphs.claude,
   AgentKind.codex => Glyphs.codex,
+  _ => Glyphs.terminal,
 };
 
 /// One of the machine's figures in the bar: its icon, how much is in use,
@@ -283,7 +287,7 @@ class _MachineItem extends StatelessWidget {
 /// of its week left, that share and the time to its reset, then each
 /// model's own window after a dot, its share and its name; lit ([on])
 /// while Providers shows from it.
-class _VendorItem extends StatelessWidget {
+class _VendorItem extends ConsumerWidget {
   const _VendorItem({
     required this.vendor,
     required this.machine,
@@ -299,7 +303,7 @@ class _VendorItem extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     // Claude's figure is the subscription new chats start on, named after
     // its reset, once there are two or more (subscriptions.md, *Providers*).
     final startsOn = vendor == AgentKind.claude ? newChatsOn(machine) : null;
@@ -308,7 +312,12 @@ class _VendorItem extends StatelessWidget {
     final left = leftOf(week);
     final palette = Palette.of(context);
     return _Item(
-      tip: vendorTip(read, vendor, now, on: startsOn?.name),
+      tip: vendorTip(
+        read,
+        ref.watch(agentProvider(vendor)),
+        now,
+        on: startsOn?.name,
+      ),
       on: on,
       onTap: onTap,
       children: [

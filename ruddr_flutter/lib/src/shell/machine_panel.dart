@@ -3,6 +3,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/machine.dart';
 import '../model/project.dart';
@@ -420,6 +421,7 @@ class _Detail extends HookConsumerWidget {
       MachineTile.cpu || MachineTile.memory => _holderGroups(
         tile,
         chats,
+        described: ref.watch(agentsProvider).value ?? Agents.none,
         merged: sheet || tile == MachineTile.cpu,
         sheet: sheet,
         shown: sheet ? 2 : 4,
@@ -503,9 +505,11 @@ class _Detail extends HookConsumerWidget {
   /// them and the rest under "N more"; Ruddr's app, its pages and its
   /// server with hc, the app and its pages together where [merged]; the
   /// rest of the machine; and on Memory the VM's cache, held but unused.
+  /// An agent's program is named as [described] name it (A147).
   List<_Group> _holderGroups(
     MachineTile tile,
     List<Chat> chats, {
+    required Agents described,
     required bool merged,
     required bool sheet,
     required int shown,
@@ -556,7 +560,7 @@ class _Detail extends HookConsumerWidget {
           name: _partName(part.kind),
           value: cpu ? part.cpu : part.memory?.toDouble(),
           figure: figureOf(cpu ? part.cpu : part.memory?.toDouble()),
-          fact: _partFact(part, chat: chat),
+          fact: _partFact(part, chat: chat, agents: described),
           group: holder.group,
         ),
     ];
@@ -861,28 +865,33 @@ String _partName(MachinePartKind kind) => switch (kind) {
 
 /// What a holder's [part] says beside its figure (machine.md, *An agent's
 /// parts*, *Server and hc's parts*): an agent's own process, its program
-/// and model, as `Claude, Opus`, from its [chat]; a run's units and
-/// command, as `A131 · flutter test`; language servers' reviews, as
-/// `S147's review`, else their folders; else what it runs.
-String _partFact(MachinePart part, {Chat? chat}) => switch (part.kind) {
-  MachinePartKind.agent => switch (chat) {
-    final chat? => [chat.kind.label, ?chat.runsOn?.model].join(', '),
-    null => '',
-  },
-  MachinePartKind.tests ||
-  MachinePartKind.builds ||
-  MachinePartKind.landChecks => [
-    if (part.units.isNotEmpty) part.units.join(', '),
-    if (part.commands.isNotEmpty) _listed(part.commands),
-  ].join(' · '),
-  MachinePartKind.languageServers when part.reviews.isNotEmpty =>
-    '${_listed([for (final review in part.reviews) "$review's"])} '
-        '${part.reviews.length == 1 ? 'review' : 'reviews'}',
-  MachinePartKind.languageServers when part.folders.isNotEmpty => _listed([
-    for (final folder in part.folders) folder.split('/').last,
-  ]),
-  _ => _listed(part.commands),
-};
+/// by the name [agents] give it and model, as `Claude, Opus`, from its
+/// [chat]; a run's units and command, as `A131 · flutter test`; language
+/// servers' reviews, as `S147's review`, else their folders; else what it
+/// runs.
+String _partFact(MachinePart part, {Chat? chat, Agents agents = Agents.none}) =>
+    switch (part.kind) {
+      MachinePartKind.agent => switch (chat) {
+        final chat? => [
+          agents.of(chat.kind).name,
+          ?chat.runsOn?.model,
+        ].join(', '),
+        null => '',
+      },
+      MachinePartKind.tests ||
+      MachinePartKind.builds ||
+      MachinePartKind.landChecks => [
+        if (part.units.isNotEmpty) part.units.join(', '),
+        if (part.commands.isNotEmpty) _listed(part.commands),
+      ].join(' · '),
+      MachinePartKind.languageServers when part.reviews.isNotEmpty =>
+        '${_listed([for (final review in part.reviews) "$review's"])} '
+            '${part.reviews.length == 1 ? 'review' : 'reviews'}',
+      MachinePartKind.languageServers when part.folders.isNotEmpty => _listed([
+        for (final folder in part.folders) folder.split('/').last,
+      ]),
+      _ => _listed(part.commands),
+    };
 
 /// A worktree's part's name (design page 24's round 2, `#d-wt`).
 String _diskPartName(DiskPartKind kind) => switch (kind) {
@@ -945,8 +954,9 @@ double? _sumOfValues(Iterable<double?> values) {
 /// A project opened in place on Disk (design page 24's `#d-proj`): ‹, its
 /// colour, its name and all it holds, then its folder, its worktrees, which
 /// open by their row to each one with its branch, Ruddr's lands and
-/// reviews, its agents' scratchpads, and their sessions.
-class _ProjectDetail extends StatelessWidget {
+/// reviews, its agents' scratchpads, and their sessions, by their names
+/// in the registry's order (A147).
+class _ProjectDetail extends ConsumerWidget {
   const _ProjectDetail({
     super.key,
     required this.held,
@@ -967,7 +977,8 @@ class _ProjectDetail extends StatelessWidget {
   final VoidCallback onBack;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final agents = ref.watch(agentsProvider).value ?? Agents.none;
     _Line line(
       int? size,
       String name,
@@ -1020,7 +1031,7 @@ class _ProjectDetail extends StatelessWidget {
         'Scratchpads',
         countLabel(held.scratchpadFolders, 'folder'),
       ),
-      line(held.sessions, 'Sessions', 'Claude and Codex'),
+      line(held.sessions, 'Sessions', agents.namesOf(agents.kinds)),
     ];
     final sheet = Popover.inSheet(context);
     return Column(

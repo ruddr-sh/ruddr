@@ -386,8 +386,7 @@ abstract final class MachineDrawn {
         checkoutCount: 7,
         scratchpads: gbOf(7.7),
         scratchpadFolders: 3,
-        claudeSessions: gbOf(6.0),
-        codexSessions: gbOf(1.5),
+        sessions: gbOf(6.0) + gbOf(1.5),
       ),
       ProjectDisk(project: Projects.serverpod.id, folder: gbOf(23.6)),
       ProjectDisk(project: Projects.pebbleSync.id, folder: gbOf(4.1)),
@@ -966,8 +965,7 @@ abstract final class MachineDetail {
             checkoutCount: 7,
             scratchpads: gbOf(7.7),
             scratchpadFolders: 3,
-            claudeSessions: gbOf(6.0),
-            codexSessions: gbOf(1.5),
+            sessions: gbOf(6.0) + gbOf(1.5),
           )
         else
           project,

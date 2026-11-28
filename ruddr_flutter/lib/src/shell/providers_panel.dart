@@ -217,7 +217,7 @@ class _Read {
 /// its name and when it was read, then its windows, and for Codex its
 /// resets once its account was read; past a line under the vendor before
 /// it. Its rows come and go in place (motion.md).
-class _Vendor extends StatelessWidget {
+class _Vendor extends ConsumerWidget {
   const _Vendor({
     required this.vendor,
     required this.machine,
@@ -253,7 +253,7 @@ class _Vendor extends StatelessWidget {
   static const _overHead = 12.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final sheet = Popover.inSheet(context);
     final resets = vendor == AgentKind.codex
@@ -268,7 +268,7 @@ class _Vendor extends StatelessWidget {
       children: [
         Glyph(markOf(vendor), size: 16, color: palette.ink2),
         Text(
-          vendor.label,
+          ref.watch(agentProvider(vendor)).name,
           style: TextStyle(
             fontSize: sheet ? FontSizes.l : FontSizes.m,
             fontWeight: FontWeight.w600,

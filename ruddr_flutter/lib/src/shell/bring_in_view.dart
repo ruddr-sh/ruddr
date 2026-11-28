@@ -3,6 +3,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/found.dart';
 import '../model/project.dart';
@@ -171,12 +172,16 @@ class BringInView extends ConsumerWidget {
 
 /// The aside beside the list (`.yours`): that they stay Claude's and
 /// Codex's, the same sessions, with nothing global changed.
-class _Theirs extends StatelessWidget {
+class _Theirs extends ConsumerWidget {
   const _Theirs();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    // The agents by their descriptors' names, in the registry's order
+    // (A147): "Claude and Codex".
+    final agents = ref.watch(agentsProvider).value ?? Agents.none;
+    final names = agents.namesOf(agents.kinds);
     Widget item(GlyphData glyph, String head, String line) => Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -221,7 +226,7 @@ class _Theirs extends StatelessWidget {
         spacing: 16,
         children: [
           Text(
-            "Still Claude's and Codex's".toUpperCase(),
+            "Still ${agents.namesOf(agents.kinds, suffix: "'s")}".toUpperCase(),
             style: TextStyle(
               fontSize: FontSizes.s,
               fontWeight: FontWeight.w600,
@@ -232,7 +237,7 @@ class _Theirs extends StatelessWidget {
           item(
             Glyphs.session,
             'Plain sessions',
-            'The same sessions, in their folders: Claude and Codex resume '
+            'The same sessions, in their folders: $names resume '
                 'them anywhere, as before. Ruddr adds nothing to them.',
           ),
           item(
@@ -601,6 +606,8 @@ class FoundRow extends HookConsumerWidget {
     final focus = useFocusNode(debugLabel: 'Found name');
     final bringIn = ref.read(bringInProvider.notifier);
     final session = agent.session;
+    // Its agent as its descriptor names it (A147).
+    final described = ref.watch(agentProvider(agent.kind));
     final name = shown?.nameOf(agent) ?? agent.shownName;
     final start = shown?.brought[session];
     final asked = shown?.bringing.contains(session) ?? false;
@@ -689,6 +696,7 @@ class FoundRow extends HookConsumerWidget {
 
     final meta = _metaOf(
       agent,
+      described: described,
       phone: phone,
       member: member,
       isIn: isIn,
@@ -707,7 +715,7 @@ class FoundRow extends HookConsumerWidget {
       _ when ended != null => _Said(
         key: const ValueKey('ended'),
         words: switch (ended.stop) {
-          final stop? => stopReason(stop, ended.kind),
+          final stop? => stopReason(stop, ref.watch(agentProvider(ended.kind))),
           null => 'Stopped',
         },
         look: _SaidLook.waits,
@@ -721,7 +729,7 @@ class FoundRow extends HookConsumerWidget {
         key: ValueKey(coming),
         words: comingLabel(
           coming,
-          place: agent.place,
+          place: agent.place?.labelFor(described.name),
           coordinator: coordinator == null ? null : shown?.nameOf(coordinator!),
         ),
         look: coming == ComingIn.onceClosed ? _SaidLook.yours : _SaidLook.waits,
@@ -845,13 +853,14 @@ class FoundRow extends HookConsumerWidget {
     );
   }
 
-  /// The line under its name (`.fr .mt`): its agent, then where it runs and
-  /// how it stands; a member's, that it is one, then how it stands where;
-  /// once in, where it came from and how; one not running, when it was last
-  /// written. On the phone, its agent and where it runs, and busy when it
-  /// is.
+  /// The line under its name (`.fr .mt`): its agent, [described], by its
+  /// name (A147), then where it runs and how it stands; a member's, that it
+  /// is one, then how it stands where; once in, where it came from and how;
+  /// one not running, when it was last written. On the phone, its agent and
+  /// where it runs, and busy when it is.
   static Widget _metaOf(
     FoundAgent agent, {
+    required AgentDescriptor described,
     required bool phone,
     required bool member,
     required bool isIn,
@@ -863,7 +872,7 @@ class FoundRow extends HookConsumerWidget {
         'herdr, ${agent.placeName}',
       FoundPlace.orca when agent.placeName != null =>
         'Orca, worktree ${agent.placeName}',
-      final place? => place.label,
+      final place? => place.labelFor(described.name),
       null => null,
     };
     final via = switch (agent.via) {
@@ -887,16 +896,14 @@ class FoundRow extends HookConsumerWidget {
     final muted = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     final parts = <InlineSpan>[
       TextSpan(
-        text: agent.kind.label,
+        text: described.name,
         style: TextStyle(fontWeight: FontWeight.w500, color: palette.ink2),
       ),
     ];
     void add(String text) => parts.add(TextSpan(text: ' · $text'));
     if (phone) {
-      if (agent.place case final place?) {
-        add(
-          agent.state == FoundState.busy ? '${place.label}, busy' : place.label,
-        );
+      if (agent.place?.labelFor(described.name) case final place?) {
+        add(agent.state == FoundState.busy ? '$place, busy' : place);
       }
     } else {
       if (member) add('its member');

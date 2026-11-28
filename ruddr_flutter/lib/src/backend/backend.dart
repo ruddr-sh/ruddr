@@ -5,6 +5,7 @@ import 'dart:ui' show Color;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../model/agents.dart';
 import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
@@ -209,6 +210,12 @@ abstract interface class Backend {
   /// with any model a role names (picker.md, *The lists*; S85's
   /// agents.models): none from a server without them.
   Future<List<AgentModels>> agentModels();
+
+  /// Each agent Ruddr runs, as the server's registry describes it, in its
+  /// order (S180's agents.descriptors; A147): its name, its program, its
+  /// mark and what it can do, read once as the app starts. The chat list
+  /// waits for it, as each chat's stop reads what its agent can do.
+  Future<Agents> agents();
 
   /// Has [chat]'s agent run on [runsOn] (S85's agents.pick, your voice
   /// alone): an idle agent at once, a working one at its turn's end, a
@@ -1061,11 +1068,11 @@ abstract interface class Backend {
   /// reads comes on [watchMachine].
   Future<void> readProviders();
 
-  /// Reset now (S145; machine.md, *Providers*): Codex uses one of its
-  /// account's resets and its windows start over, the account then read
-  /// again, as [watchMachine] tells. One the server refuses, as with no
-  /// reset left, is [Refused].
-  Future<void> resetCodex();
+  /// Reset now (S145, S180; machine.md, *Providers*): [agent], one that
+  /// can ([AgentCan.resets]), uses one of its account's resets and its
+  /// windows start over, the account then read again, as [watchMachine]
+  /// tells. One the server refuses, as with no reset left, is [Refused].
+  Future<void> resetUsage(AgentKind agent);
 
   /// Adds a Claude subscription (S203; subscriptions.md, *Providers*), by
   /// its [name] and its [token] from `claude setup-token`: the server checks
@@ -1141,6 +1148,30 @@ bool canPress(String key) {
 /// The backend the app runs on, which `main` sets.
 final backendProvider = Provider<Backend>(
   (ref) => throw UnimplementedError('The app sets its backend at startup.'),
+);
+
+/// Each agent Ruddr runs, as the server's registry describes it
+/// ([Backend.agents]): none described until it is read, and while the
+/// server can't be reached, read again as Riverpod retries it.
+final agentsProvider = FutureProvider<Agents>(
+  (ref) => ref.watch(backendProvider).agents(),
+);
+
+/// The agent to start on for [chosen] (A147's ruling; [agentOn]), once the
+/// registry has come, whatever was chosen, as every start waits for it:
+/// [chosen], else the registry's default. A registry that describes none
+/// is [Refused].
+Future<AgentKind> launchAgentOf(Ref ref, AgentKind? chosen) async {
+  final first = (await ref.read(agentsProvider.future)).first;
+  if (chosen != null) return chosen;
+  if (first == null) throw const Refused('The server describes no agent.');
+  return first;
+}
+
+/// [kind]'s descriptor as the registry describes it ([agentsProvider]), or
+/// what stands for one it doesn't, as before it is read.
+final agentProvider = Provider.family<AgentDescriptor, AgentKind>(
+  (ref, kind) => (ref.watch(agentsProvider).value ?? Agents.none).of(kind),
 );
 
 /// Every chat as [Backend.watchChats] lists them, and whether the server

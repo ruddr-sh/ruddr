@@ -1,0 +1,172 @@
+import 'package:flutter/foundation.dart';
+
+import 'chat.dart';
+
+/// What an agent may lack, as its descriptor says it can do it (S180;
+/// other-agents.md, *The contract*: "What an agent lacks is a capability it
+/// says it lacks, once"), and each piece shows the absence its own way.
+enum AgentCan {
+  /// Allow? from its permission hook; without it, its screen is forwarded.
+  allowHook,
+
+  /// A question it asks as a decision, from its ask tool's hook.
+  questions,
+
+  /// Its usage limit asks a question, which Ruddr answers to wait and go
+  /// on.
+  limitQuestion,
+
+  /// Its subscriptions: a credential per process.
+  subscriptions,
+
+  /// Resets its account holds, which you can spend on a window.
+  resets,
+
+  /// Its cache, warm for a while after its latest request; without it, its
+  /// cache is unknown.
+  warmCache,
+
+  /// It deletes its own transcripts after a while, as its settings say.
+  historyExpiry,
+
+  /// Up takes back what its queue holds, to edit.
+  queuePull,
+}
+
+/// An agent Ruddr runs, as the server's registry describes it (S180, A147;
+/// other-agents.md, *The contract*): the app draws each agent from this,
+/// never from a switch on its kind.
+@immutable
+class AgentDescriptor {
+  const AgentDescriptor({
+    required this.kind,
+    required this.name,
+    required this.program,
+    required this.mark,
+    this.can = const {},
+    this.compactsWhenIdle = false,
+  });
+
+  /// What the app shows for [kind] when no descriptor describes it (A147):
+  /// "Agent", in a mark none can read, which draws as a terminal's, with
+  /// nothing an agent may lack.
+  const AgentDescriptor.unknown(this.kind)
+    : name = 'Agent',
+      program = 'Agent',
+      mark = '',
+      can = const {},
+      compactsWhenIdle = false;
+
+  final AgentKind kind;
+
+  /// Its name, as the window writes it: `Claude`.
+  final String name;
+
+  /// Its program's name, as its version goes with it: `Claude Code
+  /// 2.1.330` (S147; L238).
+  final String program;
+
+  /// Its own mark, an SVG on its grid (p2 n2).
+  final String mark;
+
+  /// What it can do of what an agent may lack ([AgentCan]).
+  final Set<AgentCan> can;
+
+  /// Whether the idle rule compacts it when its chat doesn't say (SPEC §22;
+  /// L238).
+  final bool compactsWhenIdle;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AgentDescriptor &&
+      other.kind == kind &&
+      other.name == name &&
+      other.program == program &&
+      other.mark == mark &&
+      setEquals(other.can, can) &&
+      other.compactsWhenIdle == compactsWhenIdle;
+
+  @override
+  int get hashCode => Object.hash(
+    kind,
+    name,
+    program,
+    mark,
+    Object.hashAllUnordered(can),
+    compactsWhenIdle,
+  );
+
+  @override
+  String toString() => 'AgentDescriptor(${kind.name}, $name)';
+}
+
+/// Every agent the server's registry lists, in its order (A147), as the app
+/// read them once it started.
+@immutable
+class Agents {
+  const Agents(this.all);
+
+  /// None described: before the registry is read, each agent stands as
+  /// [AgentDescriptor.unknown].
+  static const none = Agents([]);
+
+  final List<AgentDescriptor> all;
+
+  /// [kind]'s descriptor, or what stands for one the registry doesn't
+  /// describe.
+  AgentDescriptor of(AgentKind kind) {
+    for (final agent in all) {
+      if (agent.kind == kind) return agent;
+    }
+    return AgentDescriptor.unknown(kind);
+  }
+
+  /// Each agent's kind, in the registry's order.
+  List<AgentKind> get kinds => [for (final agent in all) agent.kind];
+
+  /// The registry's default agent, its first, as the server's own: what a
+  /// new chat, role or team member runs on when you chose none and its
+  /// role's file or its team's template names none ([agentOn]); none while
+  /// none is described, as before the registry is read.
+  AgentKind? get first => all.isEmpty ? null : all.first.kind;
+
+  /// Where [kind] stands in the registry's order; one it doesn't list
+  /// stands after them all.
+  int rankOf(AgentKind kind) {
+    final at = all.indexWhere((agent) => agent.kind == kind);
+    return at < 0 ? all.length : at;
+  }
+
+  /// [kinds]' names, in the registry's order, as a sentence lists them:
+  /// "Claude and Codex", "Claude, Codex and Plover"; each with [suffix],
+  /// as "'s".
+  String namesOf(Iterable<AgentKind> kinds, {String suffix = ''}) {
+    final names = [
+      for (final kind in {
+        ...kinds,
+      }.toList()..sort((a, b) => rankOf(a).compareTo(rankOf(b))))
+        '${of(kind).name}$suffix',
+    ];
+    return switch (names) {
+      [] => '',
+      [final only] => only,
+      [...final rest, final last] => '${rest.join(', ')} and $last',
+    };
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is Agents && listEquals(other.all, all);
+
+  @override
+  int get hashCode => Object.hashAll(all);
+}
+
+/// The agent a picker of an agent stands on (A147's ruling): [chosen],
+/// the one you picked, else the one its role's file or its team's template
+/// names; else the registry's default ([Agents.first]) once [agents] is
+/// read; none while it loads, as nothing is chosen until then. New chat,
+/// New team's rows and Roles and teams read it alike, and a launch waits
+/// for it ([launchAgentOf]).
+AgentKind? agentOn(AgentKind? chosen, Agents? agents) =>
+    chosen ?? agents?.first;

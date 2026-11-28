@@ -7,6 +7,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
 import '../theme/palette.dart';
@@ -478,6 +479,8 @@ class PausingSheet extends HookConsumerWidget {
     final projects = ref.watch(projectsProvider).value ?? const <Project>[];
     final interrupted = ref.watch(interruptedProvider);
     final older = ref.watch(olderVersionProvider);
+    // Each agent as its descriptor names it, in the registry's order (A147).
+    final agents = ref.watch(agentsProvider).value ?? Agents.none;
     // What it pauses: what it holds, or until the rows say so, what it
     // takes, the live agents.
     final rows = all.held.isNotEmpty
@@ -615,6 +618,7 @@ class PausingSheet extends HookConsumerWidget {
         body: [
           for (final (index, (cause, answered, chats)) in _byCause(
             interrupted,
+            agents,
           ).indexed) ...[
             if (index > 0) line(),
             // Its limit's question, answered for you (S182).
@@ -652,9 +656,10 @@ class PausingSheet extends HookConsumerWidget {
         body: [
           for (final (index, (kind, newer, chats)) in _byVersion(
             older,
+            agents,
           ).indexed) ...[
             if (index > 0) line(),
-            head(kind.program, note: '$newer installed'),
+            head(agents.of(kind).program, note: '$newer installed'),
             for (final (at, chat) in chats.indexed)
               Padding(
                 padding: EdgeInsets.only(top: at > 0 ? 6 : 0),
@@ -707,20 +712,21 @@ class PausingSheet extends HookConsumerWidget {
 /// answered its question for its agents (S182; design page 29, pin 3).
 const answeredLimitNote = 'answered: wait, then go on';
 
-/// [chats], the interrupted, by cause, in its words with its agent's name,
-/// as "Claude is at capacity", and whether Ruddr answered their limit's
+/// [chats], the interrupted, by cause, in its words with its agent's name
+/// as [agents] give it, as "Claude is at capacity", and whether Ruddr
+/// answered their limit's
 /// question (S182), those it answered apart from those it didn't: a lost
 /// connection first, then capacity, a usage limit, the login and any
 /// other, the answered after the others of their cause, and in each the
 /// oldest chat first.
-List<(String, bool, List<Chat>)> _byCause(List<Chat> chats) {
+List<(String, bool, List<Chat>)> _byCause(List<Chat> chats, Agents agents) {
   final groups = <(InterruptionCause, String, bool), List<Chat>>{};
   for (final chat in chats) {
     final interruption = chat.interrupted!;
     final cause = interruption.cause;
     final key = (
       cause,
-      interruptionCause(cause, chat.kind),
+      interruptionCause(cause, agents.of(chat.kind)),
       interruption.answered,
     );
     (groups[key] ??= []).add(chat);
@@ -740,16 +746,19 @@ List<(String, bool, List<Chat>)> _byCause(List<Chat> chats) {
 }
 
 /// [chats], those on an older version, by the program their agents run and
-/// the version installed that they move to: Claude Code first, then Codex,
-/// and in each the oldest chat first.
-List<(AgentKind, String, List<Chat>)> _byVersion(List<Chat> chats) {
+/// the version installed that they move to, in the order [agents] list
+/// them: Claude Code first, then Codex, and in each the oldest chat first.
+List<(AgentKind, String, List<Chat>)> _byVersion(
+  List<Chat> chats,
+  Agents agents,
+) {
   final groups = <(AgentKind, String), List<Chat>>{};
   for (final chat in chats) {
     (groups[(chat.kind, chat.agentVersion!.newer!)] ??= []).add(chat);
   }
   final ordered = groups.entries.toList()
     ..sort((a, b) {
-      final ranked = a.key.$1.index.compareTo(b.key.$1.index);
+      final ranked = agents.rankOf(a.key.$1).compareTo(agents.rankOf(b.key.$1));
       return ranked != 0 ? ranked : a.key.$2.compareTo(b.key.$2);
     });
   return [

@@ -5,6 +5,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
+import '../model/agents.dart';
 import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
@@ -118,6 +119,17 @@ final class ServerBackend implements Backend {
   /// rows wait for that, so that no avatar shows in colours it then loses.
   var _projectsRead = false;
 
+  /// Each agent as the server's registry describes it, once read (A147):
+  /// the chat list waits for it too, as a chat's stop reads what its agent
+  /// can do, and no agent shows by a name it then loses. Null until then.
+  Agents? _agents;
+
+  /// The registry's read under way: asked again after one that failed.
+  Future<List<wire.AgentDescriptor>>? _readingAgents;
+
+  /// Tells the chat list that the agents were read.
+  final _agentsRead = StreamController<void>.broadcast(sync: true);
+
   /// The listing of the projects under way, and whether another follows it,
   /// as one asked for while it ran.
   Future<void>? _listing;
@@ -152,14 +164,23 @@ final class ServerBackend implements Backend {
       ) when identical(from, row) && on == screen && identical(into, project)) {
         return chat;
       }
-      final chat = chatOf(row, screen: screen, project: project);
+      final chat = chatOf(
+        row,
+        screen: screen,
+        project: project,
+        agents: _agents ?? Agents.none,
+      );
       made[row.chatId] = (row, screen, project, chat);
       return chat;
     }
 
     void list({bool resync = false}) {
       if (!listed) return;
-      if (!_projectsRead) {
+      if (_agents == null) {
+        // Asked again with each change until it's read.
+        unawaited(agents().then<void>((_) {}, onError: (Object _) {}));
+      }
+      if (!_projectsRead || _agents == null) {
         relisted |= resync;
         return;
       }
@@ -209,6 +230,7 @@ final class ServerBackend implements Backend {
     }, onError: listener.addError);
     final screens = _screensChanged.stream.listen((_) => list());
     final projects = _projectsChanged.stream.listen((_) => list());
+    final described = _agentsRead.stream.listen((_) => list());
     final seens = _seenChanged.stream.listen((chat) {
       final row = rows[chat];
       if (row == null) return;
@@ -220,6 +242,7 @@ final class ServerBackend implements Backend {
     _follow();
     listener.onCancel = () async {
       await seens.cancel();
+      await described.cancel();
       await projects.cancel();
       await screens.cancel();
       await changes.cancel();
@@ -1293,6 +1316,20 @@ final class ServerBackend implements Backend {
         }, onError: listener.addError);
     listener.onCancel = changes.cancel;
   });
+
+  /// Read once: a read that fails is asked again, by the chat list as it
+  /// changes and as Riverpod retries [agentsProvider].
+  @override
+  Future<Agents> agents() async {
+    if (_agents case final agents?) return agents;
+    final read = await (_readingAgents ??= _api.descriptors().whenComplete(
+      () => _readingAgents = null,
+    ));
+    if (_agents case final agents?) return agents;
+    final agents = _agents = agentsOf(read);
+    _agentsRead.add(null);
+    return agents;
+  }
 
   @override
   Future<List<AgentModels>> agentModels() async => [
@@ -2560,7 +2597,8 @@ final class ServerBackend implements Backend {
   Future<void> readProviders() => _refusedIn(_api.readProviders);
 
   @override
-  Future<void> resetCodex() => _refusedIn(_api.resetCodex);
+  Future<void> resetUsage(AgentKind agent) =>
+      _refusedIn(() => _api.resetUsage(wireKindOf(agent)));
 
   @override
   Future<void> addSubscription({required String name, required String token}) =>

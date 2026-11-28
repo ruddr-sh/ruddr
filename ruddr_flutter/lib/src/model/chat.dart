@@ -35,19 +35,34 @@ enum Underway {
   compacting,
 }
 
-/// The program a chat's agent runs (SPEC §8).
-enum AgentKind {
-  claude('Claude', 'Claude Code'),
-  codex('Codex', 'Codex');
+/// The program a chat's agent runs (SPEC §8), by the server's name for it:
+/// what the app shows of it, its name, its mark and what it can do, is its
+/// descriptor's ([AgentDescriptor], agents.dart), never a switch on it
+/// (A147; other-agents.md, *The contract*).
+@immutable
+final class AgentKind {
+  const AgentKind(this.name);
 
-  const AgentKind(this.label, this.program);
+  /// Claude and Codex, as the server's registry names them: the agents the
+  /// fake describes, and the tests'.
+  static const claude = AgentKind('claude');
+  static const codex = AgentKind('codex');
 
-  /// Its name as the window writes it.
-  final String label;
+  /// The name the wire gives a kind it doesn't know, which no descriptor
+  /// describes.
+  static const unknown = AgentKind('unknown');
 
-  /// The program its agent runs, as its version goes with it: `Claude
-  /// Code 2.1.330` (S147; agents.md, *Onto a new Claude Code or Codex*).
-  final String program;
+  /// Its name on the wire: `claude`.
+  final String name;
+
+  @override
+  bool operator ==(Object other) => other is AgentKind && other.name == name;
+
+  @override
+  int get hashCode => name.hashCode;
+
+  @override
+  String toString() => 'AgentKind($name)';
 }
 
 /// How a session brought in is coming (S100; agents.md, *No form*): where it

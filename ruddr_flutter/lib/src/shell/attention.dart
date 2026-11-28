@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/thread.dart';
 import '../theme/palette.dart';
@@ -23,29 +24,30 @@ import 'screen_view.dart';
 import 'thread_state.dart';
 import 'time.dart';
 
-/// Why [kind]'s agent stopped, as its card, its chat's row and Needs you
-/// say it (the shell page, failed); an interruption Ruddr gave up on after
-/// its 6 hours, in its [interruption]'s words (S146; [waitsForYouWords]).
+/// Why [agent] stopped, as its card, its chat's row and Needs you say it
+/// (the shell page, failed), by its descriptor's name (A147); an
+/// interruption Ruddr gave up on after its 6 hours, in its
+/// [interruption]'s words (S146; [waitsForYouWords]).
 String stopReason(
   AgentStop stop,
-  AgentKind kind, {
+  AgentDescriptor agent, {
   Interruption? interruption,
 }) => switch (stop) {
-  AgentStop.ownDialog => "Blocked at ${kind.label}'s own dialog",
+  AgentStop.ownDialog => "Blocked at ${agent.name}'s own dialog",
   AgentStop.error => 'Stopped on an error',
   AgentStop.exited => 'Its program exited',
   AgentStop.noStatus => 'No status 20 s after launch',
   AgentStop.interrupted => switch (interruption) {
-    final interruption? => waitsForYouWords(interruption, kind),
+    final interruption? => waitsForYouWords(interruption, agent),
     null => 'Interrupted for 6 hours',
   },
 };
 
-/// Why [chat]'s agent stopped, as [stopReason] says it, with its
+/// Why [chat]'s agent, [agent], stopped, as [stopReason] says it, with its
 /// interruption.
-String stopReasonOf(Chat chat) => stopReason(
+String stopReasonOf(Chat chat, AgentDescriptor agent) => stopReason(
   chat.stop ?? AgentStop.error,
-  chat.kind,
+  agent,
   interruption: chat.interruption,
 );
 
@@ -97,10 +99,11 @@ String tailOf(String screen, {int count = 12}) {
 
 /// An Allow? or a stop in the thread: its card while it lasts. A stop's
 /// folds into its information line once it went; an Allow?'s folds away as
-/// its [ApprovalLine] opens in its place (motion.md, *Cards*). Claude's own
-/// dialog keeps its line above its card while it waits, as the page's failed
-/// state draws it, and both go as the dialog's own line comes.
-class AttentionPiece extends StatelessWidget {
+/// its [ApprovalLine] opens in its place (motion.md, *Cards*). Its agent's
+/// own dialog keeps its line above its card while it waits, as the page's
+/// failed state draws it, and both go as the dialog's own line comes; each
+/// names its agent as its descriptor does (A147).
+class AttentionPiece extends ConsumerWidget {
   const AttentionPiece({
     super.key,
     required this.item,
@@ -115,7 +118,8 @@ class AttentionPiece extends StatelessWidget {
   final DateTime now;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final agent = ref.watch(agentProvider(chat.kind));
     return switch (item) {
       Asked(:final approval) when approval.kind == ApprovalKind.dialog =>
         Column(
@@ -126,13 +130,13 @@ class AttentionPiece extends StatelessWidget {
             InfoLineRow(
               glyph: Glyphs.alert,
               warn: true,
-              what: 'Claude showed its own dialog',
+              what: '${agent.name} showed its own dialog',
               when: stampLabel(approval.requestedAt, now),
             ),
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: _ScreenCard(
-                title: stopReason(AgentStop.ownDialog, chat.kind),
+                title: stopReason(AgentStop.ownDialog, agent),
                 screen: switch (approval.screen) {
                   final screen? => dialogOf(screen),
                   null => null,
@@ -172,11 +176,7 @@ class AttentionPiece extends StatelessWidget {
           card: went
               ? null
               : _ScreenCard(
-                  title: stopReason(
-                    stop,
-                    chat.kind,
-                    interruption: interruption,
-                  ),
+                  title: stopReason(stop, agent, interruption: interruption),
                   screen: switch (screen) {
                     final screen? => tailOf(screen),
                     null => null,
@@ -191,7 +191,7 @@ class AttentionPiece extends StatelessWidget {
               ? InfoLineRow(
                   glyph: Glyphs.alert,
                   warn: true,
-                  what: stopReason(stop, chat.kind, interruption: interruption),
+                  what: stopReason(stop, agent, interruption: interruption),
                   when: stampLabel(at, now),
                 )
               : null,

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/shell/machine_state.dart';
@@ -284,7 +285,7 @@ void main() {
       "then it reads Claude: 39% of the week left, resets in 2 days 18 hours; Fable's own limit has 71% left.",
       () {
         expect(
-          vendorTip(MachinePage.drawn, AgentKind.claude, now),
+          vendorTip(MachinePage.drawn, FakeAgents.claude, now),
           "Claude: 39% of the week left, resets in 2 days 18 hours; Fable's own limit has 71% left",
         );
       },
@@ -295,7 +296,7 @@ void main() {
       'then it reads Codex: 28% of the week left, resets in 2 days 16 hours.',
       () {
         expect(
-          vendorTip(MachinePage.drawn, AgentKind.codex, now),
+          vendorTip(MachinePage.drawn, FakeAgents.codex, now),
           'Codex: 28% of the week left, resets in 2 days 16 hours',
         );
       },
@@ -323,7 +324,7 @@ void main() {
     test("when Claude's tip is read, "
         'then it reads Claude: no reading yet.', () {
       expect(
-        vendorTip(machine, AgentKind.claude, MachinePage.readAt),
+        vendorTip(machine, FakeAgents.claude, MachinePage.readAt),
         'Claude: no reading yet',
       );
     });

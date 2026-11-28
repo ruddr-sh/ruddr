@@ -247,6 +247,7 @@ void main() {
       'when its thread says so, '
       'then it says from Dec 2, in 12 days.', () {
     final notice = expiryNotice(
+      'Claude',
       DateTime(2026, 12, 2, 9, 40),
       DateTime(2026, 11, 20, 15, 28),
     );
@@ -258,6 +259,7 @@ void main() {
       'when its thread says so, '
       'then it says in 1 day.', () {
     final notice = expiryNotice(
+      'Claude',
       DateTime(2026, 12, 2, 9, 40),
       DateTime(2026, 12, 1, 23, 50),
     );
@@ -269,6 +271,7 @@ void main() {
       'when its thread says so, '
       'then it says today.', () {
     final notice = expiryNotice(
+      'Claude',
       DateTime(2026, 12, 2, 9, 40),
       DateTime(2026, 12, 2, 0, 10),
     );
@@ -280,6 +283,7 @@ void main() {
       'when its thread says so, '
       'then it says from that day, at its next start.', () {
     final notice = expiryNotice(
+      'Claude',
       DateTime(2026, 12, 2, 9, 40),
       DateTime(2026, 12, 5, 15, 28),
     );
@@ -294,6 +298,7 @@ void main() {
       'when its thread asks what to say, '
       'then it says in 15 days.', () {
     final notice = expiryNotice(
+      'Claude',
       DateTime(2026, 12, 5, 9, 40),
       DateTime(2026, 11, 20, 23, 59),
     );
@@ -305,6 +310,7 @@ void main() {
       'when its thread asks what to say, '
       'then it says nothing yet.', () {
     final notice = expiryNotice(
+      'Claude',
       DateTime(2026, 12, 6, 0, 10),
       DateTime(2026, 11, 20, 23, 59),
     );
@@ -346,6 +352,7 @@ void main() {
       'when the thread names tomorrow’s expiry, '
       'then it uses the local date and says in 1 day.', () {
     final notice = expiryNotice(
+      'Claude',
       DateTime(2026, 11, 21, 0, 10).toUtc(),
       DateTime(2026, 11, 20, 23, 50).toUtc(),
     );

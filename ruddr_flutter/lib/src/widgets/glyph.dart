@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path_parsing/path_parsing.dart';
 
+import '../model/agents.dart';
 import '../theme/palette.dart';
 import 'whole_pixels.dart';
 
@@ -26,6 +27,44 @@ class GlyphData {
   /// at least, a line's ends out to the pixels they reach into, and what lies
   /// between moved with them.
   final bool onPixels;
+
+  /// [svg], a mark as an agent's descriptor carries it (A147): a square
+  /// `viewBox` from 0, its grid, and each `<path>`'s `d`, filled. Read once
+  /// for each; null for one it can't read, as with no path, another
+  /// shape, or a path its data doesn't draw.
+  static GlyphData? ofSvg(String svg) =>
+      _ofSvg.containsKey(svg) ? _ofSvg[svg] : _ofSvg[svg] = _readSvg(svg);
+
+  static final _ofSvg = <String, GlyphData?>{};
+
+  static GlyphData? _readSvg(String svg) {
+    final box = RegExp(r'viewBox="([^"]*)"').firstMatch(svg)?[1];
+    final sides = [
+      for (final side in (box ?? '').trim().split(RegExp(r'[\s,]+')))
+        double.tryParse(side),
+    ];
+    if (sides case [
+      0.0,
+      0.0,
+      final across?,
+      final down?,
+    ] when across > 0 && across == down) {
+      final marks = [
+        for (final path in RegExp(
+          r'<path\b[^>]*?\sd="([^"]*)"',
+        ).allMatches(svg))
+          PathMark(path[1]!),
+      ];
+      if (marks.isEmpty) return null;
+      try {
+        if (marks.any((mark) => mark.path.getBounds().isEmpty)) return null;
+      } on Object {
+        return null;
+      }
+      return GlyphData(marks, grid: across);
+    }
+    return null;
+  }
 }
 
 /// One mark of a glyph: a path, a rectangle or a circle, stroked when it has
@@ -1102,6 +1141,11 @@ abstract final class Glyphs {
     ),
   ]);
 }
+
+/// [agent]'s own mark, from its descriptor's SVG (A147): one it can't read
+/// draws as a terminal's, as an agent no descriptor describes does.
+GlyphData agentMarkOf(AgentDescriptor agent) =>
+    GlyphData.ofSvg(agent.mark) ?? Glyphs.terminal;
 
 /// Draws [data] at [size], in [color] or, as CSS's `currentColor`, in the
 /// colour of the text around it.

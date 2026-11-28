@@ -5,6 +5,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/found.dart';
@@ -333,10 +334,11 @@ class ProjectGroupName extends HookConsumerWidget {
   }
 }
 
-/// What a chat's row says under its name, on one line in [style]: how its
-/// session is coming, while it comes in (S100), from [from], where it was
-/// found, and after [coordinator], the chat it waits for, else why its
-/// agent stopped, while it is stopped, else why its turn ended short and
+/// What a chat's row says under its name, on one line in [style], its
+/// agent, [agent], by its descriptor's name (A147): how its session is
+/// coming, while it comes in (S100), from [from], where it was found, and
+/// after [coordinator], the chat it waits for, else why its agent
+/// stopped, while it is stopped, else why its turn ended short and
 /// when Ruddr tries again, while it resumes it (S146), else which thread
 /// has news for you until you read it (threads.md, *The list's dot*; the
 /// coordinator's p5) while that news is newer than its latest message (L187), else
@@ -349,14 +351,20 @@ class ProjectGroupName extends HookConsumerWidget {
 Widget latestOf(
   Chat chat,
   TextStyle style, {
+  required AgentDescriptor agent,
   FoundAgent? from,
   String? coordinator,
   ChatNames chats = ChatNames.none,
   bool dotted = false,
   DateTime? now,
 }) => switch (chat) {
+  // Where it came from, by its agent's name where that names it (A147).
   Chat(:final comingIn?) => Text(
-    comingLabel(comingIn, place: from?.place, coordinator: coordinator),
+    comingLabel(
+      comingIn,
+      place: from?.place?.labelFor(agent.name),
+      coordinator: coordinator,
+    ),
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
     style: style,
@@ -369,8 +377,8 @@ Widget latestOf(
     style: style,
     chats: chats,
   ),
-  Chat(state: AgentState.stopped, :final stop?, :final kind) => Text(
-    '${stopReason(stop, kind, interruption: chat.interruption)}.',
+  Chat(state: AgentState.stopped, :final stop?) => Text(
+    '${stopReason(stop, agent, interruption: chat.interruption)}.',
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
     style: style,
@@ -724,6 +732,7 @@ class ChatRow extends HookConsumerWidget {
                                   child: latestOf(
                                     chat,
                                     muted.copyWith(fontSize: sizes.rowText),
+                                    agent: ref.watch(agentProvider(chat.kind)),
                                     from: from,
                                     coordinator: coordinatorName,
                                     chats: named,
