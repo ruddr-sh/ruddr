@@ -365,6 +365,15 @@ abstract base class AgentProgram {
   /// The variable its process takes a subscription's token from, for an
   /// agent that can take one ([AgentCan.subscriptions]); null otherwise.
   String? get credentialVariable => null;
+
+  /// The plan of its stored login (S222; subscriptions.md, A subscription's
+  /// plan), as its own files under [home], the user's, or where
+  /// [environment] moves them, name it: Claude's Main's; null for an agent
+  /// whose subscriptions have no plan, or a login whose plan can't be read.
+  Future<SubscriptionPlan?> loginPlanIn(
+    Map<String, String> environment,
+    String? home,
+  ) async => null;
 }
 
 /// How an agent deletes its transcripts (SPEC §9.1; AgentProgram.

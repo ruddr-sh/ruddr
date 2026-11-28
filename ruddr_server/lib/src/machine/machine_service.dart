@@ -64,8 +64,10 @@ import 'wsl_distro.dart';
 /// - Claude's subscriptions (S203; subscriptions.md, Providers): Main's
 ///   windows are its account's with its chats' status lines', another's
 ///   its chats' status lines' alone, as its account's read answers none
-///   under a token. Each says how many chats run on it, when its token
-///   ends, and until when it's out. New chats start on Main while it has
+///   under a token, each the newest change of its chats' (S222: a status
+///   line dates its windows when they last changed). Each says how many
+///   chats run on it, when its token ends, until when it's out, and its
+///   plan: Main's as its login names it ([loginPlan]), another's as kept. New chats start on Main while it has
 ///   room, then on the next one with room ([startsOn]), and the status
 ///   bar's Claude windows ([Machine.remaining]) are that one's.
 /// - Room (S204, S219): none of a subscription's week and five hours all
@@ -86,6 +88,7 @@ final class MachineService implements SubscriptionRoom {
     this.accounts,
     this.subscriptions,
     this.limits,
+    this.loginPlan,
     this.missing = const [],
     this.host,
     this.os,
@@ -173,6 +176,11 @@ final class MachineService implements SubscriptionRoom {
   /// Where what ran out of each subscription is kept (S219); null keeps it
   /// in memory alone.
   final SubscriptionLimits? limits;
+
+  /// Reads the plan of the stored login, Main's (S222; AgentProgram.
+  /// loginPlanIn): at the start and as Providers opens. Null reads none,
+  /// and Main's plan is unknown.
+  final Future<SubscriptionPlan?> Function()? loginPlan;
 
   /// How often a vendor's account is read while one of the app's agents of
   /// that vendor runs.
@@ -427,6 +435,15 @@ $out.Flush()
   /// Tells that room may have changed ([changes]).
   final _roomChanges = StreamController<void>.broadcast();
 
+  /// Each status line's reading kept for a subscription other than Main
+  /// ([subscriptionReads]).
+  final _subscriptionReads = StreamController<SubscriptionRead>.broadcast(
+    sync: true,
+  );
+
+  /// Main's plan as its login last named it ([loginPlan]); null for none.
+  SubscriptionPlan? _mainPlan;
+
   /// Each subscription's room as last told, so an unchanged one tells
   /// nothing.
   String? _roomSent;
@@ -450,6 +467,7 @@ $out.Flush()
     } on Object catch (error) {
       _log('could not read back what ran out: $error');
     }
+    await _readLoginPlan();
     for (final terminal in gateway.terminals.values) {
       _takeLimits(terminal);
     }
@@ -498,6 +516,26 @@ $out.Flush()
     await accounts?.close();
     await _changes.close();
     await _roomChanges.close();
+    await _subscriptionReads.close();
+  }
+
+  /// Each reading a chat's status line gave of one of the subscriptions
+  /// other than Main (S222; PlanQuestions), as it's kept, the newest of
+  /// that subscription's: those the start reads first, then each newer
+  /// one, with the one kept before it.
+  Stream<SubscriptionRead> get subscriptionReads => _subscriptionReads.stream;
+
+  /// Reads Main's plan from its login ([loginPlan]), keeping the last one
+  /// read when a read fails.
+  Future<void> _readLoginPlan() async {
+    final read = loginPlan;
+    if (read == null) return;
+    try {
+      _mainPlan = await read() ?? _mainPlan;
+    } on Object catch (error) {
+      // Its type alone: the file holds the owner's own details.
+      _log('could not read the login\'s plan (${error.runtimeType})');
+    }
   }
 
   /// Reads each vendor's account now, as Providers opens, and sends the
@@ -505,6 +543,7 @@ $out.Flush()
   /// waited for rather than run again.
   Future<void> readProviders() => Future.wait([
     for (final AgentProgram(:kind) in agentPrograms) _readAccount(kind),
+    _readLoginPlan().then((_) => _tick()),
   ]);
 
   /// Reset now (machine.md, Providers): has [vendor] use one of its
@@ -1031,7 +1070,12 @@ $out.Flush()
       );
       chats[on] = (chats[on] ?? 0) + 1;
     }
-    ProviderSubscription rowOf(int? id, String name, DateTime? tokenEndsAt) {
+    ProviderSubscription rowOf(
+      int? id,
+      String name,
+      DateTime? tokenEndsAt,
+      SubscriptionPlan? plan,
+    ) {
       final reading = _subscribedOf(id);
       return ProviderSubscription(
         id: id,
@@ -1045,13 +1089,14 @@ $out.Flush()
         tokenEndsAt: tokenEndsAt,
         outUntil: _roomAt(id, now).until,
         startsNew: false,
+        plan: plan,
       );
     }
 
     final made = [
-      rowOf(null, Subscriptions.main, null),
+      rowOf(null, Subscriptions.main, null, _mainPlan),
       for (final row in subscriptions?.all ?? const <ClaudeSubscription>[])
-        rowOf(row.id, row.name, row.tokenEndsAt),
+        rowOf(row.id, row.name, row.tokenEndsAt, row.plan),
     ];
     // Main while it has room, then the next with room; Main when none has.
     final starts = max(0, made.indexWhere((each) => each.outUntil == null));
@@ -1132,7 +1177,9 @@ $out.Flush()
 
   /// Takes [terminal]'s windows, as its agent reads its limits label
   /// (AgentProgram.usageOfLimits), as its subscription's when they are
-  /// newer than the ones kept (S203). Returns whether they were.
+  /// newer than the ones kept (S203), and tells [subscriptionReads] of one
+  /// other than Main's (S222), with the windows it showed before them,
+  /// its check's as it was added among them. Returns whether they were.
   bool _takeLimits(HcTerminal terminal) {
     final program = programLabelled(terminal.labels);
     final reading = program?.usageOfLimits(terminal.labels[limitsLabel]);
@@ -1142,7 +1189,18 @@ $out.Flush()
     );
     final kept = _labelled[program.kind]?[on];
     if (kept != null && !reading.at.isAfter(kept.at)) return false;
+    final before = _windowsOf(program.kind, on);
     (_labelled[program.kind] ??= {})[on] = reading;
+    if (on != null &&
+        program.kind == subscribedAgent &&
+        !_subscriptionReads.isClosed) {
+      _subscriptionReads.add((
+        subscriptionId: on,
+        chatId: int.tryParse(terminal.labels[LaunchRecipe.chatLabel] ?? ''),
+        before: before,
+        reading: reading,
+      ));
+    }
     return true;
   }
 

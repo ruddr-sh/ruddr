@@ -279,8 +279,10 @@ final class AutoResume {
         changes.listen((_) => unawaited(_inTurn(_roomChanged))),
       );
     }
-    if (decisions?.serverChecksAnswered case final answered?) {
-      _subscriptions.add(answered.listen(_checkAnswered));
+    if (decisions?.serverAnswers case final answered?) {
+      _subscriptions.add(
+        answered.listen((answer) => _checkAnswered(answer.id)),
+      );
     }
     await _inTurn(_takeUp);
     _watchLogins();

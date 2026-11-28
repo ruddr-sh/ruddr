@@ -113,7 +113,7 @@ final class LaunchRecipe {
       labels: {
         'app': 'ruddr',
         'ruddr.agent': kind.name,
-        'ruddr.chat': '$chatId',
+        chatLabel: '$chatId',
         versionLabel: '$version',
         if (credential case (:final subscription, file: _))
           subscriptionLabel: '$subscription',
@@ -133,6 +133,9 @@ final class LaunchRecipe {
   /// The label of a terminal launched on a subscription other than Main
   /// (S203): its id. Main's have none.
   static const subscriptionLabel = 'ruddr.subscription';
+
+  /// The label that names the chat a terminal is the agent of.
+  static const chatLabel = 'ruddr.chat';
 
   /// Through a login shell, as [loginShell], for a launch on another
   /// subscription (S203): `$0` names the file that holds its token, read

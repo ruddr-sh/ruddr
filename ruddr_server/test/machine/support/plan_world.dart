@@ -1,0 +1,148 @@
+import 'dart:io';
+
+import 'package:ruddr_server/src/decisions/decision_markdown.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/plan_questions.dart';
+import 'package:ruddr_server/src/machine/provider_accounts.dart'
+    show TokenCheck;
+import 'package:ruddr_server/src/machine/subscriptions.dart';
+import 'package:test/test.dart';
+
+import '../../decisions/support/decision_world.dart';
+import '../../integration/test_tools/serverpod_test_tools.dart';
+import '../../team/support/team_support.dart' show Teammate;
+import 'machine_world.dart';
+import 'subscriptions.dart';
+
+/// The server's questions of Claude's subscriptions' plans as `run` wires
+/// them (S222): the machine, whose chats' status lines read each
+/// subscription, the decisions, where a question opens, and the
+/// subscriptions kept in the database. A coordinator's chat in a project of
+/// its own runs on the subscription the test names. Stopped after the test
+/// or group that started it.
+final class PlanWorld {
+  PlanWorld._(
+    this._builder,
+    this.decisions,
+    this.coordinator,
+    this.subscriptions,
+    this.machine,
+    this.questions,
+  );
+
+  /// Starts it, the server's clock reading [now], none of the
+  /// subscriptions kept before it, each added through [check] when given,
+  /// as Add's token check reads it.
+  static Future<PlanWorld> start(
+    TestSessionBuilder builder, {
+    required DateTime Function() now,
+    Future<TokenCheck> Function(String token)? check,
+  }) async {
+    // Its agents its decisions open in, as `run` wires them.
+    final decisions = await DecisionWorld.start(builder, typesNotes: true);
+    final coordinator = await decisions.coordinatorOf('plans.');
+    final subscriptions = await keptSubscriptions(
+      builder,
+      check: check,
+      now: now,
+    );
+    final (machine, questions) = await _serve(
+      decisions,
+      subscriptions,
+      now: now,
+    );
+    return PlanWorld._(
+      builder,
+      decisions,
+      coordinator,
+      subscriptions,
+      machine,
+      questions,
+    );
+  }
+
+  static Future<(MachineWorld, PlanQuestions)> _serve(
+    DecisionWorld decisions,
+    Subscriptions subscriptions, {
+    required DateTime Function() now,
+  }) async {
+    final machine = await MachineWorld.start(
+      now: now,
+      subscriptions: subscriptions,
+    );
+    final questions = PlanQuestions(
+      subscriptions: subscriptions,
+      decisions: decisions.decisions,
+      reads: machine.machine.subscriptionReads,
+      askIn: (chatId) =>
+          decisions.chats.agents.chat(chatId)?.coordinatorChatId ?? chatId,
+    );
+    questions.start();
+    addTearDown(questions.close);
+    return (machine, questions);
+  }
+
+  final TestSessionBuilder _builder;
+  final DecisionWorld decisions;
+
+  /// The chat whose terminal runs on the subscription, a coordinator's in
+  /// a project of its own, where its questions open.
+  final Teammate coordinator;
+  Subscriptions subscriptions;
+  MachineWorld machine;
+  PlanQuestions questions;
+
+  /// Starts the machine, the subscriptions, the decisions and the
+  /// questions again on the same rows and data, as a server that starts
+  /// again, its clock reading [now].
+  Future<void> startAgain({required DateTime Function() now}) async {
+    await questions.close();
+    await machine.machine.close();
+    await decisions.restart();
+    subscriptions = await keptAgain(_builder, now: now);
+    final (startedMachine, startedQuestions) = await _serve(
+      decisions,
+      subscriptions,
+      now: now,
+    );
+    machine = startedMachine;
+    questions = startedQuestions;
+  }
+
+  /// The coordinator's agent's terminal on subscription [id], as the server
+  /// launches it.
+  Future<String> chatOn(int id) => machine.agent(
+    AgentKind.claude,
+    chatId: coordinator.chatId,
+    subscription: id,
+  );
+
+  /// When the machine last read subscription [id]'s windows, as Providers
+  /// shows it; null for none yet.
+  DateTime? readAtOf(int id) => machine.machine.machine.providers
+      ?.where((provider) => provider.vendor == AgentKind.claude)
+      .firstOrNull
+      ?.subscriptions
+      ?.where((each) => each.id == id)
+      .firstOrNull
+      ?.readAt;
+
+  /// The question [code], as `p1`, of the plan topic in the coordinator's
+  /// project; null for none.
+  Decision? question(String code) => decisions.decisions.decisionIn(
+    decisions.projectOf(coordinator),
+    '${PlanQuestions.topic}/$code',
+  );
+
+  /// Question [code]'s options as its v1 holds them, each its title and
+  /// whether it's recommended.
+  List<(String?, bool)> optionsOf(String code) => [
+    for (final block in decisionBlocks(
+      File(
+        '${decisions.folderOf(coordinator, PlanQuestions.topic, code)}/v1.md',
+      ).readAsStringSync(),
+      DecisionKind.one,
+    ).skip(2))
+      (block.title, block.recommended),
+  ];
+}

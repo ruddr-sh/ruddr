@@ -512,5 +512,113 @@ void main() {
         });
       },
     );
+
+    group(
+      'Given none kept besides Main, and a check that takes every token, as plans are kept (S222),',
+      () {
+        late Subscriptions subscriptions;
+
+        setUp(() async {
+          subscriptions = await keptSubscriptions(
+            builder,
+            check: (_) async => const TokenCheck(),
+            now: () => added,
+          );
+        });
+
+        test(
+          'when Second is added on Max, '
+          'then the store read again holds it on Max.',
+          () async {
+            await subscriptions.add(
+              'Second',
+              token,
+              plan: SubscriptionPlan.max,
+            );
+            final again = await keptAgain(builder);
+
+            expect(
+              [for (final row in again.all) (row.name, row.plan)],
+              [('Second', SubscriptionPlan.max)],
+            );
+          },
+        );
+
+        test(
+          'when Second is added with no plan, as an app from before S222 adds one, '
+          'then it\'s kept with its plan unset, never guessed.',
+          () async {
+            await subscriptions.add('Second', token);
+            final again = await keptAgain(builder);
+
+            expect(
+              [for (final row in again.all) (row.name, row.plan)],
+              [('Second', null)],
+            );
+          },
+        );
+
+        test(
+          'when Second is added on Pro and its row then sets Max, '
+          'then the store read again holds it on Max.',
+          () async {
+            final second = await subscriptions.add(
+              'Second',
+              token,
+              plan: SubscriptionPlan.pro,
+            );
+            await subscriptions.setPlan(second.id!, SubscriptionPlan.max);
+            final again = await keptAgain(builder);
+
+            expect(
+              [for (final row in again.all) (row.name, row.plan)],
+              [('Second', SubscriptionPlan.max)],
+            );
+          },
+        );
+
+        test(
+          'when Second is added on a plan the server doesn\'t know, as a newer app may name one, '
+          'then it\'s kept with its plan unset.',
+          () async {
+            await subscriptions.add(
+              'Second',
+              token,
+              plan: SubscriptionPlan.unknown,
+            );
+            final again = await keptAgain(builder);
+
+            expect(
+              [for (final row in again.all) (row.name, row.plan)],
+              [('Second', null)],
+            );
+          },
+        );
+
+        test(
+          'when Second is added on Pro and its row then sets a plan the server doesn\'t know, '
+          'then that is refused as invalid, and the store read again holds it on Pro.',
+          () async {
+            final second = await subscriptions.add(
+              'Second',
+              token,
+              plan: SubscriptionPlan.pro,
+            );
+            final refused = await subscriptions
+                .setPlan(second.id!, SubscriptionPlan.unknown)
+                .then<AgentErrorKind?>(
+                  (_) => null,
+                  onError: (Object error) => (error as AgentException).kind,
+                );
+            final again = await keptAgain(builder);
+
+            expect(
+              [refused, for (final row in again.all) (row.name, row.plan)],
+              [AgentErrorKind.invalid, ('Second', SubscriptionPlan.pro)],
+            );
+          },
+        );
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }

@@ -40,7 +40,8 @@ final class MachineWorld {
   /// vendor's account is read through [accounts], each [accountsEvery]
   /// while an agent of its vendor runs; with none, no account is read.
   /// Claude's subscriptions besides Main are [subscriptions] (S203), none
-  /// kept unless given.
+  /// kept unless given, and Main's plan is read by [loginPlan] (S222), none
+  /// unless given.
   ///
   /// The system is read by [system], else by Linux's reader of [proc], an
   /// empty /proc folder when not given, with [meminfo]; it's WSL's inside
@@ -75,6 +76,7 @@ final class MachineWorld {
     MachineKnown Function()? known,
     Subscriptions? subscriptions,
     SubscriptionLimits? limits,
+    Future<SubscriptionPlan?> Function()? loginPlan,
   }) async {
     final folder = await Directory.systemTemp.createTemp('machine.');
     addTearDown(() => folder.delete(recursive: true));
@@ -141,6 +143,7 @@ final class MachineWorld {
       accountsEvery: accountsEvery,
       subscriptions: subscriptions,
       limits: limits,
+      loginPlan: loginPlan,
       missing: missing,
       system:
           system ??

@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../machine/subscription_plan.dart' as _idjx4ap3;
 import '../machine/usage_window.dart' as _iig8yivk;
 
 /// One of an agent's subscriptions, as Providers shows it (S203;
@@ -28,6 +29,7 @@ abstract class ProviderSubscription
     this.tokenEndsAt,
     this.outUntil,
     this.startsNew,
+    this.plan,
   });
 
   factory ProviderSubscription({
@@ -39,6 +41,7 @@ abstract class ProviderSubscription
     DateTime? tokenEndsAt,
     DateTime? outUntil,
     bool? startsNew,
+    _idjx4ap3.SubscriptionPlan? plan,
   }) = _ProviderSubscriptionImpl;
 
   factory ProviderSubscription.fromJson(
@@ -67,6 +70,11 @@ abstract class ProviderSubscription
       startsNew: jsonSerialization['startsNew'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['startsNew']),
+      plan: jsonSerialization['plan'] == null
+          ? null
+          : _idjx4ap3.SubscriptionPlan.fromJson(
+              (jsonSerialization['plan'] as String),
+            ),
     );
   }
 
@@ -100,6 +108,10 @@ abstract class ProviderSubscription
   /// then the next with room, Main when none has.
   bool? startsNew;
 
+  /// Its plan (S222): Main's as its login names it, another's as you gave
+  /// it; null while unset or unknown. The app weighs its week by it.
+  _idjx4ap3.SubscriptionPlan? plan;
+
   /// Returns a shallow copy of this [ProviderSubscription]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -113,6 +125,7 @@ abstract class ProviderSubscription
     DateTime? tokenEndsAt = const _isc.$UndefinedDateTime(),
     DateTime? outUntil = const _isc.$UndefinedDateTime(),
     bool? startsNew,
+    _idjx4ap3.SubscriptionPlan? plan,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -127,6 +140,7 @@ abstract class ProviderSubscription
       if (tokenEndsAt != null) 'tokenEndsAt': tokenEndsAt?.toJson(),
       if (outUntil != null) 'outUntil': outUntil?.toJson(),
       if (startsNew != null) 'startsNew': startsNew,
+      if (plan != null) 'plan': plan?.toJson(),
     };
   }
 
@@ -143,6 +157,7 @@ abstract class ProviderSubscription
       if (tokenEndsAt != null) 'tokenEndsAt': tokenEndsAt?.toJson(),
       if (outUntil != null) 'outUntil': outUntil?.toJson(),
       if (startsNew != null) 'startsNew': startsNew,
+      if (plan != null) 'plan': plan?.toJson(),
     };
   }
 
@@ -164,6 +179,7 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
     DateTime? tokenEndsAt,
     DateTime? outUntil,
     bool? startsNew,
+    _idjx4ap3.SubscriptionPlan? plan,
   }) : super._(
          id: id,
          name: name,
@@ -173,6 +189,7 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
          tokenEndsAt: tokenEndsAt,
          outUntil: outUntil,
          startsNew: startsNew,
+         plan: plan,
        );
 
   /// Returns a shallow copy of this [ProviderSubscription]
@@ -189,6 +206,7 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
     DateTime? tokenEndsAt = const _isc.$UndefinedDateTime(),
     DateTime? outUntil = const _isc.$UndefinedDateTime(),
     Object? startsNew = _Undefined,
+    Object? plan = _Undefined,
   }) {
     return ProviderSubscription(
       id: id is int? ? id : this.id,
@@ -203,6 +221,7 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
           : tokenEndsAt,
       outUntil: outUntil is _isc.UndefinedSentinel ? this.outUntil : outUntil,
       startsNew: startsNew is bool? ? startsNew : this.startsNew,
+      plan: plan is _idjx4ap3.SubscriptionPlan? ? plan : this.plan,
     );
   }
 }

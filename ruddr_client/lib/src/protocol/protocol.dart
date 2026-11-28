@@ -172,6 +172,7 @@ import 'machine/machine_part_kind.dart' as _izts1xe1;
 import 'machine/project_disk.dart' as _i6czu3bj;
 import 'machine/provider_reading.dart' as _inj1xnrb;
 import 'machine/provider_subscription.dart' as _i1vr4tis;
+import 'machine/subscription_plan.dart' as _im21a5qh;
 import 'machine/usage_window.dart' as _i8oxjd3o;
 import 'machine/usage_window_kind.dart' as _ipmz32v8;
 import 'machine/worktree_disk.dart' as _izod2o0p;
@@ -410,6 +411,7 @@ export 'machine/machine_part_kind.dart';
 export 'machine/project_disk.dart';
 export 'machine/provider_reading.dart';
 export 'machine/provider_subscription.dart';
+export 'machine/subscription_plan.dart';
 export 'machine/usage_window.dart';
 export 'machine/usage_window_kind.dart';
 export 'machine/worktree_disk.dart';
@@ -663,6 +665,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i6czu3bj.ProjectDisk>,
           _isc.getType<_inj1xnrb.ProviderReading>,
           _isc.getType<_i1vr4tis.ProviderSubscription>,
+          _isc.getType<_im21a5qh.SubscriptionPlan>,
           _isc.getType<_i8oxjd3o.UsageWindow>,
           _isc.getType<_ipmz32v8.UsageWindowKind>,
           _isc.getType<_izod2o0p.WorktreeDisk>,
@@ -901,6 +904,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i6czu3bj.ProjectDisk?>,
           _isc.getType<_inj1xnrb.ProviderReading?>,
           _isc.getType<_i1vr4tis.ProviderSubscription?>,
+          _isc.getType<_im21a5qh.SubscriptionPlan?>,
           _isc.getType<_i8oxjd3o.UsageWindow?>,
           _isc.getType<_ipmz32v8.UsageWindowKind?>,
           _isc.getType<_izod2o0p.WorktreeDisk?>,
@@ -1272,6 +1276,7 @@ class Protocol extends _isc.SerializationManager
           'ProjectDisk',
           'ProviderReading',
           'ProviderSubscription',
+          'SubscriptionPlan',
           'UsageWindow',
           'UsageWindowKind',
           'WorktreeDisk',
@@ -1784,6 +1789,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i1vr4tis.ProviderSubscription) {
       return _i1vr4tis.ProviderSubscription.fromJson(data) as T;
+    }
+    if (t == _im21a5qh.SubscriptionPlan) {
+      return _im21a5qh.SubscriptionPlan.fromJson(data) as T;
     }
     if (t == _i8oxjd3o.UsageWindow) {
       return _i8oxjd3o.UsageWindow.fromJson(data) as T;
@@ -2552,6 +2560,10 @@ class Protocol extends _isc.SerializationManager
       return (data != null
               ? _i1vr4tis.ProviderSubscription.fromJson(data)
               : null)
+          as T;
+    }
+    if (t == _isc.getType<_im21a5qh.SubscriptionPlan?>()) {
+      return (data != null ? _im21a5qh.SubscriptionPlan.fromJson(data) : null)
           as T;
     }
     if (t == _isc.getType<_i8oxjd3o.UsageWindow?>()) {
@@ -3909,6 +3921,7 @@ class Protocol extends _isc.SerializationManager
       _i6czu3bj.ProjectDisk => 'ProjectDisk',
       _inj1xnrb.ProviderReading => 'ProviderReading',
       _i1vr4tis.ProviderSubscription => 'ProviderSubscription',
+      _im21a5qh.SubscriptionPlan => 'SubscriptionPlan',
       _i8oxjd3o.UsageWindow => 'UsageWindow',
       _ipmz32v8.UsageWindowKind => 'UsageWindowKind',
       _izod2o0p.WorktreeDisk => 'WorktreeDisk',
@@ -4285,6 +4298,8 @@ class Protocol extends _isc.SerializationManager
         return 'ProviderReading';
       case _i1vr4tis.ProviderSubscription():
         return 'ProviderSubscription';
+      case _im21a5qh.SubscriptionPlan():
+        return 'SubscriptionPlan';
       case _i8oxjd3o.UsageWindow():
         return 'UsageWindow';
       case _ipmz32v8.UsageWindowKind():
@@ -4894,6 +4909,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ProviderSubscription') {
       return deserialize<_i1vr4tis.ProviderSubscription>(data['data']);
+    }
+    if (dataClassName == 'SubscriptionPlan') {
+      return deserialize<_im21a5qh.SubscriptionPlan>(data['data']);
     }
     if (dataClassName == 'UsageWindow') {
       return deserialize<_i8oxjd3o.UsageWindow>(data['data']);

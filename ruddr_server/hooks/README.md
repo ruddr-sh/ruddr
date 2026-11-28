@@ -63,8 +63,14 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
 - `statusline.sh`, Claude's status line, which the settings set (SPEC §23):
   in an agent the server launched, it labels its terminal `ruddr.limits`
   with the input's usage windows, `{at, five_hour, seven_day,
-  model_scoped}`, at most once a minute (a stamp per terminal in
-  `XDG_RUNTIME_DIR`); `ruddr.model` and `ruddr.effort` with the input's
+  model_scoped}`, at most once a minute, and only as they change, `at`
+  the time it first drew them (S222: a stamp per terminal in
+  `XDG_RUNTIME_DIR` keeps what hc last took and when, and what it drew
+  last and when it first did; one from before S222, the time alone, takes
+  the rest from its terminal's own label, through `hc get`), so an idle
+  chat's line drawn again labels nothing, a line with none changes
+  nothing, and one hc refused goes again at the next line;
+  `ruddr.model` and `ruddr.effort` with the input's
   `model.id` and `effort.level` at once when either changed (S48: Claude
   runs it at once on `/model` and `/effort`), an empty effort removing its
   label; and runs your own status line with the same input,

@@ -14,6 +14,7 @@ import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
 import 'claude_adapter.dart';
 import 'claude_limit_question.dart';
+import 'claude_login_plan.dart';
 import 'claude_box.dart';
 import 'claude_history.dart';
 import 'claude_keeps.dart';
@@ -287,6 +288,16 @@ final class ClaudeProgram extends AgentProgram {
 
   @override
   String get credentialVariable => tokenVariable;
+
+  /// Its config's login's ([ClaudeLoginPlan]).
+  @override
+  Future<SubscriptionPlan?> loginPlanIn(
+    Map<String, String> environment,
+    String? home,
+  ) async => switch (claudeConfigIn(environment, home)) {
+    final config? => ClaudeLoginPlan.read(config),
+    null => null,
+  };
 }
 
 const _mark =

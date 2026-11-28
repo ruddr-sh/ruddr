@@ -20,6 +20,15 @@ String? claudeConfigDirIn(Map<String, String> environment) =>
 String? claudeHomeIn(Map<String, String> environment, String? home) =>
     claudeConfigDirIn(environment) ?? (home == null ? null : '$home/.claude');
 
+/// Claude's config, `.claude.json`, as Claude finds it in [environment]
+/// and [home], the user's: in `CLAUDE_CONFIG_DIR` ([claudeConfigDirIn]),
+/// else in the home; null with neither.
+String? claudeConfigIn(Map<String, String> environment, String? home) =>
+    switch (claudeConfigDirIn(environment)) {
+      final folder? => '$folder/.claude.json',
+      null => home == null ? null : '$home/.claude.json',
+    };
+
 /// What Claude keeps by a folder's path (S129, S144; agents.md, Rename),
 /// as Claude 2.1.328 keeps it: a folder of its own for each folder it
 /// runs in, named after it (ClaudeSessions.projectOf), under `projects/`
@@ -42,17 +51,12 @@ final class ClaudeKeeps extends FolderKeeps {
     String? home, {
     void Function(String message)? log,
   }) {
-    final configDir = claudeConfigDirIn(environment);
     final uid = _uid();
     final temp =
         environment['CLAUDE_CODE_TMPDIR'] ?? environment['TMPDIR'] ?? '/tmp';
     return ClaudeKeeps(
       home: claudeHomeIn(environment, home),
-      config: configDir != null
-          ? '$configDir/.claude.json'
-          : home == null
-          ? null
-          : '$home/.claude.json',
+      config: claudeConfigIn(environment, home),
       temp: uid == null ? null : '$temp/claude-$uid',
       log: log,
     );

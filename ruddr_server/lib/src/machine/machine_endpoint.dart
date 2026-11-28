@@ -32,16 +32,37 @@ class MachineEndpoint extends Endpoint {
   /// subscription), of [token], what `claude setup-token` printed as you
   /// signed in as its account, for the owner alone: checked by one turn
   /// of Haiku's under it, kept by the server alone, never sent back, and
-  /// given to the chats that run on it as their processes start. Providers
-  /// tells it through [watch].
+  /// given to the chats that run on it as their processes start, on
+  /// [plan] (S222). None leaves its plan unset, as an app from before
+  /// S222 adds one, and the server asks it once a chat on it reads its
+  /// windows. Providers tells it through [watch].
   ///
   /// Throws [AgentException] `unauthorized` for an agent's process, and
   /// `invalid` for no name, Main's or one taken, no token, or a token
   /// Claude refused, with its words.
-  Future<void> addSubscription(Session session, String name, String token) =>
-      RuddrServices.ownerVoice.speak(session, () async {
-        await RuddrServices.subscriptions.add(name, token);
-      });
+  Future<void> addSubscription(
+    Session session,
+    String name,
+    String token, {
+    SubscriptionPlan? plan,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    await RuddrServices.subscriptions.add(name, token, plan: plan);
+  });
+
+  /// Sets Claude's subscription [id]'s plan to [plan] (S222), as its row
+  /// changes it, for the owner alone: the server's question of its plan,
+  /// if one is open, is withdrawn. Main's plan is its login's, and no row
+  /// sets it. Providers tells it through [watch].
+  ///
+  /// Throws [AgentException] `unauthorized` for an agent's process, and
+  /// `notFound` for no such subscription.
+  Future<void> setSubscriptionPlan(
+    Session session,
+    int id,
+    SubscriptionPlan plan,
+  ) => RuddrServices.ownerVoice.speak(session, () async {
+    await RuddrServices.planQuestions.setPlan(id, plan);
+  });
 
   /// Removes Claude's subscription [id] (S203), for the owner alone: its
   /// chats launch on Main from their next launch, and those running keep

@@ -5,9 +5,11 @@ import 'package:test/test.dart';
 
 /// The real `hooks/statusline.sh`, run as `hooks/claude-settings.json`'s
 /// `statusLine` command runs it, from a hooks folder with spaces and quotes,
-/// with a fake `hc` that records its calls and a fake `date` that reads
-/// the run's second. Its home, project and runtime folders are scratch
-/// ones of its own, removed after the test or group that made it.
+/// with a fake `hc` that records its calls, keeps each terminal's labels
+/// for `hc get` to show, refusing them while [hcRefuses] says so, and a
+/// fake `date` that reads the run's second. Its
+/// home, project and runtime folders are scratch ones of its own, removed
+/// after the test or group that made it.
 final class StatusLine {
   StatusLine._(this.root, this.hooks, this.command);
 
@@ -53,8 +55,24 @@ import json
 import os
 import sys
 
-with open(os.path.join(os.environ['PROBE_ROOT'], 'calls'), 'a') as log:
+root = os.environ['PROBE_ROOT']
+with open(os.path.join(root, 'calls'), 'a') as log:
     log.write(json.dumps(sys.argv[1:]) + '\n')
+if os.path.exists(os.path.join(root, 'refuses')):
+    sys.exit(1)
+command, terminal = sys.argv[1], sys.argv[2]
+kept = os.path.join(root, 'labels.' + terminal + '.json')
+labels = json.load(open(kept)) if os.path.exists(kept) else {}
+if command == 'label':
+    for pair in sys.argv[3:]:
+        key, _, value = pair.partition('=')
+        if value:
+            labels[key] = value
+        else:
+            labels.pop(key, None)
+    json.dump(labels, open(kept, 'w'))
+elif command == 'get':
+    print(json.dumps({'id': terminal, 'labels': labels}))
 ''');
     final date = File('${root.path}/bin/date');
     await date.writeAsString('#!/bin/sh\necho "\$PROBE_NOW"\n');
@@ -76,8 +94,25 @@ with open(os.path.join(os.environ['PROBE_ROOT'], 'calls'), 'a') as log:
   /// The project folder Claude's input names.
   String get project => '$root/project';
 
+  /// Has the fake `hc` refuse each label from now on, as one unavailable
+  /// does, with [refuses]; else take them.
+  Future<void> hcRefuses(bool refuses) async {
+    final refusing = File('$root/refuses');
+    if (refuses) {
+      await refusing.writeAsString('');
+    } else if (await refusing.exists()) {
+      await refusing.delete();
+    }
+  }
+
+  /// Leaves [terminal]'s stamp as the status line from before S222 left it
+  /// once it labelled its windows at second [at]: that time alone. Its
+  /// terminal keeps the labels it has.
+  Future<void> stampedBeforeS222(String terminal, {required int at}) =>
+      File('$root/run/ruddr-limits.s.$terminal').writeAsString('$at\n');
+
   /// Runs the status line on [input], as JSON followed by [ending], at
-  /// second [now], in terminal `t7` of
+  /// second [now], in [terminal], `t7` unless given, of
   /// an agent the server launched, as `RUDDR_AGENT` and `RUDDR_HOOKS` mark
   /// it; with [launchedBefore] the rename, as `COMMAND_AGENT` and
   /// `COMMAND_HOOKS` do; with [launched] false, without `RUDDR_AGENT`, as
@@ -85,6 +120,7 @@ with open(os.path.join(os.environ['PROBE_ROOT'], 'calls'), 'a') as log:
   Future<StatusLineRun> run(
     Map<String, Object?> input, {
     required int now,
+    String terminal = 't7',
     String ending = '',
     bool launched = true,
     bool launchedBefore = false,
@@ -102,7 +138,7 @@ with open(os.path.join(os.environ['PROBE_ROOT'], 'calls'), 'a') as log:
         'HOME': '$root/home',
         'PROBE_ROOT': root,
         'PROBE_NOW': '$now',
-        'HC_TERMINAL_ID': 't7',
+        'HC_TERMINAL_ID': terminal,
         'HC_SESSION': 's',
         'XDG_RUNTIME_DIR': '$root/run',
         if (!launchedBefore) ...{

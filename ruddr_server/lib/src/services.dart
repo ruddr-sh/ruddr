@@ -19,6 +19,7 @@ import 'chats/picks.dart';
 import 'decisions/decision_service.dart';
 import 'machine/disk_service.dart';
 import 'machine/machine_service.dart';
+import 'machine/plan_questions.dart';
 import 'machine/subscriptions.dart';
 import 'projects/project_renames.dart';
 import 'projects/project_service.dart';
@@ -295,6 +296,16 @@ abstract final class RuddrServices {
 
   static set subscriptions(Subscriptions? subscriptions) =>
       _subscriptions = subscriptions;
+
+  static PlanQuestions? _planQuestions;
+
+  /// The server's own question of each subscription's plan, and the plan
+  /// its row sets (S222). Throws [StateError] before `run` set it up.
+  static PlanQuestions get planQuestions =>
+      _planQuestions ?? (throw StateError('the plan questions are not set up'));
+
+  static set planQuestions(PlanQuestions? questions) =>
+      _planQuestions = questions;
 
   static MachineService? _machine;
 

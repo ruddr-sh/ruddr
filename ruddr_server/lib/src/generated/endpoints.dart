@@ -20,6 +20,8 @@ import 'package:ruddr_server/src/generated/calls/device_platform.dart'
 import 'package:ruddr_server/src/generated/chats/chat_image.dart' as _iq5rt0mt;
 import 'package:ruddr_server/src/generated/decisions/decision_kind.dart'
     as _ig9qb99z;
+import 'package:ruddr_server/src/generated/machine/subscription_plan.dart'
+    as _ifbwupbm;
 import 'package:ruddr_server/src/generated/pages/page_notes.dart' as _if0v2oxw;
 import 'package:ruddr_server/src/generated/pages/pages_style.dart' as _izv4c110;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
@@ -2904,6 +2906,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'plan': _is.ParameterDescription(
+              name: 'plan',
+              type: _is.getType<_ifbwupbm.SubscriptionPlan?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -2914,6 +2921,32 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['name'],
                     params['token'],
+                    plan: params['plan'],
+                  ),
+        ),
+        'setSubscriptionPlan': _is.MethodConnector(
+          name: 'setSubscriptionPlan',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'plan': _is.ParameterDescription(
+              name: 'plan',
+              type: _is.getType<_ifbwupbm.SubscriptionPlan>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
+                  .setSubscriptionPlan(
+                    session,
+                    params['id'],
+                    params['plan'],
                   ),
         ),
         'removeSubscription': _is.MethodConnector(

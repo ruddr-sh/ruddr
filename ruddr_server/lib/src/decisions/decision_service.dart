@@ -251,14 +251,16 @@ final class DecisionService {
   /// Each chat as its notes' typing ends, hc's answer kept.
   final _typingEnded = StreamController<int>.broadcast(sync: true);
 
-  /// The checks the server opened itself (S146; AutoResume), by their
-  /// rows' ids, as their rows say ([Decision.byServer]), across restarts
-  /// too: your answer settles each, and none of their notes or answers is
-  /// typed into their chat's agent, which never asked.
+  /// The checks and decisions the server opened itself (S146, AutoResume;
+  /// S222, PlanQuestions), by their rows' ids, as their rows say
+  /// ([Decision.byServer]), across restarts too: your answer settles each,
+  /// and none of their notes or answers is typed into their chat's agent,
+  /// which never asked.
   final _serverChecks = <int>{};
 
-  /// Each of the server's own checks as your answer settles it.
-  final _serverChecksAnswered = StreamController<int>.broadcast();
+  /// Each of the server's own checks and decisions as your answer settles
+  /// it, with the titles of the options you picked, none for a check.
+  final _serverAnswers = StreamController<ServerAnswer>.broadcast();
 
   /// The pages (S52), whose writes go with the decisions', and whose notes
   /// reach the agents with them.
@@ -419,7 +421,7 @@ final class DecisionService {
     await pages._close();
     await _chatLines.close();
     await _typingEnded.close();
-    await _serverChecksAnswered.close();
+    await _serverAnswers.close();
   }
 
   /// Opens a decision in [topic] of the caller's project, its version 1
@@ -630,13 +632,29 @@ final class DecisionService {
     int chatId, {
     required String topic,
     required String markdown,
+  }) => openServerDecision(chatId, topic: topic, markdown: markdown);
+
+  /// Opens the server's own decision of [kind] in chat [chatId] (S222;
+  /// PlanQuestions), as [openServerCheck] opens its check: [markdown] its
+  /// v1, with its options, one marked `{rec}` where the server has a pick.
+  /// It waits for you in Needs you; your answer settles it on the options
+  /// you picked ([serverAnswers]), and none of its lines is typed into the
+  /// chat's agent. Returns its row's id.
+  ///
+  /// Throws [AgentException] as [openServerCheck] does.
+  Future<int> openServerDecision(
+    int chatId, {
+    required String topic,
+    required String markdown,
+    DecisionKind kind = DecisionKind.check,
   }) async {
     final chat = agents?.chat(chatId);
     if (chat == null) throw _notFound('no chat $chatId');
     final projectId = chat.projectId;
     if (projectId == null) throw _invalid('chat $chatId belongs to no project');
     if (!_topic.hasMatch(topic)) throw _invalid('topic "$topic"');
-    decisionBlocks(markdown, DecisionKind.check, answer: _wordOf(null));
+    final check = kind == DecisionKind.check;
+    decisionBlocks(markdown, kind, answer: _wordOf(null));
     final row = await _write(
       () => _open(
         Decision(
@@ -645,8 +663,8 @@ final class DecisionService {
           code: '',
           chatId: chatId,
           state: DecisionState.waiting,
-          kind: DecisionKind.check,
-          checkAnswer: CheckAnswer.done,
+          kind: kind,
+          checkAnswer: check ? CheckAnswer.done : null,
           latestVersion: 1,
           folder: '',
           openedAt: _now().toUtc(),
@@ -673,13 +691,34 @@ final class DecisionService {
     await _settleOwn(row);
   });
 
-  /// Each of the server's own checks, by its row's id, as your answer
-  /// settles it (S146).
-  Stream<int> get serverChecksAnswered => _serverChecksAnswered.stream;
+  /// Withdraws the server's own decision [decisionId] with [reason] (S222),
+  /// as one its asker no longer needs, such as a plan you set on its row
+  /// meanwhile: nothing for one settled, withdrawn or gone.
+  Future<void> withdrawServerDecision(int decisionId, String reason) =>
+      _write(() async {
+        await _read.future;
+        final row = _rows[decisionId];
+        if (row == null ||
+            !_serverChecks.contains(row.id) ||
+            (row.state != DecisionState.waiting &&
+                row.state != DecisionState.notBlocking)) {
+          return;
+        }
+        await _withdraw(row, reason: reason);
+      });
 
-  /// [row], the server's own check, settled: Done.
-  Future<void> _settleOwn(Decision row) async {
-    await _addToThread(row, {'kind': 'settle', 'options': <String>[]});
+  /// Each of the server's own checks and decisions as your answer settles
+  /// it (S146, S222): its row's id, and the titles of the options you
+  /// picked, none for a check.
+  Stream<ServerAnswer> get serverAnswers => _serverAnswers.stream;
+
+  /// [row], the server's own check or decision, settled: Done for a check,
+  /// on [options] for a decision.
+  Future<void> _settleOwn(
+    Decision row, [
+    List<String> options = const [],
+  ]) async {
+    await _addToThread(row, {'kind': 'settle', 'options': options});
     await _update(
       row.copyWith(state: DecisionState.settled, goesOnWith: null),
       (t) => [t.state, t.goesOnWith],
@@ -2071,11 +2110,20 @@ final class DecisionService {
         _noteCame(row.chatId);
       }
     }
-    // The server's own check (S146): your answer settles it, and reaches
-    // no agent.
+    // The server's own check or decision (S146, S222): your answer settles
+    // it, and reaches no agent.
     if (_serverChecks.contains(row.id)) {
-      await _settleOwn(_rows[row.id]!);
-      if (!_serverChecksAnswered.isClosed) _serverChecksAnswered.add(row.id!);
+      final blocks = await _blocksOf(row, version);
+      await _settleOwn(_rows[row.id]!, chosen);
+      if (!_serverAnswers.isClosed) {
+        _serverAnswers.add((
+          id: row.id!,
+          options: [
+            for (final id in chosen)
+              blocks.firstWhere((block) => block.id == id).title ?? id,
+          ],
+        ));
+      }
       return added;
     }
     await _toldAfter(row.id!);
@@ -3433,6 +3481,11 @@ final class DecisionService {
 /// runs in.
 /// A caller of the CLI: its chat, its project and folder, and whether
 /// it's a member, whose questions go to its coordinator (S55).
+/// Your answer to one of the server's own checks or decisions (S222;
+/// DecisionService.serverAnswers): its row's [id], and the titles of the
+/// [options] you picked, none for a check.
+typedef ServerAnswer = ({int id, List<String> options});
+
 typedef _Caller = ({int chatId, int projectId, String folder, bool member});
 
 /// A decision as [DecisionService.open] takes it, checked before it's

@@ -13,6 +13,7 @@
 import 'dart:async' as _ida;
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../machine/subscription_plan.dart' as _idjx4ap3;
 import '../machine/usage_window.dart' as _iig8yivk;
 
 /// One of Claude's subscriptions other than Main (S203; subscriptions.md,
@@ -34,6 +35,9 @@ abstract class ClaudeSubscription
     this.removedAt,
     this.windows,
     this.readAt,
+    this.plan,
+    this.planAskedAt,
+    this.planQuestionId,
   });
 
   factory ClaudeSubscription({
@@ -45,6 +49,9 @@ abstract class ClaudeSubscription
     DateTime? removedAt,
     List<_iig8yivk.UsageWindow>? windows,
     DateTime? readAt,
+    _idjx4ap3.SubscriptionPlan? plan,
+    DateTime? planAskedAt,
+    int? planQuestionId,
   }) = _ClaudeSubscriptionImpl;
 
   factory ClaudeSubscription.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -67,6 +74,17 @@ abstract class ClaudeSubscription
       readAt: jsonSerialization['readAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['readAt']),
+      plan: jsonSerialization['plan'] == null
+          ? null
+          : _idjx4ap3.SubscriptionPlan.fromJson(
+              (jsonSerialization['plan'] as String),
+            ),
+      planAskedAt: jsonSerialization['planAskedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['planAskedAt'],
+            ),
+      planQuestionId: jsonSerialization['planQuestionId'] as int?,
     );
   }
 
@@ -104,6 +122,20 @@ abstract class ClaudeSubscription
   /// When [windows] were read; null for none.
   DateTime? readAt;
 
+  /// Its plan (S222), as you gave it at Add or on its row, or answered the
+  /// server's question; null while unset, as for one added before S222.
+  /// Add guesses nothing.
+  _idjx4ap3.SubscriptionPlan? plan;
+
+  /// When the server last asked its plan (S222): the time of the reading
+  /// that showed its allowance changed, or of the first reading of an
+  /// unset one, so a restart never asks for it again; null for none asked.
+  DateTime? planAskedAt;
+
+  /// The server's decision that asks its plan now (S222), whose answer
+  /// sets it; null while none is open.
+  int? planQuestionId;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -120,6 +152,9 @@ abstract class ClaudeSubscription
     List<_iig8yivk.UsageWindow>? windows =
         const _is.$UndefinedList<_iig8yivk.UsageWindow>(),
     DateTime? readAt = const _is.$UndefinedDateTime(),
+    _idjx4ap3.SubscriptionPlan? plan,
+    DateTime? planAskedAt = const _is.$UndefinedDateTime(),
+    int? planQuestionId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -134,6 +169,9 @@ abstract class ClaudeSubscription
       if (windows != null)
         'windows': windows?.toJson(valueToJson: (v) => v.toJson()),
       if (readAt != null) 'readAt': readAt?.toJson(),
+      if (plan != null) 'plan': plan?.toJson(),
+      if (planAskedAt != null) 'planAskedAt': planAskedAt?.toJson(),
+      if (planQuestionId != null) 'planQuestionId': planQuestionId,
     };
   }
 
@@ -182,6 +220,9 @@ class _ClaudeSubscriptionImpl extends ClaudeSubscription {
     DateTime? removedAt,
     List<_iig8yivk.UsageWindow>? windows,
     DateTime? readAt,
+    _idjx4ap3.SubscriptionPlan? plan,
+    DateTime? planAskedAt,
+    int? planQuestionId,
   }) : super._(
          id: id,
          name: name,
@@ -191,6 +232,9 @@ class _ClaudeSubscriptionImpl extends ClaudeSubscription {
          removedAt: removedAt,
          windows: windows,
          readAt: readAt,
+         plan: plan,
+         planAskedAt: planAskedAt,
+         planQuestionId: planQuestionId,
        );
 
   /// Returns a shallow copy of this [ClaudeSubscription]
@@ -207,6 +251,9 @@ class _ClaudeSubscriptionImpl extends ClaudeSubscription {
     List<_iig8yivk.UsageWindow>? windows =
         const _is.$UndefinedList<_iig8yivk.UsageWindow>(),
     DateTime? readAt = const _is.$UndefinedDateTime(),
+    Object? plan = _Undefined,
+    DateTime? planAskedAt = const _is.$UndefinedDateTime(),
+    Object? planQuestionId = _Undefined,
   }) {
     return ClaudeSubscription(
       id: id is int? ? id : this.id,
@@ -221,6 +268,13 @@ class _ClaudeSubscriptionImpl extends ClaudeSubscription {
           ? this.windows?.map((e0) => e0.copyWith()).toList()
           : windows,
       readAt: readAt is _is.UndefinedSentinel ? this.readAt : readAt,
+      plan: plan is _idjx4ap3.SubscriptionPlan? ? plan : this.plan,
+      planAskedAt: planAskedAt is _is.UndefinedSentinel
+          ? this.planAskedAt
+          : planAskedAt,
+      planQuestionId: planQuestionId is int?
+          ? planQuestionId
+          : this.planQuestionId,
     );
   }
 }
@@ -268,6 +322,24 @@ class ClaudeSubscriptionUpdateTable
         table.readAt,
         value,
       );
+
+  _is.ColumnValue<_idjx4ap3.SubscriptionPlan, _idjx4ap3.SubscriptionPlan> plan(
+    _idjx4ap3.SubscriptionPlan? value,
+  ) => _is.ColumnValue(
+    table.plan,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> planAskedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.planAskedAt,
+        value,
+      );
+
+  _is.ColumnValue<int, int> planQuestionId(int? value) => _is.ColumnValue(
+    table.planQuestionId,
+    value,
+  );
 }
 
 class ClaudeSubscriptionTable extends _is.Table<int?> {
@@ -302,6 +374,19 @@ class ClaudeSubscriptionTable extends _is.Table<int?> {
       'readAt',
       this,
     );
+    plan = _is.ColumnEnum(
+      'plan',
+      this,
+      _is.EnumSerialization.byName,
+    );
+    planAskedAt = _is.ColumnDateTime(
+      'planAskedAt',
+      this,
+    );
+    planQuestionId = _is.ColumnInt(
+      'planQuestionId',
+      this,
+    );
   }
 
   late final ClaudeSubscriptionUpdateTable updateTable;
@@ -333,6 +418,20 @@ class ClaudeSubscriptionTable extends _is.Table<int?> {
   /// When [windows] were read; null for none.
   late final _is.ColumnDateTime readAt;
 
+  /// Its plan (S222), as you gave it at Add or on its row, or answered the
+  /// server's question; null while unset, as for one added before S222.
+  /// Add guesses nothing.
+  late final _is.ColumnEnum<_idjx4ap3.SubscriptionPlan> plan;
+
+  /// When the server last asked its plan (S222): the time of the reading
+  /// that showed its allowance changed, or of the first reading of an
+  /// unset one, so a restart never asks for it again; null for none asked.
+  late final _is.ColumnDateTime planAskedAt;
+
+  /// The server's decision that asks its plan now (S222), whose answer
+  /// sets it; null while none is open.
+  late final _is.ColumnInt planQuestionId;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -343,6 +442,9 @@ class ClaudeSubscriptionTable extends _is.Table<int?> {
     removedAt,
     windows,
     readAt,
+    plan,
+    planAskedAt,
+    planQuestionId,
   ];
 }
 

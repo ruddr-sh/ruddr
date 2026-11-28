@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:ruddr_server/src/claude/claude_program.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart'
     show TokenCheck;
@@ -680,6 +684,148 @@ void main() {
               },
             );
           });
+        },
+      );
+
+      group(
+        'Given Main\'s login naming its plan Ultra in Claude\'s config, and Second, added on Max,',
+        () {
+          late MachineWorld world;
+
+          setUpAll(() async {
+            final config = await Directory.systemTemp.createTemp('config.');
+            addTearDown(() => config.delete(recursive: true));
+            await File('${config.path}/.claude.json').writeAsString(
+              jsonEncode({
+                'oauthAccount': {
+                  'planDisplayName': 'Ultra',
+                  'organizationRateLimitTier': 'default_claude_max_20x',
+                  'emailAddress': 'main@example.com',
+                },
+                'projects': <String, Object?>{},
+              }),
+            );
+            final subscriptions = await keptSubscriptions(
+              builder,
+              now: () => added,
+            );
+            await subscriptions.add(
+              'Second',
+              'second-token',
+              plan: SubscriptionPlan.max,
+            );
+            world = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+              loginPlan: () => const ClaudeProgram().loginPlanIn({
+                'CLAUDE_CONFIG_DIR': config.path,
+              }, null),
+            );
+          });
+
+          test('when the app watches the machine as Providers opens, '
+              'then Main is on Ultra, and Second on Max.', () async {
+            final events = world.watching();
+            await world.machine.readProviders();
+            await until(
+              () => events.isNotEmpty,
+              what: 'the machine',
+            );
+
+            expect(
+              [
+                for (final each in claudeIn(events.last.machine!))
+                  (each.name, each.plan),
+              ],
+              [
+                (Subscriptions.main, SubscriptionPlan.ultra),
+                ('Second', SubscriptionPlan.max),
+              ],
+            );
+          });
+        },
+      );
+
+      group(
+        'Given Second, whose one chat\'s status line labelled its week 60% used at 09:00, as on Pro,',
+        () {
+          final weekEnds = DateTime.utc(2026, 11, 29, 4);
+          late MachineWorld world;
+          late int secondId;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(
+              builder,
+              now: () => added,
+            );
+            secondId = (await subscriptions.add('Second', 'second-token')).id!;
+            world = await MachineWorld.start(
+              now: () => DateTime.utc(2026, 11, 25, 9, 20),
+              subscriptions: subscriptions,
+            );
+            final onPro = await world.agent(
+              AgentKind.claude,
+              chatId: 1,
+              subscription: secondId,
+            );
+            world.limits(onPro, {
+              'at': secondsOf(DateTime.utc(2026, 11, 25, 9)),
+              'seven_day': {
+                'used_percentage': 60,
+                'resets_at': secondsOf(weekEnds),
+              },
+            });
+          });
+
+          test(
+            'when another chat on it labels its week 12% used with the same reset at 09:10, as a plan raised to Max within the week gives, '
+            'then Second reads 12% used at once: the newest change, not the least left.',
+            () async {
+              final events = world.watching();
+              final raised = await world.agent(
+                AgentKind.claude,
+                chatId: 2,
+                subscription: secondId,
+              );
+              world.limits(raised, {
+                'at': secondsOf(DateTime.utc(2026, 11, 25, 9, 10)),
+                'seven_day': {
+                  'used_percentage': 12,
+                  'resets_at': secondsOf(weekEnds),
+                },
+              });
+              await until(
+                () =>
+                    events.lastOrNull?.machine?.providers?.any(
+                      (provider) =>
+                          provider.subscriptions?.any(
+                            (each) =>
+                                each.id == secondId &&
+                                each.readAt ==
+                                    DateTime.utc(2026, 11, 25, 9, 10),
+                          ) ??
+                          false,
+                    ) ??
+                    false,
+                what: 'Second read at 09:10',
+              );
+
+              expect(
+                windowsOf(
+                  claudeIn(
+                    events.last.machine!,
+                  ).singleWhere((each) => each.id == secondId),
+                ),
+                [
+                  (
+                    UsageWindowKind.week,
+                    12.0,
+                    DateTime.utc(2026, 11, 25, 9, 10),
+                  ),
+                ],
+              );
+            },
+          );
         },
       );
     },

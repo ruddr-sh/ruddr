@@ -55,6 +55,7 @@ import 'src/machine/machine_service.dart';
 import 'src/machine/memory_log.dart';
 import 'src/machine/provider_accounts.dart';
 import 'src/machine/subscription_limits.dart';
+import 'src/machine/plan_questions.dart';
 import 'src/machine/subscriptions.dart';
 import 'src/machine/this_machine.dart';
 import 'src/machine/wsl_distro.dart';
@@ -470,6 +471,9 @@ Future<Serverpod> run(List<String> args) async {
     subscriptions: subscriptions,
     // What ran out of each subscription, read back at its start (S219).
     limits: SubscriptionLimits(withSession: withSession),
+    // Main's plan, as its login names it (S222).
+    loginPlan: () async =>
+        programOf(subscribedAgent)?.loginPlanIn(environment, home),
     // What the machine's start couldn't find, as the app reads it (S137).
     missing: thisMachine.missing,
     host: thisMachine.host,
@@ -724,6 +728,15 @@ Future<Serverpod> run(List<String> args) async {
     room: machine,
     log: (message) => stderr.writeln('resume: $message'),
   );
+  // The server's own question of a subscription's plan (S222): it takes
+  // the machine's readings from its start, and asks once the chats are read.
+  final planQuestions = RuddrServices.planQuestions = PlanQuestions(
+    subscriptions: subscriptions,
+    decisions: decisions,
+    reads: machine.subscriptionReads,
+    askIn: (chatId) => agents.chat(chatId)?.coordinatorChatId ?? chatId,
+    log: (message) => stderr.writeln('plans: $message'),
+  );
   // What the agents keep by a folder's path, as they find it themselves.
   final keeps = AgentKeeps.of(
     environment,
@@ -892,6 +905,8 @@ Future<Serverpod> run(List<String> args) async {
   unawaited(pauses.start());
   // After the chats' rows, whose tails tell each turn that ended short.
   unawaited(autoResume.start());
+  // After the chats and the decisions, which its questions open in.
+  planQuestions.start();
   unawaited(relaunches.start());
   // Read in the background from here, so the first launches and resumes
   // likely label their terminals with it (S147); its moves follow.

@@ -180,6 +180,7 @@ import 'machine/project_disk.dart' as _i6czu3bj;
 import 'machine/provider_reading.dart' as _inj1xnrb;
 import 'machine/provider_subscription.dart' as _i1vr4tis;
 import 'machine/subscription_limit.dart' as _ie5ocawp;
+import 'machine/subscription_plan.dart' as _im21a5qh;
 import 'machine/usage_window.dart' as _i8oxjd3o;
 import 'machine/usage_window_kind.dart' as _ipmz32v8;
 import 'machine/worktree_disk.dart' as _izod2o0p;
@@ -436,6 +437,7 @@ export 'machine/project_disk.dart';
 export 'machine/provider_reading.dart';
 export 'machine/provider_subscription.dart';
 export 'machine/subscription_limit.dart';
+export 'machine/subscription_plan.dart';
 export 'machine/usage_window.dart';
 export 'machine/usage_window_kind.dart';
 export 'machine/worktree_disk.dart';
@@ -706,6 +708,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_inj1xnrb.ProviderReading>,
           _is.getType<_i1vr4tis.ProviderSubscription>,
           _is.getType<_ie5ocawp.SubscriptionLimit>,
+          _is.getType<_im21a5qh.SubscriptionPlan>,
           _is.getType<_i8oxjd3o.UsageWindow>,
           _is.getType<_ipmz32v8.UsageWindowKind>,
           _is.getType<_izod2o0p.WorktreeDisk>,
@@ -962,6 +965,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_inj1xnrb.ProviderReading?>,
           _is.getType<_i1vr4tis.ProviderSubscription?>,
           _is.getType<_ie5ocawp.SubscriptionLimit?>,
+          _is.getType<_im21a5qh.SubscriptionPlan?>,
           _is.getType<_i8oxjd3o.UsageWindow?>,
           _is.getType<_ipmz32v8.UsageWindowKind?>,
           _is.getType<_izod2o0p.WorktreeDisk?>,
@@ -1355,6 +1359,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ProviderReading',
           'ProviderSubscription',
           'SubscriptionLimit',
+          'SubscriptionPlan',
           'UsageWindow',
           'UsageWindowKind',
           'WorktreeDisk',
@@ -2657,6 +2662,24 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: true,
           dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'plan',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'protocol:SubscriptionPlan?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'planAskedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'planQuestionId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
         ),
       ],
       foreignKeys: [],
@@ -5727,6 +5750,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ie5ocawp.SubscriptionLimit) {
       return _ie5ocawp.SubscriptionLimit.fromJson(data) as T;
     }
+    if (t == _im21a5qh.SubscriptionPlan) {
+      return _im21a5qh.SubscriptionPlan.fromJson(data) as T;
+    }
     if (t == _i8oxjd3o.UsageWindow) {
       return _i8oxjd3o.UsageWindow.fromJson(data) as T;
     }
@@ -6552,6 +6578,10 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_ie5ocawp.SubscriptionLimit?>()) {
       return (data != null ? _ie5ocawp.SubscriptionLimit.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_im21a5qh.SubscriptionPlan?>()) {
+      return (data != null ? _im21a5qh.SubscriptionPlan.fromJson(data) : null)
           as T;
     }
     if (t == _is.getType<_i8oxjd3o.UsageWindow?>()) {
@@ -7995,6 +8025,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _inj1xnrb.ProviderReading => 'ProviderReading',
       _i1vr4tis.ProviderSubscription => 'ProviderSubscription',
       _ie5ocawp.SubscriptionLimit => 'SubscriptionLimit',
+      _im21a5qh.SubscriptionPlan => 'SubscriptionPlan',
       _i8oxjd3o.UsageWindow => 'UsageWindow',
       _ipmz32v8.UsageWindowKind => 'UsageWindowKind',
       _izod2o0p.WorktreeDisk => 'WorktreeDisk',
@@ -8395,6 +8426,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ProviderSubscription';
       case _ie5ocawp.SubscriptionLimit():
         return 'SubscriptionLimit';
+      case _im21a5qh.SubscriptionPlan():
+        return 'SubscriptionPlan';
       case _i8oxjd3o.UsageWindow():
         return 'UsageWindow';
       case _ipmz32v8.UsageWindowKind():
@@ -9050,6 +9083,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'SubscriptionLimit') {
       return deserialize<_ie5ocawp.SubscriptionLimit>(data['data']);
+    }
+    if (dataClassName == 'SubscriptionPlan') {
+      return deserialize<_im21a5qh.SubscriptionPlan>(data['data']);
     }
     if (dataClassName == 'UsageWindow') {
       return deserialize<_i8oxjd3o.UsageWindow>(data['data']);

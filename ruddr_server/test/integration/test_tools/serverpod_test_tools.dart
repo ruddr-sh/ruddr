@@ -85,6 +85,8 @@ import 'package:ruddr_server/src/generated/machine/disk_event.dart'
     as _iw4m6igo;
 import 'package:ruddr_server/src/generated/machine/machine_event.dart'
     as _i5943jan;
+import 'package:ruddr_server/src/generated/machine/subscription_plan.dart'
+    as _ifbwupbm;
 import 'package:ruddr_server/src/generated/pages/page.dart' as _i6jhwx2h;
 import 'package:ruddr_server/src/generated/pages/page_entry.dart' as _imjfxj41;
 import 'package:ruddr_server/src/generated/pages/page_event.dart' as _iln3vrjj;
@@ -4173,8 +4175,9 @@ class _MachineEndpoint {
   _ida.Future<void> addSubscription(
     _ist.TestSessionBuilder sessionBuilder,
     String name,
-    String token,
-  ) async {
+    String token, {
+    _ifbwupbm.SubscriptionPlan? plan,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -4189,6 +4192,42 @@ class _MachineEndpoint {
           parameters: _ist.testObjectToJson({
             'name': name,
             'token': token,
+            'plan': plan,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> setSubscriptionPlan(
+    _ist.TestSessionBuilder sessionBuilder,
+    int id,
+    _ifbwupbm.SubscriptionPlan plan,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'machine',
+            method: 'setSubscriptionPlan',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'machine',
+          methodName: 'setSubscriptionPlan',
+          parameters: _ist.testObjectToJson({
+            'id': id,
+            'plan': plan,
           }),
           serializationManager: _serializationManager,
         );

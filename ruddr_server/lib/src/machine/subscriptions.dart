@@ -11,7 +11,7 @@ import 'usage_reading.dart';
 /// Claude's subscriptions (S203; subscriptions.md, One setup): Main, the
 /// stored login, which has no row, and each other one added with its
 /// name and the token `claude setup-token` gave as it signed in as that
-/// account. Every agent reads the one `~/.claude` whichever it runs on: a
+/// account, and its plan, unset until given (S222). Every agent reads the one `~/.claude` whichever it runs on: a
 /// subscription is a credential per process, and nothing else.
 ///
 /// A token is checked once, as it's added ([check]), and kept in the
@@ -154,12 +154,19 @@ final class Subscriptions {
   Future<void> close() => _changes.close();
 
   /// Adds the subscription [name] of [token], once [check] took the token,
-  /// its end a year from now ([tokenLasts]).
+  /// its end a year from now ([tokenLasts]), on [plan] (S222): none leaves
+  /// it unset, as an app from before S222 adds one, and the server asks it
+  /// at its first reading (PlanQuestions). Add guesses nothing, and one it
+  /// doesn't know ([SubscriptionPlan.unknown]) is none.
   ///
   /// Throws [AgentException] `invalid` for no name, Main's or one kept,
   /// no token, or one Claude's login refused, with the status it answered:
   /// never Claude's words, which can hold the token.
-  Future<ClaudeSubscription> add(String name, String token) async {
+  Future<ClaudeSubscription> add(
+    String name,
+    String token, {
+    SubscriptionPlan? plan,
+  }) async {
     final named = name.trim();
     final given = token.trim();
     if (named.isEmpty) throw _invalid('a subscription needs a name');
@@ -191,6 +198,7 @@ final class Subscriptions {
             tokenEndsAt: at.add(tokenLasts),
             windows: reading?.windows,
             readAt: reading?.at,
+            plan: plan == SubscriptionPlan.unknown ? null : plan,
           ),
         ),
       );
@@ -207,13 +215,7 @@ final class Subscriptions {
   ///
   /// Throws [AgentException] `notFound` for no such subscription kept.
   Future<void> remove(int id) => _serial.run(() async {
-    final row = _rows[id];
-    if (row == null) {
-      throw AgentException(
-        kind: AgentErrorKind.notFound,
-        message: 'no subscription $id',
-      );
-    }
+    final row = _rows[id] ?? (throw _notFound(id));
     await withSession(
       (session) => ClaudeSubscription.db.updateRow(
         session,
@@ -225,6 +227,51 @@ final class Subscriptions {
     _log('subscription ${row.name} removed');
     _changed();
   });
+
+  /// Sets subscription [id]'s plan to [plan] (S222), as its row changes
+  /// it or your answer to the server's question does: the question, if
+  /// one is open, is no longer its ([ClaudeSubscription.planQuestionId]).
+  /// Returns the question that was open, for its asker to settle.
+  ///
+  /// Throws [AgentException] `notFound` for no such subscription kept, and
+  /// `invalid` for a plan it doesn't know ([SubscriptionPlan.unknown]).
+  Future<int?> setPlan(int id, SubscriptionPlan plan) => _serial.run(() async {
+    final row = _rows[id] ?? (throw _notFound(id));
+    if (plan == SubscriptionPlan.unknown) {
+      throw _invalid('no plan of that name is known');
+    }
+    final open = row.planQuestionId;
+    final set = row.copyWith(plan: plan, planQuestionId: null);
+    await withSession(
+      (session) => ClaudeSubscription.db.updateRow(
+        session,
+        set,
+        columns: (t) => [t.plan, t.planQuestionId],
+      ),
+    );
+    _rows[id] = set;
+    _log('subscription ${row.name} is on ${plan.name}');
+    _changed();
+    return open;
+  });
+
+  /// Keeps that the server asked subscription [id]'s plan for the reading
+  /// of [at] (S222), by its decision [questionId], so a restart never asks
+  /// it again. Nothing for one removed meanwhile.
+  Future<void> asked(int id, {required DateTime at, int? questionId}) =>
+      _serial.run(() async {
+        final row = _rows[id];
+        if (row == null) return;
+        final kept = row.copyWith(planAskedAt: at, planQuestionId: questionId);
+        await withSession(
+          (session) => ClaudeSubscription.db.updateRow(
+            session,
+            kept,
+            columns: (t) => [t.planAskedAt, t.planQuestionId],
+          ),
+        );
+        _rows[id] = kept;
+      });
 
   /// Whether [name] is Main's or another's kept, case aside.
   bool _taken(String name) {
@@ -239,4 +286,9 @@ final class Subscriptions {
 
   static AgentException _invalid(String message) =>
       AgentException(kind: AgentErrorKind.invalid, message: message);
+
+  static AgentException _notFound(int id) => AgentException(
+    kind: AgentErrorKind.notFound,
+    message: 'no subscription $id',
+  );
 }

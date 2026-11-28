@@ -25,3 +25,6 @@ fields:
   ### Whether a new chat starts on it now (p1 A): Main while it has room,
   ### then the next with room, Main when none has.
   startsNew: bool?
+  ### Its plan (S222): Main's as its login names it, another's as you gave
+  ### it; null while unset or unknown. The app weighs its week by it.
+  plan: SubscriptionPlan?

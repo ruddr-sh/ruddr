@@ -30,3 +30,14 @@ fields:
   windows: List<UsageWindow>?
   ### When [windows] were read; null for none.
   readAt: DateTime?
+  ### Its plan (S222), as you gave it at Add or on its row, or answered the
+  ### server's question; null while unset, as for one added before S222.
+  ### Add guesses nothing.
+  plan: SubscriptionPlan?
+  ### When the server last asked its plan (S222): the time of the reading
+  ### that showed its allowance changed, or of the first reading of an
+  ### unset one, so a restart never asks for it again; null for none asked.
+  planAskedAt: DateTime?
+  ### The server's decision that asks its plan now (S222), whose answer
+  ### sets it; null while none is open.
+  planQuestionId: int?

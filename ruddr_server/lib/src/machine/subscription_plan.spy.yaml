@@ -1,0 +1,13 @@
+### A Claude subscription's plan (S222; subscriptions.md, Providers): what
+### its week weighs in Claude's combined one, as the app weighs it, Pro 1×,
+### Max 5×, Ultra 10× of Pro's. Main's is read from its login; a token's is
+### given at Add or on its row, or as the server asks it. Unknown is a plan
+### a newer side names (SPEC §12.1): the server keeps none of it.
+enum: SubscriptionPlan
+serialized: byName
+default: unknown
+values:
+  - pro
+  - max
+  - ultra
+  - unknown

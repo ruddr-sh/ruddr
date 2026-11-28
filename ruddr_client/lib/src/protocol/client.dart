@@ -80,6 +80,8 @@ import 'package:ruddr_client/src/protocol/files/files_worktree.dart'
 import 'package:ruddr_client/src/protocol/machine/disk_event.dart' as _i4my6try;
 import 'package:ruddr_client/src/protocol/machine/machine_event.dart'
     as _i29enhan;
+import 'package:ruddr_client/src/protocol/machine/subscription_plan.dart'
+    as _i3i4jac7;
 import 'package:ruddr_client/src/protocol/pages/page.dart' as _i2vynv2w;
 import 'package:ruddr_client/src/protocol/pages/page_entry.dart' as _ie1o6zhp;
 import 'package:ruddr_client/src/protocol/pages/page_event.dart' as _i74ft74r;
@@ -1916,21 +1918,44 @@ class EndpointMachine extends _isc.EndpointRef {
   /// subscription), of [token], what `claude setup-token` printed as you
   /// signed in as its account, for the owner alone: checked by one turn
   /// of Haiku's under it, kept by the server alone, never sent back, and
-  /// given to the chats that run on it as their processes start. Providers
-  /// tells it through [watch].
+  /// given to the chats that run on it as their processes start, on
+  /// [plan] (S222). None leaves its plan unset, as an app from before
+  /// S222 adds one, and the server asks it once a chat on it reads its
+  /// windows. Providers tells it through [watch].
   ///
   /// Throws [AgentException] `unauthorized` for an agent's process, and
   /// `invalid` for no name, Main's or one taken, no token, or a token
   /// Claude refused, with its words.
   _ida.Future<void> addSubscription(
     String name,
-    String token,
-  ) => caller.callServerEndpoint<void>(
+    String token, {
+    _i3i4jac7.SubscriptionPlan? plan,
+  }) => caller.callServerEndpoint<void>(
     'machine',
     'addSubscription',
     {
       'name': name,
       'token': token,
+      'plan': plan,
+    },
+  );
+
+  /// Sets Claude's subscription [id]'s plan to [plan] (S222), as its row
+  /// changes it, for the owner alone: the server's question of its plan,
+  /// if one is open, is withdrawn. Main's plan is its login's, and no row
+  /// sets it. Providers tells it through [watch].
+  ///
+  /// Throws [AgentException] `unauthorized` for an agent's process, and
+  /// `notFound` for no such subscription.
+  _ida.Future<void> setSubscriptionPlan(
+    int id,
+    _i3i4jac7.SubscriptionPlan plan,
+  ) => caller.callServerEndpoint<void>(
+    'machine',
+    'setSubscriptionPlan',
+    {
+      'id': id,
+      'plan': plan,
     },
   );
 
